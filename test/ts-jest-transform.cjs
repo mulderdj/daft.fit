@@ -100,8 +100,9 @@ function stripTypeScriptSyntax(code) {
         .replace(/^\s*(?:public|private|protected)\s+(?:readonly\s+)?[A-Za-z0-9_$]+\??(?:\s*:[^;=]+)?;\s*$/gm, '')
         .replace(/^\s*readonly\s+[A-Za-z0-9_$]+\??(?:\s*:[^;=]+)?;\s*$/gm, '')
         .replace(/\b(?:public|private|protected|readonly)\s+/g, '')
-        .replace(/\)\s*:\s*[^={;\n]+(?=\s*[{=])/g, ')')
-        .replace(/([A-Za-z0-9_$]+)\??\s*:\s*(?:readonly\s+)?[A-Za-z0-9_$.<>[\]|&]+(?=\s*[,=);)\n{])/g, '$1');
+        // Strip `: Type[]` / `: Array<Type>` / `: Foo<Bar>` / `: Union | Type` before `,`, `)`, `=`, `;`, or newline (NOT before `[` or `{` so object/array literals stay intact!)
+        .replace(/\)\s*:\s*[A-Za-z0-9_$.<>|&\s]+?(?=\s*[{=])/g, ')')
+        .replace(/([A-Za-z0-9_$]+)\??\s*:\s*(?:readonly\s+)?[A-Za-z0-9_$.<>|&]+(?:\[\])?(?=\s*[,;)\n])/g, '$1');
 
     return out;
 }
