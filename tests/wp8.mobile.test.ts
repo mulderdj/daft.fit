@@ -113,7 +113,7 @@ function createMockNativeBlossomHttp(options: {
 
       return {
         status: 405,
-        headers: {},
+        headers: { "content-type": "text/plain" },
         data: "Method Not Allowed",
         url: req.url,
       };
