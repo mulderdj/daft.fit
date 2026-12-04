@@ -33,7 +33,7 @@ describe('the Account tab offline', () => {
 
     test('not signed in: offline, sign in later', async () => {
         const body = await accountTab({available: false, offline: true}, {token: null});
-        expect(body.textContent).toMatch(/Sign in when this device can reach/);
+        expect(body.textContent).toMatch(/Profiles still work on this device/);
     });
 
     test('no server at this address: as before', async () => {
