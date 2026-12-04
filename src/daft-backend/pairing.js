@@ -150,7 +150,7 @@ export function consumeQrPairingResponseEvent({
 export function startQrPairingHost({
   controller,
   relayUrl,
-  mode = 'full',
+  mode = /** @type {import('../daft-protocol/pairing.js').PairingMode} */ ('full'),
   ttlSeconds = DEFAULT_PAIRING_TTL_SECONDS,
   onPaired,
   onError,

@@ -29,10 +29,10 @@ import {
 } from '../daft-protocol/epochs.js';
 import {
   encryptTelemetryBlob,
+  decryptTelemetryBlob,
   createEncryptedActivityEvent,
   decryptActivityEnvelope,
   generateAes256Key,
-  generateAesGcmNonce,
   bytesToBase64,
   base64ToBytes,
 } from '../daft-protocol/crypto.js';
@@ -285,12 +285,17 @@ function buildTelemetryFromRide(ride, samples = []) {
   };
 }
 
+/** @returns {import('../daft-protocol/types.js').ActivityPreview} */
 function buildPreviewFromPoints(points) {
+  /** @type {import('../daft-protocol/types.js').CoordinatePair[]} */
   const coords = points
     .filter((p) => typeof p.lat === 'number' && typeof p.lon === 'number')
     .map((p) => [p.lat, p.lon]);
-  if (coords.length === 0) return undefined;
+  if (coords.length === 0) {
+    return { segments: [], bbox: null };
+  }
   const step = Math.max(1, Math.ceil(coords.length / 120));
+  /** @type {import('../daft-protocol/types.js').CoordinatePair[]} */
   const sampled = [];
   for (let i = 0; i < coords.length; i += step) sampled.push(coords[i]);
   if (sampled[sampled.length - 1] !== coords[coords.length - 1]) {
@@ -304,9 +309,8 @@ function buildPreviewFromPoints(points) {
     if (lon > maxLon) maxLon = lon;
   }
   return {
-    point_count: sampled.length,
-    bounds: [minLat, minLon, maxLat, maxLon],
-    polyline: sampled,
+    segments: [sampled],
+    bbox: [minLat, minLon, maxLat, maxLon],
   };
 }
 
@@ -319,29 +323,25 @@ function summarizeRide(ride, samples = []) {
   const elevationGainM = Math.max(0, Math.round(Number(ride?.elevation_gain_m ?? ride?.ascent ?? ride?.elevationGain ?? 0)));
   const avgPowerW = Number.isFinite(Number(ride?.avgPower ?? ride?.avg_power_w))
     ? Math.round(Number(ride.avgPower ?? ride.avg_power_w))
-    : undefined;
-  const maxPowerW = Number.isFinite(Number(ride?.maxPower ?? ride?.max_power_w))
-    ? Math.round(Number(ride.maxPower ?? ride.max_power_w))
-    : undefined;
+    : null;
   const avgHrBpm = Number.isFinite(Number(ride?.avgHr ?? ride?.avg_hr_bpm))
     ? Math.round(Number(ride.avgHr ?? ride.avg_hr_bpm))
-    : undefined;
+    : null;
   const avgCadenceRpm = Number.isFinite(Number(ride?.avgCadence ?? ride?.avg_cadence_rpm))
     ? Math.round(Number(ride.avgCadence ?? ride.avg_cadence_rpm))
-    : undefined;
-  const caloriesKcal = Number.isFinite(Number(ride?.kcal ?? ride?.calories_kcal))
-    ? Math.round(Number(ride.kcal ?? ride.calories_kcal))
-    : undefined;
+    : null;
 
   return {
     duration_s: durationSec,
     distance_m: distanceM,
     elevation_gain_m: elevationGainM,
-    ...(avgPowerW !== undefined ? { avg_power_w: avgPowerW } : {}),
-    ...(maxPowerW !== undefined ? { max_power_w: maxPowerW } : {}),
-    ...(avgHrBpm !== undefined ? { avg_hr_bpm: avgHrBpm } : {}),
-    ...(avgCadenceRpm !== undefined ? { avg_cadence_rpm: avgCadenceRpm } : {}),
-    ...(caloriesKcal !== undefined ? { calories_kcal: caloriesKcal } : {}),
+    extensions: {
+      cycling: {
+        avg_power_w: avgPowerW,
+        avg_hr_bpm: avgHrBpm,
+        avg_cadence_rpm: avgCadenceRpm,
+      },
+    },
   };
 }
 
@@ -365,6 +365,7 @@ export async function buildSignedRideEvents({
   const plainBytes = new TextEncoder().encode(JSON.stringify(telemetry));
   const preview = buildPreviewFromPoints(telemetry.points);
   const summary = summarizeRide(ride, samples);
+  const endTimeSec = startedAtSec + summary.duration_s;
 
   if (privacy === 'followers' && (epoch || extraRecipientPubkeys.length > 0)) {
     const dek = generateAes256Key();
@@ -377,32 +378,34 @@ export async function buildSignedRideEvents({
       fetchImpl,
     });
 
-    const nonceB64 = bytesToBase64(generateAesGcmNonce());
+    /** @type {import('../daft-protocol/types.js').ActivityManifestV1} */
     const manifest = {
-      v: 1,
       type: ACTIVITY_MANIFEST_TYPE,
-      d: dTag,
-      title,
       sport,
-      started_at: startedAtSec,
-      summary,
-      ...(preview ? { preview } : {}),
+      start_time: startedAtSec,
+      end_time: endTimeSec,
+      duration_s: summary.duration_s,
+      distance_m: summary.distance_m,
+      elevation_gain_m: summary.elevation_gain_m,
+      preview,
+      extensions: summary.extensions,
       blob: {
         hash: uploadResult.sha256,
-        size: uploadResult.size,
-        mime: 'application/octet-stream',
-        urls: [uploadResult.url],
+        size_bytes: uploadResult.size,
+        encoding: 'gzip',
+        schema: TELEMETRY_SCHEMA_VERSION,
         encryption: {
           scheme: BLOB_ENCRYPTION_SCHEME_V1,
           dek_b64: bytesToBase64(dek),
-          nonce_b64: nonceB64,
         },
       },
       privacy: {
         mode: 'followers',
+        redacted: false,
       },
     };
 
+    /** @type {import('../daft-protocol/crypto.js').DekWrapTarget} */
     const wrapTarget = epoch
       ? {
           mode: 'epoch',
@@ -440,24 +443,27 @@ export async function buildSignedRideEvents({
     fetchImpl,
   });
 
+  /** @type {import('../daft-protocol/types.js').ActivityManifestV1} */
   const manifest = {
-    v: 1,
     type: ACTIVITY_MANIFEST_TYPE,
-    d: dTag,
-    title,
     sport,
-    started_at: startedAtSec,
-    summary,
-    ...(preview ? { preview } : {}),
+    start_time: startedAtSec,
+    end_time: endTimeSec,
+    duration_s: summary.duration_s,
+    distance_m: summary.distance_m,
+    elevation_gain_m: summary.elevation_gain_m,
+    preview,
+    extensions: summary.extensions,
     blob: {
       hash: uploadResult.sha256,
-      size: uploadResult.size,
-      mime: 'application/octet-stream',
-      urls: [uploadResult.url],
+      size_bytes: uploadResult.size,
+      encoding: 'gzip',
+      schema: TELEMETRY_SCHEMA_VERSION,
       encryption: null,
     },
     privacy: {
       mode: 'public',
+      redacted: false,
     },
   };
 
@@ -501,9 +507,21 @@ export function createDeletionTombstone({ secretKey, targetEventId, dTag, reason
   );
 }
 
+/**
+ * @param {{
+ *   event: any;
+ *   viewerSecretKey?: Uint8Array;
+ *   blossomUrl?: string;
+ *   epochKeyById?: Map<string, Uint8Array>;
+ *   rideDekByEventId?: Map<string, Uint8Array>;
+ *   downloadFn?: typeof downloadBlobFromBlossom;
+ *   fetchImpl?: typeof fetch;
+ * }} opts
+ */
 export async function decodeActivityEvent({
   event,
   viewerSecretKey,
+  blossomUrl,
   epochKeyById = new Map(),
   rideDekByEventId = new Map(),
   downloadFn = downloadBlobFromBlossom,
@@ -523,15 +541,23 @@ export async function decodeActivityEvent({
     throw new Error('Malformed activity manifest JSON');
   }
 
+  const rTagUrl = Array.isArray(event.tags)
+    ? event.tags.find((t) => Array.isArray(t) && t[0] === 'r')?.[1]
+    : undefined;
+  const baseUrl = blossomUrl
+    || (rTagUrl ? new URL(rTagUrl).origin : DEFAULT_DAFT_ENDPOINTS.blossomUrl);
+
   if (parsed?.type === ENCRYPTED_ACTIVITY_TYPE) {
     if (!viewerSecretKey) {
       throw new Error('Viewer secret key required to decrypt followers-only activity');
     }
     const viewerPubkey = getPublicKey(viewerSecretKey);
     const outerBlobHash = event.tags.find((t) => Array.isArray(t) && t[0] === 'x')?.[1] || '';
+    /** @type {import('../daft-protocol/types.js').ActivityEvent} */
+    const typedEvent = /** @type {any} */ (event);
 
     const decrypted = await decryptActivityEnvelope(
-      event,
+      typedEvent,
       parsed,
       outerBlobHash,
       {
@@ -543,17 +569,13 @@ export async function decodeActivityEvent({
     );
 
     const blobRef = decrypted.manifest.blob;
-    const baseUrl = blobRef.urls?.[0]
-      ? new URL(blobRef.urls[0]).origin
-      : DEFAULT_DAFT_ENDPOINTS.blossomUrl;
     const wireBytes = await downloadFn({
       blossomUrl: baseUrl,
       sha256: blobRef.hash,
-      expectedSize: blobRef.size,
+      expectedSize: blobRef.size_bytes,
       fetchImpl,
     });
 
-    const { decryptTelemetryBlob } = await import('../daft-protocol/crypto.js');
     const plainBytes = await decryptTelemetryBlob(wireBytes, decrypted.dek);
     const telemetry = JSON.parse(new TextDecoder().decode(plainBytes));
     return {
@@ -566,13 +588,10 @@ export async function decodeActivityEvent({
   }
 
   if (parsed?.type === ACTIVITY_MANIFEST_TYPE && parsed?.blob?.hash) {
-    const baseUrl = parsed.blob.urls?.[0]
-      ? new URL(parsed.blob.urls[0]).origin
-      : DEFAULT_DAFT_ENDPOINTS.blossomUrl;
     const rawBytes = await downloadFn({
       blossomUrl: baseUrl,
       sha256: parsed.blob.hash,
-      expectedSize: parsed.blob.size,
+      expectedSize: parsed.blob.size_bytes,
       fetchImpl,
     });
     const telemetry = JSON.parse(new TextDecoder().decode(rawBytes));
@@ -803,17 +822,17 @@ export function createDaftBackendController({
       throw new Error('Invalid or unauthorized key grant event');
     }
     const grants = readStorageJson(STORAGE_KEY_GRANTS, { epochs: {}, rides: {} });
-    if (decoded.type === 'epoch-key.v1') {
+    if (decoded.kind === 'epoch') {
       grants.epochs[decoded.epochId] = {
         epochId: decoded.epochId,
         epochKeyBase64: bytesToBase64(decoded.keyBytes),
-        ownerPubkey: decoded.authorPubkey,
+        ownerPubkey: decoded.ownerPubkey,
       };
-    } else if (decoded.type === 'ride-dek.v1') {
+    } else if (decoded.kind === 'ride-dek') {
       grants.rides[decoded.targetEventId] = {
         targetEventId: decoded.targetEventId,
         rideDekBase64: bytesToBase64(decoded.dekBytes),
-        ownerPubkey: decoded.authorPubkey,
+        ownerPubkey: decoded.ownerPubkey,
       };
     }
     writeStorageJson(STORAGE_KEY_GRANTS, grants);
@@ -822,6 +841,7 @@ export function createDaftBackendController({
 
   async function pullActivity(event) {
     const id = identityManager.ensureIdentity();
+    const ep = getEndpoints();
     const grants = readStorageJson(STORAGE_KEY_GRANTS, { epochs: {}, rides: {} });
     const epochMap = new Map();
     const current = getCurrentEpoch();
@@ -836,6 +856,7 @@ export function createDaftBackendController({
     return decodeActivityEvent({
       event,
       viewerSecretKey: id.secretKey,
+      blossomUrl: ep.blossomUrl,
       epochKeyById: epochMap,
       rideDekByEventId: rideMap,
       downloadFn,
@@ -843,7 +864,12 @@ export function createDaftBackendController({
     });
   }
 
-  function grantAccessToFollower(followerPubkeyHex, { targetEventId, blobHash, rideDek } = {}) {
+  /**
+   * @param {string} followerPubkeyHex
+   * @param {{ targetEventId?: string; blobHash?: string; rideDek?: Uint8Array }} [opts]
+   */
+  function grantAccessToFollower(followerPubkeyHex, opts = {}) {
+    const { targetEventId, blobHash, rideDek } = opts;
     const id = identityManager.ensureIdentity();
     const ep = getEndpoints();
     const epoch = targetEventId && blobHash && rideDek ? null : ensureEpoch();

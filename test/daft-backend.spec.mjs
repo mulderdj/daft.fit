@@ -74,7 +74,8 @@ test('publishes and decodes a public kind 1301 ride manifest + Blossom blob', as
     downloadFn: store.downloadFn,
   });
   assert.equal(decoded.encrypted, false);
-  assert.equal(decoded.manifest.title, 'Morning Climb');
+  assert.equal(decoded.manifest.sport, 'cycling');
+  assert.equal(decoded.manifest.duration_s, 2400);
   assert.equal(decoded.telemetry.points.length, 2);
   assert.equal(decoded.telemetry.points[0].power_w, 250);
 });
@@ -123,11 +124,12 @@ test('encrypts followers-only ride and grants epoch key via NIP-59 gift wrap', a
 
   // Bob unwraps and stores the grant, then decrypts Alice's private ride
   const decodedGrant = bobBackend.storeReceivedGrant(grantEvents[0]);
-  assert.equal(decodedGrant.type, 'epoch-key.v1');
+  assert.equal(decodedGrant.kind, 'epoch');
 
   const pulled = await bobBackend.pullActivity(published.activityEvent);
   assert.equal(pulled.encrypted, true);
-  assert.equal(pulled.manifest.title, 'Followers Tempo Loop');
+  assert.equal(pulled.manifest.sport, 'cycling');
+  assert.equal(pulled.manifest.duration_s, 3600);
   assert.equal(pulled.telemetry.points.length, 2);
 });
 
