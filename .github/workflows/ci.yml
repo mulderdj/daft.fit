@@ -19,6 +19,8 @@ jobs:
       # Switch to `npm ci` (and add `cache: "npm"` above) once package-lock.json is committed
       - run: npm install
       - run: npm run typecheck
+      - run: npm run fixtures
+      - run: npm run fixtures
       - run: npm test
       - run: npm run build
 

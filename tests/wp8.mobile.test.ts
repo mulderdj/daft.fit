@@ -246,6 +246,8 @@ describe("WP8 (M1.5 Track B) — Capacitor Native HTTP Adapter for Blossom", () 
       platform: "web",
       isNative: false,
       httpTransport: "browser-fetch",
+      keyStorage: "indexeddb",
+      keyStorage: "indexeddb",
     });
 
     const androidRuntime: CapacitorRuntimeLike = {
@@ -259,6 +261,8 @@ describe("WP8 (M1.5 Track B) — Capacitor Native HTTP Adapter for Blossom", () 
       platform: "android",
       isNative: true,
       httpTransport: "capacitor-native-http",
+      keyStorage: "indexeddb",
+      keyStorage: "indexeddb",
     });
   });
 });
