@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#151B23" />
+        <link rel="apple-touch-icon" sizes="180x180" href="favicon-180.png">
+        <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+        <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+        <title>Privacy · Soigneur Studio</title>
+        <meta name="description" content="Where Soigneur Studio keeps your data">
+        <style>
+         :root {
+             --bg: #151B23; --surface: #1C242F; --line: #2D3847; --ink: #E9EEF4; --muted: #8C98A8; --accent: #4C9AFF;
+             color-scheme: dark;
+         }
+         @media (prefers-color-scheme: light) {
+             :root { --bg: #ECEFF3; --surface: #FFFFFF; --line: #D6DCE4; --ink: #18212C; --muted: #5D6A7A; --accent: #1F6FE0; color-scheme: light; }
+         }
+         body {
+             margin: 0;
+             padding: 32px max(16px, env(safe-area-inset-left, 0px)) 64px max(16px, env(safe-area-inset-right, 0px));
+             background: var(--bg);
+             color: var(--ink);
+             font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         }
+         main { max-width: 68ch; margin: 0 auto; }
+         h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+         h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+         p, li { color: var(--ink); }
+         .lede { color: var(--muted); margin-top: 0; }
+         a { color: var(--accent); }
+         ul { padding-left: 1.2em; }
+         footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; }
+        </style>
+    </head>
+
+    <body>
+        <main>
+            <h1>Privacy</h1>
+            <p class="lede">Soigneur Studio is software you run yourself. There is no company behind it that receives your data: whoever runs the server you use is in charge of it.</p>
+
+            <h2>On your device</h2>
+            <p>Your riders, workouts, rides (the last 7 as .fit files), ride summaries, training plan, health data and settings are kept in this browser's storage on this device. You can export rides as .fit files and remove a rider, with their data, from the rider menu.</p>
+
+            <h2>On your account server</h2>
+            <p>When you sign in, your account, profile (FTP, weight, W′, threshold heart rate), workouts, rides, plan, ratings and hidden rides are synced to the account server, so your other devices have them too. The server is the one you or your household run (for example with Docker Compose). Its administrator can see the accounts on it and can delete them.</p>
+
+            <h2>Services you connect</h2>
+            <p>Only if you connect them, per rider:</p>
+            <ul>
+                <li><b>Strava</b> and <b>intervals.icu</b>: new rides are uploaded to your account there. intervals.icu also sends your activities and planned workouts back, and receives the workouts you plan.</li>
+                <li><b>Garmin</b>: with your own Personal API key, the server reads your health data (HRV, resting heart rate, sleep, Body Battery, stress, weight, VO2max) and activities. It only reads.</li>
+            </ul>
+            <p>The keys and tokens for these services stay on the account server; they are not sent to your browser. Disconnecting removes them; the rides and data already brought in stay.</p>
+
+            <h2>Bluetooth and USB</h2>
+            <p>The browser asks before the app may use Bluetooth (trainer, sensors) or a USB ANT+ stick. Sensor data stays in the app and goes nowhere else unless you upload a ride.</p>
+
+            <h2>Other requests</h2>
+            <p>The app loads its fonts from Google Fonts, so your browser contacts Google when the page opens. There is no tracking, advertising or analytics.</p>
+
+            <footer>Soigneur Studio is open-source software under the MIT Licence. <a href="./">Back to the app</a></footer>
+        </main>
+    </body>
+</html>

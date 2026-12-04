@@ -1,0 +1,777 @@
+/*
+ * Base: reset, typography, page shell and the bottom bar (<app-bar>).
+ */
+
+@layer base {
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+/* hidden means hidden, whatever display a component sets */
+[hidden] {
+    display: none !important;
+}
+
+html {
+    font-size: 62.5%; /* 1rem = 10px, as the original app */
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-text);
+    font-size: var(--text-m);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+code,
+pre,
+[contenteditable] {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+h1, h2, h3, h4 {
+    margin: 0;
+    font-weight: var(--weight-bold);
+    line-height: 1.2;
+}
+
+p { margin: 0; }
+
+a { color: var(--link, var(--accent)); }
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+img,
+svg {
+    display: block;
+    max-width: 100%;
+}
+
+/* old-browser notice (no Web Bluetooth) on Ride & Settings */
+#compatibility--cont {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    margin-left: var(--nav-rail-w, 0px);
+    padding: var(--space-2) var(--space-4);
+    padding-top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+    background-color: var(--danger);
+    color: var(--on-danger);
+    font-size: var(--text-s);
+    font-weight: var(--weight-medium);
+    text-align: center;
+}
+
+#compatibility--cont .compat-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+#compatibility--cont p {
+    display: inline;
+}
+
+#compatibility--cont p::after {
+    content: " ";
+}
+
+#compatibility--cont a {
+    color: var(--on-danger);
+    font-weight: var(--weight-bold);
+}
+
+#compatibility--cont .compat-dismiss {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--on-danger) 14%, transparent);
+    color: var(--on-danger);
+    font-size: var(--text-l);
+    line-height: 1;
+    cursor: pointer;
+}
+
+#compatibility--cont .compat-dismiss:hover {
+    background: color-mix(in srgb, var(--on-danger) 24%, transparent);
+}
+
+dd,
+td,
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+    outline: var(--focus-w) solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* ---------- page shell ---------- */
+
+.wrapper {
+    min-height: 100dvh;
+    padding-left: var(--nav-rail-w, 0px);
+    padding-bottom: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px));
+    background-color: var(--bg);
+}
+
+.page {
+    display: none;
+    min-height: 0;
+    padding: 0;
+}
+
+.page:not(#home-page) {
+    padding-top: env(safe-area-inset-top, 0px);
+}
+
+.page.active {
+    display: block;
+}
+
+.page-content {
+    width: 100%;
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: var(--space-2)
+             calc(var(--space-2) + env(safe-area-inset-right, 0px))
+             var(--space-2)
+             calc(var(--space-2) + env(safe-area-inset-left, 0px));
+}
+
+.page-title {
+    font-size: var(--text-l);
+    margin-bottom: var(--space-2);
+}
+
+@media (min-width: 600px) {
+    .page-content {
+        padding: var(--space-3)
+                 calc(var(--space-3) + env(safe-area-inset-right, 0px))
+                 var(--space-3)
+                 calc(var(--space-3) + env(safe-area-inset-left, 0px));
+    }
+
+    .page-title {
+        font-size: var(--text-xl);
+        margin-bottom: var(--space-3);
+    }
+}
+}
+
+/* ---------- adaptive navigation shell (<app-bar>) ---------- */
+
+@layer layout {
+.app-bar {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: var(--z-bar);
+    height: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px));
+    padding: 0
+             calc(var(--space-2) + env(safe-area-inset-right, 0px))
+             env(safe-area-inset-bottom, 0px)
+             calc(var(--space-2) + env(safe-area-inset-left, 0px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    background-color: var(--surface);
+    border-top: var(--line-w) solid var(--line);
+}
+
+.app-bar__dock {
+    display: contents;
+}
+
+.app-bar__name {
+    display: none;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--weight-bold);
+    font-size: var(--text-m);
+}
+
+.app-bar__live {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-num);
+    font-size: var(--text-m);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+}
+
+.app-bar__return {
+    min-height: 36px;
+    padding: 0 var(--space-3);
+}
+
+@media (pointer: coarse) {
+    .app-bar__return {
+        min-height: var(--tap);
+    }
+}
+
+.app-bar__controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-2);
+    order: 3;
+}
+
+/* the ride controls (watch-control shows/hides them with style.display) */
+.app-bar .control--btn {
+    width: var(--tap);
+    height: var(--tap);
+    border-radius: var(--radius-pill);
+    place-items: center;
+    color: var(--ink);
+    cursor: pointer;
+    transition: background-color var(--ease);
+}
+
+.app-bar .control--btn[style*="inline-block"],
+.app-bar .control--btn:not([style*="none"]) {
+    display: inline-grid !important;
+}
+
+.app-bar .control--btn:hover {
+    background-color: var(--surface-2);
+}
+
+.app-bar .control--btn--icon {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+}
+
+.app-bar #watch-stop[data-armed="1"] {
+    background-color: var(--danger);
+    color: var(--on-danger);
+}
+
+.app-bar #activity-discard:hover {
+    color: var(--danger);
+}
+
+.app-bar #watch-start {
+    width: 52px;
+    height: 52px;
+    background-color: var(--ink);
+    color: var(--bg);
+}
+
+.app-bar #watch-start .control--btn--icon {
+    width: 28px;
+    height: 28px;
+}
+
+.app-bar .app-bar__menu {
+    display: none;
+}
+
+.app-bar__tabs {
+    display: contents;
+}
+
+.app-bar__tab {
+    min-width: 0;
+    height: var(--tap);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: var(--radius-m);
+    color: var(--muted);
+    cursor: pointer;
+    transition: color var(--ease), background-color var(--ease);
+}
+
+.app-bar__tab:hover {
+    color: var(--ink);
+}
+
+.app-bar__tab.active {
+    color: var(--ink);
+}
+
+.app-bar__tab-icon {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    fill: currentColor;
+}
+
+.app-bar__tab-label {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+}
+
+/* phone Ride idle: Ride · Feed · ▶ · Plan · Progress (Settings is in Ride header) */
+.app-bar[data-page="home"][data-mode="idle"] #settings-tab-btn {
+    display: none;
+}
+
+.app-bar__tab:nth-child(1) { order: 1; }
+.app-bar__tab:nth-child(2) { order: 2; }
+.app-bar__tab:nth-child(3) { order: 4; }
+.app-bar__tab:nth-child(4) { order: 5; }
+.app-bar__tab:nth-child(5) { order: 6; }
+
+/* non-Ride pages while idle (< 900 px): clean 5-tab bar, zero idle Play button */
+@media (max-width: 899px), (max-height: 599px) {
+    .app-bar:not([data-page="home"])[data-mode="idle"] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="idle"] .app-bar__dock {
+        display: none;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="idle"] .app-bar__tabs {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: var(--space-1);
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="idle"] .app-bar__tab {
+        order: 0;
+    }
+}
+
+/* portrait phone/tablet (< 900 px, height >= 600 px), riding on non-Ride pages:
+   Active Session Mini-Bar stacked above the 5-tab navigation bar */
+@media (max-width: 899px) and (min-height: 600px) {
+    body:not([data-shell-page="home"])[data-shell-mode="riding"] {
+        --app-bar-h: 112px;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 48px 64px;
+        align-items: stretch;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__dock {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+        border-bottom: var(--line-w) solid var(--line);
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__live {
+        flex: 1;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__name,
+    .app-bar:not([data-page="home"])[data-mode="riding"] #watch-back,
+    .app-bar:not([data-page="home"])[data-mode="riding"] #watch-lap,
+    .app-bar:not([data-page="home"])[data-mode="riding"] #watch-stop {
+        display: none !important;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__controls {
+        order: 0;
+        gap: var(--space-1);
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] #watch-start {
+        width: var(--tap);
+        height: var(--tap);
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__menu {
+        display: none !important;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__tabs {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        align-items: center;
+        gap: var(--space-1);
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__tab {
+        order: 0 !important;
+    }
+}
+
+/* medium portrait tablet (600–899 px) on Ride page: name · controls · tabs */
+@media (min-width: 600px) and (max-width: 899px) and (min-height: 600px) {
+    body[data-shell-page="home"] {
+        --app-bar-h: 68px;
+    }
+
+    .app-bar[data-page="home"] {
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.4fr);
+        padding: 0
+                 calc(var(--space-3) + env(safe-area-inset-right, 0px))
+                 env(safe-area-inset-bottom, 0px)
+                 calc(var(--space-3) + env(safe-area-inset-left, 0px));
+        gap: var(--space-2);
+    }
+
+    .app-bar[data-page="home"][data-mode="idle"] #settings-tab-btn {
+        display: flex;
+    }
+
+    .app-bar[data-page="home"] .app-bar__name {
+        display: block;
+        order: 1;
+        justify-self: start;
+    }
+
+    .app-bar[data-page="home"] .app-bar__controls {
+        order: 2;
+    }
+
+    .app-bar[data-page="home"] .app-bar__tabs {
+        order: 3;
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--space-half);
+    }
+
+    .app-bar[data-page="home"] .app-bar__tab {
+        order: 0 !important;
+        min-width: var(--tap);
+        padding: 0 var(--space-1);
+    }
+
+    .app-bar[data-page="home"] .app-bar__tab.active {
+        background-color: var(--surface-2);
+    }
+}
+
+/* Desktop & Landscape Tablet (>= 900 px, height >= 600 px):
+   Persistent Left Navigation Rail + contextual bottom Ride / Active Session dock */
+@media (min-width: 900px) and (min-height: 600px) {
+    :root, body {
+        --nav-rail-w: 84px;
+        --app-bar-h: var(--ride-dock-h, 64px);
+    }
+
+    body:not([data-shell-page="home"])[data-shell-mode="idle"] {
+        --app-bar-h: 0px;
+    }
+
+    body:not([data-shell-page="home"])[data-shell-mode="riding"] {
+        --app-bar-h: 56px;
+    }
+
+    .app-bar {
+        inset: 0 auto 0 0;
+        width: var(--nav-rail-w);
+        height: 100dvh;
+        padding: calc(var(--space-3) + env(safe-area-inset-top, 0px))
+                 var(--space-1)
+                 calc(var(--space-3) + env(safe-area-inset-bottom, 0px))
+                 calc(var(--space-1) + env(safe-area-inset-left, 0px));
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: space-between;
+        border-top: 0;
+        border-right: var(--line-w) solid var(--line);
+    }
+
+    .app-bar[data-page="home"][data-mode="idle"] #settings-tab-btn {
+        display: flex;
+    }
+
+    .app-bar__tabs {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        order: 1;
+    }
+
+    .app-bar__tab {
+        order: 0 !important;
+        width: 100%;
+        min-height: 52px;
+        padding: var(--space-1) var(--space-2);
+    }
+
+    .app-bar__tab.active {
+        background-color: var(--surface-2);
+    }
+
+    /* contextual bottom Ride / Active Session dock to the right of the left rail */
+    .app-bar__dock {
+        position: fixed;
+        left: var(--nav-rail-w);
+        right: 0;
+        bottom: 0;
+        height: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px));
+        padding: 0
+                 calc(var(--space-4) + env(safe-area-inset-right, 0px))
+                 env(safe-area-inset-bottom, 0px)
+                 var(--space-4);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+        gap: var(--space-4);
+        background-color: var(--surface);
+        border-top: var(--line-w) solid var(--line);
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="idle"] .app-bar__dock {
+        display: none;
+    }
+
+    .app-bar[data-page="home"] .app-bar__name {
+        display: block;
+        grid-column: 1;
+        justify-self: start;
+    }
+
+    .app-bar[data-page="home"] .app-bar__controls {
+        grid-column: 2;
+        order: 0;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__dock {
+        display: flex;
+        justify-content: space-between;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__name {
+        display: block;
+        color: var(--muted);
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__live {
+        margin-right: auto;
+    }
+
+    .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__controls {
+        order: 0;
+    }
+}
+
+@media (min-width: 1280px) and (min-height: 600px) {
+    :root, body {
+        --nav-rail-w: 176px;
+    }
+
+    .app-bar {
+        padding-inline: var(--space-2);
+    }
+
+    .app-bar__tab {
+        flex-direction: row;
+        justify-content: flex-start;
+        min-height: var(--tap);
+        gap: var(--space-3);
+        padding: 0 var(--space-3);
+    }
+
+    .app-bar__tab-label {
+        font-size: var(--text-s);
+    }
+}
+
+/* phone Ride riding & handlebar landscape: only the ride controls; pages behind the menu button */
+@media (max-width: 599px), (max-height: 599px) and (orientation: landscape) {
+    .app-bar[data-page="home"][data-mode="riding"],
+    .app-bar[data-mode="riding"] {
+        /* Note: portrait non-home riding is handled above by min-height: 600px */
+    }
+}
+
+@media (max-width: 599px) {
+    .app-bar[data-page="home"][data-mode="riding"] {
+        grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
+    }
+
+    .app-bar[data-page="home"][data-mode="riding"] .app-bar__name {
+        display: none;
+    }
+
+    .app-bar[data-page="home"][data-mode="riding"] .app-bar__controls {
+        grid-column: 2;
+        order: 0;
+    }
+
+    .app-bar[data-page="home"][data-mode="riding"] .app-bar__menu {
+        display: inline-grid;
+        grid-column: 3;
+    }
+
+    .app-bar[data-page="home"][data-mode="riding"] .app-bar__tabs {
+        display: none;
+    }
+
+    .app-bar[data-page="home"][data-mode="riding"][data-menu-open] .app-bar__tabs {
+        position: absolute;
+        inset: auto var(--space-2) calc(100% + var(--space-2)) var(--space-2);
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        padding: var(--space-2);
+        background-color: var(--surface);
+        border: var(--line-w) solid var(--line);
+        border-radius: var(--radius-m);
+        box-shadow: var(--shadow);
+    }
+
+    .app-bar[data-page="home"][data-mode="riding"][data-menu-open] .app-bar__tab {
+        order: 0;
+    }
+}
+
+@media (max-height: 599px) and (orientation: landscape) {
+    .app-bar[data-mode="riding"] {
+        grid-template-columns: minmax(0, 1fr) auto var(--tap);
+    }
+
+    .app-bar[data-mode="riding"] .app-bar__dock {
+        display: contents;
+    }
+
+    .app-bar[data-mode="riding"] .app-bar__name,
+    .app-bar[data-mode="riding"] .app-bar__return {
+        display: none !important;
+    }
+
+    .app-bar[data-mode="riding"] .app-bar__live {
+        grid-column: 1;
+        padding-left: var(--space-2);
+    }
+
+    .app-bar[data-mode="riding"] .app-bar__controls {
+        grid-column: 2;
+        order: 0;
+    }
+
+    .app-bar[data-mode="riding"] .app-bar__menu {
+        display: inline-grid;
+        grid-column: 3;
+    }
+
+    .app-bar[data-mode="riding"] .app-bar__tabs {
+        display: none;
+    }
+
+    .app-bar[data-mode="riding"][data-menu-open] .app-bar__tabs {
+        position: absolute;
+        inset: auto var(--space-2) calc(100% + var(--space-2)) var(--space-2);
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        padding: var(--space-2);
+        background-color: var(--surface);
+        border: var(--line-w) solid var(--line);
+        border-radius: var(--radius-m);
+        box-shadow: var(--shadow);
+    }
+
+    .app-bar[data-mode="riding"][data-menu-open] .app-bar__tab {
+        order: 0;
+    }
+}
+
+/* Simulator indicator (?simulate): docked in the left rail on desktop, unobtrusive status pill on mobile */
+.sim-badge {
+    position: fixed;
+    top: calc(var(--space-1) + env(safe-area-inset-top, 0px));
+    right: calc(var(--space-2) + env(safe-area-inset-right, 0px));
+    z-index: var(--z-raised);
+    padding: 2px var(--space-2);
+    border: var(--line-w) solid color-mix(in srgb, var(--warn) 45%, var(--line));
+    border-radius: var(--radius-pill);
+    background-color: color-mix(in srgb, var(--surface) 88%, transparent);
+    color: var(--warn);
+    font-size: 10px;
+    font-weight: var(--weight-bold);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+@media (max-width: 899px), (max-height: 599px) {
+    /* keep simulator pill clear of top-right header buttons by tucking above the bottom bar left corner */
+    .sim-badge {
+        top: auto;
+        right: auto;
+        left: calc(var(--space-2) + env(safe-area-inset-left, 0px));
+        bottom: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px) + 4px);
+        opacity: 0.78;
+    }
+}
+
+@media (min-width: 900px) and (min-height: 600px) {
+    .app-bar > .sim-badge {
+        position: static;
+        order: 2;
+        align-self: stretch;
+        text-align: center;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: var(--space-1) var(--space-2);
+    }
+}
+
+/* On touch phones (outside riding), full screen hides the bottom bar; while
+   riding, watch controls stay reachable. On desktop, OS fullscreen hides
+   browser chrome while keeping the ride controls bar visible. The Android app
+   keeps the bottom bar: there full screen hides Android's bars. */
+@media (pointer: coarse) {
+    html:not(.is-native-app) body.is-app-full:not(:has(app-bar[data-mode="riding"])) {
+        --app-bar-h: 0px;
+    }
+
+    html:not(.is-native-app) body.is-app-full:not(:has(app-bar[data-mode="riding"])) .app-bar {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+}
+
+/* in-ride controls on touch screens: bigger targets, and End set apart from Pause / Lap so a bump can't stop the ride */
+@media (pointer: coarse) {
+    .app-bar__controls { gap: var(--space-3); }
+    .app-bar .control--btn:not(#watch-start) { width: 52px; height: 52px; }
+    .app-bar #watch-stop { margin-inline-start: var(--space-3); }
+}

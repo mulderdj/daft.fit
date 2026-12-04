@@ -1,0 +1,13 @@
+# The standalone server: the account server behind HTTPS, without the web
+# app, for riders who use the Android or desktop app. Same containers and
+# data as docker-compose.yml, so either one can run:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
+#   docker compose up -d --build        # back to server + web app
+
+services:
+  web:
+    build:
+      context: .
+      target: server
+    image: soigneur-studio-server

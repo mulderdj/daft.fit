@@ -1,0 +1,739 @@
+/*
+ * Settings page layout: Devices, Ride & Trainer, Appearance, About.
+ * One column on phones and tablets; two columns from 1200 px.
+ */
+
+@layer pages {
+.settings,
+.sub-tab.settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    text-align: left;
+}
+
+@media (min-width: 600px) {
+    .settings,
+    .sub-tab.settings {
+        gap: var(--space-3);
+    }
+}
+
+.settings__heading {
+    margin: var(--space-1) 0 var(--space-2);
+    color: var(--muted);
+    font-size: 0.85em;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+/* ---------- profile ---------- */
+
+.settings-tiles--cont {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.settings-tile {
+    display: grid;
+    grid-template-columns: minmax(56px, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.settings-tile--label {
+    color: var(--muted);
+    font-size: 0.85em;
+    font-weight: var(--weight-bold);
+}
+
+.settings-tile--input {
+    width: 100%;
+    font-family: var(--font-num);
+    font-size: var(--text-l);
+    font-weight: var(--weight-bold);
+}
+
+.settings-btn-row {
+    display: grid;
+    grid-template-columns: minmax(56px, auto) auto;
+    justify-content: start;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+}
+
+/* ---------- devices ---------- */
+
+.settings__devices {
+    display: grid;
+    gap: var(--space-2);
+    align-content: start;
+}
+
+.settings__devices .card__title {
+    margin-bottom: 0;
+}
+
+.devices-empty {
+    margin: 0;
+    padding: var(--space-1) 0;
+}
+
+.devices-add {
+    justify-self: start;
+}
+
+.devices-picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background-color: var(--surface-2);
+}
+
+.devices-picker__item {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 0 var(--space-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.devices-auto {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--tap);
+    padding-top: var(--space-1);
+    border-top: var(--line-w) solid var(--line);
+    color: var(--muted);
+    font-size: 0.85em;
+    cursor: pointer;
+}
+
+.devices-auto input {
+    width: 18px;
+    height: 18px;
+}
+
+.device-card {
+    padding: 0;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background-color: var(--surface-2);
+}
+
+.device-card--footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: var(--line-w) solid var(--line);
+}
+
+.device-card--static .device-card--footer {
+    padding: var(--space-2) var(--space-3);
+}
+
+.device-card--forget {
+    min-height: 32px;
+    padding: 0 var(--space-2);
+}
+
+@media (pointer: coarse) {
+    .device-card--forget {
+        min-height: var(--tap);
+        padding: 0 var(--space-3);
+    }
+}
+
+.device-card--head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 54px;
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+    list-style: none;
+    cursor: pointer;
+}
+
+.device-card--head::-webkit-details-marker {
+    display: none;
+}
+
+.device-card--static .device-card--head {
+    cursor: default;
+}
+
+.device-card--info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-half);
+}
+
+.device-card--title {
+    color: var(--ink);
+    font-size: var(--text-m);
+    font-weight: var(--weight-bold);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.device-card--name {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.device-card--meta {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.device-card--chevron {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: var(--muted);
+    transition: transform var(--ease);
+}
+
+details.device-card[open] .device-card--chevron {
+    transform: rotate(180deg);
+}
+
+.device-card--body {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    border-top: var(--line-w) solid var(--line);
+}
+
+.device-card--sources {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+
+@media (min-width: 520px) {
+    .device-card--sources {
+        grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    }
+}
+
+.device-card--spin-down:not([hidden]) {
+    display: grid;
+    padding-top: var(--space-1);
+    border-top: var(--line-w) solid var(--line);
+}
+
+.device-card--spin-down .list-row {
+    justify-content: space-between;
+    padding-inline: 0;
+}
+
+.device-card--ant {
+    display: grid;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: var(--line-w) solid var(--line);
+}
+
+.device-card--ant-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* connect button with its live status dot */
+.connection-icon-switch {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--tap);
+    height: var(--tap);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background-color: var(--surface);
+    cursor: pointer;
+    transition: background-color var(--ease), border-color var(--ease);
+}
+
+.connection-icon-switch:hover {
+    border-color: var(--muted);
+}
+
+.connection-icon-switch--icon {
+    width: 22px;
+    height: 22px;
+    fill: var(--ink);
+}
+
+.connection-icon-switch--icon.disabled {
+    fill: var(--muted);
+}
+
+.connection-icon-switch--indicator {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    width: 9px;
+    height: 9px;
+    border-radius: var(--radius-pill);
+    background-color: var(--muted);
+    box-shadow: 0 0 0 2px var(--surface);
+}
+
+.connection-icon-switch--indicator.on,
+.connection-icon-switch--indicator.success { background-color: var(--good); }
+.connection-icon-switch--indicator.loading { background-color: var(--warn); }
+.connection-icon-switch--indicator.off,
+.connection-icon-switch--indicator.fail    { background-color: var(--danger); }
+
+/* compact data-source toggle pills */
+.source-switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+    min-height: 50px;
+    padding: var(--space-1) var(--space-2);
+    border: var(--line-w) solid transparent;
+    border-radius: var(--radius-s);
+    background-color: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color var(--ease), color var(--ease);
+}
+
+.source-switch:hover {
+    border-color: var(--line);
+}
+
+.source-switch.active {
+    border-color: var(--line);
+    color: var(--ink);
+}
+
+.source-switch--info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-half);
+}
+
+.source-switch--label {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.source-switch--value {
+    display: block;
+    min-width: 0;
+    font-family: var(--font-num);
+    font-size: var(--text-l);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.toggle--button {
+    flex: none;
+    width: 30px;
+    height: 18px;
+    color: var(--muted);
+}
+
+.toggle--button .on { display: none; }
+.toggle--button .off { display: block; }
+.toggle--button.active { color: var(--good); }
+.toggle--button.active .on { display: block; }
+.toggle--button.active .off { display: none; }
+
+/* battery: outline with a fill that JS sizes */
+battery-level {
+    position: relative;
+    flex: none;
+    width: 26px;
+    height: 13px;
+    border: var(--focus-w) solid transparent;
+    border-radius: 3px;
+}
+
+battery-level:not(.ok):not(.low):not(.critical) {
+    display: none;
+}
+
+battery-level .battery--level {
+    position: absolute;
+    inset: 1px 1px 1px auto;
+}
+
+battery-level::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 2px;
+    width: 3px;
+    height: 5px;
+}
+
+battery-level.ok        { border-color: var(--ink); }
+battery-level.ok .battery--level,
+battery-level.ok::before { background-color: var(--ink); }
+battery-level.low       { border-color: var(--warn); }
+battery-level.low .battery--level,
+battery-level.low::before { background-color: var(--warn); }
+battery-level.critical  { border-color: var(--danger); }
+battery-level.critical .battery--level,
+battery-level.critical::before { background-color: var(--danger); }
+
+.ant-not-supported {
+    display: none !important;
+}
+
+/* ---------- options ---------- */
+
+.settings__options .list--row--outer {
+    border-bottom: var(--line-w) solid var(--line);
+}
+
+.settings__options .list--row--outer:last-child {
+    border-bottom: 0;
+}
+
+.settings__options .list--heading--cont {
+    padding: 0;
+}
+
+.settings__options .list-row {
+    justify-content: space-between;
+    border-bottom: 0;
+    padding: var(--space-1) 0;
+    min-height: 48px;
+}
+
+.option--name {
+    font-weight: var(--weight-medium);
+}
+
+.option--hint {
+    display: block;
+    font-weight: normal;
+    font-size: var(--text-s);
+    color: var(--muted);
+}
+
+.option--value.btn,
+.settings-switch-btn-cont {
+    min-width: 96px;
+    text-transform: uppercase;
+}
+
+.sound--row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.sound--row .sound--item {
+    color: var(--ink);
+}
+
+.sound--row .sound--item svg {
+    fill: currentColor;
+}
+
+.sound--volume {
+    min-width: 48px;
+    text-align: right;
+    font-family: var(--font-num);
+    font-size: var(--text-m);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+}
+
+.settings__local-activities {
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+    border-top: var(--line-w) solid var(--line);
+}
+
+.settings__local-activities > summary {
+    min-height: var(--tap);
+    display: flex;
+    align-items: center;
+    font-size: var(--text-s);
+    font-weight: var(--weight-medium);
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.settings__local-activities[open] > summary {
+    color: var(--ink);
+    margin-bottom: var(--space-1);
+}
+
+body.role-coach .settings__athlete-only,
+body.role-coach .settings__storage {
+    display: none !important;
+}
+
+/* ---------- about ---------- */
+
+.settings__about {
+    display: grid;
+    gap: var(--space-2);
+    color: var(--muted);
+    font-size: 0.85em;
+}
+
+.settings__about a {
+    text-transform: none;
+}
+
+/* ---------- ANT+ pairing dialog ---------- */
+
+#ant-device-request {
+    display: contents;
+}
+
+.device-request--dialog {
+    padding: 0;
+    overflow: hidden;
+    text-align: left;
+}
+
+.device-request--wrapper {
+    width: 100%;
+    background-color: var(--surface);
+    text-align: left;
+}
+
+.device-request--list {
+    min-height: 120px;
+}
+
+.device-request--item {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    align-items: center;
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 var(--space-4);
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.device-request--item.active {
+    background-color: var(--surface-2);
+}
+
+.device-request--item--number {
+    font-weight: var(--weight-bold);
+}
+
+.device-request--controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border-top: var(--line-w) solid var(--line);
+}
+
+.device-request--status {
+    flex: 1;
+    color: var(--muted);
+    font-size: 0.85em;
+}
+
+.device-request--controls > div:empty {
+    display: none;
+}
+
+.device-request--controls button {
+    min-height: var(--tap);
+    padding: 0 var(--space-4);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background-color: var(--surface-2);
+    color: var(--ink);
+    font-weight: var(--weight-bold);
+    cursor: pointer;
+}
+
+/* ---------- desktop: balanced two columns without empty voids ---------- */
+
+@media (min-width: 1040px) {
+    .settings:not(body.role-coach *),
+    .sub-tab.settings:not(body.role-coach *) {
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        align-items: start;
+    }
+
+    .settings__devices {
+        grid-column: 1;
+        grid-row: 1 / span 6;
+    }
+
+    .settings__athlete,
+    .settings__ride,
+    .settings__storage,
+    .settings__appearance,
+    .settings__server,
+    .settings__about {
+        grid-column: 2;
+    }
+}
+
+/* threshold heart rate per sport (hr-thresholds) */
+hr-thresholds {
+    display: block;
+    margin-top: var(--space-2);
+}
+
+.settings-tile--hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.settings-tile--unit {
+    color: var(--muted);
+    font-size: 0.85em;
+}
+
+.hr-thresholds__save {
+    justify-self: start;
+}
+
+/* the logo with its title (About): the ink follows the theme */
+.about__logo {
+    display: block;
+    width: min(220px, 100%);
+    height: auto;
+    margin: var(--space-1) 0 var(--space-2);
+    color: var(--ink);
+}
+
+material-seed-control[hidden],
+map-provider-config[hidden] { display: none; }
+
+.map-config__fields {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+}
+
+.map-config__field {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    color: var(--muted);
+}
+
+.voice-coach__voice {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+}
+
+.voice-coach__select {
+    min-height: var(--tap);
+    max-width: 180px;
+    min-width: 0;
+}
+
+.map-style__select {
+    min-height: var(--tap);
+    max-width: 200px;
+}
+
+.material-seed__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.material-seed__picker {
+    width: var(--tap);
+    height: var(--tap);
+    padding: 3px;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background-color: var(--surface-2);
+    cursor: pointer;
+}
+}
+
+/* Settings -> Server (the Android app) */
+.server-address {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.server-address__input {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+.server-address__status {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.server-address__status:empty { display: none; }
+
+/* virtual partner: mode and the steady speed */
+.partner-setting {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+.partner-setting select,
+.partner-setting input {
+    width: auto;
+    min-height: var(--tap);
+}
+.partner-setting input {
+    width: 5.5em;
+}
+.partner-setting__speed {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1, 4px);
+}
+.partner-setting__speed[hidden] {
+    display: none;
+}

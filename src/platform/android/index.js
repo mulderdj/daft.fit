@@ -1,0 +1,51 @@
+// @ts-check
+//
+// The Android patch (Capacitor), loaded by src/platform/index.js only in the
+// app. Bluetooth goes through the native plugin, GPS too (kept going in the
+// background), the screen stays on (the WebView may have no Screen Wake
+// Lock), and full screen hides the system bars and steps around the camera
+// hole.
+//
+
+import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { KeepAwake } from '@capacitor-community/keep-awake';
+import { xf } from '../../functions.js';
+import { fileHandler } from '../../file.js';
+import { installNativeBluetooth } from './bluetooth.js';
+import { installNativeGeolocation } from './gps.js';
+import { startCutout, shareNativeFile } from './cutout.js';
+
+if(installNativeBluetooth()) {
+    installNativeGeolocation();
+    startCutout();
+    fileHandler.setExporter(shareNativeFile);
+
+    // Keep the screen awake only while a ride is actively running or paused
+    const syncWake = status => {
+        const active = status === 'started' || status === 'paused';
+        (active ? KeepAwake.keepAwake() : KeepAwake.allowSleep())
+            .catch(e => console.warn(':native :keep-awake', e));
+    };
+    syncWake('stopped');
+    xf.sub('db:watchStatus', syncWake);
+
+    // Keep system status/navigation bar icons legible across dark and light themes
+    const syncBarStyle = mode => {
+        const style = mode === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark;
+        SystemBars.setStyle({style}).catch(err => console.warn(':native :system-bars', err));
+    };
+    const isLight = document.body?.classList.contains('white-theme') ||
+        (document.body?.classList.contains('auto-theme') &&
+            typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
+    syncBarStyle(isLight ? 'light' : 'dark');
+    window.addEventListener('theme:changed', e => {
+        const mode = /** @type {CustomEvent} */ (e).detail?.mode;
+        if(mode === 'light' || mode === 'dark') syncBarStyle(mode);
+    });
+
+    // Full screen hides Android's status and navigation bars too (a swipe from the edge shows them for a moment)
+    window.addEventListener('app:fullscreen', e => {
+        const full = /** @type {CustomEvent} */ (e).detail === true;
+        (full ? SystemBars.hide() : SystemBars.show()).catch(err => console.warn(':native :system-bars', err));
+    });
+}

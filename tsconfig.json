@@ -1,28 +1,47 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "useDefineForClassFields": true,
-    "module": "ESNext",
-    "lib": [
-      "ES2022",
-      "DOM",
-      "DOM.Iterable"
-    ],
-    "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": false,
-    "isolatedModules": true,
-    "moduleDetection": "force",
+    "allowJs": true,
+    "checkJs": false,
     "noEmit": true,
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-    "noUncheckedIndexedAccess": false
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "noImplicitThis": true,
+    "alwaysStrict": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
   },
   "include": [
-    "src",
-    "tests",
-    "scripts"
+    "src/analytics.js",
+    "src/avatar.js",
+    "src/physics.js",
+    "src/power-match.js",
+    "src/fuelling.js",
+    "src/training/**/*.js",
+    "src/analysis/**/*.js",
+    "src/views/charts/tooltip.js",
+    "src/views/charts/live-chart-data.js",
+    "src/views/toast.js",
+    "src/views/confirm.js",
+    "src/views/*.js",
+    "src/layout/**/*.js",
+    "src/models/**/*.js",
+    "src/storage/**/*.js",
+    "src/workouts/**/*.js",
+    "src/account/**/*.js",
+    "src/*.js",
+    "server/**/*.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "server/**/*.spec.mjs"
   ]
 }

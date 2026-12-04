@@ -1,0 +1,461 @@
+// @ts-check
+import { xf, exists, empty, equals, escapeHtml } from '../functions.js';
+import { models } from '../models/models.js';
+import { intervalsToGraph, courseToGraph, renderInfo } from './workout-graph.js';
+import { bindActivate } from './data-views.js';
+import { confirmAction } from './confirm.js';
+
+/** @type {Map<string, {workout: any, ftp: number}>} */
+const workoutStore = new Map();
+
+/** @type {WeakMap<Element, any>} */
+const observedGraphs = new WeakMap();
+const sharedResizeObserver = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(entries => {
+        for(const entry of entries) {
+            const item = observedGraphs.get(entry.target);
+            if(item) item.onWindowResize();
+        }
+    })
+    : null;
+
+const radioOff = `
+        <svg class="radio radio-off">
+            <use href="#icon--radio-off">
+        </svg>`;
+
+const radioOn = `
+        <svg class="radio radio-on">
+            <use href="#icon--radio-on">
+        </svg>`;
+
+const options = `
+        <svg class="workout--options-btn control--btn--icon">
+            <use href="#icon--options">
+        </svg>`;
+
+function workoutTemplate(workout) {
+    let duration = '';
+    if(workout.meta.duration) {
+        duration = `${Math.round(workout.meta.duration / 60)} min`;
+    }
+    if(workout.meta.distance) {
+        duration = `${(workout.meta.distance / 1000).toFixed(2)} km`;
+    }
+    const id = escapeHtml(workout.id);
+    const name = escapeHtml(workout.meta.name);
+    const category = escapeHtml(workout.meta.category);
+    const description = escapeHtml(workout.meta.description);
+    const selected = Boolean(workout.selected);
+    const isFree = models.workout.isFreeRide(workout);
+    const hasGraph = !isFree && (exists(workout.intervals) || exists(workout.points));
+    const optionsBtn = isFree
+        ? ''
+        : `<button type="button" class="workout--options" aria-label="Options for ${name}" aria-expanded="false">${options}</button>`;
+    const fullInfo = hasGraph || description
+        ? `<div class="workout--full-info">
+               ${hasGraph ? `<div class="workout-list--graph-cont">${workout.graph ?? ''}</div>` : ''}
+               ${description ? `<div class="workout--description">${description}</div>` : ''}
+           </div>`
+        : '';
+    return `<workout-item class='workout cf${isFree ? ' workout--free' : ''}' id="${id}" metric="ftp">
+                <div class="workout--info">
+                    <div class="workout--short-info">
+                        <div class="workout--summary" role="button" tabindex="0" aria-expanded="false">
+                            <div class="workout--name">${name}</div>
+                            <div class="workout--type">${category}</div>
+                            <div class="workout--duration">${duration}</div>
+                            <button type="button" class="workout--select" id="btn${id}" aria-label="Select ${name}" aria-pressed="${selected}">${selected ? radioOn : radioOff}
+                            </button>
+                            ${optionsBtn}
+                        </div>
+                    </div>
+                    ${fullInfo}
+                </div>
+                ${isFree ? '' : `<div class="workout--actions">
+                    <button type="button" class="workout--remove" aria-label="Delete ${name}">Delete</button>
+                </div>`}
+            </workout-item>`;
+}
+
+class WorkoutList extends HTMLElement {
+    constructor() {
+        super();
+        this.state = [];
+        this.ftp = 0;
+        this.items = [];
+        this.postInit();
+        this.workout = {};
+        this.query = '';
+        this.category = 'all';
+        this.durationBand = 'all';
+    }
+    postInit() { return; }
+    connectedCallback() {
+        this.abortController = new AbortController();
+        this.signal = { signal: this.abortController.signal };
+        this.ensureShell();
+
+        xf.sub(`db:workouts`, this.onWorkouts.bind(this), this.signal);
+        xf.sub('db:workout',  this.onWorkout.bind(this), this.signal);
+        xf.sub(`db:ftp`,      this.onFTP.bind(this), this.signal);
+    }
+    disconnectedCallback() {
+        this.abortController.abort();
+    }
+    ensureShell() {
+        if(this.$items) return;
+        this.innerHTML = `
+            <div class="workouts__filters">
+                <input type="search" class="input workouts__search" placeholder="Search workouts…" aria-label="Search workouts">
+                <select class="input workouts__cat" aria-label="Filter by category">
+                    <option value="all">All categories</option>
+                </select>
+                <select class="input workouts__dur" aria-label="Filter by duration">
+                    <option value="all">Any duration</option>
+                    <option value="short">Up to 45 min</option>
+                    <option value="medium">45–75 min</option>
+                    <option value="long">Over 75 min</option>
+                </select>
+            </div>
+            <div class="workouts__items"></div>`;
+        this.$search = /** @type {HTMLInputElement} */ (this.querySelector('.workouts__search'));
+        this.$cat = /** @type {HTMLSelectElement} */ (this.querySelector('.workouts__cat'));
+        this.$dur = /** @type {HTMLSelectElement} */ (this.querySelector('.workouts__dur'));
+        this.$items = /** @type {HTMLElement} */ (this.querySelector('.workouts__items'));
+
+        this.$search.addEventListener('input', () => { this.query = this.$search.value.trim().toLowerCase(); this.renderItems(); }, this.signal);
+        this.$cat.addEventListener('change', () => { this.category = this.$cat.value; this.renderItems(); }, this.signal);
+        this.$dur.addEventListener('change', () => { this.durationBand = this.$dur.value; this.renderItems(); }, this.signal);
+    }
+    getWidth() {
+        return window.innerWidth;
+    }
+    onWorkout(value) {
+        this.workout = value;
+    }
+    onFTP(value) {
+        if(!equals(value, this.ftp)) {
+            this.ftp = value;
+            if(!empty(this.state)) {
+                this.render();
+            }
+        }
+    }
+    onWorkouts(value) {
+        this.state = value;
+        this.render();
+    }
+    getViewPort() {
+        const $el = document.querySelector('#workouts-page');
+        const fontSize = $el ? (parseInt(window.getComputedStyle($el).getPropertyValue('font-size')) || 16) : 16;
+        const em = 8;
+
+        const width = this.getWidth();
+        const height = fontSize * em;
+        const aspectRatio = width / height;
+
+        return {
+            height,
+            width,
+            aspectRatio,
+        };
+    }
+    syncCategories() {
+        if(!this.$cat) return;
+        const cats = [...new Set((this.state ?? [])
+            .filter(w => !models.workout.isFreeRide(w))
+            .map(w => String(w?.meta?.category ?? '').trim())
+            .filter(Boolean))];
+        const prev = this.category;
+        this.$cat.innerHTML = `<option value="all">All categories</option>${cats.map(c =>
+            `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}`;
+        this.category = cats.includes(prev) ? prev : 'all';
+        this.$cat.value = this.category;
+    }
+    filteredState() {
+        return (this.state ?? []).filter(w => {
+            if(models.workout.isFreeRide(w) && !this.query && this.category === 'all' && this.durationBand === 'all') return true;
+            if(this.query) {
+                const hay = `${w?.meta?.name ?? ''} ${w?.meta?.category ?? ''} ${w?.meta?.description ?? ''}`.toLowerCase();
+                if(!hay.includes(this.query)) return false;
+            }
+            if(this.category !== 'all' && String(w?.meta?.category ?? '').trim() !== this.category) return false;
+            if(this.durationBand !== 'all') {
+                const mins = (Number(w?.meta?.duration) || 0) / 60;
+                if(!mins) return false;
+                if(this.durationBand === 'short' && mins > 45) return false;
+                if(this.durationBand === 'medium' && (mins <= 45 || mins > 75)) return false;
+                if(this.durationBand === 'long' && mins <= 75) return false;
+            }
+            return true;
+        });
+    }
+    stateToHtml(state, ftp, selectedWorkout) {
+        const viewPort = this.getViewPort();
+
+        return state.reduce((acc, workout) => {
+            const selected = equals(workout.id, selectedWorkout?.id);
+            workoutStore.set(workout.id, {workout, ftp});
+            let graph = '';
+            if(selected && !models.workout.isFreeRide(workout)) {
+                graph = exists(workout.intervals)
+                    ? intervalsToGraph(workout, ftp, viewPort)
+                    : courseToGraph(workout, viewPort);
+            }
+            workout = Object.assign(workout, {graph, selected});
+            return acc + workoutTemplate(workout);
+        }, '');
+    }
+    renderItems() {
+        this.ensureShell();
+        const list = this.filteredState();
+        this.$items.innerHTML = list.length
+            ? this.stateToHtml(list, this.ftp, this.workout)
+            : `<p class="card__note workouts__empty">No workouts match your filter.</p>`;
+    }
+    render() {
+        this.ensureShell();
+        this.syncCategories();
+        this.renderItems();
+    }
+}
+
+
+
+class WorkoutListItem extends HTMLElement {
+    constructor() {
+        super();
+        this.state = '';
+        this.isExpanded = false;
+        this.isSelected = false;
+        this.optionsActive = false;
+    }
+    connectedCallback() {
+        const self = this;
+        this.infoCont = this.querySelector('.workout--info');
+        this.summary = this.querySelector('.workout--summary');
+        /** @type {HTMLElement} */
+        this.description = this.querySelector('.workout--full-info');
+        this.selectBtn = this.querySelector('.workout--select');
+        this.optionsBtn = this.querySelector('.workout--options');
+        this.removeBtn = this.querySelector('.workout--remove');
+        this.indicator = this.selectBtn;
+        this.id = this.getAttribute('id');
+
+        this.abortController = new AbortController();
+        this.signal = { signal: self.abortController.signal };
+
+        this.dom = {};
+        this.dom.cont = this.querySelector('.workout-list--graph-cont');
+        this.dom.info = this.querySelector('.graph--info--cont');
+        this._graphRendered = Boolean(this.dom.cont && this.dom.cont.innerHTML.trim());
+        this.viewPort = this.getViewPort();
+
+        xf.sub('db:workout', this.onWorkout.bind(this), this.signal);
+        if(this.description) bindActivate(this.summary, this.toggleExpand.bind(this), this.signal);
+        if(this.optionsBtn) bindActivate(this.optionsBtn, this.toggleOptions.bind(this), this.signal);
+        if(this.selectBtn) bindActivate(this.selectBtn, this.onRadio.bind(this), this.signal);
+        if(this.removeBtn) bindActivate(this.removeBtn, this.onRemove.bind(this), this.signal);
+
+        this.addEventListener('mouseover', this.onHover.bind(this), this.signal);
+        this.addEventListener('mouseout', this.onMouseOut.bind(this), this.signal);
+        this.dom.cont?.addEventListener('click', this.onTap.bind(this), this.signal);
+        document.addEventListener('pointerdown', (e) => {
+            if(this.dom?.info && e.target instanceof Node && !this.contains(e.target)) {
+                this.dom.info.style.display = 'none';
+                this._tappedBar = null;
+            }
+        }, this.signal);
+    }
+    disconnectedCallback() {
+        if(sharedResizeObserver && this.dom?.cont) {
+            sharedResizeObserver.unobserve(this.dom.cont);
+        }
+        this.abortController.abort();
+    }
+    ensureGraph() {
+        if(this._graphRendered || !this.dom?.cont) return;
+        const entry = workoutStore.get(this.id);
+        if(!entry) return;
+        const {workout, ftp} = entry;
+        const rect = this.dom.cont.getBoundingClientRect();
+        const width = rect.width || window.innerWidth || 320;
+        const height = rect.height || 128;
+        const viewPort = {width, height, aspectRatio: width / height};
+        this.dom.cont.innerHTML = exists(workout.intervals)
+            ? intervalsToGraph(workout, ftp, viewPort)
+            : courseToGraph(workout, viewPort);
+        this.dom.info = this.querySelector('.graph--info--cont');
+        this._graphRendered = true;
+    }
+    toggleExpand(e) {
+        if(!this.description) return;
+        if(e?.target instanceof Element && e.target.closest('.workout--options, .workout--select')) {
+            return;
+        }
+        if(this.isExpanded) {
+            this.collapse();
+        } else {
+            this.expand();
+        }
+    }
+    expand() {
+        if(!this.description) return;
+        this.description.style.display = 'block';
+        this.isExpanded = true;
+        this.summary?.setAttribute('aria-expanded', 'true');
+        this.ensureGraph();
+        if(sharedResizeObserver && this.dom?.cont) {
+            observedGraphs.set(this.dom.cont, this);
+            sharedResizeObserver.observe(this.dom.cont);
+        }
+    }
+    collapse() {
+        if(this.description) this.description.style.display = 'none';
+        this.isExpanded = false;
+        this.summary?.setAttribute('aria-expanded', 'false');
+        if(sharedResizeObserver && this.dom?.cont) {
+            sharedResizeObserver.unobserve(this.dom.cont);
+        }
+    }
+    toggleSelect(id) {
+        if(equals(this.id, id)) {
+            if(!this.isSelected) {
+                this.select();
+                this.expand();
+            }
+        } else {
+            this.diselect();
+        }
+    }
+    select() {
+        this.indicator.innerHTML = radioOn;
+        this.indicator.setAttribute('aria-pressed', 'true');
+        this.isSelected = true;
+    }
+    diselect() {
+        this.indicator.innerHTML = radioOff;
+        this.indicator.setAttribute('aria-pressed', 'false');
+        this.isSelected = false;
+    }
+    toggleOptions(e) {
+        e?.stopPropagation?.();
+        if(this.optionsActive) {
+            this.hideOptions();
+        } else {
+            this.showOptions();
+        }
+    }
+    showOptions() {
+        this.infoCont.classList.remove('options-hide');
+        this.infoCont.classList.add('options-show');
+        this.optionsActive = true;
+        this.optionsBtn?.setAttribute('aria-expanded', 'true');
+    }
+    hideOptions() {
+        this.infoCont.classList.remove('options-show');
+        this.infoCont.classList.add('options-hide');
+        this.optionsActive = false;
+        this.optionsBtn?.setAttribute('aria-expanded', 'false');
+    }
+    onWorkout(workout) {
+        this.workout = workout;
+        this.toggleSelect(workout.id);
+    }
+    onRadio(e) {
+        e.stopPropagation();
+        xf.dispatch('ui:workout:select', this.id);
+    }
+    async onRemove(e) {
+        const ok = await confirmAction({
+            title: 'Delete workout?',
+            message: 'This workout will be deleted from this device.',
+            confirmLabel: 'Delete',
+            danger: true,
+        });
+        if(!ok) return;
+        xf.dispatch('ui:workout:remove', this.id);
+    }
+    onUpdate(value) {
+        if(!equals(value, this.state)) {
+            this.state = value;
+            this.render();
+        }
+    }
+    showBarInfo(target) {
+        if(!exists(target) || !this.dom?.info) return;
+        const power        = target.getAttribute('power');
+        const cadence      = target.getAttribute('cadence');
+        const slope        = target.getAttribute('slope');
+        const duration     = target.getAttribute('duration');
+        const distance     = target.getAttribute('distance');
+        const intervalRect = target.getBoundingClientRect();
+        this.viewPort      = this.getViewPort();
+
+        this.renderInfo({
+            power,
+            cadence,
+            slope,
+            duration,
+            distance,
+            intervalRect,
+            contRect: this.viewPort,
+            dom: this.dom,
+        });
+    }
+    onHover(e) {
+        const target = this.querySelector('.graph--bar:hover');
+        if(exists(target)) this.showBarInfo(target);
+    }
+    onTap(e) {
+        if(!(e.target instanceof Element)) return;
+        const target = e.target.closest('.graph--bar');
+        if(!target) {
+            if(this.dom?.info) this.dom.info.style.display = 'none';
+            this._tappedBar = null;
+            return;
+        }
+        if(this._tappedBar === target && this.dom?.info?.style.display === 'block') {
+            this.dom.info.style.display = 'none';
+            this._tappedBar = null;
+            return;
+        }
+        this._tappedBar = target;
+        this.showBarInfo(target);
+    }
+    onMouseOut(e) {
+        if(this._tappedBar) return;
+        if(this.dom?.info) this.dom.info.style.display = 'none';
+    }
+    getViewPort() {
+        if(!this.dom?.cont) {
+            return {width: 0, height: 0, left: 0, aspectRatio: 1};
+        }
+        const rect = this.dom.cont.getBoundingClientRect();
+        return {
+            width: rect.width,
+            height: rect.height,
+            left: rect.left,
+            aspectRatio: rect.height ? rect.width / rect.height : 1,
+        };
+    }
+    onWindowResize(e) {
+        this.viewPort = this.getViewPort();
+    }
+    render() {}
+    renderInfo(args = {}) {
+        renderInfo(args);
+    }
+}
+
+customElements.define('workout-list', WorkoutList);
+customElements.define('workout-item', WorkoutListItem);
+
+export {
+    radioOff,
+    radioOn,
+    options,
+    workoutTemplate,
+};
+

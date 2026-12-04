@@ -1,39 +1,131 @@
 {
-  "name": "decentralized-activity-feed",
-  "private": true,
+  "name": "daft-fit",
+  "productName": "Soigneur Studio",
   "version": "0.1.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:e2e": "RUN_E2E=1 vitest run tests/wp5.e2e.test.ts",
-    "fixtures": "tsx scripts/generate-fixtures.ts",
-    "cap:sync": "npm run build && npx cap sync",
-    "cap:android": "npm run cap:sync && npx cap open android",
-    "cap:ios": "npm run cap:sync && npx cap open ios"
+  "description": "daft.fit \u2014 Soigneur Studio training & telemetry engine with a decentralized Nostr + Blossom backend",
+  "main": "electron/main.cjs",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=22.18.0"
   },
-  "dependencies": {
-    "@capacitor/app": "^8.0.0",
-    "@capacitor/core": "^8.6.0",
-    "@capacitor/filesystem": "^8.1.0",
-    "@capgo/capacitor-share-target": "^8.0.0",
-    "@garmin/fitsdk": "^21.221.0",
-    "capacitor-secure-storage-plugin": "^0.14.2",
-    "dexie": "^4.0.11",
-    "nostr-tools": "^2.26.1"
+  "scripts": {
+    "postinstall": "patch-package",
+    "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "start": "vite",
+    "starttls": "VITE_HTTPS=1 vite",
+    "build": "vite build",
+    "android": "h=$(sed -n 's/^SOIGNEUR_HOST=//p' .env 2>/dev/null); SOIGNEUR_API_ORIGIN=${SOIGNEUR_API_ORIGIN-https://${h:-localhost}:8443} vite build && cap sync android",
+    "android:open": "npm run android && cap open android",
+    "android:apk": "npm run android && cd android && JAVA_HOME=${JAVA_HOME_ANDROID:-$HOME/.local/share/flatpak/app/com.google.AndroidStudio/current/active/files/extra/jbr} ./gradlew -q assembleDebug",
+    "preview": "vite preview",
+    "server": "node server/index.js",
+    "test:server": "node --test server/app.spec.mjs server/connections.spec.mjs server/intervals.spec.mjs server/intervals-sync.spec.mjs server/garmin.spec.mjs server/garmin-sync.spec.mjs server/zip.spec.mjs server/ride-files.spec.mjs server/access-tokens.spec.mjs server/shares.spec.mjs server/coach-role.spec.mjs server/secrets.spec.mjs server/two-factor.spec.mjs server/attack-defence.spec.mjs server/ride-intervals.spec.mjs server/mcp/mcp.spec.mjs",
+    "check:visual": "node test/visual/check.js",
+    "desktop": "vite build && node electron/write-config.cjs && electron .",
+    "desktop:dist": "vite build && node electron/write-config.cjs && electron-builder --linux AppImage --publish never",
+    "desktop:win": "vite build && node electron/write-config.cjs && electron-builder --win --x64 --publish never",
+    "release": "node scripts/release.mjs",
+    "test:daft": "tsx --test test/daft-backend.spec.mjs"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.6.0",
-    "@capacitor/cli": "^8.6.0",
-    "@capacitor/ios": "^8.6.0",
-    "@types/node": "^22.10.0",
-    "fake-indexeddb": "^6.0.0",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.3",
-    "vite": "^6.1.0",
-    "vitest": "^3.0.5"
-  }
+    "@babel/core": "^7.29.7",
+    "@babel/plugin-transform-modules-commonjs": "^7.29.7",
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/cli": "^9.0.0",
+    "@types/node": "^26.6.11",
+    "babel-jest": "^30.5.2",
+    "electron": "39.8.10",
+    "electron-builder": "26.18.0",
+    "fake-indexeddb": "^6.2.6",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
+    "patch-package": "^8.0.1",
+    "playwright-core": "^1.65.1",
+    "process": "^0.11.10",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "tsx": "^4.19.2"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^1.3.2",
+    "@capacitor-community/bluetooth-le": "^8.4.0",
+    "@capacitor-community/keep-awake": "^8.0.1",
+    "@capacitor/core": "^9.0.0",
+    "@material/material-color-utilities": "^0.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "uplot": "^1.6.32",
+    "web-ant-plus": "^2.1.0",
+    "zod": "4.6.7",
+    "nostr-tools": "^2.26.1",
+    "@garmin/fitsdk": "^21.221.0"
+  },
+  "allowScripts": {
+    "electron@39.8.10": true
+  },
+  "build": {
+    "appId": "app.soigneur.studio",
+    "productName": "Soigneur Studio",
+    "directories": {
+      "output": "release/.builder"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "soigneur-root.crt",
+        "to": "soigneur-root.crt"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Sports",
+      "icon": "src/images/logo/logo-512.png",
+      "executableName": "soigneur-studio",
+      "maintainer": "Soigneur Studio",
+      "synopsis": "Training for cyclists and runners",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "soigneur-studio"
+        }
+      },
+      "artifactName": "soigneur-studio-${version}-linux-x86_64.${ext}"
+    },
+    "rpm": {
+      "depends": [
+        "bluez"
+      ],
+      "artifactName": "soigneur-studio-${version}-linux-x86_64.${ext}"
+    },
+    "win": {
+      "target": [
+        "portable",
+        "zip"
+      ],
+      "icon": "src/images/logo/logo-512.png",
+      "executableName": "Soigneur Studio",
+      "artifactName": "soigneur-studio-${version}-windows-x64.${ext}"
+    },
+    "portable": {
+      "artifactName": "soigneur-studio-${version}-windows-x64-portable.${ext}"
+    },
+    "publish": null,
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Soigneur Studio",
+      "artifactName": "soigneur-studio-${version}-windows-x64-setup.${ext}"
+    }
+  },
+  "desktopName": "soigneur-studio.desktop",
+  "author": "Soigneur Studio"
 }

@@ -1,0 +1,11 @@
+{
+  "appId": "app.soigneur.studio",
+  "appName": "Soigneur",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
