@@ -10,14 +10,6 @@ import { db } from '../../db.js';
 import { today } from '../../training/dates.js';
 import { countable } from '../../training/merge.js';
 import { importFitFiles, importMessage } from '../../training/fit-import.js';
-import { currentModel } from '../../training/rider-model.js';
-import { coachView } from '../../coach/viewing.js';
-import { isCoach } from '../../coach/role.js';
-import '../coach-bar.js';
-import { api } from '../../account/api.js';
-import { riders } from '../../riders.js';
-import { createCommenter, unreadComments, markCommentsRead } from '../../coach/comments.js';
-import { showToast } from '../toast.js';
 import './calendar.js';
 import './day-dialog.js';
 import './form-card.js';
@@ -97,18 +89,14 @@ class TrainingPage extends HTMLElement {
                 <button type="button" class="btn btn--icon page-head__gear" data-go="settings" aria-label="Settings" title="Settings">
                     <svg width="22" height="22" aria-hidden="true"><use href="#icon--settings"></use></svg>
                 </button>
-            </header>
-            <coach-bar></coach-bar>`;
+            </header>`;
         const status = `<p class="tp-status card__note" hidden></p>`;
         if(this.view === 'feed') {
-            const coachEmpty = isCoach();
             this.innerHTML = `${head}
                 ${status}
                 <div class="tp-empty empty" hidden>
-                    <h2 class="empty__title">${coachEmpty ? 'No athlete activities yet' : 'No activities yet'}</h2>
-                    <p>${coachEmpty
-                        ? 'Accept athlete sharing invites in your account menu to review their activities, plans and progress here.'
-                        : 'Record a ride in Soigneur, import .fit files, or connect Garmin or intervals.icu in your account menu to see your activities, plan and progress here.'}</p>
+                    <h2 class="empty__title">No activities yet</h2>
+                    <p>Record a ride in Soigneur or import .fit files (from Garmin Connect, intervals.icu or another app) to see your activities, plan and progress here.</p>
                 </div>
                 <div class="training training--feed">
                     <readiness-card class="card tp-readiness"></readiness-card>
@@ -176,18 +164,6 @@ class TrainingPage extends HTMLElement {
         xf.sub('db:workouts', x => { this.state.workouts = x ?? []; }, signal);
         xf.sub('training:changed', () => this.refresh(), signal);
         xf.sub('activity:restore', () => this.refresh(), signal);
-        xf.sub('coach:viewing', async () => {
-            const imp = this.querySelector('[data-import-fit]');
-            if(imp) imp.hidden = !!coachView.viewing();
-            this.$status.hidden = true;
-            await this.refresh();
-            this.noticeComments();
-        }, signal);
-        // a comment added or deleted in the day dialog: the calendar's counts follow
-        this.addEventListener('comments-changed', e => {
-            this.state.comments = e.detail.comments ?? [];
-            this.push();
-        }, signal);
         this.addEventListener('day-open', e => this.$dialog?.open(e.detail.day, this.data(), {goal: !!e.detail.goal}), signal);
     }
 
@@ -206,20 +182,15 @@ class TrainingPage extends HTMLElement {
 
     // the cards and the calendar count only rides that aren't hidden; the
     // day dialog lists every ride (allSummaries) so a hidden one can be shown
-    // viewing a shared athlete: their numbers, read-only, with their model
     data() {
         const all = this.state.summaries ?? [];
-        const base = {...this.state, comments: this.commenter ? (this.state.comments ?? []) : [], summaries: countable(all), allSummaries: all, today: today()};
-        const v = this.athlete;
-        if(!v) return base;
-        return {...base, ftp: v.profile.ftp, weight: v.profile.weight, model: v.model, viewing: v.viewing, readOnly: !v.viewing?.plan};
+        return {...this.state, comments: [], summaries: countable(all), allSummaries: all, today: today()};
     }
 
     async onShow() {
         this.stale = false;
         await this.refresh(true);
-        this.noticeComments();
-        if(backfill.done || backfill.running || coachView.viewing()) return;
+        if(backfill.done || backfill.running) return;
         backfill.running = true;
         try {
             const result = await history.backfill({
@@ -228,14 +199,6 @@ class TrainingPage extends HTMLElement {
                     if(total === 0) return;
                     this.$status.hidden = done >= total;
                     this.$status.textContent = `Reading ${done} of ${total} activities…`;
-                },
-            });
-            // runs: their files read once for the running progress cards
-            await history.backfillRuns({
-                onProgress: ({done, total}) => {
-                    if(total === 0) return;
-                    this.$status.hidden = done >= total;
-                    this.$status.textContent = `Reading ${done} of ${total} runs…`;
                 },
             });
             backfill.done = true;
@@ -272,29 +235,7 @@ class TrainingPage extends HTMLElement {
     async refresh(force = false) {
         if(!force && !this.shown) { this.stale = true; return; }
         const token = (this._refreshToken = Symbol());
-        const source = coachView.source();
-        // the day dialog writes to the athlete's plan when allowed, else to the rider's own
-        if(this.$dialog) this.$dialog.actions = coachView.actions() ?? history;
-        // comments: on your own days when signed in, on an athlete's with the comment permission
-        const v = coachView.viewing();
-        const signedIn = !!riders.current()?.account?.token;
-        this.commenter = !signedIn ? null : v ? (v.comment ? createCommenter({api, athleteId: v.athlete.id}) : null) : createCommenter({api});
-        if(this.$dialog) this.$dialog.commenter = this.commenter;
-        const comments = this.commenter ? await this.commenter.list().catch(() => this.state.comments ?? []) : [];
-        if(this._refreshToken !== token) return;
-        this.state.comments = comments;
-        const team = coachView.team();
-        this.toggleAttribute('data-team', !!team);
-        if(team) return this.refreshTeam(team);
-        if(source) return this.refreshAthlete(source, token);
-        this.athlete = null;
-        // a coach account has no training of its own: nothing to show until an athlete is chosen
-        if(isCoach()) {
-            this.state.summaries = []; this.state.plan = []; this.state.wellness = []; this.state.comments = [];
-            if(this.$empty) this.$empty.hidden = true;
-            this.push();
-            return;
-        }
+        if(this.$dialog) this.$dialog.actions = history;
         try {
             const [summaries, plan, wellness] = await Promise.all([
                 history.summaries(), history.planEntries(), history.wellnessDays()]);
@@ -311,71 +252,6 @@ class TrainingPage extends HTMLElement {
         this.push();
     }
 
-    // new comments by others on the days shown: a notice, then marked read
-    async noticeComments() {
-        if(this.view !== 'feed' || !this.commenter || !riders.current()?.account?.token) return;
-        const v = coachView.viewing();
-        const me = riders.current()?.account?.accountId ?? null;
-        const unread = await unreadComments(api);
-        const row = unread.find(u => u.athleteId === (v ? v.athlete.id : me));
-        if(!row) return;
-        showToast({text: `${row.count} new comment${row.count === 1 ? '' : 's'} from ${row.authors.join(', ')}: see the 💬 days on the calendar.`, tone: 'info', duration: 8000});
-        await markCommentsRead(api, row.athleteId);
-        xf.dispatch('shares:changed', Date.now());
-    }
-
-    // all athletes at once (a coach's team): the Feed mixes their rides, each
-    // tagged with its athlete; Plan and Progress ask for one athlete
-    async refreshTeam(team) {
-        this.athlete = null;
-        if(this.$empty) this.$empty.hidden = true;
-        if(this.view !== 'feed') {
-            this.$status.hidden = false;
-            this.$status.textContent = this.view === 'plan'
-                ? 'Choose one athlete above to see and plan their calendar.'
-                : 'Choose one athlete above to see their progress.';
-            return;
-        }
-        this.$status.hidden = true;
-        const tag = (list, a) => list.map(x => ({...x, athlete: {id: a.athlete.id, name: a.athlete.displayName || a.athlete.username}}));
-        const each = await Promise.all(team.map(async a => {
-            const [summaries, comments] = await Promise.all([
-                a.source.summaries().catch(() => []),
-                a.comment ? createCommenter({api, athleteId: a.athlete.id}).list().catch(() => []) : [],
-            ]);
-            return {summaries: tag(summaries, a), comments: tag(comments, a)};
-        }));
-        if(coachView.team()?.length !== team.length) return; // switched meanwhile
-        this.state.summaries = each.flatMap(e => e.summaries);
-        this.state.comments = each.flatMap(e => e.comments);
-        this.state.plan = [];
-        this.state.wellness = [];
-        this.push();
-    }
-
-    async refreshAthlete(source, token = this._refreshToken) {
-        const viewing = coachView.viewing();
-        try {
-            const [profile, summaries, plan, wellness] = await Promise.all([
-                source.profile(), source.summaries(), source.planEntries(), source.wellnessDays()]);
-            if(this._refreshToken !== token || coachView.source() !== source) return; // switched meanwhile
-            this.state.summaries = summaries;
-            this.state.plan = plan;
-            this.state.wellness = wellness;
-            const t = today();
-            const model = currentModel({summaries: countable(summaries), today: t, ftp: profile.ftp, typedWprime: profile.wprime,
-                                        settings: {mode: 'ask', use: null, table: 'men'}});
-            this.athlete = {profile, model, viewing};
-        } catch(e) {
-            if(this._refreshToken !== token || coachView.source() !== source) return;
-            this.$status.hidden = false;
-            this.$status.textContent = `${viewing?.athlete?.displayName ?? 'This athlete'}'s training could not be loaded: ${e.message}`;
-            return;
-        }
-        this.$status.hidden = true;
-        if(this.$empty) this.$empty.hidden = true;
-        this.push();
-    }
 }
 
 customElements.define('training-page', TrainingPage);

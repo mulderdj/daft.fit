@@ -15,7 +15,8 @@
 // A key is never lost: a new key is written as plain text first and replaced
 // by its sealed record only once that record opens back to the same key; a
 // sealed record that can't be opened is never overwritten (set aside as
-// <key>.unopened.<time>).
+// <key>.unopened.<time>), nor is another key replaced without keeping it
+// (<key>.replaced.<time>).
 //
 
 /** @typedef {{kind: string, seal: (text: string) => Promise<string>, open: (data: string) => Promise<string>}} Sealer */
@@ -199,9 +200,15 @@ function createKeyVault(base, {isSecret, sealers = []}) {
     /** @param {string} k @param {string} v */
     function setItem(k, v) {
         if(!isSecret(k)) { base.setItem(k, v); return; }
-        const existing = parse(base.getItem(k));
+        const raw = base.getItem(k);
+        const existing = parse(raw);
         if(existing?.sealed && !opened.has(k)) {
             base.setItem(`${k}.unopened.${Date.now()}`, JSON.stringify(existing));   // a key we couldn't open: kept
+        } else {
+            const before = parse(opened.get(k) ?? raw);
+            if(raw && before?.secretKeyHex && before.secretKeyHex !== parse(v)?.secretKeyHex) {
+                base.setItem(`${k}.replaced.${Date.now()}`, raw);   // e.g. Recover Account over a key: kept, as stored
+            }
         }
         opened.set(k, v);
         base.setItem(k, v);   // plain until sealed: a key is never only in memory

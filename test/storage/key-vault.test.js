@@ -151,6 +151,21 @@ describe('the key vault', () => {
         expect(base.getItem(aside)).toBe(sealed);
     });
 
+    test('Recover Account over another key keeps the old one aside, as it was stored', async () => {
+        const base = memory();
+        const vault = createKeyVault(base, {isSecret, sealers: [fakeSealer('keystore')]});
+        vault.setItem(KEY, record());
+        await vault.settled();
+        const sealedOld = base.getItem(KEY);
+        vault.setItem(KEY, record('cd'.repeat(32)));
+        await vault.settled();
+        const aside = [...base.map.keys()].find(k => k.startsWith(`${KEY}.replaced.`));
+        expect(base.getItem(aside)).toBe(sealedOld);
+        expect(vault.getItem(KEY)).toBe(record('cd'.repeat(32)));
+        vault.setItem(KEY, record('cd'.repeat(32)));   // the same key again: nothing set aside
+        expect([...base.map.keys()].filter(k => k.includes('.replaced.'))).toHaveLength(1);
+    });
+
     test('a key sealed by another sealer on this device still opens', async () => {
         const base = memory();
         createKeyVault(base, {isSecret, sealers: [fakeSealer('webcrypto')]}).setItem(KEY, record());

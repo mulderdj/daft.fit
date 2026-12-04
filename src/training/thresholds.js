@@ -1,10 +1,9 @@
 //
 // Threshold heart rate per sport (cycling, running): the rider's own
-// setting, and Garmin's from the account server. The rider's wins per
+// setting, and Garmin's (brought in by an earlier version). The rider's wins per
 // sport. Also the running threshold pace (seconds per km), the rider's own
 // only, for pace-based running load (rTSS).
-// Kept per rider on this device; the own values also travel with
-// the profile when signed in (src/account/sync.js).
+// Kept per rider on this device.
 //
 
 const OWN = 'training:hrThresholds';

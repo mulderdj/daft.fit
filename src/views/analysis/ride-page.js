@@ -15,8 +15,7 @@ import { esc, fmtDuration, fmtDay, sportLabel } from '../training/format.js';
 import { openRide, rideFromHash } from './open-ride.js';
 import { confirmAction } from '../confirm.js';
 import { history as rideHistory } from '../../training/history.js';
-import { coachView } from '../../coach/viewing.js';
-import { placeRiderMenu } from '../../coach/role.js';
+import { placeRiderMenu } from '../rider-pill.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
 import './ride-insights.js';
@@ -24,7 +23,6 @@ import './run-insights.js';
 import './interval-table.js';
 import './ride-cards.js';
 import './run-cards.js';
-import './ride-notes.js';
 
 const SOURCES = {garmin: 'Garmin', intervals: 'intervals.icu', fit: 'Imported .fit'};
 const sourceOf = s => SOURCES[s?.source] ?? (String(s?.id ?? '').startsWith('garmin-') ? 'Garmin' : String(s?.id ?? '').startsWith('icu-') ? 'intervals.icu' : 'Soigneur');
@@ -41,14 +39,8 @@ function problemText(reason, summary) {
     const from = sourceOf(summary);
     const kind = activityNoun(summary);
     return ({
-        'not-connected': `This ${kind} comes from ${from}, which is no longer connected to your account. Connect it again in your account menu to analyse the ${kind}.`,
-        'strava': `intervals.icu doesn't hand out activities that came from Strava, so this ${kind} can't be analysed here.`,
-        'refused': `${from} refused to send this ${kind}. Try again later.`,
         'unreadable': `The ${kind}'s file couldn't be read.`,
-        'not-found': `${from} no longer has this ${kind}.`,
-        'no-account': `Sign in to your account to analyse activities from Garmin or intervals.icu.`,
-        'not-on-device': `This ${kind}'s file is not on this device.`,
-        'offline': 'The account server can\'t be reached right now.',
+        'not-on-device': `This ${kind}'s file is not on this device${from !== 'Soigneur' ? ` (it came from ${from})` : ''}.`,
     })[reason] ?? `The ${kind} couldn't be loaded.`;
 }
 
@@ -213,7 +205,7 @@ class RidePage extends HTMLElement {
     }
 
     canDelete() {
-        return RidePage.source?.canEditIntervals?.() !== false && !coachView.viewing();
+        return RidePage.source?.canEditIntervals?.() !== false;
     }
 
     header(s) {
@@ -244,7 +236,7 @@ class RidePage extends HTMLElement {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
                 <h1 class="rp-title">Activity not found</h1>
                 <span class="page-head__rider" data-rider-slot></span></div>
-            <p class="card__note">This activity isn't on this device or in your account (any more).</p>
+            <p class="card__note">This activity isn't on this device (any more).</p>
             <button type="button" class="btn btn--secondary" data-rp-back>Back</button></div>`;
         if(this.closest('.page.active')) placeRiderMenu();
     }
@@ -256,12 +248,9 @@ class RidePage extends HTMLElement {
         if(this.closest('.page.active')) placeRiderMenu();
     }
 
-    // what the rider can do about it: sign in / reconnect in the account menu, or try again
+    // what the rider can do about it: try again, when it may work then
     renderProblem(text, reason = '') {
-        const open = ['no-account', 'not-connected'].includes(reason);
-        const retry = ['offline', 'refused'].includes(reason) || !reason;
-        const action = open ? `<button type="button" class="btn btn--secondary" data-open-rider-tab="account">Open account</button>`
-            : retry ? `<button type="button" class="btn btn--secondary" data-rp-retry>Try again</button>` : '';
+        const action = !reason ? `<button type="button" class="btn btn--secondary" data-rp-retry>Try again</button>` : '';
         this.querySelector('.rp-body').innerHTML = `<div class="rp-problem card"><p>${esc(text)}</p>${action}</div>`;
     }
 
@@ -286,7 +275,6 @@ class RidePage extends HTMLElement {
             <section class="card rp-chart"><ride-chart></ride-chart></section>
             <section class="rp-intervals"></section>
             ${hasRoute ? '<section class="card rp-route"><div class="card__head"><h2 class="card__title">Route</h2></div><route-map class="rp-map"></route-map></section>' : ''}
-            <ride-notes class="card rp-notes" hidden></ride-notes>
             <ride-insights class="rp-insights"></ride-insights>
             ${this.run ? '<run-insights class="rp-insights"></run-insights>' : ''}
             <section class="rp-cards"></section>`;
@@ -302,7 +290,6 @@ class RidePage extends HTMLElement {
                 this.$map.setCursor(s && Number.isFinite(s.lat) && Number.isFinite(s.lon) ? {lat: s.lat, lon: s.lon} : null);
             });
         }
-        /** @type {any} */ (this.querySelector('ride-notes')).data = {rideId: this.rideId, day: this.summary.day};
         const table = document.createElement('interval-table');
         this.querySelector('.rp-intervals').append(table);
         table.editing = !!this.keepEditing;

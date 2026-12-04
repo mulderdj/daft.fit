@@ -1,27 +1,27 @@
 //
 // Training history: ride summaries and the plan, stored per rider in
-// IndexedDB, filled in for old rides (backfill), and synced with the
-// account server when the rider is signed in.
+// IndexedDB and filled in for old rides (backfill). This device is the only
+// source of truth: nothing here talks to a server.
 //
 // Stores (in the rider's database, see src/db.js):
 //   rideSummaries  one summary per ride; never trimmed, unlike the
 //                  'activity' store that keeps only the last 7 .fit files
 //   plan           PlanEntry {id, day, workout, rideId, updatedAt, deleted, dirty}
-//   externalRides  ride summaries from intervals.icu, synced by the account
-//                  server; summaries() merges them in without duplicates
+//   externalRides  ride summaries from outside: imported .fit files (and those
+//                  an earlier version brought in from intervals.icu or Garmin);
+//                  summaries() merges them in without duplicates
 //   hiddenRides    {id, hidden, dirty}: rides the rider hid (still listed in
 //                  the day dialog, marked hidden: true; see countable())
 //
-// The account connection is injected with connect({api, linked}) so this
-// module stays free of the app's start-up code.
+// The app's own helpers are injected with connect({thresholds, parseWorkout,
+// toZwo}) so this module stays free of the app's start-up code.
 //
 
 import { xf } from '../functions.js';
 import { idb } from '../storage/idb.js';
 import { uuid } from '../storage/uuid.js';
 import { rideSummary, SUMMARY_VERSION } from './summary.js';
-import { fitToSamples, readRide } from './fit-records.js';
-import { analyseRun, bestEfforts, isRunSport, EFFORT_DISTANCES } from '../analysis/run.js';
+import { fitToSamples } from './fit-records.js';
 import { matchRide } from './plan.js';
 import { isGoalEvent, normalizeGoalEvent, goalEventsFromPlan } from './season.js';
 import { mergeRides } from './merge.js';
@@ -36,10 +36,6 @@ const INTERVALS = 'rideIntervals';
 const WELLNESS = 'wellness';
 
 let remote = {
-    api: null, linked: () => false,
-    planSince: {get: () => 0, set: () => {}},
-    externalSince: {get: () => 0, set: () => {}},
-    wellnessSince: {get: () => 0, set: () => {}},
     parseWorkout: null, // .zwo text -> workout (models.workout.parse)
     toZwo: null,        // workout -> .zwo text, for intervals.icu
     thresholds: () => ({cycling: null, running: null}), // threshold heart rate per sport
@@ -60,8 +56,6 @@ async function ownSummaries() {
     return all.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
 }
 
-// (a ride deleted on this device stays as {id, deleted, pendingDelete} until
-// the server has it, so a sync doesn't bring it back meanwhile)
 async function externalRides() {
     try { return ((await idb.getAll(EXTERNAL)) ?? []).filter(r => !r.deleted); } catch(e) { return []; }
 }
@@ -84,22 +78,10 @@ async function summaries() {
     });
 }
 
-// --- health data (from Garmin, through the account server) --------------------
+// --- health data (brought in by an earlier version from Garmin) --------------------
 
 async function wellnessDays() {
     try { return ((await idb.getAll(WELLNESS)) ?? []).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)); } catch(e) { return []; }
-}
-
-// health days from the account server (changed since the cursor)
-async function pullWellness() {
-    if(!remote.linked() || !remote.api) return 0;
-    const since = remote.wellnessSince.get() ?? 0;
-    const res = await remote.api.get(`/me/wellness?since=${since}`);
-    const days = (res?.days ?? []).filter(d => typeof d?.day === 'string');
-    for(const d of days) await idb.put(WELLNESS, {...d, id: d.day});
-    if(Number.isFinite(res?.now)) remote.wellnessSince.set(res.now);
-    if(days.length > 0) changed();
-    return days.length;
 }
 
 async function wellnessMap() {
@@ -121,37 +103,6 @@ async function rateRide(id, rpe) {
     const value = Number.isInteger(rpe) && rpe >= 1 && rpe <= 10 ? rpe : null;
     await idb.put(RATINGS, {id, rpe: value, dirty: true});
     changed();
-    schedulePush();
-}
-
-// push this device's changes, then take the server's list
-async function syncRatings() {
-    for(const r of await ratingRecords()) {
-        if(!r.dirty) continue;
-        const path = `/me/ride-ratings/${encodeURIComponent(r.id)}`;
-        if(r.rpe === null) await remote.api.delete(path);
-        else await remote.api.put(path, {rpe: r.rpe});
-        const now = await idb.get(RATINGS, r.id);
-        if(now && now.rpe === r.rpe) {
-            if(r.rpe === null) await idb.remove(RATINGS, r.id);
-            else await idb.put(RATINGS, {...now, dirty: false});
-        }
-    }
-    const res = await remote.api.get('/me/ride-ratings');
-    if(!res?.ratings || typeof res.ratings !== 'object') return;
-    const server = new Map(Object.entries(res.ratings));
-    let any = false;
-    for(const r of await ratingRecords()) {
-        if(r.dirty) continue;
-        if(!server.has(r.id)) { await idb.remove(RATINGS, r.id); any = true; }
-    }
-    for(const [id, rpe] of server) {
-        const mine = await idb.get(RATINGS, id);
-        if(mine?.dirty || mine?.rpe === rpe) continue;
-        await idb.put(RATINGS, {id, rpe, dirty: false});
-        any = true;
-    }
-    if(any) changed();
 }
 
 // --- the intervals a rider chose for a ride or run -------------------------------
@@ -169,30 +120,6 @@ async function rideIntervals(id) {
 // a choice, or null for automatic again
 async function setRideIntervals(id, choice) {
     await idb.put(INTERVALS, {id, choice: choice ?? null, dirty: true});
-    schedulePush();
-}
-
-async function syncRideIntervals() {
-    for(const r of await intervalRecords()) {
-        if(!r.dirty) continue;
-        const path = `/me/ride-intervals/${encodeURIComponent(r.id)}`;
-        if(r.choice === null) await remote.api.delete(path);
-        else await remote.api.put(path, r.choice);
-        const now = await idb.get(INTERVALS, r.id);
-        if(now && JSON.stringify(now.choice) === JSON.stringify(r.choice)) {
-            if(r.choice === null) await idb.remove(INTERVALS, r.id);
-            else await idb.put(INTERVALS, {...now, dirty: false});
-        }
-    }
-    const res = await remote.api.get('/me/ride-intervals');
-    if(!res?.choices || typeof res.choices !== 'object') return;
-    const server = new Map(Object.entries(res.choices));
-    for(const r of await intervalRecords()) if(!r.dirty && !server.has(r.id)) await idb.remove(INTERVALS, r.id);
-    for(const [id, choice] of server) {
-        const mine = await idb.get(INTERVALS, id);
-        if(mine?.dirty || JSON.stringify(mine?.choice) === JSON.stringify(choice)) continue;
-        await idb.put(INTERVALS, {id, choice, dirty: false});
-    }
 }
 
 // --- hidden rides ------------------------------------------------------------
@@ -208,117 +135,28 @@ async function hiddenIds() {
 async function setHidden(id, hidden) {
     await idb.put(HIDDEN, {id, hidden, dirty: true});
     changed();
-    schedulePush();
 }
 
 const hideRide = (id) => setHidden(id, true);
 const showRide = (id) => setHidden(id, false);
 
-// a ride from outside (intervals.icu, Garmin, an imported .fit): deleted on
-// the account too, so other devices and anyone it's shared with lose it, and
-// no sync brings it back
+// deletes a ride and everything kept with it from this device
 async function deleteRide(id) {
     if(!id) return;
-    const outside = !!(await idb.get(EXTERNAL, id).catch(() => null)) || /^(icu|garmin|fit)-/.test(id);
     await Promise.all([
         idb.remove('activity', id).catch(() => {}),
         idb.remove(SUMMARIES, id).catch(() => {}),
-        outside ? idb.put(EXTERNAL, {id, deleted: true, pendingDelete: true}).catch(() => {}) : idb.remove(EXTERNAL, id).catch(() => {}),
+        idb.remove(EXTERNAL, id).catch(() => {}),
         idb.remove(HIDDEN, id).catch(() => {}),
         idb.remove(RATINGS, id).catch(() => {}),
     ]);
-    if(outside) await pushDeletes().catch(() => {}); // else on the next sync
-    else if(remote.linked() && remote.api) {
-        try { await remote.api.delete(`/me/activities/${encodeURIComponent(id)}`); } catch(_) {}
-    }
     changed();
 }
 
-// outside rides deleted here: to the account
-async function pushDeletes() {
-    if(!remote.linked() || !remote.api) return;
-    let all = [];
-    try { all = (await idb.getAll(EXTERNAL)) ?? []; } catch(e) { return; }
-    for(const r of all) {
-        if(!r.pendingDelete) continue;
-        await remote.api.delete(`/me/external-rides/${encodeURIComponent(r.id)}`);
-        await idb.remove(EXTERNAL, r.id);
-    }
-}
-
-// push this device's changes, then take the server's list
-async function syncHidden() {
-    for(const r of await hiddenRecords()) {
-        if(!r.dirty) continue;
-        const path = `/me/hidden-rides/${encodeURIComponent(r.id)}`;
-        if(r.hidden) await remote.api.put(path, {});
-        else await remote.api.delete(path);
-        const now = await idb.get(HIDDEN, r.id);
-        if(now && now.hidden === r.hidden) await idb.put(HIDDEN, {...now, dirty: false});
-    }
-    const res = await remote.api.get('/me/hidden-rides');
-    if(!Array.isArray(res?.ids)) return;
-    const server = new Set(res.ids);
-    let any = false;
-    for(const r of await hiddenRecords()) {
-        if(r.dirty) continue;
-        if(!server.has(r.id)) { await idb.remove(HIDDEN, r.id); any = any || r.hidden; }
-        server.delete(r.id);
-    }
-    for(const id of server) { await idb.put(HIDDEN, {id, hidden: true, dirty: false}); any = true; }
-    if(any) changed();
-}
-
-// rides intervals.icu has, through the account server (changed since the cursor)
-async function pullExternal() {
-    if(!remote.linked() || !remote.api) return 0;
-    await pushDeletes().catch(e => console.warn(':training :deletes', e));
-    const since = remote.externalSince.get() ?? 0;
-    const res = await remote.api.get(`/me/external-rides?since=${since}`);
-    const rides = (res?.rides ?? []).filter(r => r?.id);
-    for(const r of rides) {
-        const mine = await idb.get(EXTERNAL, r.id).catch(() => null);
-        if(mine?.pendingDelete) continue; // deleted here, not sent yet
-        await idb.put(EXTERNAL, r);
-    }
-    // deleted on another device (or by this one earlier)
-    const gone = (res?.deleted ?? []).filter(id => typeof id === 'string');
-    for(const id of gone) await idb.remove(EXTERNAL, id).catch(() => {});
-    if(gone.length) changed();
-    if(Number.isFinite(res?.now)) remote.externalSince.set(res.now);
-    if(rides.length > 0) changed();
-    await pullWellness().catch(e => console.warn(':training :wellness', e));
-    return rides.length;
-}
-
-// ask the account server to sync Garmin now (no-op when not connected)
-async function requestGarminSync() {
-    if(!remote.linked() || !remote.api) return false;
-    try { await remote.api.post('/me/garmin/sync', {}); return true; } catch(e) { return false; }
-}
-
-// a ride imported from a .fit file: kept with the external rides and sent
-// to the account (pendingUpload until the server has it)
+// a ride imported from a .fit file: kept with the external rides
 async function saveImported(summary) {
-    await idb.put(EXTERNAL, {...summary, pendingUpload: true});
+    await idb.put(EXTERNAL, summary);
     changed();
-    await pushImported().catch(() => {}); // retried on the next sync
-}
-
-async function pushImported() {
-    if(!remote.linked() || !remote.api) return;
-    for(const r of await externalRides()) {
-        if(!r.pendingUpload) continue;
-        const {pendingUpload, ...summary} = r;
-        await remote.api.put(`/me/external-rides/${encodeURIComponent(r.id)}`, {summary});
-        await idb.put(EXTERNAL, summary);
-    }
-}
-
-// ask the account server to sync intervals.icu now (no-op when not connected)
-async function requestIntervalsSync() {
-    if(!remote.linked() || !remote.api) return false;
-    try { await remote.api.post('/me/intervals/sync', {}); return true; } catch(e) { return false; }
 }
 
 async function saveSummary(summary) {
@@ -374,32 +212,14 @@ function durationOnly(meta, {ftp, weight}) {
     return {...s, unreadable: true};
 }
 
-// summaries for rides that have none of the current version yet: first the
-// .fit files on this device, then (signed in) rides only on the server
+// summaries for rides that have none of the current version yet, from the
+// .fit files on this device
 async function backfill({ftp, weight, onProgress = () => {}} = {}) {
     const have = new Map((await ownSummaries()).map(s => [s.id, s]));
     const isCurrent = id => have.get(id)?.version === SUMMARY_VERSION;
     const local = ((await idb.getAll('activity')) ?? []).filter(r => r?.id && !isCurrent(r.id));
 
-    let serverRides = [];
-    if(remote.linked() && remote.api) {
-        try {
-            serverRides = (await remote.api.get('/me/activities')).activities ?? [];
-        } catch(e) {
-            serverRides = [];
-        }
-    }
-    // rides the server already has a summary for: take it
-    for(const r of serverRides) {
-        if(r.training?.version === SUMMARY_VERSION && !isCurrent(r.id)) {
-            await idb.put(SUMMARIES, r.training);
-            have.set(r.id, r.training);
-        }
-    }
-    const localIds = new Set(local.map(r => r.id));
-    const remoteOnly = serverRides.filter(r => !isCurrent(r.id) && !localIds.has(r.id));
-
-    const total = local.length + remoteOnly.length;
+    const total = local.length;
     let done = 0, added = 0;
     const skipped = [];
     const progress = () => onProgress({done, total});
@@ -432,27 +252,6 @@ async function backfill({ftp, weight, onProgress = () => {}} = {}) {
         const s = await summaryFromFit(record.blob, meta, opts);
         await settle(record.id, meta, opts, s);
         done++; progress();
-    }
-    for(const ride of remoteOnly) {
-        const {meta, opts} = known(ride.id, {...ride, id: ride.id});
-        let s = null;
-        try {
-            const res = await remote.api.raw(`/me/activities/${encodeURIComponent(ride.id)}/fit`);
-            s = await summaryFromFit(await res.arrayBuffer(), meta, opts);
-        } catch(e) {
-            s = null;
-        }
-        await settle(ride.id, meta, opts, s);
-        done++; progress();
-    }
-    // the server keeps summaries too, for the rider's other devices
-    if(remote.linked() && remote.api) {
-        for(const ride of serverRides) {
-            const s = have.get(ride.id);
-            if(s?.version === SUMMARY_VERSION && ride.training?.version !== SUMMARY_VERSION) {
-                try { await remote.api.patch(`/me/activities/${encodeURIComponent(ride.id)}/summary`, {training: s}); } catch(e) {}
-            }
-        }
     }
     if(total === 0) progress();
     if(added > 0) changed();
@@ -497,111 +296,14 @@ async function allPlanEntries() {
 // parser was there, or by an older app) is read from its .zwo now
 const needsSteps = (e) => e.origin === 'intervals' && e.zwo && e.workout && !(e.workout.intervals?.length > 0);
 
-// a run read once: its normalized graded pace (for rTSS), grade-adjusted
-// speed, climbing and best times over 1, 5, 10 km and the half marathon
-// 1: NGP, GAP speed, best efforts; 2: best GAP speeds over durations, more
-// effort distances, pace:HR decoupling (the running progress cards);
-// 3: running dynamics and moving speed (the running form card); 4: GAP from
-// the steadied speed, uphill credit to 15 % (its bests were too fast)
-const RUN_VERSION = 4;
-
-async function enrichRunFromFit(existing, view, {notify = true} = {}) {
-    if((existing.runAnalysed ?? 0) >= RUN_VERSION) return;
-    const read = readRide(view);
-    const run = read.samples.length ? analyseRun(read.samples, {pauses: read.pauses ?? []}) : null;
-    const next = {
-        ...existing, runAnalysed: RUN_VERSION,
-        ...(run ? {
-            ngp: Math.round(run.ngp * 1000) / 1000, gapSpeed: Math.round(run.gapSpeed * 1000) / 1000,
-            movingSeconds: run.movingSeconds,
-            elevationGain: Number.isFinite(existing.elevationGain) ? existing.elevationGain : run.gain,
-            bestEfforts: bestEfforts(read.samples, EFFORT_DISTANCES),
-            bestGap: run.bestGap,
-            runDecoupling: run.decoupling,
-            avgSpeed: Math.round(run.avgSpeed * 1000) / 1000,
-            dynamics: run.dynamics,
-        } : {}),
-    };
-    await idb.put(EXTERNAL, next);
-    if(notify) changed();
-}
-
-// runs from the last `days` days whose file hasn't been read for the
-// running progress cards yet: read now, one at a time, through the account
-// server (which fetches them from Garmin or intervals.icu). Never throws.
-async function backfillRuns({today = new Date().toISOString().slice(0, 10), days = 365, onProgress = () => {}} = {}) {
-    if(!remote.linked() || !remote.api) return {read: 0, failed: 0};
-    const from = new Date(Date.parse(today) - days * 86400000).toISOString().slice(0, 10);
-    const todo = (await externalRides()).filter(r => /^(garmin|icu)-/.test(r.id) && isRunSport(r.sport) &&
-        (r.runAnalysed ?? 0) < RUN_VERSION && !r.runUnreadable && String(r.day ?? '') >= from);
-    let done = 0, read = 0, failed = 0;
-    onProgress({done, total: todo.length});
-    for(const r of todo) {
-        try {
-            const res = await remote.api.raw(`/me/rides/${encodeURIComponent(r.id)}/file`);
-            const view = new DataView(await res.arrayBuffer());
-            const existing = await idb.get(EXTERNAL, r.id);
-            if(existing && !existing.deleted) await enrichRunFromFit(existing, view, {notify: false});
-            read++;
-        } catch(e) {
-            failed++;
-            // a file the server refuses (gone at the source) isn't asked for again
-            if(e?.status === 404) {
-                try { const existing = await idb.get(EXTERNAL, r.id); if(existing) await idb.put(EXTERNAL, {...existing, runUnreadable: true}); } catch(_) {}
-            }
-        }
-        done++;
-        onProgress({done, total: todo.length});
-    }
-    if(read > 0) changed();
-    return {read, failed};
-}
-
-async function enrichExternalFromFit(id, view) {
-    if(!/^(garmin|icu)-/.test(id)) return;
-    try {
-        const existing = await idb.get(EXTERNAL, id);
-        if(!existing || existing.deleted) return;
-        if(isRunSport(existing.sport)) { await enrichRunFromFit(existing, view); return; }
-        if((existing.sport ?? 'cycling') !== 'cycling') return;
-        if(existing.durability !== null && existing.durability !== undefined && existing.decoupling !== null && existing.decoupling !== undefined) return;
-        const read = fitToSamples(view);
-        if(!read.samples.length) return;
-        const s = rideSummary(read.samples, {
-            id, start: existing.start ?? read.start ?? Date.now(), name: existing.name,
-            ftp: rideFtp(read, null, existing.ftp > 0 ? existing.ftp : 250),
-            weight: existing.weight > 0 ? existing.weight : 75,
-            distance: existing.distance ?? read.distance,
-        });
-        const next = {
-            ...existing,
-            decoupling: s.decoupling ?? existing.decoupling ?? null,
-            durability: s.durability ?? existing.durability ?? null,
-        };
-        if(next.decoupling !== existing.decoupling || JSON.stringify(next.durability) !== JSON.stringify(existing.durability)) {
-            await idb.put(EXTERNAL, next);
-            changed();
-        }
-    } catch(e) { /* leave summary as is */ }
-}
-
-// a ride's .fit for the ride page: this device's copy (own rides), else the
-// account server (which fetches Garmin and intervals.icu rides). Never
-// throws: {view} or {reason, message}
+// a ride's .fit for the ride page, from this device. Never throws: {view}
+// or {reason, message}
 async function rideFile(id) {
     try {
         const local = await idb.get('activity', id);
         if(local?.blob) return {view: await toDataView(local.blob)};
     } catch(e) { /* not on this device */ }
-    if(!remote.linked() || !remote.api) return {reason: 'not-on-device', message: 'This ride\'s file is not on this device.'};
-    try {
-        const res = await remote.api.raw(`/me/rides/${encodeURIComponent(id)}/file`);
-        const view = new DataView(await res.arrayBuffer());
-        await enrichExternalFromFit(id, view);
-        return {view};
-    } catch(e) {
-        return {reason: e.reason ?? (e.status === 0 ? 'offline' : 'refused'), message: e.message};
-    }
+    return {reason: 'not-on-device', message: 'This ride\'s file is not on this device.'};
 }
 
 async function planEntries() {
@@ -615,7 +317,6 @@ async function putEntry(entry) {
     const e = {...entry, updatedAt: Math.max(Date.now(), (entry.updatedAt ?? 0) + 1), dirty: true};
     await idb.put(PLAN, e);
     changed();
-    schedulePush();
     return e;
 }
 
@@ -709,63 +410,6 @@ function structuredCloneSafe(x) {
     return JSON.parse(JSON.stringify(x ?? null));
 }
 
-// --- plan sync with the account server ----------------------------------------
-
-let pushTimer = null;
-
-function schedulePush() {
-    if(!remote.linked() || !remote.api) return;
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => { syncPlan().catch(() => {}); }, 1000);
-}
-
-function storable(entry) {
-    const {id, dirty, updatedAt, deleted, ...data} = entry;
-    return data;
-}
-
-let syncing = null;
-
-// one sync at a time (the debounced push and the account sync both call it)
-function syncPlan() {
-    syncing = (syncing ?? Promise.resolve()).then(syncPlanOnce, syncPlanOnce);
-    return syncing;
-}
-
-async function syncPlanOnce() {
-    if(!remote.linked() || !remote.api) return;
-    const since = remote.planSince.get() ?? 0;
-    const pulled = await remote.api.get(`/me/plan?since=${since}`);
-    const local = new Map((await allPlanEntries()).map(e => [e.id, e]));
-    let any = false;
-
-    for(const r of pulled.entries ?? []) {
-        const mine = local.get(r.id);
-        if(mine?.dirty && (mine.updatedAt ?? 0) >= r.updatedAt) continue; // our change is newer
-        const entry = r.deleted ?
-              {...(mine ?? {id: r.id, day: '', workout: null, rideId: null}), deleted: true, updatedAt: r.updatedAt, dirty: false} :
-              readWorkout({...r.data, id: r.id, deleted: false, updatedAt: r.updatedAt, dirty: false});
-        await idb.put(PLAN, entry);
-        local.set(r.id, entry);
-        any = true;
-    }
-    for(const e of local.values()) {
-        if(!e.dirty) continue;
-        if(e.deleted) await remote.api.delete(`/me/plan/${encodeURIComponent(e.id)}`);
-        else await remote.api.put(`/me/plan/${encodeURIComponent(e.id)}`, {data: storable(e)});
-        // changed again while it was being sent: keep it dirty for the next push
-        const now = await idb.get(PLAN, e.id);
-        if(now && now.updatedAt === e.updatedAt) await idb.put(PLAN, {...now, dirty: false});
-    }
-    if(Number.isFinite(pulled.now)) remote.planSince.set(pulled.now);
-    if(any) changed();
-    // hidden rides ride along with the plan; an older server without them is fine
-    await syncHidden().catch(e => console.warn(':training :hidden', e));
-    await pushImported().catch(e => console.warn(':training :imported', e));
-    await syncRatings().catch(e => console.warn(':training :ratings', e));
-    await syncRideIntervals().catch(e => console.warn(':training :intervals', e));
-}
-
 async function summaryFor(id) {
     return idb.get(SUMMARIES, id);
 }
@@ -781,20 +425,14 @@ const history = Object.freeze({
     ratings,
     rideIntervals,
     setRideIntervals,
-    syncRideIntervals,
     rideWorkout,
     replacePlanWorkout,
     restorePlanWorkout,
     wellnessDays,
-    pullWellness,
-    requestGarminSync,
-    pullExternal,
-    requestIntervalsSync,
     saveImported,
     saveSummary,
     summaryFor,
     backfill,
-    backfillRuns,
     recordRide,
     planEntries,
     goalEvents,
@@ -806,7 +444,6 @@ const history = Object.freeze({
     movePlanEntry,
     removePlanEntry,
     linkRide,
-    syncPlan,
 });
 
 export { history, toDataView };

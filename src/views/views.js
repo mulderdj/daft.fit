@@ -3,7 +3,6 @@ import { xf } from '../functions.js';
 import './connection-switch.js';
 import { startTermTips } from './term-tips.js';
 import './device-list.js';
-import './server-address.js';
 import './welcome.js';
 import './data-views.js';
 import './effect-views.js';
@@ -36,7 +35,6 @@ import { rideFromHash } from './analysis/open-ride.js';
 import { ReadinessNote } from './readiness-note.js';
 import { readinessSource } from '../training/readiness-source.js';
 import '../sensors.js';
-import '../account/sync.js';
 import './rider-menu.js';
 import { startNavigation } from './navigation.js';
 

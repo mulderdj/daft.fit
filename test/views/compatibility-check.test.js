@@ -37,7 +37,7 @@ test('still a banner where there is no Bluetooth at all', async () => {
     expect(document.querySelector('#compatibility--cont')?.dataset.kind).toBe('browser');
 });
 
-test('scopes BLE banner to Ride & Settings pages, hides for coach accounts, and supports dismissal', async () => {
+test('scopes BLE banner to Ride & Settings pages and supports dismissal', async () => {
     mockPatch = () => {};
     document.body.innerHTML = `
         <compatibility-check></compatibility-check>
@@ -59,14 +59,7 @@ test('scopes BLE banner to Ride & Settings pages, hides for coach accounts, and 
     xf.dispatch('db:page', {page: 'settings'});
     expect(document.querySelector('#compatibility--cont')).not.toBeNull();
 
-    // Coach accounts never see the BLE banner
-    document.body.classList.add('role-coach');
-    window.dispatchEvent(new Event('riders:changed'));
-    expect(document.querySelector('#compatibility--cont')).toBeNull();
-
-    // Athlete dismissing the banner hides it for the session
-    document.body.classList.remove('role-coach');
-    window.dispatchEvent(new Event('riders:changed'));
+    // Dismissing the banner hides it for the session
     expect(document.querySelector('#compatibility--cont')).not.toBeNull();
     document.querySelector('[data-compat-dismiss]').click();
     expect(document.querySelector('#compatibility--cont')).toBeNull();

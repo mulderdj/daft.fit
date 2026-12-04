@@ -2,7 +2,6 @@
 import { xf, exists } from '../functions.js';
 import { formatTime } from '../utils.js';
 import { ControlMode, } from '../ble/enums.js';
-import { isCoach } from '../coach/role.js';
 import { platform } from '../platform/index.js';
 
 const SHORTCUTS = [
@@ -110,7 +109,7 @@ function Keyboard() {
         if(!e.defaultPrevented && !e.isComposing && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             const modalOpen = typeof document !== 'undefined' && !!document.querySelector('dialog[open]');
             const next = {'1': 'home', '2': 'training', '3': 'plan', '4': 'progress'}[e.key];
-            if(!modalOpen && next && !(isCoach() && next === 'home')) {
+            if(!modalOpen && next) {
                 e.preventDefault();
                 xf.dispatch('ui:page-set', next);
                 return;
@@ -134,7 +133,7 @@ function Keyboard() {
             if(!modalOpen && platform.desktop && !e.shiftKey) {
                 const pages = {'1': 'home', '2': 'training', '3': 'plan', '4': 'progress'};
                 const next = pages[e.key];
-                if(next && !(isCoach() && next === 'home')) {
+                if(next) {
                     e.preventDefault();
                     xf.dispatch('ui:page-set', next);
                     return;
@@ -152,8 +151,6 @@ function Keyboard() {
         const key = e.key;
 
         if(ignoredKey(e)) return;
-        // a coach account doesn't ride: no ride controls from the keyboard
-        if(isCoach()) return;
 
         if(isKeyUp(code, key)) {
             e.preventDefault();

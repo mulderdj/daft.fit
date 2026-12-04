@@ -13,7 +13,7 @@ import { startVoiceCoach } from './voice-coach/index.js';
 import './course.js';
 import './partner.js';
 import './lock.js';
-import { startRole } from './coach/role.js';
+import { startRiderPill } from './views/rider-pill.js';
 import { startDaftBackend, unlockDaftIdentity } from './daft-backend/index.js';
 import { durable } from './storage/durable.js';
 
@@ -44,8 +44,7 @@ function start() {
     // this device holds the only copy: ask the browser not to evict it
     durable.persist().then(kept => console.log(':storage :persisted', kept));
     startServiceWorker();
-    // before app:start, which sets the page: a coach account has no Ride page
-    startRole();
+    startRiderPill();
     startDaftBackend();
     xf.dispatch('app:start');
 }

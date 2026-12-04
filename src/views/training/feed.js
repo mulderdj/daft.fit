@@ -13,7 +13,6 @@ import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan } from '../../training/season.js';
 import { openRide } from '../analysis/open-ride.js';
 import './ride-thumb.js';
-import { coachView } from '../../coach/viewing.js';
 import { riders } from '../../riders.js';
 import { isValidAvatar } from '../../avatar.js';
 import { esc, fmtDuration, fmtDay, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
@@ -67,11 +66,9 @@ class NextUp extends HTMLElement {
     }
 }
 
-// whose ride this is: its athlete in a coach's team feed, the athlete a
-// coach is viewing, else this rider
-function rider(ride) {
-    const athlete = ride?.athlete ?? coachView.viewing()?.athlete;
-    const r = athlete ? {name: athlete.name || athlete.displayName || athlete.username || 'Athlete'} : riders.current();
+// whose ride this is: this rider's
+function rider() {
+    const r = riders.current();
     const name = String(r?.name ?? 'Rider');
     const avatar = isValidAvatar(r?.avatar) ? `<img src="${r.avatar}" alt="">` : esc(name.trim().charAt(0).toUpperCase() || '?');
     return {name, avatar};
@@ -90,9 +87,6 @@ class ActivityFeed extends HTMLElement {
                 if(t?.closest?.('[data-more]')) { this.shown += PAGE; this.render(); return; }
                 const analyse = t?.closest?.('[data-analyse]');
                 if(!analyse) return;
-                // a ride in the team feed: its athlete's data for the ride page
-                const athlete = analyse.closest('[data-athlete]')?.getAttribute('data-athlete');
-                if(athlete) coachView.peek(athlete);
                 openRide(analyse.getAttribute('data-analyse'), 'training');
             });
         }

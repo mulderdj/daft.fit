@@ -4,7 +4,6 @@
 import './training/fake-idb.js';
 import { MAX_AVATAR_LEN, isValidAvatar } from '../src/avatar.js';
 import { riders } from '../src/riders.js';
-import { api } from '../src/account/api.js';
 import '../src/views/rider-menu.js';
 
 HTMLDialogElement.prototype.showModal ??= function() { this.setAttribute('open', ''); };
@@ -86,18 +85,10 @@ describe('riders.setAvatar', () => {
 describe('RiderMenu avatar rendering', () => {
     beforeEach(() => {
         riders.setAvatar(riders.current().id, null);
-        jest.spyOn(api, 'probe').mockResolvedValue({available: true, needsSetup: false, signup: false});
-        jest.spyOn(api, 'get').mockResolvedValue({
-            strava: {available: false, connected: false},
-            intervals: {connected: false},
-            garmin: {connected: false},
-            tokens: [],
-        });
     });
 
     afterEach(() => {
         riders.setAvatar(riders.current().id, null);
-        riders.unlinkAccount(riders.current().id);
         jest.restoreAllMocks();
         document.body.innerHTML = '';
     });
@@ -113,7 +104,7 @@ describe('RiderMenu avatar rendering', () => {
         expect(el.querySelector('.rm--body .rm--avatar img')).toBeNull();
         expect(el.querySelector('[data-act="remove-avatar"]')).toBeNull();
 
-        // Set avatar: pill, Profile card, Users list, and Account card show <img> and Remove photo button
+        // Set avatar: pill, Profile card and Users list show <img> and Remove photo button
         riders.setAvatar(riders.current().id, VALID_PNG);
         el.render();
 
@@ -132,15 +123,9 @@ describe('RiderMenu avatar rendering', () => {
         expect(rowImg).not.toBeNull();
         expect(rowImg.getAttribute('src')).toBe(VALID_PNG);
 
-        // Account card also renders <img> and Remove photo button
-        riders.linkAccount(riders.current().id, {accountId: 'a1', username: 'dj', role: 'rider', token: 'tok'});
-        el.tab = 'account';
-        el.render();
-        const cardImg = el.querySelector('.rm--card .rm--avatar.rm--big img.rm--avatar-img');
-        expect(cardImg).not.toBeNull();
-        expect(cardImg.getAttribute('src')).toBe(VALID_PNG);
-
         // Clicking Remove photo clears the avatar and reverts to initial
+        el.tab = 'profile';
+        el.render();
         el.querySelector('[data-act="remove-avatar"]').click();
         expect(riders.current().avatar).toBeUndefined();
         expect(el.querySelector('.rm--pill .rm--avatar img')).toBeNull();
