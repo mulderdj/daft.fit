@@ -1,7 +1,7 @@
 //
 // <ride-page>: one ride, analysed (page `analysis`, link `#ride=<id>`).
-// The summary shows at once; the ride's file follows (this device, or the
-// account server for Garmin and intervals.icu rides). Back returns to the
+// The summary shows at once; the ride's file follows (from this device).
+// Back returns to the
 // page the ride was opened from.
 //
 //   openRide(id, from)   from: 'training' (default) or 'workouts'

@@ -35,13 +35,10 @@
     "src/models/**/*.js",
     "src/storage/**/*.js",
     "src/workouts/**/*.js",
-    "src/account/**/*.js",
-    "src/*.js",
-    "server/**/*.js"
+    "src/*.js"
   ],
   "exclude": [
     "node_modules",
-    "dist",
-    "server/**/*.spec.mjs"
+    "dist"
   ]
 }

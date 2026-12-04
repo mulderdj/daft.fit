@@ -1,12 +1,9 @@
 # Every build of Soigneur Studio (dev builds), the same ones as `npm run release`:
-# the standalone server and server + web app (Docker images), the Android
+# the web app (Docker image), the Android
 # debug APK, the Linux AppImage and .rpm, and the Windows installer,
 # portable .exe and zip. Started by hand (Actions > Builds > Run workflow) or
 # by a version tag (v0.2.0). The files end up as one download on the run,
 # kept 30 days; nothing is published.
-#
-# The repository is public, so no server address is built in: the apps ask
-# for it once under Settings > Server.
 
 name: Builds
 
@@ -23,8 +20,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SOIGNEUR_API_ORIGIN: ''      # Android: no server built in
-  SOIGNEUR_SERVER: ''          # desktop: none either
   FILES: |          # release/<version>/, not electron-builder's release/.builder
     release/[0-9]*/*
     !release/*/SHA256SUMS
@@ -32,14 +27,14 @@ env:
 
 jobs:
   docker:
-    name: Server and server + web app (Docker)
+    name: Web app (Docker)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm run release -- --only server,web
+      - run: npm run release -- --only web
       - uses: actions/upload-artifact@v4
         with:
           name: part-docker

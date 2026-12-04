@@ -2,7 +2,7 @@
 //
 // Sports and their kinds. Models and load use two families (cycling and
 // running) plus other; the kind of ride or run (subSport, kept from Garmin
-// and intervals.icu, see server/garmin.js) is a tag used where it changes
+// and intervals.icu) is a tag used where it changes
 // what can be compared:
 //   - indoor (virtual, trainer, treadmill) or outdoor, for the power curve;
 //   - comparable pace: road and track runs (and runs of no known kind). Trail

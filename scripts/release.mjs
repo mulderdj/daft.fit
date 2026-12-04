@@ -1,19 +1,16 @@
-// npm run release [-- --only server,web,android,linux,windows] [--sums-only]
+// npm run release [-- --only web,android,linux,windows] [--sums-only]
 //
 // Every build from one version (package.json) into release/<version>/:
 //
-//   server   the standalone server: Docker images soigneur-studio-server and
-//            soigneur-studio-api (docker-compose.server.yml), saved as a .tar.gz
-//   web      server + web app: soigneur-studio and soigneur-studio-api
+//   web      the web app served by Caddy: Docker image soigneur-studio
 //            (docker-compose.yml), saved as a .tar.gz
 //   android  the debug APK (npm run android:apk)
 //   linux    the AppImage, and an .rpm when rpmbuild is installed
 //   windows  a portable .exe and a zip (built with Wine); on Windows (CI)
 //            also the installer
 //
-// Dev builds: debug APK, unsigned desktop apps. The apps talk to the server
-// in .env SOIGNEUR_HOST until Settings > Server says otherwise.
-// Afterwards: SHA256SUMS and BUILD.txt (version, commit, date, server).
+// Dev builds: debug APK, unsigned desktop apps.
+// Afterwards: SHA256SUMS and BUILD.txt (version, commit, date).
 // --sums-only: no builds, only those two for the files already there (CI
 // gathers the jobs' files, then runs this; .github/workflows/builds.yml).
 
@@ -24,7 +21,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ALL = ['server', 'web', 'android', 'linux', 'windows'];
+const ALL = ['web', 'android', 'linux', 'windows'];
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const version = pkg.version;
 const OUT = path.join(ROOT, 'release', version);
@@ -55,15 +52,9 @@ function dockerSave(images, file) {
 }
 
 const builds = {
-    server() {
-        run('docker compose -f docker-compose.yml -f docker-compose.server.yml build');
-        dockerSave(['soigneur-studio-server', 'soigneur-studio-api'], name('server-docker.tar.gz'));
-        copy(path.join(ROOT, 'docker-compose.yml'), 'docker-compose.yml');
-        copy(path.join(ROOT, 'docker-compose.server.yml'), 'docker-compose.server.yml');
-    },
     web() {
         run('docker compose build');
-        dockerSave(['soigneur-studio', 'soigneur-studio-api'], name('web-docker.tar.gz'));
+        dockerSave(['soigneur-studio'], name('web-docker.tar.gz'));
         copy(path.join(ROOT, 'docker-compose.yml'), 'docker-compose.yml');
     },
     android() {
@@ -102,15 +93,11 @@ const sums = files.map(f => `${crypto.createHash('sha256').update(fs.readFileSyn
 fs.writeFileSync(path.join(OUT, 'SHA256SUMS'), sums.join('\n') + '\n');
 const commit = execSync('git rev-parse --short HEAD', {cwd: ROOT}).toString().trim();
 const dirty = execSync('git status --porcelain', {cwd: ROOT}).toString().trim() ? ' (with uncommitted changes)' : '';
-let server = '';
-try { server = JSON.parse(fs.readFileSync(path.join(ROOT, 'electron/server.json'), 'utf8')).origin; } catch(_) {}
 fs.writeFileSync(path.join(OUT, 'BUILD.txt'), [
     `Soigneur Studio ${version} (dev build)`,
     `commit ${commit}${dirty}, built ${new Date().toISOString()}`,
     sumsOnly ? `files: ${files.length} (see SHA256SUMS)` : `this run built: ${done.join(", ")} (earlier runs may have left more files: see SHA256SUMS)`,
-    server ? `apps talk to ${server} until Settings > Server says otherwise` : 'apps: no server set; enter it once under Settings > Server',
     '',
-    'server:  docker load < soigneur-studio-*-server-docker.tar.gz; docker compose -f docker-compose.yml -f docker-compose.server.yml up -d',
     'web:     docker load < soigneur-studio-*-web-docker.tar.gz; docker compose up -d',
 ].filter(l => l !== null).join('\n') + '\n');
 

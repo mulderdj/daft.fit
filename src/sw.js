@@ -12,8 +12,7 @@
 // - a new build takes over at once (skipWaiting), not only after every tab
 //   of the app has been closed
 // - Google Fonts: cache first, kept after the first visit
-// - the account server (/api/) and the root certificate: never cached; the
-//   app keeps its data in IndexedDB and syncs when the connection returns
+// - the root certificate: never cached; the app keeps its data in IndexedDB
 // - activate: earlier builds' caches are removed
 //
 // Registered by index.js in production builds only, never on the dev server.
@@ -99,7 +98,7 @@ self.addEventListener('fetch', e => {
 
     if(FONT_HOSTS.includes(url.hostname)) { e.respondWith(cacheFirst(request, FONTS, keep)); return; }
     if(url.origin !== self.location.origin) return;
-    if(url.pathname.startsWith('/api/') || url.pathname === '/soigneur-root.crt') return;
+    if(url.pathname === '/soigneur-root.crt') return;
 
     if(request.mode === 'navigate') {
         const navKey = (url.pathname === '/' || url.pathname === '/index.html') ? '/' : url.pathname;

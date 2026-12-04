@@ -63,10 +63,6 @@ export default defineConfig({
     root: SRC,
     base: '/',
     plugins: [soigneurPwaPlugin()],
-    // the Android app's account server (npm run android); empty: the same origin
-    define: {
-        __SOIGNEUR_API_ORIGIN__: JSON.stringify(process.env.SOIGNEUR_API_ORIGIN ?? ''),
-    },
     worker: {
         format: 'es',
     },
@@ -74,9 +70,6 @@ export default defineConfig({
         port: 1234,
         strictPort: true,
         https: httpsConfig(),
-        proxy: {
-            '/api': 'http://localhost:3000',
-        },
     },
     build: {
         outDir: path.join(ROOT, 'dist'),

@@ -1,7 +1,7 @@
 // @ts-check
 //
 // Rider avatars: validation and client-side square cropping/resizing to a
-// compact data URL suitable for localStorage and /api/me/profile sync.
+// compact data URL suitable for localStorage.
 //
 
 const MAX_AVATAR_LEN = 48000;

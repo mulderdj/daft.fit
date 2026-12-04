@@ -3,10 +3,9 @@
     "setupFiles": [
         "<rootDir>/test/jest-setup.js"
     ],
-    // server/*.spec.mjs and test/daft-backend.spec.mjs are node:test files
+    // test/daft-backend.spec.mjs is a node:test file
     "testPathIgnorePatterns": [
         "/node_modules/",
-        "<rootDir>/server/",
         "<rootDir>/test/visual/",
         "<rootDir>/test/daft-backend\\.spec\\.mjs$"
     ],

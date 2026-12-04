@@ -26,7 +26,7 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "geolocation=(self), camera=(), microphone=()"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 	}
 }
 
@@ -44,14 +44,8 @@
 
 (app) {
 	import security_headers
-	# account server (docker compose service "api"); without it the app
-	# simply works without accounts
-	handle /api/* {
-		reverse_proxy api:3000
-	}
 	import root_cert
-	# everything else is the app (separate handle, so try_files never
-	# rewrites /api requests)
+	# everything else is the app
 	handle {
 		root * /srv
 		encode gzip
@@ -77,28 +71,14 @@
 	}
 }
 
-# The standalone server (docker-compose.server.yml): the account server and
-# the root certificate, no app files; the Android and desktop apps carry their own
-(server) {
-	import security_headers
-	handle /api/* {
-		reverse_proxy api:3000
-	}
-	import root_cert
-	handle {
-		respond "Soigneur Studio server. Open it with the Soigneur Studio app (Settings > Server)." 404
-	}
-}
-
 # Plain HTTP: full app only on localhost (secure context for Bluetooth/ANT+).
 # Non-localhost LAN requests can only fetch the public root CA certificate;
-# everything else redirects to HTTPS so credentials and API keys never travel
-# in cleartext over the network.
+# everything else redirects to HTTPS.
 :8080 {
 	import root_cert
 	@localhost host localhost 127.0.0.1 [::1]
 	handle @localhost {
-		import {$SOIGNEUR_SITE:app}
+		import app
 	}
 	handle {
 		redir https://{$SOIGNEUR_HOST:localhost}:8443{uri} 308
@@ -123,5 +103,5 @@
 		}
 	}
 	header Strict-Transport-Security "max-age=31536000"
-	import {$SOIGNEUR_SITE:app}
+	import app
 }
