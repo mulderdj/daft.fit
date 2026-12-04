@@ -15,4 +15,10 @@ contextBridge.exposeInMainWorld('soigneurDesktop', {
     },
     pickBluetooth: deviceId => ipcRenderer.invoke('bt:pick', deviceId),
     cancelBluetooth: () => ipcRenderer.invoke('bt:cancel'),
+    // the rider's key, sealed by the OS keychain through safeStorage (src/storage/key-vault.js)
+    keyVault: {
+        available: () => ipcRenderer.invoke('keyvault:available'),
+        seal: text => ipcRenderer.invoke('keyvault:seal', text),
+        open: data => ipcRenderer.invoke('keyvault:open', data),
+    },
 });

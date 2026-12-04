@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { riders } from '../../src/riders.js';
-import { daftBackend } from '../../src/daft-backend/index.js';
+import { daftBackend, keyVault } from '../../src/daft-backend/index.js';
 
 const IDENTITY = 'daftfit:nostr:identity.v1';
 
@@ -38,5 +38,20 @@ describe('one identity per rider', () => {
         const recovered = daftBackend.identity.importBackup(backup, 'correct horse');
         expect(recovered.pubkey).toBe(mine.pubkey);
         expect(daftBackend.identity.getIdentity().pubkey).toBe(mine.pubkey);
+    });
+
+    test('sealed at rest: the stored record holds no secret, and the rider keeps the same key', async () => {
+        const before = daftBackend.identity.getIdentity();
+        keyVault.useSealers([{kind: 'test', seal: async t => btoa(t), open: async d => atob(d)}]);
+        try {
+            expect(await keyVault.open(riders.key(IDENTITY))).toBe('sealed');
+            const stored = localStorage.getItem(riders.key(IDENTITY));
+            expect(stored).not.toContain(before.secretKeyHex);
+            expect(JSON.parse(stored).pubkey).toBe(before.pubkey);
+            expect(daftBackend.identity.getIdentity().secretKeyHex).toBe(before.secretKeyHex);
+            expect(daftBackend.identity.exportBackup('correct horse', 16)).toMatch(/^ncryptsec1/);
+        } finally {
+            keyVault.useSealers([]);
+        }
     });
 });

@@ -12,7 +12,7 @@
 
 let electronApi = {};
 try { electronApi = require('electron'); } catch(_) {}
-const { app, BrowserWindow, protocol, net, session, dialog, shell, ipcMain, screen, nativeTheme, Menu } = electronApi;
+const { app, BrowserWindow, protocol, net, session, dialog, shell, ipcMain, screen, nativeTheme, Menu, safeStorage } = electronApi;
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -166,6 +166,20 @@ function normalizeOrigin(text) {
 const fromApp = e => String(e.senderFrame?.url ?? '').startsWith(`${SCHEME}://${HOST}/`);
 
 function serverSetting() {
+    // the rider's key: sealed with the OS keychain (DPAPI, Keychain, libsecret);
+    // only the app's own page may ask, and a plain-text backend counts as none
+    const keychain = () => !!safeStorage?.isEncryptionAvailable?.() &&
+        (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend?.() !== 'basic_text');
+    ipcMain.handle('keyvault:available', e => fromApp(e) && keychain());
+    ipcMain.handle('keyvault:seal', (e, text) => {
+        if(!fromApp(e) || !keychain()) throw new Error('Not allowed.');
+        return safeStorage.encryptString(String(text)).toString('base64');
+    });
+    ipcMain.handle('keyvault:open', (e, data) => {
+        if(!fromApp(e) || !keychain()) throw new Error('Not allowed.');
+        return safeStorage.decryptString(Buffer.from(String(data), 'base64'));
+    });
+
     ipcMain.handle('server:get', e => (fromApp(e) ? origin : null));
     ipcMain.handle('server:set', (e, text) => {
         if(!fromApp(e)) throw new Error('Not allowed.');

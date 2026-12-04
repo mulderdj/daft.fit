@@ -14,7 +14,7 @@ import './course.js';
 import './partner.js';
 import './lock.js';
 import { startRole } from './coach/role.js';
-import { startDaftBackend } from './daft-backend/index.js';
+import { startDaftBackend, unlockDaftIdentity } from './daft-backend/index.js';
 import { durable } from './storage/durable.js';
 
 startPowerMatch();
@@ -54,8 +54,11 @@ function stop() {
     xf.dispatch('app:stop');
 }
 
-// the platform's patch (Android: native Bluetooth, GPS) first, then the app
-startPlatform().then(start);
+// the platform's patch (Android: native Bluetooth, GPS) first, then the
+// rider's key opened from the platform's vault, then the app
+startPlatform()
+    .then(() => unlockDaftIdentity().catch(e => console.error(':key-vault :unlock', e)))
+    .then(start);
 
 // Development only: ?simulate feeds a simulated rider into the app
 // (src/dev/simulator.js). import.meta.env.DEV is statically replaced with false

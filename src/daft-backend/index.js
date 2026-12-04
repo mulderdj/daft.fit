@@ -2,18 +2,34 @@
 import { xf } from '../functions.js';
 import { riders } from '../riders.js';
 import { durable } from '../storage/durable.js';
+import { createKeyVault, platformSealers } from '../storage/key-vault.js';
+import { platform } from '../platform/index.js';
 import {
   createDaftBackendController,
   DEFAULT_DAFT_ENDPOINTS,
 } from './backend.js';
 
+const IDENTITY_KEY = 'daftfit:nostr:identity.v1';
+
+// the rider's identity key is sealed at rest (src/storage/key-vault.js)
+const keyVault = createKeyVault(durable, {
+  isSecret: (k) => k === IDENTITY_KEY || k.endsWith(`:${IDENTITY_KEY}`),
+});
+
 // keys, relays and grants belong to the rider, like their own database: one
 // identity per rider. The first rider keeps the unscoped keys from before.
 const riderStorage = {
-  getItem: (k) => durable.getItem(riders.key(k)),
-  setItem: (k, v) => durable.setItem(riders.key(k), v),
-  removeItem: (k) => durable.removeItem(riders.key(k)),
+  getItem: (k) => keyVault.getItem(riders.key(k)),
+  setItem: (k, v) => keyVault.setItem(riders.key(k), v),
+  removeItem: (k) => keyVault.removeItem(riders.key(k)),
 };
+
+// before the app starts: this platform's sealers, and the current rider's
+// key opened (or, stored in plain text by an older version, sealed)
+async function unlockDaftIdentity() {
+  keyVault.useSealers(await platformSealers(platform));
+  return keyVault.open(riders.key(IDENTITY_KEY));
+}
 
 const daftBackend = createDaftBackendController({ storage: riderStorage });
 let started = false;
@@ -73,6 +89,8 @@ function startDaftBackend() {
 
 export {
   daftBackend,
+  keyVault,
+  unlockDaftIdentity,
   startDaftBackend,
   publishSoigneurRideToDaft,
   DEFAULT_DAFT_ENDPOINTS,
