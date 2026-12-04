@@ -88,7 +88,7 @@ function stripTypeDeclarations(src) {
     return out;
 }
 
-function stripParamAndVarAnnotations(code) {
+function stripReturnAndParamAnnotations(code) {
     let out = '';
     let i = 0;
     let inString = null;
@@ -109,6 +109,39 @@ function stripParamAndVarAnnotations(code) {
             out += ch;
             i++;
             continue;
+        }
+
+        if (ch === ')') {
+            const afterClose = code.slice(i + 1).match(/^\s*:\s*/);
+            if (afterClose) {
+                let j = i + 1 + afterClose[0].length;
+                let angle = 0;
+                let paren = 0;
+                let bracket = 0;
+                let foundBlockOrArrow = false;
+                while (j < code.length) {
+                    const c = code[j];
+                    if (c === '<') angle++;
+                    else if (c === '>') { if (angle > 0) angle--; }
+                    else if (c === '(') paren++;
+                    else if (c === ')') { if (paren > 0) paren--; }
+                    else if (c === '[') bracket++;
+                    else if (c === ']') { if (bracket > 0) bracket--; }
+                    else if (angle === 0 && paren === 0 && bracket === 0) {
+                        if (c === '{' || (c === '=' && code[j + 1] === '>')) {
+                            foundBlockOrArrow = true;
+                            break;
+                        }
+                        if (c === ';') break;
+                    }
+                    j++;
+                }
+                if (foundBlockOrArrow) {
+                    out += ')';
+                    i = j;
+                    continue;
+                }
+            }
         }
 
         const m = code.slice(i).match(/^([A-Za-z0-9_$]+)(\??)\s*:\s*/);
@@ -179,10 +212,9 @@ function stripTypeScriptSyntax(code) {
         .replace(/^\s*(?:public|private|protected)\s+(?:readonly\s+)?[A-Za-z0-9_$]+\??(?:\s*:[^;=]+)?;\s*$/gm, '')
         .replace(/^\s*readonly\s+[A-Za-z0-9_$]+\??(?:\s*:[^;=]+)?;\s*$/gm, '')
         .replace(/\b(?:public|private|protected|readonly)\s+/g, '')
-        .replace(/\)\s*:\s*[A-Za-z0-9_$.<>|&\s]+?(?=\s*[{=])/g, ')')
         .replace(/([A-Za-z0-9_$)\]])!(?=(?:\[|\(|[.),;]))/g, '$1');
 
-    return stripParamAndVarAnnotations(out);
+    return stripReturnAndParamAnnotations(out);
 }
 
 module.exports = {
