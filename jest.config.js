@@ -3,6 +3,7 @@
     "setupFiles": [
         "<rootDir>/test/jest-setup.js"
     ],
+    // server/*.spec.mjs and test/daft-backend.spec.mjs are node:test files
     "testPathIgnorePatterns": [
         "/node_modules/",
         "<rootDir>/server/",
@@ -20,6 +21,6 @@
         "^.+\\.ts$": "<rootDir>/test/ts-jest-transform.cjs"
     },
     "transformIgnorePatterns": [
-        "/node_modules/(?!(@material/material-color-utilities|@garmin/fitsdk|web-ant-plus|nostr-tools|@noble)/)"
+        "/node_modules/(?!(@material/material-color-utilities|@garmin/fitsdk|web-ant-plus|nostr-tools|@noble|@scure)/)"
     ]
 };
