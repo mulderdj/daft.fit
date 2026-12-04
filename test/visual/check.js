@@ -175,6 +175,13 @@ async function main() {
         executablePath: process.env.CHROME_PATH || undefined,
         args: ['--no-sandbox'],
     });
+    // every page as a returning rider sees it: past the welcome screen
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (...args) => {
+        const context = await newContext(...args);
+        await context.addInitScript(() => { try { localStorage.setItem('soigneur:welcome-skipped', '1'); } catch(e) {} });
+        return context;
+    };
     const failures = [];
     const missing = new Set();
 

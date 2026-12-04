@@ -1,8 +1,8 @@
 # Soigneur Studio: user guide
 
-Soigneur Studio is a cycling and training app that runs in your browser and on your own server. You ride structured workouts on a smart trainer, record outdoor rides, analyse every ride and plan your training. You can do this alone, as a household, or with a coach.
+Soigneur Studio is a cycling and training app that runs in your browser, on Android and on your desktop. You ride structured workouts on a smart trainer, record outdoor rides, analyse every ride and plan your training. Everything stays on your own device: there is no sign-up and no account server.
 
-This guide covers everything you can do in the app. For screenshots of every page, see the [walkthrough](walkthrough/README.md). To run your own server, see [Self-hosting](#self-hosting) below and the [developer guide](developer-guide.md).
+This guide covers everything you can do in the app. For screenshots of every page, see the [walkthrough](walkthrough/README.md). To serve the web app yourself, see [Self-hosting](#self-hosting) below and the [developer guide](developer-guide.md).
 
 **Contents**
 
@@ -13,15 +13,12 @@ This guide covers everything you can do in the app. For screenshots of every pag
 5. [Workouts](#5-workouts)
 6. [Feed, Plan and Progress](#6-feed-plan-and-progress)
 7. [Ride analysis](#7-ride-analysis)
-8. [Notes and comments](#8-notes-and-comments)
-9. [Coach, club and family sharing](#9-coach-club-and-family-sharing)
-10. [Connected services: Garmin, intervals.icu, Strava](#10-connected-services)
-11. [AI coach](#11-ai-coach)
-12. [Settings](#12-settings)
-13. [Phones, tablets and TV](#13-phones-tablets-and-tv)
-14. [Self-hosting](#self-hosting)
-15. [Troubleshooting](#troubleshooting)
-16. [Glossary](#glossary)
+8. [Rides from other apps](#8-rides-from-other-apps)
+9. [Settings](#9-settings)
+10. [Phones, tablets and TV](#10-phones-tablets-and-tv)
+11. [Self-hosting](#self-hosting)
+12. [Troubleshooting](#troubleshooting)
+13. [Glossary](#glossary)
 
 ---
 
@@ -29,36 +26,29 @@ This guide covers everything you can do in the app. For screenshots of every pag
 
 **Browser.** Bluetooth in the browser needs a Chromium browser: Chrome, Edge, Opera, Samsung Internet or Brave (turn Bluetooth on in Brave's settings first). These work on Windows, macOS, Linux and Android. Firefox, Safari and every browser on iOS have no Web Bluetooth. On Linux, Chrome may need `chrome://flags/#enable-experimental-web-platform-features`.
 
-**Secure page.** The browser only allows Bluetooth and USB on `https://…` or `http://localhost`. On the computer that runs the server, open `http://localhost:8080`. On any other device, open `https://<server address>:8443`, after installing the server's certificate once (see [Self-hosting](#self-hosting)).
+**Secure page.** The browser only allows Bluetooth and USB on `https://…` or `http://localhost`. On the computer that serves the app, open `http://localhost:8080`. On any other device, open `https://<address>:8443`, after installing its certificate once (see [Self-hosting](#self-hosting)). The Android and desktop apps need none of this.
 
 **Install as an app.** In Chrome's menu, choose *Install app*. The app then opens in its own window and also works offline.
 
 **What does a figure mean?** Tap any label with a dotted underline, such as TSS or IF, for a short explanation (see the [Glossary](#glossary)).
 
-**Offline.** After the first visit the app is stored on the device. Rides, plan changes, ratings and settings stay on the device and sync once you are back online. The rider menu shows *Offline* and how many rides are waiting. Two things need the server: opening Garmin or intervals.icu rides for analysis, and fetching new data from those services.
+**Offline.** After the first visit the app is stored on the device. Rides, plan changes, ratings and settings live on the device, so everything works the same without a connection.
 
 ## 2. Riders and your account
 
-Click the **rider pill** (top left) to open the rider menu. It has these parts:
+Click the **rider pill** (top left) to open the rider menu. It has three tabs:
 
-- **Riders.** You can keep several riders on one device. Each has their own FTP, weight, W′, workouts, rides and saved sensors. Switching riders reloads the app with that rider's data.
-- **Account.** Sign in to your own account server to sync everything across devices. Without an account, a device keeps only your last 7 rides. The first account on a new server becomes the admin. Here you also find:
-  - *Display name*, *Change password* and your avatar.
-  - *Connected services* (see [section 10](#10-connected-services)).
-  - *AI access* (see [section 11](#11-ai-coach)).
-- **Sharing.** Who can see your training, and whose training you can see (see [section 9](#9-coach-club-and-family-sharing)).
-- **Sensors.** The trainer, heart-rate strap, power meter and other sensors you last used, per rider.
-- **Your rides.** Every ride on your account. You can download the `.fit`, see the upload status per service, and use *Send to Strava / intervals.icu / Garmin*.
-- **Users** (admins only). Create accounts, reset passwords, change roles, and disable or delete accounts. There are three roles:
-  - **Rider:** rides, records and plans their own training.
-  - **Coach:** follows the athletes who share with them, with no Ride page (see [section 9](#coach-accounts)).
-  - **Admin:** a rider who also manages accounts.
+- **Profile.** Your FTP, weight, W′, threshold heart rates and photo.
+- **Account.** Your daft.fit account. It is a key made on this device the first time you open the app; there is no password and nothing to sign up for. Here you find:
+  - **Backup.** Choose a passphrase, and Soigneur gives you your key protected by it: a text that starts with `ncryptsec1`. Keep the text and the passphrase somewhere safe, apart from each other. Nobody can recover them for you.
+  - **Recover Account.** On a new device (or after clearing the browser), paste the backup and type its passphrase to get your account back. The welcome screen offers this too. A key that was already on the device is kept aside, not lost.
+  - **Relays and Blossom servers** (optional): where your account publishes, if you want it to.
+- **Users.** You can keep several riders on one device. Each has their own FTP, weight, W′, workouts, rides, saved sensors and account. Switching riders reloads the app with that rider's data.
+
+**How your key is kept.** On Android the key is sealed by the Android Keystore, in the desktop app by the computer's keychain, and in the browser by a key the browser keeps but never lets out. A device without any of these keeps it as before, in the app's storage.
 
 ![The rider menu: profile](img/rider-profile.png)
 *The rider menu: profile*
-
-![The Account tab: sync and connected services](img/rider-account.png)
-*The Account tab: sync and connected services*
 
 **Your numbers.** Set your FTP, weight and W′ in the rider menu. FTP drives the power zones, targets and training load. Soigneur never changes your FTP by itself; it only offers an update when your rides show a clearly different value.
 
@@ -103,7 +93,7 @@ Use the ↑ / ↓ keys or the on-screen buttons to change the target.
 
 - **Start or pause.** Press the play button or `Space`. With *Auto Start* on, the ride starts when you begin pedalling. *Auto Pause* pauses it when you stop.
 - **Lap or next interval.** Press `L` during a ride.
-- **Stop and save.** When you stop, the ride is saved as a `.fit` file on the device. If you have an account it is also uploaded, and from there to Strava and intervals.icu if they are connected. The `.fit` also contains the workout you rode, so its analysis can later compare planned against actual.
+- **Stop and save.** When you stop, the ride is saved as a `.fit` file on the device. The `.fit` also contains the workout you rode, so its analysis can later compare planned against actual.
 
 ### Screens
 
@@ -227,14 +217,13 @@ Three pages in the bottom bar show your training: **Feed**, **Plan** and **Progr
 
 The Feed opens with two cards:
 
-- **Readiness:** each morning *Ready*, *Take care* or *Rest*, with the reasons (HRV against your normal range, resting heart rate, sleep, Body Battery and form).
+- **Readiness:** each morning *Ready*, *Take care* or *Rest*, with the reasons (form, and HRV, resting heart rate, sleep and Body Battery where the device has health data).
 - **Next up:** your next planned workouts and your next goal event.
 
 Below them are your rides, newest first. Each card shows:
 
-- **Who rode it:** your avatar and name, or the athlete's when you coach someone.
+- **Who rode it:** your avatar and name.
 - **The ride:** its name, date and main numbers.
-- **Notes:** the latest note, if there is one, and how many notes it has (💬).
 - **A preview:** the route map with the power line over it, or the height profile when there is no power.
 - **A zone bar** across the bottom.
 
@@ -244,9 +233,9 @@ Below them are your rides, newest first. Each card shows:
 ![The Feed on a phone](img/feed-phone.png)
 *The Feed on a phone*
 
-Tap a card to open the [ride analysis](#7-ride-analysis). On a wide screen the preview sits next to the text and more of the latest note is shown.
+Tap a card to open the [ride analysis](#7-ride-analysis). On a wide screen the preview sits next to the text.
 
-**Import .fit files** (the upload icon next to the gear on Feed) adds rides from files, several at a time. Files already in the app are skipped. Use it for rides that intervals.icu can't hand over, such as rides that came from Strava.
+**Import .fit files** (the upload icon next to the gear on Feed) adds rides from files, several at a time. Files already in the app are skipped. See [Rides from other apps](#8-rides-from-other-apps).
 
 ### Plan
 
@@ -278,7 +267,7 @@ Planned workouts show as planned, done (planned against actual TSS) or missed.
 
 Progress shows your long-term trends as cards. Use the chips at the top (*All*, *Cycling*, *Running*, *Load*, *Health*) to filter them. Each card carries a coloured tag saying what it covers: *Cycling* (blue), *Running* (green) or *All sports* (grey). The same colours mark activities on the Feed and the calendar. **Edit layout** lets you move, resize, add or remove cards.
 
-**Kinds of rides and runs.** Soigneur keeps the kind of each activity from Garmin and intervals.icu (road, gravel, mountain bike, cyclo-cross, track, virtual or indoor ride; road, trail, track, treadmill or virtual run) and shows it on the Feed, the calendar and the activity page. Rides recorded in Soigneur are indoor rides. Models and load treat all rides as cycling and all runs as running (your CP, FTP and thresholds don't change with the bike), but where the kind changes what can be compared, it is used: the power curve can show *All rides*, *Outdoor* or *Indoor*, and running best times and the threshold-pace estimate leave trail, treadmill and virtual runs out (their pace doesn't compare with road pace).
+**Kinds of rides and runs.** Soigneur keeps the kind of each activity from its `.fit` file (road, gravel, mountain bike, cyclo-cross, track, virtual or indoor ride; road, trail, track, treadmill or virtual run) and shows it on the Feed, the calendar and the activity page. Rides recorded in Soigneur are indoor rides. Models and load treat all rides as cycling and all runs as running (your CP, FTP and thresholds don't change with the bike), but where the kind changes what can be compared, it is used: the power curve can show *All rides*, *Outdoor* or *Indoor*, and running best times and the threshold-pace estimate leave trail, treadmill and virtual runs out (their pace doesn't compare with road pace).
 
 | Card | What it shows |
 |---|---|
@@ -314,7 +303,7 @@ Each activity gets a load from the first source that is available:
 
 1. Power.
 2. For runs, pace against your running threshold pace (rTSS): the run's normalized graded pace once you have opened it, otherwise its average pace when the run is flat enough (at most 10 m up per km). Set the threshold pace under Settings (*Threshold pace, running*, as minutes:seconds per km); after five runs with heart rate, Settings suggests one, worked out from your heart rate against grade-adjusted pace at your running threshold heart rate.
-3. Heart rate against your threshold heart rate for that sport. Set it under Settings; otherwise Garmin's value is used.
+3. Heart rate against your threshold heart rate for that sport. Set it under Settings (or the Garmin value an earlier version brought in is used).
 4. Your rating of how hard it felt (1–10).
 5. An estimate from the sport and the duration.
 
@@ -322,7 +311,7 @@ The calendar marks loads that don't come from power with **HR**, **RPE** or **es
 
 ## 7. Ride analysis
 
-Open any ride (from Soigneur, Garmin, intervals.icu or an imported `.fit`) from the feed, the calendar or *Your rides*.
+Open any ride (recorded in Soigneur or imported from a `.fit`) from the feed or the calendar.
 
 - **Header.** Name, date, sport, source and the main facts (time, distance, TSS, IF, NP, average HR). The bin icon deletes the ride.
 - **Chart.** The whole ride. Drag to zoom. The dashed line is the workout target. Climbs are marked with a light band and a line along the top. Click a point to open the interval or climb that holds it in the table right below. *Time* / *Distance* picks what the chart runs along (seconds or km); the choice is remembered on this device, and *Distance* only shows for rides with distance.
@@ -330,7 +319,6 @@ Open any ride (from Soigneur, Garmin, intervals.icu or an imported `.fit`) from 
 - **Runs.** A run's page knows it is a run. The facts show moving time, distance, pace, grade-adjusted pace (GAP) and the load. The chart shows pace (faster at the top) instead of speed, with GAP, cadence in steps per minute, ground contact, vertical oscillation and step length to switch on. Below the intervals: a **Pace** card (pace, GAP, NGP, rTSS against your threshold pace, metres up and down, pace:HR decoupling on runs of 30 minutes or more, running power if your watch or pod records it), **Running dynamics** (cadence, step length, ground contact time and balance, vertical oscillation and ratio, where the watch or strap recorded them) and **Splits** per km (pace, GAP, heart rate, cadence, metres up and down; tap a km to zoom the chart to it). Intervals and climbs show their pace. Heart-rate zones use your running threshold heart rate.
 - **Climbs.** Under the intervals, every climb Soigneur finds from the ride's altitude: at least 500 m long, 25 m up and 3 % on average, with short dips inside a climb counted as part of it. Each line shows the climb's category (*Cat 4* to *HC*, from length × gradient), time, average power and length · gradient. Tap it for the same details as an interval plus height, average and maximum gradient, VAM (metres climbed per hour) and W/kg, and the chart zooms to it.
 - **Route.** The map. Moving over the chart moves a marker along the route.
-- **Notes & analysis.** See [section 8](#8-notes-and-comments). The text box can be dragged taller or shorter.
 - **Insights and cards.** Decoupling, efficiency, W′bal with each match, durability, best efforts and time in zones.
 
 ![Ride analysis: header, facts and the whole ride](img/analysis-desktop.png)
@@ -341,109 +329,15 @@ Open any ride (from Soigneur, Garmin, intervals.icu or an imported `.fit`) from 
 
 **Which workout is compared?** The workout stored in the ride's own `.fit` file wins. Otherwise Soigneur uses the plan entry linked to the ride, or the library workout with the same id or name. This keeps the target line right even if you stopped the workout early.
 
-## 8. Notes and comments
+## 8. Rides from other apps
 
-Every ride has a **Notes & analysis** card. You need an account to use it.
+Soigneur doesn't connect to Garmin, intervals.icu or Strava. To add rides and runs recorded elsewhere, export their `.fit` files there (Garmin Connect: *Export Original*; intervals.icu and Strava: *Download original*) and use **Import .fit files** on the Feed. You can pick several files at once; files already in the app are skipped.
 
-- **Who writes.** The athlete, their coaches (if the share allows comments), and an AI (through [AI access](#11-ai-coach)). Each note shows a badge: *Athlete*, *Coach* or *AI*.
-- **Writing.** Notes can be up to 4000 characters. You can delete your own notes; AI notes on your rides count as yours.
-![Notes & analysis: a note from the athlete and an analysis written by an AI](img/analysis-notes.png)
-*Notes & analysis: a note from the athlete and an analysis written by an AI*
+- All sports count for form and weekly volume. The power curve, FTP and zones use cycling only.
+- A ride you recorded in Soigneur and also imported counts once. If one still counts twice, open the day and use *Hide this ride*.
+- Rides and health data that an earlier version brought in from Garmin or intervals.icu stay on the device and keep counting. Their files were never on the device, so their analysis page shows the summary only.
 
-- **Day comments.** Comments written on the day (in the day dialog) appear below the ride's notes, marked *on the day*.
-- **Visibility.** All notes are visible to everyone who can see the ride. There are no private notes.
-- **Feed and unread.** The feed card shows the latest note. Unread comments, including AI notes, show as a badge on the coach bar.
-
-## 9. Coach, club and family sharing
-
-In the rider menu under **Sharing**:
-
-- **Share your training.** Invite someone by their username. Viewing your rides and training is always included. Tick what else they may do:
-  - **Health:** see HRV, sleep, resting heart rate and weight.
-  - **Plan:** add, move and remove your planned workouts.
-  - **Comment:** write notes on your rides and planned days.
-
-  You can change these ticks or remove the share at any time.
-- **Training shared with you.** Accept or decline invites, or leave a share.
-
-![Sharing in the rider menu](img/rider-sharing.png)
-*Sharing in the rider menu*
-
-**Choosing whose training you see.** Once someone shares with you, the Feed, Plan and Progress pages show a button with the name of whoever you're viewing. Tap it to open the athlete list:
-
-- **Search** by name or username.
-- **Order:** athletes with new notes (💬) first, then whoever rode most recently. Each row shows their last ride.
-- **All athletes** (with two or more athletes) mixes everyone's latest rides on the Feed, each card with its athlete's name. Tap a card to analyse that ride; Back brings you to *All athletes* again. Plan and Progress always show one athlete, so pick one there.
-- **Me** (riders only) shows your own training.
-- **Keyboard:** arrows and Enter to choose, Esc to close. On a phone the list opens from the bottom of the screen.
-
-While you view an athlete, a banner shows whose data it is and what the share allows. The feed, calendar, ride analysis and notes then show that athlete's data. Your choice is remembered on the device.
-
-### Coach accounts
-
-An admin can give an account the **Coach** role (rider menu → *Users*). A coach account is for following athletes, not for riding:
-
-- **No riding:** there is no Ride page, no ride controls or keyboard shortcuts, and no sensor or trainer settings. The app opens on the Feed.
-- **Your account:** the rider pill (your account) sits at the top left of the Feed, Plan and Progress pages.
-- **Athletes:** the Feed opens with *All athletes* (or your only athlete). Athletes share with you from their own account (*Sharing*, your username); you accept their invites under *Sharing*.
-- **What a coach can do:** with the share's permissions, plan workouts on an athlete's calendar and write notes on their rides.
-- **Not available:** a coach account has no FTP or weight of its own, no connected services, no AI access and no ride history. The server refuses ride uploads and service connections from coach accounts.
-
-## 10. Connected services
-
-You'll find these in the rider menu under *Account → Connected services*. Each rider connects their own.
-
-### Garmin Connect
-
-1. Get your Personal API key: Garmin Connect on the web, *Settings → Personal API Key*.
-2. Paste it into Soigneur.
-
-What comes in, every 15 minutes:
-
-- **Health data:** overnight HRV, resting heart rate, sleep, Body Battery, stress, weight and VO2max (90 days back on first connect).
-- **Activities:** up to 4 years back.
-
-Garmin's upload API is only open to approved businesses. *Send to Garmin* therefore downloads the `.fit` and opens Garmin's import page for you. You get a warning a week before the key expires.
-
-### intervals.icu
-
-Paste your intervals.icu API key.
-
-- **Rides go up:** new rides upload automatically.
-- **Activities come in:** from all sports, 2 years back, then every 15 minutes. All sports count for form and weekly volume. The power curve, FTP and zones use cycling only.
-- **The plan syncs both ways.** Workouts planned on intervals.icu show on the calendar (tagged *intervals.icu*) and can be ridden. Workouts planned in Soigneur appear on intervals.icu. Moving or removing on either side follows on the other; when both sides changed, the newer change wins.
-- **Limit:** activities that came from Strava can't be read through intervals.icu. Import their `.fit` files instead.
-
-### Strava
-
-Click **Connect with Strava**. New rides then upload to your own Strava. The server admin must set up one Strava API app first (see [Self-hosting](#self-hosting)).
-
-### Duplicates
-
-A ride that arrives from several sources counts once, in this order of preference: Soigneur's own recording, Garmin, an imported `.fit`, then intervals.icu. If a failed upload doesn't go through, Soigneur retries after 30 s, 5 min and 30 min.
-
-## 11. AI coach
-
-You can connect Claude Code, Gemini CLI, LM Studio or another MCP app to your Soigneur server. The AI then reads the same numbers as the app: rides, analyses, form, health and plan. It can debrief a ride, review your week, plan training and save its analysis as a note on a ride.
-
-1. In the rider menu, open *Account → AI access*. Give the key a name, pick a scope and click **Create a key**. Copy the `sst_…` key right away; it is shown only once.
-   - **Read my training:** read everything, and write notes on rides.
-   - **Read and change my plan:** the same, plus adding, moving and removing planned workouts. Every planned workout is first checked against Soigneur's guardrails, such as how fast fitness may rise and rest days.
-2. Register the server in your AI app. For Claude Code:
-
-   ```sh
-   claude mcp add -s user soigneur \
-     -e SOIGNEUR_URL=http://localhost:8080 \
-     -e SOIGNEUR_TOKEN=sst_your_key \
-     -- node /path/to/soigneur/server/mcp/index.mjs
-   ```
-
-   From another computer, use `https://<server>:8443` and add `-e NODE_EXTRA_CA_CERTS=/path/to/soigneur-root.crt`.
-3. Ask in plain words ("debrief my latest ride"), or use the built-in prompts *Ride debrief*, *Weekly review* and *Training plan*.
-
-You can remove a key at any time. Full details, including all tools and privacy notes: [mcp-coach.md](mcp-coach.md).
-
-## 12. Settings
+## 9. Settings
 
 | Section | Contains |
 |---|---|
@@ -455,7 +349,7 @@ You can remove a key at any time. Full details, including all tools and privacy 
 ![Settings](img/settings-desktop.png)
 *Settings*
 
-## 13. Phones, tablets and TV
+## 10. Phones, tablets and TV
 
 The app uses one layout that adapts to the screen.
 
@@ -473,19 +367,14 @@ You need Docker with Docker Compose. In the project folder:
 docker compose up -d --build
 ```
 
-This starts two containers:
-
-- `soigneur-studio`: serves the app (Caddy).
-- `soigneur-studio-api`: the account server, with its data in the `api-data` volume.
-
-Open the app, click the rider pill and create the first account under *Account*. It becomes the admin.
+This starts one container, `soigneur-studio`, which serves the app (Caddy). It holds no rider data: every rider's data stays in their own browser or app.
 
 **Riding on the same machine.** Open `http://localhost:8080`. You don't need a certificate.
 
 **Riding on other devices** (phone, tablet, another PC):
 
-1. Put the server's address in a file named `.env` next to `docker-compose.yml`, for example `SOIGNEUR_HOST=192.168.1.20`. Rebuild with `docker compose up -d --build`.
-2. On each riding device, install the server's root certificate once:
+1. Put the machine's address in a file named `.env` next to `docker-compose.yml`, for example `SOIGNEUR_HOST=192.168.1.20`. Rebuild with `docker compose up -d --build`.
+2. On each riding device, install the root certificate once:
    - **Android:** in Chrome, open `http://<address>:8080/soigneur-root.crt`. Then go to *Settings → Security → Encryption & credentials → Install a certificate →* **CA certificate**. Afterwards, *Force stop* Chrome.
    - **Windows:** double-click the file, then *Install Certificate → Local Machine →* **Trusted Root Certification Authorities**.
 3. Open `https://<address>:8443`.
@@ -496,13 +385,10 @@ Open the app, click the rider pill and create the first account under *Account*.
 |---|---|
 | `SOIGNEUR_HOST` | The address other devices use (required for HTTPS from other devices) |
 | `SOIGNEUR_EXTRA_HOSTS` | More names with port, comma separated (for example a Tailscale name) |
-| `ALLOW_SIGNUP=true` | Lets anyone who can open the app create an account. By default only the admin creates accounts |
-| `PUBLIC_URL`, `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` | Turn on *Connect with Strava* |
-| `INTERVALS_READ_ONLY=true` | Brings data in from intervals.icu but never writes back |
 
-**Updating.** Run `git pull`, then `docker compose build`, then `docker compose up -d --force-recreate`. Your data stays in the `api-data` and `caddy-data` volumes.
+**Updating.** Run `git pull`, then `docker compose build`, then `docker compose up -d --force-recreate`. The certificate stays in the `caddy-data` volume.
 
-**Backup.** Back up the `soigneur-studio_api-data` volume. It contains one SQLite database with all accounts, rides and plans.
+**Backup.** Each rider backs up their own account with *Account → Backup*, and can export rides as `.fit` files.
 
 ## Troubleshooting
 
@@ -511,7 +397,8 @@ Open the app, click the rider pill and create the first account under *Account*.
 | Bluetooth button does nothing, or "not supported" | Use Chrome or Edge on a secure page: `http://localhost` or `https` with a trusted certificate |
 | Address shows "not secure", the app can't be installed, or *ERR_SSL_PROTOCOL_ERROR* | Set `SOIGNEUR_HOST` and rebuild; install `soigneur-root.crt` as a **CA** certificate; restart the browser |
 | It worked before, now the certificate is refused | The local certificate may have expired; restart the `web` container so Caddy renews it |
-| A ride from intervals.icu can't be analysed | It probably came from Strava; import its `.fit` file instead |
+| A ride brought in from Garmin or intervals.icu shows no chart | Its file isn't on this device; import its `.fit` file |
+| Recover Account says the backup and passphrase don't match | Check the whole `ncryptsec1…` text was pasted, and the passphrase's exact spelling |
 | A ride counts twice | Open the day and use *Hide this ride* |
 | The workout target line doesn't match the ride | Rides recorded now carry their workout in the `.fit`; for older rides, check the planned workout on that day |
 | Saved sensors don't reconnect | Enable Chrome's persistent Bluetooth permissions flag (see [section 3](#3-connecting-sensors)) |
