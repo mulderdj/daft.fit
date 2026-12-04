@@ -51,7 +51,7 @@ function stripTypeDeclarations(src) {
             continue;
         }
 
-        // Strip `export type Name ... = ...;` (including multi-line object unions ending with `;`)
+        // Strip `export type Name ... = ...;`
         const typeMatch = lineStart && rest.match(/^\s*(?:export\s+)?type\s+[A-Za-z0-9_$]+(?:\s*<[^>]*>)?\s*=/);
         if (typeMatch) {
             let j = i + typeMatch[0].length;
@@ -91,6 +91,89 @@ function stripTypeDeclarations(src) {
     return out;
 }
 
+function stripParamAndVarAnnotations(code) {
+    let out = '';
+    let i = 0;
+    let inString = null;
+    let esc = false;
+
+    while (i < code.length) {
+        const ch = code[i];
+        if (inString) {
+            out += ch;
+            if (esc) esc = false;
+            else if (ch === '\\') esc = true;
+            else if (ch === inString) inString = null;
+            i++;
+            continue;
+        }
+        if (ch === '"' || ch === "'" || ch === '`') {
+            inString = ch;
+            out += ch;
+            i++;
+            continue;
+        }
+
+        // Match `ident?: Type` (not `?:` ternary inside expressions; check preceding non-space token)
+        const m = code.slice(i).match(/^([A-Za-z0-9_$]+)(\??)\s*:\s*/);
+        if (m) {
+            const beforeTrim = out.replace(/\s+$/, '');
+            const lastChar = beforeTrim.slice(-1);
+            const isDeclContext =
+                lastChar === '' ||
+                lastChar === '(' ||
+                lastChar === ',' ||
+                lastChar === ';' ||
+                lastChar === '{' ||
+                /\b(?:const|let|var)$/.test(beforeTrim);
+
+            if (isDeclContext) {
+                const ident = m[1];
+                let j = i + m[0].length;
+                let angle = 0;
+                let paren = 0;
+                let bracket = 0;
+                let objBrace = 0;
+                while (j < code.length) {
+                    const c = code[j];
+                    if (c === '<') angle++;
+                    else if (c === '>') { if (angle > 0) angle--; }
+                    else if (c === '(') paren++;
+                    else if (c === ')') {
+                        if (paren > 0) paren--;
+                        else break;
+                    }
+                    else if (c === '[') bracket++;
+                    else if (c === ']') {
+                        if (bracket > 0) bracket--;
+                        else break;
+                    }
+                    else if (c === '{') objBrace++;
+                    else if (c === '}') {
+                        if (objBrace > 0) objBrace--;
+                        else break;
+                    }
+                    else if (
+                        angle === 0 && paren === 0 && bracket === 0 && objBrace === 0 &&
+                        (c === ',' || c === '=' || c === ';')
+                    ) {
+                        break;
+                    }
+                    j++;
+                }
+                out += ident;
+                i = j;
+                continue;
+            }
+        }
+
+        out += ch;
+        i++;
+    }
+
+    return out;
+}
+
 function stripTypeScriptSyntax(code) {
     let out = stripTypeDeclarations(code)
         .replace(/,\s*type\s+[A-Za-z0-9_$]+/g, '')
@@ -100,11 +183,9 @@ function stripTypeScriptSyntax(code) {
         .replace(/^\s*(?:public|private|protected)\s+(?:readonly\s+)?[A-Za-z0-9_$]+\??(?:\s*:[^;=]+)?;\s*$/gm, '')
         .replace(/^\s*readonly\s+[A-Za-z0-9_$]+\??(?:\s*:[^;=]+)?;\s*$/gm, '')
         .replace(/\b(?:public|private|protected|readonly)\s+/g, '')
-        // Strip `: Type[]` / `: Array<Type>` / `: Foo<Bar>` / `: Union | Type` before `,`, `)`, `=`, `;`, or newline (NOT before `[` or `{` so object/array literals stay intact!)
-        .replace(/\)\s*:\s*[A-Za-z0-9_$.<>|&\s]+?(?=\s*[{=])/g, ')')
-        .replace(/([A-Za-z0-9_$]+)\??\s*:\s*(?:readonly\s+)?[A-Za-z0-9_$.<>|&]+(?:\[\])?(?=\s*[,;)\n])/g, '$1');
+        .replace(/\)\s*:\s*[A-Za-z0-9_$.<>|&\s]+?(?=\s*[{=])/g, ')');
 
-    return out;
+    return stripParamAndVarAnnotations(out);
 }
 
 module.exports = {
