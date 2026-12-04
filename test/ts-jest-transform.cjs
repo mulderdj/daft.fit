@@ -36,14 +36,12 @@ function stripTypeDeclarations(src) {
         const lineStart = i === 0 || src[i - 1] === '\n';
         const rest = src.slice(i);
 
-        // Strip `import type ...;`
         if (lineStart && /^\s*import\s+type\s+/.test(rest)) {
             const semi = src.indexOf(';', i);
             i = semi >= 0 ? semi + 1 : src.length;
             continue;
         }
 
-        // Strip `export interface Name ... { ... }` or `interface Name ... { ... }`
         const ifaceMatch = lineStart && rest.match(/^\s*(?:export\s+)?interface\s+[A-Za-z0-9_$]+(?:\s*<[^>]*>)?(?:\s+extends\s+[^{]+)?\s*\{/);
         if (ifaceMatch) {
             const braceIdx = i + ifaceMatch[0].length - 1;
@@ -51,7 +49,6 @@ function stripTypeDeclarations(src) {
             continue;
         }
 
-        // Strip `export type Name ... = ...;`
         const typeMatch = lineStart && rest.match(/^\s*(?:export\s+)?type\s+[A-Za-z0-9_$]+(?:\s*<[^>]*>)?\s*=/);
         if (typeMatch) {
             let j = i + typeMatch[0].length;
@@ -114,7 +111,6 @@ function stripParamAndVarAnnotations(code) {
             continue;
         }
 
-        // Match `ident?: Type` (not `?:` ternary inside expressions; check preceding non-space token)
         const m = code.slice(i).match(/^([A-Za-z0-9_$]+)(\??)\s*:\s*/);
         if (m) {
             const beforeTrim = out.replace(/\s+$/, '');
@@ -183,7 +179,8 @@ function stripTypeScriptSyntax(code) {
         .replace(/^\s*(?:public|private|protected)\s+(?:readonly\s+)?[A-Za-z0-9_$]+\??(?:\s*:[^;=]+)?;\s*$/gm, '')
         .replace(/^\s*readonly\s+[A-Za-z0-9_$]+\??(?:\s*:[^;=]+)?;\s*$/gm, '')
         .replace(/\b(?:public|private|protected|readonly)\s+/g, '')
-        .replace(/\)\s*:\s*[A-Za-z0-9_$.<>|&\s]+?(?=\s*[{=])/g, ')');
+        .replace(/\)\s*:\s*[A-Za-z0-9_$.<>|&\s]+?(?=\s*[{=])/g, ')')
+        .replace(/([A-Za-z0-9_$)\]])!(?=(?:\[|\(|[.),;]))/g, '$1');
 
     return stripParamAndVarAnnotations(out);
 }
