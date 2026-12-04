@@ -17,7 +17,7 @@ function mount() {
     return document.querySelector('server-address');
 }
 
-beforeEach(() => { localStorage.clear(); mockNative = true; mockDesktop = false; delete globalThis.soigneurDesktop; jest.restoreAllMocks(); });
+beforeEach(() => { localStorage.clear(); localStorage.setItem('daftfit:legacy-server', 'on'); mockNative = true; mockDesktop = false; delete globalThis.soigneurDesktop; jest.restoreAllMocks(); });
 
 describe('server address', () => {
     test('an address without a scheme becomes https', () => {

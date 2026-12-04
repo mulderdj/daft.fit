@@ -5,7 +5,8 @@ import '../training/fake-idb.js';
 import { api } from '../../src/account/api.js';
 
 describe('probe: unreachable is not "no server"', () => {
-    afterEach(() => { delete global.fetch; });
+    beforeEach(() => localStorage.setItem('daftfit:legacy-server', 'on'));
+    afterEach(() => { delete global.fetch; localStorage.removeItem('daftfit:legacy-server'); });
 
     test('no answer at all: offline, and asked again next time', async () => {
         global.fetch = jest.fn(async () => { throw new TypeError('Failed to fetch'); });

@@ -15,6 +15,7 @@
 import { xf } from '../functions.js';
 import { riders } from '../riders.js';
 import { api } from '../account/api.js';
+import { legacyServer } from '../account/legacy-server.js';
 
 const SLOT_PAGES = new Set(['training', 'plan', 'progress', 'workouts', 'settings', 'analysis']);
 let page = null;
@@ -25,7 +26,7 @@ const pageNow = () => page ?? document.querySelector('.page.active')?.getAttribu
 
 function isCoach() {
     const a = riders.current()?.account;
-    return !!a?.token && a.role === 'coach';
+    return legacyServer.enabled() && !!a?.token && a.role === 'coach';
 }
 
 // The athlete/account pill (<rider-menu>): in .ride__header on the Ride page,

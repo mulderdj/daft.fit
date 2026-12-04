@@ -15,6 +15,7 @@ import './partner.js';
 import './lock.js';
 import { startRole } from './coach/role.js';
 import { startDaftBackend } from './daft-backend/index.js';
+import { durable } from './storage/durable.js';
 
 startPowerMatch();
 startFuelling();
@@ -40,6 +41,8 @@ function startServiceWorker() {
 
 function start() {
     console.log('start app.');
+    // this device holds the only copy: ask the browser not to evict it
+    durable.persist().then(kept => console.log(':storage :persisted', kept));
     startServiceWorker();
     // before app:start, which sets the page: a coach account has no Ride page
     startRole();

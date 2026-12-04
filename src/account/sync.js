@@ -20,6 +20,7 @@ import { idb } from '../storage/idb.js';
 import { riders } from '../riders.js';
 import { isValidAvatar } from '../avatar.js';
 import { api, ApiError } from './api.js';
+import { legacyServer } from './legacy-server.js';
 import { session, setWprime, loadWprime } from '../views/training-dashboard.js';
 import { history } from '../training/history.js';
 import { thresholds } from '../training/rider-thresholds.js';
@@ -49,8 +50,9 @@ function setState(s, message = '') {
     xf.dispatch('account:sync', state);
 }
 
+// a rider linked to an account syncs only where the account server is turned on
 function linked() {
-    return !!riders.current()?.account?.token;
+    return legacyServer.enabled() && !!riders.current()?.account?.token;
 }
 
 const isOffline = err => err instanceof ApiError && err.status === 0;

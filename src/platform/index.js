@@ -39,7 +39,14 @@ let started = null;
 function startPlatform() {
     started ??= (async () => {
         if(platform.android) {
-            try { await import('./android/index.js'); } catch(e) { console.error(':platform :android', e); }
+            try {
+                const android = await import('./android/index.js');
+                // riders and settings were read before the restore: start again with them
+                if(await android.restoreStorage() > 0) {
+                    location.reload();
+                    return new Promise(() => {});
+                }
+            } catch(e) { console.error(':platform :android', e); }
         } else if(platform.desktop) {
             try { await import('./desktop.js'); } catch(e) { console.error(':platform :desktop', e); }
         }

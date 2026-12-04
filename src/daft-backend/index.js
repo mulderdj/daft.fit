@@ -1,11 +1,21 @@
 // @ts-check
 import { xf } from '../functions.js';
+import { riders } from '../riders.js';
+import { durable } from '../storage/durable.js';
 import {
   createDaftBackendController,
   DEFAULT_DAFT_ENDPOINTS,
 } from './backend.js';
 
-const daftBackend = createDaftBackendController();
+// keys, relays and grants belong to the rider, like their own database: one
+// identity per rider. The first rider keeps the unscoped keys from before.
+const riderStorage = {
+  getItem: (k) => durable.getItem(riders.key(k)),
+  setItem: (k, v) => durable.setItem(riders.key(k), v),
+  removeItem: (k) => durable.removeItem(riders.key(k)),
+};
+
+const daftBackend = createDaftBackendController({ storage: riderStorage });
 let started = false;
 
 function dispatchDaftStatus(state, message = '') {

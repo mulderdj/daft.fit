@@ -28,6 +28,7 @@ const flush = () => new Promise(r => setTimeout(r, 0));
 
 beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('daftfit:legacy-server', 'on');   // these runs are the legacy server path
     Object.values(api).forEach(f => f.mockReset());
     // the plan and outside rides have their own tests: not part of these runs
     history.connect({api: null, linked: () => false});
@@ -78,5 +79,17 @@ describe('offline', () => {
         api.get.mockRejectedValue(new ApiError(502, 'Bad gateway'));
         await syncNow();
         expect(status()).toEqual({state: 'error', message: 'Bad gateway'});
+    });
+});
+
+describe('local-first: the account server turned off', () => {
+    test('a linked rider\'s changes stay on this device: nothing is sent, sync is off', async () => {
+        localStorage.removeItem('daftfit:legacy-server');
+        xf.dispatch('activity:add', {id: 'ride-local'});
+        await syncNow();
+        await flush();
+        expect(status().state).toBe('off');
+        Object.values(api).forEach(f => expect(f).not.toHaveBeenCalled());
+        expect(local('pendingRides')).toBeNull();
     });
 });

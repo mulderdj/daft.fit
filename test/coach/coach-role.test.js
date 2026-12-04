@@ -82,7 +82,10 @@ describe('all athletes at once', () => {
 });
 
 describe('a coach account', () => {
+    // a coach follows athletes through the legacy account server
+    beforeEach(() => localStorage.setItem('daftfit:legacy-server', 'on'));
     afterEach(() => {
+        localStorage.removeItem('daftfit:legacy-server');
         riders.unlinkAccount(riders.current().id);
         document.body.className = '';
         jest.restoreAllMocks();
@@ -93,6 +96,12 @@ describe('a coach account', () => {
         riders.linkAccount(riders.current().id, {accountId: 'c1', username: 'coach', role: 'coach', token: 't'});
         expect(isCoach()).toBe(true);
         riders.updateAccount(riders.current().id, {token: null});
+        expect(isCoach()).toBe(false);
+    });
+
+    test('not a coach on a device that keeps its data to itself (server off)', () => {
+        riders.linkAccount(riders.current().id, {accountId: 'c1', username: 'coach', role: 'coach', token: 't'});
+        localStorage.removeItem('daftfit:legacy-server');
         expect(isCoach()).toBe(false);
     });
 

@@ -8,6 +8,7 @@ import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { riders } from '../riders.js';
 import { api } from '../account/api.js';
+import { legacyServer } from '../account/legacy-server.js';
 import { session } from '../views/training-dashboard.js';
 import { history } from './history.js';
 import { today } from './dates.js';
@@ -18,7 +19,7 @@ import { thresholds } from './rider-thresholds.js';
 
 history.connect({
     api,
-    linked: () => !!riders.current()?.account?.token,
+    linked: () => legacyServer.enabled() && !!riders.current()?.account?.token,
     planSince: cursor('training:planSince'),
     externalSince: cursor('training:externalSince'),
     wellnessSince: cursor('training:wellnessSince'),

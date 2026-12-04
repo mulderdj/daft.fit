@@ -593,7 +593,7 @@ async function rideFile(id) {
         const local = await idb.get('activity', id);
         if(local?.blob) return {view: await toDataView(local.blob)};
     } catch(e) { /* not on this device */ }
-    if(!remote.linked() || !remote.api) return {reason: 'no-account', message: 'Sign in to your account to open this ride.'};
+    if(!remote.linked() || !remote.api) return {reason: 'not-on-device', message: 'This ride\'s file is not on this device.'};
     try {
         const res = await remote.api.raw(`/me/rides/${encodeURIComponent(id)}/file`);
         const view = new DataView(await res.arrayBuffer());

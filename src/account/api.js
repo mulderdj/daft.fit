@@ -7,6 +7,7 @@
 //
 
 import { riders } from '../riders.js';
+import { legacyServer } from './legacy-server.js';
 
 class ApiError extends Error {
     constructor(status, message, reason = null) {
@@ -55,6 +56,8 @@ let availability; // Promise<{available, needsSetup, signup}> or {available: fal
 
 // is an account server behind /api? (no server -> 404/502 from the static host)
 function probe(force = false) {
+    // local-first: no server unless this device turned it on
+    if(!legacyServer.enabled()) return Promise.resolve({available: false, localOnly: true});
     if(availability && !force) return availability;
     availability = (async () => {
         if(navigator.onLine === false) return {available: false, offline: true};
@@ -99,6 +102,9 @@ function tokenOf(rider = riders.current()) {
  *   athlete: act on this athlete's training under a share (sharing)
  */
 async function request(method, path, {body, token = tokenOf(), raw = false, athlete, timeoutMs = REQUEST_TIMEOUT_MS} = {}) {
+    if(!legacyServer.enabled()) {
+        throw new ApiError(0, 'Your data is kept on this device; the account server is turned off.', 'local-only');
+    }
     let res;
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = timeoutMs > 0 ? setTimeout(() => ac?.abort(), timeoutMs) : null;

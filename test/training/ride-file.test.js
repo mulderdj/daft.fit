@@ -28,13 +28,13 @@ describe('a ride\'s file for the ride page', () => {
         expect(calls).toEqual(['/me/rides/garmin-111/file']);
         expect(out.view.getUint8(20)).toBe(2);
     });
-    test('the server\'s reason comes through; not signed in says so', async () => {
+    test('the server\'s reason comes through; without the server the file is just not on this device', async () => {
         history.connect({linked: () => true, api: {raw: async () => { throw new ApiError(404, 'intervals.icu doesn\'t hand out rides that came from Strava.', 'strava'); }}});
         expect(await history.rideFile('icu-i3')).toMatchObject({reason: 'strava'});
         history.connect({linked: () => true, api: {raw: async () => { throw new ApiError(0, 'The account server cannot be reached.'); }}});
         expect(await history.rideFile('icu-i3')).toMatchObject({reason: 'offline'});
         history.connect({linked: () => false, api: null});
-        expect(await history.rideFile('garmin-1')).toMatchObject({reason: 'no-account'});
+        expect(await history.rideFile('garmin-1')).toMatchObject({reason: 'not-on-device'});
     });
 });
 

@@ -45,6 +45,7 @@ let server;
 
 beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('daftfit:legacy-server', 'on');   // these runs are the legacy server path
     Object.values(api).forEach(f => f.mockReset());
     history.connect({api: null, linked: () => false});
     server = {data: null, updatedAt: 0};

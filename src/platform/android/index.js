@@ -14,6 +14,18 @@ import { fileHandler } from '../../file.js';
 import { installNativeBluetooth } from './bluetooth.js';
 import { installNativeGeolocation } from './gps.js';
 import { startCutout, shareNativeFile } from './cutout.js';
+import { Preferences } from '@capacitor/preferences';
+import { durable } from '../../storage/durable.js';
+
+// settings, riders and keys: mirrored to Preferences, which the OS doesn't
+// evict like the WebView's storage; what the WebView lost comes back before
+// the app starts. Resolves to the number of keys restored.
+async function restoreStorage() {
+    durable.useMirror(Preferences);
+    return durable.restore();
+}
+
+export { restoreStorage };
 
 if(installNativeBluetooth()) {
     installNativeGeolocation();

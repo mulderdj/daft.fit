@@ -47,6 +47,7 @@ function problemText(reason, summary) {
         'unreadable': `The ${kind}'s file couldn't be read.`,
         'not-found': `${from} no longer has this ${kind}.`,
         'no-account': `Sign in to your account to analyse activities from Garmin or intervals.icu.`,
+        'not-on-device': `This ${kind}'s file is not on this device.`,
         'offline': 'The account server can\'t be reached right now.',
     })[reason] ?? `The ${kind} couldn't be loaded.`;
 }

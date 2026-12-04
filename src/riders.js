@@ -13,6 +13,7 @@
 //
 
 import { isValidAvatar } from './avatar.js';
+import { durable } from './storage/durable.js';
 
 const REGISTRY_KEY = 'auuki:riders';
 const DEFAULT_ID = 'default';
@@ -38,7 +39,7 @@ function readRegistry() {
 let registry = readRegistry();
 
 function writeRegistry() {
-    try { localStorage.setItem(REGISTRY_KEY, JSON.stringify(registry)); } catch(e) {}
+    try { durable.setItem(REGISTRY_KEY, JSON.stringify(registry)); } catch(e) {}
     window.dispatchEvent(new CustomEvent('riders:changed', {detail: {data: registry}}));
 }
 
@@ -112,7 +113,7 @@ async function remove(id) {
     const prefix = `rider:${id}:`;
     for(let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if(k && k.startsWith(prefix)) localStorage.removeItem(k);
+        if(k && k.startsWith(prefix)) durable.removeItem(k);
     }
     try { indexedDB.deleteDatabase(`store@${id}`); } catch(e) {}
 }
