@@ -62,9 +62,9 @@ export const DEFAULT_DAFT_ENDPOINTS = Object.freeze({
   useGiftWrapGrants: true,
 });
 
-function readStorageJson(key, fallback) {
+function readJsonFrom(storage, key, fallback) {
   try {
-    const raw = globalThis.localStorage?.getItem(key);
+    const raw = storage?.getItem(key);
     if (!raw) return fallback;
     return JSON.parse(raw);
   } catch {
@@ -72,9 +72,9 @@ function readStorageJson(key, fallback) {
   }
 }
 
-function writeStorageJson(key, value) {
+function writeJsonTo(storage, key, value) {
   try {
-    globalThis.localStorage?.setItem(key, JSON.stringify(value));
+    storage?.setItem(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota or restricted storage contexts
   }
@@ -659,6 +659,8 @@ export function createDaftBackendController({
   downloadFn = downloadBlobFromBlossom,
 } = {}) {
   const identityManager = createDaftIdentityManager(storage);
+  const readStorageJson = (key, fallback) => readJsonFrom(storage, key, fallback);
+  const writeStorageJson = (key, value) => writeJsonTo(storage, key, value);
 
   function getEndpoints() {
     const stored = readStorageJson(STORAGE_KEY_ENDPOINTS, null);
