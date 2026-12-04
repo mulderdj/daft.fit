@@ -1,0 +1,48 @@
+{
+  email {$CADDY_EMAIL}
+}
+
+# Static PWA frontend (served from repo ../../dist after `npm run build`)
+{$PILOT_DOMAIN} {
+  root * /srv/app
+  encode zstd gzip
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "no-referrer"
+    Content-Security-Policy "default-src 'self'; connect-src 'self' wss://relay.{$PILOT_DOMAIN} https://blossom.{$PILOT_DOMAIN} wss: https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;"
+  }
+
+  try_files {path} /index.html
+  file_server
+}
+
+# Allowlisted Nostr WebSocket relay
+relay.{$PILOT_DOMAIN} {
+  reverse_proxy nostr-relay:8080
+}
+
+# Allowlisted Blossom blob store with CORS for browser PWA clients
+blossom.{$PILOT_DOMAIN} {
+  request_body {
+    max_size 10MB
+  }
+
+  @preflight method OPTIONS
+  handle @preflight {
+    header Access-Control-Allow-Origin "*"
+    header Access-Control-Allow-Methods "GET, HEAD, PUT, DELETE, OPTIONS"
+    header Access-Control-Allow-Headers "Authorization, Content-Type, X-SHA-256"
+    header Access-Control-Max-Age "86400"
+    respond "" 204
+  }
+
+  header {
+    Access-Control-Allow-Origin "*"
+    Access-Control-Expose-Headers "Content-Length, Content-Type"
+  }
+
+  reverse_proxy blossom:3000
+}

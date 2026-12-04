@@ -1,0 +1,28 @@
+# Hardened pilot configuration for hzrd149/blossom-server (10-30 riders)
+# Update `publicDomain` to match your Blossom subdomain (e.g. blossom.rides.example.org)
+# and populate `pubkeys` with every pilot rider's 64-char lowercase hex pubkey.
+
+publicDomain: "blossom.rides.example.org"
+databasePath: "/app/data/sqlite.db"
+
+upload:
+  enabled: true
+  requireAuth: true
+  # Reject uploads from any pubkey not explicitly listed in storage.rules below
+  requirePubkeyInRule: true
+
+storage:
+  backend: "local"
+  local:
+    dir: "/app/data/blobs"
+  rules:
+    - type: "application/octet-stream"
+      expiration: "365 days"
+      pubkeys:
+        # - "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" # Rider 1
+        # - "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210" # Rider 2
+    - type: "application/gzip"
+      expiration: "365 days"
+      pubkeys:
+        # - "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" # Rider 1
+        # - "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210" # Rider 2

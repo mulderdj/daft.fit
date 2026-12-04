@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit-and-build:
+    name: Typecheck, Unit Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Switch to `npm ci` (and add `cache: "npm"` above) once package-lock.json is committed
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e-docker:
+    name: WP5 Unmocked E2E (Relay + Blossom)
+    runs-on: ubuntu-latest
+    needs: unit-and-build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install
+
+      - name: Start local Nostr relay & Blossom server
+        run: docker compose -f docker-compose.dev.yml up -d
+
+      - name: Wait for relay (8080) and Blossom (3000)
+        run: |
+          for i in $(seq 1 30); do
+            if nc -z localhost 8080 && nc -z localhost 3000; then
+              echo "Services ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose -f docker-compose.dev.yml logs
+          exit 1
+
+      - name: Run WP5 E2E gate
+        run: npm run test:e2e
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.dev.yml logs
+
+      - name: Tear down containers
+        if: always()
+        run: docker compose -f docker-compose.dev.yml down -v

@@ -1,0 +1,26 @@
+# Local development configuration for hzrd149/blossom-server
+# Restrict pubkeys before deploying to a shared pilot or public host.
+#
+# Key names follow blossom-server's own config schema (build/config.js):
+# uploads are DISABLED by default, and the database key is `databasePath`.
+# The listen port comes from the PORT env var (default 3000).
+publicDomain: "localhost"
+
+databasePath: "/app/data/sqlite.db"
+
+upload:
+  enabled: true
+  requireAuth: true # client sends BUD-11 kind 24242 Authorization
+  requirePubkeyInRule: false # set true + add pubkeys to rules for the pilot
+
+storage:
+  backend: "local"
+  local:
+    dir: "/app/data/blobs"
+  rules:
+    - type: "application/octet-stream"
+      expiration: "30 days"
+    - type: "application/gzip"
+      expiration: "30 days"
+    - type: "*"
+      expiration: "7 days"

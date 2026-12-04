@@ -1,0 +1,73 @@
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.9-alpine}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - PILOT_DOMAIN=${PILOT_DOMAIN:?Set PILOT_DOMAIN in .env}
+      - CADDY_EMAIL=${CADDY_EMAIL:?Set CADDY_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../dist:/srv/app:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - nostr-relay
+      - blossom
+    networks:
+      - pilot-internal
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
+
+  nostr-relay:
+    image: ${NOSTR_RELAY_IMAGE:-scsibug/nostr-rs-relay:0.9.0}
+    restart: unless-stopped
+    # Not published directly to host ports; reachable only through Caddy TLS
+    expose:
+      - "8080"
+    volumes:
+      - ./nostr-relay.toml:/usr/src/app/config.toml:ro
+      - pilot_relay_data:/usr/src/app/db
+    networks:
+      - pilot-internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.75"
+
+  blossom:
+    image: ${BLOSSOM_IMAGE:-ghcr.io/hzrd149/blossom-server:latest}
+    restart: unless-stopped
+    # Not published directly to host ports; reachable only through Caddy TLS
+    expose:
+      - "3000"
+    environment:
+      - BLOSSOM_REQUIRE_CONFIG=1
+      - PORT=3000
+    volumes:
+      - ./blossom.pilot.config.yml:/app/config.yml:ro
+      - pilot_blossom_data:/app/data
+    networks:
+      - pilot-internal
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.75"
+
+networks:
+  pilot-internal:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pilot_relay_data:
+  pilot_blossom_data:

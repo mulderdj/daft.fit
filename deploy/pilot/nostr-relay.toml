@@ -1,0 +1,37 @@
+# Hardened pilot relay configuration for scsibug/nostr-rs-relay (10-30 riders)
+# Replace the placeholder domain and pubkeys before starting the stack.
+
+[info]
+relay_url = "wss://relay.rides.example.org/"
+name = "Cycling Club Pilot Relay"
+description = "Private allowlisted Nostr relay for the Milestone 1.5 riding pilot."
+
+[database]
+data_directory = "/usr/src/app/db"
+max_conn = 8
+
+[network]
+port = 8080
+address = "0.0.0.0"
+
+[options]
+reject_future_seconds = 1800
+
+[limits]
+messages_per_sec = 5
+subscriptions_per_min = 30
+db_conns_per_client = 4
+# Enforces tight ceiling above our 8 KB manifest hard limit (Invariant #7)
+max_event_bytes = 16384
+max_ws_message_bytes = 32768
+max_ws_frame_bytes = 32768
+# Accept only activity manifests (1301), NIP-09 deletions (5), and future NIP-65/BUD-03 lists
+event_kind_whitelist = [1301, 1303, 1059, 5, 10002, 10063]
+
+[authorization]
+# Add every pilot rider's 64-char lowercase hex pubkey here.
+# Events from pubkeys outside this list are rejected on publish.
+pubkey_whitelist = [
+  # "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", # Rider 1
+  # "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210", # Rider 2
+]
