@@ -3,11 +3,12 @@
     "setupFiles": [
         "<rootDir>/test/jest-setup.js"
     ],
-    // test/daft-backend.spec.mjs is a node:test file
+    // test/daft-*.spec.mjs and the Phase 3 spikes are node:test files
     "testPathIgnorePatterns": [
         "/node_modules/",
         "<rootDir>/test/visual/",
-        "<rootDir>/test/daft-backend\\.spec\\.mjs$"
+        "<rootDir>/test/daft-[a-z0-9-]+\\.spec\\.mjs$",
+        "<rootDir>/spikes/"
     ],
     "moduleFileExtensions": ["js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "node"],
     "moduleNameMapper": {
