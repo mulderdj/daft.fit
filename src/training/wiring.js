@@ -1,13 +1,11 @@
 //
 // Connects the Training history to the running app: each saved ride gets a
-// summary from the live session, and the plan syncs through the rider's
-// account.
+// summary from the live session; everything stays on this device.
 //
 
 import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { riders } from '../riders.js';
-import { api } from '../account/api.js';
 import { session } from '../views/training-dashboard.js';
 import { history } from './history.js';
 import { today } from './dates.js';
@@ -17,48 +15,10 @@ import { zwo } from '../workouts/zwo.js';
 import { thresholds } from './rider-thresholds.js';
 
 history.connect({
-    api,
-    linked: () => !!riders.current()?.account?.token,
-    planSince: cursor('training:planSince'),
-    externalSince: cursor('training:externalSince'),
-    wellnessSince: cursor('training:wellnessSince'),
-    thresholds: () => thresholds.effective(), // the rider's own, else Garmin's
-    // workouts planned on intervals.icu arrive as .zwo, Auuki's go out as .zwo
+    thresholds: () => thresholds.effective(), // the rider's own, else Garmin's (from before)
+    // workouts planned on intervals.icu (from before) are kept as .zwo
     parseWorkout: text => models.workout.parse(text),
     toZwo: workout => zwo.write(zwo.fromInterval(workout)),
-});
-
-function cursor(name) {
-    return {
-        get: () => { try { return Number(localStorage.getItem(riders.key(name)) ?? 0) || 0; } catch(e) { return 0; } },
-        set: (v) => { try { localStorage.setItem(riders.key(name), String(v)); } catch(e) {} },
-    };
-}
-
-// intervals.icu and Garmin: ask the account server to sync when the app
-// opens, and fetch what it found once it has had time to run
-async function pullOutside() {
-    await history.syncPlan().catch(() => {});
-    await history.pullExternal().catch(e => console.warn(':training :outside', e));
-    await refreshGarminThresholds();
-}
-
-// Garmin's threshold heart rates, from the account's Garmin connection
-async function refreshGarminThresholds() {
-    if(!riders.current()?.account?.token) return;
-    try {
-        const g = (await api.get('/me/connections'))?.garmin;
-        if(g?.thresholds) { thresholds.setGarmin(g.thresholds); xf.dispatch('training:changed', Date.now()); }
-    } catch(e) { /* offline or an older server */ }
-}
-
-xf.sub('activity:restore', async () => {
-    const intervals = await history.requestIntervalsSync();
-    const garmin = await history.requestGarminSync();
-    refreshGarminThresholds();
-    if(!intervals && !garmin) return;
-    setTimeout(pullOutside, 30 * 1000);
-    setTimeout(pullOutside, 3 * 60 * 1000);
 });
 
 // the rider changed their threshold heart rate: loads change
@@ -128,6 +88,5 @@ function checkToday() {
 xf.sub('activity:restore', () => {
     checkToday();
     setInterval(checkToday, 60 * 1000);
-    // a plan made on another device arrives with the first sync
     xf.sub('training:changed', checkToday);
 });

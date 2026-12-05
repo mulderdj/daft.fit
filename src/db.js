@@ -110,10 +110,6 @@ const db = {
     // ANT+ discovery state
     antSearchList: /** @type {any[]} */ ([]),
     antDeviceId: {},
-
-    // Connected external services & account
-    services: { strava: false, intervals: false, trainingPeaks: false },
-    account: { identifier: '' },
 };
 
 xf.create(db);
@@ -482,12 +478,6 @@ xf.reg('ant:search:device-found', (device, state) => {
 
 xf.reg('ant:search:stopped', (_, state) => {
     state.antSearchList = [];
-});
-
-xf.reg('auth', () => {});
-
-xf.reg('services', (patch, state) => {
-    state.services = Object.assign(state.services, patch);
 });
 
 // Application bootstrap

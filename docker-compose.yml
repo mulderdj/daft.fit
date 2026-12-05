@@ -1,17 +1,14 @@
-# Fixed project name so data volumes (soigneur-studio_api-data,
-# soigneur-studio_caddy-data) stay stable regardless of folder name.
+# Fixed project name so the data volume (soigneur-studio_caddy-data)
+# stays stable regardless of folder name.
 name: soigneur-studio
 
 services:
-  # Caddy serving the PWA and proxying /api to the account server
+  # Caddy serving the PWA
   web:
     build: .
     image: soigneur-studio
     container_name: soigneur-studio
     restart: unless-stopped
-    depends_on:
-      api:
-        condition: service_healthy
     security_opt:
       - no-new-privileges:true
     environment:
@@ -26,44 +23,8 @@ services:
     volumes:
       - caddy-data:/data   # keeps the local certificate authority across restarts
 
-  # accounts, user management and sync; reached by the app at /api through Caddy
-  api:
-    build: ./server
-    image: soigneur-studio-api
-    container_name: soigneur-studio-api
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    environment:
-      # "true" lets anyone who can open the app create a rider account.
-      # Default: only the first account (the admin) signs up; the admin
-      # creates everyone else under Riders menu > Users.
-      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
-      # "Connect with Strava" for every rider: create one Strava API app at
-      # https://www.strava.com/settings/api with Authorization Callback Domain
-      # set to the host part of PUBLIC_URL. Leave empty to hide Strava.
-      PUBLIC_URL: ${PUBLIC_URL:-}
-      STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID:-}
-      STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET:-}
-      # "true": intervals.icu activities and planned workouts come in, but
-      # nothing is written back (no uploads, no plan changes on intervals.icu).
-      INTERVALS_READ_ONLY: ${INTERVALS_READ_ONLY:-false}
-      # seals the riders' intervals.icu, Garmin and Strava keys in the
-      # database (AES-256-GCM); kept here in .env, not in the data volume.
-      # Make one with: openssl rand -base64 32. Losing it means reconnecting
-      # those services; unset, the keys are stored unencrypted.
-      SOIGNEUR_SECRET: ${SOIGNEUR_SECRET:-}
-      # two-step sign-in (an authenticator app) required for: off (nobody;
-      # every rider can still switch it on), admin, or all
-      TWO_FACTOR: ${TWO_FACTOR:-off}
-      # when set, the first account (the admin) can only be made with this
-      # code: set it before a new server is reachable from the internet
-      SETUP_CODE: ${SETUP_CODE:-}
-    volumes:
+volumes:
       - api-data:/data     # SQLite database: accounts, profiles, workouts, rides
 
 volumes:
   caddy-data:
-  api-data:

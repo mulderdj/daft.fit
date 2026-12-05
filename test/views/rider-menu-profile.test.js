@@ -3,7 +3,6 @@
  */
 import '../training/fake-idb.js';
 import { xf } from '../../src/functions.js';
-import { api } from '../../src/account/api.js';
 import '../../src/views/training/hr-thresholds.js';
 import '../../src/views/rider-menu.js';
 
@@ -13,7 +12,6 @@ HTMLDialogElement.prototype.close ??= function() { this.removeAttribute('open');
 describe('RiderMenu Profile tab', () => {
     beforeEach(() => {
         localStorage.clear();
-        jest.spyOn(api, 'probe').mockResolvedValue({available: false});
         xf.dispatch('db:ftp', {ftp: 250});
         xf.dispatch('db:weight', {weight: 75});
         xf.dispatch('db:measurement', {measurement: 'metric'});

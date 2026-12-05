@@ -173,33 +173,4 @@ describe('goal events in training history and sync', () => {
         expect(await history.goalEvents()).toEqual([]);
     });
 
-    test('syncs goal events two-way with /me/plan', async () => {
-        const localGoal = await history.addGoalEvent('2026-12-20', {name: 'Local A Race', priority: 'A'});
-        const pushed = [];
-        const api = {
-            get: async () => ({
-                entries: [{
-                    id: 'srv-goal-1',
-                    deleted: false,
-                    updatedAt: Date.now() + 1000,
-                    data: {day: '2026-12-06', kind: 'event', event: {name: 'Remote B Race', priority: 'B', eventType: 'crit', targetDurationS: null, targetTss: 90, notes: null}},
-                }],
-                now: 1234,
-            }),
-            put: async (path, body) => { pushed.push({path, body}); return {updatedAt: Date.now()}; },
-            delete: async () => ({ok: true}),
-        };
-        history.connect({api, linked: () => true});
-        try {
-            await history.syncPlan();
-            expect(pushed.some(p => p.path === `/me/plan/${localGoal.id}` && p.body.data.kind === 'event')).toBe(true);
-            const goals = await history.goalEvents();
-            expect(goals.map(g => [g.name, g.priority])).toEqual([
-                ['Remote B Race', 'B'],
-                ['Local A Race', 'A'],
-            ]);
-        } finally {
-            history.connect({api: null, linked: () => false});
-        }
-    });
 });

@@ -21,12 +21,20 @@ describe('rides kept on this device', () => {
         idb.remove.mockImplementation((_, id) => { removed.push(id); });
     });
 
-    test('keeps 7 by default', () => {
-        expect(models.activity.capacity).toBe(7);
+    test('keeps every ride by default: this device holds the only copy', () => {
+        expect(models.activity.capacity).toBe(0);
+        const list = rides(7);
+        models.activity.add({id: 'new', timestamp: 99}, list);
+        expect(list).toHaveLength(8);
+        expect(list[0].id).toBe('new');
+        expect(removed).toEqual([]);
+    });
+
+    test('7 still removes the oldest beyond it', () => {
+        models.activity.setCapacity(7, []);
         const list = rides(7);
         models.activity.add({id: 'new', timestamp: 99}, list);
         expect(list).toHaveLength(7);
-        expect(list[0].id).toBe('new');
         expect(removed).toEqual(['r6']);
     });
 
@@ -53,9 +61,9 @@ describe('rides kept on this device', () => {
         expect(removed).toEqual([]);
     });
 
-    test('an invalid stored value falls back to 7', () => {
+    test('an invalid stored value falls back to keeping every ride', () => {
         models.activity.setCapacity(13, []);
-        expect(models.activity.capacity).toBe(7);
+        expect(models.activity.capacity).toBe(0);
     });
 
     test('usage counts rides and their file sizes', async () => {

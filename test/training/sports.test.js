@@ -2,33 +2,8 @@ import { familyOf, subSportOf, subSportName, isIndoor, isWhere, paceComparable }
 import { powerCurve, WINDOWS } from '../../src/training/progress.js';
 import { bestRuns } from '../../src/training/running.js';
 import { estimateThresholdPace } from '../../src/training/run-threshold.js';
-const garmin = require('../../server/garmin.js');
-const intervals = require('../../server/intervals.js');
 
 describe('the kind of ride or run', () => {
-    test('from Garmin\'s activity types', () => {
-        const of = k => garmin.subSportOf(k);
-        expect(['road_biking', 'gravel_cycling', 'mountain_biking', 'cyclocross', 'virtual_ride', 'indoor_cycling', 'track_cycling', 'e_bike_fitness'].map(of))
-            .toEqual(['road', 'gravel', 'mtb', 'cx', 'virtual', 'indoor', 'track', 'ebike']);
-        expect(['running', 'street_running', 'trail_running', 'treadmill_running', 'track_running', 'virtual_run'].map(of))
-            .toEqual(['road', 'road', 'trail', 'treadmill', 'track', 'virtual']);
-        expect(of('cycling')).toBeNull();
-        const s = garmin.toSummary({activityId: 7, startTimeLocal: '2026-11-30 08:00:00', startTimeGMT: '2026-11-30 07:00:00',
-            activityType: {typeKey: 'trail_running'}, duration: 3600, distance: 10000, elevationGain: 420});
-        expect(s).toMatchObject({sport: 'run', subSport: 'trail', elevationGain: 420});
-    });
-
-    test('from intervals.icu\'s types, with trainer for a plain ride or run', () => {
-        const of = a => intervals.subSportOf(a);
-        expect(of({type: 'VirtualRide'})).toBe('virtual');
-        expect(of({type: 'Ride', trainer: true})).toBe('indoor');
-        expect(of({type: 'Ride'})).toBe('road');
-        expect(of({type: 'GravelRide'})).toBe('gravel');
-        expect(of({type: 'Run', trainer: true})).toBe('treadmill');
-        expect(of({type: 'TrailRun'})).toBe('trail');
-        expect(of({type: 'WeightTraining'})).toBeNull();
-    });
-
     test('families, names, indoor and comparable pace', () => {
         expect(familyOf({sport: 'cycling'})).toBe('cycling');
         expect(familyOf({})).toBe('cycling');

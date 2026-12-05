@@ -520,7 +520,8 @@ class DataTileSwitch extends BaseModel {
 
 // how many recorded rides this device keeps (0: all); a per-rider setting
 const RIDES_KEPT_CHOICES = [7, 25, 50, 100, 0];
-const RIDES_KEPT_DEFAULT = 7;
+// 0: every ride's file stays on this device (the only copy); a rider can choose fewer
+const RIDES_KEPT_DEFAULT = 0;
 
 class Activity extends BaseModel {
     name = 'activity';

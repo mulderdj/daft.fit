@@ -1,6 +1,7 @@
 // @ts-check
 import { equals, exists, existance } from '../functions.js';
 import { riders } from '../riders.js';
+import { durable } from './durable.js';
 
 /**
  * Rider-scoped localStorage item wrapper with validation and serialization.
@@ -41,10 +42,10 @@ function LocalStorageItem(options = {}) {
 
     function set(value) {
         if (isValid(value)) {
-            storage().setItem(scopedKey(), encode(value));
+            durable.setItem(scopedKey(), encode(value));
             return value;
         }
-        storage().setItem(scopedKey(), encode(fallback));
+        durable.setItem(scopedKey(), encode(fallback));
         return fallback;
     }
 
@@ -57,7 +58,7 @@ function LocalStorageItem(options = {}) {
     }
 
     function remove() {
-        storage().removeItem(scopedKey());
+        durable.removeItem(scopedKey());
     }
 
     return Object.freeze({

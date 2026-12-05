@@ -2202,7 +2202,6 @@ class CompatibilityCheck extends HTMLElement {
             this.syncVisibility();
         }, this.signal);
         window.addEventListener('riders:changed', () => this.syncVisibility(), this.signal);
-        window.addEventListener('account:signed-out', () => this.syncVisibility(), this.signal);
 
         // after the platform's patch: the Android app's Bluetooth arrives with it
         startPlatform().then(() => {
@@ -2227,7 +2226,6 @@ class CompatibilityCheck extends HTMLElement {
         try { return sessionStorage.getItem(COMPAT_DISMISSED) === '1'; } catch(_) { return false; }
     }
     shouldShowOnPage() {
-        if(document.body?.classList.contains('role-coach')) return false;
         if(this.isDismissed()) return false;
         const pages = document.querySelectorAll('.page[page]');
         if(pages.length === 0) return true; // standalone mount (e.g. unit tests)

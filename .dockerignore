@@ -5,9 +5,6 @@ dev_cert
 test
 doc
 docs
-server
-!server/mcp/plan.js
-!server/mcp/zwo.js
 .env
 .env.*
 *.db

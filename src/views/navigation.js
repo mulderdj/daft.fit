@@ -6,7 +6,6 @@
 
 import { xf } from '../functions.js';
 import { rideFromHash } from './analysis/open-ride.js';
-import { isCoach } from '../coach/role.js';
 
 const MAX_STACK = 32;
 /** @type {string[]} */
@@ -106,12 +105,6 @@ function closeTopOverlay() {
         return true;
     }
 
-    const coachPanel = /** @type {HTMLElement | null} */ (document.querySelector('.cb-panel:not([hidden])'));
-    if(coachPanel) {
-        coachPanel.hidden = true;
-        return true;
-    }
-
     const chartMenu = /** @type {HTMLElement | null} */ (document.querySelector('.rc-chips.rc-menu:not([hidden])'));
     if(chartMenu) {
         chartMenu.hidden = true;
@@ -142,8 +135,7 @@ function navigateBack() {
         xf.dispatch('ui:page-set', prev);
         return true;
     }
-    // a coach has no Ride page: their root is the Feed
-    const root = isCoach() ? 'training' : 'home';
+    const root = 'home';
     if(currentPage && currentPage !== root) {
         navigatingBack = true;
         pageStack.length = 0;

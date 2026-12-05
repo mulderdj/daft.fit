@@ -19,7 +19,7 @@ const MAX_RUNNING = 2;
 const cacheKey = (id, athlete) => `${athlete ?? ''}:${id}`;
 
 async function load(id, athlete) {
-    const got = await rideSource.ride(id, athlete);
+    const got = await rideSource.ride(id);
     return got.ride ? ridePreview(got.ride.samples) : null;
 }
 

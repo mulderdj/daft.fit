@@ -16,12 +16,10 @@
     "start": "vite",
     "starttls": "VITE_HTTPS=1 vite",
     "build": "vite build",
-    "android": "h=$(sed -n 's/^SOIGNEUR_HOST=//p' .env 2>/dev/null); SOIGNEUR_API_ORIGIN=${SOIGNEUR_API_ORIGIN-https://${h:-localhost}:8443} vite build && cap sync android",
+    "android": "vite build && cap sync android",
     "android:open": "npm run android && cap open android",
     "android:apk": "npm run android && cd android && JAVA_HOME=${JAVA_HOME_ANDROID:-$HOME/.local/share/flatpak/app/com.google.AndroidStudio/current/active/files/extra/jbr} ./gradlew -q assembleDebug",
     "preview": "vite preview",
-    "server": "node server/index.js",
-    "test:server": "node --test server/app.spec.mjs server/connections.spec.mjs server/intervals.spec.mjs server/intervals-sync.spec.mjs server/garmin.spec.mjs server/garmin-sync.spec.mjs server/zip.spec.mjs server/ride-files.spec.mjs server/access-tokens.spec.mjs server/shares.spec.mjs server/coach-role.spec.mjs server/secrets.spec.mjs server/two-factor.spec.mjs server/attack-defence.spec.mjs server/ride-intervals.spec.mjs server/mcp/mcp.spec.mjs",
     "check:visual": "node test/visual/check.js",
     "desktop": "vite build && node electron/write-config.cjs && electron .",
     "desktop:dist": "vite build && node electron/write-config.cjs && electron-builder --linux AppImage --publish never",
@@ -54,11 +52,10 @@
     "@capacitor-community/bluetooth-le": "^8.4.0",
     "@capacitor-community/keep-awake": "^8.0.1",
     "@capacitor/core": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
     "@material/material-color-utilities": "^0.4.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
     "uplot": "^1.6.32",
     "web-ant-plus": "^2.1.0",
-    "zod": "4.6.7",
     "nostr-tools": "^2.26.1",
     "@garmin/fitsdk": "^21.221.0"
   },
@@ -76,12 +73,6 @@
       "electron/**",
       "package.json",
       "!node_modules/**"
-    ],
-    "extraResources": [
-      {
-        "from": "soigneur-root.crt",
-        "to": "soigneur-root.crt"
-      }
     ],
     "linux": {
       "target": [

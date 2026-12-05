@@ -6,8 +6,8 @@
 //   web      the browser (Docker, the PWA): nothing to patch
 //   android  the Capacitor app: native Bluetooth, GPS, camera hole, screen
 //            kept on (src/platform/android/), loaded only there
-//   desktop  the Electron app (electron/main.cjs): Web Bluetooth and the
-//            account server work as on the web, through app://soigneur
+//   desktop  the Electron app (electron/main.cjs): Web Bluetooth works as
+//            on the web, through app://soigneur; the OS keychain seals the key
 //
 // startPlatform() before the app starts; the rest of the app asks
 // `platform` (kind, native) instead of checking for Capacitor or Electron.
@@ -39,7 +39,14 @@ let started = null;
 function startPlatform() {
     started ??= (async () => {
         if(platform.android) {
-            try { await import('./android/index.js'); } catch(e) { console.error(':platform :android', e); }
+            try {
+                const android = await import('./android/index.js');
+                // riders and settings were read before the restore: start again with them
+                if(await android.restoreStorage() > 0) {
+                    location.reload();
+                    return new Promise(() => {});
+                }
+            } catch(e) { console.error(':platform :android', e); }
         } else if(platform.desktop) {
             try { await import('./desktop.js'); } catch(e) { console.error(':platform :desktop', e); }
         }

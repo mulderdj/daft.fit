@@ -38,21 +38,16 @@
     <body>
         <main>
             <h1>Privacy</h1>
-            <p class="lede">Soigneur Studio is software you run yourself. There is no company behind it that receives your data: whoever runs the server you use is in charge of it.</p>
+            <p class="lede">Soigneur Studio keeps your data on your own device. There is no company behind it that receives your data, and no account server.</p>
 
             <h2>On your device</h2>
-            <p>Your riders, workouts, rides (the last 7 as .fit files), ride summaries, training plan, health data and settings are kept in this browser's storage on this device. You can export rides as .fit files and remove a rider, with their data, from the rider menu.</p>
+            <p>Your riders, workouts, rides (the last 7 as .fit files), ride summaries, training plan, health data and settings are kept in this app's storage on this device. You can export rides as .fit files and remove a rider, with their data, from the rider menu.</p>
 
-            <h2>On your account server</h2>
-            <p>When you sign in, your account, profile (FTP, weight, W′, threshold heart rate), workouts, rides, plan, ratings and hidden rides are synced to the account server, so your other devices have them too. The server is the one you or your household run (for example with Docker Compose). Its administrator can see the accounts on it and can delete them.</p>
+            <h2>Your account key</h2>
+            <p>Each rider has a key that is their daft.fit account. It stays on this device, sealed by the operating system's key store where there is one (Android Keystore, the desktop's keychain) or by the browser. Backup gives you the key protected by a passphrase you choose; Recover Account brings it back on another device. Keep the backup and its passphrase safe: nobody else can recover them for you.</p>
 
-            <h2>Services you connect</h2>
-            <p>Only if you connect them, per rider:</p>
-            <ul>
-                <li><b>Strava</b> and <b>intervals.icu</b>: new rides are uploaded to your account there. intervals.icu also sends your activities and planned workouts back, and receives the workouts you plan.</li>
-                <li><b>Garmin</b>: with your own Personal API key, the server reads your health data (HRV, resting heart rate, sleep, Body Battery, stress, weight, VO2max) and activities. It only reads.</li>
-            </ul>
-            <p>The keys and tokens for these services stay on the account server; they are not sent to your browser. Disconnecting removes them; the rides and data already brought in stay.</p>
+            <h2>Relays and Blossom servers</h2>
+            <p>Only if you add them under Account: the relays and Blossom servers you choose receive what the app sends them for your account. Whoever runs those servers is in charge of what they keep.</p>
 
             <h2>Bluetooth and USB</h2>
             <p>The browser asks before the app may use Bluetooth (trainer, sensors) or a USB ANT+ stick. Sensor data stays in the app and goes nowhere else unless you upload a ride.</p>

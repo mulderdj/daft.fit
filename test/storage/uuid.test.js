@@ -15,7 +15,7 @@ describe('uuid', () => {
             getRandomValues: (a) => { for(let i = 0; i < a.length; i++) a[i] = (n++ * 37) & 0xFF; return a; },
         }});
         const id = uuid();
-        expect(id).toMatch(V4);   // no curly braces: the account server only takes [A-Za-z0-9_-]
+        expect(id).toMatch(V4);   // no curly braces: ids stay [A-Za-z0-9_-]
         expect(uuid()).not.toBe(id);
     });
 

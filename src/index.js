@@ -13,8 +13,9 @@ import { startVoiceCoach } from './voice-coach/index.js';
 import './course.js';
 import './partner.js';
 import './lock.js';
-import { startRole } from './coach/role.js';
-import { startDaftBackend } from './daft-backend/index.js';
+import { startRiderPill } from './views/rider-pill.js';
+import { startDaftBackend, unlockDaftIdentity } from './daft-backend/index.js';
+import { durable } from './storage/durable.js';
 
 startPowerMatch();
 startFuelling();
@@ -40,9 +41,10 @@ function startServiceWorker() {
 
 function start() {
     console.log('start app.');
+    // this device holds the only copy: ask the browser not to evict it
+    durable.persist().then(kept => console.log(':storage :persisted', kept));
     startServiceWorker();
-    // before app:start, which sets the page: a coach account has no Ride page
-    startRole();
+    startRiderPill();
     startDaftBackend();
     xf.dispatch('app:start');
 }
@@ -51,8 +53,11 @@ function stop() {
     xf.dispatch('app:stop');
 }
 
-// the platform's patch (Android: native Bluetooth, GPS) first, then the app
-startPlatform().then(start);
+// the platform's patch (Android: native Bluetooth, GPS) first, then the
+// rider's key opened from the platform's vault, then the app
+startPlatform()
+    .then(() => unlockDaftIdentity().catch(e => console.error(':key-vault :unlock', e)))
+    .then(start);
 
 // Development only: ?simulate feeds a simulated rider into the app
 // (src/dev/simulator.js). import.meta.env.DEV is statically replaced with false

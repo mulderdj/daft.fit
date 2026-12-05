@@ -323,16 +323,17 @@ class DaftPanel extends HTMLElement {
           </div>
         </form>
 
-        <h4 class="rm--h">Key Backup &amp; Recovery (NIP-49)</h4>
+        <h4 class="rm--h">Backup &amp; Recover Account</h4>
+        <p class="rm--note">Your account key is kept only on this device. Back it up with a passphrase to recover this account on another device.</p>
         <form class="rm--form rm--inline" data-daft-form="backup-export">
           <input class="input" name="backupPassword" type="password" minlength="8" placeholder="Backup passphrase (min 8 chars)" required>
-          <button type="submit" class="btn rm--btn">Export ncryptsec</button>
+          <button type="submit" class="btn rm--btn">Backup</button>
         </form>
         ${this._backupOutput ? `<textarea class="input" rows="2" readonly style="margin-top:0.4rem;">${esc(this._backupOutput)}</textarea>` : ''}
         <form class="rm--form" data-daft-form="backup-import" style="margin-top:0.5rem;">
           <input class="input" name="ncryptsec" placeholder="ncryptsec1..." required>
           <input class="input" name="restorePassword" type="password" placeholder="Passphrase" required>
-          <button type="submit" class="btn rm--btn">Restore Identity</button>
+          <button type="submit" class="btn rm--btn">Recover Account</button>
         </form>
 
         <h4 class="rm--h">Pilot Onboarding Invite</h4>

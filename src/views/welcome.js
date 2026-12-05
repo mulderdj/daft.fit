@@ -1,42 +1,26 @@
 // @ts-check
 //
-// <welcome-screen>: the first screen when signing in makes sense, never a
-// wall. The app works without an account (riders live on this device), so
-// "Continue without an account" is always there, and the screen only comes
-// when there is something to sign in to:
+// <welcome-screen>: the first screen on a device, never a wall. Everything
+// stays on this device, so starting is one tap; an athlete who already has
+// a daft.fit account recovers it here from their backup (the text Backup
+// gave them, and its passphrase).
 //
-//   server   an app (Android, desktop) with no account server set yet
-//   setup    a server without accounts: create the admin account
-//   sign-in  a server with accounts, and this device isn't signed in
-//
-// Not when signed in, not once skipped on this device (Account in the rider
-// menu still signs in, and its button shows this screen again), not while
-// riding, and not when no server answers (offline: just ride).
+// Not once dismissed on this device (Account in the rider menu shows it
+// again), and not while riding.
 //
 
 import { xf } from '../functions.js';
-import { riders } from '../riders.js';
-import { api } from '../account/api.js';
-import { completeSignIn } from '../account/sign-in.js';
-import { platform, startPlatform } from '../platform/index.js';
-import { serverSetting } from '../platform/server.js';
-import { askTrustServer } from './trust-server.js';
+import { daftBackend } from '../daft-backend/index.js';
 
 const SKIPPED = 'soigneur:welcome-skipped';
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-
 /**
  * Which screen, or null for none.
- * @param {{native: boolean, serverSet: boolean, probe: {available?: boolean, needsSetup?: boolean} | null,
- *          signedIn: boolean, skipped: boolean, riding: boolean}} s
- * @returns {'server' | 'setup' | 'sign-in' | null}
+ * @param {{skipped: boolean, riding: boolean}} s
+ * @returns {'start' | null}
  */
-function welcomeMode({native, serverSet, probe, signedIn, skipped, riding}) {
-    if(signedIn || skipped || riding) return null;
-    if(native && !serverSet) return 'server';
-    if(!probe?.available) return null;
-    return probe.needsSetup ? 'setup' : 'sign-in';
+function welcomeMode({skipped, riding}) {
+    return skipped || riding ? null : 'start';
 }
 
 class WelcomeScreen extends HTMLElement {
@@ -46,7 +30,7 @@ class WelcomeScreen extends HTMLElement {
         this.$dialog = /** @type {HTMLDialogElement} */ (this.querySelector('dialog'));
         this.$dialog.addEventListener('submit', e => this.onSubmit(e));
         this.$dialog.addEventListener('click', e => this.onClick(e));
-        // Escape: the same as continuing without an account
+        // Escape: the same as starting
         this.$dialog.addEventListener('cancel', e => { e.preventDefault(); this.skip(); });
         this.abort = new AbortController();
         // a ride starting (the simulator, a key) closes it: riding comes first
@@ -60,20 +44,11 @@ class WelcomeScreen extends HTMLElement {
         this.abort?.abort();
     }
 
-    async start({force = false} = {}) {
-        await startPlatform();
-        const server = await serverSetting.get().catch(() => '');
-        this.server = server;
-        this.probe = (platform.native && !server) ? null : await api.probe(true).catch(() => null);
+    start({force = false} = {}) {
         let skipped = false;
         try { skipped = localStorage.getItem(SKIPPED) === '1'; } catch(e) { /* private mode */ }
-        let mode = welcomeMode({
-            native: platform.native, serverSet: !!server, probe: this.probe,
-            signedIn: !!riders.current()?.account?.token, skipped: skipped && !force, riding: this.riding,
-        });
-        // asked for again in an app whose server doesn't answer: let the rider change it
-        if(force && !mode && platform.native) mode = 'server';
-        this.show(mode);
+        this.recovering = false;
+        this.show(welcomeMode({skipped: skipped && !force, riding: this.riding}));
     }
 
     /** the rider menu's "Show the welcome screen" */
@@ -109,46 +84,24 @@ class WelcomeScreen extends HTMLElement {
     }
 
     render() {
-        const m = this.mode;
-        const serverLine = platform.native && this.server && m !== 'server'
-            ? `<p class="welcome__server">Server: <b>${esc(this.server.replace(/^https?:\/\//, ''))}</b> <button type="button" class="btn btn--quiet welcome__link" data-change-server>Change</button></p>` : '';
-        const pw = (name, auto) => `<label class="field">Password <input class="input" name="${name}" type="password" autocomplete="${auto}" ${auto === 'new-password' ? 'minlength="12"' : ''} required></label>`;
-        let form = '';
-        if(m === 'server') {
-            form = `<form class="welcome__form" data-form="server">
-                <label class="field">Address of your Soigneur server <input class="input" name="server" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="192.168.1.20:8443" required value="${esc(this.server ?? '')}"></label>
-                <button type="submit" class="btn btn--primary">Connect</button>
-            </form>`;
-        } else if(m === 'setup') {
-            form = `<p class="welcome__lead">This server has no accounts yet. The first one becomes the admin, who then makes accounts for the other athletes.</p>
-            <form class="welcome__form" data-form="setup">
-                <label class="field">Username <input class="input" name="username" autocomplete="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{1,31}"></label>
-                <label class="field">Display name <input class="input" name="displayName" maxlength="64"></label>
-                ${pw('password', 'new-password')}
-                <p class="welcome__note">At least 12 characters. A few unrelated words make a strong one.</p>
-                ${this.probe?.setupCode ? '<label class="field">Setup code <input class="input" name="setupCode" autocomplete="off" required><small>SETUP_CODE in the server\'s .env</small></label>' : ''}
-                <button type="submit" class="btn btn--primary">Create the admin account</button>
-            </form>`;
-        } else {
-            form = `<form class="welcome__form" data-form="sign-in">
-                <label class="field">Username <input class="input" name="username" autocomplete="username" required></label>
-                ${pw('password', 'current-password')}
-                <button type="submit" class="btn btn--primary">Sign in</button>
-            </form>`;
-        }
+        const recover = this.recovering ? `
+                <form class="welcome__form" data-form="recover">
+                    <label class="field">Your backup <input class="input" name="backup" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ncryptsec1…" required></label>
+                    <label class="field">Passphrase <input class="input" name="passphrase" type="password" autocomplete="current-password" required></label>
+                    <button type="submit" class="btn btn--primary">Recover Account</button>
+                </form>` : `
+                <div class="welcome__skip">
+                    <button type="button" class="btn btn--secondary" data-recover>Recover Account</button>
+                    <p class="welcome__note">Already use daft.fit on another device? Recover your account from its backup.</p>
+                </div>`;
         this.$dialog.innerHTML = `
             <div class="welcome__box">
                 ${this.logo()}
-                <h2 class="welcome__title" id="welcome-title">${m === 'setup' ? 'Set up your server' : m === 'server' ? 'Connect to your server' : 'Welcome back'}</h2>
-                ${m === 'sign-in' ? '<p class="welcome__lead">Sign in to keep your activities, plan and settings on all your devices, and to share them with your coach.</p>' : ''}
-                ${m === 'server' ? '<p class="welcome__lead">The app keeps your activities on this device. With your account server it also syncs them, and brings in intervals.icu and Garmin.</p>' : ''}
-                ${serverLine}
-                ${form}
+                <h2 class="welcome__title" id="welcome-title">Welcome</h2>
+                <p class="welcome__lead">Your activities, workouts and settings stay on this device. No sign-up needed.</p>
+                <button type="button" class="btn btn--primary" data-skip>Start</button>
+                ${recover}
                 <p class="welcome__error" role="alert" hidden></p>
-                <div class="welcome__skip">
-                    <button type="button" class="btn btn--secondary" data-skip>Continue without an account</button>
-                    <p class="welcome__note">Training works without one: everything stays on this device. Sign in later from the profile menu.</p>
-                </div>
             </div>`;
     }
 
@@ -161,61 +114,20 @@ class WelcomeScreen extends HTMLElement {
     onClick(e) {
         const t = /** @type {HTMLElement} */ (e.target);
         if(t.closest('[data-skip]')) { this.skip(); return; }
-        if(t.closest('[data-change-server]')) this.show('server');
+        if(t.closest('[data-recover]')) { this.recovering = true; this.show('start'); }
     }
 
-    async onSubmit(e) {
+    onSubmit(e) {
         const form = /** @type {HTMLFormElement} */ (/** @type {HTMLElement} */ (e.target).closest('form'));
         if(!form) return;
         e.preventDefault();
         const data = /** @type {Record<string, string>} */ (Object.fromEntries(new FormData(form).entries()));
-        const button = /** @type {HTMLButtonElement | null} */ (form.querySelector('[type="submit"]'));
-        if(button) button.disabled = true;
-        this.say('');
         try {
-            if(form.dataset.form === 'server') {
-                this.server = await serverSetting.set(data.server);
-                window.dispatchEvent(new Event('account:server-changed'));
-                this.probe = await api.probe(true);
-                // the desktop app, a server with its own certificate: trusted once the rider confirms
-                if(this.probe.untrusted && await askTrustServer(this.probe.untrusted)) this.probe = await api.probe(true);
-                if(this.probe.untrusted) {
-                    this.say('This server\'s certificate isn\'t trusted on this device, so the app won\'t talk to it.');
-                    return;
-                }
-                if(!this.probe.available) {
-                    this.say(this.probe.offline
-                        ? 'No answer from this address. Same network? Is the server\'s certificate installed on this device?'
-                        : 'Something answers there, but it isn\'t a Soigneur server.');
-                    return;
-                }
-                this.show(this.probe.needsSetup ? 'setup' : 'sign-in');
-                return;
-            }
-            const setup = form.dataset.form === 'setup';
-            const body = setup
-                ? {username: data.username, password: data.password, ...(data.displayName ? {displayName: data.displayName} : {}), ...(data.setupCode ? {setupCode: data.setupCode} : {})}
-                : {username: data.username, password: data.password, ...(data.code ? {code: data.code} : {})};
-            let res;
-            try {
-                res = await api.post(setup ? '/auth/register' : '/auth/login', body, {token: null});
-            } catch(err) {
-                // two-step sign-in: the same form asks for the code
-                if(err?.reason !== 'two-factor' || form.querySelector('[name="code"]')) throw err;
-                const label = document.createElement('label');
-                label.className = 'field';
-                label.innerHTML = 'Code from your authenticator app <input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" required>';
-                form.querySelector('[type="submit"]')?.before(label);
-                label.querySelector('input')?.focus();
-                this.say(err.message);
-                return;
-            }
-            this.close();
-            completeSignIn(res);
+            daftBackend.identity.importBackup(String(data.backup ?? '').trim(), String(data.passphrase ?? ''));
+            this.skip();
+            xf.dispatch('daft:account:recovered', daftBackend.identity.getIdentity()?.pubkey);
         } catch(err) {
-            this.say(err?.message ?? 'That didn\'t work. Try again.');
-        } finally {
-            if(button) button.disabled = false;
+            this.say('That backup and passphrase don\'t match. Check both and try again.');
         }
     }
 }

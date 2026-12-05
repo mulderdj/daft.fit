@@ -93,10 +93,11 @@ describe('opening a ride', () => {
     });
 
     test('a file that can\'t be had: the reason in plain words, the summary still there', async () => {
-        const el = page(source({reasons: {'icu-i3': 'strava'}}));
+        const el = page(source({reasons: {'icu-i3': 'not-on-device'}}));
         await el.open('icu-i3'); await flush(); await flush();
         expect(el.querySelector('.rp-title').textContent).toBe('From Strava');
-        expect(el.querySelector('.rp-problem').textContent).toMatch(/Strava/);
+        expect(el.querySelector('.rp-problem').textContent).toMatch(/not on this device \(it came from intervals\.icu\)/);
+        expect(el.querySelector('[data-rp-retry]')).toBeNull();
         expect(el.querySelector('ride-chart')).toBeNull();
     });
 

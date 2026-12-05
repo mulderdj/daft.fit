@@ -1,7 +1,7 @@
 // @ts-check
 //
 // The current athlete's layouts (see tiles.js), kept in local storage and
-// sent with the profile (src/account/sync.js):
+// kept on this device:
 //
 //   'layouts:changed'  the layouts in use changed (pages re-render)
 //   'layouts:saved'    the athlete saved an edit (the profile is pushed)
