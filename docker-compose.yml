@@ -24,7 +24,4 @@ services:
       - caddy-data:/data   # keeps the local certificate authority across restarts
 
 volumes:
-      - api-data:/data     # SQLite database: accounts, profiles, workouts, rides
-
-volumes:
   caddy-data:

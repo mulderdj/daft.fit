@@ -1,41 +1,93 @@
 name: CI
 
+# every push, on any branch, and every pull request
 on:
   push:
-    branches: [main]
   pull_request:
 
-# the desktop app's Electron isn't needed to build and test the app
-env:
-  ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    name: Build, Unit & Server Tests
+    name: Typecheck, build, unit & pairing tests
     runs-on: ubuntu-latest
+    env:
+      # the desktop app's Electron isn't needed to build and test the app
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm install
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
-      - run: npm run test:daft
+      - name: Unit & view tests (Jest)
+        run: npm test
+      - name: Pairing v2, device sync, phone host, ride files
+        run: npm run test:daft
 
-  visual:
-    name: Visual & Layout Regression
+  electron:
+    name: Desktop transport (Electron, pinned certificate)
     runs-on: ubuntu-latest
-    needs: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm install
+      - run: npm ci --no-audit --no-fund
+      # Ubuntu 24.04 blocks the user namespaces Chromium's sandbox needs
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: xvfb-run -a npm run test:electron
+
+  android:
+    name: Android unit tests (PhoneLink)
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24        # the Capacitor CLI needs 24 or newer
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Android SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
+      # the Gradle build reads Capacitor's Android library from node_modules
+      - run: npm ci --no-audit --no-fund
+      - working-directory: android
+        run: ./gradlew --no-daemon testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: android-test-reports
+          path: android/app/build/reports/tests
+          retention-days: 7
+
+  visual:
+    name: Visual & layout regression
+    runs-on: ubuntu-latest
+    needs: test
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - run: npx playwright-core install chromium --with-deps
       - name: Start Vite dev server and run visual checks
         run: |
