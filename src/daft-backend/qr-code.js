@@ -173,9 +173,12 @@ function makeMatrix(version) {
   }
 
   const align = ALIGNMENT_POSITIONS[version];
-  for (const r of align) {
-    for (const c of align) {
-      if (isFunc[r][c]) continue;
+  const last = align.length - 1;
+  for (const [i, r] of align.entries()) {
+    for (const [j, c] of align.entries()) {
+      // only the three corners under the finders are left out; the ones on
+      // the timing lines (version 7 and up) are drawn
+      if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) continue;
       for (let dr = -2; dr <= 2; dr++) {
         for (let dc = -2; dc <= 2; dc++) {
           const dark = Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0);
@@ -198,6 +201,21 @@ function makeMatrix(version) {
   }
   setFunc(size - 8, 8, 1);
 
+  // version 7 and up: 18 bits of version information, BCH(18,6), in two
+  // 6x3 blocks beside the top-right and bottom-left finders
+  if (version >= 7) {
+    let rem = version;
+    for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+    const bits = (version << 12) | rem;
+    for (let i = 0; i < 18; i++) {
+      const bit = (bits >>> i) & 1;
+      const a = size - 11 + (i % 3);
+      const b = Math.floor(i / 3);
+      setFunc(b, a, bit);
+      setFunc(a, b, bit);
+    }
+  }
+
   return { size, modules, isFunc };
 }
 
@@ -208,14 +226,17 @@ function drawFormatInfo(size, modules, mask) {
   for (let i = 0; i < 10; i++) rem = (rem << 1) ^ (((rem >>> 9) & 1) * 0x537);
   const bits = ((data << 10) | rem) ^ 0x5412;
 
-  for (let i = 0; i <= 5; i++) modules[8][i] = (bits >>> i) & 1;
-  modules[8][7] = (bits >>> 6) & 1;
+  // modules[row][col]: bits 0-5 down column 8, then around the corner and
+  // along row 8 (ISO/IEC 18004 7.9); the copy split under the top-right
+  // finder (row 8) and beside the bottom-left one (column 8)
+  for (let i = 0; i <= 5; i++) modules[i][8] = (bits >>> i) & 1;
+  modules[7][8] = (bits >>> 6) & 1;
   modules[8][8] = (bits >>> 7) & 1;
-  modules[7][8] = (bits >>> 8) & 1;
-  for (let i = 9; i < 15; i++) modules[14 - i][8] = (bits >>> i) & 1;
+  modules[8][7] = (bits >>> 8) & 1;
+  for (let i = 9; i < 15; i++) modules[8][14 - i] = (bits >>> i) & 1;
 
-  for (let i = 0; i < 8; i++) modules[size - 1 - i][8] = (bits >>> i) & 1;
-  for (let i = 8; i < 15; i++) modules[8][size - 15 + i] = (bits >>> i) & 1;
+  for (let i = 0; i < 8; i++) modules[8][size - 1 - i] = (bits >>> i) & 1;
+  for (let i = 8; i < 15; i++) modules[size - 15 + i][8] = (bits >>> i) & 1;
 }
 
 export function renderQrSvg(text, { moduleSize = 5, margin = 3 } = {}) {

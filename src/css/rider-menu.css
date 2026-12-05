@@ -642,3 +642,15 @@ a.rm--sent:hover {
 .rm--key { font-family: var(--font-num); font-size: var(--text-m); letter-spacing: 0.06em; word-break: break-all; user-select: all; }
 .rm--codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; padding: 0; list-style: none; }
 .rm--codes code { font-family: var(--font-num); font-size: var(--text-m); user-select: all; }
+
+/* Account > Connect to your phone (phone-connect.js) */
+.pc { margin-bottom: var(--space-3); }
+.pc--video { display: block; width: 100%; max-width: 22rem; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-m); background-color: var(--surface-2); }
+.pc--facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
+.pc--facts dt { color: var(--muted); }
+.pc--facts dd { margin: 0; }
+.pc--mono { font-family: var(--font-num); letter-spacing: 0.04em; }
+.pc--code { font-family: var(--font-num); font-size: var(--text-l); font-weight: var(--weight-bold); letter-spacing: 0.12em; margin: var(--space-2) 0; }
+/* the phone's code: dark on white whatever the theme, so any camera reads it */
+.cc--qr { background: #fff; border-radius: var(--radius-m); padding: var(--space-2); width: min(100%, 18rem); margin: var(--space-2) 0; }
+.cc--qr svg { display: block; width: 100%; height: auto; }

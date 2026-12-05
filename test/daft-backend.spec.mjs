@@ -8,14 +8,6 @@ import {
   decodeActivityEvent,
   sha256Hex,
 } from '../src/daft-backend/backend.js';
-import {
-  createPairingSession,
-  parsePairingUri,
-} from '../src/daft-protocol/pairing.js';
-import {
-  buildQrPairingResponseEvent,
-  consumeQrPairingResponseEvent,
-} from '../src/daft-backend/pairing.js';
 import { renderQrSvg } from '../src/daft-backend/qr-code.js';
 
 function createMockBlobStore() {
@@ -156,54 +148,10 @@ test('NIP-49 ncryptsec backup/restore and #invite= URL round-trip', () => {
   assert.equal(receiver.getEndpoints().blossomUrl, 'https://blossom.rides.example.org');
 });
 
-test('NIP-44 relay QR login flow transfers full identity and endpoints from Android to Web/Desktop', () => {
-  const androidBackend = createDaftBackendController();
-  const androidId = androidBackend.identity.ensureIdentity();
-  androidBackend.setEndpoints({
-    relays: ['wss://relay.daft.fit'],
-    blossomUrl: 'https://blossom.daft.fit',
-    useGiftWrapGrants: false,
-  });
-  const epoch = androidBackend.rotateEpoch();
-  const friendPk = getPublicKey(generateSecretKey());
-  androidBackend.addFollow(friendPk, 'Training Partner');
-
-  const desktopBackend = createDaftBackendController();
-  const session = createPairingSession({
-    relayUrl: 'wss://relay.daft.fit',
-    mode: 'full',
-    ttlSeconds: 180,
-    generateKeyPair: () => {
-      const secretKey = generateSecretKey();
-      return { secretKey, pubkey: getPublicKey(secretKey) };
-    },
-  });
-
-  // Render QR SVG and verify URI parsing
-  const svg = renderQrSvg(session.uri);
-  assert.ok(svg.startsWith('<svg'));
-  const parsedChallenge = parsePairingUri(session.uri);
-  assert.equal(parsedChallenge.ephemeralPubkey, session.ephemeralPubkey);
-
-  // Android scans QR and builds NIP-44 encrypted response event
-  const { event } = buildQrPairingResponseEvent({
-    uri: session.uri,
-    controller: androidBackend,
-  });
-  assert.equal(event.kind, 24243);
-  assert.equal(event.pubkey, androidId.pubkey);
-
-  // Desktop receives event over relay and completes login
-  const paired = consumeQrPairingResponseEvent({
-    event,
-    session,
-    controller: desktopBackend,
-  });
-
-  assert.equal(paired.pubkey, androidId.pubkey);
-  assert.equal(desktopBackend.identity.getIdentity().pubkey, androidId.pubkey);
-  assert.equal(desktopBackend.identity.getIdentity().secretKeyHex, androidId.secretKeyHex);
-  assert.equal(desktopBackend.getEndpoints().blossomUrl, 'https://blossom.daft.fit');
-  assert.equal(desktopBackend.getFollows()[0].pubkey, friendPk);
-  assert.equal(epoch.epochId.length > 0, true);
+test('the retired v1 QR login is gone: no module left that could copy the rider key', async () => {
+  for (const mod of ['../src/daft-backend/pairing.js', '../src/daft-protocol/pairing.js', '../src/daft-protocol/pairing.ts']) {
+    await assert.rejects(import(mod), /Cannot find|ERR_MODULE_NOT_FOUND/, mod);
+  }
+  // the QR encoder stays (the phone shows v2 links with it)
+  assert.ok(renderQrSvg('daftfit://pair?v=2').startsWith('<svg'));
 });
