@@ -8,13 +8,27 @@ import {
   createDaftBackendController,
   DEFAULT_DAFT_ENDPOINTS,
 } from './backend.js';
+import {
+  DEVICE_KEY,
+  createDeviceKeyStore,
+  createPairedPhoneStore,
+  createReplicaStore,
+  idbKeyValue,
+} from './device-sync.js';
 
 const IDENTITY_KEY = 'daftfit:nostr:identity.v1';
 
-// the rider's identity key is sealed at rest (src/storage/key-vault.js)
+// the rider's identity key and this computer's device key are sealed at rest
+// (src/storage/key-vault.js)
 const keyVault = createKeyVault(durable, {
-  isSecret: (k) => k === IDENTITY_KEY || k.endsWith(`:${IDENTITY_KEY}`),
+  isSecret: (k) => k === IDENTITY_KEY || k.endsWith(`:${IDENTITY_KEY}`) || k === DEVICE_KEY,
 });
+
+// phone pairing, computer side (device-sync.js): one device key and one list
+// of paired phones per install; the riders' data copied read-only
+const deviceKeys = createDeviceKeyStore(keyVault);
+const pairedPhones = createPairedPhoneStore(keyVault);
+const replica = createReplicaStore({ kv: idbKeyValue('daftfit-replica') });
 
 // keys, relays and grants belong to the rider, like their own database: one
 // identity per rider. The first rider keeps the unscoped keys from before.
@@ -28,6 +42,7 @@ const riderStorage = {
 // key opened (or, stored in plain text by an older version, sealed)
 async function unlockDaftIdentity() {
   keyVault.useSealers(await platformSealers(platform));
+  await keyVault.open(DEVICE_KEY);
   return keyVault.open(riders.key(IDENTITY_KEY));
 }
 
@@ -90,6 +105,9 @@ function startDaftBackend() {
 export {
   daftBackend,
   keyVault,
+  deviceKeys,
+  pairedPhones,
+  replica,
   unlockDaftIdentity,
   startDaftBackend,
   publishSoigneurRideToDaft,
