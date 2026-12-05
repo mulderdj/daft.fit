@@ -22,3 +22,6 @@ soigneur-root.crt
 /release/
 /electron/server.json
 /electron/icon.png
+
+# Phase 3 spikes: throwaway self-signed certificates and their private keys
+/spikes/phase3/certs/
