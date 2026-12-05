@@ -7,8 +7,8 @@ Status: proposal. Each subproject gets its own spec (brainstorm, written spec, p
 
 Between 2026-12-04 and 2026-12-05 the app became local-first: everything lives on the rider's own devices, and there is no account server.
 
-- **Phase 1: local-first storage.** The rider's data is stored on the device; the rider's identity key is sealed at rest.
-- **Phase 2: no server.** The account server is gone, and with it everything that ran through it:
+- **Phase 1: local-first storage.** The rider's data is stored on the device (`5eab5f3`); the rider's identity key is sealed at rest (`06eefc7`).
+- **Phase 2: no server** (`602603e`–`d5a1cf7`). The account server is gone, and with it everything that ran through it:
   - account sync and sign-in, and the server address setting;
   - coaching and sharing (subproject 11), and ride notes;
   - the AI coach (MCP) and its access tokens;
@@ -16,9 +16,9 @@ Between 2026-12-04 and 2026-12-05 the app became local-first: everything lives o
   - ride files kept by the server (7).
 
   Profile, Backup & Recover Account and the riders on this device stay.
-- **Phase 3: phone pairing.** A computer gets a read-only copy of the rider's data from their phone; the rider's account key never leaves the phone.
-  - Pairing v2: a QR code or link, the same 6-digit code on both screens, Allow on the phone, an encrypted channel.
-  - The desktop app connects pinned to the phone's certificate.
+- **Phase 3: phone pairing** (`4a4e3da`–`529bd83`). A computer gets a read-only copy of the rider's data from their phone; the rider's account key never leaves the phone.
+  - Pairing v2: a QR code or link, the same 6-digit code on both screens, Allow on the phone, an encrypted channel (X25519, HKDF-SHA256, AES-256-GCM, Schnorr signatures).
+  - The desktop app connects pinned to the phone's certificate (`electron/pairing-transport.cjs`).
   - Android `PhoneLink`: a WSS server with a key held in the Android Keystore, on the private Wi-Fi or hotspot address only, one computer at a time.
   - Read-only sync of rides, workouts, plan, ratings and the profile (FTP, weight, threshold heart rate), in parts, with deletions.
   - The old v1 QR login, which copied the rider's key, is removed.
@@ -31,7 +31,17 @@ Between 2026-12-04 and 2026-12-05 the app became local-first: everything lives o
   - the phone hosting a Nostr relay and a local Blossom file store;
   - ride files (`.fit`) for paired computers;
   - full delegation with permissions and revocation.
-- **Next:** not decided.
+- **Next:** Phases 4–8 below.
+
+## Proposed next: Phases 4–8 (2026-12-05)
+
+Status: proposal. Each phase gets its own spec (brainstorm, written spec, plan) when it starts.
+
+- **Phase 4: full ride files (`.fit`) for paired computers (local Blossom).** The phone sends ride files over the existing pinned pairing v2 WSS channel, on demand or incrementally. Each file is addressed by its SHA-256 and has a size cap. A paired computer can then run the full second-by-second power, heart-rate and cadence analysis.
+- **Phase 5: Bluetooth and Tacx trainer hardening (subproject 12b).** Parser unit tests for FTMS, Cycling Power and Heart Rate; a connection log; a raw Bluetooth packet recorder for replaying sessions offline while debugging; and a live workout session on the rider's Tacx trainer.
+- **Phase 6: two-way sync with scoped write permission.** The phone becomes a local Nostr relay for its paired devices. Each device gets explicit permissions that the rider can revoke. A paired computer can then send structured workouts, plan changes and ride ratings back to the phone. The rider's root key (`nsec`) never leaves the phone.
+- **Phase 7: running and field polish (subproject 13b, plus the deferred Phase 3 checks).** Indoor running (13b). Check `ACCESS_LOCAL_NETWORK` on Android 17 (API 37+) before the Play Store release. Run the live airplane-mode hotspot pairing. Keep the sync position when the same phone pairs again.
+- **Phase 8: decentralized sharing and bring-your-own storage.** Bring back the public feed and private peer-to-peer sharing. Add connectors for the rider's own external Blossom and Nostr relays. All of it builds on the local-first encrypted identity and the sync engine.
 
 ## Before the local-first turn (2026-12-01)
 

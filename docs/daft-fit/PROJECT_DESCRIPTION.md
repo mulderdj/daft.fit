@@ -5,7 +5,7 @@
 > - **Superseded:** the operator-run pilot stack as the place riders' data lives. This covers Milestone 1.5's private allowlisted relay + Blossom server, and the Phase 1/Phase 2 controller split in §6.4.
 > - **Still in the app:** the identity key, NIP-49 backup and recovery, and the Nostr + Blossom publishing code with the relay/Blossom settings. They are not part of the current daily flow.
 > - **Removed:** the server-side connectors (Garmin, intervals.icu).
-> - **Open, not scheduled:** Milestones 2–4 (private sharing, public release and bring-your-own storage, segments). They need a fresh decision against the local-first design before any work starts.
+> - **Superseded by the local-first roadmap:** the server-era Milestones 1–4 (§7) give way to Phases 4–8 in `docs/superpowers/roadmap-2026-11.md`. Private sharing, the public feed and bring-your-own storage (Milestones 2–3) come back as Phase 8, built on the local-first identity and sync engine. Segments (Milestone 4) are not scheduled.
 
 ## 1. Executive Summary & Core Thesis
 
