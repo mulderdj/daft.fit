@@ -48,6 +48,7 @@ async function appHost(onStatus) {
         plan: () => all('plan'),
         ratings: () => all('rideRatings'),
         profile: () => ({ ftp: /** @type {any} */ (db).ftp, weight: /** @type {any} */ (db).weight, lthr: thresholds.effective() }),
+        rideFile: (id) => history.rideFile(id),
       },
     }),
     onStatus,

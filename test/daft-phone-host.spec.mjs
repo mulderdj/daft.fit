@@ -13,6 +13,8 @@ import { createDeviceKeyStore, createPairedPhoneStore, createReplicaStore, memor
 import { createPhoneHost } from '../src/daft-backend/phone-host.js';
 import { createPhoneDataSource } from '../src/daft-backend/phone-data.js';
 import { createDaftIdentityManager } from '../src/daft-backend/backend.js';
+import { createBlobAssembler, sha256Hex } from '../src/daft-protocol/blob-sync.js';
+import { PAIRING_V2_MAX_FRAME_BYTES } from '../src/daft-protocol/pairing-v2.js';
 
 const riderSecret = generateSecretKey();
 const riderPubkey = getPublicKey(riderSecret);
@@ -246,10 +248,10 @@ test('proof-rejected: a hello that doesn\'t prove the code is refused; the rider
 });
 
 /** after Allow, frames the computer sends on its own channel */
-async function allowedChannel() {
+async function allowedChannel({ data = phoneData(), hostOpts = {} } = {}) {
   const native = fakeNative();
   const statuses = [];
-  const host = createPhoneHost({ link: native, riderPubkey: () => riderPubkey, source: phoneData(), onStatus: (x) => statuses.push(x) });
+  const host = createPhoneHost({ link: native, riderPubkey: () => riderPubkey, source: data, onStatus: (x) => statuses.push(x), ...hostOpts });
   const uri = await host.start();
   const conn = native.connect();
   const got = [];
@@ -446,4 +448,100 @@ test('audit: no pairing or sync module can read the rider\'s secret; the v1 key-
   // the computer side reads only its own device key, never the rider identity
   const computer = readFileSync(new URL('src/daft-backend/device-sync.js', root), 'utf8');
   assert.doesNotMatch(computer, /\b(ensureIdentity|getIdentity|exportBackup|daftBackend)\b|nostr:identity\.v1/);
+});
+
+// ---------- Phase 4 Batch 2: ride files (.fit) ----------
+
+const fileOf = (n, seed = 7) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + seed) & 0xff);
+/** the phone's data with ride files, as history.rideFile gives them (a DataView) */
+function withFiles(files, overrides = {}) {
+  return phoneData({
+    rideFile: async (id) => (files[id] ? { view: new DataView(files[id].buffer, files[id].byteOffset, files[id].byteLength) } : { reason: 'not-on-device', message: 'not here' }),
+    ...overrides,
+  });
+}
+/** sends a request, opens what comes back until the answer is complete */
+async function askFile(a, req) {
+  a.conn.send(a.channel.seal(req));
+  const out = [];
+  await until(() => {
+    while (a.got.length) out.push(a.channel.open(a.got.shift()));
+    return out.some((m) => ['blob-end', 'blob-error', 'error'].includes(m.type));
+  }, 'the file answer');
+  return out;
+}
+
+test('blob-req: the phone streams a ride file in chunks, then blob-end; it arrives whole and checked', async () => {
+  const r1 = fileOf(2500);
+  const copy = r1.slice();
+  const a = await allowedChannel({ data: withFiles({ r1 }), hostOpts: { fileChunkBytes: 1000 } });
+  const msgs = await askFile(a, { type: 'blob-req', ride: 'r1' });
+  assert.deepEqual(msgs.map((m) => m.type), ['blob-chunk', 'blob-chunk', 'blob-chunk', 'blob-end']);
+  const asm = createBlobAssembler({ ride: 'r1', sha256: sha256Hex(r1) });
+  let out;
+  for (const m of msgs) out = asm.accept(m);
+  assert.equal(out.done, true);
+  assert.deepEqual(out.bytes, r1);
+  assert.deepEqual(r1, copy, 'the phone\'s file is not changed');
+  for (const text of a.native.wire) assert.ok(text.length <= PAIRING_V2_MAX_FRAME_BYTES, 'every frame within the limit');
+
+  // the connection stays open: another file, then the rider's data, on the same channel
+  const again = await askFile(a, { type: 'blob-req', ride: 'r1', sha256: sha256Hex(r1) });
+  assert.equal(again.at(-1).type, 'blob-end');
+  a.conn.send(a.channel.seal({ type: 'req', since: 0, collections: ['rides'] }));
+  await until(() => a.got.length, 'data answer');
+  assert.equal(a.channel.open(a.got.shift()).type, 'snapshot');
+  assert.equal(a.native.running, true);
+});
+
+test('blob-req: no file, a deleted ride, a different file or one over the cap get a typed blob-error; the connection stays', async () => {
+  const r1 = fileOf(3000), r2 = fileOf(100, 9);
+  // r2's file is still in the store, but the ride was deleted on the phone
+  const data = withFiles({ r1, r2 }, { rides: async () => [rides[0]] });
+  const a = await allowedChannel({ data, hostOpts: { fileMaxBytes: 2000 } });
+  const answer = async (req) => (await askFile(a, req)).at(-1);
+  assert.deepEqual(await answer({ type: 'blob-req', ride: 'nope' }), { type: 'blob-error', ride: 'nope', code: 'not-found' });
+  assert.deepEqual(await answer({ type: 'blob-req', ride: 'r2' }), { type: 'blob-error', ride: 'r2', code: 'not-found' });
+  assert.deepEqual(await answer({ type: 'blob-req', ride: 'r1' }), { type: 'blob-error', ride: 'r1', code: 'too-large' });
+  assert.equal(a.native.running, true);
+
+  // asked by hash: the phone's file for this ride is a different one now
+  const d = await allowedChannel({ data: withFiles({ r1: fileOf(100) }) });
+  assert.deepEqual((await askFile(d, { type: 'blob-req', ride: 'r1', sha256: sha256Hex(fileOf(5)) })).at(-1), { type: 'blob-error', ride: 'r1', code: 'not-found' });
+
+  // a ride on the phone whose file isn't (never recorded here, or a source without files)
+  const b = await allowedChannel({ data: withFiles({}) });
+  assert.equal((await askFile(b, { type: 'blob-req', ride: 'r2' })).at(-1).code, 'not-found');
+  const c = await allowedChannel();
+  assert.equal((await askFile(c, { type: 'blob-req', ride: 'r1' })).at(-1).code, 'not-found');
+});
+
+test('blob-req: a reading failure on the phone is not-found for the computer, not a crash', async () => {
+  const a = await allowedChannel({ data: withFiles({}, { rideFile: async () => { throw new Error('disk'); } }) });
+  assert.equal((await askFile(a, { type: 'blob-req', ride: 'r1' })).at(-1).code, 'not-found');
+  assert.equal(a.native.running, true);
+});
+
+test('blob requests that are malformed, write anything or carry a key end the connection', async () => {
+  const cases = [
+    [{ type: 'blob-req', ride: '' }, 'bad-message'],
+    [{ type: 'blob-req', ride: 'r1', sha256: 'not-a-hash' }, 'bad-message'],
+    [{ type: 'blob-req', ride: nip19.nsecEncode(riderSecret) }, 'not-allowed'],
+    [{ type: 'blob-req', ride: 'r1', secretKey: 'x' }, 'not-allowed'],
+    [{ type: 'blob-put', ride: 'r1', data: 'AAAA' }, 'not-allowed'],
+    [{ type: 'blob-delete', ride: 'r1' }, 'not-allowed'],
+  ];
+  for (const [req, code] of cases) {
+    const a = await allowedChannel({ data: withFiles({ r1: fileOf(10) }) });
+    const out = await askFile(a, req);
+    assert.deepEqual(out, [{ type: 'error', code }], JSON.stringify(req));
+    await until(() => a.native.running === false, 'stopped');
+  }
+});
+
+test('ride files never carry the rider\'s key', async () => {
+  const a = await allowedChannel({ data: withFiles({ r1: fileOf(5000) }), hostOpts: { fileChunkBytes: 512 } });
+  await askFile(a, { type: 'blob-req', ride: 'r1' });
+  const wire = a.native.wire.join('\n');
+  for (const form of SECRET_FORMS) assert.equal(wire.includes(form), false);
 });

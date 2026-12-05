@@ -11,6 +11,8 @@
 //   profile   one record, "self": FTP, weight and threshold heart rate
 //             (lthr: {cycling, running}); power zones are fixed shares of
 //             FTP, so the computer works them out
+//   rideFile  a ride's .fit (history.rideFile), only for a ride that is
+//             still on the phone: a deleted ride's file is never sent
 //
 // Most of these have no "last changed" time, so the phone keeps its own: a
 // fingerprint of each record and the time it was first seen like that
@@ -73,6 +75,7 @@ function clean(r) {
  *     plan: () => Promise<any[]>,
  *     ratings: () => Promise<any[]>,
  *     profile: () => Promise<Record<string, any>> | Record<string, any>,
+ *     rideFile?: (id: string) => Promise<{view?: DataView, reason?: string}>,
  *   },
  *   kv: AsyncKeyValue,
  *   now?: () => number,
@@ -168,6 +171,21 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
       }
       await kv.set(key(r), stamps);
       return { data, cursor: last };
+    },
+
+    /**
+     * A current ride's file, as read-only bytes over the stored ones (never
+     * copied or changed); null when there is none to send.
+     * @param {string} ride
+     * @returns {Promise<Uint8Array | null>}
+     */
+    async rideFile(ride) {
+      if (!rider() || !read.rideFile) return null;
+      // deleted on the phone (a tombstone for computers): its file stays here too
+      const current = (await read.rides()).some((v) => (typeof v?.id === 'string' || typeof v?.id === 'number') && String(v.id) === ride);
+      if (!current) return null;
+      const view = (await read.rideFile(ride))?.view;
+      return view instanceof DataView ? new Uint8Array(view.buffer, view.byteOffset, view.byteLength) : null;
     },
   });
 }

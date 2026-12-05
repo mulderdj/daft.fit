@@ -9,11 +9,26 @@
 // and the cursor the computer asked from, so an interrupted copy starts again
 // from there; the last carries the new cursor.
 //
+// The computer may also ask for one ride's file (.fit) at a time with
+// {type: "blob-req", ride, sha256?}; the phone answers in chunks (see
+// blob-sync.ts) and the connection stays open for more requests.
+//
 // The computer only ever asks; it never publishes, edits or deletes as the
 // rider. Merging is per collection and deletions are final: a tombstone
 // removes the record for good, whatever timestamps arrive later.
 
 import { PairingError, PAIRING_V2_MAX_FRAME_BYTES, type PairingErrorCode, type SealedFrame, type SecureChannel } from "./pairing-v2";
+import {
+  BLOB_MAX_BYTES,
+  BlobError,
+  blobErrorMessage,
+  blobFailure,
+  blobMessages,
+  blobRequest,
+  sha256Hex,
+  type BlobErrorCode,
+  type BlobRequest,
+} from "./blob-sync";
 
 export const SYNC_PROTOCOL = 1 as const;
 export const SYNC_MAX_RECORDS_PER_MESSAGE = 5000;
@@ -320,6 +335,11 @@ export function buildPhoneMessages({
 export interface PhoneDataSource {
   /** reads (never writes) the rider's data, with the phone's cursor */
   collect(collections: CollectionName[]): Promise<{ data: PhoneData; cursor: number }>;
+  /**
+   * A ride's file, read only: its bytes, or null when the phone has none
+   * for a current ride (never recorded here, removed, or the ride deleted).
+   */
+  rideFile?(ride: string): Promise<Uint8Array | null>;
 }
 
 /**
@@ -333,15 +353,54 @@ export function createPhoneSyncResponder({
   source,
   maxRecords,
   maxBytes,
+  fileChunkBytes,
+  fileMaxBytes = BLOB_MAX_BYTES,
 }: {
   channel: SecureChannel;
   rider: string;
   source: PhoneDataSource;
   maxRecords?: number;
   maxBytes?: number;
+  fileChunkBytes?: number;
+  fileMaxBytes?: number;
 }) {
   let done = false;
   let sent = 0;
+  let filesSent = 0;
+
+  /** one ride's file, sealed a chunk at a time as the caller sends it */
+  function* sealFile(ride: string, bytes: Uint8Array): Generator<SealedFrame, void, void> {
+    const messages = blobMessages({ ride, bytes, chunkBytes: fileChunkBytes, maxBytes: fileMaxBytes });
+    for (;;) {
+      let next: IteratorResult<unknown, void>;
+      try {
+        next = messages.next();
+      } catch (err) {
+        if (!channel.closed) yield channel.seal(blobErrorMessage(ride, blobFailure(err).code));
+        return;
+      }
+      if (next.done || channel.closed) return;
+      yield channel.seal(next.value);
+    }
+  }
+
+  /** the answer to one blob-req: the file in chunks, or one blob-error */
+  async function fileAnswer(req: BlobRequest): Promise<{ frames: Iterable<SealedFrame>; file: { ride: string; bytes: number; code?: BlobErrorCode } }> {
+    const refuse = (code: BlobErrorCode) => ({ frames: [channel.seal(blobErrorMessage(req.ride, code))], file: { ride: req.ride, bytes: 0, code } });
+    let bytes: Uint8Array | null = null;
+    try {
+      bytes = source.rideFile ? await source.rideFile(req.ride) : null;
+    } catch {
+      bytes = null;   // unreadable here is the same as not here, for the computer
+    }
+    if (!(bytes instanceof Uint8Array)) return refuse("not-found");
+    if (bytes.length > fileMaxBytes) return refuse("too-large");
+    // asked for a particular file, and this ride's file is another one now
+    if (req.sha256 !== undefined && sha256Hex(bytes) !== req.sha256) return refuse("not-found");
+    filesSent++;
+    return { frames: sealFile(req.ride, bytes), file: { ride: req.ride, bytes: bytes.length } };
+  }
+
   /** the computer's error, sealed if the channel still works */
   const refusal = (code: PairingErrorCode): SealedFrame[] => {
     if (channel.closed) return [];
@@ -355,18 +414,28 @@ export function createPhoneSyncResponder({
   return {
     get done() { return done; },
     get recordsSent() { return sent; },
+    get filesSent() { return filesSent; },
     /**
      * One frame from the computer. `close: true` means: send `frames`, then
-     * hang up. `last: true` means the answer is complete.
+     * hang up. A file's frames are sealed lazily, one per step of the
+     * iteration: send each before taking the next.
      */
-    async handle(frame: unknown): Promise<{ frames: SealedFrame[]; close: boolean; summary?: Record<string, number>; skipped?: number }> {
+    async handle(frame: unknown): Promise<{
+      frames: Iterable<SealedFrame>;
+      close: boolean;
+      summary?: Record<string, number>;
+      skipped?: number;
+      file?: { ride: string; bytes: number; code?: BlobErrorCode };
+    }> {
       if (done) return { frames: [], close: true };
-      let req: ComputerMessage;
+      let req: ComputerMessage | BlobRequest;
       try {
-        req = computerRequest(channel.open(frame as SealedFrame));
+        const msg = channel.open(frame as SealedFrame);
+        req = isPlainObject(msg) && msg.type === "blob-req" ? blobRequest(msg) : computerRequest(msg);
       } catch (err) {
         done = true;
-        const code: PairingErrorCode = err instanceof PairingError ? err.code : "bad-message";
+        const code: PairingErrorCode = err instanceof PairingError ? err.code
+          : err instanceof BlobError && err.code === "not-allowed" ? "not-allowed" : "bad-message";
         // a broken channel can't carry an answer; a bad request gets one
         return { frames: channel.closed ? [] : refusal(code), close: true };
       }
@@ -375,6 +444,7 @@ export function createPhoneSyncResponder({
         channel.close();
         return { frames: [], close: true };
       }
+      if (req.type === "blob-req") return { ...(await fileAnswer(req)), close: false };
       const { data, cursor } = await source.collect(req.collections);
       const { messages, skipped } = buildPhoneMessages({ rider, since: req.since, collections: req.collections, data, cursor, maxRecords, maxBytes });
       const summary: Record<string, number> = {};

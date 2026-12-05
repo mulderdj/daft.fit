@@ -10,6 +10,7 @@
 //   the rider                             compares the numbers, taps Allow
 //   createPhoneSyncResponder              answers read-only requests with the
 //   (device-sync.ts)                      rider's rides, workouts, plan, ...
+//                                         and a ride's file (.fit) in chunks
 //
 // Only the rider's public key is ever used here: never the secret key.
 // One computer at a time, one copy per code: when the copy is done, or the
@@ -53,9 +54,11 @@ function startFailure(err) {
  *   ttlSeconds?: number,
  *   maxRecords?: number,
  *   maxBytes?: number,
+ *   fileChunkBytes?: number,
+ *   fileMaxBytes?: number,
  * }} options
  */
-function createPhoneHost({ link, riderPubkey, source, onStatus = () => {}, now = () => Math.floor(Date.now() / 1000), ttlSeconds, maxRecords, maxBytes }) {
+function createPhoneHost({ link, riderPubkey, source, onStatus = () => {}, now = () => Math.floor(Date.now() / 1000), ttlSeconds, maxRecords, maxBytes, fileChunkBytes, fileMaxBytes }) {
   /** @type {ReturnType<typeof createPhonePairing> | null} */
   let pairing = null;
   /** @type {ReturnType<typeof createPhoneSyncResponder> | null} */
@@ -120,7 +123,10 @@ function createPhoneHost({ link, riderPubkey, source, onStatus = () => {}, now =
         await stop({ state: 'failed', code: 'unknown' });
         return;
       }
-      for (const f of r.frames) await link.send(e.id, JSON.stringify(f));
+      // one frame at a time: a file's chunks are sealed as they go out; stop if the computer is gone
+      for (const f of r.frames) {
+        if (!(await link.send(e.id, JSON.stringify(f)))) break;
+      }
       if (r.summary) status({ state: 'sent', summary: r.summary, skipped: r.skipped ?? 0, deviceName: asking?.deviceName });
       if (r.close) await stop({ state: 'done', recordsSent: responder?.recordsSent ?? 0 });
       return;
@@ -197,7 +203,7 @@ function createPhoneHost({ link, riderPubkey, source, onStatus = () => {}, now =
     async allow() {
       if (!running || !pairing || !peer || pairing.state !== 'awaiting-approval') return false;
       const { channel, frame } = pairing.approve(now());
-      responder = createPhoneSyncResponder({ channel, rider, source, maxRecords, maxBytes });
+      responder = createPhoneSyncResponder({ channel, rider, source, maxRecords, maxBytes, fileChunkBytes, fileMaxBytes });
       clearTimeout(expiry);
       status({ state: 'allowed', deviceName: asking?.deviceName });
       await link.send(peer, JSON.stringify(frame));
