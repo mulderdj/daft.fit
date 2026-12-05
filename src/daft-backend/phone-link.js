@@ -11,8 +11,8 @@
 //
 // Every failure arrives as {state: 'failed', code} with the codes of
 // src/daft-protocol/pairing-v2.ts, for the screens to explain. Version 1
-// links (the older "phone scans the computer" flow) are recognised and
-// flagged legacy: daft-backend/pairing.js still handles those.
+// links (the retired flow that copied the rider's key) are recognised and
+// refused as unsupported-version; nothing handles them any more.
 //
 
 import {
@@ -56,14 +56,14 @@ function shortId(bytes) {
  * @param {unknown} text
  * @param {{now?: number}} [o]
  * @returns {{ok: true, version: 2, uri: string, preview: {hosts: string[], port: number, expiresAt: number, secondsLeft: number, access: 'read', phoneId: string}}
- *         | {ok: false, code: string, message: string, legacy?: true, uri?: string}}
+ *         | {ok: false, code: string, message: string}}
  */
 function readPairingLink(text, { now = Math.floor(Date.now() / 1000) } = {}) {
   const uri = String(text ?? '').trim();
   if (!uri) return { ok: false, code: 'not-a-pairing-link', message: 'Nothing pasted' };
   if (uri.length > MAX_LINK) return { ok: false, code: 'bad-link', message: 'Too long for a pairing link' };
   if (pairingLinkVersion(uri) === 1) {
-    return { ok: false, code: 'unsupported-version', message: 'An older pairing link', legacy: true, uri };
+    return { ok: false, code: 'unsupported-version', message: 'An older pairing link: no longer supported' };
   }
   try {
     const link = parsePairingLinkV2(uri, { now });

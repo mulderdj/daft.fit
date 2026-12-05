@@ -22,7 +22,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  * @param {(s: {state: string, [k: string]: any}) => void} onStatus
  */
 async function appHost(onStatus) {
-  const [{ nativePhoneLink }, { createPhoneHost }, { createPhoneDataSource }, { idbKeyValue }, { daftBackend }, { history }, { idb }, { db }] = await Promise.all([
+  const [{ nativePhoneLink }, { createPhoneHost }, { createPhoneDataSource }, { idbKeyValue }, { daftBackend }, { history }, { idb }, { db }, { thresholds }] = await Promise.all([
     import('../platform/android/phone-link.js'),
     import('../daft-backend/phone-host.js'),
     import('../daft-backend/phone-data.js'),
@@ -31,6 +31,7 @@ async function appHost(onStatus) {
     import('../training/history.js'),
     import('../storage/idb.js'),
     import('../db.js'),
+    import('../training/rider-thresholds.js'),
   ]);
   /** @param {string} store */
   const all = async (store) => { try { return (await idb.getAll(store)) ?? []; } catch { return []; } };
@@ -46,7 +47,7 @@ async function appHost(onStatus) {
         workouts: () => all('workouts'),
         plan: () => all('plan'),
         ratings: () => all('rideRatings'),
-        profile: () => ({ ftp: /** @type {any} */ (db).ftp, weight: /** @type {any} */ (db).weight }),
+        profile: () => ({ ftp: /** @type {any} */ (db).ftp, weight: /** @type {any} */ (db).weight, lthr: thresholds.effective() }),
       },
     }),
     onStatus,

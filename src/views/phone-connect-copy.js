@@ -66,7 +66,7 @@ const ERROR_COPY = Object.freeze({
   },
   'unreachable': {
     title: 'Can\'t reach your phone',
-    detail: 'Put your phone and this computer on the same Wi-Fi, or connect this computer to your phone\'s hotspot. Keep the code showing on your phone.',
+    detail: 'Put your phone and this computer on the same Wi-Fi, or connect this computer to your phone\'s hotspot. Keep the code showing on your phone. If a VPN (such as Proton VPN) is on in your phone, pause it or let it allow local network access, then try again.',
     retry: 'Try again',
   },
   'pin-mismatch': {
@@ -118,9 +118,6 @@ const COPY = Object.freeze({
   phonesHeading: 'Phones connected to this computer',
   forget: 'Forget',
   refreshHelp: 'To copy newer rides, connect again with a new code.',
-  legacyTitle: 'This is an older kind of link',
-  legacyDetail: 'It comes from an earlier version of daft.fit. You can still use it the older way, below.',
-  legacyUse: 'Use the older way',
 });
 
 // --- the phone's side: "Connect a computer" (computer-connect.js) ---
@@ -129,7 +126,7 @@ const COPY = Object.freeze({
 const HOST_ERROR_COPY = Object.freeze({
   'no-network': {
     title: 'Not on Wi-Fi',
-    detail: 'Join the same Wi-Fi as the computer, or turn on your hotspot and connect the computer to it. Then try again.',
+    detail: 'Join the same Wi-Fi as the computer, or turn on your hotspot and connect the computer to it. If a VPN (such as Proton VPN) is on, pause it or let it allow local network access. Then try again.',
     retry: 'Try again',
   },
   'local-network-denied': {

@@ -82,7 +82,7 @@ test('Paste link: a preview to confirm, nothing more', () => {
   assert.equal(r.preview.phoneId.replace(/ /g, ''), Buffer.from(p.link.fingerprint.slice(0, 8)).toString('hex').toUpperCase());
 });
 
-test('Paste link: every bad paste has a code, older links are flagged', () => {
+test('Paste link: every bad paste has a code, older (v1) links are refused', () => {
   const p = newPhone();
   const cases = [
     ['', 'not-a-pairing-link'],
@@ -95,7 +95,7 @@ test('Paste link: every bad paste has a code, older links are flagged', () => {
   for (const [text, code] of cases) assert.equal(readPairingLink(text, { now: NOW }).code, code, text.slice(0, 40));
   assert.equal(readPairingLink(p.uri, { now: NOW + 181 }).code, 'expired');
   const v1 = readPairingLink('daftfit://pair?v=1&pk=' + 'a'.repeat(64) + '&nonce=' + 'b'.repeat(32) + '&relay=wss%3A%2F%2Fr.example&mode=readonly&exp=' + (NOW + 60), { now: NOW });
-  assert.deepEqual([v1.ok, v1.code, v1.legacy], [false, 'unsupported-version', true]);
+  assert.deepEqual(v1, { ok: false, code: 'unsupported-version', message: 'An older pairing link: no longer supported' });
 });
 
 test('connect: pinned connection, pairing, read-only sync', async () => {

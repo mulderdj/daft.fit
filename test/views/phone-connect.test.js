@@ -220,17 +220,18 @@ describe('<phone-connect>', () => {
         }
     });
 
-    test('an older link goes to the older pairing, untouched', () => {
-        const el = mount({bridge: fakeBridge(newPhone())});
-        const v1 = 'daftfit://pair?v=1&pk=' + 'a'.repeat(64) + '&nonce=' + 'b'.repeat(32) + '&relay=wss%3A%2F%2Fr.example&mode=readonly&exp=' + (Math.floor(Date.now() / 1000) + 60);
-        paste(el, v1);
-        expect(screen(el)).toBe('legacy');
-        expect(el.textContent).toContain(COPY.legacyTitle);
+    test('an older (v1) link is refused: unsupported-version, nothing else happens', () => {
+        const bridge = fakeBridge(newPhone());
+        const el = mount({bridge});
+        const v1 = 'daftfit://pair?v=1&pk=' + 'a'.repeat(64) + '&nonce=' + 'b'.repeat(32) + '&relay=wss%3A%2F%2Fr.example&mode=full&exp=' + (Math.floor(Date.now() / 1000) + 60);
         const got = [];
         xf.sub('daft:pair-legacy', d => got.push(d));
-        click(el, 'legacy');
-        expect(got).toEqual([{uri: v1}]);
-        expect(screen(el)).toBe('start');
+        paste(el, v1);
+        expect(screen(el)).toBe('error');
+        expect(el.querySelector('[data-pc-error]').dataset.pcError).toBe('unsupported-version');
+        expect(el.querySelector('[data-pc-act="legacy"]')).toBeNull();
+        expect(got).toEqual([]);
+        expect(bridge.calls.connect).toEqual([]);
     });
 
     test('a link the OS opened the app with shows the preview; nothing connects by itself', async () => {

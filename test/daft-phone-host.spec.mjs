@@ -94,7 +94,7 @@ function phoneData(overrides = {}) {
 }
 
 /** phone host + a computer pairing with it; the rider's taps are the test's */
-async function setup({ approve = true, data = phoneData(), hostOpts = {}, computerNow } = {}) {
+async function setup({ approve = true, data = phoneData(), hostOpts = {}, computerNow, computer = null } = {}) {
   const native = fakeNative();
   const statuses = [];
   const host = createPhoneHost({ link: native, riderPubkey: () => riderPubkey, source: data, onStatus: (s) => statuses.push(s), ...hostOpts });
@@ -102,7 +102,7 @@ async function setup({ approve = true, data = phoneData(), hostOpts = {}, comput
   assert.ok(uri, JSON.stringify(statuses));
   const storage = memoryStorage();
   const kv = memoryKeyValue();
-  const c = {
+  const c = computer ? Object.assign(computer, { statuses: [] }) : {
     deviceKeys: createDeviceKeyStore(storage), phones: createPairedPhoneStore(storage),
     replica: createReplicaStore({ kv }), statuses: [],
   };
@@ -324,7 +324,7 @@ test('buildPhoneMessages: limits, cursors, only what changed since', () => {
   assert.deepEqual(none.messages, [{ type: 'changes', rider: riderPubkey, cursor: 200, collections: {} }]);
 });
 
-test('phone data: its own timestamps; unchanged records keep theirs; only plan deletions become tombstones', async () => {
+test('phone data: its own timestamps; unchanged records keep theirs; removed records become tombstones once', async () => {
   let list = [{ id: 'a', start: 1 }, { id: 'b', start: 2 }];
   let clock = 500;
   const kv = memoryKeyValue();
@@ -339,9 +339,79 @@ test('phone data: its own timestamps; unchanged records keep theirs; only plan d
   const b2 = second.data.rides.records.find((r) => r.id === 'b').updatedAt;
   assert.equal(second.data.rides.records.find((r) => r.id === 'a').updatedAt, at.a);
   assert.ok(b2 > first.cursor && second.cursor === b2);
+  // a ride deleted on the phone (history.deleteRide removes it outright): a tombstone, stamped once
   list = [{ id: 'b', start: 2, name: 'renamed' }];
+  clock = 900;
   const third = await src.collect(['rides']);
-  assert.deepEqual(third.data.rides.tombstones, [], 'a ride removed on the phone: no tombstone (open item)');
+  assert.deepEqual(third.data.rides.tombstones, [{ id: 'a', deletedAt: 900 }]);
+  assert.equal(third.cursor, 900);
+  clock = 2000;
+  const fourth = await src.collect(['rides']);
+  assert.deepEqual(fourth.data.rides.tombstones, [{ id: 'a', deletedAt: 900 }], 'the same time every time');
+  assert.equal(fourth.cursor, 900, 'nothing changed: the cursor stays');
+  // a computer that synced before the deletion hears of it once; one past it, never again
+  const ask = (since) => buildPhoneMessages({ rider: riderPubkey, since, collections: ['rides'], data: fourth.data, cursor: fourth.cursor })
+    .messages.flatMap((m) => m.collections.rides?.tombstones ?? []);
+  assert.deepEqual(ask(second.cursor), [{ id: 'a', deletedAt: 900 }]);
+  assert.deepEqual(ask(900), []);
+  // the profile is never deleted; never-stamped ids never become tombstones
+  list = [];
+  const fifth = await src.collect(['rides', 'profile']);
+  assert.deepEqual(fifth.data.rides.tombstones.map((t) => t.id).sort(), ['a', 'b']);
+  assert.deepEqual(fifth.data.profile.tombstones, []);
+});
+
+test('deletions reach a paired computer: rides, workouts, ratings removed on the phone', async () => {
+  let list = [...rides];
+  let workouts = [{ id: 'w1', name: 'Over-unders' }, { id: 'w2', name: 'Sweet spot' }];
+  let ratings = [{ id: 'r1', rpe: 6 }, { id: 'r2', rpe: 4 }];
+  const data = phoneData({ rides: async () => list, workouts: async () => workouts, ratings: async () => ratings });
+  const first = await setup({ data });
+  await first.paired;
+  await until(() => first.c.statuses.some((x) => x.state === 'synced' && !x.more), 'first copy');
+  const view = first.c.replica.view;
+  assert.ok(await view.get(riderPubkey, 'rides', 'r2'));
+  (await first.paired).sync.stop();
+  await until(() => first.statuses.some((x) => x.state === 'done'), 'first done');
+
+  list = list.filter((r) => r.id !== 'r2');   // deleteRide('r2'): the ride and its rating
+  ratings = ratings.filter((r) => r.id !== 'r2');
+  workouts = workouts.filter((w) => w.id !== 'w2');
+  const second = await setup({ data, computer: first.c });
+  await second.paired;
+  await until(() => second.c.statuses.some((x) => x.state === 'synced' && !x.more), 'second copy');
+  assert.equal(await view.isDeleted(riderPubkey, 'rides', 'r2'), true);
+  assert.equal(await view.get(riderPubkey, 'rides', 'r2'), null);
+  assert.equal(await view.isDeleted(riderPubkey, 'ratings', 'r2'), true);
+  assert.equal(await view.isDeleted(riderPubkey, 'workouts', 'w2'), true);
+  assert.ok(await view.get(riderPubkey, 'rides', 'r1'), 'the rest stays');
+  assert.equal(await view.isDeleted(riderPubkey, 'rides', 'r1'), false);
+  await second.host.cancel();
+});
+
+test('profile: FTP, weight and threshold heart rate (lthr), nothing else', async () => {
+  const src = (profile) => createPhoneDataSource({ rider: () => riderPubkey, kv: memoryKeyValue(),
+    read: { rides: async () => [], workouts: async () => [], plan: async () => [], ratings: async () => [], profile: async () => profile } });
+  const self = async (profile) => (await src(profile).collect(['profile'])).data.profile.records[0].data;
+  assert.deepEqual(await self({ ftp: 260, weight: 71, lthr: { cycling: 168, running: 175, runningPace: 270 }, zones: [1, 2] }),
+    { ftp: 260, weight: 71, lthr: { cycling: 168, running: 175 } });
+  assert.deepEqual(await self({ ftp: 260, lthr: { cycling: null, running: 999 } }), { ftp: 260 }, 'unset or out-of-range thresholds are left out');
+  assert.deepEqual(await self({ lthr: { cycling: 167.6 } }), { lthr: { cycling: 168 } });
+});
+
+test('one record over the 4 MiB limit is skipped and counted; the rest of the copy finishes', async () => {
+  const huge = { id: 'huge', start: 3, track: 'x'.repeat(SYNC_MAX_MESSAGE_BYTES + 1) };
+  const s = await setup({ data: phoneData({ rides: async () => [...rides, huge] }) });
+  await s.paired;
+  await until(() => s.c.statuses.some((x) => x.state === 'synced' && !x.more), 'the copy finishes');
+  const got = (await s.c.replica.view.list(riderPubkey, 'rides')).map((r) => r.id).sort();
+  assert.deepEqual(got, ['r1', 'r2']);
+  const sent = s.statuses.find((x) => x.state === 'sent');
+  assert.equal(sent.skipped, 1);
+  assert.ok(s.native.wire.every((f) => Buffer.byteLength(f) <= 4 * 1024 * 1024), 'no frame over the cap');
+  (await s.paired).sync.stop();
+  await until(() => s.statuses.some((x) => x.state === 'done'), 'done');
+  assert.equal(s.native.running, false);
 });
 
 test('start failures are plain codes: no network, permission, and the server is not left running', async () => {
@@ -355,4 +425,25 @@ test('start failures are plain codes: no network, permission, and the server is 
   }
   const host = createPhoneHost({ link: fakeNative(), riderPubkey: () => null, source: phoneData(), onStatus: () => {} });
   assert.equal(await host.start(), null, 'no rider: nothing to serve');
+});
+
+test('audit: no pairing or sync module can read the rider\'s secret; the v1 key-copying flow is gone', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const root = new URL('../', import.meta.url);
+  const wirePaths = [
+    'src/daft-protocol/pairing-v2.ts', 'src/daft-protocol/device-sync.ts',
+    'src/daft-backend/phone-host.js', 'src/daft-backend/phone-data.js', 'src/daft-backend/phone-link.js',
+    'src/platform/android/phone-link.js', 'src/views/computer-connect.js', 'src/views/phone-connect.js',
+    'electron/pairing-transport.cjs',
+  ];
+  // the rider's secret is reached only through these (backend.js identity manager)
+  const secretApis = /\b(ensureIdentity|getIdentity|exportBackup|setSecretKey|importBackup|nsecEncode|secretKeyHex)\b/;
+  for (const p of wirePaths) {
+    const src = readFileSync(new URL(p, root), 'utf8');
+    assert.doesNotMatch(src, secretApis, p);
+  }
+  for (const p of ['src/daft-backend/pairing.js', 'src/daft-protocol/pairing.ts']) assert.equal(existsSync(new URL(p, root)), false, p);
+  // the computer side reads only its own device key, never the rider identity
+  const computer = readFileSync(new URL('src/daft-backend/device-sync.js', root), 'utf8');
+  assert.doesNotMatch(computer, /\b(ensureIdentity|getIdentity|exportBackup|daftBackend)\b|nostr:identity\.v1/);
 });

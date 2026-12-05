@@ -8,14 +8,23 @@
 //   workouts  the 'workouts' store (the rider's own workouts)
 //   plan      the 'plan' store; entries marked deleted become tombstones
 //   ratings   the 'rideRatings' store (how a ride felt)
-//   profile   one record, "self": FTP and weight
+//   profile   one record, "self": FTP, weight and threshold heart rate
+//             (lthr: {cycling, running}); power zones are fixed shares of
+//             FTP, so the computer works them out
 //
 // Most of these have no "last changed" time, so the phone keeps its own: a
 // fingerprint of each record and the time it was first seen like that
 // (stamps, per rider). A record that changes gets a new time; the computer
-// asks for everything newer than the last time it saw. Only the plan store
-// marks deletions, so only plan entries are ever deleted on the computer
-// (rides removed from the phone stay on the computer: open item, Batch 6).
+// asks for everything newer than the last time it saw.
+//
+// Deletions: the plan marks deleted entries; rides, workouts and ratings are
+// simply removed (history.deleteRide). So a record the stamps know but the
+// store no longer has is gone: it becomes a tombstone, stamped once with the
+// time the phone noticed, and kept in the stamps so a computer that syncs
+// later still hears of it (and one that already did isn't told again: its
+// cursor is past that time). Anything never stamped was never sent, so no
+// computer can hold it. Tombstones are final: a ride imported again with the
+// same id stays deleted on computers that saw the deletion.
 //
 
 /** @typedef {import('../daft-protocol/device-sync').CollectionName} CollectionName */
@@ -26,6 +35,7 @@ const STAMPS_KEY = 'daftfit:phone-sync:stamps.v1';
 
 // fields that only matter on this device
 const LOCAL_ONLY = new Set(['dirty']);
+const DELETED = 'deleted';
 
 /** JSON with sorted keys, so equal records print alike @param {unknown} v @returns {string} */
 function stable(v) {
@@ -98,8 +108,16 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
       case 'ratings': return pairs(await read.ratings(), (r) => ({ rpe: Number.isInteger(r.rpe) ? r.rpe : null }));
       case 'profile': {
         const p = (await read.profile()) ?? {};
+        /** @type {Record<string, any>} */
         const data = {};
-        for (const k of ['ftp', 'weight']) if (Number.isFinite(p[k])) /** @type {any} */ (data)[k] = p[k];
+        for (const k of ['ftp', 'weight']) if (Number.isFinite(p[k])) data[k] = p[k];
+        /** @type {Record<string, number>} */
+        const lthr = {};
+        for (const sport of ['cycling', 'running']) {
+          const v = p.lthr?.[sport];
+          if (Number.isFinite(v) && v >= 80 && v <= 230) lthr[sport] = Math.round(v);
+        }
+        if (Object.keys(lthr).length) data.lthr = lthr;
         return [['self', data]];
       }
       default:
@@ -130,13 +148,22 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
         const after = {};
         const batch = { records: /** @type {any[]} */ ([]), tombstones: /** @type {any[]} */ ([]) };
         for (const [id, value] of await entries(name)) {
-          const fp = value === null ? 'deleted' : fingerprint(stable(value));
+          const fp = value === null ? DELETED : fingerprint(stable(value));
           const at = before[id]?.[0] === fp ? before[id][1] : next();
           after[id] = [fp, at];
           if (value === null) batch.tombstones.push({ id, deletedAt: at });
           else batch.records.push({ id, updatedAt: at, data: value });
         }
-        stamps[name] = after;   // ids no longer here drop out (no tombstone: see above)
+        // known but no longer here: removed from the phone (not the profile: never deleted)
+        if (name !== 'profile') {
+          for (const [id, [fp, at]] of Object.entries(before)) {
+            if (after[id]) continue;
+            const deletedAt = fp === DELETED ? at : next();   // stamped once
+            after[id] = [DELETED, deletedAt];
+            batch.tombstones.push({ id, deletedAt });
+          }
+        }
+        stamps[name] = after;
         data[name] = batch;
       }
       await kv.set(key(r), stamps);

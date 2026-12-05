@@ -15,7 +15,6 @@ import {
   parsePairingLinkV2,
   toBase64Url,
 } from '../src/daft-protocol/pairing-v2.js';
-import { createPairingSession, parsePairingUri } from '../src/daft-protocol/pairing.js';
 
 const NOW = 1_800_000_000;
 const riderSecret = generateSecretKey();
@@ -223,15 +222,10 @@ test('base64url is canonical only', () => {
   assert.throws(() => fromBase64Url('AA=='), code('bad-link'));
 });
 
-test('version 1 links are still recognised and parsed by the v1 parser', () => {
-  const v1 = createPairingSession({
-    relayUrl: 'wss://relay.example.org',
-    mode: 'readonly',
-    generateKeyPair: () => { const secretKey = generateSecretKey(); return { secretKey, pubkey: getPublicKey(secretKey) }; },
-  });
-  assert.equal(pairingLinkVersion(v1.uri), 1);
-  assert.equal(parsePairingUri(v1.uri).mode, 'readonly');
-  assert.throws(() => parsePairingLinkV2(v1.uri), code('unsupported-version'));
+test('version 1 links (retired) are recognised only to be refused', () => {
+  const v1 = 'daftfit://pair?v=1&pk=' + 'a'.repeat(64) + '&nonce=' + 'b'.repeat(32) + '&relay=wss%3A%2F%2Frelay.example.org&mode=full&exp=1999999999';
+  assert.equal(pairingLinkVersion(v1), 1);
+  assert.throws(() => parsePairingLinkV2(v1), code('unsupported-version'));
   assert.equal(pairingLinkVersion(phone().uri), 2);
   assert.equal(pairingLinkVersion('daftfit://pair?v=2&v=2'), null);
   assert.equal(pairingLinkVersion('https://x/?v=2'), null);

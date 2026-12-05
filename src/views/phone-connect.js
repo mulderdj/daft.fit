@@ -10,14 +10,12 @@
 //              for daftfit://pair links the OS opens the app with.
 //   connecting / code / copying / done
 //   error      what happened and what to do, for every failure code
-//   legacy     an older (v1) link: handed to the older flow in <daft-panel>
 //
 // The work is done by src/daft-backend/phone-link.js and device-sync.js; the
 // words are in phone-connect-copy.js.
 //
 
 import jsQR from 'jsqr';
-import { xf } from '../functions.js';
 import { deviceKeys, pairedPhones, replica } from '../daft-backend/index.js';
 import { connectToPhone, desktopBridge, onPairingLinks, readPairingLink } from '../daft-backend/phone-link.js';
 import { COPY, ago, copiedSummary, errorCopy, mergeChanged, spacedCode, timeLeft } from './phone-connect-copy.js';
@@ -95,9 +93,8 @@ class PhoneConnect extends HTMLElement {
       this.go({ screen: 'preview', uri: r.uri, preview: r.preview });
       return;
     }
-    const f = /** @type {{code: string, legacy?: true, uri?: string}} */ (r);
-    if (f.legacy) this.go({ screen: 'legacy', uri: f.uri ?? '' });
-    else this.go({ screen: 'error', code: f.code });
+    // an older (v1) link too: unsupported-version, explained like any failure
+    this.go({ screen: 'error', code: /** @type {{code: string}} */ (r).code });
   }
 
   /** @param {Event} e */
@@ -117,9 +114,6 @@ class PhoneConnect extends HTMLElement {
       this.stores.phones.forget(rider);
       this.stores.replica.forget(rider).catch(() => {});
       this.render();
-    } else if (act === 'legacy') {
-      xf.dispatch('daft:pair-legacy', { uri: this.view.uri });
-      this.go({ screen: 'start' });
     }
   }
 
@@ -272,13 +266,6 @@ class PhoneConnect extends HTMLElement {
         </div>
         <div class="rm--buttons"><button type="button" class="btn rm--btn btn--primary" data-pc-act="retry">${esc(c.retry)}</button></div>`;
       },
-      legacy: () => `
-        <h4 class="rm--h">${esc(COPY.legacyTitle)}</h4>
-        <p class="rm--note">${esc(COPY.legacyDetail)}</p>
-        <div class="rm--buttons">
-          <button type="button" class="btn rm--btn" data-pc-act="legacy">${esc(COPY.legacyUse)}</button>
-          <button type="button" class="btn rm--btn btn--quiet" data-pc-act="cancel">${esc(COPY.cancel)}</button>
-        </div>`,
     }[v.screen] ?? (() => '');
     this.innerHTML = `
       <section class="pc" data-pc-screen="${esc(v.screen)}">
