@@ -196,3 +196,39 @@ test('desktop: pins and links are checked in main before anything is dialled', (
   assert.equal(pairingLinkFromArgv(['/opt/soigneur', link + 'x'.repeat(1100)]), null);
   assert.equal(pairingLinkFromArgv(undefined), null);
 });
+
+// the app's own QR encoder, drawn to pixels and read back with jsQR
+async function qrRoundTrip(text) {
+  const { renderQrSvg } = await import('../src/daft-backend/qr-code.js');
+  const jsQR = (await import('jsqr')).default;
+  const scale = 4, margin = 4;
+  const svg = renderQrSvg(text, { moduleSize: 1, margin: 0 });
+  const n = Number(svg.match(/viewBox="0 0 (\d+) /)[1]);
+  const size = (n + 2 * margin) * scale;
+  const px = new Uint8ClampedArray(size * size * 4).fill(255);
+  for (const [, x, y] of svg.matchAll(/M(\d+),(\d+)h1v1h-1z/g)) {
+    for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
+      const i = (((Number(y) + margin) * scale + dy) * size + (Number(x) + margin) * scale + dx) * 4;
+      px[i] = px[i + 1] = px[i + 2] = 0;
+    }
+  }
+  return { version: (n - 17) / 4, read: jsQR(px, size, size)?.data };
+}
+
+test('jsQR reads a full pairing link from the app\'s own QR encoder', async () => {
+  const uri = newPhone().uri;
+  const r = await qrRoundTrip(uri);
+  assert.equal(r.read, uri);
+  assert.equal(readPairingLink(r.read, { now: NOW }).ok, true);
+});
+
+test('the app\'s QR encoder is readable at every size it makes (versions 1-10)', async () => {
+  const seen = new Set();
+  for (const len of [16, 30, 50, 75, 100, 130, 150, 170, 210, 260]) {
+    const text = 'daftfit://pair?' + 'x'.repeat(len - 15);
+    const r = await qrRoundTrip(text);
+    seen.add(r.version);
+    assert.equal(r.read, text, `version ${r.version}`);
+  }
+  assert.deepEqual([...seen].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+});

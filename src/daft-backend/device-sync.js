@@ -333,9 +333,10 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
  *   onStatus?: (s: SyncStatus) => void,
  *   now?: number,
  *   approvalTimeoutMs?: number,
+ *   signal?: AbortSignal,
  * }} o
  */
-function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica, onStatus = () => {}, now, approvalTimeoutMs = 180_000 }) {
+function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica, onStatus = () => {}, now, approvalTimeoutMs = 180_000, signal }) {
   return new Promise((resolve, reject) => {
     let done = false;
     /** @type {ReturnType<typeof createComputerPairing> | null} */
@@ -356,6 +357,18 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
       reject(err);
     };
     const timer = setTimeout(() => failed(new PairingError('expired', 'Nobody tapped Allow on the phone in time')), approvalTimeoutMs);
+    // the rider cancelled: close everything, report it as such (not as a failure)
+    const cancel = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      pairing?.cancel();
+      try { transport.close(); } catch { /* already gone */ }
+      onStatus({ state: 'cancelled' });
+      reject(new PairingError('closed', 'Cancelled'));
+    };
+    if (signal?.aborted) { setTimeout(cancel); return; }
+    signal?.addEventListener('abort', cancel, { once: true });
 
     // one listener each for the life of the transport; the sync takes over after approval
     transport.onMessage((msg) => {

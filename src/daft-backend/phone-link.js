@@ -56,14 +56,14 @@ function shortId(bytes) {
  * @param {unknown} text
  * @param {{now?: number}} [o]
  * @returns {{ok: true, version: 2, uri: string, preview: {hosts: string[], port: number, expiresAt: number, secondsLeft: number, access: 'read', phoneId: string}}
- *         | {ok: false, code: string, message: string, legacy?: true}}
+ *         | {ok: false, code: string, message: string, legacy?: true, uri?: string}}
  */
 function readPairingLink(text, { now = Math.floor(Date.now() / 1000) } = {}) {
   const uri = String(text ?? '').trim();
   if (!uri) return { ok: false, code: 'not-a-pairing-link', message: 'Nothing pasted' };
   if (uri.length > MAX_LINK) return { ok: false, code: 'bad-link', message: 'Too long for a pairing link' };
   if (pairingLinkVersion(uri) === 1) {
-    return { ok: false, code: 'unsupported-version', message: 'An older pairing link', legacy: true };
+    return { ok: false, code: 'unsupported-version', message: 'An older pairing link', legacy: true, uri };
   }
   try {
     const link = parsePairingLinkV2(uri, { now });
@@ -168,7 +168,7 @@ async function openPinnedTransport(bridge, pin) {
 /**
  * After the rider confirmed the preview: connect, pair, start the read-only
  * sync. Statuses: connecting, confirm-code {code}, paired, syncing, synced,
- * or failed {code, message}.
+ * or failed {code, message}; cancelled once `signal` aborts.
  * @param {{
  *   uri: string,
  *   deviceName?: string,
@@ -177,13 +177,19 @@ async function openPinnedTransport(bridge, pin) {
  *   bridge?: PairingBridge | null,
  *   now?: number,
  *   approvalTimeoutMs?: number,
+ *   signal?: AbortSignal,
  * }} o
  */
-async function connectToPhone({ uri, deviceName = 'Computer', stores, onStatus = () => {}, bridge = desktopBridge(), now, approvalTimeoutMs }) {
+async function connectToPhone({ uri, deviceName = 'Computer', stores, onStatus = () => {}, bridge = desktopBridge(), now, approvalTimeoutMs, signal }) {
   /** @param {unknown} err @returns {never} */
   const failed = (err) => {
     onStatus({ state: 'failed', ...syncFailure(err) });
     throw err;
+  };
+  /** @returns {never} */
+  const cancelled = () => {
+    onStatus({ state: 'cancelled' });
+    throw new PairingError('closed', 'Cancelled');
   };
   if (!bridge) {
     return failed(new PairingError('unavailable', 'Connecting to a phone needs the daft.fit desktop app'));
@@ -199,11 +205,16 @@ async function connectToPhone({ uri, deviceName = 'Computer', stores, onStatus =
   try {
     transport = await openPinnedTransport(bridge, link);
   } catch (err) {
+    if (signal?.aborted) return cancelled();
     return failed(err);
+  }
+  if (signal?.aborted) {
+    transport.close();
+    return cancelled();
   }
   return pairWithPhone({
     uri, deviceKeys: stores.deviceKeys, deviceName, transport,
-    phones: stores.phones, replica: stores.replica, onStatus, now, approvalTimeoutMs,
+    phones: stores.phones, replica: stores.replica, onStatus, now, approvalTimeoutMs, signal,
   });
 }
 

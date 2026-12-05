@@ -38,6 +38,8 @@ class DaftPanel extends HTMLElement {
 
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('submit', (e) => this.onSubmit(e), signal);
+    // an older (v1) pairing link given to <phone-connect>: handled here, as before
+    xf.sub('daft:pair-legacy', (d) => { if (d?.uri) this.completeScannedUri(d.uri); }, signal);
     this.render();
   }
 

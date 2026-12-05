@@ -1,0 +1,166 @@
+// @ts-check
+//
+// The words on the "Connect to your phone" screens (phone-connect.js), kept
+// apart so every error code is sure to have its explanation. Plain language:
+// what happened, what to do next. No technical terms.
+//
+
+/** @typedef {{title: string, detail: string, retry: string}} ErrorCopy */
+
+/** @type {Readonly<Record<string, ErrorCopy>>} */
+const ERROR_COPY = Object.freeze({
+  'expired': {
+    title: 'This code has run out',
+    detail: 'A code works for a few minutes. Show a new code on your phone and try again.',
+    retry: 'Try again',
+  },
+  'used': {
+    title: 'This code was already used',
+    detail: 'Each code works once. Show a new code on your phone and try again.',
+    retry: 'Try again',
+  },
+  'proof-rejected': {
+    title: 'Your phone didn\'t accept this computer',
+    detail: 'The code may not have been read completely. Show a new code on your phone and scan it again.',
+    retry: 'Try again',
+  },
+  'tampered': {
+    title: 'The connection was interrupted',
+    detail: 'Something changed the data on its way between your phone and this computer, so it was stopped. Nothing was copied. Use your own Wi-Fi or your phone\'s hotspot, then try again.',
+    retry: 'Try again',
+  },
+  'out-of-order': {
+    title: 'The connection got mixed up',
+    detail: 'Some data went missing or arrived twice, so it was stopped. Try again with a new code.',
+    retry: 'Try again',
+  },
+  'not-allowed': {
+    title: 'Your phone didn\'t allow this computer',
+    detail: 'If that was a mistake, show a new code on your phone and tap Allow this time.',
+    retry: 'Try again',
+  },
+  'unsupported-version': {
+    title: 'This code is from another version of daft.fit',
+    detail: 'Update daft.fit on your phone and on this computer, then show a new code.',
+    retry: 'Start over',
+  },
+  'bad-link': {
+    title: 'That link isn\'t complete',
+    detail: 'Copy the whole link from your phone, or scan the code instead.',
+    retry: 'Start over',
+  },
+  'not-a-pairing-link': {
+    title: 'That isn\'t a daft.fit link',
+    detail: 'Copy the link from the screen on your phone that shows the code.',
+    retry: 'Start over',
+  },
+  'bad-message': {
+    title: 'Your phone sent something this computer doesn\'t understand',
+    detail: 'Update daft.fit on your phone and on this computer, then try again.',
+    retry: 'Try again',
+  },
+  'closed': {
+    title: 'The connection to your phone ended',
+    detail: 'Keep daft.fit open on your phone with the code showing, then try again.',
+    retry: 'Try again',
+  },
+  'unreachable': {
+    title: 'Can\'t reach your phone',
+    detail: 'Put your phone and this computer on the same Wi-Fi, or connect this computer to your phone\'s hotspot. Keep the code showing on your phone.',
+    retry: 'Try again',
+  },
+  'pin-mismatch': {
+    title: 'That wasn\'t your phone',
+    detail: 'Something answered at your phone\'s address, but it isn\'t the phone that showed the code. Nothing was shared. Show a new code on your phone and try again.',
+    retry: 'Try again',
+  },
+  'unavailable': {
+    title: 'Use the daft.fit desktop app for this',
+    detail: 'Connecting to your phone works in the daft.fit app for Windows and Linux. It doesn\'t work in a web browser yet.',
+    retry: 'Back',
+  },
+  'unknown': {
+    title: 'Something went wrong',
+    detail: 'Try again with a new code from your phone.',
+    retry: 'Try again',
+  },
+});
+
+/** The explanation for a failure code; unknown codes get the general one. @param {string | undefined} code */
+function errorCopy(code) {
+  return ERROR_COPY[String(code)] ?? ERROR_COPY.unknown;
+}
+
+const COPY = Object.freeze({
+  heading: 'Connect to your phone',
+  intro: 'See the rides and workouts from your phone on this computer. This computer can only look at them; it can\'t change or delete anything.',
+  scan: 'Scan the code',
+  paste: 'Paste link',
+  pastePlaceholder: 'daftfit://pair?…',
+  pasteContinue: 'Continue',
+  pasteHelp: 'On your phone, open the screen that shows the code and copy its link.',
+  scanHelp: 'Point your camera at the code on your phone.',
+  noCamera: 'This computer has no camera daft.fit can use. Paste the link instead.',
+  cameraBlocked: 'daft.fit isn\'t allowed to use the camera. Paste the link instead.',
+  cancel: 'Cancel',
+  confirmHeading: 'Connect to this phone?',
+  phoneId: 'Phone ID',
+  address: 'Address',
+  access: 'This computer will be able to see your rides and workouts. It won\'t be able to change them.',
+  connect: 'Connect',
+  connecting: 'Connecting to your phone…',
+  codeHeading: 'Check the numbers',
+  codeHelp: 'Your phone shows the same numbers. If they match, tap Allow on your phone.',
+  codeMismatch: 'If they don\'t match, tap Don\'t allow on your phone.',
+  copying: 'Allowed. Copying your rides…',
+  doneHeading: 'Connected',
+  close: 'Done',
+  phonesHeading: 'Phones connected to this computer',
+  forget: 'Forget',
+  refreshHelp: 'To copy newer rides, connect again with a new code.',
+  legacyTitle: 'This is an older kind of link',
+  legacyDetail: 'It comes from an earlier version of daft.fit. You can still use it the older way, below.',
+  legacyUse: 'Use the older way',
+});
+
+/** "about 3 minutes", "less than a minute" @param {number} seconds */
+function timeLeft(seconds) {
+  if (seconds < 60) return 'less than a minute';
+  const m = Math.round(seconds / 60);
+  return m === 1 ? 'about a minute' : `about ${m} minutes`;
+}
+
+/** "123 456" @param {string} code */
+function spacedCode(code) {
+  return /^\d{6}$/.test(code) ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
+}
+
+/** "Copied 3 rides and 1 workout." from the sync's changed counts @param {Record<string, {upserted: string[]}>} changed */
+function copiedSummary(changed = {}) {
+  /** @param {string} k */
+  const n = (k) => changed[k]?.upserted?.length ?? 0;
+  const parts = [];
+  /** @param {number} count @param {string} one @param {string} many */
+  const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  if (n('rides')) parts.push(plural(n('rides'), 'ride', 'rides'));
+  if (n('workouts')) parts.push(plural(n('workouts'), 'workout', 'workouts'));
+  if (n('plan')) parts.push(plural(n('plan'), 'planned session', 'planned sessions'));
+  if (!parts.length) return 'Everything on this computer is up to date.';
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  return `Copied ${list}.`;
+}
+
+/** "5 minutes ago", "just now" @param {number | undefined} ms @param {number} [now] */
+function ago(ms, now = Date.now()) {
+  if (!ms) return 'not yet';
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return m === 1 ? 'a minute ago' : `${m} minutes ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return h === 1 ? 'an hour ago' : `${h} hours ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+
+export { ERROR_COPY, COPY, errorCopy, timeLeft, spacedCode, copiedSummary, ago };
