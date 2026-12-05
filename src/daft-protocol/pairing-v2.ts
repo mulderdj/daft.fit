@@ -46,7 +46,10 @@ export type PairingErrorCode =
   | "out-of-order"         // a frame replayed, dropped or reordered
   | "tampered"             // a frame failed authentication
   | "closed"               // the channel was closed after a failure
-  | "not-allowed";         // the device's access doesn't cover this
+  | "not-allowed"          // the device's access doesn't cover this
+  | "unreachable"          // nothing answered at the phone's address
+  | "pin-mismatch"         // something answered, but not with the phone's certificate
+  | "unavailable";         // this app can't connect to a phone (e.g. the web app)
 
 export class PairingError extends Error {
   readonly code: PairingErrorCode;

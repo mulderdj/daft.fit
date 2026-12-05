@@ -14,6 +14,7 @@ const { app, BrowserWindow, protocol, net, session, dialog, shell, ipcMain, scre
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
+const { createPairingTransport, pairingLinkFromArgv } = require('./pairing-transport.cjs');
 
 const SCHEME = 'app';
 const HOST = 'soigneur';
@@ -52,6 +53,34 @@ function keyVault() {
         return safeStorage.decryptString(Buffer.from(String(data), 'base64'));
     });
 
+}
+
+// --- phone pairing: the pinned connection and daftfit://pair links ---------------
+
+let pendingLink = null;
+
+/** a daftfit://pair link from the OS: handed to the page, never connected to by itself */
+function deliverPairingLink(uri) {
+    if(!uri) return;
+    const [win] = BrowserWindow.getAllWindows();
+    if(win && !win.webContents.isLoading()) {
+        win.webContents.send('pairing:link', uri);
+        if(win.isMinimized()) win.restore();
+        win.focus();
+    } else {
+        pendingLink = uri;
+    }
+}
+
+function phonePairing() {
+    createPairingTransport({electron: electronApi, isTrusted: fromApp}).register(ipcMain);
+    ipcMain.handle('pairing:takeLink', e => {
+        if(!fromApp(e)) return null;
+        const uri = pendingLink;
+        pendingLink = null;
+        return uri;
+    });
+    if(app.isPackaged && !process.env.SOIGNEUR_SMOKE) app.setAsDefaultProtocolClient('daftfit');
 }
 
 function serve() {
@@ -261,12 +290,19 @@ if(!IN_ELECTRON) {
 } else if(!app.requestSingleInstanceLock()) {
     app.quit();
 } else {
-    app.on('second-instance', () => {
+    pendingLink = pairingLinkFromArgv(process.argv);
+    app.on('second-instance', (_e, argv) => {
         const [win] = BrowserWindow.getAllWindows();
         if(win) { if(win.isMinimized()) win.restore(); win.focus(); }
+        deliverPairingLink(pairingLinkFromArgv(argv));
+    });
+    app.on('open-url', (e, url) => {   // macOS
+        e.preventDefault();
+        deliverPairingLink(pairingLinkFromArgv([url]));
     });
     app.whenReady().then(() => {
         keyVault();
+        phonePairing();
         serve();
         const win = createWindow();
         // SOIGNEUR_SMOKE=1: load, print what the page has, quit (a build check)

@@ -37,7 +37,7 @@ const HEX64 = /^[0-9a-f]{64}$/;
 
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem: (k: string) => void}} KeyValue */
 /** @typedef {{get: (k: string) => Promise<any>, set: (k: string, v: any) => Promise<void>, delete: (k: string) => Promise<void>}} AsyncKeyValue */
-/** @typedef {{send: (msg: any) => void, close: () => void, onMessage: (cb: (msg: any) => void) => void, onClose: (cb: () => void) => void}} Transport */
+/** @typedef {{send: (msg: any) => void, close: () => void, onMessage: (cb: (msg: any) => void) => void, onClose: (cb: (reason?: unknown) => void) => void}} Transport */
 /** @typedef {{state: string, code?: string, message?: string, [k: string]: any}} SyncStatus */
 
 /** @param {string | null} raw */
@@ -294,7 +294,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     if (stopped) return;
     queue = queue.then(() => (stopped ? undefined : handle(frame))).catch(fail);
   });
-  transport.onClose(() => fail(new PairingError('closed', 'The phone disconnected')));
+  transport.onClose((reason) => fail(reason ?? new PairingError('closed', 'The phone disconnected')));
 
   return Object.freeze({
     /** ask for everything since the last sync */
@@ -342,7 +342,7 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
     let pairing = null;
     /** @type {((frame: any) => void) | null} */
     let forward = null;
-    /** @type {(() => void) | null} */
+    /** @type {((reason?: unknown) => void) | null} */
     let closed = null;
 
     /** @param {unknown} err */
@@ -393,7 +393,7 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
         failed(err);
       }
     });
-    transport.onClose(() => (closed ? closed() : failed(new PairingError('closed', 'The phone disconnected'))));
+    transport.onClose((reason) => (closed ? closed(reason) : failed(reason ?? new PairingError('closed', 'The phone disconnected'))));
 
     try {
       const keys = deviceKeys.ensure();
