@@ -3,7 +3,39 @@
 Date: 2026-11-23
 Status: proposal. Each subproject gets its own spec (brainstorm, written spec, plan) when it starts.
 
-## Where we are (updated 2026-12-01)
+## Where we are (updated 2026-12-05): local-first
+
+Between 2026-12-04 and 2026-12-05 the app became local-first: everything lives on the rider's own devices, and there is no account server.
+
+- **Phase 1: local-first storage.** The rider's data is stored on the device; the rider's identity key is sealed at rest.
+- **Phase 2: no server.** The account server is gone, and with it everything that ran through it:
+  - account sync and sign-in, and the server address setting;
+  - coaching and sharing (subproject 11), and ride notes;
+  - the AI coach (MCP) and its access tokens;
+  - the intervals.icu sync (3b) and the Garmin connection (4): rides and health data they brought in earlier stay on the device;
+  - ride files kept by the server (7).
+
+  Profile, Backup & Recover Account and the riders on this device stay.
+- **Phase 3: phone pairing.** A computer gets a read-only copy of the rider's data from their phone; the rider's account key never leaves the phone.
+  - Pairing v2: a QR code or link, the same 6-digit code on both screens, Allow on the phone, an encrypted channel.
+  - The desktop app connects pinned to the phone's certificate.
+  - Android `PhoneLink`: a WSS server with a key held in the Android Keystore, on the private Wi-Fi or hotspot address only, one computer at a time.
+  - Read-only sync of rides, workouts, plan, ratings and the profile (FTP, weight, threshold heart rate), in parts, with deletions.
+  - The old v1 QR login, which copied the rider's key, is removed.
+- **Deferred from Phase 3:**
+  - Check `ACCESS_LOCAL_NETWORK` on an Android 17 (API 37+) device before declaring it in the release manifest (it is in the debug manifest only).
+  - A live pairing over the phone's own hotspot with airplane mode on.
+  - Pairing from a web browser (a WebRTC prototype first): host firewalls and browsers hiding local addresses behind `.local` names block it today.
+  - Optional: keep the sync position when the same phone pairs again (today every copy starts from 0: correct, but it sends everything).
+- **Not built from the original Phase 3 scope:**
+  - the phone hosting a Nostr relay and a local Blossom file store;
+  - ride files (`.fit`) for paired computers;
+  - full delegation with permissions and revocation.
+- **Next:** not decided.
+
+## Before the local-first turn (2026-12-01)
+
+The list below is from before Phases 1–3. The parts that needed the account server are gone (see above).
 
 - **Merged in `main`:**
   - **1+2:** responsive UI and style system (CSS layers, z-index tokens, strict CSP, styled in-app confirmation dialog, top-layer toasts, `?` shortcuts modal).
@@ -23,7 +55,7 @@ Status: proposal. Each subproject gets its own spec (brainstorm, written spec, p
   - **Docs:** Walkthrough with screenshots and screencast (`docs/walkthrough/`); user and developer guides with PDFs.
   - **Look:** Abricot Siena colour palette and line navigation icons.
   - **12 (engine, first pass):** Clean-room rewrite of the engine under the MIT licence (2026-11-27): our own Web Bluetooth layer (`src/ble/`: FTMS, Cycling Power, CSC, Heart Rate, FE-C, CORE, Moxy, battery; managed sessions with reconnect), WebUSB ANT+, and our own FIT codec (`src/fit/`) instead of Garmin's SDK; licence audit of the leftovers.
-- **Next:** 12b hardening (see below), then 13 running.
+- **Next (then):** 12b hardening (see below), then 13 running.
 
 ## What a serious athlete misses today
 

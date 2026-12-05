@@ -1,5 +1,12 @@
 # Project Description — Open, Decentralized Activity Network (Rev. 2)
 
+> **Status (2026-12-05): partly superseded by the local-first turn.** Phases 1–3 made the app local-first: data lives on the rider's own devices, the account server is gone, and a computer gets a read-only copy from the rider's phone over pinned pairing v2 (see `docs/superpowers/roadmap-2026-11.md`, "Where we are").
+>
+> - **Superseded:** the operator-run pilot stack as the place riders' data lives. This covers Milestone 1.5's private allowlisted relay + Blossom server, and the Phase 1/Phase 2 controller split in §6.4.
+> - **Still in the app:** the identity key, NIP-49 backup and recovery, and the Nostr + Blossom publishing code with the relay/Blossom settings. They are not part of the current daily flow.
+> - **Removed:** the server-side connectors (Garmin, intervals.icu).
+> - **Open, not scheduled:** Milestones 2–4 (private sharing, public release and bring-your-own storage, segments). They need a fresh decision against the local-first design before any work starts.
+
 ## 1. Executive Summary & Core Thesis
 
 This project is a **local-first, infrastructure-independent social fitness application**—starting with cycling, engineered sport-agnostically from day one—that eliminates the need for a central application backend.
