@@ -113,6 +113,8 @@ const COPY = Object.freeze({
   codeHelp: 'Your phone shows the same numbers. If they match, tap Allow on your phone.',
   codeMismatch: 'If they don\'t match, tap Don\'t allow on your phone.',
   copying: 'Allowed. Copying your rides…',
+  copyingFiles: 'Copying ride files…',
+  stopFiles: 'Stop copying files',
   doneHeading: 'Connected',
   close: 'Done',
   phonesHeading: 'Phones connected to this computer',
@@ -241,6 +243,34 @@ function copiedSummary(changed = {}) {
   return `Copied ${list}.`;
 }
 
+/** "Copying ride files: 3 of 12…" @param {number} done @param {number} total */
+function filesProgress(done, total) {
+  return total > 0 ? `Copying ride files: ${Math.min(done + 1, total)} of ${total}…` : COPY.copyingFiles;
+}
+
+/**
+ * What happened to the rides' files, in plain words; '' when there was
+ * nothing to copy. Rides whose file couldn't come are said apart: too large,
+ * not on the phone, or not this time.
+ * @param {{fetched: string[], failed: Array<{ride: string, code: string}>} | null | undefined} files
+ */
+function filesSummary(files) {
+  if (!files) return '';
+  /** @param {number} count @param {string} one @param {string} many */
+  const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const failed = files.failed ?? [];
+  const count = (/** @type {string[]} */ codes) => failed.filter((f) => codes.includes(f.code)).length;
+  const tooLarge = count(['too-large']);
+  const notOnPhone = count(['not-found']);
+  const other = failed.length - tooLarge - notOnPhone;
+  const parts = [];
+  if (files.fetched?.length) parts.push(`Copied the files of ${plural(files.fetched.length, 'ride', 'rides')}, for the full ride analysis.`);
+  if (notOnPhone) parts.push(`${plural(notOnPhone, 'ride has', 'rides have')} no file on your phone.`);
+  if (tooLarge) parts.push(`${plural(tooLarge, 'ride file is', 'ride files are')} too large to copy (over 16 MB).`);
+  if (other) parts.push(`${plural(other, 'ride file', 'ride files')} couldn't be copied this time. Connect again to try again.`);
+  return parts.join(' ');
+}
+
 /**
  * Adds up what a copy in several parts changed.
  * @param {Record<string, {upserted: string[]}> | null | undefined} total
@@ -268,5 +298,5 @@ function ago(ms, now = Date.now()) {
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
-export { ERROR_COPY, COPY, errorCopy, timeLeft, spacedCode, copiedSummary, mergeChanged, ago,
+export { ERROR_COPY, COPY, errorCopy, timeLeft, spacedCode, copiedSummary, filesProgress, filesSummary, mergeChanged, ago,
   HOST_ERROR_COPY, HOST_COPY, hostErrorCopy, allowQuestion, sentSummary };

@@ -2,6 +2,8 @@
 // Where the ride page gets a ride from (replaceable in tests):
 //   summary(id)       the ride's summary (calendar data), or null
 //   ride(id)          {ride: readRide(...)} or {reason, message}
+//                     (on a computer, also the rides copied from the
+//                     rider's phone, with their files: phone-ride.js)
 //   context(summary)  the rider's FTP, weight, W′, LTHR, the workout the
 //                     ride followed, and every summary (for records)
 //
@@ -14,13 +16,17 @@ import { session } from '../training-dashboard.js';
 import { modelNow } from '../../training/rider-model-wiring.js';
 import { mergeThresholds } from '../../training/load-sources.js';
 import { rideWorkout } from '../../analysis/ride-workout.js';
+import { phoneRideFile, phoneRideSummary } from './phone-ride.js';
 
 const rideSource = {
     async summary(id) {
-        return (await history.summaries()).find(s => s.id === id) ?? null;
+        return (await history.summaries()).find(s => s.id === id)
+            ?? await phoneRideSummary(id).catch(() => null);
     },
     async ride(id) {
-        const out = await history.rideFile(id);
+        let out = await history.rideFile(id);
+        // not recorded here: perhaps a ride copied from the rider's phone
+        if(!out.view) out = (await phoneRideFile(id).catch(() => null)) ?? out;
         if(!out.view) return out;
         const ride = readRide(out.view);
         return ride.samples.length ? {ride} : {reason: 'unreadable', message: 'The ride\'s file holds no samples.'};

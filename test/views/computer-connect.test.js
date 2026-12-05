@@ -144,13 +144,22 @@ describe('<phone-connect> (computer): a copy in parts', () => {
         el.bridge = null;
         el.stores = {phones: {list: () => []}};
         document.body.append(el);
-        el.sync = {stop: jest.fn()};
+        const calls = [];
+        el.sync = {
+            stopped: false,
+            stop: jest.fn(() => calls.push('stop')),
+            fetchMissingFiles: jest.fn(async () => { calls.push('files'); return {fetched: ['a', 'c'], failed: [{ride: 'b', code: 'not-found'}]}; }),
+        };
         el.onStatus({state: 'synced', more: true, changed: {rides: {upserted: ['a', 'b']}}});
         expect(el.querySelector('[data-pc-screen]').dataset.pcScreen).not.toBe('done');
         expect(el.sync.stop).not.toHaveBeenCalled();
         el.onStatus({state: 'synced', changed: {rides: {upserted: ['c']}}});
+        // then the rides' files, before hanging up
+        expect(el.querySelector('[data-pc-screen]').dataset.pcScreen).toBe('copying');
+        await new Promise(r => setTimeout(r, 0));
         expect(el.querySelector('[data-pc-screen]').dataset.pcScreen).toBe('done');
         expect(el.textContent).toContain('Copied 3 rides.');
-        expect(el.sync.stop).toHaveBeenCalled();
+        expect(el.querySelector('[data-pc-files]').textContent).toBe('Copied the files of 2 rides, for the full ride analysis. 1 ride has no file on your phone.');
+        expect(calls).toEqual(['files', 'stop']);
     });
 });

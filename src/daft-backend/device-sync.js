@@ -355,11 +355,20 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
  *   phones: ReturnType<typeof createPairedPhoneStore>,
  *   replica: ReturnType<typeof createReplicaStore>,
  *   onStatus?: (s: SyncStatus) => void,
+ *   fileIdleMs?: number,
  * }} o
  */
-function createDeviceSync({ channel, transport, rider, phones, replica, onStatus = () => {} }) {
+function createDeviceSync({ channel, transport, rider, phones, replica, onStatus = () => {}, fileIdleMs = 60_000 }) {
   let stopped = false;
   let queue = Promise.resolve();
+  /** @type {ReturnType<typeof setTimeout> | undefined} a file asked for, and the phone has gone quiet */
+  let idle;
+  const disarm = () => { clearTimeout(idle); idle = undefined; };
+  const arm = () => {
+    disarm();
+    idle = setTimeout(() => fail(new PairingError('closed', 'The phone stopped sending the ride file')), fileIdleMs);
+    /** @type {any} */ (idle)?.unref?.();   // node (tests): don't hold the process open
+  };
 
   /**
    * @typedef {{ride: string, sha256?: string, asm?: ReturnType<typeof createBlobAssembler>,
@@ -394,6 +403,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
 
   /** every file still asked for fails with this @param {unknown} err */
   function dropFiles(err) {
+    disarm();
     const jobs = [...(fetching ? [fetching] : []), ...waiting.splice(0)];
     fetching = null;
     for (const j of jobs) j.reject(err);
@@ -403,6 +413,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
   function finish(job, err, value) {
     if (fetching !== job) return;
     fetching = null;
+    if (!draining) disarm();
     if (err) job.reject(err);
     else job.resolve(value);
     pump();
@@ -418,6 +429,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
       if (await replica.view.isDeleted(rider, 'rides', job.ride)) throw new BlobError('not-found', 'This ride was deleted on the phone');
       job.asm = createBlobAssembler({ ride: job.ride, sha256: job.sha256 });
       send({ type: 'blob-req', ride: job.ride, ...(job.sha256 ? { sha256: job.sha256 } : {}) });
+      arm();
     })().catch((err) => finish(job, err));
   }
 
@@ -426,9 +438,10 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     const terminal = msg.type !== 'blob-chunk';
     if (draining) {
       if (msg.ride !== draining) throw new PairingError('bad-message', 'A file nobody asked for');
-      if (terminal) { draining = null; pump(); }
+      if (terminal) { draining = null; disarm(); pump(); } else arm();
       return;
     }
+    if (fetching) arm();
     const job = fetching;
     if (!job?.asm) throw new PairingError('bad-message', 'A file nobody asked for');
     let step;
@@ -501,21 +514,33 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     },
     /**
      * The files of rides in the copy that aren't here yet, newest first, one
-     * at a time. Reports {state: 'files', fetched, failed} when done.
+     * at a time. Reports {state: 'file-progress', done, total} as it goes and
+     * {state: 'files', fetched, failed} when done (also when the connection
+     * ends half-way: what arrived is kept). Never rejects for a file.
      * @param {{limit?: number}} [options]
      */
     async fetchMissingFiles({ limit = Infinity } = {}) {
+      /** @type {string[]} */ const missing = [];
+      for (const r of await replica.view.list(rider, 'rides')) {
+        if (missing.length >= limit) break;
+        if ((await replica.view.rideFileStatus(rider, r.id)) === 'missing') missing.push(r.id);
+      }
       /** @type {string[]} */ const fetched = [];
       /** @type {Array<{ride: string, code: string}>} */ const failed = [];
-      for (const r of await replica.view.list(rider, 'rides')) {
-        if (stopped || fetched.length + failed.length >= limit) break;
-        if ((await replica.view.rideFileStatus(rider, r.id)) !== 'missing') continue;
+      onStatus({ state: 'file-progress', done: 0, total: missing.length });
+      for (const [i, ride] of missing.entries()) {
         try {
-          fetched.push((await api.fetchFile(r.id)).ride);
+          fetched.push((await api.fetchFile(ride)).ride);
         } catch (err) {
-          if (stopped) break;
-          failed.push({ ride: r.id, code: blobFailure(err).code });
+          const { code } = blobFailure(err);
+          failed.push({ ride, code });
+          // the connection ended: this file and the ones not tried yet didn't come
+          if (stopped) {
+            for (const rest of missing.slice(i + 1)) failed.push({ ride: rest, code });
+            break;
+          }
         }
+        onStatus({ state: 'file-progress', done: fetched.length + failed.length, total: missing.length });
       }
       onStatus({ state: 'files', fetched, failed });
       return { fetched, failed };

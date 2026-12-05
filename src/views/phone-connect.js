@@ -9,6 +9,8 @@
 //              may do. Nothing connects before the rider taps Connect, also
 //              for daftfit://pair links the OS opens the app with.
 //   connecting / code / copying / done
+//              copying: the rider's data, then the rides' files (.fit) the
+//              computer doesn't have yet, one at a time, before hanging up
 //   error      what happened and what to do, for every failure code
 //
 // The work is done by src/daft-backend/phone-link.js and device-sync.js; the
@@ -18,7 +20,7 @@
 import jsQR from 'jsqr';
 import { deviceKeys, pairedPhones, replica } from '../daft-backend/index.js';
 import { connectToPhone, desktopBridge, onPairingLinks, readPairingLink } from '../daft-backend/phone-link.js';
-import { COPY, ago, copiedSummary, errorCopy, mergeChanged, spacedCode, timeLeft } from './phone-connect-copy.js';
+import { COPY, ago, copiedSummary, errorCopy, filesProgress, filesSummary, mergeChanged, spacedCode, timeLeft } from './phone-connect-copy.js';
 
 const SCAN_EVERY_MS = 250;
 
@@ -76,6 +78,7 @@ class PhoneConnect extends HTMLElement {
   disconnectedCallback() {
     this.stopScan();
     this.pairing?.abort();
+    this.sync?.stop();
     this.stopLinks?.();
     this.ac?.abort();
   }
@@ -105,9 +108,11 @@ class PhoneConnect extends HTMLElement {
     if (act === 'scan') this.startScan();
     else if (act === 'paste') this.go({ screen: 'paste' });
     else if (act === 'connect') this.connect();
+    else if (act === 'stop-files') this.sync?.stop();   // what arrived stays; the summary follows
     else if (act === 'cancel' || act === 'retry' || act === 'done') {
       this.pairing?.abort();
       this.pairing = null;
+      this.sync?.stop();
       this.go({ screen: 'start' });
     } else if (act === 'forget') {
       const rider = String(btn.dataset.rider ?? '');
@@ -131,7 +136,7 @@ class PhoneConnect extends HTMLElement {
     const ctl = new AbortController();
     this.pairing = ctl;
     this.go({ screen: 'connecting' });
-    connectToPhone({
+    this.syncReady = connectToPhone({
       uri,
       deviceName: deviceName(),
       stores: this.stores,
@@ -141,7 +146,29 @@ class PhoneConnect extends HTMLElement {
     }).then(({ sync }) => {
       this.sync = sync;
       if (this.view.screen === 'done') sync.stop();
-    }).catch(() => { /* reported through onStatus */ });
+      return sync;
+    }).catch(() => null);   // failures are reported through onStatus
+  }
+
+  /**
+   * The data is copied: now the rides' files this computer doesn't have,
+   * then hang up. A file that can't come is counted, not fatal; if the
+   * connection ends half-way, what arrived stays and the summary says so.
+   */
+  async copyFiles() {
+    const summary = copiedSummary(this.copied ?? {});
+    this.copied = null;
+    this.go({ screen: 'copying', files: true, done: 0, total: 0 });
+    const sync = this.syncReady ? await this.syncReady : this.sync;
+    /** @type {{fetched: string[], failed: Array<{ride: string, code: string}>} | null} */
+    let files = null;
+    if (sync && !sync.stopped) {
+      try { files = await sync.fetchMissingFiles(); } catch { files = null; }
+    }
+    sync?.stop();   // one copy per code: the phone stops serving anyway
+    this.pairing = null;
+    if (this.view.screen !== 'copying') return;   // the rider left meanwhile
+    this.go({ screen: 'done', summary, files: filesSummary(files) });
   }
 
   /** @param {{state: string, [k: string]: any}} s */
@@ -154,13 +181,19 @@ class PhoneConnect extends HTMLElement {
       case 'synced':
         // a large copy arrives in parts: add them up, finish on the last
         this.copied = mergeChanged(this.copied, s.changed);
-        if (s.more) break;
-        this.go({ screen: 'done', summary: copiedSummary(this.copied) });
-        this.copied = null;
-        this.sync?.stop();   // one copy per code: the phone stops serving anyway
-        this.pairing = null;
+        if (s.more || this.view.files) break;
+        this.copyFiles();
         break;
-      case 'failed': if (this.view.screen !== 'done') this.go({ screen: 'error', code: s.code }); this.pairing = null; this.copied = null; break;
+      case 'file-progress':
+        if (this.view.screen === 'copying' && this.view.files) this.go({ screen: 'copying', files: true, done: s.done, total: s.total });
+        break;
+      case 'failed':
+        // while the files come, copyFiles finishes up: the rides are copied already
+        if (this.view.files) break;
+        if (this.view.screen !== 'done') this.go({ screen: 'error', code: s.code });
+        this.pairing = null;
+        this.copied = null;
+        break;
       case 'cancelled': break;
       default: break;
     }
@@ -252,10 +285,14 @@ class PhoneConnect extends HTMLElement {
         <p class="rm--note">${esc(COPY.codeHelp)}</p>
         <p class="rm--note">${esc(COPY.codeMismatch)}</p>
         <div class="rm--buttons"><button type="button" class="btn rm--btn btn--quiet" data-pc-act="cancel">${esc(COPY.cancel)}</button></div>`,
-      copying: () => `<p class="rm--note" role="status">${esc(COPY.copying)}</p>`,
+      copying: () => (v.files ? `
+        <p class="rm--note" role="status" data-pc-files>${esc(filesProgress(v.done, v.total))}</p>
+        <div class="rm--buttons"><button type="button" class="btn rm--btn btn--quiet" data-pc-act="stop-files">${esc(COPY.stopFiles)}</button></div>`
+        : `<p class="rm--note" role="status">${esc(COPY.copying)}</p>`),
       done: () => `
         <h4 class="rm--h">${esc(COPY.doneHeading)}</h4>
         <p class="rm--note" role="status">${esc(v.summary)}</p>
+        ${v.files ? `<p class="rm--note" data-pc-files>${esc(v.files)}</p>` : ''}
         <div class="rm--buttons"><button type="button" class="btn rm--btn btn--primary" data-pc-act="done">${esc(COPY.close)}</button></div>`,
       error: () => {
         const c = errorCopy(v.code);

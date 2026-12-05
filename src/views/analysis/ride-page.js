@@ -41,6 +41,8 @@ function problemText(reason, summary) {
     return ({
         'unreadable': `The ${kind}'s file couldn't be read.`,
         'not-on-device': `This ${kind}'s file is not on this device${from !== 'Soigneur' ? ` (it came from ${from})` : ''}.`,
+        'phone-missing': `This ${kind}'s file isn't on this computer yet. Connect to your phone again to copy it.`,
+        'phone-deleted': `This ${kind} was deleted on your phone, so its file isn't kept on this computer.`,
     })[reason] ?? `The ${kind} couldn't be loaded.`;
 }
 

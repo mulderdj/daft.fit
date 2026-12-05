@@ -101,6 +101,17 @@ describe('opening a ride', () => {
         expect(el.querySelector('ride-chart')).toBeNull();
     });
 
+    test('a ride copied from the phone: its file not copied yet, or the ride deleted on the phone', async () => {
+        const el = page(source({reasons: {'r1': 'phone-missing', 'garmin-7': 'phone-deleted'}}));
+        await el.open('r1'); await flush(); await flush();
+        expect(el.querySelector('.rp-title').textContent).toBe('VO2 max 5x4');
+        expect(el.querySelector('.rp-problem').textContent).toBe('This ride\'s file isn\'t on this computer yet. Connect to your phone again to copy it.');
+        expect(el.querySelector('[data-rp-retry]')).toBeNull();
+        await el.open('garmin-7'); await flush(); await flush();
+        expect(el.querySelector('.rp-problem').textContent).toBe('This ride was deleted on your phone, so its file isn\'t kept on this computer.');
+        expect(el.querySelector('ride-chart')).toBeNull();
+    });
+
     test('a ride that doesn\'t exist: not found, and a way back', async () => {
         const el = page(source());
         el.from = 'workouts';

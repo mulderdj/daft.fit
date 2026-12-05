@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { xf } from '../../src/functions.js';
 import { createPhonePairing } from '../../src/daft-protocol/pairing-v2.ts';
+import { blobErrorMessage, blobMessages, sha256Hex } from '../../src/daft-protocol/blob-sync.ts';
 import { createDeviceKeyStore, createPairedPhoneStore, createReplicaStore, memoryKeyValue } from '../../src/daft-backend/device-sync.js';
-import { COPY, ERROR_COPY, ago, copiedSummary, errorCopy, spacedCode, timeLeft } from '../../src/views/phone-connect-copy.js';
+import { COPY, ERROR_COPY, ago, copiedSummary, errorCopy, filesProgress, filesSummary, spacedCode, timeLeft } from '../../src/views/phone-connect-copy.js';
 import '../../src/views/phone-connect.js';
 import jsQR from 'jsqr';
 
@@ -29,9 +30,9 @@ function stores() {
 const newPhone = () => createPhonePairing({certificateFingerprint: crypto.getRandomValues(new Uint8Array(32)), hosts: ['192.168.1.20'], port: 48731, riderPubkey});
 
 /** the desktop bridge, wired to a phone running the real pairing v2; approval is the test's to give */
-function fakeBridge(pairing, {connectResult = null} = {}) {
+function fakeBridge(pairing, {connectResult = null, files = {}, dropOnFile = false} = {}) {
     const listeners = new Set();
-    const b = {calls: {connect: [], closed: []}, pendingLink: null, channel: null, hello: null};
+    const b = {calls: {connect: [], closed: [], requests: []}, pendingLink: null, channel: null, hello: null};
     const toComputer = msg => setTimeout(() => listeners.forEach(fn => fn({id: 'p1', type: 'message', data: JSON.stringify(msg)})));
     Object.assign(b, {
         async connect(pin) { b.calls.connect.push(pin); return connectResult ?? {ok: true, id: 'p1'}; },
@@ -39,8 +40,17 @@ function fakeBridge(pairing, {connectResult = null} = {}) {
             const msg = JSON.parse(text);
             if(msg.type === 'hello') { b.shown = pairing.receiveHello(msg); return true; }
             const req = b.channel.open(msg);
+            b.calls.requests.push(req.type);
             if(req.type === 'req') toComputer(b.channel.seal({type: 'snapshot', rider: riderPubkey, cursor: 1,
                 collections: {rides: {records: [{id: 'r1', updatedAt: 1, data: {}}]}}}));
+            // a ride's file: in chunks, or why not; or the phone goes away
+            if(req.type === 'blob-req') {
+                if(dropOnFile) setTimeout(() => listeners.forEach(fn => fn({id: 'p1', type: 'closed'})));
+                else if(files[req.ride] === 'silent') { /* never answers */ }
+                else if(typeof files[req.ride] === 'string') toComputer(b.channel.seal(blobErrorMessage(req.ride, files[req.ride])));
+                else if(files[req.ride]) for(const m of blobMessages({ride: req.ride, bytes: files[req.ride], chunkBytes: 64})) toComputer(b.channel.seal(m));
+                else toComputer(b.channel.seal(blobErrorMessage(req.ride, 'not-found')));
+            }
             return true;
         },
         async close(id) { b.calls.closed.push(id); return true; },
@@ -91,6 +101,17 @@ describe('phone-connect copy', () => {
         expect(allText).not.toMatch(/nostr|pubkey|public key|private key|\bnip|relay|epoch|certificate|fingerprint|websocket|wss|\btls\b|\bhex\b|nsec|encrypt|token|transcript|hmac|aead|ecdh|schnorr|protocol|handshake|\bpin\b|\bv1\b|\bv2\b|uri\b|error code/i);
         expect(allText).not.toMatch(/\p{Extended_Pictographic}/u);
         for(const c of Object.values(ERROR_COPY)) expect(c.detail).toMatch(/\.$/);
+    });
+
+    test('ride files, in plain words', () => {
+        expect(filesSummary(null)).toBe('');
+        expect(filesSummary({fetched: [], failed: []})).toBe('');
+        expect(filesSummary({fetched: ['a', 'b'], failed: []})).toBe('Copied the files of 2 rides, for the full ride analysis.');
+        expect(filesSummary({fetched: ['a'], failed: [{ride: 'b', code: 'not-found'}, {ride: 'c', code: 'too-large'}, {ride: 'd', code: 'too-large'}, {ride: 'e', code: 'hash-mismatch'}]}))
+            .toBe('Copied the files of 1 ride, for the full ride analysis. 1 ride has no file on your phone. 2 ride files are too large to copy (over 16 MB). 1 ride file couldn\'t be copied this time. Connect again to try again.');
+        expect(filesProgress(0, 0)).toBe(COPY.copyingFiles);
+        expect(filesProgress(2, 12)).toBe('Copying ride files: 3 of 12…');
+        expect(filesProgress(12, 12)).toBe('Copying ride files: 12 of 12…');
     });
 
     test('helpers', () => {
@@ -149,7 +170,10 @@ describe('<phone-connect>', () => {
         bridge.approve();
         await until(() => screen(el) === 'done', 'done');
         expect(el.textContent).toContain('Copied 1 ride.');
+        // the phone had no file for r1: said so, and the copy still counts
+        expect(el.querySelector('[data-pc-files]').textContent).toBe('1 ride has no file on your phone.');
         await until(() => bridge.calls.closed.length === 1, 'connection closed after the copy');
+        expect(bridge.calls.requests).toEqual(['req', 'blob-req', 'close']);
 
         click(el, 'done');
         expect(screen(el)).toBe('start');
@@ -281,5 +305,63 @@ describe('<phone-connect>', () => {
         expect(jsQR.mock.calls[0].slice(1, 3)).toEqual([4, 4]);
         expect(screen(el)).toBe('preview');
         expect(track.stop).toHaveBeenCalled();
+    });
+});
+
+describe('<phone-connect>: ride files', () => {
+    async function pairAndCopy({files, dropOnFile = false, s = stores(), before} = {}) {
+        const phone = newPhone();
+        const bridge = fakeBridge(phone, {files, dropOnFile});
+        const el = mount({bridge, s});
+        paste(el, phone.uri);
+        click(el, 'connect');
+        await until(() => screen(el) === 'code', 'code screen');
+        before?.(el, bridge);
+        bridge.approve();
+        return {el, bridge, s};
+    }
+
+    test('after the rides, their files: fetched before hanging up, checked and kept', async () => {
+        const bytes = Uint8Array.from({length: 300}, (_, i) => i & 0xff);
+        const {el, bridge, s} = await pairAndCopy({files: {r1: bytes}});
+        await until(() => screen(el) === 'done', 'done');
+        expect(el.textContent).toContain('Copied 1 ride.');
+        expect(el.querySelector('[data-pc-files]').textContent).toBe('Copied the files of 1 ride, for the full ride analysis.');
+        await until(() => bridge.calls.closed.length === 1, 'closed');
+        expect(bridge.calls.requests).toEqual(['req', 'blob-req', 'close']);
+        const kept = await s.replica.view.rideFile(riderPubkey, 'r1');
+        expect(Array.from(kept.bytes)).toEqual(Array.from(bytes));
+        expect(kept.sha256).toBe(sha256Hex(bytes));
+    });
+
+    test('a file over the size limit is named as such; the rides are still copied', async () => {
+        const {el, s} = await pairAndCopy({files: {r1: 'too-large'}});
+        await until(() => screen(el) === 'done', 'done');
+        expect(el.textContent).toContain('Copied 1 ride.');
+        expect(el.querySelector('[data-pc-files]').textContent).toBe('1 ride file is too large to copy (over 16 MB).');
+        expect(await s.replica.view.rideFileStatus(riderPubkey, 'r1')).toBe('missing');
+        expect((await s.replica.view.list(riderPubkey, 'rides')).map(r => r.id)).toEqual(['r1']);
+    });
+
+    test('the phone goes away while a file comes: no error screen, the rides stay, the summary says to try again', async () => {
+        const {el, s} = await pairAndCopy({dropOnFile: true});
+        await until(() => screen(el) === 'done', 'done');
+        expect(el.querySelector('[role="alert"]')).toBeNull();
+        expect(el.textContent).toContain('Copied 1 ride.');
+        expect(el.querySelector('[data-pc-files]').textContent).toBe('1 ride file couldn\'t be copied this time. Connect again to try again.');
+        expect((await s.replica.view.list(riderPubkey, 'rides')).map(r => r.id)).toEqual(['r1']);
+    });
+
+    test('the rider stops the files: done straight away, the rides stay', async () => {
+        // a phone that never answers the file request: Stop ends the wait
+        const {el, bridge, s} = await pairAndCopy({files: {r1: 'silent'}});
+        await until(() => el.querySelector('[data-pc-act="stop-files"]'), 'the files screen');
+        expect(el.querySelector('[data-pc-files]').textContent).toMatch(/^Copying ride files/);
+        click(el, 'stop-files');
+        await until(() => screen(el) === 'done', 'done');
+        expect(el.textContent).toContain('Copied 1 ride.');
+        expect(el.querySelector('[data-pc-files]').textContent).toBe('1 ride file couldn\'t be copied this time. Connect again to try again.');
+        await until(() => bridge.calls.closed.length === 1, 'closed');
+        expect((await s.replica.view.list(riderPubkey, 'rides')).map(r => r.id)).toEqual(['r1']);
     });
 });
