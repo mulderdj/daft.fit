@@ -148,8 +148,20 @@ export function createDaftIdentityManager(storage = globalThis.localStorage ?? c
     return saveSecretKey(decrypted.secretKey);
   }
 
+  // the rider's public key as stored beside the secret, never derived from it:
+  // for code that must not touch the secret (phone pairing, phone-host.js)
+  function publicKey() {
+    try {
+      const pk = JSON.parse(storage.getItem(STORAGE_KEY_IDENTITY) ?? 'null')?.pubkey;
+      return typeof pk === 'string' && /^[0-9a-f]{64}$/.test(pk) ? pk : null;
+    } catch {
+      return null;
+    }
+  }
+
   return {
     getIdentity: loadStored,
+    publicKey,
     ensureIdentity,
     setSecretKey: saveSecretKey,
     exportBackup,

@@ -123,6 +123,100 @@ const COPY = Object.freeze({
   legacyUse: 'Use the older way',
 });
 
+// --- the phone's side: "Connect a computer" (computer-connect.js) ---
+
+/** @type {Readonly<Record<string, ErrorCopy>>} */
+const HOST_ERROR_COPY = Object.freeze({
+  'no-network': {
+    title: 'Not on Wi-Fi',
+    detail: 'Join the same Wi-Fi as the computer, or turn on your hotspot and connect the computer to it. Then try again.',
+    retry: 'Try again',
+  },
+  'local-network-denied': {
+    title: 'daft.fit needs to use your local network',
+    detail: 'Allow daft.fit to find and connect to devices on your local network in your phone\'s settings, then try again.',
+    retry: 'Try again',
+  },
+  'local-network-undeclared': {
+    title: 'This version of daft.fit can\'t do this yet',
+    detail: 'Connecting a computer needs a newer version of daft.fit on this phone. Update it, then try again.',
+    retry: 'Back',
+  },
+  'expired': {
+    title: 'The code ran out',
+    detail: 'Nobody connected in time. Show a new code and scan it on the computer straight away.',
+    retry: 'Show a new code',
+  },
+  'closed': {
+    title: 'The computer left',
+    detail: 'The computer stopped before you allowed it. Nothing was shared. Show a new code to try again.',
+    retry: 'Show a new code',
+  },
+  'proof-rejected': {
+    title: 'Something else tried to connect',
+    detail: 'A device that didn\'t have the code tried to connect too many times, so the code was stopped. Nothing was shared.',
+    retry: 'Show a new code',
+  },
+  'bad-message': {
+    title: 'The computer sent something this phone doesn\'t understand',
+    detail: 'Update daft.fit on this phone and on the computer, then try again.',
+    retry: 'Try again',
+  },
+  'unavailable': {
+    title: 'Nothing to share yet',
+    detail: 'Open daft.fit as a rider first, then try again.',
+    retry: 'Back',
+  },
+  'unknown': {
+    title: 'Something went wrong',
+    detail: 'Nothing was shared. Try again with a new code.',
+    retry: 'Try again',
+  },
+});
+
+/** @param {string | undefined} code */
+function hostErrorCopy(code) {
+  return HOST_ERROR_COPY[String(code)] ?? HOST_ERROR_COPY.unknown;
+}
+
+const HOST_COPY = Object.freeze({
+  heading: 'Connect a computer',
+  intro: 'Let a computer see your rides and workouts. It can only look at them; it can\'t change or delete anything.',
+  show: 'Show code',
+  starting: 'Getting ready…',
+  scanHelp: 'On the computer, open daft.fit, choose Connect to your phone, and scan this code.',
+  copyLink: 'Copy link',
+  copied: 'Link copied. Paste it on the computer.',
+  keepOpen: 'Keep this screen open until the computer is connected.',
+  confirmMatch: 'Only allow if the computer shows the same numbers.',
+  allow: 'Allow',
+  dontAllow: 'Don\'t allow',
+  sending: 'Sending your rides…',
+  doneHeading: 'Done',
+  close: 'Done',
+  denied: 'You didn\'t allow it. Nothing was shared.',
+  cancel: 'Cancel',
+});
+
+/** "Allow daft.fit on Linux to see your rides?" @param {string} deviceName */
+function allowQuestion(deviceName) {
+  return `Allow ${deviceName || 'this computer'} to see your rides?`;
+}
+
+/** "Sent 12 rides and 3 workouts to daft.fit on Linux." @param {Record<string, number>} counts @param {string} [deviceName] */
+function sentSummary(counts = {}, deviceName = '') {
+  /** @param {number} count @param {string} one @param {string} many */
+  const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const parts = [];
+  if (counts.rides) parts.push(plural(counts.rides, 'ride', 'rides'));
+  if (counts.workouts) parts.push(plural(counts.workouts, 'workout', 'workouts'));
+  if (counts.plan) parts.push(plural(counts.plan, 'planned session', 'planned sessions'));
+  const to = deviceName ? ` to ${deviceName}` : '';
+  if (!parts.length) return `Everything was already on the computer.`;
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  return `Sent ${list}${to}.`;
+}
+
 /** "about 3 minutes", "less than a minute" @param {number} seconds */
 function timeLeft(seconds) {
   if (seconds < 60) return 'less than a minute';
@@ -150,6 +244,20 @@ function copiedSummary(changed = {}) {
   return `Copied ${list}.`;
 }
 
+/**
+ * Adds up what a copy in several parts changed.
+ * @param {Record<string, {upserted: string[]}> | null | undefined} total
+ * @param {Record<string, {upserted: string[]}> | undefined} part
+ */
+function mergeChanged(total, part = {}) {
+  /** @type {Record<string, {upserted: string[]}>} */
+  const out = {};
+  for (const src of [total ?? {}, part]) {
+    for (const [k, v] of Object.entries(src)) out[k] = { upserted: [...(out[k]?.upserted ?? []), ...(v?.upserted ?? [])] };
+  }
+  return out;
+}
+
 /** "5 minutes ago", "just now" @param {number | undefined} ms @param {number} [now] */
 function ago(ms, now = Date.now()) {
   if (!ms) return 'not yet';
@@ -163,4 +271,5 @@ function ago(ms, now = Date.now()) {
   return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
-export { ERROR_COPY, COPY, errorCopy, timeLeft, spacedCode, copiedSummary, ago };
+export { ERROR_COPY, COPY, errorCopy, timeLeft, spacedCode, copiedSummary, mergeChanged, ago,
+  HOST_ERROR_COPY, HOST_COPY, hostErrorCopy, allowQuestion, sentSummary };

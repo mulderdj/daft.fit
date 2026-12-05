@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SPIKE (Phase 3, Batch 0): debug builds only. API 37 needs this for LAN sockets. -->
+<!-- Debug builds only, until "Connect a computer" is checked on an Android 17
+     (API 37) device. API 37 needs this for LAN sockets; PhoneLinkPlugin asks
+     for it there (never below 37). A release build without it tells the rider
+     plainly (local-network-undeclared) instead of failing silently. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 </manifest>

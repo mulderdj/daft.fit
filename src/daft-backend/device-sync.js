@@ -287,7 +287,8 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     if (msg.type === 'error') throw new PairingError(msg.code, 'The phone stopped the sync');
     const changed = await replica.apply(rider, msg);
     phones.update(rider, { cursor: msg.cursor, lastSyncAt: Date.now() });
-    onStatus({ state: 'synced', cursor: msg.cursor, changed });
+    // more: true while a large answer is still arriving
+    onStatus({ state: 'synced', cursor: msg.cursor, changed, more: msg.more === true });
   }
 
   transport.onMessage((frame) => {

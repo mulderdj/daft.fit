@@ -2,14 +2,18 @@
 // phone over a pairing v2 channel, and how it merges into a local replica.
 //
 //   computer -> phone   {type: "req", since, collections}   |   {type: "close"}
-//   phone -> computer   {type: "snapshot" | "changes", rider, cursor, collections}
+//   phone -> computer   {type: "snapshot" | "changes", rider, cursor, collections, more?}
 //                       {type: "error", code}
+//
+// A large answer comes in several messages: all but the last carry more: true
+// and the cursor the computer asked from, so an interrupted copy starts again
+// from there; the last carries the new cursor.
 //
 // The computer only ever asks; it never publishes, edits or deletes as the
 // rider. Merging is per collection and deletions are final: a tombstone
 // removes the record for good, whatever timestamps arrive later.
 
-import { PairingError, type PairingErrorCode } from "./pairing-v2";
+import { PairingError, PAIRING_V2_MAX_FRAME_BYTES, type PairingErrorCode, type SealedFrame, type SecureChannel } from "./pairing-v2";
 
 export const SYNC_PROTOCOL = 1 as const;
 export const SYNC_MAX_RECORDS_PER_MESSAGE = 5000;
@@ -54,6 +58,7 @@ export interface PhoneDataMessage {
   rider: string;
   cursor: number;
   collections: Partial<Record<CollectionName, CollectionBatch>>;
+  more?: true;                  // another message follows
 }
 
 export interface PhoneErrorMessage {
@@ -126,6 +131,7 @@ export function validatePhoneMessage(msg: unknown, { rider }: { rider: string })
   if (msg.type !== "snapshot" && msg.type !== "changes") return bad("Unknown message type");
   if (msg.rider !== rider) return bad("Data for a different rider");
   if (!validTime(msg.cursor)) return bad("Bad cursor");
+  if (msg.more !== undefined && msg.more !== true) return bad("Bad more flag");
   if (!isPlainObject(msg.collections)) return bad("Bad collections");
   assertNoSecrets(msg.collections);
 
@@ -156,7 +162,9 @@ export function validatePhoneMessage(msg: unknown, { rider }: { rider: string })
       tombstones: tombstones.map((t) => ({ id: t.id, deletedAt: t.deletedAt })) as SyncTombstone[],
     };
   }
-  return { type: msg.type, rider: msg.rider as string, cursor: msg.cursor as number, collections };
+  const out: PhoneDataMessage = { type: msg.type, rider: msg.rider as string, cursor: msg.cursor as number, collections };
+  if (msg.more === true) out.more = true;
+  return out;
 }
 
 /** The only messages a read-only computer may send. Anything else: not-allowed. */
@@ -211,6 +219,174 @@ export function mergeCollection(
     upserted.push(r.id);
   }
   return { upserted, deleted };
+}
+
+// ---------- the phone's answer ----------
+
+/** What the phone holds, per collection, with its own timestamps (see phone-data.js). */
+export type PhoneData = Partial<Record<CollectionName, CollectionBatch>>;
+
+// a sealed frame is base64url of the JSON plus a 16-byte tag, inside {seq, ct}
+export const SYNC_MAX_MESSAGE_BYTES = Math.floor((PAIRING_V2_MAX_FRAME_BYTES - 256) * 3 / 4) - 16;
+
+const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+
+/** true if the value carries nothing that looks like a key (assertNoSecrets passes) */
+export function isSecretFree(value: unknown): boolean {
+  try {
+    assertNoSecrets(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The phone's answer to {type: "req", since, collections}: everything newer
+ * than `since`, in as many messages as the limits need (records per message,
+ * bytes per message). Records that look like they carry a key are left out;
+ * a single record too big for one message is left out too (counted in
+ * `skipped`). Every message passes assertNoSecrets.
+ */
+export function buildPhoneMessages({
+  rider,
+  since,
+  collections,
+  data,
+  cursor,
+  maxRecords = SYNC_MAX_RECORDS_PER_MESSAGE,
+  maxBytes = SYNC_MAX_MESSAGE_BYTES,
+}: {
+  rider: string;
+  since: number;
+  collections: CollectionName[];
+  data: PhoneData;
+  cursor: number;
+  maxRecords?: number;
+  maxBytes?: number;
+}): { messages: PhoneDataMessage[]; skipped: number } {
+  const type = since === 0 ? "snapshot" : "changes";
+  type Item = { name: CollectionName; kind: "records" | "tombstones"; value: SyncRecord | SyncTombstone; size: number };
+  const items: Item[] = [];
+  let skipped = 0;
+  for (const name of collections) {
+    const rule = SYNC_COLLECTIONS[name];
+    const batch = data[name];
+    if (!rule || !batch) continue;
+    for (const r of batch.records ?? []) {
+      if (!(r.updatedAt > since)) continue;
+      if (!validId(r.id) || !validTime(r.updatedAt) || !isPlainObject(r.data) || !isSecretFree(r.data)) { skipped++; continue; }
+      if (rule.singleton && r.id !== "self") { skipped++; continue; }
+      const value = { id: r.id, updatedAt: r.updatedAt, data: r.data };
+      items.push({ name, kind: "records", value, size: utf8Length(JSON.stringify(value)) + 1 });
+    }
+    if (!rule.deletable) continue;
+    for (const t of batch.tombstones ?? []) {
+      if (!(t.deletedAt > since) || !validId(t.id) || !validTime(t.deletedAt)) continue;
+      const value = { id: t.id, deletedAt: t.deletedAt };
+      items.push({ name, kind: "tombstones", value, size: utf8Length(JSON.stringify(value)) + 1 });
+    }
+  }
+
+  // room for the envelope and every collection's {"records":[],"tombstones":[]}
+  const overhead = utf8Length(JSON.stringify({ type, rider, cursor: Number.MAX_SAFE_INTEGER, more: true, collections: {} }))
+    + Object.keys(SYNC_COLLECTIONS).reduce((n, c) => n + c.length + 40, 0);
+  const messages: PhoneDataMessage[] = [];
+  let current: PhoneDataMessage | null = null;
+  let count = 0;
+  let bytes = 0;
+  const open = () => {
+    current = { type, rider, cursor: since, collections: {}, more: true };
+    messages.push(current);
+    count = 0;
+    bytes = overhead;
+  };
+  for (const item of items) {
+    if (overhead + item.size > maxBytes) { skipped++; continue; }
+    if (!current || count + 1 > maxRecords || bytes + item.size > maxBytes) open();
+    const batch = (current!.collections[item.name] ??= { records: [], tombstones: [] });
+    (batch[item.kind] as Array<SyncRecord | SyncTombstone>).push(item.value);
+    count++;
+    bytes += item.size;
+  }
+  if (!messages.length) open();
+  const last = messages[messages.length - 1]!;
+  delete last.more;
+  last.cursor = Math.max(since, cursor);
+  for (const m of messages) assertNoSecrets(m);
+  return { messages, skipped };
+}
+
+export interface PhoneDataSource {
+  /** reads (never writes) the rider's data, with the phone's cursor */
+  collect(collections: CollectionName[]): Promise<{ data: PhoneData; cursor: number }>;
+}
+
+/**
+ * The phone side of the sync, after the rider tapped Allow. It accepts only
+ * the read-only requests computerRequest allows; anything else ends the
+ * connection with not-allowed. Returns the sealed frames to send.
+ */
+export function createPhoneSyncResponder({
+  channel,
+  rider,
+  source,
+  maxRecords,
+  maxBytes,
+}: {
+  channel: SecureChannel;
+  rider: string;
+  source: PhoneDataSource;
+  maxRecords?: number;
+  maxBytes?: number;
+}) {
+  let done = false;
+  let sent = 0;
+  /** the computer's error, sealed if the channel still works */
+  const refusal = (code: PairingErrorCode): SealedFrame[] => {
+    if (channel.closed) return [];
+    try {
+      const f = channel.seal({ type: "error", code });
+      return [f];
+    } finally {
+      channel.close();
+    }
+  };
+  return {
+    get done() { return done; },
+    get recordsSent() { return sent; },
+    /**
+     * One frame from the computer. `close: true` means: send `frames`, then
+     * hang up. `last: true` means the answer is complete.
+     */
+    async handle(frame: unknown): Promise<{ frames: SealedFrame[]; close: boolean; summary?: Record<string, number>; skipped?: number }> {
+      if (done) return { frames: [], close: true };
+      let req: ComputerMessage;
+      try {
+        req = computerRequest(channel.open(frame as SealedFrame));
+      } catch (err) {
+        done = true;
+        const code: PairingErrorCode = err instanceof PairingError ? err.code : "bad-message";
+        // a broken channel can't carry an answer; a bad request gets one
+        return { frames: channel.closed ? [] : refusal(code), close: true };
+      }
+      if (req.type === "close") {
+        done = true;
+        channel.close();
+        return { frames: [], close: true };
+      }
+      const { data, cursor } = await source.collect(req.collections);
+      const { messages, skipped } = buildPhoneMessages({ rider, since: req.since, collections: req.collections, data, cursor, maxRecords, maxBytes });
+      const summary: Record<string, number> = {};
+      for (const m of messages) {
+        for (const [name, b] of Object.entries(m.collections)) {
+          summary[name] = (summary[name] ?? 0) + (b?.records.length ?? 0);
+          sent += b?.records.length ?? 0;
+        }
+      }
+      return { frames: messages.map((m) => channel.seal(m)), close: false, summary, skipped };
+    },
+  };
 }
 
 // ---------- failures, for the screens ----------

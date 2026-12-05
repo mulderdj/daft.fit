@@ -9,7 +9,9 @@ import { xf } from '../functions.js';
 import { riders } from '../riders.js';
 import { isValidAvatar, resizeAvatarFile } from '../avatar.js';
 import { models } from '../models/models.js';
+import { platform } from '../platform/index.js';
 import './phone-connect.js';
+import './computer-connect.js';
 import './daft-panel.js';
 
 function esc(s) {
@@ -206,7 +208,7 @@ class RiderMenu extends HTMLElement {
         const r = riders.current();
         this.$body.innerHTML = `
             <p class="rm--lead">${esc(r.name)}'s activities, workouts and settings are kept on this device.</p>
-            <phone-connect></phone-connect>
+            ${platform.android ? '<computer-connect></computer-connect>' : '<phone-connect></phone-connect>'}
             <daft-panel></daft-panel>
             <p class="rm--note"><button type="button" class="btn btn--quiet rm--btn" data-act="welcome">Show the welcome screen</button></p>`;
     }

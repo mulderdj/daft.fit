@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(CutoutPlugin.class);   // where the camera hole is (native-app.js)
         registerPlugin(KeyVaultPlugin.class); // the rider's key, sealed by the Keystore (key-vault.js)
+        registerPlugin(app.soigneur.studio.phonelink.PhoneLinkPlugin.class); // "Connect a computer" (phone-host.js)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

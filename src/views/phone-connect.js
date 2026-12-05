@@ -20,7 +20,7 @@ import jsQR from 'jsqr';
 import { xf } from '../functions.js';
 import { deviceKeys, pairedPhones, replica } from '../daft-backend/index.js';
 import { connectToPhone, desktopBridge, onPairingLinks, readPairingLink } from '../daft-backend/phone-link.js';
-import { COPY, ago, copiedSummary, errorCopy, spacedCode, timeLeft } from './phone-connect-copy.js';
+import { COPY, ago, copiedSummary, errorCopy, mergeChanged, spacedCode, timeLeft } from './phone-connect-copy.js';
 
 const SCAN_EVERY_MS = 250;
 
@@ -59,6 +59,8 @@ class PhoneConnect extends HTMLElement {
     this.bridge = undefined;
     /** @type {{screen: string, [k: string]: any}} */
     this.view = { screen: 'start' };
+    /** @type {Record<string, {upserted: string[]}> | null} a copy in parts, added up */
+    this.copied = null;
   }
 
   connectedCallback() {
@@ -156,11 +158,15 @@ class PhoneConnect extends HTMLElement {
       case 'paired':
       case 'syncing': if (this.view.screen !== 'copying') this.go({ screen: 'copying' }); break;
       case 'synced':
-        this.go({ screen: 'done', summary: copiedSummary(s.changed) });
+        // a large copy arrives in parts: add them up, finish on the last
+        this.copied = mergeChanged(this.copied, s.changed);
+        if (s.more) break;
+        this.go({ screen: 'done', summary: copiedSummary(this.copied) });
+        this.copied = null;
         this.sync?.stop();   // one copy per code: the phone stops serving anyway
         this.pairing = null;
         break;
-      case 'failed': if (this.view.screen !== 'done') this.go({ screen: 'error', code: s.code }); this.pairing = null; break;
+      case 'failed': if (this.view.screen !== 'done') this.go({ screen: 'error', code: s.code }); this.pairing = null; this.copied = null; break;
       case 'cancelled': break;
       default: break;
     }

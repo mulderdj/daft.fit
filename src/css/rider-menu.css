@@ -651,3 +651,6 @@ a.rm--sent:hover {
 .pc--facts dd { margin: 0; }
 .pc--mono { font-family: var(--font-num); letter-spacing: 0.04em; }
 .pc--code { font-family: var(--font-num); font-size: var(--text-l); font-weight: var(--weight-bold); letter-spacing: 0.12em; margin: var(--space-2) 0; }
+/* the phone's code: dark on white whatever the theme, so any camera reads it */
+.cc--qr { background: #fff; border-radius: var(--radius-m); padding: var(--space-2); width: min(100%, 18rem); margin: var(--space-2) 0; }
+.cc--qr svg { display: block; width: 100%; height: auto; }
