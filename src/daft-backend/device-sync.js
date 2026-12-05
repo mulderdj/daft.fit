@@ -13,6 +13,12 @@
 // the phone (Batch 4) or a test double:
 //   {send(obj), close(), onMessage(cb), onClose(cb)}
 //
+// Ride files (.fit, Phase 4): while the channel is open the computer can ask
+// for one ride's file at a time (blob-sync.ts). A file is kept only once its
+// SHA-256 checks out, only for a ride in the copy that isn't deleted, and it
+// goes when the phone deletes the ride. App code reads files through
+// replica.view; only the sync writes them.
+//
 
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils';
@@ -30,6 +36,14 @@ import {
   syncFailure,
   validatePhoneMessage,
 } from '../daft-protocol/device-sync.js';
+import {
+  BLOB_MAX_BYTES,
+  BlobError,
+  blobFailure,
+  blobRequest,
+  createBlobAssembler,
+  sha256Hex,
+} from '../daft-protocol/blob-sync.js';
 
 const DEVICE_KEY = 'daftfit:device:identity.v1';
 const PHONES_KEY = 'daftfit:paired-phones.v1';
@@ -174,6 +188,33 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
   const cache = new Map();
   /** @param {string} rider @param {string} name */
   const slot = (rider, name) => `${rider}:${name}`;
+  // ride files: one entry per file, and an index of them per rider
+  /** @param {string} rider @param {string} ride */
+  const fileSlot = (rider, ride) => `${rider}:file:${ride}`;
+  /** @param {string} rider */
+  const filesSlot = (rider) => `${rider}:files`;
+  /** file writes one after another, so the index never loses an entry */
+  let writing = /** @type {Promise<unknown>} */ (Promise.resolve());
+  /** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
+  const exclusive = (fn) => {
+    const run = writing.then(fn);
+    writing = run.catch(() => {});
+    return run;
+  };
+  /** @param {string} rider @returns {Promise<Record<string, {sha256: string, size: number, fetchedAt: number}>>} */
+  const fileIndex = async (rider) => {
+    const v = await kv.get(filesSlot(rider));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  };
+  /** @param {string} rider @param {string} ride */
+  const removeFile = (rider, ride) => exclusive(async () => {
+    const index = await fileIndex(rider);
+    if (!(ride in index)) return false;
+    delete index[ride];
+    await kv.delete(fileSlot(rider, ride));
+    await kv.set(filesSlot(rider), index);
+    return true;
+  });
 
   /** @param {string} rider @param {string} name */
   function load(rider, name) {
@@ -208,8 +249,37 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
       const state = await load(rider, name);
       changed[name] = mergeCollection(state, batch ?? { records: [], tombstones: [] }, SYNC_COLLECTIONS[name]);
       await kv.set(slot(rider, name), { records: [...state.records.values()], tombstones: [...state.tombstones] });
+      // a ride deleted on the phone takes its file with it
+      if (name === 'rides') for (const id of changed[name].deleted) await removeFile(rider, id);
     }
     return changed;
+  }
+
+  /**
+   * Keeps a ride file the sync fetched and checked. Refused (BlobError) for
+   * a ride not in the copy or deleted, a file over the cap, or bytes that
+   * don't hash to `sha256`; nothing is written then.
+   * @param {string} rider
+   * @param {string} ride
+   * @param {{sha256: string, bytes: Uint8Array}} file
+   */
+  async function putRideFile(rider, ride, { sha256, bytes }) {
+    if (!HEX64.test(rider)) throw new PairingError('bad-message', 'Bad rider');
+    blobRequest({ type: 'blob-req', ride, sha256 });   // a valid ride id and hash, nothing that reads as a key
+    if (!(bytes instanceof Uint8Array)) throw new BlobError('bad-message', 'Not a file');
+    if (bytes.length > BLOB_MAX_BYTES) throw new BlobError('too-large', 'This ride\'s file is too large');
+    if (sha256Hex(bytes) !== sha256) throw new BlobError('hash-mismatch', 'The file doesn\'t match its hash');
+    const rides = await load(rider, 'rides');
+    if (rides.tombstones.has(ride)) throw new BlobError('not-found', 'This ride was deleted on the phone');
+    if (!rides.records.has(ride)) throw new BlobError('not-found', 'This ride isn\'t in the copy');
+    return exclusive(async () => {
+      const fetchedAt = Date.now();
+      await kv.set(fileSlot(rider, ride), { ride, sha256, size: bytes.length, bytes: bytes.slice(), fetchedAt });
+      const index = await fileIndex(rider);
+      index[ride] = { sha256, size: bytes.length, fetchedAt };
+      await kv.set(filesSlot(rider), index);
+      return { ride, sha256, size: bytes.length };
+    });
   }
 
   const view = Object.freeze({
@@ -230,17 +300,43 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
       checkName(name);
       return (await load(rider, name)).tombstones.has(id);
     },
+    /**
+     * A ride's file as fetched from the phone, checked again on the way out;
+     * null if there is none, the ride was deleted, or the stored copy is damaged.
+     * @param {string} rider @param {string} ride
+     * @returns {Promise<{ride: string, sha256: string, size: number, bytes: Uint8Array} | null>}
+     */
+    async rideFile(rider, ride) {
+      if ((await load(rider, 'rides')).tombstones.has(ride)) return null;
+      const rec = await kv.get(fileSlot(rider, ride));
+      if (!(rec?.bytes instanceof Uint8Array) || typeof rec.sha256 !== 'string' || sha256Hex(rec.bytes) !== rec.sha256) return null;
+      return { ride, sha256: rec.sha256, size: rec.bytes.length, bytes: rec.bytes };
+    },
+    /**
+     * 'available' (fetched), 'deleted' (on the phone) or 'missing' (not fetched yet)
+     * @param {string} rider @param {string} ride
+     * @returns {Promise<'available' | 'deleted' | 'missing'>}
+     */
+    async rideFileStatus(rider, ride) {
+      if ((await load(rider, 'rides')).tombstones.has(ride)) return 'deleted';
+      return ride in (await fileIndex(rider)) ? 'available' : 'missing';
+    },
   });
 
   return Object.freeze({
     view,
     apply,
-    /** drop a rider's copy (e.g. after unpairing) @param {string} rider */
+    putRideFile,
+    /** drop a rider's copy and files (e.g. after unpairing) @param {string} rider */
     async forget(rider) {
       for (const name of Object.keys(SYNC_COLLECTIONS)) {
         cache.delete(slot(rider, name));
         await kv.delete(slot(rider, name));
       }
+      await exclusive(async () => {
+        for (const ride of Object.keys(await fileIndex(rider))) await kv.delete(fileSlot(rider, ride));
+        await kv.delete(filesSlot(rider));
+      });
     },
   });
 }
@@ -265,25 +361,101 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
   let stopped = false;
   let queue = Promise.resolve();
 
+  /**
+   * @typedef {{ride: string, sha256?: string, asm?: ReturnType<typeof createBlobAssembler>,
+   *   resolve: (v: {ride: string, sha256: string, size: number}) => void, reject: (e: unknown) => void}} FileJob
+   */
+  /** @type {FileJob[]} files asked for, one at a time */
+  const waiting = [];
+  /** @type {FileJob | null} */
+  let fetching = null;
+  /** @type {string | null} a refused file whose remaining chunks are still arriving */
+  let draining = null;
+
   /** @param {unknown} err */
   function fail(err) {
     if (stopped) return;
     stopped = true;
     channel.close();
     try { transport.close(); } catch { /* already gone */ }
+    dropFiles(err);
     onStatus({ state: 'failed', ...syncFailure(err) });
   }
 
   /** the one way out: refuses anything but a read request @param {unknown} msg */
   function send(msg) {
-    const out = computerRequest(msg);
+    const m = /** @type {any} */ (msg);
+    const out = m && typeof m === 'object' && m.type === 'blob-req' ? blobRequest(m) : computerRequest(m);
     if (stopped) throw new PairingError('closed', 'The connection was closed');
     transport.send(channel.seal(out));
   }
 
+  // --- ride files ---
+
+  /** every file still asked for fails with this @param {unknown} err */
+  function dropFiles(err) {
+    const jobs = [...(fetching ? [fetching] : []), ...waiting.splice(0)];
+    fetching = null;
+    for (const j of jobs) j.reject(err);
+  }
+
+  /** @param {FileJob} job @param {unknown} err @param {any} [value] */
+  function finish(job, err, value) {
+    if (fetching !== job) return;
+    fetching = null;
+    if (err) job.reject(err);
+    else job.resolve(value);
+    pump();
+  }
+
+  /** asks for the next file once the last one is over */
+  function pump() {
+    if (fetching || draining || stopped) return;
+    const job = waiting.shift();
+    if (!job) return;
+    fetching = job;
+    (async () => {
+      if (await replica.view.isDeleted(rider, 'rides', job.ride)) throw new BlobError('not-found', 'This ride was deleted on the phone');
+      job.asm = createBlobAssembler({ ride: job.ride, sha256: job.sha256 });
+      send({ type: 'blob-req', ride: job.ride, ...(job.sha256 ? { sha256: job.sha256 } : {}) });
+    })().catch((err) => finish(job, err));
+  }
+
+  /** one message of a file transfer @param {any} msg */
+  async function handleFile(msg) {
+    const terminal = msg.type !== 'blob-chunk';
+    if (draining) {
+      if (msg.ride !== draining) throw new PairingError('bad-message', 'A file nobody asked for');
+      if (terminal) { draining = null; pump(); }
+      return;
+    }
+    const job = fetching;
+    if (!job?.asm) throw new PairingError('bad-message', 'A file nobody asked for');
+    let step;
+    try {
+      step = job.asm.accept(msg);
+    } catch (err) {
+      // this file is refused; the phone may still be sending the rest of it
+      if (!terminal && msg?.ride === job.ride) draining = job.ride;
+      finish(job, err);
+      return;
+    }
+    if (!step.done) return;
+    try {
+      finish(job, null, await replica.putRideFile(rider, step.ride, { sha256: step.sha256, bytes: step.bytes }));
+    } catch (err) {
+      finish(job, err);
+    }
+  }
+
   /** @param {any} frame */
   async function handle(frame) {
-    const msg = validatePhoneMessage(channel.open(frame), { rider });
+    const opened = channel.open(frame);
+    if (opened && typeof opened === 'object' && typeof opened.type === 'string' && opened.type.startsWith('blob-')) {
+      await handleFile(opened);
+      return;
+    }
+    const msg = validatePhoneMessage(opened, { rider });
     if (msg.type === 'error') throw new PairingError(msg.code, 'The phone stopped the sync');
     const changed = await replica.apply(rider, msg);
     phones.update(rider, { cursor: msg.cursor, lastSyncAt: Date.now() });
@@ -297,7 +469,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
   });
   transport.onClose((reason) => fail(reason ?? new PairingError('closed', 'The phone disconnected')));
 
-  return Object.freeze({
+  const api = Object.freeze({
     /** ask for everything since the last sync */
     request(collections = Object.keys(SYNC_COLLECTIONS)) {
       const since = phones.get(rider)?.cursor ?? 0;
@@ -305,18 +477,63 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
       onStatus({ state: 'syncing', since });
     },
     send,
+    /**
+     * One ride's file from the phone, checked and kept read-only in the
+     * replica. Resolves {ride, sha256, size}; rejects with a BlobError
+     * (not-found, hash-mismatch, too-large, ...) or, if the connection
+     * ends, the reason it ended. A refused file changes nothing here.
+     * @param {string} ride
+     * @param {{sha256?: string}} [options]
+     * @returns {Promise<{ride: string, sha256: string, size: number}>}
+     */
+    fetchFile(ride, { sha256 } = {}) {
+      return new Promise((resolve, reject) => {
+        if (stopped) { reject(new PairingError('closed', 'The connection was closed')); return; }
+        try {
+          blobRequest({ type: 'blob-req', ride, ...(sha256 ? { sha256 } : {}) });
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        waiting.push({ ride, sha256, resolve, reject });
+        pump();
+      });
+    },
+    /**
+     * The files of rides in the copy that aren't here yet, newest first, one
+     * at a time. Reports {state: 'files', fetched, failed} when done.
+     * @param {{limit?: number}} [options]
+     */
+    async fetchMissingFiles({ limit = Infinity } = {}) {
+      /** @type {string[]} */ const fetched = [];
+      /** @type {Array<{ride: string, code: string}>} */ const failed = [];
+      for (const r of await replica.view.list(rider, 'rides')) {
+        if (stopped || fetched.length + failed.length >= limit) break;
+        if ((await replica.view.rideFileStatus(rider, r.id)) !== 'missing') continue;
+        try {
+          fetched.push((await api.fetchFile(r.id)).ride);
+        } catch (err) {
+          if (stopped) break;
+          failed.push({ ride: r.id, code: blobFailure(err).code });
+        }
+      }
+      onStatus({ state: 'files', fetched, failed });
+      return { fetched, failed };
+    },
     stop() {
       if (stopped) return;
       try { send({ type: 'close' }); } catch { /* closing anyway */ }
       stopped = true;
       channel.close();
       try { transport.close(); } catch { /* already gone */ }
+      dropFiles(new PairingError('closed', 'The connection was closed'));
       onStatus({ state: 'stopped' });
     },
     /** resolves when every frame received so far is handled */
     settled: () => queue,
     get stopped() { return stopped; },
   });
+  return api;
 }
 
 /**

@@ -143,10 +143,11 @@ test('the next request asks only for what changed since the last sync', async ()
 test('read-only: the computer can\'t publish, edit or delete as the rider', async () => {
   const s = await pairedSetup();
   await until(() => s.statuses.some((x) => x.state === 'synced'));
-  for (const msg of [{ type: 'event', kind: 1301 }, { type: 'put', collection: 'rides' }, { type: 'delete', id: 'r1' }, { type: 'grant' }, null]) {
+  for (const msg of [{ type: 'event', kind: 1301 }, { type: 'put', collection: 'rides' }, { type: 'delete', id: 'r1' }, { type: 'grant' }, { type: 'blob-put', ride: 'r1', data: 'AAAA' }, { type: 'blob-delete', ride: 'r1' }, null]) {
     assert.throws(() => s.sync.send(msg), (e) => e.code === 'not-allowed', JSON.stringify(msg));
   }
-  assert.deepEqual(Object.keys(s.replica.view).sort(), ['get', 'isDeleted', 'list']);
+  // reads only (ride files are written by the sync alone, through replica.putRideFile)
+  assert.deepEqual(Object.keys(s.replica.view).sort(), ['get', 'isDeleted', 'list', 'rideFile', 'rideFileStatus']);
   assert.ok(Object.isFrozen(s.replica.view));
   assert.throws(() => s.phones.save({ ...s.phones.get(riderPubkey), scope: 'full' }), (e) => e.code === 'not-allowed');
   assert.throws(() => s.phones.update(riderPubkey, { secretKeyHex: bytesToHex(riderSecret) }), (e) => e.code === 'not-allowed');

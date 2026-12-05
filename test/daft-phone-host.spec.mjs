@@ -545,3 +545,39 @@ test('ride files never carry the rider\'s key', async () => {
   const wire = a.native.wire.join('\n');
   for (const form of SECRET_FORMS) assert.equal(wire.includes(form), false);
 });
+
+// ---------- Phase 4 Batch 3: the computer fetches and keeps ride files ----------
+
+test('end to end: pair, copy the data, fetch the ride files; checked, kept read-only, deletions honoured', async () => {
+  const r1 = fileOf(2500);
+  const r2 = fileOf(700, 3);
+  let list = rides;
+  const s = await setup({
+    data: withFiles({ r1, r2 }, { rides: async () => list }),
+    hostOpts: { fileChunkBytes: 1000, fileMaxBytes: 2000 },
+  });
+  const { sync } = await s.paired;
+  await until(() => s.c.statuses.some((x) => x.state === 'synced' && !x.more), 'the data copy');
+
+  // r1 is over this phone's cap; r2 comes whole
+  const out = await sync.fetchMissingFiles();
+  assert.deepEqual(out, { fetched: ['r2'], failed: [{ ride: 'r1', code: 'too-large' }] });
+  const kept = await s.c.replica.view.rideFile(riderPubkey, 'r2');
+  assert.deepEqual(kept.bytes, r2);
+  assert.equal(kept.sha256, sha256Hex(r2));
+  assert.equal(await s.c.replica.view.rideFileStatus(riderPubkey, 'r1'), 'missing');
+  for (const text of s.native.wire) assert.ok(text.length <= PAIRING_V2_MAX_FRAME_BYTES);
+  for (const form of SECRET_FORMS) assert.equal(s.native.wire.join('\n').includes(form), false);
+
+  // the rider deletes r2 on the phone; the next copy carries the tombstone and the file goes
+  list = rides.filter((r) => r.id !== 'r2');
+  sync.request(['rides']);
+  await until(() => s.c.statuses.filter((x) => x.state === 'synced' && !x.more).length >= 2, 'the second copy');
+  await sync.settled();
+  assert.equal(await s.c.replica.view.rideFileStatus(riderPubkey, 'r2'), 'deleted');
+  assert.equal(await s.c.replica.view.rideFile(riderPubkey, 'r2'), null);
+  await assert.rejects(sync.fetchFile('r2'), (e) => e.code === 'not-found');
+
+  sync.stop();
+  await until(() => s.native.running === false, 'the phone stops');
+});
