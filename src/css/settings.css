@@ -223,13 +223,7 @@ details.device-card[open] .device-card--chevron {
     border-top: var(--line-w) solid var(--line);
 }
 
-.device-card--sources {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-}
-
-@media (min-width: 520px) {
+@media (min-width: 600px) {
     .device-card--sources {
         grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
     }
@@ -588,7 +582,7 @@ battery-level.critical::before { background-color: var(--danger); }
 
 /* ---------- desktop: balanced two columns without empty voids ---------- */
 
-@media (min-width: 1040px) {
+@media (min-width: 900px) {
     .settings,
     .sub-tab.settings {
         grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -673,10 +667,16 @@ map-provider-config[hidden] { display: none; }
     max-width: 200px;
 }
 
-.material-seed__controls {
-    display: flex;
+language-select.option--value {
+    display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
+    flex-shrink: 0;
+}
+
+.language-select__input {
+    min-height: var(--tap);
+    min-width: 120px;
+    max-width: 200px;
 }
 
 .material-seed__picker {
@@ -691,12 +691,6 @@ map-provider-config[hidden] { display: none; }
 }
 
 /* virtual partner: mode and the steady speed */
-.partner-setting {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-}
 .partner-setting select,
 .partner-setting input {
     width: auto;

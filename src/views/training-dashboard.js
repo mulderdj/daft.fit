@@ -8,6 +8,7 @@
 // recorded second (every tick of the watch while it is running).
 //
 
+import './training-dashboard.css';
 import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { riders } from '../riders.js';
@@ -679,7 +680,7 @@ class TrainingStats extends HTMLElement {
                     <div class="ts--meter-fill" data-k="wbal-bar"></div>
                 </div>
                 <div class="ts--meter-label" data-k="wbal-state">Full</div>
-                <dl class="ts--grid ts--grid-3">
+                <dl class="ts--grid grid-2 ts--grid-3">
                     <div class="ts--kpi"><dt>Matches</dt><dd data-k="matches">0</dd></div>
                     <div class="ts--kpi"><dt>Lowest</dt><dd><span data-k="wbal-min">--</span><small>%</small></dd></div>
                     <div class="ts--kpi"><dt>Above FTP</dt><dd><span data-k="above-cp">--</span><small>kJ</small></dd></div>
@@ -688,7 +689,7 @@ class TrainingStats extends HTMLElement {
 
             <section class="panel ts--section">
                 <h3 class="panel__title">Training load</h3>
-                <dl class="ts--grid ts--grid-3">
+                <dl class="ts--grid grid-2 ts--grid-3">
                     <div class="ts--kpi ts--kpi-lead"><dt>TSS</dt><dd data-k="tss">--</dd></div>
                     <div class="ts--kpi" title="Skiba's BikeScore, as in GoldenCheetah"><dt>BikeScore</dt><dd data-k="bikescore">--</dd></div>
                     <div class="ts--kpi"><dt>IF</dt><dd data-k="if">--</dd></div>
@@ -704,7 +705,7 @@ class TrainingStats extends HTMLElement {
 
             <section class="panel ts--section">
                 <h3 class="panel__title">Power</h3>
-                <dl class="ts--grid">
+                <dl class="ts--grid grid-2">
                     <div class="ts--kpi"><dt>Average</dt><dd><span data-k="avg">--</span><small>W</small></dd></div>
                     <div class="ts--kpi"><dt>Max</dt><dd><span data-k="max">--</span><small>W</small></dd></div>
                     <div class="ts--kpi"><dt>Average W/kg</dt><dd data-k="wkg">--</dd></div>
@@ -714,7 +715,7 @@ class TrainingStats extends HTMLElement {
 
             <section class="panel ts--section">
                 <h3 class="panel__title">Heart</h3>
-                <dl class="ts--grid">
+                <dl class="ts--grid grid-2">
                     <div class="ts--kpi"><dt>Average</dt><dd><span data-k="hr-avg">--</span><small>bpm</small></dd></div>
                     <div class="ts--kpi"><dt>Max</dt><dd><span data-k="hr-max">--</span><small>bpm</small></dd></div>
                     <div class="ts--kpi"><dt>Efficiency (NP/HR)</dt><dd data-k="ef">--</dd></div>

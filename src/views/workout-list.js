@@ -4,6 +4,7 @@ import { models } from '../models/models.js';
 import { intervalsToGraph, courseToGraph, renderInfo } from './workout-graph.js';
 import { bindActivate } from './data-views.js';
 import { confirmAction } from './confirm.js';
+import { t, onLocaleChange } from '../i18n/index.js';
 
 /** @type {Map<string, {workout: any, ftp: number}>} */
 const workoutStore = new Map();
@@ -51,7 +52,7 @@ function workoutTemplate(workout) {
     const hasGraph = !isFree && (exists(workout.intervals) || exists(workout.points));
     const optionsBtn = isFree
         ? ''
-        : `<button type="button" class="workout--options" aria-label="Options for ${name}" aria-expanded="false">${options}</button>`;
+        : `<button type="button" class="workout--options" aria-label="${escapeHtml(t('workouts.optionsFor', {name: workout.meta.name}))}" aria-expanded="false">${options}</button>`;
     const fullInfo = hasGraph || description
         ? `<div class="workout--full-info">
                ${hasGraph ? `<div class="workout-list--graph-cont">${workout.graph ?? ''}</div>` : ''}
@@ -65,7 +66,7 @@ function workoutTemplate(workout) {
                             <div class="workout--name">${name}</div>
                             <div class="workout--type">${category}</div>
                             <div class="workout--duration">${duration}</div>
-                            <button type="button" class="workout--select" id="btn${id}" aria-label="Select ${name}" aria-pressed="${selected}">${selected ? radioOn : radioOff}
+                            <button type="button" class="workout--select" id="btn${id}" aria-label="${escapeHtml(t('workouts.selectWorkout', {name: workout.meta.name}))}" aria-pressed="${selected}">${selected ? radioOn : radioOff}
                             </button>
                             ${optionsBtn}
                         </div>
@@ -73,7 +74,7 @@ function workoutTemplate(workout) {
                     ${fullInfo}
                 </div>
                 ${isFree ? '' : `<div class="workout--actions">
-                    <button type="button" class="workout--remove" aria-label="Delete ${name}">Delete</button>
+                    <button type="button" class="workout--remove" aria-label="${escapeHtml(t('workouts.deleteWorkout', {name: workout.meta.name}))}">${escapeHtml(t('common.delete'))}</button>
                 </div>`}
             </workout-item>`;
 }
@@ -99,23 +100,48 @@ class WorkoutList extends HTMLElement {
         xf.sub(`db:workouts`, this.onWorkouts.bind(this), this.signal);
         xf.sub('db:workout',  this.onWorkout.bind(this), this.signal);
         xf.sub(`db:ftp`,      this.onFTP.bind(this), this.signal);
+        this._offLocale = onLocaleChange(() => this.applyLocale());
     }
     disconnectedCallback() {
         this.abortController.abort();
+        this._offLocale?.();
+        this._offLocale = null;
+    }
+    applyLocale() {
+        const search = this.querySelector('.workouts__search');
+        if(search) {
+            search.setAttribute('placeholder', t('workouts.searchPlaceholder'));
+            search.setAttribute('aria-label', t('workouts.searchAria'));
+        }
+        const cat = /** @type {HTMLSelectElement | null} */ (this.querySelector('.workouts__cat'));
+        if(cat) {
+            cat.setAttribute('aria-label', t('workouts.filterCategoryAria'));
+            const allOpt = cat.querySelector('option[value="all"]');
+            if(allOpt) allOpt.textContent = t('workouts.allCategories');
+        }
+        const dur = /** @type {HTMLSelectElement | null} */ (this.querySelector('.workouts__dur'));
+        if(dur) {
+            dur.setAttribute('aria-label', t('workouts.filterDurationAria'));
+            const map = {all: 'workouts.anyDuration', short: 'workouts.durShort', medium: 'workouts.durMedium', long: 'workouts.durLong'};
+            for(const [val, key] of Object.entries(map)) {
+                const o = dur.querySelector(`option[value="${val}"]`);
+                if(o) o.textContent = t(key);
+            }
+        }
     }
     ensureShell() {
         if(this.$items) return;
         this.innerHTML = `
             <div class="workouts__filters">
-                <input type="search" class="input workouts__search" placeholder="Search workouts…" aria-label="Search workouts">
-                <select class="input workouts__cat" aria-label="Filter by category">
-                    <option value="all">All categories</option>
+                <input type="search" class="input workouts__search" placeholder="${escapeHtml(t('workouts.searchPlaceholder'))}" aria-label="${escapeHtml(t('workouts.searchAria'))}">
+                <select class="input workouts__cat" aria-label="${escapeHtml(t('workouts.filterCategoryAria'))}">
+                    <option value="all">${escapeHtml(t('workouts.allCategories'))}</option>
                 </select>
-                <select class="input workouts__dur" aria-label="Filter by duration">
-                    <option value="all">Any duration</option>
-                    <option value="short">Up to 45 min</option>
-                    <option value="medium">45–75 min</option>
-                    <option value="long">Over 75 min</option>
+                <select class="input workouts__dur" aria-label="${escapeHtml(t('workouts.filterDurationAria'))}">
+                    <option value="all">${escapeHtml(t('workouts.anyDuration'))}</option>
+                    <option value="short">${escapeHtml(t('workouts.durShort'))}</option>
+                    <option value="medium">${escapeHtml(t('workouts.durMedium'))}</option>
+                    <option value="long">${escapeHtml(t('workouts.durLong'))}</option>
                 </select>
             </div>
             <div class="workouts__items"></div>`;

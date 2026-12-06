@@ -7,12 +7,14 @@
 // screen-size check (tests).
 //
 
+import './calendar.css';
 import { addDays, weekStart, monthStart, dayToDate } from '../../training/dates.js';
 import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan, eventTypeLabel, phaseForWeek } from '../../training/season.js';
 import { currentLayout, isPhone } from '../layout.js';
 import { esc, fmtDuration, fmtDay, fmtMonth, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
 import { familyOf, subSportName } from '../../training/sports.js';
+import { t, onLocaleChange } from '../../i18n/index.js';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -38,11 +40,13 @@ class TrainingCalendar extends HTMLElement {
         }
         this.onResize = () => { if(this.week() !== this.lastWeek) this.render(); };
         window.addEventListener('resize', this.onResize);
+        if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
         this.render();
     }
 
     disconnectedCallback() {
         window.removeEventListener('resize', this.onResize);
+        if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
     }
 
     set data(d) {
@@ -167,14 +171,14 @@ class TrainingCalendar extends HTMLElement {
             <div class="cal-bar">
                 <h2 class="card__title cal-title">${esc(title)}</h2>
                 <div class="cal-nav">
-                    ${this._data?.readOnly ? '' : '<button type="button" class="btn btn--quiet" data-add-goal>+ Goal</button>'}
-                    <button type="button" class="btn btn--icon" data-nav="prev" aria-label="Previous ${week ? 'week' : 'month'}">‹</button>
-                    <button type="button" class="btn btn--quiet" data-nav="today">Today</button>
-                    <button type="button" class="btn btn--icon" data-nav="next" aria-label="Next ${week ? 'week' : 'month'}">›</button>
+                    ${this._data?.readOnly ? '' : `<button type="button" class="btn btn--quiet" data-add-goal>${esc(t('calendar.addGoal'))}</button>`}
+                    <button type="button" class="btn btn--icon" data-nav="prev" aria-label="${esc(t(week ? 'calendar.prevWeek' : 'calendar.prevMonth'))}">‹</button>
+                    <button type="button" class="btn btn--quiet" data-nav="today">${esc(t('calendar.today'))}</button>
+                    <button type="button" class="btn btn--icon" data-nav="next" aria-label="${esc(t(week ? 'calendar.nextWeek' : 'calendar.nextMonth'))}">›</button>
                 </div>
             </div>
             ${week ? '' : `<div class="cal-head">${WEEKDAYS.map(d => `<span>${d}</span>`).join('')}</div>`}
-            <ol class="cal-days ${week ? 'cal-days--week' : 'cal-days--month'}">
+            <ol class="cal-days list-reset ${week ? 'cal-days--week' : 'cal-days--month'}">
                 ${days.map((day, idx) => {
                     const weekHead = idx % 7 === 0 ? this.weekRowHtml(day, goals) : '';
                     const dayGoals = goalsByDay.get(day) ?? [];

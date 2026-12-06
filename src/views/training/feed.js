@@ -9,6 +9,8 @@
 // data = {today, summaries (countable), plan, comments, ftp}
 //
 
+import './feed.css';
+import '@daft/ui/components/activity-row.js';
 import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan } from '../../training/season.js';
 import { openRide } from '../analysis/open-ride.js';
@@ -17,15 +19,14 @@ import { riders } from '../../riders.js';
 import { isValidAvatar } from '../../avatar.js';
 import { esc, fmtDuration, fmtDay, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
 import { familyOf, subSportName } from '../../training/sports.js';
+import { t, onLocaleChange } from '../../i18n/index.js';
 
 const PAGE = 20;
 const NEXT = 3;
 
-function zoneBar(r) {
-    const zones = (r.zoneSeconds ?? []).map((s, i) => ({zone: i + 1, s: Number(s) || 0})).filter(z => z.s > 0);
-    if(zones.length === 0) return '';
-    return `<div class="dd-zones af-zones" aria-hidden="true">${
-        zones.map(z => `<span class="dd-zone" data-zone="${z.zone}" style="flex-grow: ${z.s}"></span>`).join('')}</div>`;
+function zoneAttr(r) {
+    const raw = (r.zoneSeconds ?? []).map(s => Number(s) || 0);
+    return raw.some(s => s > 0) ? ` zones="${esc(JSON.stringify(raw))}"` : '';
 }
 
 const openDay = (el, day) => el.dispatchEvent(new CustomEvent('day-open', {bubbles: true, detail: {day}}));
@@ -41,28 +42,32 @@ class NextUp extends HTMLElement {
                 if(b) openDay(this, b.getAttribute('data-day'));
             });
         }
+        if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
         this.render();
+    }
+    disconnectedCallback() {
+        if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
     }
     render() {
         const d = this._data;
         if(!d || !this.isConnected) return;
-        const t = d.today;
+        const today = d.today;
         const next = (d.plan ?? [])
-            .filter(e => !e.deleted && !isGoalEvent(e) && e.day >= t && planStatus(e, t) === 'planned')
+            .filter(e => !e.deleted && !isGoalEvent(e) && e.day >= today && planStatus(e, today) === 'planned')
             .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
             .slice(0, NEXT);
-        const goal = goalEventsFromPlan(d.plan ?? []).find(g => g.day >= t);
-        const when = day => (day === t ? 'Today' : fmtDay(day, {weekday: 'short', day: 'numeric', month: 'short'}));
+        const goal = goalEventsFromPlan(d.plan ?? []).find(g => g.day >= today);
+        const when = day => (day === today ? 'Today' : fmtDay(day, {weekday: 'short', day: 'numeric', month: 'short'}));
         const row = (day, title, meta) => `<li><button type="button" class="list-row nu-row" data-day="${esc(day)}">
                 <span class="nu-when">${esc(when(day))}</span>
                 <span class="list-row__main"><span class="list-row__title">${title}</span><span class="list-row__meta">${meta}</span></span>
             </button></li>`;
         const items = next.map(e => row(e.day, esc(e.workout?.meta?.name ?? e.name ?? 'Workout'),
             `${e.workout ? `${Math.round(plannedTss(e.workout, d.ftp))} TSS` : ''}${e.plannedBy?.name ? ` · by ${esc(e.plannedBy.name)}` : ''}`));
-        if(goal) items.push(row(goal.day, `<span class="badge cal-goal__prio" data-priority="${esc(goal.priority)}">${esc(goal.priority)}</span> ${esc(goal.name)}`, 'Goal event'));
-        this.innerHTML = `<h2 class="card__title">Next up</h2>
-            ${items.length ? `<ul class="nu-list">${items.join('')}</ul>` :
-                '<p class="card__note">Nothing planned. Plan workouts on the Plan page.</p>'}`;
+        if(goal) items.push(row(goal.day, `<span class="badge cal-goal__prio" data-priority="${esc(goal.priority)}">${esc(goal.priority)}</span> ${esc(goal.name)}`, esc(t('feed.goalEvent'))));
+        this.innerHTML = `<h2 class="card__title">${esc(t('feed.nextUp'))}</h2>
+            ${items.length ? `<ul class="nu-list list-reset">${items.join('')}</ul>` :
+                `<p class="card__note">${esc(t('feed.nothingPlanned'))}</p>`}`;
     }
 }
 
@@ -83,14 +88,19 @@ class ActivityFeed extends HTMLElement {
             this.listening = true;
             this.addEventListener('click', e => {
                 const t = /** @type {HTMLElement} */ (e.target);
-                // the card opens the ride, its notes and analyses on the ride page
-                if(t?.closest?.('[data-more]')) { this.shown += PAGE; this.render(); return; }
-                const analyse = t?.closest?.('[data-analyse]');
-                if(!analyse) return;
-                openRide(analyse.getAttribute('data-analyse'), 'training');
+                if(t?.closest?.('[data-more]')) { this.shown += PAGE; this.render(); }
+            });
+            this.addEventListener('df-select', e => {
+                const row = /** @type {HTMLElement} */ (e.target)?.closest?.('[data-analyse]');
+                if(!row) return;
+                openRide(row.getAttribute('data-analyse'), 'training');
             });
         }
+        if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
         this.render();
+    }
+    disconnectedCallback() {
+        if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
     }
     render() {
         const d = this._data;
@@ -102,35 +112,41 @@ class ActivityFeed extends HTMLElement {
         const notesOf = r => comments.filter(c => (!r.athlete || c.athlete?.id === r.athlete.id) && (c.rideId === r.id || (!c.rideId && c.day === r.day)));
         const list = all.slice(0, this.shown);
         if(list.length === 0) { this.innerHTML = ''; return; }
-        this.innerHTML = `<h2 class="af-title">Activities</h2>
-            <ol class="af-list">${list.map(r => {
+        this.innerHTML = `<h2 class="af-title">${esc(t('feed.activities'))}</h2>
+            <ol class="af-list list-reset">${list.map(r => {
                 const sport = subSportName(r) || sportLabelFor(r);
                 const tag = loadTag(r.loadSource);
                 const notes = notesOf(r), n = notes.length, latest = notes.at(-1);
                 const who = rider(r);
-                return `<li class="card af-item" data-family="${familyOf(r)}" data-analyse="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''}>
-                    <button type="button" class="af-main" data-analyse="${esc(r.id)}" aria-label="${esc(`${r.name ?? 'Activity'}, ${fmtDay(r.day, {weekday: 'long', day: 'numeric', month: 'long'})}: analyse`)}">
-                        <span class="af-head">
-                            <span class="af-avatar" aria-hidden="true">${who.avatar}</span>
-                            <span class="af-who">${esc(who.name)}</span>
-                            <span class="af-date">${esc(fmtDay(r.day, {weekday: 'short', day: 'numeric', month: 'short'}))}${sport ? ` · ${esc(sport)}` : ''}</span>
-                            ${n ? `<span class="af-notes" aria-label="${n} ${n === 1 ? 'note' : 'notes'}">💬 ${n}</span>` : ''}
-                        </span>
-                        <span class="af-name">${esc(r.name ?? 'Activity')}</span>
-                        <span class="af-stats">
-                            <span><b>${fmtDuration(r.duration)}</b></span>
-                            <span><b>${fmtTss(r.tss)}</b> TSS${tag ? ` <span class="badge cal-load" title="${esc(loadTitle(r.loadSource))}">${tag}</span>` : ''}</span>
-                            ${Number.isFinite(r.np) ? `<span><b>${Math.round(r.np)}</b> W NP</span>` : ''}
-                            ${Number.isFinite(r.avgHr) ? `<span><b>${Math.round(r.avgHr)}</b> bpm</span>` : ''}
-                            ${Number.isInteger(r.rating) ? `<span>RPE <b>${r.rating}</b></span>` : ''}
-                        </span>
-                        ${latest ? `<span class="af-latest"><span class="af-latest__who">${latest.role === 'ai' ? 'AI' : esc(latest.author?.name ?? '')}:</span> ${esc(latest.text)}</span>` : ''}
-                    </button>
-                    <ride-thumb class="af-thumb" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="Analyse activity"></ride-thumb>
-                    ${zoneBar(r)}
-                </li>`;
+                const dateStr = fmtDay(r.day, {weekday: 'short', day: 'numeric', month: 'short'});
+                const aria = `${r.name ?? 'Activity'}, ${fmtDay(r.day, {weekday: 'long', day: 'numeric', month: 'long'})}: analyse`;
+                const extraStats = [
+                    tag ? `<span class="badge cal-load" title="${esc(loadTitle(r.loadSource))}">${tag}</span>` : '',
+                    Number.isFinite(r.np) ? `<span><b>${Math.round(r.np)}</b> W NP</span>` : '',
+                    Number.isFinite(r.avgHr) ? `<span><b>${Math.round(r.avgHr)}</b> bpm</span>` : '',
+                    Number.isInteger(r.rating) ? `<span>RPE <b>${r.rating}</b></span>` : '',
+                ].filter(Boolean).join('');
+                const footer = extraStats || latest ? `<div class="af-footer" data-slot="footer">
+                    ${extraStats ? `<span class="af-stats">${extraStats}</span>` : ''}
+                    ${latest ? `<span class="af-latest"><span class="af-latest__who">${latest.role === 'ai' ? 'AI' : esc(latest.author?.name ?? '')}:</span> ${esc(latest.text)}</span>` : ''}
+                </div>` : '';
+                return `<li><df-activity-row class="af-item" data-family="${familyOf(r)}" data-analyse="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''}
+                    title="${esc(r.name ?? 'Activity')}"
+                    date="${esc(dateStr)}"
+                    sport="${esc(sport)}"
+                    duration="${esc(fmtDuration(r.duration))}"
+                    load="${esc(`${fmtTss(r.tss)} TSS`)}"${zoneAttr(r)}
+                    aria-label="${esc(aria)}">
+                    <span class="af-head cluster" data-slot="header">
+                        <span class="af-avatar" aria-hidden="true">${who.avatar}</span>
+                        <span class="af-who">${esc(who.name)}</span>
+                        ${n ? `<span class="af-notes" aria-label="${n} ${n === 1 ? 'note' : 'notes'}">💬 ${n}</span>` : ''}
+                    </span>
+                    ${footer}
+                    <ride-thumb class="af-thumb" data-slot="aside" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="Analyse activity"></ride-thumb>
+                </df-activity-row></li>`;
             }).join('')}</ol>
-            ${all.length > list.length ? `<button type="button" class="btn btn--secondary af-more" data-more>Show more (${all.length - list.length} older)</button>` : ''}`;
+            ${all.length > list.length ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: all.length - list.length}))}</button>` : ''}`;
     }
 }
 

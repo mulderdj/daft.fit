@@ -13,6 +13,7 @@ import { platform } from '../platform/index.js';
 import './phone-connect.js';
 import './computer-connect.js';
 import './daft-panel.js';
+import { t, onLocaleChange } from '../i18n/index.js';
 
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -57,10 +58,10 @@ class RiderMenu extends HTMLElement {
                 <span class="rm--name sr-only"></span>
                 <span class="rm--dot" aria-hidden="true"></span>
             </button>
-            <dialog class="rm--dialog" aria-label="Profile and account">
+            <dialog class="rm--dialog" aria-label="${esc(t('rider.dialogAria'))}">
                 <div class="rm--head">
                     <nav class="rm--tabs tabs" role="tablist"></nav>
-                    <button type="button" class="rm--close" aria-label="Close">×</button>
+                    <button type="button" class="rm--close" aria-label="${esc(t('common.close'))}">×</button>
                 </div>
                 <div class="rm--flash flash" role="status" hidden></div>
                 <div class="rm--body"></div>
@@ -110,6 +111,12 @@ class RiderMenu extends HTMLElement {
             this._measurement = v;
             if(this.isOpen() && this.tab === 'profile') this.render();
         }, signal);
+        this._offLocale = onLocaleChange(() => {
+            this.$dialog?.setAttribute('aria-label', t('rider.dialogAria'));
+            this.querySelector('.rm--close')?.setAttribute('aria-label', t('common.close'));
+            this.renderPill();
+            if(this.isOpen()) this.render();
+        });
         this.renderPill();
     }
 
@@ -141,14 +148,14 @@ class RiderMenu extends HTMLElement {
     }
 
     tabs() {
-        const t = [['profile', 'Profile'], ['account', 'Account'], ['users', 'Users']];
-        if(!t.some(([k]) => k === this.tab)) this.tab = 'profile';
-        return t;
+        const list = [['profile', t('rider.tabProfile')], ['account', t('rider.tabAccount')], ['users', t('rider.tabUsers')]];
+        if(!list.some(([k]) => k === this.tab)) this.tab = 'profile';
+        return list;
     }
 
     render() {
         this.$tabs.innerHTML = this.tabs().map(([k, label]) =>
-            `<button type="button" class="tabs__tab" role="tab" data-tab="${k}" aria-selected="${k === this.tab}">${label}</button>`).join('');
+            `<button type="button" class="tabs__tab" role="tab" data-tab="${k}" aria-selected="${k === this.tab}">${esc(label)}</button>`).join('');
         this.$flash.hidden = !this.flash;
         this[`render_${this.tab}`]();
     }
@@ -156,7 +163,7 @@ class RiderMenu extends HTMLElement {
     markMetricsSaved() {
         this._metricsSaved = true;
         const st = this.$body.querySelector('.rm--metrics-status');
-        if(st) st.textContent = 'Saved';
+        if(st) st.textContent = t('rider.saved');
         clearTimeout(this._metricsSavedTimer);
         this._metricsSavedTimer = setTimeout(() => {
             this._metricsSaved = false;
@@ -173,32 +180,32 @@ class RiderMenu extends HTMLElement {
 
         this.$body.innerHTML = `
             <div class="rm--card">
-                <button type="button" class="rm--avatar rm--big rm--avatar-btn" data-act="pick-avatar" data-id="${esc(cur.id)}" title="Change photo" aria-label="Change photo">${avatarMarkup(cur)}</button>
+                <button type="button" class="rm--avatar rm--big rm--avatar-btn" data-act="pick-avatar" data-id="${esc(cur.id)}" title="${esc(t('rider.changePhoto'))}" aria-label="${esc(t('rider.changePhoto'))}">${avatarMarkup(cur)}</button>
                 <span class="rm--who">
                     <b>${esc(cur.name)}</b>
-                    <small>On this device</small>
+                    <small>${esc(t('rider.thisDeviceOnly'))}</small>
                     <span class="rm--avatar-actions">
-                        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-act="pick-avatar" data-id="${esc(cur.id)}">Photo</button>
-                        ${isValidAvatar(cur.avatar) ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-act="remove-avatar" data-id="${esc(cur.id)}">Remove photo</button>` : ''}
+                        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-act="pick-avatar" data-id="${esc(cur.id)}">${esc(t('rider.photo'))}</button>
+                        ${isValidAvatar(cur.avatar) ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-act="remove-avatar" data-id="${esc(cur.id)}">${esc(t('rider.removePhoto'))}</button>` : ''}
                     </span>
                 </span>
             </div>
-            <h3 class="rm--h">Athlete metrics</h3>
+            <h3 class="rm--h">${esc(t('rider.athleteMetrics'))}</h3>
             <form class="rm--metrics" data-form="metrics">
                 <div class="rm--metrics-grid">
                     <label class="field"><span class="field__label">FTP <span class="rm--unit">(W)</span></span>
                         <input class="input" name="ftp" type="number" min="0" max="500" step="1" inputmode="numeric" value="${esc(this._ftp)}" required>
                     </label>
-                    <label class="field"><span class="field__label">Weight <span class="rm--unit">(${weightUnit})</span></span>
+                    <label class="field"><span class="field__label">${esc(t('rider.weight'))} <span class="rm--unit">(${weightUnit})</span></span>
                         <input class="input" name="weight" type="number" min="1" max="1100" step="1" inputmode="numeric" value="${esc(weightDisplay)}" required>
                     </label>
                 </div>
                 <div class="rm--metrics-foot">
-                    <button type="submit" class="btn btn--secondary rm--btn">Save metrics</button>
-                    <span class="rm--metrics-status" role="status" aria-live="polite">${this._metricsSaved ? 'Saved' : ''}</span>
+                    <button type="submit" class="btn btn--secondary rm--btn">${esc(t('rider.saveMetrics'))}</button>
+                    <span class="rm--metrics-status" role="status" aria-live="polite">${this._metricsSaved ? esc(t('rider.saved')) : ''}</span>
                 </div>
             </form>
-            <h3 class="rm--h">Heart rate &amp; running thresholds</h3>
+            <h3 class="rm--h">${esc(t('rider.hrRunThresholds'))}</h3>
             <hr-thresholds></hr-thresholds>`;
     }
 
@@ -207,41 +214,41 @@ class RiderMenu extends HTMLElement {
     render_account() {
         const r = riders.current();
         this.$body.innerHTML = `
-            <p class="rm--lead">${esc(r.name)}'s activities, workouts and settings are kept on this device.</p>
+            <p class="rm--lead">${esc(t('rider.accountKeptLocal', {name: r.name}))}</p>
             ${platform.android ? '<computer-connect></computer-connect>' : '<phone-connect></phone-connect>'}
             <daft-panel></daft-panel>
-            <p class="rm--note"><button type="button" class="btn btn--quiet rm--btn" data-act="welcome">Show the welcome screen</button></p>`;
+            <p class="rm--note"><button type="button" class="btn btn--quiet rm--btn" data-act="welcome">${esc(t('rider.showWelcome'))}</button></p>`;
     }
 
     render_users() {
         const list = riders.list();
         this.$body.innerHTML = `
-            <h3 class="rm--h">Athletes on this device</h3>
-            <ul class="rm--list">
+            <h3 class="rm--h">${esc(t('rider.athletesOnDevice'))}</h3>
+            <ul class="rm--list list-reset">
                 ${list.map(r => `
                 <li class="rm--row list-row${r.current ? ' is-current' : ''}">
-                    <button type="button" class="rm--avatar rm--avatar-btn" data-act="pick-avatar" data-id="${esc(r.id)}" title="Change photo" aria-label="Change photo for ${esc(r.name)}">${avatarMarkup(r)}</button>
+                    <button type="button" class="rm--avatar rm--avatar-btn" data-act="pick-avatar" data-id="${esc(r.id)}" title="${esc(t('rider.changePhoto'))}" aria-label="${esc(t('rider.changePhoto'))} ${esc(r.name)}">${avatarMarkup(r)}</button>
                     <span class="rm--who">
                         <b>${esc(r.name)}</b>
                     </span>
                     <span class="rm--actions">
-                        ${r.current ? '<span class="rm--tag badge">Active</span>' :
-                          `<button type="button" class="btn rm--btn" data-act="switch" data-id="${esc(r.id)}">Switch</button>`}
-                        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-act="rename" data-id="${esc(r.id)}">Rename</button>
+                        ${r.current ? `<span class="rm--tag badge">${esc(t('rider.active'))}</span>` :
+                          `<button type="button" class="btn rm--btn" data-act="switch" data-id="${esc(r.id)}">${esc(t('rider.switch'))}</button>`}
+                        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-act="rename" data-id="${esc(r.id)}">${esc(t('rider.rename'))}</button>
                         ${!r.current && r.id !== riders.DEFAULT_ID ?
-                          `<button type="button" class="btn rm--btn rm--quiet rm--danger btn--quiet btn--danger" data-act="remove" data-id="${esc(r.id)}">Remove</button>` : ''}
+                          `<button type="button" class="btn rm--btn rm--quiet rm--danger btn--quiet btn--danger" data-act="remove" data-id="${esc(r.id)}">${esc(t('common.remove'))}</button>` : ''}
                     </span>
                 </li>`).join('')}
             </ul>
-            <form class="rm--form rm--inline" data-form="add-rider">
-                <label class="field">New athlete <input class="input" name="name" maxlength="40" placeholder="Name" required></label>
-                <button type="submit" class="btn rm--btn rm--primary btn--primary">Add athlete</button>
+            <form class="rm--form stack rm--inline" data-form="add-rider">
+                <label class="field">${esc(t('rider.newAthlete'))} <input class="input" name="name" maxlength="40" placeholder="${esc(t('common.name'))}" required></label>
+                <button type="submit" class="btn rm--btn rm--primary btn--primary">${esc(t('rider.addAthlete'))}</button>
             </form>
-            <p class="rm--note">Switching reloads the app with that athlete's data. Removing an athlete deletes their data and account key from this device: back up their account first.</p>`;
+            <p class="rm--note">${esc(t('rider.switchReloadNote'))}</p>`;
     }
 
     // two-step confirmation for destructive buttons
-    confirmed(btn, label = 'Click again to confirm') {
+    confirmed(btn, label = t('common.tapAgainConfirm')) {
         if(btn.dataset.armed === '1') return true;
         btn.dataset.armed = '1';
         btn.dataset.label = btn.textContent;
@@ -375,6 +382,8 @@ class RiderMenu extends HTMLElement {
 
     disconnectedCallback() {
         this.abort?.abort();
+        this._offLocale?.();
+        this._offLocale = null;
         clearTimeout(this._metricsSavedTimer);
     }
 }

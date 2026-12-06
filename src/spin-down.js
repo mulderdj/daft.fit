@@ -9,7 +9,7 @@
 // when the count reaches that trainer's threshold. The default threshold is 10
 // rides for trainer names known to need spin-downs and off for the rest; the
 // rider can change it on the Smart Trainer card. The spin-down itself is done
-// in the trainer maker's app; Soigneur only keeps count.
+// in the trainer maker's app; DAFT.fit only keeps count.
 //
 // State lives in `sources.spinDownTrainers` (this device's settings):
 //   {[trainerId]: {name, every, rides, at}}

@@ -1,6 +1,6 @@
 // @ts-check
 //
-// Soigneur Studio's FIT files: reading (FITjs.decode / decodeFit), writing a
+// DAFT.fit's FIT files: reading (FITjs.decode / decodeFit), writing a
 // recorded ride (localActivity.encode), reading a course (localCourse.decode)
 // and CRCs. Our own codec (codec.js, profile.js), from the FIT protocol.
 //

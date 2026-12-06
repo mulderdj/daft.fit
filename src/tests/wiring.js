@@ -24,7 +24,7 @@ async function show(test, result) {
 
 // the log survives a page reload in this tab: the restored session starts a
 // new run (db:workoutStatus), then workout:restore hands it the kept log
-const KEY = 'soigneur:test-run';
+const KEY = 'daft:test-run';
 function keep(r) {
     try { sessionStorage.setItem(KEY, JSON.stringify({id: r.workout.id, log: r.log, rampEnded: r.ramp.ended})); } catch(e) {}
 }

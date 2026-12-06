@@ -308,7 +308,7 @@ function Editor() {
         id: uuid(),
         meta: {
             name: 'New Workout',
-            author: 'Soigneur Studio',
+            author: 'DAFT.fit',
             category: 'SweetSpot',
             description: 'Best workout ever!',
             type: 'bike',

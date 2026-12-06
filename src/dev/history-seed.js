@@ -33,7 +33,7 @@ function buildSeededWorkout(key) {
         meta: {
             name: tpl.name,
             category: 'Generated',
-            author: 'Soigneur Studio',
+            author: 'DAFT.fit',
             description: '',
         },
         intervals: tpl.blocks.map(([duration, power]) => ({
@@ -182,7 +182,7 @@ function generateHistory({ today = '', days = 120, ftp = 250, weight = 75, seed 
         zwo: null,
         rideId: null,
         deleted: false,
-        origin: 'soigneur',
+        origin: 'daft',
         updatedAt: 0,
         dirty: false,
     });
@@ -204,7 +204,7 @@ function generateHistory({ today = '', days = 120, ftp = 250, weight = 75, seed 
         zwo: null,
         rideId: null,
         deleted: false,
-        origin: 'soigneur',
+        origin: 'daft',
         updatedAt: 0,
         dirty: false,
     });
@@ -235,7 +235,7 @@ function generateHistory({ today = '', days = 120, ftp = 250, weight = 75, seed 
             weight,
             workoutId: null,
             remote: { source: 'GARMIN_CONNECT', externalId: null },
-            soigneurRideId: null,
+            daftRideId: null,
         });
     }
 
@@ -279,7 +279,7 @@ function generateHistory({ today = '', days = 120, ftp = 250, weight = 75, seed 
         ftp: null,
         weight,
         workoutId: null,
-        soigneurRideId: null,
+        daftRideId: null,
         version: 1,
         source: 'garmin',
         tss: null,

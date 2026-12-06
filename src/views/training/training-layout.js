@@ -18,6 +18,7 @@ import { currentLayout } from '../layout.js';
 import { LayoutEditor, editList } from '../layout-editor.js';
 import { confirmAction } from '../confirm.js';
 import { esc } from './format.js';
+import { t } from '../../i18n/index.js';
 
 const CLASS_LABEL = {phone: 'phone portrait', landscape: 'landscape', large: 'tablet & desktop'};
 const typing = el => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
@@ -32,28 +33,28 @@ class TrainingLayout {
         for(const [id, el] of Object.entries(cards)) el.dataset.tile = id;
 
         if(!button) {
-            tools.insertAdjacentHTML('afterbegin', `<button type="button" class="btn btn--secondary" data-tl-edit>Edit layout</button>`);
+            tools.insertAdjacentHTML('afterbegin', `<button type="button" class="btn btn--secondary" data-tl-edit data-i18n="layout.editLayout">${esc(t('layout.editLayout'))}</button>`);
             button = tools.querySelector('[data-tl-edit]');
         }
         this.$button = button;
         bar.innerHTML = `
             <div class="tl-edit" hidden>
                 <p class="tl-edit__note"></p>
-                <div class="tl-edit__actions">
-                    <button type="button" class="btn btn--secondary" data-tl="add">+ Card</button>
-                    <button type="button" class="btn btn--secondary" data-tl="undo" disabled aria-label="Undo layout change" title="Undo (Ctrl+Z)">Undo</button>
-                    <button type="button" class="btn btn--secondary" data-tl="redo" disabled aria-label="Redo layout change" title="Redo (Ctrl+Y)">Redo</button>
-                    <button type="button" class="btn btn--secondary" data-tl="reset">Reset</button>
-                    <button type="button" class="btn btn--secondary" data-tl="cancel">Cancel</button>
-                    <button type="button" class="btn btn--primary" data-tl="done">Done</button>
+                <div class="tl-edit__actions cluster cluster--wrap">
+                    <button type="button" class="btn btn--secondary" data-tl="add" data-i18n="training.addCard">${esc(t('training.addCard'))}</button>
+                    <button type="button" class="btn btn--secondary" data-tl="undo" disabled data-i18n="training.undo" data-i18n-aria="training.undoAria" data-i18n-title="training.undoTitle" aria-label="${esc(t('training.undoAria'))}" title="${esc(t('training.undoTitle'))}">${esc(t('training.undo'))}</button>
+                    <button type="button" class="btn btn--secondary" data-tl="redo" disabled data-i18n="training.redo" data-i18n-aria="training.redoAria" data-i18n-title="training.redoTitle" aria-label="${esc(t('training.redoAria'))}" title="${esc(t('training.redoTitle'))}">${esc(t('training.redo'))}</button>
+                    <button type="button" class="btn btn--secondary" data-tl="reset" data-i18n="training.reset">${esc(t('training.reset'))}</button>
+                    <button type="button" class="btn btn--secondary" data-tl="cancel" data-i18n="common.cancel">${esc(t('common.cancel'))}</button>
+                    <button type="button" class="btn btn--primary" data-tl="done" data-i18n="training.done">${esc(t('training.done'))}</button>
                 </div>
                 <span class="tl-live" aria-live="polite"></span>
             </div>
             <div class="tl-inspector-host" data-tl-inspector></div>
-            <dialog class="dialog tl-tray" aria-label="Add a card">
-                <h2 class="tl-tray__title">Add a card</h2>
+            <dialog class="dialog tl-tray" data-i18n-aria="training.addCardTitle" aria-label="${esc(t('training.addCardTitle'))}">
+                <h2 class="tl-tray__title" data-i18n="training.addCardTitle">${esc(t('training.addCardTitle'))}</h2>
                 <div class="tl-tray__list"></div>
-                <form method="dialog"><button class="btn btn--secondary">Close</button></form>
+                <form method="dialog"><button class="btn btn--secondary" data-i18n="common.close">${esc(t('common.close'))}</button></form>
             </dialog>`;
         this.$bar = bar.querySelector('.tl-edit');
         this.$note = bar.querySelector('.tl-edit__note');

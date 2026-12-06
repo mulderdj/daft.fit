@@ -1,4 +1,4 @@
-# Soigneur Studio: a walkthrough
+# DAFT.fit: a walkthrough
 
 A tour of what the app does, page by page. Click a picture to see it full size. The screenshots and the screencast come from the development build with a simulated rider and four months of generated training (`?simulate&history`), so every number in them is made up.
 
@@ -177,7 +177,7 @@ Fitness, fatigue and form need a training load (TSS) for every workout, also one
 
 <a href="img/analysis-desktop.png"><img src="img/analysis-desktop.png" alt="A ride's page: the summary and the whole ride on one chart" width="720"></a>
 
-**Analyse** in a day's dialog (and **Analyse** under *Workouts → Your rides*) opens a ride on its own page. It works for every ride: recorded in Soigneur, from Garmin, from intervals.icu, or an imported `.fit`. The back arrow returns to where you came from, and the page has its own link (`#ride=…`).
+**Analyse** in a day's dialog (and **Analyse** under *Workouts → Your rides*) opens a ride on its own page. It works for every ride: recorded in DAFT.fit, from Garmin, from intervals.icu, or an imported `.fit`. The back arrow returns to where you came from, and the page has its own link (`#ride=…`).
 
 - **The chart:** power (coloured by zone), target, heart rate, cadence and W′bal; speed and elevation for an outdoor ride. Intervals are shaded. Hover (or touch) for a read-out per second, drag to zoom in, double-click to zoom out, and switch series on and off with the chips above it. Pauses stay gaps.
 - **Where the file comes from:** a ride on this device is read here. Garmin and intervals.icu rides are fetched by your account server the first time you open them and kept there. intervals.icu doesn't hand out rides that came from Strava; the page says so and still shows the ride's summary.
@@ -209,10 +209,10 @@ Connect intervals.icu under *rider menu → Account* with your personal API key 
 - **Brings in your activities**: the last 2 years on the first sync, then every 15 minutes. That covers outdoor rides, rides from other apps, and other sports.
   - All sports count for form, weekly volume and the calendar.
   - Power curve, FTP and zones use cycling only.
-  - A ride recorded in Soigneur that is also on intervals.icu counts once. That holds whether it is Soigneur's own upload or a head unit that recorded the same ride, which the app recognises when the two overlap for at least 80 %.
+  - A ride recorded in DAFT.fit that is also on intervals.icu counts once. That holds whether it is DAFT.fit's own upload or a head unit that recorded the same ride, which the app recognises when the two overlap for at least 80 %.
 - **Keeps the plan the same on both sides.**
   - A workout planned on intervals.icu appears on the Training calendar and can be ridden.
-  - A workout planned in Soigneur appears on intervals.icu.
+  - A workout planned in DAFT.fit appears on intervals.icu.
   - Moving or removing a workout on one side follows on the other. When both sides changed it, the newer change wins.
 
 <a href="img/account.png"><img src="img/account.png" alt="The intervals.icu card in the account panel, with its sync status" width="440"></a>
@@ -226,7 +226,7 @@ The card shows when it last synced, how many activities came in, and how many we
 Connect Garmin under *rider menu → Account* with your Personal API key: Garmin Connect on the web, Settings, Personal API Key. Optionally enter the date the key expires; you get a warning a week before.
 
 - **Health data**: every 15 minutes, 90 days back at first. That covers overnight HRV, resting heart rate, sleep, Body Battery, stress, weight and VO2max.
-- **Activities**: 2 years back at first, then every 15 minutes, as a second source next to intervals.icu. A ride that arrives from several sources counts once: Soigneur's own recording, then Garmin, then imported `.fit`, then intervals.icu.
+- **Activities**: 2 years back at first, then every 15 minutes, as a second source next to intervals.icu. A ride that arrives from several sources counts once: DAFT.fit's own recording, then Garmin, then imported `.fit`, then intervals.icu.
 - **Threshold heart rate** per sport comes from your Garmin heart-rate zones, unless you set your own under *Settings*.
 - The key is for your own data, stays on the server, and only reads: Garmin's personal key can't send workouts to the watch.
 

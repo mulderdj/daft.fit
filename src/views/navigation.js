@@ -198,7 +198,7 @@ function startNavigation() {
         else initialSynced = true;
     });
     if(typeof window !== 'undefined') {
-        window.addEventListener('soigneur:back', e => {
+        window.addEventListener('daft:back', e => {
             if(navigateBack()) e.preventDefault();
         });
         window.addEventListener('popstate', applyHashRoute);

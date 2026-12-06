@@ -2,7 +2,7 @@
 
 Date: 2026-11-23
 Status: approach chosen by the rider after a try-out ("looks amazing, make it the default driver for the plots"); the calls marked *(my call)* are proposals, including four settled after a builder check (phone tap, the HRV range per night, Health's default range, no shared zoom).
-Branch: `charts-uplot`, on top of `soigneur-12a`. The try-out lives on `spike/uplot-form` and is not merged.
+Branch: `charts-uplot`, on top of `daft-12a`. The try-out lives on `spike/uplot-form` and is not merged.
 
 ## Intent
 

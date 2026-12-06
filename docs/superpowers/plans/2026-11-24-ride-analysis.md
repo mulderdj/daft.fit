@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Open any ride (Soigneur, Garmin, intervals.icu, imported .fit) on its own page: the whole ride on one chart, its intervals and planned against actual, endurance, W′bal and durability.
+**Goal:** Open any ride (DAFT.fit, Garmin, intervals.icu, imported .fit) on its own page: the whole ride on one chart, its intervals and planned against actual, endurance, W′bal and durability.
 
 **Architecture:** The account server gets and keeps each ride's FIT file (`GET /api/me/rides/:id/file`); the browser reads it (`readRide`), resamples to 1 s, and analyses it with pure functions in `src/analysis/` that feed the live ride's `SessionStats` for W′bal, matches, NP, zones and bests. A page `<ride-page>` (page `analysis`, hash `#ride=<id>`) shows it on uPlot.
 
@@ -30,7 +30,7 @@
 1. **A ride recorded with smart recording (points every few seconds) and a pause:** durations, NP and best efforts are right; the pause is a gap, not a flat line or zeros (Task 2 test).
 2. **A ride without power (most outdoor rides):** the page shows HR, speed and elevation and no NaN, empty power cards hidden (Task 4/6 tests).
 3. **A source refusing or a Strava-sourced intervals.icu ride:** the page shows the summary and the reason, never a blank page (Task 1 + Task 4 tests).
-4. **A Soigneur ride with its workout:** intervals line up with the steps even when the rider paused mid-workout (Task 3 test).
+4. **A DAFT.fit ride with its workout:** intervals line up with the steps even when the rider paused mid-workout (Task 3 test).
 5. **Opening `#ride=<id>` for a ride that doesn't exist:** a plain "ride not found" with a way back (Task 4 test).
 
 ---
@@ -72,7 +72,7 @@
 
 **Interfaces — Consumes:** Tasks 1–3. **Produces:** `openRide(id, from)` (sets `#ride=<id>`, page `analysis`); `<ride-page>` loading the summary at once, then the file (local `activity` store for own rides, else the server), states `loading | ready | error(reason) | not-found`; `<ride-chart>` on `UPlotCard`'s uPlot setup with power (zone colours), target, HR, cadence, W′bal, speed, elevation, interval shading, zoom, `zoomTo(start, end)`.
 
-- [ ] Tests first: the hash opens the ride; back returns to the page it came from; the summary shows before the file; each error reason in plain words with the summary; unknown id → not found with a back button; a ride without power has no power series. FAIL → implement → PASS; browser check with a Soigneur ride and a Garmin ride; commit `analysis: the ride page`.
+- [ ] Tests first: the hash opens the ride; back returns to the page it came from; the summary shows before the file; each error reason in plain words with the summary; unknown id → not found with a back button; a ride without power has no power series. FAIL → implement → PASS; browser check with a DAFT.fit ride and a Garmin ride; commit `analysis: the ride page`.
 
 ### Task 5: Intervals and planned against actual
 
@@ -88,6 +88,6 @@
 
 ### Task 7: Docs and visual check
 
-**Files:** `test/visual/check.js` (ride page from fixtures: a Soigneur workout ride and a no-power ride), `docs/walkthrough/` (Ride analysis section + shots), `README.md`, roadmap status.
+**Files:** `test/visual/check.js` (ride page from fixtures: a DAFT.fit workout ride and a no-power ride), `docs/walkthrough/` (Ride analysis section + shots), `README.md`, roadmap status.
 
 - [ ] Visual check at every size and theme → PASS; walkthrough capture; commit `analysis: docs and visual check`.

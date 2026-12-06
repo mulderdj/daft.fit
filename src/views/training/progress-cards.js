@@ -13,6 +13,7 @@ import { polarisedChart } from '../charts/insight-models.js';
 import { classifyIntensity } from '../../analysis/insights.js';
 import { esc } from './format.js';
 import { chipSelect } from './chip-select.js';
+import { t } from '../../i18n/index.js';
 
 const NUDGE = 0.05;
 
@@ -39,7 +40,7 @@ const segmented = (name, options, value) => chipSelect(name, 'opt', options, val
 class ToggleCard extends UPlotCard {
     head() {
         this.option = this.option ?? this.defaultOption;
-        return `<h2 class="card__title">${this.title}</h2>${this.options ? segmented(this.title, this.options, this.option) : ''}`;
+        return `<h2 class="card__title">${esc(this.title)}</h2>${this.options ? segmented(this.title, this.options, this.option) : ''}`;
     }
 
     onHeadClick(e) {
@@ -50,21 +51,26 @@ class ToggleCard extends UPlotCard {
     }
 }
 
-const VOLUME_SPORTS = [['all', 'All'], ['cycling', 'Cycling'], ['running', 'Running'], ['other', 'Other']];
+const volumeSports = () => [
+    ['all', t('training.topicAll')],
+    ['cycling', t('training.topicCycling')],
+    ['running', t('training.topicRunning')],
+    ['other', t('training.other')],
+];
 
 // hours or TSS per sport (stacked for All) and kJ, which is cycling only
 class VolumeCard extends ToggleCard {
-    get title() { return 'Weekly volume'; }
+    get title() { return t('training.weeklyVolume'); }
     get defaultOption() { return 'hours'; }
-    get options() { return [['hours', 'Hours'], ['tss', 'TSS'], ['kj', 'kJ']]; }
+    get options() { return [['hours', t('training.hours')], ['tss', 'TSS'], ['kj', 'kJ']]; }
     sportColors() {
         return {accent: token(this, '--accent'), cycling: token(this, '--accent'), running: token(this, '--good'), other: token(this, '--muted')};
     }
     head() {
         this.option = this.option ?? this.defaultOption;
         this.sport = this.sport ?? 'all';
-        const sportSeg = this.option === 'kj' ? '' : chipSelect('Sport', 'sport', VOLUME_SPORTS, this.sport);
-        return `<h2 class="card__title">${this.title}</h2><div class="mc-toggles">${sportSeg}${segmented(this.title, this.options, this.option)}</div>`;
+        const sportSeg = this.option === 'kj' ? '' : chipSelect(t('training.sport'), 'sport', volumeSports(), this.sport);
+        return `<h2 class="card__title">${esc(this.title)}</h2><div class="mc-toggles">${sportSeg}${segmented(this.title, this.options, this.option)}</div>`;
     }
     onHeadClick(e) {
         const sp = e.target.closest('[data-sport]');
@@ -72,23 +78,23 @@ class VolumeCard extends ToggleCard {
         super.onHeadClick(e);
     }
     foot() {
-        if(this.option === 'kj') return '<p class="card__note">kJ is the work done on the pedals, so only cycling counts.</p>';
+        if(this.option === 'kj') return `<p class="card__note">${esc(t('training.volumeKjNote'))}</p>`;
         if(this.sport !== 'all') return '';
         const c = this.sportColors();
-        return `<p class="card__note pc-legend">${VOLUME_SPORTS.slice(1).map(([k, label]) =>
-            `<span class="pc-key" style="background:${esc(c[k])}"></span> ${label}`).join(' ')}</p>`;
+        return `<p class="card__note pc-legend">${volumeSports().slice(1).map(([k, label]) =>
+            `<span class="pc-key" style="background:${esc(c[k])}"></span> ${esc(label)}`).join(' ')}</p>`;
     }
     chart() { return volumeChart(this.data, this.option, this.sportColors(), this.option === 'kj' ? 'cycling' : this.sport ?? 'all'); }
 }
 
-const CURVE_LEGEND = {
-    all:   ['Last 6 weeks', 'All time'],
-    '90d': ['Last 90 days', 'All time'],
-    prior: ['Last 90 days', 'Prior season'],
-};
+const curveLegend = () => ({
+    all:   [t('training.last6Weeks'), t('training.allTime')],
+    '90d': [t('training.last90Days'), t('training.allTime')],
+    prior: [t('training.last90Days'), t('training.priorSeason')],
+});
 
 class CurveCard extends ToggleCard {
-    get title() { return 'Power curve'; }
+    get title() { return t('training.powerCurve'); }
     get defaultOption() { return 'w'; }
     get options() { return [['w', 'W'], ['wkg', 'W/kg']]; }
     head() {
@@ -96,10 +102,10 @@ class CurveCard extends ToggleCard {
         this.compare = this.compare ?? 'all';
         const unitSeg = segmented(this.title, this.options, this.option);
         this.where = this.where ?? 'all';
-        const cmpSeg = chipSelect('Compare', 'compare', [['all', 'All time'], ['90d', '90 days'], ['prior', 'Prior season']], this.compare);
+        const cmpSeg = chipSelect(t('training.compare'), 'compare', [['all', t('training.allTime')], ['90d', t('training.days90')], ['prior', t('training.priorSeason')]], this.compare);
         // indoor (virtual and trainer rides) and outdoor power, apart or together
-        const whereSeg = chipSelect('Where', 'where', [['all', 'All rides'], ['outdoor', 'Outdoor'], ['indoor', 'Indoor']], this.where);
-        return `<h2 class="card__title">${this.title}</h2><div class="mc-toggles">${cmpSeg}${unitSeg}${whereSeg}</div>`;
+        const whereSeg = chipSelect(t('training.where'), 'where', [['all', t('training.allRides')], ['outdoor', t('training.outdoor')], ['indoor', t('training.indoor')]], this.where);
+        return `<h2 class="card__title">${esc(this.title)}</h2><div class="mc-toggles">${cmpSeg}${unitSeg}${whereSeg}</div>`;
     }
     onHeadClick(e) {
         const cmp = e.target.closest('[data-compare]');
@@ -109,12 +115,13 @@ class CurveCard extends ToggleCard {
         super.onHeadClick(e);
     }
     foot() {
-        const [rec, ref] = CURVE_LEGEND[this.compare ?? 'all'] ?? CURVE_LEGEND.all;
+        const legends = curveLegend();
+        const [rec, ref] = legends[this.compare ?? 'all'] ?? legends.all;
         const model = modelFit?.ok && (this.where ?? 'all') === 'all';
-        const where = this.where === 'indoor' ? '<p class="card__note">Indoor: virtual rides and rides on a trainer, including those recorded in Soigneur.</p>'
-            : this.where === 'outdoor' ? '<p class="card__note">Outdoor: every ride not marked virtual or indoor.</p>' : '';
-        return `<p class="card__note pc-legend"><span class="pc-key pc-key--recent"></span> ${rec} <span class="pc-key pc-key--all"></span> ${ref}${
-            model ? ' <span class="pc-key pc-key--model"></span> Model' : ''}</p>${where}`;
+        const where = this.where === 'indoor' ? `<p class="card__note">${esc(t('training.curveIndoorNote'))}</p>`
+            : this.where === 'outdoor' ? `<p class="card__note">${esc(t('training.curveOutdoorNote'))}</p>` : '';
+        return `<p class="card__note pc-legend"><span class="pc-key pc-key--recent"></span> ${esc(rec)} <span class="pc-key pc-key--all"></span> ${esc(ref)}${
+            model ? ` <span class="pc-key pc-key--model"></span> ${esc(t('training.model'))}` : ''}</p>${where}`;
     }
     chart() {
         const where = this.where ?? 'all';

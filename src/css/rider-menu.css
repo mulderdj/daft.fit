@@ -203,12 +203,6 @@ rider-menu {
 
 /* ---------- lists, cards ---------- */
 
-.rm--list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
 .rm--row.list-row {
     padding-left: 0;
     padding-right: 0;
@@ -259,18 +253,6 @@ rider-menu {
 
 /* ---------- athlete metrics (Profile) ---------- */
 
-.rm--metrics {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-}
-
-.rm--metrics-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-}
-
 .rm--metrics-grid .input {
     font-family: var(--font-num);
     font-size: var(--text-l);
@@ -282,13 +264,19 @@ rider-menu {
     font-weight: var(--weight-regular);
 }
 
-.rm--metrics-foot {
+.rm--metrics-foot,
+.hr-thresholds__foot {
     display: flex;
     align-items: center;
     gap: var(--space-3);
 }
 
-.rm--metrics-status {
+.hr-thresholds__foot {
+    margin-top: var(--space-1);
+}
+
+.rm--metrics-status,
+.hr-thresholds__status {
     color: var(--good);
     font-size: var(--text-s);
     font-weight: var(--weight-medium);
@@ -296,19 +284,6 @@ rider-menu {
 
 .rm--body hr-thresholds {
     margin-top: var(--space-1);
-}
-
-.hr-thresholds__foot {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    margin-top: var(--space-1);
-}
-
-.hr-thresholds__status {
-    color: var(--good);
-    font-size: var(--text-s);
-    font-weight: var(--weight-medium);
 }
 
 /* ---------- buttons, forms ---------- */
@@ -327,9 +302,6 @@ rider-menu {
 }
 
 .rm--form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
     max-width: 420px;
 }
 

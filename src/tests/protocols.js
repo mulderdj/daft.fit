@@ -35,7 +35,7 @@ function workout(test, name, subcategory, description, intervals) {
     return {
         id: `builtin-test-${test}`,
         meta: {
-            name, category: 'Test', subcategory, author: 'Soigneur', description, test,
+            name, category: 'Test', subcategory, author: 'DAFT.fit', description, test,
             sportType: 'bike',
             duration: intervals.reduce((a, i) => a + i.duration, 0),
         },

@@ -1807,7 +1807,7 @@ class MaterialSeedControl extends HTMLElement {
             this.innerHTML = `
                 <div class="list--row--inner option list-row material-seed__row">
                     <div class="option--name">Theme color</div>
-                    <div class="material-seed__controls">
+                    <div class="material-seed__controls cluster">
                         <input type="color" class="material-seed__picker" aria-label="Material You seed color" title="Pick seed color">
                         <button type="button" class="btn btn--secondary material-seed__wall">Wallpaper</button>
                         <input type="file" class="material-seed__file" accept="image/*" hidden>
@@ -2177,7 +2177,7 @@ class VoiceCoachSettings extends HTMLElement {
 
 customElements.define('voice-coach-settings', VoiceCoachSettings);
 
-const COMPAT_DISMISSED = 'soigneur:compat-dismissed';
+const COMPAT_DISMISSED = 'daft:compat-dismissed';
 const BLE_RELEVANT_PAGES = new Set(['home', 'settings']);
 
 class CompatibilityCheck extends HTMLElement {

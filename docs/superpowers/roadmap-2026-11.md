@@ -55,9 +55,9 @@ The list below is from before Phases 1–3. The parts that needed the account se
   - **6 (first parts):** Rider model (best power at 21 durations, fitted CP & W′ feeding W′bal, power profile, fitted curve, and weekly durability tracking after 1,000 / 2,000 / 3,000 kJ via summary v4). Later: CP & W′ trend, comparing with own best.
   - **7:** Ride analysis (chart, intervals and planned vs actual, decoupling, W′bal and matches, durability, best efforts, zones; files fetched and kept by the account server). Later: readiness beside the ride, maps, comparing rides.
   - **8:** Season planning (A/B/C goal events, Base/Build/Peak/Taper phases on the calendar, B-goal mini-tapers, race-day form forecast with taper guidance, coach tools for goals). Goal events don't sync with intervals.icu.
-  - **9:** Built-in ride tests (ramp, 3 + 12 min, 20 min, 2 × 8 min, sprint) with result screen; power match, fuelling tile and reminders, lap shortcut and audio cues; spin-down reminder per trainer after N rides (Smart Trainer card; on by default for trainers that need it). Voice coach (browser speech, English): chattiness Off / Intervals / Plus recap / Plus during, five tones (Cheerleader → Roast), voice choice with preview. Later: running the spin-down from Soigneur (12b), more languages, an optional cloud voice.
+  - **9:** Built-in ride tests (ramp, 3 + 12 min, 20 min, 2 × 8 min, sprint) with result screen; power match, fuelling tile and reminders, lap shortcut and audio cues; spin-down reminder per trainer after N rides (Smart Trainer card; on by default for trainers that need it). Voice coach (browser speech, English): chattiness Off / Intervals / Plus recap / Plus during, five tones (Cheerleader → Roast), voice choice with preview. Later: running the spin-down from DAFT.fit (12b), more languages, an optional cloud voice.
   - **10:** Efficiency factor, aerobic decoupling, durability, readiness against rides, intensity distribution, plan compliance, weight & W/kg trend, power curve against the prior season, and the weekly summary on Training.
-  - **12a:** Soigneur Studio identity (name, SS bicycle logo, icons, About, privacy, README, NOTICE, Docker names) and passing test suite.
+  - **12a:** DAFT.fit identity (name, SS bicycle logo, icons, About, privacy, README, NOTICE, Docker names) and passing test suite.
   - **Charts & layout:** All charts unified on uPlot (Training, Ride Analysis, and lazy-loaded `LiveChart` on Ride); adjustable tiles and swipeable Ride screens.
   - **11:** Sharing for coach, club and family: an athlete shares with another account (see; health, plan and comment as permissions; accept, change, revoke), the other account switches to the athlete's Training page and ride analysis, plans for them with the AI coach's checks (labelled with their name), and both comment per day with notices. Coach accounts (a third role with no Ride page) and an athlete picker that scales to many athletes.
   - **AI coach (MCP):** Access tokens, 8 read tools, 5 plan-write tools with guardrails, 3 prompts, and setup guide (`docs/mcp-coach.md`).
@@ -182,7 +182,7 @@ Status (2026-11-30): merged in `main` (all items below).
 - **A weekly summary** of what changed.
 
 ### 11. Coach
-Status (2026-12-01): merged in `main`, as sharing that each athlete controls, plus coach accounts (no Ride page; the server refuses rides, connections, AI keys and sharing from them) with an athlete picker (works alone, for families, clubs and paid coaches on the same server). Comments are one thread per day. Not included: linking separate Soigneur servers.
+Status (2026-12-01): merged in `main`, as sharing that each athlete controls, plus coach accounts (no Ride page; the server refuses rides, connections, AI keys and sharing from them) with an athlete picker (works alone, for families, clubs and paid coaches on the same server). Comments are one thread per day. Not included: linking separate DAFT.fit servers.
 
 - A coach role on the account server. Coaches see their athletes' calendars and rides, plan sessions for them, and comment on rides.
 
@@ -204,7 +204,7 @@ Measured on 2026-11-23 against upstream (dvmarinoff/Auuki, last commit 2026-11-0
 The rider rides a **Tacx trainer with Garmin sensors** and has an ANT+ stick, but prefers Bluetooth.
 
 - **12a: Identity.**
-  - The new name is **Soigneur Studio** (chosen by the rider on 2026-11-23; technical name `soigneur-studio`, short name "Soigneur"). "Studio" is the same word in English, French, Dutch, German and Italian; the rider lives in France and wanted an international name.
+  - The new name is **DAFT.fit** (chosen by the rider on 2026-11-23; technical name `daft-fit`, short name "DAFT.fit"). "Studio" is the same word in English, French, Dutch, German and Italian; the rider lives in France and wanted an international name.
   - The manifest, icon, About and privacy pages carry the new name.
   - The README rewritten as this project's own, with a "based on Auuki by dvmarinoff" credit and a NOTICE file.
   - The AGPL licence and upstream's copyright notice stay.
@@ -218,7 +218,7 @@ The rider rides a **Tacx trainer with Garmin sensors** and has an ANT+ stick, bu
   - **Tests to write:** upstream's power and speed/cadence parser tests were removed in 12a (written for an older API); 12b writes new ones for those services.
 - **Device coverage, checked against the code (2026-11-24),** from the rider's list of devices, protocols and developer docs:
 
-  | Device / protocol | In Soigneur today | In 12b |
+  | Device / protocol | In DAFT.fit today | In 12b |
   |---|---|---|
   | Bluetooth standard: FTMS (trainer control), Cycling Power, CSC, Heart Rate (+ Battery, Device Info) | all, incl. ERG and resistance through FTMS | the core: rebuilt first |
   | Tacx (the rider's trainer) | FTMS, and FE-C over Bluetooth | FTMS in the core; FE-C over Bluetooth as an add-on |
@@ -231,7 +231,7 @@ The rider rides a **Tacx trainer with Garmin sensors** and has an ANT+ stick, bu
   | Polar PMD (raw ECG / HRV) | no | not needed: standard HR gives RR intervals |
   | Running: foot pods and Stryd (RSC 0x1814; Stryd's power through the Cycling Power service), treadmills (FTMS Treadmill Data, speed and incline control) | no | not in 12b; the layer is built so these fit as services later (subproject 13) |
 
-  Note on the list: "Garmin cloud APIs need a business partner application" is true of the partner Health API; the Personal API (since October 2026, own key, personal use) is what Soigneur uses.
+  Note on the list: "Garmin cloud APIs need a business partner application" is true of the partner Health API; the Personal API (since October 2026, own key, personal use) is what DAFT.fit uses.
 - **12c: FIT.** Noted in 12a: every exported record carries latitude/longitude 0,0 and zero values for absent sensors (altitude, grade, Moxy, core temperature) instead of FIT's "invalid" value; some apps may place the ride off the coast of Africa. Exports are otherwise valid (checked with an independent decoder). Garmin's official FIT JavaScript SDK (reads and writes FIT) is **ruled out**. Its FIT Protocol License §2(d) forbids distributing it under a licence that requires source disclosure or the right to modify, which AGPL does. MIT alternatives (fit-file-parser) carry Garmin's profile tables too. So upstream's FIT code stays for now, later trimmed to the messages we use.
 - **12d: ANT+ stays upstream's,** as a backup for the rider's stick, with no development. Garmin's ANT+ terms limit sharing the network key.
 

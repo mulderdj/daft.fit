@@ -1,6 +1,6 @@
 {
-  "appId": "app.soigneur.studio",
-  "appName": "Soigneur",
+  "appId": "fit.daft.app",
+  "appName": "DAFT.fit",
   "webDir": "dist",
   "android": {
     "allowMixedContent": false

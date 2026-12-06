@@ -8,11 +8,14 @@
 // `actions` defaults to the training history (tests swap it).
 //
 
+import './day-dialog.css';
 import { showToast } from '../toast.js';
 import { history } from '../../training/history.js';
+import '@daft/ui/components/zone-bar.js';
 import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan, EVENT_TYPES, eventTypeLabel } from '../../training/season.js';
 import { esc, fmtDuration, fmtDay, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
+import { t } from '../../i18n/index.js';
 import { intervalsToGraph } from '../workout-graph.js';
 import { openRide } from '../analysis/open-ride.js';
 import { confirmAction } from '../confirm.js';
@@ -41,7 +44,7 @@ function goalFormHtml(goalForm, defaultDay) {
     return `
         <form class="dd-goal-form" aria-label="${g ? 'Edit goal event' : 'Add goal event'}">
             <h3 class="dd-sub">${g ? 'Edit goal event' : 'Add goal event'}</h3>
-            <div class="dd-goal-grid">
+            <div class="dd-goal-grid grid-2">
                 <label class="field dd-goal-name">Event name
                     <input type="text" class="input" name="goalName" required maxlength="120" value="${esc(g?.name ?? '')}" placeholder="e.g. Solstice Gran Fondo">
                 </label>
@@ -69,7 +72,7 @@ function goalFormHtml(goalForm, defaultDay) {
                     <input type="text" class="input" name="goalNotes" maxlength="500" value="${esc(notes)}" placeholder="Course notes, target power or pacing…">
                 </label>
             </div>
-            <div class="dd-goal-actions">
+            <div class="dd-goal-actions cluster cluster--wrap">
                 <button type="submit" class="btn btn--primary">${g ? 'Save goal' : 'Add goal'}</button>
                 <button type="button" class="btn" data-cancel-goal>Cancel</button>
             </div>
@@ -78,11 +81,11 @@ function goalFormHtml(goalForm, defaultDay) {
 
 // a ride's time in each power zone as one thin bar (rides with power only)
 function zoneBar(r) {
-    const zones = (r.zoneSeconds ?? []).map((s, i) => ({zone: i + 1, s: Number(s) || 0})).filter(z => z.s > 0);
+    const raw = (r.zoneSeconds ?? []).map(s => Number(s) || 0);
+    const zones = raw.map((s, i) => ({zone: i + 1, s})).filter(z => z.s > 0);
     if(zones.length === 0) return '';
     const label = 'Time in zones: ' + zones.map(z => `Z${z.zone} ${minutes(z.s)}`).join(', ');
-    return `<div class="dd-zones" role="img" aria-label="${esc(label)}" title="${esc(label)}">${
-        zones.map(z => `<span class="dd-zone" data-zone="${z.zone}" style="flex-grow: ${z.s}"></span>`).join('')}</div>`;
+    return `<df-zone-bar class="dd-zones" zones="${esc(JSON.stringify(raw))}" label="${esc(label)}"></df-zone-bar>`;
 }
 
 // "How hard was it?" 1–10, for a workout without power or heart rate
@@ -319,39 +322,39 @@ class DayDialog extends HTMLElement {
                 <h2 class="card__title">${esc(fmtDay(this.day, {weekday: 'long', day: 'numeric', month: 'long'}))}</h2>
                 <button type="button" class="btn btn--icon" data-close aria-label="Close">×</button>
             </div>
-            ${goals.length ? `<h3 class="dd-sub">Goal events</h3><ul class="dd-list dd-goals">${goals.map(g => `
+            ${goals.length ? `<h3 class="dd-sub">${esc(t('dialog.goalEvents'))}</h3><ul class="dd-list dd-goals list-reset">${goals.map(g => `
                 <li class="list-row dd-goal" data-priority="${esc(g.priority)}">
                     <div class="list-row__main">
                         <div class="list-row__title"><span class="badge cal-goal__prio" data-priority="${esc(g.priority)}">${esc(g.priority)}</span> ${esc(g.name)}</div>
                         ${goalMeta(g) || g.origin === 'ai' ? `<div class="list-row__meta">${esc(goalMeta(g))}${g.origin === 'ai' ? ' <span class="badge badge-ai">AI</span>' : ''}</div>` : ''}
                         ${g.notes ? `<div class="dd-goal__notes">${esc(g.notes)}</div>` : ''}
                     </div>
-                    ${ro ? '' : `<button type="button" class="btn" data-edit-goal="${esc(g.id)}">Edit</button>
-                    <button type="button" class="btn btn--danger" data-remove-goal="${esc(g.id)}">Remove</button>`}
+                    ${ro ? '' : `<button type="button" class="btn" data-edit-goal="${esc(g.id)}">${esc(t('dialog.edit'))}</button>
+                    <button type="button" class="btn btn--danger" data-remove-goal="${esc(g.id)}">${esc(t('dialog.remove'))}</button>`}
                 </li>`).join('')}</ul>` : ''}
             ${ro ? '' : goalFormHtml(this.goalForm, this.day)}
-            ${rides.length ? `<h3 class="dd-sub">Activities</h3><ul class="dd-list">${rides.map(r => { const e = planOf(r); return `
+            ${rides.length ? `<h3 class="dd-sub">${esc(t('dialog.activities'))}</h3><ul class="dd-list list-reset">${rides.map(r => { const e = planOf(r); return `
                 <li class="list-row dd-ride${r.hidden ? ' is-hidden' : ''}${e ? ' dd-done' : ''}"><div class="list-row__main"><div class="list-row__title">${esc(r.name)}</div>
                     <div class="list-row__meta">${e ? `<span class="badge">done</span> ` : ''}${sportLabelFor(r) ? `${esc(sportLabelFor(r))} · ` : ''}${fmtDuration(r.duration)} · ${fmtTss(r.tss)} TSS${planned(e)}${loadTag(r.loadSource) ? ` <span class="badge cal-load" title="${esc(loadTitle(r.loadSource))}">${loadTag(r.loadSource)}</span>` : ''}${Number.isFinite(r.np) ? ` · NP ${Math.round(r.np)} W` : ''}${r.hidden ? ' · hidden' : ''}${e?.origin === 'intervals' ? ' <span class="badge badge-icu">intervals.icu</span>' : ''}</div>${zoneBar(r)}${e ? graph(e) : ''}</div>
-                    ${r.hidden ? '' : `<button type="button" class="btn btn--primary" data-analyse="${esc(r.id)}">Analyse</button>`}
+                    ${r.hidden ? '' : `<button type="button" class="btn btn--primary" data-analyse="${esc(r.id)}">${esc(t('dialog.analyse'))}</button>`}
                     ${ridesRo ? '' : r.hidden ?
                       `<button type="button" class="btn" data-show="${esc(r.id)}">Show</button>` :
                       `<button type="button" class="btn" data-hide="${esc(r.id)}">Hide ${itemKind(r)}</button>`}
-                    ${ridesRo ? '' : `<button type="button" class="btn btn--danger" data-delete-ride="${esc(r.id)}">Delete</button>`}
+                    ${ridesRo ? '' : `<button type="button" class="btn btn--danger" data-delete-ride="${esc(r.id)}">${esc(t('common.delete'))}</button>`}
                     ${!ridesRo && (r.loadSource === 'rpe' || r.loadSource === 'estimate') ? rating(r) : ''}</li>`; }).join('')}</ul>` : ''}
-            ${entries.length ? `<h3 class="dd-sub">Planned</h3><ul class="dd-list">${entries.map(e => `
+            ${entries.length ? `<h3 class="dd-sub">${esc(t('dialog.planned'))}</h3><ul class="dd-list list-reset">${entries.map(e => `
                 <li class="list-row"><div class="list-row__main"><div class="list-row__title">${esc(e.workout?.meta?.name ?? e.name ?? 'Workout')}</div>
                     <div class="list-row__meta"><span class="badge">${planStatus(e, today)}</span>
                         ${e.workout ? `${Math.round(plannedTss(e.workout, this.data.ftp))} TSS` : 'The workout from intervals.icu could not be read, so it can\'t be ridden here.'}
                         ${e.origin === 'intervals' ? '<span class="badge badge-icu">intervals.icu</span>' : e.origin === 'ai' ? '<span class="badge badge-ai" title="Planned by an AI app, with your OK">AI</span>' : ''}${by(e)}</div>
                     ${graph(e)}</div>
                     ${ro ? '' : `<label class="field dd-move">Move to<input type="date" class="input" data-move="${esc(e.id)}" value="${esc(e.day)}"></label>
-                    ${e.workout && !e.rideId && !this.data.viewing ? `<button type="button" class="btn btn--primary" data-ride="${esc(e.id)}">Ride this workout</button>` : ''}
-                    <button type="button" class="btn btn--danger" data-remove="${esc(e.id)}">Remove</button>`}</li>`).join('')}</ul>` : ''}
+                    ${e.workout && !e.rideId && !this.data.viewing ? `<button type="button" class="btn btn--primary" data-ride="${esc(e.id)}">${esc(t('dialog.rideThisWorkout'))}</button>` : ''}
+                    <button type="button" class="btn btn--danger" data-remove="${esc(e.id)}">${esc(t('dialog.remove'))}</button>`}</li>`).join('')}</ul>` : ''}
             ${this.commentsHtml()}
-            ${canPlan ? `<h3 class="dd-sub">Plan a workout</h3>
-            <input type="search" class="input dd-search" placeholder="Search your workouts" aria-label="Search your workouts">
-            <ul class="dd-library"></ul>` : ''}`;
+            ${canPlan ? `<h3 class="dd-sub">${esc(t('dialog.planWorkout'))}</h3>
+            <input type="search" class="input dd-search" placeholder="${esc(t('dialog.searchWorkouts'))}" aria-label="${esc(t('dialog.searchWorkouts'))}">
+            <ul class="dd-library list-reset"></ul>` : ''}`;
         if(canPlan) this.renderLibrary('');
     }
 
@@ -360,16 +363,16 @@ class DayDialog extends HTMLElement {
         if(!this.commenter) return '';
         const list = (this.data.comments ?? []).filter(c => c.day === this.day);
         const when = t => new Date(t).toLocaleString(undefined, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
-        return `<h3 class="dd-sub">Comments</h3>
-            ${list.length ? `<ul class="dd-list dd-comments">${list.map(c => `
+        return `<h3 class="dd-sub">${esc(t('dialog.comments'))}</h3>
+            ${list.length ? `<ul class="dd-list dd-comments list-reset">${list.map(c => `
                 <li class="list-row dd-comment${c.mine ? ' is-mine' : ''}"><div class="list-row__main">
                     <div class="list-row__meta"><b>${esc(c.author?.name ?? '')}</b>${c.role === 'ai' ? ' <span class="badge">AI</span>' : ''} · ${esc(when(c.createdAt))}${c.rideId ? ' · on an activity' : ''}</div>
                     <div class="dd-comment__text">${esc(c.text)}</div></div>
-                    ${c.mine ? `<button type="button" class="btn btn--quiet" data-del-comment="${esc(c.id)}" aria-label="Delete comment">Delete</button>` : ''}
+                    ${c.mine ? `<button type="button" class="btn btn--quiet" data-del-comment="${esc(c.id)}" aria-label="Delete comment">${esc(t('common.delete'))}</button>` : ''}
                 </li>`).join('')}</ul>` : ''}
             <form class="dd-comment-form">
                 <textarea class="input" name="text" rows="2" maxlength="1000" placeholder="Add a comment about this day" aria-label="Add a comment" required></textarea>
-                <button type="submit" class="btn">Send</button>
+                <button type="submit" class="btn">${esc(t('dialog.send'))}</button>
             </form>
             <p class="card__note dd-comment-error" hidden></p>`;
     }

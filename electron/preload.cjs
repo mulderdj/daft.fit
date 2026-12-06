@@ -4,7 +4,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('soigneurDesktop', {
+contextBridge.exposeInMainWorld('daftDesktop', {
     setTheme: info => ipcRenderer.invoke('theme:set', info),
     onBluetoothDevices: fn => {
         const listener = (_e, data) => fn(data);

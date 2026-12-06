@@ -41,7 +41,7 @@ const MAX_LINK = 1024;
 
 /** @returns {PairingBridge | null} */
 function desktopBridge() {
-  return /** @type {any} */ (globalThis).window?.soigneurDesktop?.pairing ?? null;
+  return /** @type {any} */ (globalThis).window?.daftDesktop?.pairing ?? null;
 }
 
 /** the phone's certificate as a short, readable ID: "AB12 CD34 EF56 7890" @param {Uint8Array} bytes */

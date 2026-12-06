@@ -11,7 +11,7 @@
 import { Capacitor } from '@capacitor/core';
 import { BleClient } from '@capacitor-community/bluetooth-le';
 
-const KNOWN = 'soigneur:native-ble-devices';   // ids of devices chosen before, for getDevices()
+const KNOWN = 'daft:native-ble-devices';   // ids of devices chosen before, for getDevices()
 
 /** @returns {string[]} */
 function knownIds() {

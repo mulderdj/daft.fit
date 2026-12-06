@@ -3,6 +3,7 @@ import { xf } from '../functions.js';
 import './connection-switch.js';
 import { startTermTips } from './term-tips.js';
 import './device-list.js';
+import './language-select.js';
 import './welcome.js';
 import './data-views.js';
 import './effect-views.js';

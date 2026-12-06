@@ -9,6 +9,7 @@
 import { xf } from '../functions.js';
 import { SENSORS, EXTRA, icon } from './sensor-icons.js';
 import { esc } from './training/format.js';
+import { t, onLocaleChange } from '../i18n/index.js';
 
 const PHONE = '(max-width: 599px)';
 const room = () => (window.matchMedia?.(PHONE)?.matches ? 3 : 6);
@@ -21,22 +22,29 @@ function fit(ids, max) {
 
 class SensorTray extends HTMLElement {
     connectedCallback() {
-        if(this.state) return;
-        this.state = Object.fromEntries(EXTRA.map(id => [id, 'off']));
-        for(const id of EXTRA) {
-            xf.sub(`${id}:connected`,    () => this.set(id, 'on'));
-            xf.sub(`${id}:connecting`,   () => this.set(id, 'loading'));
-            xf.sub(`${id}:disconnected`, () => this.set(id, 'off'));
+        if(!this.state) {
+            this.state = Object.fromEntries(EXTRA.map(id => [id, 'off']));
+            for(const id of EXTRA) {
+                xf.sub(`${id}:connected`,    () => this.set(id, 'on'));
+                xf.sub(`${id}:connecting`,   () => this.set(id, 'loading'));
+                xf.sub(`${id}:disconnected`, () => this.set(id, 'off'));
+            }
+            this.addEventListener('click', e => {
+                /** @type {HTMLElement|null} */
+                const b = /** @type {Element} */ (e.target).closest('[data-sensor], [data-more]');
+                if(!b) return;
+                if(b.dataset.more !== undefined) xf.dispatch('ui:sensor-panel', {for: 'more', ids: this.more, anchor: b});
+                else xf.dispatch('ui:sensor-panel', {for: b.dataset.sensor, anchor: b});
+            });
+            window.matchMedia?.(PHONE)?.addEventListener?.('change', () => this.render());
         }
-        this.addEventListener('click', e => {
-            /** @type {HTMLElement|null} */
-            const b = /** @type {Element} */ (e.target).closest('[data-sensor], [data-more]');
-            if(!b) return;
-            if(b.dataset.more !== undefined) xf.dispatch('ui:sensor-panel', {for: 'more', ids: this.more, anchor: b});
-            else xf.dispatch('ui:sensor-panel', {for: b.dataset.sensor, anchor: b});
-        });
-        window.matchMedia?.(PHONE)?.addEventListener?.('change', () => this.render());
+        if(!this._offLocale) this._offLocale = onLocaleChange(() => this.render());
         this.render();
+    }
+
+    disconnectedCallback() {
+        this._offLocale?.();
+        this._offLocale = null;
     }
 
     set(id, status) {
@@ -52,9 +60,10 @@ class SensorTray extends HTMLElement {
         this.more = more;
         const badge = status => `<span class="dot hdr-icon__dot ${status === 'on' ? 'on' : 'loading'}"></span>`;
         this.hidden = shown.length === 0;
+        const moreLabel = esc(t('ride.moreSensors', {count: more.length}));
         this.innerHTML = shown.map(id => `
             <button type="button" class="hdr-icon" data-sensor="${id}" aria-haspopup="dialog" title="${esc(SENSORS[id].name)}" aria-label="${esc(SENSORS[id].name)}">${icon(id)}${badge(this.state[id])}</button>`).join('') +
-            (more.length ? `<button type="button" class="hdr-icon hdr-icon--more" data-more aria-haspopup="dialog" title="${more.length} more sensors" aria-label="${more.length} more sensors">+${more.length}${badge(more.every(id => this.state[id] === 'on') ? 'on' : 'loading')}</button>` : '');
+            (more.length ? `<button type="button" class="hdr-icon hdr-icon--more" data-more aria-haspopup="dialog" title="${moreLabel}" aria-label="${moreLabel}">+${more.length}${badge(more.every(id => this.state[id] === 'on') ? 'on' : 'loading')}</button>` : '');
     }
 }
 

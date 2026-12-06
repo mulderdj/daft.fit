@@ -1,6 +1,6 @@
 // @ts-check
 //
-// Soigneur Local Activity Encoder (our FIT writer, codec.js).
+// DAFT.fit Local Activity Encoder (our FIT writer, codec.js).
 //
 // Encodes { records, laps, events, ftp, workout, sport } into a valid FIT 2.0
 // binary DataView with header & file CRCs, proper semicircle coordinates,
@@ -549,7 +549,7 @@ function writeWorkoutMesgs(encoder, workout, ftp, sport, subSport) {
 }
 
 /**
- * Encode a recorded Soigneur Studio session into a FIT 2.0 binary DataView.
+ * Encode a recorded DAFT.fit session into a FIT 2.0 binary DataView.
  *
  * @param {{
  *   records?: Array<Record<string, any>>,

@@ -1,7 +1,7 @@
 // @ts-check
 //
 // FIT reader and writer, from the FIT protocol (profile.js lists the
-// messages and fields Soigneur uses).
+// messages and fields DAFT.fit uses).
 //
 //   crc16(bytes, start?, end?)  the FIT CRC over bytes[start, end)
 //   isFit(bytes)                a FIT header?

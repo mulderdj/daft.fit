@@ -10,6 +10,7 @@
 import { UPlotCard, token } from '../training/uplot-chart.js';
 import { repsChart, recoveryChart, rideCurveChart, powerHrChart } from '../charts/insight-models.js';
 import { esc } from '../training/format.js';
+import { t } from '../../i18n/index.js';
 
 const colors = el => ({
     accent: token(el, '--accent'), muted: token(el, '--muted'), hr: token(el, '--hr', '#e5484d'), good: token(el, '--good'), warn: token(el, '--warn'),
@@ -21,44 +22,40 @@ const legend = keys => `<p class="card__note rc-legend">${keys.map(([color, labe
 
 class InsightCard extends UPlotCard {
     head() { return `<h2 class="card__title">${esc(this.title)}</h2>`; }
-    foot() { return (this.keys ? legend(this.keys) : '') + (this.note ? `<p class="card__note">${this.note}</p>` : ''); }
+    foot() { return (this.keys ? legend(this.keys) : '') + (this.note ? `<p class="card__note">${esc(this.note)}</p>` : ''); }
 }
 
 class RepsCard extends InsightCard {
-    get title() { return 'Rep by rep'; }
+    get title() { return t('analysis.repsTitle'); }
     get keys() {
         const c = colors(this), labels = (this.model?.series ?? []).map(s => s.label);
-        return [[c.accent, this.data?.run ? 'Pace' : 'Power'], ...(labels.includes('Target') ? [[c.muted, 'Target', true]] : []),
-            ...(labels.includes('Heart rate') ? [[c.hr, 'Average heart rate'], [c.hr, 'Highest heart rate', true]] : [])];
+        return [[c.accent, this.data?.run ? t('analysis.pace') : t('ride.power')], ...(labels.includes('Target') ? [[c.muted, t('ride.target'), true]] : []),
+            ...(labels.includes('Heart rate') ? [[c.hr, t('analysis.avgHr')], [c.hr, t('analysis.maxHr'), true]] : [])];
     }
     get note() {
-        return this.data?.run
-            ? 'Pace per rep (bars: taller is faster) and heart rate (right-hand scale). Rising heart rate at the same pace is fatigue building.'
-            : 'Average power per effort (bars) against the target, and heart rate (right-hand scale). Rising heart rate at the same power is fatigue building.';
+        return this.data?.run ? t('analysis.repsRunNote') : t('analysis.repsRideNote');
     }
     chart() { return repsChart({analysis: this.data.analysis, ftp: this.data.ftp, run: this.data.run}, colors(this)); }
 }
 
 class RecoveryCard extends InsightCard {
-    get title() { return 'Heart-rate recovery'; }
-    get keys() { return [[colors(this).good, 'Drop in the 60 s after the rep (bpm)']]; }
-    get note() { return 'How far your heart rate drops in the 60 s after each effort (numbered as in Rep by rep). Bigger is fitter; it gets smaller as the session tires you. Efforts followed by another within a minute, like 40/20s, have no bar.'; }
+    get title() { return t('analysis.recoveryTitle'); }
+    get keys() { return [[colors(this).good, t('analysis.recoveryKey')]]; }
+    get note() { return t('analysis.recoveryNote'); }
     chart() { return recoveryChart(this.data, colors(this)); }
 }
 
 class RideCurveCard extends InsightCard {
-    get title() { return this.data?.run ? 'Power curve: this run' : 'Power curve: this ride'; }
+    get title() { return this.data?.run ? t('analysis.runPowerCurveTitle') : t('analysis.rideCurveTitle'); }
     get note() {
-        return this.data?.run
-            ? 'This run\'s best power for each duration, from your watch or pod. Running power isn\'t the bike\'s, so it isn\'t compared with your rides.'
-            : 'This ride\'s best power for each duration against your best of the 90 days before it and your all-time best up to that day.';
+        return this.data?.run ? t('analysis.runPowerCurveNote') : t('analysis.rideCurveNote');
     }
     chart() { return rideCurveChart({samples: this.data.samples, summaries: this.data.summaries, today: this.data.day, id: this.data.id, run: this.data.run}, colors(this)); }
 }
 
 class PowerHrCard extends InsightCard {
-    get title() { return 'Power and heart rate'; }
-    get note() { return 'Every 30 s of the ride as a point. When the second half (red) lies higher than the first (blue) at the same power, your heart rate drifted.'; }
+    get title() { return t('analysis.powerHrTitle'); }
+    get note() { return t('analysis.powerHrNote'); }
     chart() { return powerHrChart(this.data, colors(this)); }
 }
 

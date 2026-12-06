@@ -7,6 +7,8 @@
 import { xf } from '../functions.js';
 import { models } from '../models/models.js';
 import { confirmAction } from './confirm.js';
+import { t, onLocaleChange } from '../i18n/index.js';
+import { esc } from './training/format.js';
 
 const MB = 1024 * 1024;
 const LOW_SPACE = 200 * MB;   // free space under this: warn
@@ -17,17 +19,17 @@ function formatBytes(bytes) {
     return `${(bytes / 1024 / MB).toFixed(1)} GB`;
 }
 
-const label = n => n === 0 ? 'All' : String(n);
+const label = n => n === 0 ? t('common.all') : String(n);
 
 class RideStorage extends HTMLElement {
     connectedCallback() {
         this.abortController = new AbortController();
         const signal = {signal: this.abortController.signal};
         const options = models.activity.keptChoices
-            .map(n => `<option value="${n}">${label(n)}</option>`).join('');
+            .map(n => `<option value="${n}">${esc(label(n))}</option>`).join('');
         this.innerHTML = `
             <div class="ride-storage__row">
-                <label class="ride-storage__label" for="ride-storage-kept">Activities kept on this device</label>
+                <label class="ride-storage__label" for="ride-storage-kept">${esc(t('settings.activitiesKept'))}</label>
                 <select id="ride-storage-kept" class="input ride-storage__select">${options}</select>
                 <span class="ride-storage__usage" aria-live="polite"></span>
             </div>
@@ -41,10 +43,19 @@ class RideStorage extends HTMLElement {
         for(const topic of ['activity:restore', 'activity:add', 'activity:trimmed', 'rides:kept']) {
             xf.sub(topic, () => this.refresh(), signal);
         }
+        this._offLocale = onLocaleChange(() => {
+            const lbl = this.querySelector('.ride-storage__label');
+            if(lbl) lbl.textContent = t('settings.activitiesKept');
+            const zeroOpt = this.$select?.querySelector('option[value="0"]');
+            if(zeroOpt) zeroOpt.textContent = t('common.all');
+            this.refresh();
+        });
         this.refresh();
     }
     disconnectedCallback() {
         this.abortController?.abort();
+        this._offLocale?.();
+        this._offLocale = null;
     }
     async onChange() {
         const n = parseInt(this.$select.value, 10);
@@ -52,10 +63,12 @@ class RideStorage extends HTMLElement {
         if(n > 0 && count > n) {
             const drop = count - n;
             const ok = await confirmAction({
-                title: 'Remove older activities?',
-                message: `This removes the ${drop} oldest ${drop === 1 ? 'activity' : 'activities'} from this device. ` +
-                    'Activities saved to your account stay there; others are gone for good.',
-                confirmLabel: 'Remove',
+                title: t('settings.removeOlderTitle'),
+                message: t('settings.removeOlderMsg', {
+                    count: drop,
+                    noun: drop === 1 ? t('settings.activitySingular') : t('settings.activityPlural'),
+                }),
+                confirmLabel: t('common.remove'),
                 danger: true,
             });
             if(!ok) { this.$select.value = String(models.activity.capacity); return; }
@@ -67,7 +80,11 @@ class RideStorage extends HTMLElement {
         this.$select.value = String(cap);
         let usage = {count: 0, bytes: 0};
         try { usage = await models.activity.usage(); } catch(e) { /* storage not ready */ }
-        this.$usage.textContent = `${usage.count}/${cap === 0 ? '∞' : cap} activities · ${formatBytes(usage.bytes)}`;
+        this.$usage.textContent = t('settings.activitiesUsage', {
+            count: usage.count,
+            cap: cap === 0 ? '∞' : cap,
+            bytes: formatBytes(usage.bytes),
+        });
 
         let free = null;
         try {
@@ -77,10 +94,10 @@ class RideStorage extends HTMLElement {
 
         const notes = [];
         if(cap === 0 || cap >= 50) {
-            const each = usage.count ? ` Your activities take about ${formatBytes(usage.bytes / usage.count)} each.` : '';
-            notes.push(`Keeping many activities uses storage.${each} If the device runs short of space, the browser or system may clear local files; activities saved to your account are safe.`);
+            const each = usage.count ? t('settings.storageEachNote', {bytes: formatBytes(usage.bytes / usage.count)}) : '';
+            notes.push(t('settings.storageManyWarn', {each}));
         }
-        if(free !== null && free < LOW_SPACE) notes.push(`Only ${formatBytes(free)} of storage left for Soigneur Studio.`);
+        if(free !== null && free < LOW_SPACE) notes.push(t('settings.storageLowWarn', {bytes: formatBytes(free)}));
         this.$warn.textContent = notes.join(' ');
         this.$warn.hidden = notes.length === 0;
     }

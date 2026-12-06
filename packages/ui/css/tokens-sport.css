@@ -1,0 +1,93 @@
+/*
+ * @daft/ui — Sport & telemetry domain tokens.
+ * Power zones (Z1–Z7), live telemetry series colours, fluid numeric scales,
+ * and external cycling service brand colours.
+ */
+
+@layer tokens {
+:root,
+body,
+body.dark-theme {
+    /* services' own brand colours */
+    --brand-strava:    #C83A00;
+    --brand-intervals: #3A7BD5;
+    --brand-garmin:    #4A4A4A;
+    --on-brand:        #FFFFFF;
+
+    /* telemetry series */
+    --hr:      #FF5C7A;
+    --cadence: #B38CFF;
+    --wbal:    #39D0E8;
+
+    /* power zones (Z1 Recovery … Z7 Anaerobic; WCAG AA >= 4.5:1 on --bg/--surface/--surface-2) */
+    --zone-1:  #8E98A6;
+    --zone-2:  #4D9BFF;
+    --zone-3:  #3DC2C8;
+    --zone-4:  #57C965;
+    --zone-5:  #F8C73A;
+    --zone-6:  #FF7852;
+    --zone-7:  #FF5C4D;
+    --on-zone: #0B1220;
+}
+
+body.white-theme,
+body[data-palette="abricot"].white-theme {
+    --hr:      #C81E42;
+    --cadence: #6C3FD6;
+    --wbal:    #0B7D92;
+    --zone-1:  #525861;
+    --zone-2:  #0F62C9;
+    --zone-3:  #0E747B;
+    --zone-4:  #187530;
+    --zone-5:  #8F6000;
+    --zone-6:  #B83E14;
+    --zone-7:  #C41E12;
+    --on-zone: #FFFFFF;
+}
+
+@media (prefers-color-scheme: light) {
+    body.auto-theme,
+    body[data-palette="abricot"].auto-theme {
+        --hr:      #C81E42;
+        --cadence: #6C3FD6;
+        --wbal:    #0B7D92;
+        --zone-1:  #525861;
+        --zone-2:  #0F62C9;
+        --zone-3:  #0E747B;
+        --zone-4:  #187530;
+        --zone-5:  #8F6000;
+        --zone-6:  #B83E14;
+        --zone-7:  #C41E12;
+        --on-zone: #FFFFFF;
+    }
+}
+
+:root,
+body {
+    /* live numbers scale with the tile / screen */
+    --num-hero:       clamp(48px, min(40cqi, 12dvh), 180px);
+    --num-tile:       clamp(22px, 28cqi, 60px);
+    --num-tile-long:  clamp(18px, 19cqi, 48px);
+    --num-short:      clamp(18px, 8dvh, 40px);
+    --num-hero-short: clamp(40px, 22dvh, 96px);
+    --num-kpi:        clamp(20px, 1.8vw, 30px);
+
+    /* legacy zone colour aliases */
+    --zone-gray:   var(--zone-1);
+    --zone-blue:   var(--zone-2);
+    --zone-teal:   var(--zone-3);
+    --zone-green:  var(--zone-4);
+    --zone-yellow: var(--zone-5);
+    --zone-orange: var(--zone-6);
+    --zone-red:    var(--zone-7);
+}
+
+@media (min-width: 2200px) and (min-height: 1100px) {
+    :root,
+    body {
+        --num-hero:      clamp(64px, min(40cqi, 14dvh), 220px);
+        --num-tile:      clamp(28px, 28cqi, 84px);
+        --num-tile-long: clamp(22px, 19cqi, 64px);
+    }
+}
+}

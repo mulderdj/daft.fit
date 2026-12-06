@@ -7,15 +7,15 @@ Roadmap: 11 (coach), and the first part of 8 (season planning).
 ## Intent
 
 The rider talks to an AI model of their choice; the model reads their
-training through Soigneur and, with their approval, plans workouts. Soigneur
+training through DAFT.fit and, with their approval, plans workouts. DAFT.fit
 does the computing (the same numbers as the app); the model interprets,
-explains and proposes. No API key and no cost on the Soigneur side: the
+explains and proposes. No API key and no cost on the DAFT.fit side: the
 model is whatever the rider's AI app uses (Claude Code on a Pro
 subscription first; ChatGPT, Gemini CLI or a local model through LM Studio
 later).
 
 ### Goals
-- An MCP server (`soigneur-mcp`) with read tools for rides, ride analysis,
+- An MCP server (`daft-mcp`) with read tools for rides, ride analysis,
   form, readiness and health, the rider model and the plan, and write tools
   for the plan only.
 - Provider-neutral: self-explaining tools with units and dates in the
@@ -23,7 +23,7 @@ later).
 - Two transports: stdio (local AI apps) now; Streamable HTTP later, for
   online connectors, only behind sign-in.
 - Every plan change confirmed by the rider (the AI app asks before a write
-  tool runs) and checked by Soigneur before it is stored.
+  tool runs) and checked by DAFT.fit before it is stored.
 - Three ready-made prompts (MCP prompts): ride debrief, weekly review,
   training plan.
 
@@ -37,9 +37,9 @@ later).
 
 - `server/mcp/` in this repo: a Node program on the official MCP SDK
   (`@modelcontextprotocol/sdk`), started by the AI app over stdio:
-  `node server/mcp/index.mjs`, with `SOIGNEUR_URL` (e.g.
+  `node server/mcp/index.mjs`, with `DAFT_URL` (e.g.
   `https://192.168.1.116:8443`, or `http://localhost:8080` on the same PC) and
-  `SOIGNEUR_TOKEN`. The Caddy root certificate is passed with
+  `DAFT_TOKEN`. The Caddy root certificate is passed with
   `NODE_EXTRA_CA_CERTS` when HTTPS is used.
 - It talks to the account server's existing REST API (`/api/me/...`), like the
   app; nothing new is stored.
@@ -59,7 +59,7 @@ description. Results are compact JSON, never raw per-second samples.
 | Tool | Input | Returns |
 |---|---|---|
 | `get_athlete` | – | FTP, weight, W′, threshold HR per sport, rider-model CP/W′ and its fit, readiness today (verdict and reasons) |
-| `list_rides` | `from`, `to`, `sport?` | per ride: id, day, name, sport, source (Soigneur / Garmin / intervals.icu / .fit), duration, distance, TSS and how it was worked out, IF, NP, avg power, avg/max HR, the planned workout it fulfilled |
+| `list_rides` | `from`, `to`, `sport?` | per ride: id, day, name, sport, source (DAFT.fit / Garmin / intervals.icu / .fit), duration, distance, TSS and how it was worked out, IF, NP, avg power, avg/max HR, the planned workout it fulfilled |
 | `get_ride_analysis` | `ride_id` | the ride page's analysis: intervals with planned vs done per rep, HR drift and recovery per effort, decoupling, efficiency, W′bal and matches, best efforts against the 90 days before, time in zones, durability |
 | `get_form` | `from`, `to`, `forecast_days?` | fitness, fatigue and form per day, and the forecast from the plan |
 | `get_progress` | `weeks?` | weekly volume (hours, TSS, kJ), the 3-zone distribution, the power curve (6 weeks vs all time), FTP estimates, aerobic efficiency trend |
@@ -76,7 +76,7 @@ description. Results are compact JSON, never raw per-second samples.
 | `propose_plan` | `goal`, `weeks: [{start, focus, days: [{day, workout}]}]` | **checks** a whole block (below) and returns the findings; stores nothing |
 | `apply_plan` | the checked proposal's id | stores it as plan entries; refused unless the check passed and the proposal is unchanged |
 
-### The plan check (Soigneur's own rules, also for `plan_workout`)
+### The plan check (DAFT.fit's own rules, also for `plan_workout`)
 - Every workout valid: steps with a duration, power 30–200 % FTP, at most
   6 h a day.
 - Fitness (CTL) rising at most 8 a week in the forecast; a deload week at

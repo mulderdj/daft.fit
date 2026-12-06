@@ -24,20 +24,22 @@ import './insight-cards.js';
 import './running-card.js';
 import './run-progress-cards.js';
 import './feed.js';
+import { t } from '../../i18n/index.js';
+import { esc } from './format.js';
 
 // the three views of training: what happened (feed), what's next (plan) and
 // how it's going (progress); each on its own page
 const VIEWS = {
-    feed:     {page: 'training', title: 'Feed'},
-    plan:     {page: 'plan',     title: 'Plan'},
-    progress: {page: 'progress', title: 'Progress'},
+    feed:     {page: 'training', titleKey: 'training.feed'},
+    plan:     {page: 'plan',     titleKey: 'training.plan'},
+    progress: {page: 'progress', titleKey: 'training.progress'},
 };
 
 // Progress's cards by topic (chips); a card can be in more than one. Each
 // card also says which sports it covers (a tag after its title): cycling,
 // running, all sports, or nothing (health)
 const TOPICS = [
-    ['all', 'All'], ['cycling', 'Cycling'], ['running', 'Running'], ['load', 'Load'], ['health', 'Health'],
+    ['all', 'training.topicAll'], ['cycling', 'training.topicCycling'], ['running', 'training.topicRunning'], ['load', 'training.topicLoad'], ['health', 'training.topicHealth'],
 ];
 const PROGRESS_CARDS = [
     ['form', '<form-card class="card tp-form"></form-card>', 'load', 'all'],
@@ -71,22 +73,23 @@ class TrainingPage extends HTMLElement {
         this.pageName = VIEWS[this.view].page;
         // the workout library as it is now: its change events may have fired before this page existed
         this.state = {ftp: db.ftp > 0 ? db.ftp : 250, weight: db.weight > 0 ? db.weight : 75, workouts: db.workouts ?? []};
+        const titleKey = VIEWS[this.view].titleKey;
         const head = `
             <header class="page-head">
                 <span class="page-head__rider" data-rider-slot></span>
-                <h1 class="page-head__title">${VIEWS[this.view].title}</h1>
-                ${this.view === 'plan' ? `<div class="segmented" role="group" aria-label="Plan">
-                    <button type="button" class="segmented__opt" aria-pressed="true">Calendar</button>
-                    <button type="button" class="segmented__opt" data-go="workouts" aria-pressed="false">Library</button>
+                <h1 class="page-head__title" data-i18n="${titleKey}">${esc(t(titleKey))}</h1>
+                ${this.view === 'plan' ? `<div class="segmented" role="group" data-i18n-aria="training.plan" aria-label="${esc(t('training.plan'))}">
+                    <button type="button" class="segmented__opt" aria-pressed="true" data-i18n="workouts.calendar">${esc(t('workouts.calendar'))}</button>
+                    <button type="button" class="segmented__opt" data-go="workouts" aria-pressed="false" data-i18n="workouts.library">${esc(t('workouts.library'))}</button>
                 </div>` : ''}
-                ${this.view === 'feed' ? `<button type="button" class="btn btn--icon page-head__import" data-import-fit aria-label="Import .fit files" title="Import .fit files">
+                ${this.view === 'feed' ? `<button type="button" class="btn btn--icon page-head__import" data-import-fit data-i18n-aria="training.importFit" data-i18n-title="training.importFit" aria-label="${esc(t('training.importFit'))}" title="${esc(t('training.importFit'))}">
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
                 </button>
                 <input type="file" class="tp-file" accept=".fit,application/vnd.ant.fit" multiple hidden>` : ''}
-                ${this.view === 'progress' ? `<button type="button" class="btn btn--icon page-head__layout" data-tl-edit aria-label="Edit layout" title="Edit layout" aria-pressed="false">
+                ${this.view === 'progress' ? `<button type="button" class="btn btn--icon page-head__layout" data-tl-edit data-i18n-aria="layout.editLayout" data-i18n-title="layout.editLayout" aria-label="${esc(t('layout.editLayout'))}" title="${esc(t('layout.editLayout'))}" aria-pressed="false">
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v5h-8zm2 2v1h4V5zm-2 5h8v11h-8zm2 2v7h4v-7zM3 13h8v8H3zm2 2v4h4v-4z"/></svg>
                 </button>` : ''}
-                <button type="button" class="btn btn--icon page-head__gear" data-go="settings" aria-label="Settings" title="Settings">
+                <button type="button" class="btn btn--icon page-head__gear" data-go="settings" data-i18n-aria="nav.settings" data-i18n-title="nav.settings" aria-label="${esc(t('nav.settings'))}" title="${esc(t('nav.settings'))}">
                     <svg width="22" height="22" aria-hidden="true"><use href="#icon--settings"></use></svg>
                 </button>
             </header>`;
@@ -95,8 +98,8 @@ class TrainingPage extends HTMLElement {
             this.innerHTML = `${head}
                 ${status}
                 <div class="tp-empty empty" hidden>
-                    <h2 class="empty__title">No activities yet</h2>
-                    <p>Record a ride in Soigneur or import .fit files (from Garmin Connect, intervals.icu or another app) to see your activities, plan and progress here.</p>
+                    <h2 class="empty__title" data-i18n="training.emptyTitle">${esc(t('training.emptyTitle'))}</h2>
+                    <p data-i18n="training.emptyDesc">${esc(t('training.emptyDesc'))}</p>
                 </div>
                 <div class="training training--feed">
                     <readiness-card class="card tp-readiness"></readiness-card>
@@ -114,8 +117,8 @@ class TrainingPage extends HTMLElement {
         } else {
             this.innerHTML = `${head}
                 <div class="tp-tools tp-tools--progress">
-                    <div class="segmented tp-topics" role="group" aria-label="Topic">${TOPICS.map(([k, label]) =>
-                        `<button type="button" class="segmented__opt" data-topic="${k}" aria-pressed="${k === 'all'}">${label}</button>`).join('')}</div>
+                    <div class="segmented tp-topics" role="group" data-i18n-aria="training.topicAria" aria-label="${esc(t('training.topicAria'))}">${TOPICS.map(([k, key]) =>
+                        `<button type="button" class="segmented__opt" data-topic="${k}" data-i18n="${key}" aria-pressed="${k === 'all'}">${esc(t(key))}</button>`).join('')}</div>
                 </div>
                 ${status}
                 <div class="tp-layout"></div>

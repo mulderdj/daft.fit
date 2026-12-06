@@ -11,8 +11,10 @@
 
 import { xf } from '../functions.js';
 import { daftBackend } from '../daft-backend/index.js';
+import { t, onLocaleChange } from '../i18n/index.js';
+import { esc } from './training/format.js';
 
-const SKIPPED = 'soigneur:welcome-skipped';
+const SKIPPED = 'daft:welcome-skipped';
 
 /**
  * Which screen, or null for none.
@@ -25,23 +27,31 @@ function welcomeMode({skipped, riding}) {
 
 class WelcomeScreen extends HTMLElement {
     connectedCallback() {
-        if(this.$dialog) return;
-        this.innerHTML = '<dialog class="welcome" aria-labelledby="welcome-title"></dialog>';
-        this.$dialog = /** @type {HTMLDialogElement} */ (this.querySelector('dialog'));
-        this.$dialog.addEventListener('submit', e => this.onSubmit(e));
-        this.$dialog.addEventListener('click', e => this.onClick(e));
-        // Escape: the same as starting
-        this.$dialog.addEventListener('cancel', e => { e.preventDefault(); this.skip(); });
-        this.abort = new AbortController();
-        // a ride starting (the simulator, a key) closes it: riding comes first
-        xf.sub('watch:started', () => this.close(), {signal: this.abort.signal});
-        this.riding = false;
-        xf.sub('db:watchStatus', s => { this.riding = s === 'started'; if(this.riding) this.close(); }, {signal: this.abort.signal});
-        this.start();
+        if(!this.$dialog) {
+            this.innerHTML = '<dialog class="welcome" aria-labelledby="welcome-title"></dialog>';
+            this.$dialog = /** @type {HTMLDialogElement} */ (this.querySelector('dialog'));
+            this.$dialog.addEventListener('submit', e => this.onSubmit(e));
+            this.$dialog.addEventListener('click', e => this.onClick(e));
+            // Escape: the same as starting
+            this.$dialog.addEventListener('cancel', e => { e.preventDefault(); this.skip(); });
+            this.abort = new AbortController();
+            // a ride starting (the simulator, a key) closes it: riding comes first
+            xf.sub('watch:started', () => this.close(), {signal: this.abort.signal});
+            this.riding = false;
+            xf.sub('db:watchStatus', s => { this.riding = s === 'started'; if(this.riding) this.close(); }, {signal: this.abort.signal});
+            this.start();
+        }
+        if(!this._offLocale) {
+            this._offLocale = onLocaleChange(() => {
+                if(this.mode && (this.$dialog?.open || this.$dialog?.hasAttribute('open'))) this.render();
+            });
+        }
     }
 
     disconnectedCallback() {
         this.abort?.abort();
+        this._offLocale?.();
+        this._offLocale = null;
     }
 
     start({force = false} = {}) {
@@ -80,26 +90,26 @@ class WelcomeScreen extends HTMLElement {
     logo() {
         const svg = document.querySelector('.about__logo');
         return svg ? `<div class="welcome__logo">${svg.outerHTML.replace('class="about__logo"', 'class="welcome__logo-svg"')}</div>`
-                   : '<h1 class="welcome__name">Soigneur Studio</h1>';
+                   : '<h1 class="welcome__name">DAFT.fit</h1>';
     }
 
     render() {
         const recover = this.recovering ? `
-                <form class="welcome__form" data-form="recover">
-                    <label class="field">Your backup <input class="input" name="backup" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ncryptsec1…" required></label>
-                    <label class="field">Passphrase <input class="input" name="passphrase" type="password" autocomplete="current-password" required></label>
-                    <button type="submit" class="btn btn--primary">Recover Account</button>
+                <form class="welcome__form stack" data-form="recover">
+                    <label class="field">${esc(t('rider.yourBackup'))} <input class="input" name="backup" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ncryptsec1…" required></label>
+                    <label class="field">${esc(t('rider.passphrase'))} <input class="input" name="passphrase" type="password" autocomplete="current-password" required></label>
+                    <button type="submit" class="btn btn--primary">${esc(t('rider.recoverAccount'))}</button>
                 </form>` : `
                 <div class="welcome__skip">
-                    <button type="button" class="btn btn--secondary" data-recover>Recover Account</button>
-                    <p class="welcome__note">Already use daft.fit on another device? Recover your account from its backup.</p>
+                    <button type="button" class="btn btn--secondary" data-recover>${esc(t('rider.recoverAccount'))}</button>
+                    <p class="welcome__note">${esc(t('rider.recoverPrompt'))}</p>
                 </div>`;
         this.$dialog.innerHTML = `
             <div class="welcome__box">
                 ${this.logo()}
-                <h2 class="welcome__title" id="welcome-title">Welcome</h2>
-                <p class="welcome__lead">Your activities, workouts and settings stay on this device. No sign-up needed.</p>
-                <button type="button" class="btn btn--primary" data-skip>Start</button>
+                <h2 class="welcome__title" id="welcome-title">${esc(t('rider.welcomeTitle'))}</h2>
+                <p class="welcome__lead">${esc(t('rider.welcomeLead'))}</p>
+                <button type="button" class="btn btn--primary" data-skip>${esc(t('rider.start'))}</button>
                 ${recover}
                 <p class="welcome__error" role="alert" hidden></p>
             </div>`;

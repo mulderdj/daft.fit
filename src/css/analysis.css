@@ -20,12 +20,6 @@
 
 /* ---------- header ---------- */
 
-.rp-head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-}
-
 .rp-back { flex: none; min-width: var(--tap); }
 .rp-back svg { width: 24px; height: 24px; fill: currentColor; }
 
@@ -74,24 +68,12 @@
     text-align: left;
 }
 
-.rp-facts dt {
-    color: var(--muted);
-    font-size: var(--text-xs);
-    line-height: 1.2;
-}
-
 .rp-facts dd {
-    margin: 0;
     text-align: left;
     white-space: nowrap;
-    font-family: var(--font-num);
-    font-size: var(--text-l);
-    font-weight: var(--weight-bold);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.15;
 }
 
-.rp-facts dd small {
+.rc-bests small {
     color: var(--muted);
     font-family: var(--font-text);
     font-size: var(--text-xs);
@@ -365,12 +347,6 @@ ride-chart:fullscreen { background-color: var(--surface); }
     gap: var(--space-2);
 }
 
-.it-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
 .it-row { border-bottom: var(--line-w) solid var(--line); }
 .it-row:last-child { border-bottom: 0; }
 .it-row.is-rest { color: var(--muted); }
@@ -481,9 +457,6 @@ ride-cards {
     margin: 0;
 }
 
-.rc-facts dt { color: var(--muted); font-size: var(--text-xs); line-height: 1.2; }
-.rc-facts dd { margin: 0; font-family: var(--font-num); font-size: var(--text-l); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; line-height: 1.15; }
-.rc-facts dd small, .rc-bests small { color: var(--muted); font-family: var(--font-text); font-size: var(--text-xs); font-weight: var(--weight-medium); }
 .rc-facts > div > small { color: var(--muted); font-size: var(--text-xs); }
 
 .rc-matches, .rc-bests, .rc-zones { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }

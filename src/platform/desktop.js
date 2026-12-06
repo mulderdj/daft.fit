@@ -101,7 +101,7 @@ function installBluetoothChooser(desktop) {
     });
 }
 
-const desktop = /** @type {any} */ (typeof window !== 'undefined' ? window : null)?.soigneurDesktop;
+const desktop = /** @type {any} */ (typeof window !== 'undefined' ? window : null)?.daftDesktop;
 if(desktop) {
     installDesktopTheme(desktop);
     installBluetoothChooser(desktop);

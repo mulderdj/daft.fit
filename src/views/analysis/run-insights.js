@@ -13,6 +13,7 @@ import { durationLabel, shortDay } from '../training/chart-models.js';
 import { runPaceCurve, dynamicsByGrade, thirds, METRICS } from '../../analysis/run-insights.js';
 import { fmtPace } from '../../analysis/run.js';
 import { esc } from '../training/format.js';
+import { t } from '../../i18n/index.js';
 
 const colors = el => ({accent: token(el, '--accent'), muted: token(el, '--muted'), good: token(el, '--good'), warn: token(el, '--warn')});
 const empty = () => ({model: {x: [], series: []}, readout: () => null});
@@ -30,8 +31,8 @@ function runCurveChart(d, c = {}) {
     const model = {
         x: xs, time: false, log: true,
         series: [
-            {label: 'This run', color: c.accent, width: 2.5, points: true, spanGaps: true, values: mine},
-            ...(before.some(num) ? [{label: '90 days before', color: c.muted, width: 1.5, points: true, spanGaps: true, values: before}] : []),
+            {label: t('analysis.thisRun'), color: c.accent, width: 2.5, points: true, spanGaps: true, values: mine},
+            ...(before.some(num) ? [{label: t('analysis.days90Before'), color: c.muted, width: 1.5, points: true, spanGaps: true, values: before}] : []),
         ],
         xTicks: TICKS.filter(t => t >= xs[0] && t <= xs.at(-1)),
         xFormat: v => (num(v) ? durationLabel(v) : ''),
@@ -43,8 +44,8 @@ function runCurveChart(d, c = {}) {
         const b = curve.before[k];
         const better = num(mine[i]) && b && mine[i] > b.speed;
         return {title: durationLabel(xs[i]), rows: [
-            {label: 'This run', color: c.accent, value: paceText(mine[i]), note: better ? 'best of the 90 days' : undefined},
-            {label: '90 days before', color: c.muted, value: paceText(b?.speed), note: b ? `${shortDay(b.day)}${b.name ? ` · ${b.name}` : ''}` : undefined},
+            {label: t('analysis.thisRun'), color: c.accent, value: paceText(mine[i]), note: better ? t('analysis.bestOf90Days') : undefined},
+            {label: t('analysis.days90Before'), color: c.muted, value: paceText(b?.speed), note: b ? `${shortDay(b.day)}${b.name ? ` · ${b.name}` : ''}` : undefined},
         ], more: []};
     };
     return {model, readout};
@@ -63,8 +64,8 @@ function runGradeChart(d, metric = 'cadence', c = {}) {
         xRange: [0.5, bands.length + 0.5],
         xFormat: i => bands[i - 1]?.label ?? '',
         series: [
-            {label: 'First half', color: c.accent, width: 2, points: true, spanGaps: true, values: bands.map(b => b.values[metric][0])},
-            {label: 'Second half', color: c.warn, width: 2, points: true, spanGaps: true, dash: [5, 4], values: bands.map(b => b.values[metric][1])},
+            {label: t('analysis.firstHalf'), color: c.accent, width: 2, points: true, spanGaps: true, values: bands.map(b => b.values[metric][0])},
+            {label: t('analysis.secondHalf'), color: c.warn, width: 2, points: true, spanGaps: true, dash: [5, 4], values: bands.map(b => b.values[metric][1])},
         ],
         // one decimal more than the values: a narrow range never repeats a label
         yFormat: v => `${+v.toFixed(m.digits + 1)}`,
@@ -72,9 +73,9 @@ function runGradeChart(d, metric = 'cadence', c = {}) {
     const readout = i => {
         const b = bands[i];
         return b ? {title: b.label, rows: [
-            {label: 'First half', color: c.accent, value: show(b.values[metric][0])},
-            {label: 'Second half', color: c.warn, value: show(b.values[metric][1])},
-            {label: 'Time there', value: `${Math.round(b.seconds / 60)} min`},
+            {label: t('analysis.firstHalf'), color: c.accent, value: show(b.values[metric][0])},
+            {label: t('analysis.secondHalf'), color: c.warn, value: show(b.values[metric][1])},
+            {label: t('analysis.timeThere'), value: `${Math.round(b.seconds / 60)} min`},
         ], more: []} : null;
     };
     return {model, readout, grade: g};
@@ -82,36 +83,36 @@ function runGradeChart(d, metric = 'cadence', c = {}) {
 
 class RunCard extends UPlotCard {
     head() { return `<h2 class="card__title">${esc(this.title)}</h2>`; }
-    foot() { return this.note ? `<p class="card__note">${this.note}</p>` : ''; }
+    foot() { return this.note ? `<p class="card__note">${esc(this.note)}</p>` : ''; }
 }
 
-const key = (cls, label) => `<span class="pc-key ${cls}"></span> ${label}`;
+const key = (cls, label) => `<span class="pc-key ${cls}"></span> ${esc(label)}`;
 
 class RunCurveCard extends RunCard {
-    get title() { return 'Pace curve: this run'; }
+    get title() { return t('analysis.runPaceCurveTitle'); }
     foot() {
-        const before = this.model?.series?.length > 1 ? ` ${key('pc-key--all', '90 days before')}` : '';
-        return `<p class="card__note pc-legend">${key('pc-key--recent', 'This run')}${before}</p><p class="card__note">${this.note}</p>`;
+        const before = this.model?.series?.length > 1 ? ` ${key('pc-key--all', t('analysis.days90Before'))}` : '';
+        return `<p class="card__note pc-legend">${key('pc-key--recent', t('analysis.thisRun'))}${before}</p><p class="card__note">${esc(this.note)}</p>`;
     }
-    get note() { return 'This run\'s best grade-adjusted pace for each duration (from 30 s: shorter, GPS is too noisy) against your best of the 90 days before it.'; }
+    get note() { return t('analysis.runPaceCurveNote'); }
     chart() { return runCurveChart(this.data, colors(this)); }
 }
 
 class RunGradeCard extends RunCard {
-    get title() { return 'Form by gradient'; }
+    get title() { return t('analysis.formByGradient'); }
     head() {
         const has = dynamicsByGrade(this.data.samples, this.data.run, {pauses: this.data.pauses ?? []}).has;
         const opts = Object.entries(METRICS).filter(([k]) => has[k]);
         if(!this.metric || !has[this.metric]) this.metric = opts[0]?.[0] ?? 'cadence';
-        return `<h2 class="card__title">${esc(this.title)}</h2><div class="segmented" role="group" aria-label="Metric">${opts.map(([k, m]) =>
+        return `<h2 class="card__title">${esc(this.title)}</h2><div class="segmented" role="group" aria-label="${esc(t('analysis.metric'))}">${opts.map(([k, m]) =>
             `<button type="button" class="segmented__opt" data-metric="${k}" aria-pressed="${k === this.metric}">${esc(m.label)}</button>`).join('')}</div>`;
     }
     onHeadClick(e) {
         const b = e.target.closest('[data-metric]');
         if(b) { this.metric = b.dataset.metric; this.rebuild(); }
     }
-    foot() { return `<p class="card__note pc-legend">${key('pc-key--recent', 'First half')} ${key('pc-key--warn', 'Second half')}</p><p class="card__note">${this.note}</p>`; }
-    get note() { return 'Your stride on each gradient, in the first half of the run and the second. Uphill, cadence usually rises and steps shorten; late in a run, ground contact that grows on the descents is tiredness.'; }
+    foot() { return `<p class="card__note pc-legend">${key('pc-key--recent', t('analysis.firstHalf'))} ${key('pc-key--warn', t('analysis.secondHalf'))}</p><p class="card__note">${esc(this.note)}</p>`; }
+    get note() { return t('analysis.runGradeNote'); }
     chart() { return runGradeChart(this.data, this.metric ?? 'cadence', colors(this)); }
 }
 

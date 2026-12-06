@@ -2,7 +2,7 @@
 
 const workouts = [
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Crème Brûlée Tranquille</name>
     <category>Recovery</category>
     <description>Supple Zone 1 active recovery spin at 45-55% FTP to promote blood flow and clear residual fatigue between key training days.</description>
@@ -21,7 +21,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Guimauve Douce</name>
     <category>Recovery</category>
     <description>Soft-as-marshmallow 40-minute spin at 45-55% FTP with light cadence play. Keeps blood flowing on the day after a hard session without adding fatigue.</description>
@@ -40,7 +40,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Croissant Régulier</name>
     <category>Endurance</category>
     <description>Foundational Zone 2 aerobic endurance session stepping smoothly between 65% and 73% FTP to build mitochondrial density and fat oxidation.</description>
@@ -60,7 +60,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Far Breton Tenace</name>
     <category>Endurance</category>
     <description>75-minute cobble-country endurance ride blending steady Zone 2 cruising with controlled low-tempo rollers to build aerobic durability.</description>
@@ -80,7 +80,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Kouign-Amann Généreux</name>
     <category>Endurance</category>
     <description>Long, rich durability ride: two hours of Zone 2 at 65-72% FTP, then 3x8 min at 90-95% FTP on tired legs. Trains the ability to hold power late in a ride (durability; Maunder et al., Sports Med 2021).</description>
@@ -102,7 +102,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Paris-Brest Grimpant</name>
     <category>Sweet Spot</category>
     <description>Three 12-minute alpine sweet spot climbs at 88-92% FTP separated by 4-minute valley recoveries to raise muscular endurance below threshold.</description>
@@ -127,7 +127,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Pain au Chocolat Fondant</name>
     <category>Sweet Spot</category>
     <description>Classic sweet-spot 3x15 min at 88-92% FTP with 5 min easy between. A lot of aerobic load for modest fatigue, building FTP and muscular endurance.</description>
@@ -143,7 +143,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Opéra Implacable</name>
     <category>Threshold</category>
     <description>Classic time-trial benchmark: two sustained 20-minute blocks at 98% FTP with a 6-minute spin between efforts to anchor threshold power.</description>
@@ -168,7 +168,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Brioche Patiente</name>
     <category>Threshold</category>
     <description>Norwegian-style sub-threshold intervals: 5x6 min at 90-94% FTP with 1 min rest, held just below the second lactate threshold. Lots of time near threshold while recovering in a day (Casado et al., Int J Environ Res Public Health 2023).</description>
@@ -184,7 +184,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Tarte Tatin Têtue</name>
     <category>Threshold</category>
     <description>Stubborn threshold 3x12 min at 95-100% FTP with 4 min easy between. Raises the power you can hold for an hour.</description>
@@ -201,7 +201,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Religieuse Rebelle</name>
     <category>Over-Unders</category>
     <description>Breakaway lactate-shuttling workout: three 12-minute sets alternating 2 minutes at 94% FTP with 1-minute surges at 106% FTP.</description>
@@ -219,7 +219,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Saint-Honoré Ardent</name>
     <category>VO2max</category>
     <description>Five steep 4-minute VO2max climbs at 115% FTP paired with 4-minute Zone 1 recoveries to expand maximal aerobic ceiling.</description>
@@ -234,7 +234,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Profiterole Nerveuse</name>
     <category>VO2max</category>
     <description>High-cadence micro-intervals: two blocks of eight 40-second surges at 122% FTP with 20-second floats to keep oxygen uptake pinned.</description>
@@ -251,7 +251,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Mille-feuille Robuste</name>
     <category>VO2max</category>
     <description>Seiler 4x8 min at about 103-106% FTP (around 90% of max heart rate) with 2 min rest. Accumulating 32 min near VO2max gave bigger gains than 4x4 or 4x16 (Seiler et al., Scand J Med Sci Sports 2013).</description>
@@ -268,7 +268,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Macaron Vif</name>
     <category>VO2max</category>
     <description>Helgerud 4x4 min at about 110-115% FTP (90-95% of max heart rate) with 3 min active rest. Raised VO2max more than steady or threshold training of equal work (Helgerud et al., Med Sci Sports Exerc 2007).</description>
@@ -284,7 +284,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Éclair Foudroyant</name>
     <category>VO2max</category>
     <description>Rønnestad 30/15: 3 sets of 13x(30 s at ~120% FTP / 15 s easy), 3 min between sets. Short intervals beat effort-matched 4x5 min in elite cyclists (Rønnestad et al., Scand J Med Sci Sports 2020).</description>
@@ -308,7 +308,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Madeleine Pressée</name>
     <category>VO2max</category>
     <description>Billat 30-30: 2 sets of 10x(30 s at ~130% FTP / 30 s easy), 5 min between sets. Holds VO2 near maximum for longer than continuous efforts (Billat et al., Eur J Appl Physiol 2000, in runners).</description>
@@ -328,7 +328,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Chausson Furieux</name>
     <category>Anaerobic</category>
     <description>Race-winning anaerobic repeatability and sprint snap: two sets of 30-second attacks at 145% FTP plus closing 15-second sprints at 175% FTP.</description>
@@ -345,7 +345,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Financier Fougueux</name>
     <category>Anaerobic</category>
     <description>Tabata-style 2 sets of 8x(20 s at ~170% FTP / 10 s easy), 5 min between sets. Short and brutal, building both anaerobic and aerobic capacity (Tabata et al., Med Sci Sports Exerc 1996).</description>
@@ -366,7 +366,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Chouquette Explosive</name>
     <category>Sprint</category>
     <description>Gibala-style sprint intervals: 6x30 s near all-out (~200% FTP) with 4 min easy. A few minutes of sprinting matched much longer endurance work for aerobic adaptations (Burgomaster et al., J Appl Physiol 2005).</description>
@@ -382,7 +382,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Praline Pétillante</name>
     <category>Sprint</category>
     <description>Hazell 10 s sprints: 6x10 s all-out (~250% FTP) with 4 min easy. Improved VO2max and sprint power as much as 30 s sprints (Hazell et al., Eur J Appl Physiol 2010).</description>
@@ -399,7 +399,7 @@ const workouts = [
 </workout_file>`,
 
     `<workout_file>
-    <author>Soigneur Studio</author>
+    <author>DAFT.fit</author>
     <name>Canelé Costaud</name>
     <category>Strength</category>
     <description>Low-cadence torque: 3 sets of 5x(30 s at ~130% FTP at 60-70 rpm / 30 s easy), 5 min between sets. Low-cadence efforts lifted peak and threshold power more than high-cadence ones (Paton et al., J Strength Cond Res 2009).</description>

@@ -53,7 +53,7 @@ function dispatchDaftStatus(state, message = '') {
   xf.dispatch('daft:sync', { state, message, endpoints: daftBackend.getEndpoints() });
 }
 
-async function publishSoigneurRideToDaft(payload = {}) {
+async function publishRideToDaft(payload = {}) {
   const ride = payload?.ride ?? payload;
   if (!ride || !ride.id) return null;
   const samples = Array.isArray(payload?.samples) ? payload.samples : [];
@@ -86,7 +86,7 @@ function startDaftBackend() {
   }
 
   xf.sub('daft:publish-ride', data => {
-    publishSoigneurRideToDaft(data);
+    publishRideToDaft(data);
   });
 
   xf.sub('daft:endpoints:set', next => {
@@ -110,6 +110,6 @@ export {
   replica,
   unlockDaftIdentity,
   startDaftBackend,
-  publishSoigneurRideToDaft,
+  publishRideToDaft,
   DEFAULT_DAFT_ENDPOINTS,
 };

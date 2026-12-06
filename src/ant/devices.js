@@ -3,7 +3,7 @@
 // WebUSB ANT+ device controller powered by `web-ant-plus` (MIT).
 // Manages a shared ANT+ USB stick (Garmin USB2/USB3) and attaches ANT+
 // Heart Rate (`ant:hrm`) and FE-C Smart Trainer (`ant:controllable`) channels
-// onto the Soigneur Studio `xf` event bus.
+// onto the DAFT.fit `xf` event bus.
 //
 
 import { xf as defaultXf } from '../functions.js';

@@ -84,13 +84,13 @@ describe('platform sealers', () => {
     test('the desktop app seals with the OS keychain when it has one, else WebCrypto', async () => {
         globalThis.indexedDB = /** @type {any} */ ({});
         try {
-            globalThis.soigneurDesktop = {keyVault: {available: async () => true, seal: async t => t, open: async d => d}};
+            globalThis.daftDesktop = {keyVault: {available: async () => true, seal: async t => t, open: async d => d}};
             expect((await platformSealers({kind: 'desktop'})).map(s => s.kind)).toEqual(['safeStorage', 'webcrypto']);
-            globalThis.soigneurDesktop.keyVault.available = async () => false;
+            globalThis.daftDesktop.keyVault.available = async () => false;
             expect((await platformSealers({kind: 'desktop'})).map(s => s.kind)).toEqual(['webcrypto']);
             expect((await platformSealers({kind: 'web'})).map(s => s.kind)).toEqual(['webcrypto']);
         } finally {
-            delete globalThis.soigneurDesktop;
+            delete globalThis.daftDesktop;
             delete globalThis.indexedDB;
         }
     });

@@ -9,9 +9,9 @@ const SRC = path.join(ROOT, 'src');
 
 // Emits manifest.webmanifest, PWA icons, and /sw.js with the real built asset
 // manifest and content hash — no inline importmap and no heavy PWA runtime.
-function soigneurPwaPlugin() {
+function daftPwaPlugin() {
     return {
-        name: 'soigneur-pwa',
+        name: 'daft-pwa',
         apply: 'build',
         generateBundle(_options, bundle) {
             // 1. Emit PWA icons referenced by manifest.webmanifest
@@ -44,8 +44,8 @@ function soigneurPwaPlugin() {
 
             // 3. Emit /sw.js at root scope with injected manifest and version
             const swSrc = fs.readFileSync(path.join(SRC, 'sw.js'), 'utf8')
-                .replace('__SOIGNEUR_MANIFEST__', JSON.stringify([...files].sort()))
-                .replace('__SOIGNEUR_VERSION__', JSON.stringify(version));
+                .replace('__DAFT_MANIFEST__', JSON.stringify([...files].sort()))
+                .replace('__DAFT_VERSION__', JSON.stringify(version));
             this.emitFile({type: 'asset', fileName: 'sw.js', source: swSrc});
         },
     };
@@ -62,7 +62,12 @@ function httpsConfig() {
 export default defineConfig({
     root: SRC,
     base: '/',
-    plugins: [soigneurPwaPlugin()],
+    plugins: [daftPwaPlugin()],
+    resolve: {
+        alias: {
+            '@daft/ui': path.join(ROOT, 'packages/ui'),
+        },
+    },
     worker: {
         format: 'es',
     },
@@ -70,6 +75,9 @@ export default defineConfig({
         port: 1234,
         strictPort: true,
         https: httpsConfig(),
+        fs: {
+            allow: [ROOT],
+        },
     },
     build: {
         outDir: path.join(ROOT, 'dist'),

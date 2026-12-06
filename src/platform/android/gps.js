@@ -44,7 +44,7 @@ const nativeGeolocation = {
     watchPosition(onPosition, onError) {
         const id = next++;
         watchers.set(id, BackgroundGeolocation.addWatcher({
-            backgroundTitle: 'Soigneur',
+            backgroundTitle: 'DAFT.fit',
             backgroundMessage: 'Recording your ride with GPS',
             requestPermissions: true,
             stale: false,

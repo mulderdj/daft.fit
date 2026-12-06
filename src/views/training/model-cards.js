@@ -11,7 +11,9 @@
 // data = {today, ftp, weight, summaries}
 //
 
+import './model-cards.css';
 import { xf } from '../../functions.js';
+import { t } from '../../i18n/index.js';
 import { powerProfile, cpTrend, CATEGORIES } from '../../training/rider-model.js';
 import { modelSettings } from '../../training/rider-model-settings.js';
 import { modelNow } from '../../training/rider-model-wiring.js';
@@ -105,7 +107,7 @@ class ModelCard extends ModelCardBase {
         const viewToggle = segmented('Model view', 'mc-view', [['now', 'Now'], ['trend', 'Trend']], view);
         const ro = !!d.readOnly;
         const modeToggle = view === 'now' && !ro ? segmented('Use the model', 'mode', [['ask', 'Ask me'], ['auto', 'Automatically']], settings.mode) : '';
-        const head = `<div class="pc-head"><h2 class="card__title">CP and W′</h2><div class="mc-toggles">${viewToggle}${modeToggle}</div></div>`;
+        const head = `<div class="pc-head"><h2 class="card__title">${esc(t('training.cpWprime'))}</h2><div class="mc-toggles">${viewToggle}${modeToggle}</div></div>`;
         if(!m && view === 'now') { this.innerHTML = `${head}<p class="card__note">Working out your model…</p>`; return; }
         if(view === 'trend') {
             this.innerHTML = `${head}<cp-trend-plot></cp-trend-plot>`;
@@ -122,10 +124,10 @@ class ModelCard extends ModelCardBase {
                 <span class="mc-w">${Math.round(p.watts)} W</span>
                 <span class="mc-from">${esc(p.name ?? 'Ride')} · ${esc(fmtDay(p.day))}</span></li>`).join('');
             body = `
-                <dl class="mc-values">
+                <dl class="df-stat-grid mc-values">
                     <div><dt>CP</dt><dd data-k="cp">${fit.cp} W</dd></div>
                     <div><dt>W′</dt><dd data-k="wprime">${kj(fit.wprime)}</dd></div>
-                    <div><dt>Fit</dt><dd data-k="r2" title="How well the efforts follow the model: 1 is a perfect fit">R² ${fit.r2.toFixed(3)}</dd></div>
+                    <div><dt>${esc(t('training.fit'))}</dt><dd data-k="r2" title="How well the efforts follow the model: 1 is a perfect fit">R² ${fit.r2.toFixed(3)}</dd></div>
                 </dl>
                 ${ofFtp}
                 <details class="mc-details"><summary>From your best efforts in the last 90 days</summary><ul class="mc-efforts">${efforts}</ul></details>`;
@@ -135,9 +137,9 @@ class ModelCard extends ModelCardBase {
                 <p class="card__note mc-test">One trainer session gives both efforts.${ride}</p>`;
         }
         const using = ro ? '' : eff.source === 'model' ?
-            `<p class="card__note mc-using">W′bal uses the model: CP ${eff.cp} W, W′ ${kj(eff.wprime)}.${
+            `<p class="card__note mc-using cluster cluster--wrap">W′bal uses the model: CP ${eff.cp} W, W′ ${kj(eff.wprime)}.${
                 settings.mode === 'ask' ? ' <button type="button" class="btn btn--secondary" data-mc="unuse">Back to my settings</button>' : ''}</p>` :
-            `<p class="card__note mc-using">W′bal uses your FTP (${eff.cp} W) as CP and W′ ${kj(eff.wprime)} from the Ride stats panel.${
+            `<p class="card__note mc-using cluster cluster--wrap">W′bal uses your FTP (${eff.cp} W) as CP and W′ ${kj(eff.wprime)} from the Ride stats panel.${
                 settings.mode === 'auto' ? ' The model takes over once it can be fitted.' : ''}</p>`;
         const offer = m.offer && !ro ? `<p class="card__note pc-nudge">Your rides suggest CP ${m.offer.cp} W and W′ ${kj(m.offer.wprime)}.
             <button type="button" class="btn btn--secondary" data-mc="use">Use for W′bal</button></p>` : '';
@@ -157,7 +159,7 @@ class ProfileCard extends ModelCardBase {
         if(!this.isConnected) return;
         const m = this.model, d = this._data ?? {};
         const table = modelSettings.get().table;
-        const head = `<div class="pc-head"><h2 class="card__title">Power profile</h2>${
+        const head = `<div class="pc-head"><h2 class="card__title">${esc(t('training.powerProfile'))}</h2>${
             segmented('Category table', 'table', [['men', 'Men'], ['women', 'Women']], table)}</div>`;
         if(!m) { this.innerHTML = `${head}<p class="card__note">Working out your profile…</p>`; return; }
         const p = powerProfile({meanMax: m.meanMax, ftp: d.ftp, weight: d.weight, table});

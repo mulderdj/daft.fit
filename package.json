@@ -1,11 +1,14 @@
 {
   "name": "daft-fit",
-  "productName": "Soigneur Studio",
+  "productName": "DAFT.fit",
   "version": "0.1.0",
-  "description": "daft.fit \u2014 Soigneur Studio training & telemetry engine with a decentralized Nostr + Blossom backend",
+  "description": "DAFT.fit \u2014 local-first training & telemetry engine with a decentralized Nostr + Blossom backend",
   "main": "electron/main.cjs",
   "license": "MIT",
   "private": true,
+  "workspaces": [
+    "packages/ui"
+  ],
   "engines": {
     "node": ">=22.18.0"
   },
@@ -68,8 +71,8 @@
     "electron@39.8.10": true
   },
   "build": {
-    "appId": "app.soigneur.studio",
-    "productName": "Soigneur Studio",
+    "appId": "fit.daft.app",
+    "productName": "DAFT.fit",
     "protocols": [
       {
         "name": "daft.fit pairing link",
@@ -91,21 +94,21 @@
       ],
       "category": "Sports",
       "icon": "src/images/logo/logo-512.png",
-      "executableName": "soigneur-studio",
-      "maintainer": "Soigneur Studio",
+      "executableName": "daft-fit",
+      "maintainer": "DAFT.fit",
       "synopsis": "Training for cyclists and runners",
       "desktop": {
         "entry": {
-          "StartupWMClass": "soigneur-studio"
+          "StartupWMClass": "daft-fit"
         }
       },
-      "artifactName": "soigneur-studio-${version}-linux-x86_64.${ext}"
+      "artifactName": "daft-fit-${version}-linux-x86_64.${ext}"
     },
     "rpm": {
       "depends": [
         "bluez"
       ],
-      "artifactName": "soigneur-studio-${version}-linux-x86_64.${ext}"
+      "artifactName": "daft-fit-${version}-linux-x86_64.${ext}"
     },
     "win": {
       "target": [
@@ -113,11 +116,11 @@
         "zip"
       ],
       "icon": "src/images/logo/logo-512.png",
-      "executableName": "Soigneur Studio",
-      "artifactName": "soigneur-studio-${version}-windows-x64.${ext}"
+      "executableName": "DAFT.fit",
+      "artifactName": "daft-fit-${version}-windows-x64.${ext}"
     },
     "portable": {
-      "artifactName": "soigneur-studio-${version}-windows-x64-portable.${ext}"
+      "artifactName": "daft-fit-${version}-windows-x64-portable.${ext}"
     },
     "publish": null,
     "nsis": {
@@ -125,10 +128,10 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Soigneur Studio",
-      "artifactName": "soigneur-studio-${version}-windows-x64-setup.${ext}"
+      "shortcutName": "DAFT.fit",
+      "artifactName": "daft-fit-${version}-windows-x64-setup.${ext}"
     }
   },
-  "desktopName": "soigneur-studio.desktop",
-  "author": "Soigneur Studio"
+  "desktopName": "daft-fit.desktop",
+  "author": "DAFT.fit"
 }

@@ -1,5 +1,6 @@
 // @ts-check
 import { xf } from '../functions.js';
+import { t } from '../i18n/index.js';
 
 class Watch extends HTMLElement {
     constructor() {
@@ -53,8 +54,8 @@ class Watch extends HTMLElement {
         clearTimeout(this.stopArmTimer);
         if(this.dom?.stop) {
             this.dom.stop.removeAttribute('data-armed');
-            this.dom.stop.setAttribute('aria-label', 'End ride');
-            this.dom.stop.title = 'End ride';
+            this.dom.stop.setAttribute('aria-label', t('ride.endRide'));
+            this.dom.stop.title = t('ride.endRide');
         }
     }
     onStart(e) {
@@ -69,9 +70,9 @@ class Watch extends HTMLElement {
         // two-tap guard so one sweaty slip next to Resume never ends a ride
         if(this.dom?.stop && this.dom.stop.dataset.armed !== '1') {
             this.dom.stop.dataset.armed = '1';
-            this.dom.stop.setAttribute('aria-label', 'Tap again to end ride');
-            this.dom.stop.title = 'Tap again to end ride';
-            xf.dispatch('ui:toast', {text: 'Tap Stop again to end ride', tone: 'warn', duration: 3000});
+            this.dom.stop.setAttribute('aria-label', t('ride.tapAgainEndRide'));
+            this.dom.stop.title = t('ride.tapAgainEndRide');
+            xf.dispatch('ui:toast', {text: t('ride.toastTapStop'), tone: 'warn', duration: 3000});
             clearTimeout(this.stopArmTimer);
             this.stopArmTimer = setTimeout(() => this.disarmStop(), 3000);
             return;

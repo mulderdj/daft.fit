@@ -1,6 +1,6 @@
 // @ts-check
 //
-// daft.fit decentralized backend bridge for Soigneur Studio.
+// daft.fit decentralized backend bridge for DAFT.fit.
 // Uses nostr-tools (kind 1301 public/followers manifests, kind 1303 / kind 1059
 // key grants, kind 5 deletion tombstones) and Blossom content-addressed blobs
 // with zero central account server required.
@@ -371,7 +371,7 @@ export async function buildSignedRideEvents({
   const pubkey = getPublicKey(secretKey);
   const startedAtSec = Math.floor((Number(ride?.start) || Date.now()) / 1000);
   const dTag = String(ride?.id || `ride-${startedAtSec}`);
-  const title = String(ride?.name || 'Soigneur Ride').slice(0, 120);
+  const title = String(ride?.name || 'DAFT.fit Ride').slice(0, 120);
   const sport = String(ride?.sport || 'cycling').toLowerCase();
   const telemetry = buildTelemetryFromRide(ride, samples);
   const plainBytes = new TextEncoder().encode(JSON.stringify(telemetry));

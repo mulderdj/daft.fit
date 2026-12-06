@@ -7,7 +7,7 @@ import { zwo } from '../../src/workouts/zwo.js';
 describe('ZWO parser and serializer', () => {
     const sampleWithoutCues = `
         <workout_file>
-            <author>Soigneur Studio</author>
+            <author>DAFT.fit</author>
             <name>Mixed Terrain Set</name>
             <category>Sweet Spot</category>
             <subcategory></subcategory>
@@ -26,7 +26,7 @@ describe('ZWO parser and serializer', () => {
 
     const sampleWithCues = `
         <workout_file>
-            <author>Soigneur Studio</author>
+            <author>DAFT.fit</author>
             <name>Cued Session</name>
             <category>Sweet Spot</category>
             <subcategory></subcategory>
@@ -56,7 +56,7 @@ describe('ZWO parser and serializer', () => {
     test('read parses document header and element AST', () => {
         expect(zwo.read(sampleWithoutCues)).toStrictEqual({
             head: {
-                author: 'Soigneur Studio',
+                author: 'DAFT.fit',
                 name: 'Mixed Terrain Set',
                 category: 'Sweet Spot',
                 subcategory: '',
@@ -78,7 +78,7 @@ describe('ZWO parser and serializer', () => {
     test('readToInterval expands steady states, intervals, slopes, and zero-power cadence steps', () => {
         expect(zwo.readToInterval(sampleWithoutCues)).toStrictEqual({
             meta: {
-                author: 'Soigneur Studio',
+                author: 'DAFT.fit',
                 name: 'Mixed Terrain Set',
                 category: 'Sweet Spot',
                 subcategory: '',
@@ -146,7 +146,7 @@ describe('ZWO parser and serializer', () => {
     test('fromInterval and write round-trip ramps, cooldowns, steady states, and XML special characters', () => {
         const source = {
             meta: {
-                author: 'Soigneur Studio',
+                author: 'DAFT.fit',
                 name: 'Chrono & Climb',
                 category: 'Threshold',
                 subcategory: 'TT',

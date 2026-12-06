@@ -11,7 +11,7 @@
 	# a browser opening https://<IP address>:8443 sends no server name, and
 	# inside Docker the address the connection arrives on is the container's
 	# own: without this Caddy finds no certificate (ERR_SSL_PROTOCOL_ERROR)
-	default_sni {$SOIGNEUR_HOST:localhost}
+	default_sni {$DAFT_HOST:localhost}
 	# the local CA: an intermediate for 30 days (Caddy's default is 7)
 	pki {
 		ca local {
@@ -32,12 +32,12 @@
 
 (root_cert) {
 	# Caddy's root certificate (public; never the key), for devices to
-	# install as a trusted CA: http://<SOIGNEUR_HOST>:8080/soigneur-root.crt
-	handle /soigneur-root.crt {
+	# install as a trusted CA: http://<DAFT_HOST>:8080/daft-root.crt
+	handle /daft-root.crt {
 		root * /data/caddy/pki/authorities/local
 		rewrite * /root.crt
 		header Content-Type application/x-x509-ca-cert
-		header Content-Disposition "attachment; filename=soigneur-root.crt"
+		header Content-Disposition "attachment; filename=daft-root.crt"
 		file_server
 	}
 }
@@ -81,19 +81,19 @@
 		import app
 	}
 	handle {
-		redir https://{$SOIGNEUR_HOST:localhost}:8443{uri} 308
+		redir https://{$DAFT_HOST:localhost}:8443{uri} 308
 	}
 }
 
-# HTTPS for other devices on your network. Set SOIGNEUR_HOST to the name or
-# IP address the other devices use, e.g. SOIGNEUR_HOST=192.168.1.20 or
-# SOIGNEUR_HOST=soigneur.local. Trust Caddy's root certificate on those
+# HTTPS for other devices on your network. Set DAFT_HOST to the name or
+# IP address the other devices use, e.g. DAFT_HOST=192.168.1.20 or
+# DAFT_HOST=daft.local. Trust Caddy's root certificate on those
 # devices (see README) so the browser treats the page as secure.
-# SOIGNEUR_EXTRA_HOSTS: more names the same app answers to, written with the
+# DAFT_EXTRA_HOSTS: more names the same app answers to, written with the
 # port and separated by commas, e.g. the Tailscale name:
-#   SOIGNEUR_EXTRA_HOSTS=fedora.example.ts.net:8443
+#   DAFT_EXTRA_HOSTS=fedora.example.ts.net:8443
 # (the default is a name that never resolves, so nothing is added)
-{$SOIGNEUR_HOST:localhost}:8443, {$SOIGNEUR_EXTRA_HOSTS:unused.invalid:8443} {
+{$DAFT_HOST:localhost}:8443, {$DAFT_EXTRA_HOSTS:unused.invalid:8443} {
 	# certificates for 7 days instead of Caddy's 12 hours, renewed well
 	# before they run out: one renewal that doesn't happen no longer leaves
 	# the phones with an insecure connection (no install, no Bluetooth)

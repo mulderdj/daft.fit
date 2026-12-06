@@ -2,7 +2,7 @@
 //
 // Every build from one version (package.json) into release/<version>/:
 //
-//   web      the web app served by Caddy: Docker image soigneur-studio
+//   web      the web app served by Caddy: Docker image daft-fit
 //            (docker-compose.yml), saved as a .tar.gz
 //   android  the debug APK (npm run android:apk)
 //   linux    the AppImage, and an .rpm when rpmbuild is installed
@@ -38,7 +38,7 @@ const run = (cmd, env = {}) => {
     execSync(cmd, {cwd: ROOT, stdio: 'inherit', env: {...process.env, ...env}});
 };
 const has = cmd => spawnSync('sh', ['-c', `command -v ${cmd}`]).status === 0;
-const name = rest => `soigneur-studio-${version}-${rest}`;
+const name = rest => `daft-fit-${version}-${rest}`;
 const copy = (from, to) => { fs.copyFileSync(from, path.join(OUT, to)); console.log(`  -> release/${version}/${to}`); };
 const fromBuilder = re => fs.readdirSync(BUILDER).filter(f => re.test(f) && f.includes(version)).map(f => path.join(BUILDER, f));
 
@@ -54,7 +54,7 @@ function dockerSave(images, file) {
 const builds = {
     web() {
         run('docker compose build');
-        dockerSave(['soigneur-studio'], name('web-docker.tar.gz'));
+        dockerSave(['daft-fit'], name('web-docker.tar.gz'));
         copy(path.join(ROOT, 'docker-compose.yml'), 'docker-compose.yml');
     },
     android() {
@@ -94,11 +94,11 @@ fs.writeFileSync(path.join(OUT, 'SHA256SUMS'), sums.join('\n') + '\n');
 const commit = execSync('git rev-parse --short HEAD', {cwd: ROOT}).toString().trim();
 const dirty = execSync('git status --porcelain', {cwd: ROOT}).toString().trim() ? ' (with uncommitted changes)' : '';
 fs.writeFileSync(path.join(OUT, 'BUILD.txt'), [
-    `Soigneur Studio ${version} (dev build)`,
+    `DAFT.fit ${version} (dev build)`,
     `commit ${commit}${dirty}, built ${new Date().toISOString()}`,
     sumsOnly ? `files: ${files.length} (see SHA256SUMS)` : `this run built: ${done.join(", ")} (earlier runs may have left more files: see SHA256SUMS)`,
     '',
-    'web:     docker load < soigneur-studio-*-web-docker.tar.gz; docker compose up -d',
+    'web:     docker load < daft-fit-*-web-docker.tar.gz; docker compose up -d',
 ].filter(l => l !== null).join('\n') + '\n');
 
 console.log(`\nrelease/${version}/`);

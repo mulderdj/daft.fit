@@ -31,25 +31,25 @@ describe('service worker navigation cache isolation', () => {
             if (!online) throw new Error('offline');
             const url = typeof req === 'string' ? req : req.url;
             if (url.endsWith('/privacy.html')) return makeRes('<html>Privacy Policy</html>');
-            return makeRes('<html>Soigneur SPA</html>');
+            return makeRes('<html>DAFT.fit SPA</html>');
         });
 
         const swSelf = {
-            location: { origin: 'https://soigneur.local' },
+            location: { origin: 'https://daft.local' },
             addEventListener: (type, fn) => { listeners[type] = fn; },
             skipWaiting: jest.fn(),
             clients: { claim: jest.fn() },
         };
 
         const src = fs.readFileSync(path.resolve(process.cwd(), 'src/sw.js'), 'utf8');
-        const runSw = new Function('self', 'caches', 'fetch', 'URL', '__SOIGNEUR_MANIFEST__', '__SOIGNEUR_VERSION__', src);
+        const runSw = new Function('self', 'caches', 'fetch', 'URL', '__DAFT_MANIFEST__', '__DAFT_VERSION__', src);
         runSw(swSelf, cachesMock, fetchMock, URL, [], 'test-v1');
 
         const nav = async (pathname) => {
             let responsePromise;
             const waits = [];
             listeners.fetch({
-                request: { method: 'GET', mode: 'navigate', url: `https://soigneur.local${pathname}` },
+                request: { method: 'GET', mode: 'navigate', url: `https://daft.local${pathname}` },
                 respondWith: (p) => { responsePromise = p; },
                 waitUntil: (p) => { waits.push(p); },
             });
@@ -59,13 +59,13 @@ describe('service worker navigation cache isolation', () => {
         };
 
         const home = await nav('/');
-        expect(home.body).toBe('<html>Soigneur SPA</html>');
+        expect(home.body).toBe('<html>DAFT.fit SPA</html>');
 
         const privacy = await nav('/privacy.html');
         expect(privacy.body).toBe('<html>Privacy Policy</html>');
 
         online = false;
         const offlineHome = await nav('/');
-        expect(offlineHome.body).toBe('<html>Soigneur SPA</html>');
+        expect(offlineHome.body).toBe('<html>DAFT.fit SPA</html>');
     });
 });
