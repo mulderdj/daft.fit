@@ -19,6 +19,7 @@
 //
 
 import { xf } from '../functions.js';
+import { t } from '../i18n/index.js';
 import { layouts } from '../layout/store.js';
 import { riders } from '../riders.js';
 import { RIDE_TILES, RIDE_BY_ID, MAX_SCREENS, GRID_COLS, MAX_ROW_SPAN, defaultLayouts, boundsFor, screenClass, widthFor, heightFor, sizeForWidth, gridColsFor } from '../layout/tiles.js';
@@ -53,35 +54,35 @@ class RideScreens extends HTMLElement {
                     <div class="rs-edit__top">
                         <p class="rs-edit__note"><span data-k="note"></span></p>
                         <div class="rs-edit__actions cluster cluster--wrap">
-                            <button type="button" class="btn btn--secondary" data-rs="add">+ Tile</button>
-                            <button type="button" class="btn btn--secondary" data-rs="undo" disabled aria-label="Undo layout change" title="Undo (Ctrl+Z)">Undo</button>
-                            <button type="button" class="btn btn--secondary" data-rs="redo" disabled aria-label="Redo layout change" title="Redo (Ctrl+Y)">Redo</button>
-                            <button type="button" class="btn btn--secondary" data-rs="cancel">Cancel</button>
-                            <button type="button" class="btn btn--primary" data-rs="done">Done</button>
+                            <button type="button" class="btn btn--secondary" data-rs="add" data-i18n="ride.addTile">${t('ride.addTile')}</button>
+                            <button type="button" class="btn btn--secondary" data-rs="undo" disabled aria-label="Undo layout change" title="Undo (Ctrl+Z)" data-i18n="ride.undo">${t('ride.undo')}</button>
+                            <button type="button" class="btn btn--secondary" data-rs="redo" disabled aria-label="Redo layout change" title="Redo (Ctrl+Y)" data-i18n="ride.redo">${t('ride.redo')}</button>
+                            <button type="button" class="btn btn--secondary" data-rs="cancel" data-i18n="common.cancel">${t('common.cancel')}</button>
+                            <button type="button" class="btn btn--primary" data-rs="done" data-i18n="ride.done">${t('ride.done')}</button>
                         </div>
                     </div>
                     <details class="rs-edit__more">
-                        <summary class="rs-edit__more-toggle">Screens &amp; reset</summary>
+                        <summary class="rs-edit__more-toggle" data-i18n="ride.screensReset">${t('ride.screensReset')}</summary>
                         <div class="rs-edit__screens cluster cluster--wrap">
-                            <label class="rs-edit__name">Screen
+                            <label class="rs-edit__name"><span data-i18n="ride.screen">${t('ride.screen')}</span>
                                 <input type="text" class="input" maxlength="24" data-rs="name" autocomplete="off">
                             </label>
                             <button type="button" class="btn btn--secondary" data-rs="screen-left" aria-label="Move screen left" title="Move screen left">◀</button>
                             <button type="button" class="btn btn--secondary" data-rs="screen-right" aria-label="Move screen right" title="Move screen right">▶</button>
-                            <button type="button" class="btn btn--secondary" data-rs="add-screen">Add screen</button>
-                            <button type="button" class="btn btn--secondary" data-rs="remove-screen">Remove screen</button>
-                            <button type="button" class="btn btn--secondary" data-rs="reset">Reset</button>
+                            <button type="button" class="btn btn--secondary" data-rs="add-screen" data-i18n="ride.addScreen">${t('ride.addScreen')}</button>
+                            <button type="button" class="btn btn--secondary" data-rs="remove-screen" data-i18n="ride.removeScreen">${t('ride.removeScreen')}</button>
+                            <button type="button" class="btn btn--secondary" data-rs="reset" data-i18n="ride.reset">${t('ride.reset')}</button>
                         </div>
                     </details>
                 </div>
                 <div class="rs-track"></div>
                 <div class="rs-inspector-host" data-rs-inspector></div>
-                <div class="rs-dots" role="tablist" aria-label="Screens"></div>
+                <div class="rs-dots" role="tablist" aria-label="${t('ride.screens')}" data-i18n-aria="ride.screens"></div>
                 <span class="rs-live" aria-live="polite"></span>
-                <dialog class="dialog rs-tray" aria-label="Add a tile">
-                    <h2 class="rs-tray__title">Add a tile</h2>
+                <dialog class="dialog rs-tray" aria-label="${t('ride.addATile')}" data-i18n-aria="ride.addATile">
+                    <h2 class="rs-tray__title" data-i18n="ride.addATile">${t('ride.addATile')}</h2>
                     <div class="rs-tray__list"></div>
-                    <form method="dialog"><button class="btn btn--secondary">Close</button></form>
+                    <form method="dialog"><button class="btn btn--secondary" data-i18n="common.close">${t('common.close')}</button></form>
                 </dialog>`;
             this.$edit = this.querySelector('.rs-edit');
             this.$more = this.querySelector('.rs-edit__more');

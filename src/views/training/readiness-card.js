@@ -8,18 +8,25 @@
 import { readiness, isHard } from '../../training/readiness.js';
 import { planStatus } from '../../training/plan.js';
 import { esc } from './format.js';
+import { t, onLocaleChange } from '../../i18n/index.js';
 
-const WORD = {'ready': 'Ready', 'take-care': 'Take care', 'rest': 'Rest'};
-const ADVICE = {
-    'ready': 'Train as planned.',
-    'take-care': 'Keep it easier today: no hard efforts.',
-    'rest': 'A rest day, or an easy spin at most.',
+const WORD_KEY = {'ready': 'training.ready', 'take-care': 'training.takeCare', 'rest': 'training.rest'};
+const ADVICE_KEY = {
+    'ready': 'training.adviceReady',
+    'take-care': 'training.adviceTakeCare',
+    'rest': 'training.adviceRest',
 };
 
 class ReadinessCard extends HTMLElement {
     set data(d) { this._data = d; this.render(); }
     get data() { return this._data; }
-    connectedCallback() { this.render(); }
+    connectedCallback() {
+        if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
+        this.render();
+    }
+    disconnectedCallback() {
+        if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
+    }
 
     render() {
         const d = this._data;
@@ -36,11 +43,11 @@ class ReadinessCard extends HTMLElement {
                 <div class="rd-head cluster">
                     <span class="rd-dot" aria-hidden="true"></span>
                     <div>
-                        <h2 class="card__title">Readiness</h2>
-                        <p class="rd-word">${WORD[r.state]}</p>
+                        <h2 class="card__title">${esc(t('training.readiness'))}</h2>
+                        <p class="rd-word">${esc(t(WORD_KEY[r.state]))}</p>
                     </div>
                 </div>
-                <p class="rd-advice">${ADVICE[r.state]}${r.basis === 'form' ? ' Judging by your training load only.' : ''}</p>
+                <p class="rd-advice">${esc(t(ADVICE_KEY[r.state]))}${r.basis === 'form' ? ' Judging by your training load only.' : ''}</p>
                 <ul class="rd-reasons list-reset">${r.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
                 ${plan}
                 ${noGarmin ? (d.viewing ? `<p class="card__note">${d.viewing.health ? 'No health data from Garmin yet.' : 'Health data isn\'t shared with you.'}</p>` :

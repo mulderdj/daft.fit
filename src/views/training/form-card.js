@@ -12,6 +12,7 @@ import { formModel, formChart, PAST_DAYS, AHEAD_DAYS } from './chart-models.js';
 import { formLabel, rampStatus } from '../../training/load.js';
 import { eventTypeLabel } from '../../training/season.js';
 import { esc, fmtDay } from './format.js';
+import { t, onLocaleChange } from '../../i18n/index.js';
 
 const signedInt = (x) => `${Math.round(x) > 0 ? '+' : ''}${Math.round(x)}`;
 const daysAwayLabel = (n) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
@@ -36,17 +37,27 @@ function raceCalloutHtml(rf) {
 }
 
 class FormCard extends UPlotCard {
+    connectedCallback() {
+        super.connectedCallback();
+        if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
+    }
+
+    disconnectedCallback() {
+        if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
+        super.disconnectedCallback?.();
+    }
+
     head() {
-        return '<h2 class="card__title">Form</h2>';
+        return `<h2 class="card__title">${esc(t('training.form'))}</h2>`;
     }
 
     intro() {
         const {now} = formModel(this.data);
         return `
             <dl class="df-stat-grid fc-numbers">
-                <div><dt>Fitness</dt><dd data-k="ctl">${Math.round(now.ctl)}</dd></div>
-                <div><dt>Fatigue</dt><dd data-k="atl">${Math.round(now.atl)}</dd></div>
-                <div><dt>Form</dt><dd><span data-k="tsb">${now.tsb > 0 ? '+' : ''}${Math.round(now.tsb)}</span> <small data-k="label">${esc(formLabel(now.tsb))}</small></dd></div>
+                <div><dt>${esc(t('training.fitness'))}</dt><dd data-k="ctl">${Math.round(now.ctl)}</dd></div>
+                <div><dt>${esc(t('training.fatigue'))}</dt><dd data-k="atl">${Math.round(now.atl)}</dd></div>
+                <div><dt>${esc(t('training.form'))}</dt><dd><span data-k="tsb">${now.tsb > 0 ? '+' : ''}${Math.round(now.tsb)}</span> <small data-k="label">${esc(formLabel(now.tsb))}</small></dd></div>
             </dl>`;
     }
 

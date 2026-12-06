@@ -13,6 +13,7 @@
 
 import './model-cards.css';
 import { xf } from '../../functions.js';
+import { t } from '../../i18n/index.js';
 import { powerProfile, cpTrend, CATEGORIES } from '../../training/rider-model.js';
 import { modelSettings } from '../../training/rider-model-settings.js';
 import { modelNow } from '../../training/rider-model-wiring.js';
@@ -106,7 +107,7 @@ class ModelCard extends ModelCardBase {
         const viewToggle = segmented('Model view', 'mc-view', [['now', 'Now'], ['trend', 'Trend']], view);
         const ro = !!d.readOnly;
         const modeToggle = view === 'now' && !ro ? segmented('Use the model', 'mode', [['ask', 'Ask me'], ['auto', 'Automatically']], settings.mode) : '';
-        const head = `<div class="pc-head"><h2 class="card__title">CP and W′</h2><div class="mc-toggles">${viewToggle}${modeToggle}</div></div>`;
+        const head = `<div class="pc-head"><h2 class="card__title">${esc(t('training.cpWprime'))}</h2><div class="mc-toggles">${viewToggle}${modeToggle}</div></div>`;
         if(!m && view === 'now') { this.innerHTML = `${head}<p class="card__note">Working out your model…</p>`; return; }
         if(view === 'trend') {
             this.innerHTML = `${head}<cp-trend-plot></cp-trend-plot>`;
@@ -126,7 +127,7 @@ class ModelCard extends ModelCardBase {
                 <dl class="df-stat-grid mc-values">
                     <div><dt>CP</dt><dd data-k="cp">${fit.cp} W</dd></div>
                     <div><dt>W′</dt><dd data-k="wprime">${kj(fit.wprime)}</dd></div>
-                    <div><dt>Fit</dt><dd data-k="r2" title="How well the efforts follow the model: 1 is a perfect fit">R² ${fit.r2.toFixed(3)}</dd></div>
+                    <div><dt>${esc(t('training.fit'))}</dt><dd data-k="r2" title="How well the efforts follow the model: 1 is a perfect fit">R² ${fit.r2.toFixed(3)}</dd></div>
                 </dl>
                 ${ofFtp}
                 <details class="mc-details"><summary>From your best efforts in the last 90 days</summary><ul class="mc-efforts">${efforts}</ul></details>`;
@@ -158,7 +159,7 @@ class ProfileCard extends ModelCardBase {
         if(!this.isConnected) return;
         const m = this.model, d = this._data ?? {};
         const table = modelSettings.get().table;
-        const head = `<div class="pc-head"><h2 class="card__title">Power profile</h2>${
+        const head = `<div class="pc-head"><h2 class="card__title">${esc(t('training.powerProfile'))}</h2>${
             segmented('Category table', 'table', [['men', 'Men'], ['women', 'Women']], table)}</div>`;
         if(!m) { this.innerHTML = `${head}<p class="card__note">Working out your profile…</p>`; return; }
         const p = powerProfile({meanMax: m.meanMax, ftp: d.ftp, weight: d.weight, table});

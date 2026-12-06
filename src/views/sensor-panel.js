@@ -16,6 +16,7 @@ import './sensor-panel.css';
 import { xf } from '../functions.js';
 import { sensors } from '../sensors.js';
 import { esc } from './training/format.js';
+import { t } from '../i18n/index.js';
 import { SENSORS, icon } from './sensor-icons.js';
 import { bleLog } from '../ble/ble-log.js';
 import { fileHandler } from '../file.js';
@@ -142,22 +143,22 @@ class SensorPanel extends HTMLElement {
             <div class="sp-head cluster">
                 <h2 class="sp-title" data-k="title"></h2>
                 <span class="sp-status" data-k="status"></span>
-                <button type="button" class="btn btn--icon sp-close" data-sp="close" aria-label="Close">×</button>
+                <button type="button" class="btn btn--icon sp-close" data-sp="close" aria-label="${esc(t('common.close'))}" data-i18n-aria="common.close">×</button>
             </div>
             <dl class="sp-rows" data-k="rows"></dl>
             <ul class="sp-list" data-k="list"></ul>
             <div class="sp-trainer" data-k="trainer"></div>
             <div class="sp-log" data-k="log" hidden>
-                <ol class="sp-log__list" data-k="log-list" aria-label="Connection log"></ol>
+                <ol class="sp-log__list" data-k="log-list" aria-label="${esc(t('ride.connectionLog'))}" data-i18n-aria="ride.connectionLog"></ol>
                 <div class="sp-log__actions">
                     <button type="button" class="btn btn--quiet" data-sp="record"></button>
-                    <button type="button" class="btn btn--quiet" data-sp="save-log">Save log</button>
+                    <button type="button" class="btn btn--quiet" data-sp="save-log" data-i18n="ride.saveLog">${esc(t('ride.saveLog'))}</button>
                 </div>
             </div>
             <div class="sp-actions cluster cluster--wrap">
                 <button type="button" class="btn" data-sp="switch"></button>
-                <button type="button" class="btn btn--quiet" data-sp="log" aria-pressed="false">Log</button>
-                <button type="button" class="btn btn--quiet" data-sp="all">All sensors</button>
+                <button type="button" class="btn btn--quiet" data-sp="log" aria-pressed="false" data-i18n="ride.log">${esc(t('ride.log'))}</button>
+                <button type="button" class="btn btn--quiet" data-sp="all" data-i18n="ride.allSensors">${esc(t('ride.allSensors'))}</button>
             </div>`;
         const k = name => this.$dialog.querySelector(`[data-k="${name}"]`);
         this.$title = k('title'); this.$status = k('status'); this.$rows = k('rows'); this.$slot = k('trainer'); this.$list = k('list');

@@ -13,11 +13,12 @@
 import { token } from './uplot-chart.js';
 import { ToggleCard } from './progress-cards.js';
 import { efficiencyChart, decouplingChart, durabilityChart, readinessChart, complianceChart, weightChart } from '../charts/insight-models.js';
+import { t } from '../../i18n/index.js';
 
 const colors = el => ({accent: token(el, '--accent'), good: token(el, '--good'), warn: token(el, '--warn'), muted: token(el, '--muted')});
 
 class EfficiencyCard extends ToggleCard {
-    get title() { return 'Aerobic efficiency'; }
+    get title() { return t('training.aerobicEfficiency'); }
     emptyText() { return 'Steady rides of 30 minutes or more with power and heart rate show up here.'; }
     foot() {
         return '<p class="card__note">Normalized power per heartbeat (NP ÷ average heart rate) on steady rides. Going up: more power for the same heart rate, your aerobic fitness growing.</p>';
@@ -34,9 +35,9 @@ function strength(r) {
 }
 
 class ReadinessPerfCard extends ToggleCard {
-    get title() { return 'Readiness & performance'; }
+    get title() { return t('training.readinessPerformance'); }
     get defaultOption() { return 'hrv'; }
-    get options() { return [['hrv', 'HRV'], ['sleep', 'Sleep']]; }
+    get options() { return [['hrv', t('training.hrv')], ['sleep', t('training.sleep')]]; }
     emptyText() { return 'Needs morning health data (Garmin) and steady rides with power and heart rate.'; }
     foot() {
         const s = this.result?.stats;
@@ -53,7 +54,7 @@ class ReadinessPerfCard extends ToggleCard {
 }
 
 class DecouplingCard extends ToggleCard {
-    get title() { return 'Aerobic decoupling'; }
+    get title() { return t('training.aerobicDecoupling'); }
     emptyText() { return 'Steady rides of 45 minutes or more with power and heart rate show up here.'; }
     foot() {
         return '<p class="card__note">How much your heart rate drifts up against power in the second half of a long steady ride (first 10 minutes left out). Under 5 % shows a solid aerobic base; falling over time means better endurance.</p>';
@@ -68,7 +69,7 @@ const DURABILITY_KEYS = {
 };
 
 class DurabilityCard extends ToggleCard {
-    get title() { return 'Durability'; }
+    get title() { return t('training.durability'); }
     get defaultOption() { return '300'; }
     get options() { return [['300', '5 min'], ['1200', '20 min']]; }
     emptyText() { return 'Long rides past 1,000 kJ of work with power show up here.'; }
@@ -84,7 +85,7 @@ class DurabilityCard extends ToggleCard {
 }
 
 class ComplianceCard extends ToggleCard {
-    get title() { return 'Plan compliance'; }
+    get title() { return t('training.planCompliance'); }
     get defaultOption() { return 'workouts'; }
     get options() { return [['workouts', 'Workouts'], ['load', 'Load %']]; }
     emptyText() { return 'Plan workouts on the calendar to track completed vs missed sessions and load adherence.'; }
@@ -92,9 +93,9 @@ class ComplianceCard extends ToggleCard {
         const b = this.result?.compliance?.block;
         if(!b || b.due === 0) return '';
         return `<dl class="df-stat-grid cc-stats">
-            <div><dt>4-wk done</dt><dd data-k="done">${b.done}/${b.due} <small>${b.completionPct} %</small></dd></div>
-            <div><dt>Load</dt><dd data-k="load">${b.loadPct !== null ? `${b.loadPct} %` : '–'}</dd></div>
-            <div><dt>Duration</dt><dd data-k="duration">${b.durationPct !== null ? `${b.durationPct} %` : '–'}</dd></div>
+            <div><dt>${t('training.fourWkDone')}</dt><dd data-k="done">${b.done}/${b.due} <small>${b.completionPct} %</small></dd></div>
+            <div><dt>${t('training.load')}</dt><dd data-k="load">${b.loadPct !== null ? `${b.loadPct} %` : '–'}</dd></div>
+            <div><dt>${t('training.duration')}</dt><dd data-k="duration">${b.durationPct !== null ? `${b.durationPct} %` : '–'}</dd></div>
         </dl>`;
     }
     foot() {
@@ -110,7 +111,7 @@ class ComplianceCard extends ToggleCard {
 }
 
 class WeightCard extends ToggleCard {
-    get title() { return 'Weight & W/kg'; }
+    get title() { return t('training.weightWkg'); }
     emptyText() { return 'Weigh-ins from Garmin, or your weight in Profile & Settings saved with each activity, show up here.'; }
     foot() {
         const rows = (this.result?.rows ?? []).filter(r => r.wkg !== null);

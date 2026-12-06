@@ -10,8 +10,13 @@ import {
     STORAGE_KEY,
     SUPPORTED_LOCALES,
 } from '../src/i18n/index.js';
+import { en } from '../src/i18n/locales/en.js';
+import { fr } from '../src/i18n/locales/fr.js';
+import { nl } from '../src/i18n/locales/nl.js';
 import '../src/views/language-select.js';
 import '../src/views/training/week-card.js';
+import '../src/views/training/readiness-card.js';
+import '../src/views/training/calendar.js';
 
 describe('i18n module and <language-select>', () => {
     beforeEach(() => {
@@ -96,5 +101,36 @@ describe('i18n module and <language-select>', () => {
         setLocale('nl');
         expect(select.value).toBe('nl');
         expect(weekCard.querySelector('.card__title').textContent).toBe('Deze week');
+    });
+
+    test('en, fr, and nl dictionaries have complete key parity with non-empty strings', () => {
+        const enKeys = Object.keys(en).sort();
+        expect(Object.keys(fr).sort()).toEqual(enKeys);
+        expect(Object.keys(nl).sort()).toEqual(enKeys);
+        for (const key of enKeys) {
+            expect(typeof en[key]).toBe('string');
+            expect(en[key].trim().length).toBeGreaterThan(0);
+            expect(fr[key].trim().length).toBeGreaterThan(0);
+            expect(nl[key].trim().length).toBeGreaterThan(0);
+        }
+    });
+
+    test('<readiness-card> and <training-calendar> re-render live on locale switch', () => {
+        document.body.innerHTML = '<readiness-card></readiness-card><training-calendar layout="month"></training-calendar>';
+        const rd = document.querySelector('readiness-card');
+        const cal = document.querySelector('training-calendar');
+        rd.data = { today: '2026-12-06', summaries: [], plan: [], wellness: [], ftp: 250 };
+        cal.data = { today: '2026-12-06', summaries: [], plan: [] };
+
+        expect(rd.querySelector('.card__title').textContent).toBe('Readiness');
+        expect(cal.querySelector('[data-nav="today"]').textContent).toBe('Today');
+
+        setLocale('fr');
+        expect(rd.querySelector('.card__title').textContent).toBe('Préparation');
+        expect(cal.querySelector('[data-nav="today"]').textContent).toBe('Aujourd\'hui');
+
+        setLocale('nl');
+        expect(rd.querySelector('.card__title').textContent).toBe('Herstelstatus');
+        expect(cal.querySelector('[data-nav="today"]').textContent).toBe('Vandaag');
     });
 });
