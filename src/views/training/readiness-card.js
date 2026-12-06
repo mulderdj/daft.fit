@@ -33,7 +33,7 @@ class ReadinessCard extends HTMLElement {
         const noGarmin = !(d.wellness ?? []).length;
         this.innerHTML = `
             <div class="rd" data-state="${r.state}">
-                <div class="rd-head">
+                <div class="rd-head cluster">
                     <span class="rd-dot" aria-hidden="true"></span>
                     <div>
                         <h2 class="card__title">Readiness</h2>

@@ -52,7 +52,7 @@ class RideScreens extends HTMLElement {
                 <div class="rs-edit" hidden>
                     <div class="rs-edit__top">
                         <p class="rs-edit__note"><span data-k="note"></span></p>
-                        <div class="rs-edit__actions">
+                        <div class="rs-edit__actions cluster cluster--wrap">
                             <button type="button" class="btn btn--secondary" data-rs="add">+ Tile</button>
                             <button type="button" class="btn btn--secondary" data-rs="undo" disabled aria-label="Undo layout change" title="Undo (Ctrl+Z)">Undo</button>
                             <button type="button" class="btn btn--secondary" data-rs="redo" disabled aria-label="Redo layout change" title="Redo (Ctrl+Y)">Redo</button>
@@ -62,7 +62,7 @@ class RideScreens extends HTMLElement {
                     </div>
                     <details class="rs-edit__more">
                         <summary class="rs-edit__more-toggle">Screens &amp; reset</summary>
-                        <div class="rs-edit__screens">
+                        <div class="rs-edit__screens cluster cluster--wrap">
                             <label class="rs-edit__name">Screen
                                 <input type="text" class="input" maxlength="24" data-rs="name" autocomplete="off">
                             </label>

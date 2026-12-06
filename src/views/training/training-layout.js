@@ -39,7 +39,7 @@ class TrainingLayout {
         bar.innerHTML = `
             <div class="tl-edit" hidden>
                 <p class="tl-edit__note"></p>
-                <div class="tl-edit__actions">
+                <div class="tl-edit__actions cluster cluster--wrap">
                     <button type="button" class="btn btn--secondary" data-tl="add">+ Card</button>
                     <button type="button" class="btn btn--secondary" data-tl="undo" disabled aria-label="Undo layout change" title="Undo (Ctrl+Z)">Undo</button>
                     <button type="button" class="btn btn--secondary" data-tl="redo" disabled aria-label="Redo layout change" title="Redo (Ctrl+Y)">Redo</button>

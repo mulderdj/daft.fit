@@ -70,7 +70,7 @@ function goalFormHtml(goalForm, defaultDay) {
                     <input type="text" class="input" name="goalNotes" maxlength="500" value="${esc(notes)}" placeholder="Course notes, target power or pacing…">
                 </label>
             </div>
-            <div class="dd-goal-actions">
+            <div class="dd-goal-actions cluster cluster--wrap">
                 <button type="submit" class="btn btn--primary">${g ? 'Save goal' : 'Add goal'}</button>
                 <button type="button" class="btn" data-cancel-goal>Cancel</button>
             </div>

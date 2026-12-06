@@ -74,7 +74,7 @@ class ReadinessNote extends HTMLElement {
         this.innerHTML = `
             <div class="rn" data-state="${state}" role="status">
                 <p class="rn-text"><strong>${WORD[state]}.</strong> ${esc(c.verdict.reasons?.[0] ?? '')} — and ${esc(name)} is hard.</p>
-                <div class="rn-actions">
+                <div class="rn-actions cluster cluster--wrap">
                     ${state === 'take-care' ? '<button type="button" class="btn btn--primary" data-rn="easier">Ride it easier</button>' : ''}
                     ${state === 'rest' ? '<button type="button" class="btn btn--primary" data-rn="recovery">Recovery spin instead</button>' : ''}
                     ${c.nextFree ? `<button type="button" class="btn btn--secondary" data-rn="move">Move to ${esc(fmtDay(c.nextFree, {weekday: 'short', day: 'numeric', month: 'short'}))}</button>` : ''}
@@ -89,7 +89,7 @@ class ReadinessNote extends HTMLElement {
         clearTimeout(this.undoTimer);
         this.undoing = undo;
         this.innerHTML = `<div class="rn rn--done" role="status"><p class="rn-text">${esc(text)}</p>
-            <div class="rn-actions"><button type="button" class="btn btn--secondary" data-rn="undo">Undo</button></div></div>`;
+            <div class="rn-actions cluster cluster--wrap"><button type="button" class="btn btn--secondary" data-rn="undo">Undo</button></div></div>`;
         this.hidden = false;
         this.undoTimer = setTimeout(() => { this.undoing = null; this.refresh(); }, UNDO_MS);
     }

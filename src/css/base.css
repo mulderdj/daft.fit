@@ -508,7 +508,7 @@
     }
 }
 
-@media (min-width: 1280px) and (min-height: 600px) {
+@media (min-width: 1200px) and (min-height: 600px) {
     :root, body {
         --nav-rail-w: 176px;
     }

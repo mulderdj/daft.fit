@@ -138,7 +138,7 @@ class SensorPanel extends HTMLElement {
     frame() {
         if(this.$rows) return;
         this.$dialog.innerHTML = `
-            <div class="sp-head">
+            <div class="sp-head cluster">
                 <h2 class="sp-title" data-k="title"></h2>
                 <span class="sp-status" data-k="status"></span>
                 <button type="button" class="btn btn--icon sp-close" data-sp="close" aria-label="Close">×</button>
@@ -153,7 +153,7 @@ class SensorPanel extends HTMLElement {
                     <button type="button" class="btn btn--quiet" data-sp="save-log">Save log</button>
                 </div>
             </div>
-            <div class="sp-actions">
+            <div class="sp-actions cluster cluster--wrap">
                 <button type="button" class="btn" data-sp="switch"></button>
                 <button type="button" class="btn btn--quiet" data-sp="log" aria-pressed="false">Log</button>
                 <button type="button" class="btn btn--quiet" data-sp="all">All sensors</button>

@@ -208,7 +208,7 @@ class LayoutEditor {
                 <span class="le-insp__badge">${w}/${maxW} cols · ${h} ${h === 1 ? 'row' : 'rows'}</span>
                 <button type="button" class="btn btn--quiet btn--danger le-insp__remove" data-insp="hide" aria-label="Remove ${name}">Remove</button>
             </div>
-            <div class="le-insp__controls">
+            <div class="le-insp__controls cluster cluster--wrap">
                 <div class="le-insp__group" role="group" aria-label="Width">
                     <button type="button" class="btn btn--secondary le-insp__btn" data-insp="w-" ${w <= b.minW ? 'disabled' : ''} aria-label="Narrower ${name}">W −</button>
                     <button type="button" class="btn btn--secondary le-insp__btn" data-insp="w+" ${w >= b.maxW ? 'disabled' : ''} aria-label="Wider ${name}">W +</button>

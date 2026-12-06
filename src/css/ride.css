@@ -303,12 +303,6 @@
     gap: var(--space-3);
 }
 
-.sp-head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-}
-
 .sp-title {
     margin: 0;
     font-size: var(--text-m, 16px);
@@ -412,12 +406,6 @@
     width: 20px;
     height: 20px;
     fill: currentColor;
-}
-
-.sp-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
 }
 
 .sp-log__list {
@@ -645,12 +633,6 @@ body.white-theme .hero-meta--zone {
 }
 
 .rn-text strong { color: var(--rn-color); }
-
-.rn-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-}
 
 /* ---------- screens ---------- */
 
@@ -1117,13 +1099,6 @@ ride-screens.is-editing .rs-dot,
     font-size: var(--text-s);
 }
 
-.rs-edit__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-}
-
 .rs-edit__name {
     display: inline-flex;
     align-items: center;
@@ -1229,13 +1204,6 @@ ride-screens.is-editing .rs-dot,
 
 .le-insp__head { font-weight: var(--weight-bold); font-size: var(--text-s); }
 
-.le-insp__controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-}
-
 .le-insp__group { display: inline-flex; align-items: center; gap: 2px; }
 
 .le-inspector button,
@@ -1261,12 +1229,6 @@ ride-screens.is-editing .rs-dot,
     font-size: var(--text-s);
     font-weight: var(--weight-bold);
     cursor: pointer;
-}
-.rs-edit__screens {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
 }
 .rs-edit__screens [data-rs="screen-left"],
 .rs-edit__screens [data-rs="screen-right"] { min-width: var(--tap); padding: 0; }

@@ -218,7 +218,7 @@ class RidePage extends HTMLElement {
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" fill="currentColor" stroke="none"/></svg>
                 </button>` : '';
         return `
-            <div class="rp-head">
+            <div class="rp-head cluster">
                 <button type="button" class="btn btn--icon rp-back" data-rp-back aria-label="Back">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg>
                 </button>
@@ -234,7 +234,7 @@ class RidePage extends HTMLElement {
 
     renderNotFound() {
         this.innerHTML = `<div class="rp">
-            <div class="rp-head"><button type="button" class="btn btn--icon rp-back" data-rp-back aria-label="Back">
+            <div class="rp-head cluster"><button type="button" class="btn btn--icon rp-back" data-rp-back aria-label="Back">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
                 <h1 class="rp-title">Activity not found</h1>
                 <span class="page-head__rider" data-rider-slot></span></div>
