@@ -203,12 +203,6 @@ rider-menu {
 
 /* ---------- lists, cards ---------- */
 
-.rm--list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
 .rm--row.list-row {
     padding-left: 0;
     padding-right: 0;

@@ -217,7 +217,7 @@ class RiderMenu extends HTMLElement {
         const list = riders.list();
         this.$body.innerHTML = `
             <h3 class="rm--h">Athletes on this device</h3>
-            <ul class="rm--list">
+            <ul class="rm--list list-reset">
                 ${list.map(r => `
                 <li class="rm--row list-row${r.current ? ' is-current' : ''}">
                     <button type="button" class="rm--avatar rm--avatar-btn" data-act="pick-avatar" data-id="${esc(r.id)}" title="Change photo" aria-label="Change photo for ${esc(r.name)}">${avatarMarkup(r)}</button>

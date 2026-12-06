@@ -86,9 +86,6 @@
 .rd-reasons {
     display: grid;
     gap: 2px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
     color: var(--muted);
     font-size: var(--text-xs);
 }
@@ -272,23 +269,11 @@
     background-color: var(--surface-2);
 }
 
-.fc-numbers dt,
-.hc-grid dt,
-.mc-values dt {
-    color: var(--muted);
-    font-size: var(--text-xs);
-    line-height: 1.2;
-}
-
 .fc-numbers dd,
 .wc-grid dd,
 .hc-grid dd,
 .mc-values dd {
-    margin: 0;
-    font-family: var(--font-num);
     font-size: var(--text-xl);
-    font-weight: var(--weight-bold);
-    font-variant-numeric: tabular-nums;
     line-height: 1.1;
 }
 
@@ -505,12 +490,6 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-}
-
-.cal-days {
-    margin: 0;
-    padding: 0;
-    list-style: none;
 }
 
 .cal-days--week .cal-day {
@@ -756,13 +735,6 @@
     margin-top: var(--space-2);
     color: var(--muted);
     font-size: var(--text-s);
-}
-
-.dd-list,
-.dd-library {
-    margin: 0;
-    padding: 0;
-    list-style: none;
 }
 
 .dd-list .list-row {
@@ -1152,12 +1124,6 @@ uplot-card, .uc-card { position: relative; overflow: visible; }
 .training--progress > [data-sport="all"] .card__title:first-of-type::after { content: "All sports"; color: var(--muted); }
 
 /* Next up */
-.nu-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
 .nu-row {
     width: 100%;
     background: none;
@@ -1189,9 +1155,6 @@ uplot-card, .uc-card { position: relative; overflow: visible; }
 
 .af-list {
     container-type: inline-size;
-    list-style: none;
-    margin: 0;
-    padding: 0;
     display: grid;
     gap: var(--space-2);
 }

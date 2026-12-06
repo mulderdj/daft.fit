@@ -320,7 +320,7 @@ class DayDialog extends HTMLElement {
                 <h2 class="card__title">${esc(fmtDay(this.day, {weekday: 'long', day: 'numeric', month: 'long'}))}</h2>
                 <button type="button" class="btn btn--icon" data-close aria-label="Close">×</button>
             </div>
-            ${goals.length ? `<h3 class="dd-sub">Goal events</h3><ul class="dd-list dd-goals">${goals.map(g => `
+            ${goals.length ? `<h3 class="dd-sub">Goal events</h3><ul class="dd-list dd-goals list-reset">${goals.map(g => `
                 <li class="list-row dd-goal" data-priority="${esc(g.priority)}">
                     <div class="list-row__main">
                         <div class="list-row__title"><span class="badge cal-goal__prio" data-priority="${esc(g.priority)}">${esc(g.priority)}</span> ${esc(g.name)}</div>
@@ -331,7 +331,7 @@ class DayDialog extends HTMLElement {
                     <button type="button" class="btn btn--danger" data-remove-goal="${esc(g.id)}">Remove</button>`}
                 </li>`).join('')}</ul>` : ''}
             ${ro ? '' : goalFormHtml(this.goalForm, this.day)}
-            ${rides.length ? `<h3 class="dd-sub">Activities</h3><ul class="dd-list">${rides.map(r => { const e = planOf(r); return `
+            ${rides.length ? `<h3 class="dd-sub">Activities</h3><ul class="dd-list list-reset">${rides.map(r => { const e = planOf(r); return `
                 <li class="list-row dd-ride${r.hidden ? ' is-hidden' : ''}${e ? ' dd-done' : ''}"><div class="list-row__main"><div class="list-row__title">${esc(r.name)}</div>
                     <div class="list-row__meta">${e ? `<span class="badge">done</span> ` : ''}${sportLabelFor(r) ? `${esc(sportLabelFor(r))} · ` : ''}${fmtDuration(r.duration)} · ${fmtTss(r.tss)} TSS${planned(e)}${loadTag(r.loadSource) ? ` <span class="badge cal-load" title="${esc(loadTitle(r.loadSource))}">${loadTag(r.loadSource)}</span>` : ''}${Number.isFinite(r.np) ? ` · NP ${Math.round(r.np)} W` : ''}${r.hidden ? ' · hidden' : ''}${e?.origin === 'intervals' ? ' <span class="badge badge-icu">intervals.icu</span>' : ''}</div>${zoneBar(r)}${e ? graph(e) : ''}</div>
                     ${r.hidden ? '' : `<button type="button" class="btn btn--primary" data-analyse="${esc(r.id)}">Analyse</button>`}
@@ -340,7 +340,7 @@ class DayDialog extends HTMLElement {
                       `<button type="button" class="btn" data-hide="${esc(r.id)}">Hide ${itemKind(r)}</button>`}
                     ${ridesRo ? '' : `<button type="button" class="btn btn--danger" data-delete-ride="${esc(r.id)}">Delete</button>`}
                     ${!ridesRo && (r.loadSource === 'rpe' || r.loadSource === 'estimate') ? rating(r) : ''}</li>`; }).join('')}</ul>` : ''}
-            ${entries.length ? `<h3 class="dd-sub">Planned</h3><ul class="dd-list">${entries.map(e => `
+            ${entries.length ? `<h3 class="dd-sub">Planned</h3><ul class="dd-list list-reset">${entries.map(e => `
                 <li class="list-row"><div class="list-row__main"><div class="list-row__title">${esc(e.workout?.meta?.name ?? e.name ?? 'Workout')}</div>
                     <div class="list-row__meta"><span class="badge">${planStatus(e, today)}</span>
                         ${e.workout ? `${Math.round(plannedTss(e.workout, this.data.ftp))} TSS` : 'The workout from intervals.icu could not be read, so it can\'t be ridden here.'}
@@ -352,7 +352,7 @@ class DayDialog extends HTMLElement {
             ${this.commentsHtml()}
             ${canPlan ? `<h3 class="dd-sub">Plan a workout</h3>
             <input type="search" class="input dd-search" placeholder="Search your workouts" aria-label="Search your workouts">
-            <ul class="dd-library"></ul>` : ''}`;
+            <ul class="dd-library list-reset"></ul>` : ''}`;
         if(canPlan) this.renderLibrary('');
     }
 
@@ -362,7 +362,7 @@ class DayDialog extends HTMLElement {
         const list = (this.data.comments ?? []).filter(c => c.day === this.day);
         const when = t => new Date(t).toLocaleString(undefined, {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
         return `<h3 class="dd-sub">Comments</h3>
-            ${list.length ? `<ul class="dd-list dd-comments">${list.map(c => `
+            ${list.length ? `<ul class="dd-list dd-comments list-reset">${list.map(c => `
                 <li class="list-row dd-comment${c.mine ? ' is-mine' : ''}"><div class="list-row__main">
                     <div class="list-row__meta"><b>${esc(c.author?.name ?? '')}</b>${c.role === 'ai' ? ' <span class="badge">AI</span>' : ''} · ${esc(when(c.createdAt))}${c.rideId ? ' · on an activity' : ''}</div>
                     <div class="dd-comment__text">${esc(c.text)}</div></div>

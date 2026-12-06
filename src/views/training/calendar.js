@@ -174,7 +174,7 @@ class TrainingCalendar extends HTMLElement {
                 </div>
             </div>
             ${week ? '' : `<div class="cal-head">${WEEKDAYS.map(d => `<span>${d}</span>`).join('')}</div>`}
-            <ol class="cal-days ${week ? 'cal-days--week' : 'cal-days--month'}">
+            <ol class="cal-days list-reset ${week ? 'cal-days--week' : 'cal-days--month'}">
                 ${days.map((day, idx) => {
                     const weekHead = idx % 7 === 0 ? this.weekRowHtml(day, goals) : '';
                     const dayGoals = goalsByDay.get(day) ?? [];

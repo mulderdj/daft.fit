@@ -187,7 +187,7 @@ class RidePage extends HTMLElement {
         if(isRunSport(s.sport)) {
             const paceS = run?.pace ?? (s.distance > 0 && s.duration > 0 ? s.duration / s.distance * 1000 : null);
             const gapS = run?.gapPace ?? (s.gapSpeed > 0 ? 1000 / s.gapSpeed : null);
-            return `<dl class="rp-facts">
+            return `<dl class="df-stat-grid rp-facts">
                 ${fact('Time', esc(fmtDuration(run?.movingSeconds ?? s.duration ?? 0)))}
                 ${fact('Distance', run ? `${(run.distance / 1000).toFixed(1)}<small> km</small>` : km)}
                 ${fact('Pace', Number.isFinite(paceS) ? `${fmtPace(paceS)}<small> /km</small>` : null)}
@@ -196,7 +196,7 @@ class RidePage extends HTMLElement {
                 ${fact('Avg HR', Number.isFinite(s.avgHr) ? `${Math.round(s.avgHr)}<small> bpm</small>` : null)}
             </dl>`;
         }
-        return `<dl class="rp-facts">
+        return `<dl class="df-stat-grid rp-facts">
                 ${fact('Time', esc(fmtDuration(s.duration ?? 0)))}
                 ${fact('Distance', km)}
                 ${fact('TSS', Number.isFinite(s.tss) ? Math.round(s.tss) : null)}

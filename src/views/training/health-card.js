@@ -50,7 +50,7 @@ class HealthCard extends UPlotCard {
             items.push(item('Sleep', fmtDuration(night.sleepSeconds), Number.isFinite(night.sleepScore) ? `score ${night.sleepScore}` : ''));
         }
         if(Number.isFinite(night.bodyBattery) && night.bodyBattery > 0) items.push(item('Body Battery', String(night.bodyBattery)));
-        return `<dl class="hc-grid">${items.join('')}</dl>`;
+        return `<dl class="df-stat-grid hc-grid">${items.join('')}</dl>`;
     }
 
     foot() {

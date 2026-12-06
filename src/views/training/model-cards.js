@@ -122,7 +122,7 @@ class ModelCard extends ModelCardBase {
                 <span class="mc-w">${Math.round(p.watts)} W</span>
                 <span class="mc-from">${esc(p.name ?? 'Ride')} · ${esc(fmtDay(p.day))}</span></li>`).join('');
             body = `
-                <dl class="mc-values">
+                <dl class="df-stat-grid mc-values">
                     <div><dt>CP</dt><dd data-k="cp">${fit.cp} W</dd></div>
                     <div><dt>W′</dt><dd data-k="wprime">${kj(fit.wprime)}</dd></div>
                     <div><dt>Fit</dt><dd data-k="r2" title="How well the efforts follow the model: 1 is a perfect fit">R² ${fit.r2.toFixed(3)}</dd></div>

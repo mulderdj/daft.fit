@@ -61,7 +61,7 @@ class NextUp extends HTMLElement {
             `${e.workout ? `${Math.round(plannedTss(e.workout, d.ftp))} TSS` : ''}${e.plannedBy?.name ? ` · by ${esc(e.plannedBy.name)}` : ''}`));
         if(goal) items.push(row(goal.day, `<span class="badge cal-goal__prio" data-priority="${esc(goal.priority)}">${esc(goal.priority)}</span> ${esc(goal.name)}`, 'Goal event'));
         this.innerHTML = `<h2 class="card__title">Next up</h2>
-            ${items.length ? `<ul class="nu-list">${items.join('')}</ul>` :
+            ${items.length ? `<ul class="nu-list list-reset">${items.join('')}</ul>` :
                 '<p class="card__note">Nothing planned. Plan workouts on the Plan page.</p>'}`;
     }
 }
@@ -103,7 +103,7 @@ class ActivityFeed extends HTMLElement {
         const list = all.slice(0, this.shown);
         if(list.length === 0) { this.innerHTML = ''; return; }
         this.innerHTML = `<h2 class="af-title">Activities</h2>
-            <ol class="af-list">${list.map(r => {
+            <ol class="af-list list-reset">${list.map(r => {
                 const sport = subSportName(r) || sportLabelFor(r);
                 const tag = loadTag(r.loadSource);
                 const notes = notesOf(r), n = notes.length, latest = notes.at(-1);

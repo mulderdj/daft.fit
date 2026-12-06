@@ -43,7 +43,7 @@ class FormCard extends UPlotCard {
     intro() {
         const {now} = formModel(this.data);
         return `
-            <dl class="fc-numbers">
+            <dl class="df-stat-grid fc-numbers">
                 <div><dt>Fitness</dt><dd data-k="ctl">${Math.round(now.ctl)}</dd></div>
                 <div><dt>Fatigue</dt><dd data-k="atl">${Math.round(now.atl)}</dd></div>
                 <div><dt>Form</dt><dd><span data-k="tsb">${now.tsb > 0 ? '+' : ''}${Math.round(now.tsb)}</span> <small data-k="label">${esc(formLabel(now.tsb))}</small></dd></div>

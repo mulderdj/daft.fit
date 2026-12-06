@@ -228,7 +228,7 @@ class IntervalTable extends HTMLElement {
         if(!climbs.length) return '';
         return `<div class="it-head it-climbs-head"><h2 class="card__title">Climbs</h2></div>
             <p class="card__note it-source">At least 500 m long, 25 m up and 3 % on average.</p>
-            <ul class="it-list it-climbs">${this.climbRows(climbs, power)}</ul>`;
+            <ul class="it-list it-climbs list-reset">${this.climbRows(climbs, power)}</ul>`;
     }
 
     render() {
@@ -280,7 +280,7 @@ class IntervalTable extends HTMLElement {
             ${this.head(rests ? `<button type="button" class="btn btn--quiet it-rests" data-rests aria-pressed="${this.showRests}">${this.showRests ? 'Hide' : 'Show'} recoveries (${rests})</button>` : '')}
             ${(analysis.sets ?? []).length ? `<p class="it-sets" data-k="sets">${analysis.sets.map(setLine).join('<br>')}</p>` : ''}
             <p class="card__note it-source">${esc(SOURCE[analysis.intervalSource] ?? '')} Tap an interval, here or on the chart, for its details.</p>
-            <ul class="it-list">${rows}</ul>
+            <ul class="it-list list-reset">${rows}</ul>
             ${this.climbSection(climbs, power)}
         </div>`;
     }
