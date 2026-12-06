@@ -273,14 +273,18 @@
 }
 
 .fc-numbers dt,
-.wc-grid dt {
+.wc-grid dt,
+.hc-grid dt,
+.mc-values dt {
     color: var(--muted);
     font-size: var(--text-xs);
     line-height: 1.2;
 }
 
 .fc-numbers dd,
-.wc-grid dd {
+.wc-grid dd,
+.hc-grid dd,
+.mc-values dd {
     margin: 0;
     font-family: var(--font-num);
     font-size: var(--text-xl);
@@ -432,21 +436,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
     margin: 0 0 var(--space-2);
-}
-
-.hc-grid dt {
-    color: var(--muted);
-    font-size: var(--text-xs);
-    line-height: 1.2;
-}
-
-.hc-grid dd {
-    margin: 0;
-    font-family: var(--font-num);
-    font-size: var(--text-xl);
-    font-weight: var(--weight-bold);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.1;
 }
 
 .hc-grid dd small {
@@ -1029,8 +1018,6 @@ uplot-card, .uc-card { position: relative; overflow: visible; }
     gap: var(--space-2);
     margin: 0 0 var(--space-2);
 }
-.mc-values dt { color: var(--muted); font-size: var(--text-xs); line-height: 1.2; }
-.mc-values dd { margin: 0; font-family: var(--font-num); font-size: var(--text-xl); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .mc-values [data-k="r2"] { font-size: var(--text-l); }
 .mc-ftp, .mc-missing { margin: 0 0 var(--space-2); }
 .mc-details summary { cursor: pointer; color: var(--muted); }

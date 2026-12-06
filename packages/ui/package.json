@@ -1,0 +1,15 @@
+{
+    "name": "@daft/ui",
+    "version": "0.1.0",
+    "description": "Shared design tokens, base styles, layout/component primitives, and Light-DOM custom elements for Soigneur Studio and daft.fit.",
+    "type": "module",
+    "private": true,
+    "exports": {
+        "./css/tokens.css": "./css/tokens.css",
+        "./css/tokens-sport.css": "./css/tokens-sport.css",
+        "./css/base.css": "./css/base.css",
+        "./css/primitives.css": "./css/primitives.css",
+        "./components/activity-row.js": "./components/activity-row.js",
+        "./components/*.js": "./components/*.js"
+    }
+}

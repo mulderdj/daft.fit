@@ -282,13 +282,19 @@ rider-menu {
     font-weight: var(--weight-regular);
 }
 
-.rm--metrics-foot {
+.rm--metrics-foot,
+.hr-thresholds__foot {
     display: flex;
     align-items: center;
     gap: var(--space-3);
 }
 
-.rm--metrics-status {
+.hr-thresholds__foot {
+    margin-top: var(--space-1);
+}
+
+.rm--metrics-status,
+.hr-thresholds__status {
     color: var(--good);
     font-size: var(--text-s);
     font-weight: var(--weight-medium);
@@ -296,19 +302,6 @@ rider-menu {
 
 .rm--body hr-thresholds {
     margin-top: var(--space-1);
-}
-
-.hr-thresholds__foot {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    margin-top: var(--space-1);
-}
-
-.hr-thresholds__status {
-    color: var(--good);
-    font-size: var(--text-s);
-    font-weight: var(--weight-medium);
 }
 
 /* ---------- buttons, forms ---------- */

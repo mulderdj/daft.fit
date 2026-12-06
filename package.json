@@ -6,6 +6,9 @@
   "main": "electron/main.cjs",
   "license": "MIT",
   "private": true,
+  "workspaces": [
+    "packages/ui"
+  ],
   "engines": {
     "node": ">=22.18.0"
   },

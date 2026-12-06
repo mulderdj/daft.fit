@@ -1,4 +1,4 @@
-﻿module.exports = {
+module.exports = {
     "globalSetup": "<rootDir>/test/jest-global-setup.js",
     "setupFiles": [
         "<rootDir>/test/jest-setup.js"
@@ -12,7 +12,8 @@
     ],
     "moduleFileExtensions": ["js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "node"],
     "moduleNameMapper": {
-        "^(\\.{1,2}/daft-(?:protocol|fit|adapters)/.*)\\.js$": "$1.ts"
+        "^(\\.{1,2}/daft-(?:protocol|fit|adapters)/.*)\\.js$": "$1.ts",
+        "^@daft/ui/(.*)$": "<rootDir>/packages/ui/$1"
     },
     "transform": {
         "^.+\\.js$": ["babel-jest", {

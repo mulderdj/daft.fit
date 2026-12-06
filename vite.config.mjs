@@ -63,6 +63,11 @@ export default defineConfig({
     root: SRC,
     base: '/',
     plugins: [soigneurPwaPlugin()],
+    resolve: {
+        alias: {
+            '@daft/ui': path.join(ROOT, 'packages/ui'),
+        },
+    },
     worker: {
         format: 'es',
     },
@@ -70,6 +75,9 @@ export default defineConfig({
         port: 1234,
         strictPort: true,
         https: httpsConfig(),
+        fs: {
+            allow: [ROOT],
+        },
     },
     build: {
         outDir: path.join(ROOT, 'dist'),

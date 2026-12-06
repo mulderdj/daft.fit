@@ -35,7 +35,8 @@
     "src/models/**/*.js",
     "src/storage/**/*.js",
     "src/workouts/**/*.js",
-    "src/*.js"
+    "src/*.js",
+    "packages/ui/components/**/*.js"
   ],
   "exclude": [
     "node_modules",
