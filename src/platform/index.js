@@ -7,7 +7,7 @@
 //   android  the Capacitor app: native Bluetooth, GPS, camera hole, screen
 //            kept on (src/platform/android/), loaded only there
 //   desktop  the Electron app (electron/main.cjs): Web Bluetooth works as
-//            on the web, through app://soigneur; the OS keychain seals the key
+//            on the web, through app://daft; the OS keychain seals the key
 //
 // startPlatform() before the app starts; the rest of the app asks
 // `platform` (kind, native) instead of checking for Capacitor or Electron.

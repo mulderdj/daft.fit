@@ -12,10 +12,10 @@ def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json'))
 def appVersionCode = appVersion.tokenize('.-')[0..2].collect { it as int }.with { it[0] * 10000 + it[1] * 100 + it[2] }
 
 android {
-    namespace = "app.soigneur.studio"
+    namespace = "fit.daft.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.soigneur.studio"
+        applicationId "fit.daft.app"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode appVersionCode
         versionName appVersion

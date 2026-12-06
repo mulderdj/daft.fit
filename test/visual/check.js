@@ -179,7 +179,7 @@ async function main() {
     const newContext = browser.newContext.bind(browser);
     browser.newContext = async (...args) => {
         const context = await newContext(...args);
-        await context.addInitScript(() => { try { localStorage.setItem('soigneur:welcome-skipped', '1'); } catch(e) {} });
+        await context.addInitScript(() => { try { localStorage.setItem('daft:welcome-skipped', '1'); } catch(e) {} });
         return context;
     };
     const failures = [];

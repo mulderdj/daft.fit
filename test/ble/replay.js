@@ -1,6 +1,6 @@
 //
 // Replays a packet recording (saved from the sensor panel's "Record packets",
-// format 'soigneur-ble-recording') through the decoders, as the session would.
+// format 'daft-ble-recording') through the decoders, as the session would.
 // Returns the decoded values per sensor and characteristic, in order.
 //
 import { CharacteristicUUIDs } from '../../src/ble/uuids.js';
@@ -13,7 +13,7 @@ import { decodeFecFrame } from '../../src/ble/protocols/fec.js';
 import { decodeBatteryLevel } from '../../src/ble/protocols/battery.js';
 
 function replayRecording(recording) {
-    if (recording?.format !== RECORDING_FORMAT) throw new Error('not a Soigneur Bluetooth recording');
+    if (recording?.format !== RECORDING_FORMAT) throw new Error('not a DAFT.fit Bluetooth recording');
     const decoders = {};
     const out = [];
     for (const p of recording.packets) {

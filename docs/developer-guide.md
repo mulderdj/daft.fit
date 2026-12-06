@@ -1,6 +1,6 @@
-# Soigneur Studio: developer guide
+# DAFT.fit: developer guide
 
-This guide is for people who work on Soigneur Studio's code. It explains how the app is built, where things live, how data flows, and how to build, test and deploy it. For what the app does from a rider's point of view, see the [user guide](user-guide.md).
+This guide is for people who work on DAFT.fit's code. It explains how the app is built, where things live, how data flows, and how to build, test and deploy it. For what the app does from a rider's point of view, see the [user guide](user-guide.md).
 
 **Contents**
 
@@ -286,11 +286,11 @@ Ride indicators (`views/ride-indicator.js`) are zone bars and gauges with a `cat
 
 ## 12. Offline and the service worker
 
-`vite.config.js` contains a small plugin, `soigneur-pwa`. At build time it:
+`vite.config.js` contains a small plugin, `daft-pwa`. At build time it:
 
 - emits the manifest and icons;
 - hashes the bundle into a version;
-- fills `src/sw.js`'s `__SOIGNEUR_MANIFEST__` and `__SOIGNEUR_VERSION__` placeholders.
+- fills `src/sw.js`'s `__DAFT_MANIFEST__` and `__DAFT_VERSION__` placeholders.
 
 The service worker:
 
@@ -326,11 +326,11 @@ Write tests next to the code you change, and run only those during work. Run the
 ## 14. Build and deployment
 
 - **Images.** The `Dockerfile` builds the app with `node:22-slim` (`npm ci`, `npm run build`) and serves `dist/` with `caddy:2-alpine`.
-- **Compose.** `docker-compose.yml` defines `web` (`soigneur-studio`, ports 8080 and 8443, volume `caddy-data`, `no-new-privileges`).
+- **Compose.** `docker-compose.yml` defines `web` (`daft-fit`, ports 8080 and 8443, volume `caddy-data`, `no-new-privileges`).
 - **Caddy** (`Caddyfile`).
-  - **Certificates:** a local CA (`local_certs`, intermediate certificate valid 30 days), and `default_sni` set to `SOIGNEUR_HOST` so that a bare IP address works.
+  - **Certificates:** a local CA (`local_certs`, intermediate certificate valid 30 days), and `default_sni` set to `DAFT_HOST` so that a bare IP address works.
   - **Headers:** security headers, including a CSP whose `connect-src` allows `https:` and `wss:` for relays and Blossom.
-  - **Routes:** `/soigneur-root.crt` downloads the public root certificate; everything else is the app.
+  - **Routes:** `/daft-root.crt` downloads the public root certificate; everything else is the app.
 
 Deploy after merging to `main`:
 
@@ -339,7 +339,7 @@ docker compose build
 docker compose up -d --force-recreate    # if port 8443 is reported in use, run it once more
 ```
 
-After a rebuild the container sometimes ends up with no published ports. Recreating it fixes that. The certificate stays in the `soigneur-studio_caddy-data` volume.
+After a rebuild the container sometimes ends up with no published ports. Recreating it fixes that. The certificate stays in the `daft-fit_caddy-data` volume.
 
 ## 15. Conventions
 

@@ -1,4 +1,4 @@
-# Every build of Soigneur Studio (dev builds), the same ones as `npm run release`:
+# Every build of DAFT.fit (dev builds), the same ones as `npm run release`:
 # the web app (Docker image), the Android
 # debug APK, the Linux AppImage and .rpm, and the Windows installer,
 # portable .exe and zip. Started by hand (Actions > Builds > Run workflow) or
@@ -122,6 +122,6 @@ jobs:
       - run: node scripts/release.mjs --sums-only
       - uses: actions/upload-artifact@v4
         with:
-          name: soigneur-studio-${{ steps.v.outputs.version }}-build${{ github.run_number }}
+          name: daft-fit-${{ steps.v.outputs.version }}-build${{ github.run_number }}
           path: release/${{ steps.v.outputs.version }}/
           retention-days: 30

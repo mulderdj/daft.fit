@@ -146,7 +146,7 @@ async function platformSealers(platform) {
             list.push(keystoreSealer(/** @type {any} */ (registerPlugin('KeyVault'))));
         } catch(e) { warn('keystore', e); }
     } else if(platform.kind === 'desktop') {
-        const bridge = /** @type {any} */ (globalThis).soigneurDesktop?.keyVault;
+        const bridge = /** @type {any} */ (globalThis).daftDesktop?.keyVault;
         try {
             if(bridge && await bridge.available()) list.push(safeStorageSealer(bridge));
         } catch(e) { warn('safeStorage', e); }

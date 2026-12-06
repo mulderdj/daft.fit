@@ -573,7 +573,7 @@ class Activity extends BaseModel {
     async createFromCurrent(dbState) {
         const id = uuid();
         const blob = fileHandler.toBlob(this.encode(dbState));
-        const name = dbState.workout?.meta?.name ?? 'Soigneur Studio workout';
+        const name = dbState.workout?.meta?.name ?? 'DAFT.fit workout';
 
         const summary = {
             id,
@@ -647,7 +647,7 @@ const freeRide = () => ({
     id: FREE_RIDE_ID,
     meta: {
         name: 'Free ride',
-        author: 'Soigneur Studio',
+        author: 'DAFT.fit',
         category: 'Free ride',
         description: 'No workout: ride as you like and set the resistance, power or slope yourself.',
     },

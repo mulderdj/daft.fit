@@ -71,7 +71,7 @@ app.whenReady().then(async () => {
     protocol.handle('app', () => new Response('<!doctype html><title>test</title>', { headers: { 'content-type': 'text/html' } }));
     const transport = createPairingTransport({
         electron: require('electron'),
-        isTrusted: e => String(e.senderFrame?.url ?? '').startsWith('app://soigneur/'),
+        isTrusted: e => String(e.senderFrame?.url ?? '').startsWith('app://daft/'),
         connectTimeoutMs: 1500,
     });
     transport.register(ipcMain);
@@ -79,13 +79,13 @@ app.whenReady().then(async () => {
     const preload = path.join(__dirname, '..', '..', 'electron', 'preload.cjs');
     const appWindow = async () => {
         const w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, preload } });
-        await w.loadURL('app://soigneur/');
-        await w.webContents.executeJavaScript(`window.__ev = []; window.soigneurDesktop.pairing.onEvent(e => window.__ev.push(e)); true`);
+        await w.loadURL('app://daft/');
+        await w.webContents.executeJavaScript(`window.__ev = []; window.daftDesktop.pairing.onEvent(e => window.__ev.push(e)); true`);
         return w;
     };
     const page = await appWindow();
     const js = (w, code) => w.webContents.executeJavaScript(code);
-    const connect = (w, pin) => js(w, `window.soigneurDesktop.pairing.connect(${JSON.stringify(pin)})`);
+    const connect = (w, pin) => js(w, `window.daftDesktop.pairing.connect(${JSON.stringify(pin)})`);
 
     const good = makeCert('good'), evil = makeCert('evil'), rekeyed = makeCert('rekeyed');
     const PORT_A = 48791, PORT_EVIL = 48792, PORT_NONE = 48793, PORT_LOCAL = 48794;
@@ -98,7 +98,7 @@ app.whenReady().then(async () => {
     // 1. the right certificate at the right address
     const c1 = await connect(page, pin);
     check('right pin: connected', c1.ok && c1.id, JSON.stringify(c1));
-    check('frames go both ways', await js(page, `window.soigneurDesktop.pairing.send(${JSON.stringify(c1.id)}, '{"type":"hello"}')`)
+    check('frames go both ways', await js(page, `window.daftDesktop.pairing.send(${JSON.stringify(c1.id)}, '{"type":"hello"}')`)
         && await until(() => js(page, `window.__ev.some(e => e.type === 'message' && e.data === 'echo:{"type":"hello"}')`)));
     check('one connection, one live session', transport.openConnections() === 1 && transport.liveSessions() === 1,
         `${transport.openConnections()} / ${transport.liveSessions()}`);
@@ -128,10 +128,10 @@ app.whenReady().then(async () => {
     // 6. two addresses: the first one that answers with the phone's certificate
     const c6 = await connect(page, { ...pin, hosts: ['10.255.255.1', lanIp] });
     check('second address used when the first is silent', c6.ok, JSON.stringify(c6));
-    await js(page, `window.soigneurDesktop.pairing.close(${JSON.stringify(c6.id)})`);
+    await js(page, `window.daftDesktop.pairing.close(${JSON.stringify(c6.id)})`);
 
     // 7. the page closes; the phone closes
-    await js(page, `window.soigneurDesktop.pairing.close(${JSON.stringify(c1.id)})`);
+    await js(page, `window.daftDesktop.pairing.close(${JSON.stringify(c1.id)})`);
     check('page close reaches the phone', await until(() => phoneA.clients.size === 0));
     check('...and disposes every session', await until(() => transport.liveSessions() === 0 && transport.openConnections() === 0),
         `${transport.openConnections()} / ${transport.liveSessions()}`);
@@ -153,16 +153,16 @@ app.whenReady().then(async () => {
     const stale = transport._internals.pinnedSession(lanIp, PORT_A, Buffer.from(rekeyed.fp, 'base64url'));
     transport._internals.disposeSession(stale);
     check('a disposed session refuses even the matching certificate', !(await rawSocket(stale, `wss://${lanIp}:${PORT_A}/`)));
-    await js(page, `window.soigneurDesktop.pairing.close(${JSON.stringify(c8b.id)})`);
+    await js(page, `window.daftDesktop.pairing.close(${JSON.stringify(c8b.id)})`);
 
     // 9. who may use it
     const c9 = await connect(page, { ...pin, fingerprint: rekeyed.fp });
     const other = await appWindow();
-    check('another window can\'t send on this connection', (await js(other, `window.soigneurDesktop.pairing.send(${JSON.stringify(c9.id)}, 'x')`)) === false);
-    check('...or close it', (await js(other, `window.soigneurDesktop.pairing.close(${JSON.stringify(c9.id)})`)) === false && transport.openConnections() === 1);
+    check('another window can\'t send on this connection', (await js(other, `window.daftDesktop.pairing.send(${JSON.stringify(c9.id)}, 'x')`)) === false);
+    check('...or close it', (await js(other, `window.daftDesktop.pairing.close(${JSON.stringify(c9.id)})`)) === false && transport.openConnections() === 1);
     const stranger = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, preload } });
     await stranger.loadURL('data:text/html,<title>not the app</title>');
-    const c9b = await js(stranger, `window.soigneurDesktop.pairing.connect(${JSON.stringify(pin)})`);
+    const c9b = await js(stranger, `window.daftDesktop.pairing.connect(${JSON.stringify(pin)})`);
     check('a page that isn\'t the app can\'t connect', !c9b.ok && c9b.code === 'not-allowed', JSON.stringify(c9b));
     page.destroy();
     check('closing the window closes its connections', await until(() => transport.openConnections() === 0 && transport.liveSessions() === 0));

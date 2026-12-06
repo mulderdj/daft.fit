@@ -1,6 +1,6 @@
 //
-// Soigneur Studio as a desktop app (Electron). The window shows the same
-// build as the web app (dist/), served as app://soigneur/; everything the
+// DAFT.fit as a desktop app (Electron). The window shows the same
+// build as the web app (dist/), served as app://daft/; everything the
 // rider keeps stays on this computer.
 //
 // Linux (AppImage) and Windows (portable .exe, zip): npm run desktop:dist /
@@ -17,14 +17,14 @@ const { pathToFileURL } = require('node:url');
 const { createPairingTransport, pairingLinkFromArgv } = require('./pairing-transport.cjs');
 
 const SCHEME = 'app';
-const HOST = 'soigneur';
+const HOST = 'daft';
 const ROOT = path.join(__dirname, '..', 'dist');
 const IN_ELECTRON = !!(app && typeof app.commandLine?.appendSwitch === 'function');
 
 if(IN_ELECTRON) {
     // Web Bluetooth is behind this switch on Linux
     app.commandLine.appendSwitch('enable-experimental-web-platform-features');
-    app.setName('Soigneur Studio');
+    app.setName('DAFT.fit');
 
     protocol.registerSchemesAsPrivileged([
         {scheme: SCHEME, privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true}},
@@ -80,7 +80,7 @@ function phonePairing() {
         pendingLink = null;
         return uri;
     });
-    if(app.isPackaged && !process.env.SOIGNEUR_SMOKE) app.setAsDefaultProtocolClient('daftfit');
+    if(app.isPackaged && !process.env.DAFT_SMOKE) app.setAsDefaultProtocolClient('daftfit');
 }
 
 function serve() {
@@ -185,7 +185,7 @@ function bluetoothChooser(win) {
 
     win.webContents.on('select-bluetooth-device', (event, devices, callback) => {
         event.preventDefault();
-        if(process.env.SOIGNEUR_SMOKE) {
+        if(process.env.DAFT_SMOKE) {
             if(!pending) {
                 pending = {callback, devices: [], first: null, settled: false};
                 pending.timeout = setTimeout(() => {
@@ -236,7 +236,7 @@ function createWindow() {
     const win = new BrowserWindow({
         ...bounds,
         minWidth: 360, minHeight: 560,
-        title: 'Soigneur Studio',
+        title: 'DAFT.fit',
         icon: path.join(__dirname, 'icon.png'),
         backgroundColor: bg,
         autoHideMenuBar: true,
@@ -305,16 +305,16 @@ if(!IN_ELECTRON) {
         phonePairing();
         serve();
         const win = createWindow();
-        // SOIGNEUR_SMOKE=1: load, print what the page has, quit (a build check)
-        if(process.env.SOIGNEUR_SMOKE) {
+        // DAFT_SMOKE=1: load, print what the page has, quit (a build check)
+        if(process.env.DAFT_SMOKE) {
             win.hide();
             win.webContents.once('did-finish-load', async () => {
                 const out = await win.webContents.executeJavaScript(`(async () => ({
                     title: document.title, app: !!document.querySelector('body > *'), bluetooth: 'bluetooth' in navigator,
-                    keyVault: await window.soigneurDesktop?.keyVault.available().catch(e => 'error ' + e.message),
+                    keyVault: await window.daftDesktop?.keyVault.available().catch(e => 'error ' + e.message),
                 }))()`);
                 console.log(`smoke: ${JSON.stringify(out)}`);
-                if(process.env.SOIGNEUR_SMOKE === 'bluetooth') {
+                if(process.env.DAFT_SMOKE === 'bluetooth') {
                     const bt = await win.webContents.executeJavaScript(
                         `navigator.bluetooth.requestDevice({acceptAllDevices: true}).then(d => 'chose ' + d.name, e => e.name)`, true);
                     console.log(`smoke: requestDevice -> ${bt}`);

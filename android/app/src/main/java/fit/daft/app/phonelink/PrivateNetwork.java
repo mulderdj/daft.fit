@@ -1,4 +1,4 @@
-package app.soigneur.studio.phonelink;
+package fit.daft.app.phonelink;
 
 import java.net.Inet4Address;
 import java.net.InetAddress;

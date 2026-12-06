@@ -6,7 +6,7 @@ Roadmap: subproject 7 (was 3c).
 
 ## Intent
 
-Open any ride — recorded in Soigneur, from Garmin, from intervals.icu, or
+Open any ride — recorded in DAFT.fit, from Garmin, from intervals.icu, or
 an imported `.fit` — and see what happened in it: the whole ride on one
 chart, its intervals against what was planned, and how the body held up
 (decoupling, W′bal, durability).
@@ -44,7 +44,7 @@ chart, its intervals against what was planned, and how the body held up
 **The server fetches, the browser analyses.** The account server gets a
 ride's FIT file from wherever the ride came from and keeps a copy; the
 browser decodes it (the existing FIT reader) and computes everything
-(pure functions, reusing the live ride's statistics). A Soigneur ride
+(pure functions, reusing the live ride's statistics). A DAFT.fit ride
 still stored on the device is analysed without the server.
 
 Rejected: computing on the server (a second copy of the statistics, no
@@ -95,10 +95,10 @@ gain at this size).
 
 Inputs: the samples, the ride's summary, the rider's FTP, W′, LTHR and
 resting HR (as stored), and the planned workout when the ride is linked to
-one (plan entry, or the workout recorded with a Soigneur ride).
+one (plan entry, or the workout recorded with a DAFT.fit ride).
 
 - **Intervals**, first source that applies:
-  1. the workout's steps (Soigneur ride, or a ride linked to a plan entry):
+  1. the workout's steps (DAFT.fit ride, or a ride linked to a plan entry):
      steps placed on the ride's time line in order from the start;
   2. the file's laps (more than one);
   3. detected from power: 30 s rolling average ≥ 88 % FTP for ≥ 30 s;
@@ -150,7 +150,7 @@ one (plan entry, or the workout recorded with a Soigneur ride).
 
 - No new runtime dependency (uPlot is already in).
 - Tap targets ≥ 44 px, both themes, `npm run check:visual` passes with the
-  ride page added (a Soigneur ride with a workout, and an outdoor ride
+  ride page added (a DAFT.fit ride with a workout, and an outdoor ride
   without power, from fixtures).
 - Every API key stays on the server; the browser never sees one.
 

@@ -124,11 +124,11 @@ class SensorPanel extends HTMLElement {
         if(b.dataset.sp === 'close') this.close();
         if(b.dataset.sp === 'log') { this.showLog = !this.showLog; this.render(); }
         if(b.dataset.sp === 'record') {
-            if(bleLog.isRecording()) saveJson(bleLog.stopRecording(), `soigneur-ble-${stamp()}.json`);
+            if(bleLog.isRecording()) saveJson(bleLog.stopRecording(), `daft-ble-${stamp()}.json`);
             else bleLog.startRecording();
             this.renderLog();
         }
-        if(b.dataset.sp === 'save-log') saveJson({log: bleLog.list()}, `soigneur-ble-log-${stamp()}.json`);
+        if(b.dataset.sp === 'save-log') saveJson({log: bleLog.list()}, `daft-ble-log-${stamp()}.json`);
         if(b.dataset.sp === 'all') {
             this.close();
             xf.dispatch('ui:page-set', 'settings');

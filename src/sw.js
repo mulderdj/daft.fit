@@ -18,11 +18,11 @@
 // Registered by index.js in production builds only, never on the dev server.
 //
 
-// Injected at build time by vite.config.mjs (soigneurPwaPlugin)
-const manifest = __SOIGNEUR_MANIFEST__;
-const version = __SOIGNEUR_VERSION__;
+// Injected at build time by vite.config.mjs (daftPwaPlugin)
+const manifest = __DAFT_MANIFEST__;
+const version = __DAFT_VERSION__;
 
-const PREFIX = 'soigneur-';
+const PREFIX = 'daft-';
 const CACHE = `${PREFIX}${version}`;
 const FONTS = `${PREFIX}fonts`;
 const NAV_TIMEOUT = 3000;
@@ -98,7 +98,7 @@ self.addEventListener('fetch', e => {
 
     if(FONT_HOSTS.includes(url.hostname)) { e.respondWith(cacheFirst(request, FONTS, keep)); return; }
     if(url.origin !== self.location.origin) return;
-    if(url.pathname === '/soigneur-root.crt') return;
+    if(url.pathname === '/daft-root.crt') return;
 
     if(request.mode === 'navigate') {
         const navKey = (url.pathname === '/' || url.pathname === '/index.html') ? '/' : url.pathname;

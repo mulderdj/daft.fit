@@ -26,7 +26,7 @@ import './ride-cards.js';
 import './run-cards.js';
 
 const SOURCES = {garmin: 'Garmin', intervals: 'intervals.icu', fit: 'Imported .fit'};
-const sourceOf = s => SOURCES[s?.source] ?? (String(s?.id ?? '').startsWith('garmin-') ? 'Garmin' : String(s?.id ?? '').startsWith('icu-') ? 'intervals.icu' : 'Soigneur');
+const sourceOf = s => SOURCES[s?.source] ?? (String(s?.id ?? '').startsWith('garmin-') ? 'Garmin' : String(s?.id ?? '').startsWith('icu-') ? 'intervals.icu' : 'DAFT.fit');
 
 function activityNoun(s) {
     if(isRunSport(s?.sport)) return 'run';
@@ -41,7 +41,7 @@ function problemText(reason, summary) {
     const kind = activityNoun(summary);
     return ({
         'unreadable': `The ${kind}'s file couldn't be read.`,
-        'not-on-device': `This ${kind}'s file is not on this device${from !== 'Soigneur' ? ` (it came from ${from})` : ''}.`,
+        'not-on-device': `This ${kind}'s file is not on this device${from !== 'DAFT.fit' ? ` (it came from ${from})` : ''}.`,
         'phone-missing': `This ${kind}'s file isn't on this computer yet. Connect to your phone again to copy it.`,
         'phone-deleted': `This ${kind} was deleted on your phone, so its file isn't kept on this computer.`,
     })[reason] ?? `The ${kind} couldn't be loaded.`;

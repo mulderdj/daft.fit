@@ -8,7 +8,7 @@
 //   - comparable pace: road and track runs (and runs of no known kind). Trail
 //     pace isn't comparable with road pace even graded (footing), and a
 //     treadmill or virtual run's pace isn't comparable outdoors.
-// Rides recorded in Soigneur are on a trainer: indoor.
+// Rides recorded in DAFT.fit are on a trainer: indoor.
 //
 
 const FAMILIES = ['cycling', 'running', 'other'];
@@ -31,7 +31,7 @@ function familyOf(s) {
     return /run/.test(sport) ? 'running' : 'other';
 }
 
-// a ride recorded in Soigneur has no source: on the trainer
+// a ride recorded in DAFT.fit has no source: on the trainer
 const ownRide = s => !s?.source && !/^(garmin|icu|fit)-/.test(String(s?.id ?? ''));
 
 /** @param {Record<string, any> | null | undefined} s */

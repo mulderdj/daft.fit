@@ -155,7 +155,7 @@ function recoverySpin() {
     const iv = (duration, power) => ({duration, steps: [{duration, power}]});
     return {
         id: 'readiness-recovery-spin',
-        meta: {name: 'Recovery spin', category: 'Recovery', author: 'Soigneur', description: '30 minutes easy, to recover.'},
+        meta: {name: 'Recovery spin', category: 'Recovery', author: 'DAFT.fit', description: '30 minutes easy, to recover.'},
         intervals: [iv(300, 0.45), iv(1200, 0.52), iv(300, 0.45)],
     };
 }

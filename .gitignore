@@ -15,7 +15,7 @@ env.js
 !.env.example
 
 /test/visual/out/
-soigneur-root.crt
+daft-root.crt
 .~lock.*
 
 # desktop app

@@ -1,6 +1,6 @@
 // @ts-check
 //
-// The part of the FIT protocol Soigneur reads and writes: base types, the
+// The part of the FIT protocol DAFT.fit reads and writes: base types, the
 // messages and fields it uses, and the enum values those fields take.
 // Messages or fields not listed here are still read (named message_<n> /
 // field_<n>, raw values); listing them only adds names, units and scaling.

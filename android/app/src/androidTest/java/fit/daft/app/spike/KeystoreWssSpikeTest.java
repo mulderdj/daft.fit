@@ -1,14 +1,14 @@
-package app.soigneur.studio.spike;
+package fit.daft.app.spike;
 
 // SPIKE (Phase 3, Batch 0) — throwaway. Serves WSS whose TLS key lives in the
 // Android Keystore (never exportable) and checks a client that pins the
 // certificate's SHA-256 accepts it while a wrong pin is refused.
 //
 //   ./gradlew connectedDebugAndroidTest \
-//     -Pandroid.testInstrumentationRunnerArguments.class=app.soigneur.studio.spike.KeystoreWssSpikeTest
+//     -Pandroid.testInstrumentationRunnerArguments.class=fit.daft.app.spike.KeystoreWssSpikeTest
 // Hold the server open for the Electron check (spikes/phase3/electron-phone.mjs):
-//   adb shell am instrument -w -e class app.soigneur.studio.spike.KeystoreWssSpikeTest \
-//     -e holdSeconds 120 app.soigneur.studio.test/androidx.test.runner.AndroidJUnitRunner
+//   adb shell am instrument -w -e class fit.daft.app.spike.KeystoreWssSpikeTest \
+//     -e holdSeconds 120 fit.daft.app.test/androidx.test.runner.AndroidJUnitRunner
 //   adb logcat -s DaftSpike      (prints the address and the pin)
 
 import static org.junit.Assert.assertEquals;

@@ -2,7 +2,7 @@
 //
 // Material You dynamic palette generator powered by @material/material-color-utilities.
 // Derives dark and light Material 3 tonal palettes from a single seed hex color
-// (or a user-picked wallpaper image) and maps them onto Soigneur Studio's CSS tokens.
+// (or a user-picked wallpaper image) and maps them onto DAFT.fit's CSS tokens.
 //
 
 import {
@@ -55,7 +55,7 @@ function hexToRgba(hex, alpha) {
 }
 
 /**
- * Build Soigneur Studio CSS token values from a seed hex color and dark/light flag.
+ * Build DAFT.fit CSS token values from a seed hex color and dark/light flag.
  * @param {string} seedHex
  * @param {boolean} dark
  * @returns {Record<string, string>}

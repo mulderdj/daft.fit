@@ -1,6 +1,6 @@
-<img src="src/images/logo/lockup.png" alt="Soigneur Studio" width="320">
+<img src="src/images/logo/lockup.png" alt="DAFT.fit" width="320">
 
-# Soigneur Studio
+# DAFT.fit
 
 Indoor and outdoor cycling and training, kept on your own device. Ride structured workouts on a smart trainer in the browser over Bluetooth or WebUSB ANT+, record outdoor GPS rides with interactive maps, and keep your training, health data and plan together. Nothing needs a sign-up or a server: your data stays on the device, and your account is a key you back up yourself. One interface for every screen (phone, portrait or on the handlebars in landscape, tablet, laptop, PC and TV), in dark, light, and Material You themes.
 
@@ -34,7 +34,7 @@ Indoor and outdoor cycling and training, kept on your own device. Ride structure
 * **Readiness**: every morning *Ready*, *Take care* or *Rest*, with the reasons (form, and HRV, resting heart rate, sleep and Body Battery where the device has them). Before a hard planned workout on a bad morning the Ride page offers to ride it easier, swap it for a recovery spin, or move it, with Undo.
 * **Rider model**: CP and W′ fitted from your best 2–20 minute efforts of the last 90 days, drawn over the power curve, and used for W′bal when you say so (or automatically); a power profile (5 s, 1 min, 5 min, FTP in W/kg) with a category for each. FTP is never changed by the model.
 * **Built-in tests**: *3 + 12 min* (CP and W′), *Ramp*, *20 min* and *2 × 8 min* (FTP), and *Sprint* (peak and 5 s power) in the workout library (Plan → Library). All-out efforts run in sim mode at 1 %, so the power is yours; the Ramp ends by itself when you can't hold the target. When the test ends a result screen offers *Use for W′bal* or *Use as FTP*: nothing changes without a tap. The CP and W′ card offers the 3 + 12 min test when an effort is missing.
-* **Ride analysis**: open any ride (Soigneur, or an imported `.fit` from Garmin, intervals.icu or another app) on its own page: the whole ride on an interactive chart, its intervals with planned against actual per rep, decoupling and efficiency, W′bal with each match, durability, best efforts and time in zones.
+* **Ride analysis**: open any ride (DAFT.fit, or an imported `.fit` from Garmin, intervals.icu or another app) on its own page: the whole ride on an interactive chart, its intervals with planned against actual per rep, decoupling and efficiency, W′bal with each match, durability, best efforts and time in zones.
 * **Your own layout**: several Ride screens to swipe between (Ride, Big numbers, Chart to start), and an Edit layout mode on Ride and Progress to move, size, add and remove tiles and cards. Separate layouts for phones and larger screens.
 
 **Feed, Plan and Progress.** Your riding at a glance, on every screen size:
@@ -47,7 +47,7 @@ Indoor and outdoor cycling and training, kept on your own device. Ride structure
 * Every saved ride keeps a small summary, also when the device trims old `.fit` files. Rides from before this version are read back from their `.fit` the first time you open the Feed.
 * *Health card*: last night's HRV against your normal range, resting heart rate against its 30-day average, sleep and Body Battery, with 60 days of HRV and resting heart rate, for the health data on this device (brought in from Garmin by earlier versions).
 * *A load for every workout*: power when there is power; otherwise heart rate against your threshold heart rate for the sport (set it under Settings); otherwise how hard you said it was (tap 1–10 in the day dialog); otherwise an estimate from the sport and duration. The calendar marks loads that aren't from power with **HR**, **RPE** or **est.** Missed one? *Hide this ride* in the day dialog (undo with *Show*) on any ride.
-* *Rides from other apps*: *Import .fit files* on the Feed adds rides and runs from Garmin Connect, intervals.icu, Strava or a head unit, from their `.fit` files (several at once; files already there are skipped). All sports count for form and weekly volume; power curve, FTP and zones use cycling only. A ride imported and also recorded in Soigneur counts once.
+* *Rides from other apps*: *Import .fit files* on the Feed adds rides and runs from Garmin Connect, intervals.icu, Strava or a head unit, from their `.fit` files (several at once; files already there are skipped). All sports count for form and weekly volume; power curve, FTP and zones use cycling only. A ride imported and also recorded in DAFT.fit counts once.
 * Development: `?simulate&history` on `npm start` fills a rider with 4 months of generated rides, runs and a plan.
 
 **More workout files.** Load several at once from Plan → Library:
@@ -78,7 +78,7 @@ One code base for every platform: the web app is the app, and each platform adds
 
 * `src/platform/index.js` tells the web, the Android app and the desktop app apart and loads only that platform's patch; the rest of the app asks `platform.native` / `platform.android`.
 * **Android** (Capacitor, `android/`, patch in `src/platform/android/`: native Bluetooth, GPS in the background, the camera hole, the screen kept on, and the Keystore that seals the rider's key, `KeyVaultPlugin.java`). `npm run android:apk` builds a debug APK.
-* **Linux and Windows** (Electron, `electron/main.cjs`): the same build served as `app://soigneur`, Web Bluetooth with a device chooser, and the OS keychain for the rider's key. `npm run desktop` runs it; `npm run desktop:dist` builds an AppImage and `npm run desktop:win` a portable `.exe` and a zip, in `release/`.
+* **Linux and Windows** (Electron, `electron/main.cjs`): the same build served as `app://daft`, Web Bluetooth with a device chooser, and the OS keychain for the rider's key. `npm run desktop` runs it; `npm run desktop:dist` builds an AppImage and `npm run desktop:win` a portable `.exe` and a zip, in `release/`.
 * **Everything at once:** `npm run release` builds all four from the version in `package.json` into `release/<version>/` (the Docker image saved as `.tar.gz`, the APK, AppImage, Windows `.exe` and zip, `SHA256SUMS`, `BUILD.txt`); `npm run release -- --only android,linux` builds some. These are dev builds: a debug APK and unsigned desktop apps.
 
 ## Run with Docker
@@ -89,29 +89,29 @@ The container only serves the web page. Bluetooth and ANT+ still run in Chrome o
 docker compose up -d --build
 ```
 
-This starts one container, `soigneur-studio` (Caddy serving the app; compose service `web`). Everything the riders keep stays in their own browsers and apps; the container holds no rider data.
+This starts one container, `daft-fit` (Caddy serving the app; compose service `web`). Everything the riders keep stays in their own browsers and apps; the container holds no rider data.
 
 * **Riding on the same machine:** open `http://localhost:8080`. No certificate needed.
 * **Riding on another device** (Docker on a notebook or NAS, riding on a PC or Android phone): start it with the address the other devices use, then open `https://<that address>:8443` there.
 
   ```sh
-  echo SOIGNEUR_HOST=192.168.1.20 >> .env
+  echo DAFT_HOST=192.168.1.20 >> .env
   docker compose up -d --build
   ```
 
-  Put the address in a file named `.env` next to `docker-compose.yml` (`SOIGNEUR_HOST=192.168.1.20`), so later rebuilds keep it; without it the certificate is made for `localhost` only and other devices get *ERR_SSL_PROTOCOL_ERROR*. Use that same address in the browser.
+  Put the address in a file named `.env` next to `docker-compose.yml` (`DAFT_HOST=192.168.1.20`), so later rebuilds keep it; without it the certificate is made for `localhost` only and other devices get *ERR_SSL_PROTOCOL_ERROR*. Use that same address in the browser.
 
   Then make each riding device trust Caddy's root certificate. Without it the browser shows the address as not secure, the app can't be installed and Bluetooth doesn't work. You do this once per device: the certificate stays in the `caddy-data` volume across rebuilds and lasts 10 years.
 
   **Android phone or tablet:**
-  1. In Chrome, open `http://<that address>:8080/soigneur-root.crt` (note: `http` and port 8080). This downloads `soigneur-root.crt`.
+  1. In Chrome, open `http://<that address>:8080/daft-root.crt` (note: `http` and port 8080). This downloads `daft-root.crt`.
   2. *Settings → Security → Encryption & credentials → Install a certificate →* **CA certificate** (the menu names differ a little per brand; search Settings for "certificate"). Confirm *Install anyway* and pick the file. Not *VPN & app user certificate* or *Wi-Fi certificate*: Chrome ignores those.
   3. Check: *Encryption & credentials → Trusted credentials →* tab **User** lists *Caddy Local Authority - 2026 ECC Root*.
   4. *Settings → Apps → Chrome →* **Force stop**: Chrome reads trusted certificates only when it starts. Then open `https://<that address>:8443`; the address is no longer red, and the Chrome menu offers *Install app*.
 
-  **Windows:** download the file the same way (or copy it with `docker compose cp web:/data/caddy/pki/authorities/local/root.crt ./soigneur-root.crt`), double-click it, *Install Certificate → Local Machine →* place it in **Trusted Root Certification Authorities**, and restart the browser.
+  **Windows:** download the file the same way (or copy it with `docker compose cp web:/data/caddy/pki/authorities/local/root.crt ./daft-root.crt`), double-click it, *Install Certificate → Local Machine →* place it in **Trusted Root Certification Authorities**, and restart the browser.
 
-  To check you have the right certificate: its name is *Caddy Local Authority - …*, and its SHA-256 fingerprint matches `openssl x509 -in soigneur-root.crt -noout -fingerprint -sha256` on the Docker machine. Only the public certificate is offered for download; its private key never leaves the container.
+  To check you have the right certificate: its name is *Caddy Local Authority - …*, and its SHA-256 fingerprint matches `openssl x509 -in daft-root.crt -noout -fingerprint -sha256` on the Docker machine. Only the public certificate is offered for download; its private key never leaves the container.
 * **Quick test without a certificate**, one PC only: in Chrome open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add `http://<host>:8080`, and relaunch Chrome.
 
 ## Browsers and trainers
@@ -122,12 +122,12 @@ This starts one container, `soigneur-studio` (Caddy serving the app; compose ser
 
 ## Licence
 
-Open-source software under the [MIT Licence](LICENSE.txt). FIT files are read and written by Soigneur's own codec (`src/fit/`), from the FIT protocol; WebUSB ANT+ uses `web-ant-plus` (MIT).
+Open-source software under the [MIT Licence](LICENSE.txt). FIT files are read and written by DAFT.fit's own codec (`src/fit/`), from the FIT protocol; WebUSB ANT+ uses `web-ant-plus` (MIT).
 ---
 
 ## daft.fit Decentralized Backend (Nostr + Blossom)
 
-This build combines **Soigneur Studio**'s indoor/outdoor training, BLE/ANT+ trainer control, W'/CP/readiness models, and multi-platform UI with a **daft.fit** decentralized backend (`src/daft-backend/`):
+This build combines **DAFT.fit**'s indoor/outdoor training, BLE/ANT+ trainer control, W'/CP/readiness models, and multi-platform UI with a **daft.fit** decentralized backend (`src/daft-backend/`):
 
 * **Standalone `kind 1301` Nostr manifests + Blossom blobs:** Publishes public or followers-only (`activity.enc.v1` + AES-256-GCM + NIP-44 v2) telemetry blobs to Blossom and signed `kind 1301` events to Nostr relays; there is no account server.
 * **NIP-59 gift-wrapped (`kind 1059`) & NIP-44 (`kind 1303`) key grants:** Supports follower epoch key distribution, single-ride DEK grants, and key rotation on revocation.

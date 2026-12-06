@@ -1,7 +1,7 @@
 {
     "name": "@daft/ui",
     "version": "0.1.0",
-    "description": "Shared design tokens, base styles, layout/component primitives, and Light-DOM custom elements for Soigneur Studio and daft.fit.",
+    "description": "Shared design tokens, base styles, layout/component primitives, and Light-DOM custom elements for DAFT.fit and daft.fit.",
     "type": "module",
     "private": true,
     "exports": {

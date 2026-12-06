@@ -1,4 +1,4 @@
-package app.soigneur.studio.phonelink;
+package fit.daft.app.phonelink;
 
 // Phase 3 Batch 3, on the phone: the production pieces (KeystoreIdentity,
 // PhoneLinkServer with the private-LAN policy) serve WSS on the phone's own
@@ -6,7 +6,7 @@ package app.soigneur.studio.phonelink;
 // gets frames through untouched, a wrong pin never connects, one at a time.
 //
 //   ./gradlew connectedDebugAndroidTest \
-//     -Pandroid.testInstrumentationRunnerArguments.class=app.soigneur.studio.phonelink.PhoneLinkDeviceTest
+//     -Pandroid.testInstrumentationRunnerArguments.class=fit.daft.app.phonelink.PhoneLinkDeviceTest
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;

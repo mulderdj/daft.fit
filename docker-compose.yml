@@ -1,25 +1,25 @@
-# Fixed project name so the data volume (soigneur-studio_caddy-data)
+# Fixed project name so the data volume (daft-fit_caddy-data)
 # stays stable regardless of folder name.
-name: soigneur-studio
+name: daft-fit
 
 services:
   # Caddy serving the PWA
   web:
     build: .
-    image: soigneur-studio
-    container_name: soigneur-studio
+    image: daft-fit
+    container_name: daft-fit
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     environment:
       # the hostname or IP other devices use to reach this machine
-      SOIGNEUR_HOST: ${SOIGNEUR_HOST:-localhost}
+      DAFT_HOST: ${DAFT_HOST:-localhost}
       # more names the app answers to over https, with the port, comma
       # separated, e.g. a Tailscale name: fedora.example.ts.net:8443
-      SOIGNEUR_EXTRA_HOSTS: ${SOIGNEUR_EXTRA_HOSTS:-unused.invalid:8443}
+      DAFT_EXTRA_HOSTS: ${DAFT_EXTRA_HOSTS:-unused.invalid:8443}
     ports:
       - "8080:8080"   # http://localhost:8080 on this machine
-      - "8443:8443"   # https://<SOIGNEUR_HOST>:8443 from other devices
+      - "8443:8443"   # https://<DAFT_HOST>:8443 from other devices
     volumes:
       - caddy-data:/data   # keeps the local certificate authority across restarts
 

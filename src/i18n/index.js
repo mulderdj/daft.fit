@@ -1,5 +1,5 @@
 /*
- * Local-first i18n module for Soigneur Studio (en, fr, nl).
+ * Local-first i18n module for DAFT.fit (en, fr, nl).
  * Zero external dependencies; persists locale in localStorage and updates
  * [data-i18n] / [data-i18n-aria] DOM nodes and registered listeners immediately.
  */
@@ -8,7 +8,7 @@ import { en } from './locales/en.js';
 import { fr } from './locales/fr.js';
 import { nl } from './locales/nl.js';
 
-export const STORAGE_KEY = 'soigneur:locale';
+export const STORAGE_KEY = 'daft:locale';
 export const DEFAULT_LOCALE = 'en';
 export const SUPPORTED_LOCALES = Object.freeze(['en', 'fr', 'nl']);
 export const LOCALE_LABELS = Object.freeze({

@@ -1,4 +1,4 @@
-package app.soigneur.studio.phonelink;
+package fit.daft.app.phonelink;
 
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;

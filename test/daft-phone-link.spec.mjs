@@ -190,10 +190,10 @@ test('desktop: pins and links are checked in main before anything is dialled', (
   assert.equal(isPrivateIPv4('172.32.0.1'), false);
 
   const link = newPhone().uri;
-  assert.equal(pairingLinkFromArgv(['/opt/soigneur', '--no-sandbox', link]), link);
-  assert.equal(pairingLinkFromArgv(['/opt/soigneur', 'daftfit://pair?v=2 &x']), null);
-  assert.equal(pairingLinkFromArgv(['/opt/soigneur', 'daftfit://other']), null);
-  assert.equal(pairingLinkFromArgv(['/opt/soigneur', link + 'x'.repeat(1100)]), null);
+  assert.equal(pairingLinkFromArgv(['/opt/daft', '--no-sandbox', link]), link);
+  assert.equal(pairingLinkFromArgv(['/opt/daft', 'daftfit://pair?v=2 &x']), null);
+  assert.equal(pairingLinkFromArgv(['/opt/daft', 'daftfit://other']), null);
+  assert.equal(pairingLinkFromArgv(['/opt/daft', link + 'x'.repeat(1100)]), null);
   assert.equal(pairingLinkFromArgv(undefined), null);
 });
 

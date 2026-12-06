@@ -1,4 +1,4 @@
-package app.soigneur.studio;
+package fit.daft.app;
 
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;

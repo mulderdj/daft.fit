@@ -9,7 +9,7 @@ describe('the kind of ride or run', () => {
         expect(familyOf({})).toBe('cycling');
         expect(familyOf({sport: 'run'})).toBe('running');
         expect(familyOf({sport: 'swim'})).toBe('other');
-        expect(subSportOf({id: 'r1'})).toBe('indoor');                       // recorded in Soigneur: on the trainer
+        expect(subSportOf({id: 'r1'})).toBe('indoor');                       // recorded in DAFT.fit: on the trainer
         expect(subSportOf({id: 'garmin-1', source: 'garmin', sport: 'cycling'})).toBeNull();
         expect(subSportName({sport: 'run', subSport: 'trail'})).toBe('Trail run');
         expect(subSportName({sport: 'cycling', subSport: 'virtual'})).toBe('Virtual ride');
@@ -32,7 +32,7 @@ describe('records and estimates use comparable activities', () => {
 
     test('the power curve: all rides, outdoor or indoor', () => {
         const rides = [
-            {id: 'r1', day: '2026-11-20', best: best(300)},                                      // Soigneur: indoor
+            {id: 'r1', day: '2026-11-20', best: best(300)},                                      // DAFT.fit: indoor
             {id: 'garmin-1', source: 'garmin', sport: 'cycling', subSport: 'road', day: '2026-11-22', best: best(320)},
         ];
         const i = WINDOWS.indexOf(1200);

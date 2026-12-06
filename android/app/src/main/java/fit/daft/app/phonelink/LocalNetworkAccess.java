@@ -1,4 +1,4 @@
-package app.soigneur.studio.phonelink;
+package fit.daft.app.phonelink;
 
 /**
  * Android 17 (API 37) local network protection: an app that targets 37 needs

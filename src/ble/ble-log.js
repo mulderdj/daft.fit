@@ -15,7 +15,7 @@ import { xf as defaultXf } from '../functions.js';
 
 const LOG_LIMIT = 500;
 const PACKET_LIMIT = 50000;
-const RECORDING_FORMAT = 'soigneur-ble-recording';
+const RECORDING_FORMAT = 'daft-ble-recording';
 const RECORDING_VERSION = 1;
 
 /**

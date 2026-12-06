@@ -1,6 +1,6 @@
-# Soigneur Studio: user guide
+# DAFT.fit: user guide
 
-Soigneur Studio is a cycling and training app that runs in your browser, on Android and on your desktop. You ride structured workouts on a smart trainer, record outdoor rides, analyse every ride and plan your training. Everything stays on your own device: there is no sign-up and no account server.
+DAFT.fit is a cycling and training app that runs in your browser, on Android and on your desktop. You ride structured workouts on a smart trainer, record outdoor rides, analyse every ride and plan your training. Everything stays on your own device: there is no sign-up and no account server.
 
 This guide covers everything you can do in the app. For screenshots of every page, see the [walkthrough](walkthrough/README.md). To serve the web app yourself, see [Self-hosting](#self-hosting) below and the [developer guide](developer-guide.md).
 
@@ -40,7 +40,7 @@ Click the **rider pill** (top left) to open the rider menu. It has three tabs:
 
 - **Profile.** Your FTP, weight, W′, threshold heart rates and photo.
 - **Account.** Your daft.fit account. It is a key made on this device the first time you open the app; there is no password and nothing to sign up for. Here you find:
-  - **Backup.** Choose a passphrase, and Soigneur gives you your key protected by it: a text that starts with `ncryptsec1`. Keep the text and the passphrase somewhere safe, apart from each other. Nobody can recover them for you.
+  - **Backup.** Choose a passphrase, and DAFT.fit gives you your key protected by it: a text that starts with `ncryptsec1`. Keep the text and the passphrase somewhere safe, apart from each other. Nobody can recover them for you.
   - **Recover Account.** On a new device (or after clearing the browser), paste the backup and type its passphrase to get your account back. The welcome screen offers this too. A key that was already on the device is kept aside, not lost.
   - **Relays and Blossom servers** (optional): where your account publishes, if you want it to.
 - **Users.** You can keep several riders on one device. Each has their own FTP, weight, W′, workouts, rides, saved sensors and account. Switching riders reloads the app with that rider's data.
@@ -50,7 +50,7 @@ Click the **rider pill** (top left) to open the rider menu. It has three tabs:
 ![The rider menu: profile](img/rider-profile.png)
 *The rider menu: profile*
 
-**Your numbers.** Set your FTP, weight and W′ in the rider menu. FTP drives the power zones, targets and training load. Soigneur never changes your FTP by itself; it only offers an update when your rides show a clearly different value.
+**Your numbers.** Set your FTP, weight and W′ in the rider menu. FTP drives the power zones, targets and training load. DAFT.fit never changes your FTP by itself; it only offers an update when your rides show a clearly different value.
 
 ## 3. Connecting sensors
 
@@ -60,11 +60,11 @@ Open **Settings → Devices**, or tap a sensor icon in the slim header on the Ri
 - **Power meter, heart-rate strap, speed and cadence sensors.**
 - **Extra sensors.** Moxy (SmO2 and THb), CORE body temperature, OpenBikeControl buttons, and the phone's GPS for outdoor rides.
 
-Pick the device from the browser's list. Soigneur remembers it per rider. If you enable Chrome's persistent Bluetooth permissions (`chrome://flags/#enable-web-bluetooth-new-permissions-backend`), saved sensors reconnect on their own when the app opens.
+Pick the device from the browser's list. DAFT.fit remembers it per rider. If you enable Chrome's persistent Bluetooth permissions (`chrome://flags/#enable-web-bluetooth-new-permissions-backend`), saved sensors reconnect on their own when the app opens.
 
 **Power Match.** If you have both a power meter and a smart trainer, Power Match adjusts the trainer so that your power meter's reading matches the target. Turn it on in *Settings → Ride & Trainer*.
 
-**Spin-down reminder.** Trainers whose brake drifts (Tacx Flux, Flow, Vortex, older Wahoo KICKRs) need a regular spin-down. Soigneur counts rides per trainer and reminds you, by default after 10 rides. You can change the count on the Smart Trainer card. You do the spin-down itself in the trainer maker's app.
+**Spin-down reminder.** Trainers whose brake drifts (Tacx Flux, Flow, Vortex, older Wahoo KICKRs) need a regular spin-down. DAFT.fit counts rides per trainer and reminds you, by default after 10 rides. You can change the count on the Smart Trainer card. You do the spin-down itself in the trainer maker's app.
 
 **No trainer?** On a development copy, add `?simulate` to the address to get a simulated rider. Never upload rides recorded that way.
 
@@ -136,7 +136,7 @@ Swipe between Ride screens (or use the dots, or ← →). Three screens come rea
 
 ### Fuelling
 
-Soigneur estimates how many carbohydrates you burn from your work and intensity. It suggests an intake band (0–30, 30–60 or 60–90 g/h), shows it on the **Carbs** tile, and reminds you to eat every 15, 20 or 30 minutes if you turn on *Fuelling Reminder* in Settings.
+DAFT.fit estimates how many carbohydrates you burn from your work and intensity. It suggests an intake band (0–30, 30–60 or 60–90 g/h), shows it on the **Carbs** tile, and reminds you to eat every 15, 20 or 30 minutes if you turn on *Fuelling Reminder* in Settings.
 
 ### Voice coach
 
@@ -267,7 +267,7 @@ Planned workouts show as planned, done (planned against actual TSS) or missed.
 
 Progress shows your long-term trends as cards. Use the chips at the top (*All*, *Cycling*, *Running*, *Load*, *Health*) to filter them. Each card carries a coloured tag saying what it covers: *Cycling* (blue), *Running* (green) or *All sports* (grey). The same colours mark activities on the Feed and the calendar. **Edit layout** lets you move, resize, add or remove cards.
 
-**Kinds of rides and runs.** Soigneur keeps the kind of each activity from its `.fit` file (road, gravel, mountain bike, cyclo-cross, track, virtual or indoor ride; road, trail, track, treadmill or virtual run) and shows it on the Feed, the calendar and the activity page. Rides recorded in Soigneur are indoor rides. Models and load treat all rides as cycling and all runs as running (your CP, FTP and thresholds don't change with the bike), but where the kind changes what can be compared, it is used: the power curve can show *All rides*, *Outdoor* or *Indoor*, and running best times and the threshold-pace estimate leave trail, treadmill and virtual runs out (their pace doesn't compare with road pace).
+**Kinds of rides and runs.** DAFT.fit keeps the kind of each activity from its `.fit` file (road, gravel, mountain bike, cyclo-cross, track, virtual or indoor ride; road, trail, track, treadmill or virtual run) and shows it on the Feed, the calendar and the activity page. Rides recorded in DAFT.fit are indoor rides. Models and load treat all rides as cycling and all runs as running (your CP, FTP and thresholds don't change with the bike), but where the kind changes what can be compared, it is used: the power curve can show *All rides*, *Outdoor* or *Indoor*, and running best times and the threshold-pace estimate leave trail, treadmill and virtual runs out (their pace doesn't compare with road pace).
 
 | Card | What it shows |
 |---|---|
@@ -311,13 +311,13 @@ The calendar marks loads that don't come from power with **HR**, **RPE** or **es
 
 ## 7. Ride analysis
 
-Open any ride (recorded in Soigneur or imported from a `.fit`) from the feed or the calendar.
+Open any ride (recorded in DAFT.fit or imported from a `.fit`) from the feed or the calendar.
 
 - **Header.** Name, date, sport, source and the main facts (time, distance, TSS, IF, NP, average HR). The bin icon deletes the ride.
 - **Chart.** The whole ride. Drag to zoom. The dashed line is the workout target. Climbs are marked with a light band and a line along the top. Click a point to open the interval or climb that holds it in the table right below. *Time* / *Distance* picks what the chart runs along (seconds or km); the choice is remembered on this device, and *Distance* only shows for rides with distance.
-- **Intervals.** One compact line per interval: time, average against target, and a status (*On target*, *Cut short*, *Skipped*, …). Tap a line for its details: NP, % of FTP, difference from target, time on target, fade, heart rate, HR drift and cadence. Tap the magnifier to zoom the chart to that interval. Recoveries are hidden until you tap *Show recoveries*. Without a workout, Soigneur finds the intervals from your power, or uses your laps.
+- **Intervals.** One compact line per interval: time, average against target, and a status (*On target*, *Cut short*, *Skipped*, …). Tap a line for its details: NP, % of FTP, difference from target, time on target, fade, heart rate, HR drift and cadence. Tap the magnifier to zoom the chart to that interval. Recoveries are hidden until you tap *Show recoveries*. Without a workout, DAFT.fit finds the intervals from your power, or uses your laps.
 - **Runs.** A run's page knows it is a run. The facts show moving time, distance, pace, grade-adjusted pace (GAP) and the load. The chart shows pace (faster at the top) instead of speed, with GAP, cadence in steps per minute, ground contact, vertical oscillation and step length to switch on. Below the intervals: a **Pace** card (pace, GAP, NGP, rTSS against your threshold pace, metres up and down, pace:HR decoupling on runs of 30 minutes or more, running power if your watch or pod records it), **Running dynamics** (cadence, step length, ground contact time and balance, vertical oscillation and ratio, where the watch or strap recorded them) and **Splits** per km (pace, GAP, heart rate, cadence, metres up and down; tap a km to zoom the chart to it). Intervals and climbs show their pace. Heart-rate zones use your running threshold heart rate.
-- **Climbs.** Under the intervals, every climb Soigneur finds from the ride's altitude: at least 500 m long, 25 m up and 3 % on average, with short dips inside a climb counted as part of it. Each line shows the climb's category (*Cat 4* to *HC*, from length × gradient), time, average power and length · gradient. Tap it for the same details as an interval plus height, average and maximum gradient, VAM (metres climbed per hour) and W/kg, and the chart zooms to it.
+- **Climbs.** Under the intervals, every climb DAFT.fit finds from the ride's altitude: at least 500 m long, 25 m up and 3 % on average, with short dips inside a climb counted as part of it. Each line shows the climb's category (*Cat 4* to *HC*, from length × gradient), time, average power and length · gradient. Tap it for the same details as an interval plus height, average and maximum gradient, VAM (metres climbed per hour) and W/kg, and the chart zooms to it.
 - **Route.** The map. Moving over the chart moves a marker along the route.
 - **Insights and cards.** Decoupling, efficiency, W′bal with each match, durability, best efforts and time in zones.
 
@@ -327,14 +327,14 @@ Open any ride (recorded in Soigneur or imported from a `.fit`) from the feed or 
 ![The compact interval table, one interval opened](img/analysis-intervals.png)
 *The compact interval table, one interval opened*
 
-**Which workout is compared?** The workout stored in the ride's own `.fit` file wins. Otherwise Soigneur uses the plan entry linked to the ride, or the library workout with the same id or name. This keeps the target line right even if you stopped the workout early.
+**Which workout is compared?** The workout stored in the ride's own `.fit` file wins. Otherwise DAFT.fit uses the plan entry linked to the ride, or the library workout with the same id or name. This keeps the target line right even if you stopped the workout early.
 
 ## 8. Rides from other apps
 
-Soigneur doesn't connect to Garmin, intervals.icu or Strava. To add rides and runs recorded elsewhere, export their `.fit` files there (Garmin Connect: *Export Original*; intervals.icu and Strava: *Download original*) and use **Import .fit files** on the Feed. You can pick several files at once; files already in the app are skipped.
+DAFT.fit doesn't connect to Garmin, intervals.icu or Strava. To add rides and runs recorded elsewhere, export their `.fit` files there (Garmin Connect: *Export Original*; intervals.icu and Strava: *Download original*) and use **Import .fit files** on the Feed. You can pick several files at once; files already in the app are skipped.
 
 - All sports count for form and weekly volume. The power curve, FTP and zones use cycling only.
-- A ride you recorded in Soigneur and also imported counts once. If one still counts twice, open the day and use *Hide this ride*.
+- A ride you recorded in DAFT.fit and also imported counts once. If one still counts twice, open the day and use *Hide this ride*.
 - Rides and health data that an earlier version brought in from Garmin or intervals.icu stay on the device and keep counting. Their files were never on the device, so their analysis page shows the summary only.
 
 ## 9. Settings
@@ -367,15 +367,15 @@ You need Docker with Docker Compose. In the project folder:
 docker compose up -d --build
 ```
 
-This starts one container, `soigneur-studio`, which serves the app (Caddy). It holds no rider data: every rider's data stays in their own browser or app.
+This starts one container, `daft-fit`, which serves the app (Caddy). It holds no rider data: every rider's data stays in their own browser or app.
 
 **Riding on the same machine.** Open `http://localhost:8080`. You don't need a certificate.
 
 **Riding on other devices** (phone, tablet, another PC):
 
-1. Put the machine's address in a file named `.env` next to `docker-compose.yml`, for example `SOIGNEUR_HOST=192.168.1.20`. Rebuild with `docker compose up -d --build`.
+1. Put the machine's address in a file named `.env` next to `docker-compose.yml`, for example `DAFT_HOST=192.168.1.20`. Rebuild with `docker compose up -d --build`.
 2. On each riding device, install the root certificate once:
-   - **Android:** in Chrome, open `http://<address>:8080/soigneur-root.crt`. Then go to *Settings → Security → Encryption & credentials → Install a certificate →* **CA certificate**. Afterwards, *Force stop* Chrome.
+   - **Android:** in Chrome, open `http://<address>:8080/daft-root.crt`. Then go to *Settings → Security → Encryption & credentials → Install a certificate →* **CA certificate**. Afterwards, *Force stop* Chrome.
    - **Windows:** double-click the file, then *Install Certificate → Local Machine →* **Trusted Root Certification Authorities**.
 3. Open `https://<address>:8443`.
 
@@ -383,8 +383,8 @@ This starts one container, `soigneur-studio`, which serves the app (Caddy). It h
 
 | Setting | Effect |
 |---|---|
-| `SOIGNEUR_HOST` | The address other devices use (required for HTTPS from other devices) |
-| `SOIGNEUR_EXTRA_HOSTS` | More names with port, comma separated (for example a Tailscale name) |
+| `DAFT_HOST` | The address other devices use (required for HTTPS from other devices) |
+| `DAFT_EXTRA_HOSTS` | More names with port, comma separated (for example a Tailscale name) |
 
 **Updating.** Run `git pull`, then `docker compose build`, then `docker compose up -d --force-recreate`. The certificate stays in the `caddy-data` volume.
 
@@ -395,7 +395,7 @@ This starts one container, `soigneur-studio`, which serves the app (Caddy). It h
 | Problem | What to do |
 |---|---|
 | Bluetooth button does nothing, or "not supported" | Use Chrome or Edge on a secure page: `http://localhost` or `https` with a trusted certificate |
-| Address shows "not secure", the app can't be installed, or *ERR_SSL_PROTOCOL_ERROR* | Set `SOIGNEUR_HOST` and rebuild; install `soigneur-root.crt` as a **CA** certificate; restart the browser |
+| Address shows "not secure", the app can't be installed, or *ERR_SSL_PROTOCOL_ERROR* | Set `DAFT_HOST` and rebuild; install `daft-root.crt` as a **CA** certificate; restart the browser |
 | It worked before, now the certificate is refused | The local certificate may have expired; restart the `web` container so Caddy renews it |
 | A ride brought in from Garmin or intervals.icu shows no chart | Its file isn't on this device; import its `.fit` file |
 | Recover Account says the backup and passphrase don't match | Check the whole `ncryptsec1…` text was pasted, and the passphrase's exact spelling |

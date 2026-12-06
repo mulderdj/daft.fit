@@ -1,6 +1,6 @@
 {
-    "name": "Soigneur Studio",
-    "short_name": "Soigneur",
+    "name": "DAFT.fit",
+    "short_name": "DAFT.fit",
     "description": "Indoor cycling and training, on your own server",
     "start_url": "/",
     "display": "standalone",

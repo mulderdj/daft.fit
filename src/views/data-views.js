@@ -2177,7 +2177,7 @@ class VoiceCoachSettings extends HTMLElement {
 
 customElements.define('voice-coach-settings', VoiceCoachSettings);
 
-const COMPAT_DISMISSED = 'soigneur:compat-dismissed';
+const COMPAT_DISMISSED = 'daft:compat-dismissed';
 const BLE_RELEVANT_PAGES = new Set(['home', 'settings']);
 
 class CompatibilityCheck extends HTMLElement {

@@ -14,7 +14,7 @@ import { daftBackend } from '../daft-backend/index.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
-const SKIPPED = 'soigneur:welcome-skipped';
+const SKIPPED = 'daft:welcome-skipped';
 
 /**
  * Which screen, or null for none.
@@ -90,7 +90,7 @@ class WelcomeScreen extends HTMLElement {
     logo() {
         const svg = document.querySelector('.about__logo');
         return svg ? `<div class="welcome__logo">${svg.outerHTML.replace('class="about__logo"', 'class="welcome__logo-svg"')}</div>`
-                   : '<h1 class="welcome__name">Soigneur Studio</h1>';
+                   : '<h1 class="welcome__name">DAFT.fit</h1>';
     }
 
     render() {

@@ -1,4 +1,4 @@
-package app.soigneur.studio;
+package fit.daft.app;
 
 import android.content.Intent;
 import android.graphics.Rect;

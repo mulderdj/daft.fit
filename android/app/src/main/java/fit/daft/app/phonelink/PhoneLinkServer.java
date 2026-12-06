@@ -1,4 +1,4 @@
-package app.soigneur.studio.phonelink;
+package fit.daft.app.phonelink;
 
 import org.java_websocket.WebSocket;
 import org.java_websocket.WebSocketAdapter;

@@ -1,6 +1,6 @@
 /*
  * @daft/ui — Core design tokens.
- * Declares the top-level @layer cascade contract shared by Soigneur Studio
+ * Declares the top-level @layer cascade contract shared by DAFT.fit
  * and daft.fit. Every colour, size, radius, font, and z-index originates here.
  *
  * Root font size is 10px (html { font-size: 62.5% }); lengths use px so they
