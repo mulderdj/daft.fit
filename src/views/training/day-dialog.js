@@ -42,7 +42,7 @@ function goalFormHtml(goalForm, defaultDay) {
     return `
         <form class="dd-goal-form" aria-label="${g ? 'Edit goal event' : 'Add goal event'}">
             <h3 class="dd-sub">${g ? 'Edit goal event' : 'Add goal event'}</h3>
-            <div class="dd-goal-grid">
+            <div class="dd-goal-grid grid-2">
                 <label class="field dd-goal-name">Event name
                     <input type="text" class="input" name="goalName" required maxlength="120" value="${esc(g?.name ?? '')}" placeholder="e.g. Solstice Gran Fondo">
                 </label>

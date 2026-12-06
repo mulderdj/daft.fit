@@ -233,7 +233,7 @@ class RiderMenu extends HTMLElement {
                     </span>
                 </li>`).join('')}
             </ul>
-            <form class="rm--form rm--inline" data-form="add-rider">
+            <form class="rm--form stack rm--inline" data-form="add-rider">
                 <label class="field">New athlete <input class="input" name="name" maxlength="40" placeholder="Name" required></label>
                 <button type="submit" class="btn rm--btn rm--primary btn--primary">Add athlete</button>
             </form>

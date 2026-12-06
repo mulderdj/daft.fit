@@ -85,7 +85,7 @@ class WelcomeScreen extends HTMLElement {
 
     render() {
         const recover = this.recovering ? `
-                <form class="welcome__form" data-form="recover">
+                <form class="welcome__form stack" data-form="recover">
                     <label class="field">Your backup <input class="input" name="backup" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ncryptsec1…" required></label>
                     <label class="field">Passphrase <input class="input" name="passphrase" type="password" autocomplete="current-password" required></label>
                     <button type="submit" class="btn btn--primary">Recover Account</button>

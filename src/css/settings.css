@@ -223,12 +223,6 @@ details.device-card[open] .device-card--chevron {
     border-top: var(--line-w) solid var(--line);
 }
 
-.device-card--sources {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-}
-
 @media (min-width: 600px) {
     .device-card--sources {
         grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
