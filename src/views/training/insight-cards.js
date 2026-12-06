@@ -91,7 +91,7 @@ class ComplianceCard extends ToggleCard {
     intro() {
         const b = this.result?.compliance?.block;
         if(!b || b.due === 0) return '';
-        return `<dl class="cc-stats">
+        return `<dl class="df-stat-grid cc-stats">
             <div><dt>4-wk done</dt><dd data-k="done">${b.done}/${b.due} <small>${b.completionPct} %</small></dd></div>
             <div><dt>Load</dt><dd data-k="load">${b.loadPct !== null ? `${b.loadPct} %` : '–'}</dd></div>
             <div><dt>Duration</dt><dd data-k="duration">${b.durationPct !== null ? `${b.durationPct} %` : '–'}</dd></div>

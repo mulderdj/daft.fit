@@ -432,12 +432,12 @@ describe('small graphs in the day dialog', () => {
             {id: 'r1', day: '2026-11-24', name: 'Sweet spot', duration: 3600, tss: 70, start: 1, zoneSeconds: [600, 1200, 0, 1800, 0, 0, 0]},
             {id: 'r2', day: '2026-11-24', name: 'Outdoor', duration: 3600, tss: 50, start: 2, zoneSeconds: [0, 0, 0, 0, 0, 0, 0], loadSource: 'hr'},
         ]});
-        const bars = el.querySelectorAll('.dd-zones');
+        const bars = el.querySelectorAll('df-zone-bar.dd-zones');
         expect(bars).toHaveLength(1);
-        const parts = [...bars[0].querySelectorAll('.dd-zone')];
+        const parts = [...bars[0].querySelectorAll('.df-zone-bar__segment')];
         expect(parts.map(p => p.dataset.zone)).toEqual(['1', '2', '4']);
         expect(parts.map(p => p.style.flexGrow)).toEqual(['600', '1200', '1800']);
-        expect(bars[0].getAttribute('aria-label')).toBe('Time in zones: Z1 10 min, Z2 20 min, Z4 30 min');
+        expect(bars[0].querySelector('.df-zone-bar__track').getAttribute('aria-label')).toBe('Time in zones: Z1 10 min, Z2 20 min, Z4 30 min');
     });
 });
 

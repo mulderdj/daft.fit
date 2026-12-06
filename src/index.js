@@ -1,5 +1,9 @@
 import { platform, startPlatform } from './platform/index.js';
 import { xf } from './functions.js';
+import '@daft/ui/components/metric-tile.js';
+import '@daft/ui/components/stat-card.js';
+import '@daft/ui/components/zone-bar.js';
+import '@daft/ui/components/activity-row.js';
 import './db.js';
 import './views/views.js';
 import './ble/devices.js';

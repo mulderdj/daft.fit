@@ -40,7 +40,7 @@ class RunCards extends HTMLElement {
     }
 
     facts(items) {
-        return `<dl class="rc-facts">${items.map(([l, v, n]) => `<div><dt>${esc(l)}</dt><dd data-l="${esc(l)}">${v}</dd>${n ? `<small>${esc(n)}</small>` : ''}</div>`).join('')}</dl>`;
+        return `<dl class="df-stat-grid rc-facts">${items.map(([l, v, n]) => `<div><dt>${esc(l)}</dt><dd data-l="${esc(l)}">${v}</dd>${n ? `<small>${esc(n)}</small>` : ''}</div>`).join('')}</dl>`;
     }
 
     paceCard(r) {

@@ -9,6 +9,7 @@
 // data = {today, summaries (countable), plan, comments, ftp}
 //
 
+import '@daft/ui/components/zone-bar.js';
 import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan } from '../../training/season.js';
 import { openRide } from '../analysis/open-ride.js';
@@ -22,10 +23,9 @@ const PAGE = 20;
 const NEXT = 3;
 
 function zoneBar(r) {
-    const zones = (r.zoneSeconds ?? []).map((s, i) => ({zone: i + 1, s: Number(s) || 0})).filter(z => z.s > 0);
-    if(zones.length === 0) return '';
-    return `<div class="dd-zones af-zones" aria-hidden="true">${
-        zones.map(z => `<span class="dd-zone" data-zone="${z.zone}" style="flex-grow: ${z.s}"></span>`).join('')}</div>`;
+    const raw = (r.zoneSeconds ?? []).map(s => Number(s) || 0);
+    if(!raw.some(s => s > 0)) return '';
+    return `<df-zone-bar class="af-zones" compact aria-hidden="true" zones="${esc(JSON.stringify(raw))}"></df-zone-bar>`;
 }
 
 const openDay = (el, day) => el.dispatchEvent(new CustomEvent('day-open', {bubbles: true, detail: {day}}));

@@ -10,6 +10,7 @@
 
 import { showToast } from '../toast.js';
 import { history } from '../../training/history.js';
+import '@daft/ui/components/zone-bar.js';
 import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan, EVENT_TYPES, eventTypeLabel } from '../../training/season.js';
 import { esc, fmtDuration, fmtDay, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
@@ -78,11 +79,11 @@ function goalFormHtml(goalForm, defaultDay) {
 
 // a ride's time in each power zone as one thin bar (rides with power only)
 function zoneBar(r) {
-    const zones = (r.zoneSeconds ?? []).map((s, i) => ({zone: i + 1, s: Number(s) || 0})).filter(z => z.s > 0);
+    const raw = (r.zoneSeconds ?? []).map(s => Number(s) || 0);
+    const zones = raw.map((s, i) => ({zone: i + 1, s})).filter(z => z.s > 0);
     if(zones.length === 0) return '';
     const label = 'Time in zones: ' + zones.map(z => `Z${z.zone} ${minutes(z.s)}`).join(', ');
-    return `<div class="dd-zones" role="img" aria-label="${esc(label)}" title="${esc(label)}">${
-        zones.map(z => `<span class="dd-zone" data-zone="${z.zone}" style="flex-grow: ${z.s}"></span>`).join('')}</div>`;
+    return `<df-zone-bar class="dd-zones" zones="${esc(JSON.stringify(raw))}" label="${esc(label)}"></df-zone-bar>`;
 }
 
 // "How hard was it?" 1–10, for a workout without power or heart rate

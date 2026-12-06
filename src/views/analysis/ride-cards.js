@@ -48,7 +48,7 @@ class RideCards extends HTMLElement {
         if(num(a.ef)) items.push(['Efficiency factor', a.ef.toFixed(2), 'NP ÷ average heart rate']);
         if(num(a.avgHr)) items.push(['Average HR', `${a.avgHr}<small> bpm</small>`, '']);
         if(!items.length) return '';
-        return this.card('endurance', 'Endurance', `<dl class="rc-facts">${items.map(([l, v, n]) => `<div><dt>${l}</dt><dd>${v}</dd>${n ? `<small>${esc(n)}</small>` : ''}</div>`).join('')}</dl>`,
+        return this.card('endurance', 'Endurance', `<dl class="df-stat-grid rc-facts">${items.map(([l, v, n]) => `<div><dt>${l}</dt><dd>${v}</dd>${n ? `<small>${esc(n)}</small>` : ''}</div>`).join('')}</dl>`,
             num(a.decoupling) ? 'Decoupling compares power per heartbeat in the second half with the first (the first 10 minutes left out).' : '');
     }
 
@@ -60,7 +60,7 @@ class RideCards extends HTMLElement {
                 <span>Match ${i + 1}</span><span>${clock(m.start)}</span><strong>${kj(m.cost)}<small> kJ</small></strong></button></li>`).join('')}</ul>` :
             `<p class="card__note">No matches: no effort above ${this._data.wbalSource === 'model' ? 'CP' : 'FTP'} cost 2 kJ or more.</p>`;
         return this.card('wbal', 'W′bal and matches', `
-            <dl class="rc-facts">
+            <dl class="df-stat-grid rc-facts">
                 <div><dt>Lowest</dt><dd>${kj(w.min)}<small> kJ</small></dd><small>${Math.round(w.min / w.wprime * 100)} % of W′, at ${clock(low.t)}</small></div>
                 <div><dt>Matches</dt><dd>${w.matches.length}</dd></div>
             </dl>${matches}`, `${this._data.wbalSource === 'model' ?

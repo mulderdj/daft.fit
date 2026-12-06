@@ -30,7 +30,7 @@ function parseZones(raw) {
 
 class DfZoneBar extends HTMLElement {
     static get observedAttributes() {
-        return ['zones', 'show-labels', 'compact'];
+        return ['zones', 'show-labels', 'compact', 'label'];
     }
 
     constructor() {
@@ -52,6 +52,12 @@ class DfZoneBar extends HTMLElement {
 
     get compact() { return this.hasAttribute('compact'); }
     set compact(v) { this.toggleAttribute('compact', Boolean(v)); }
+
+    get label() { return this.getAttribute('label') ?? ''; }
+    set label(v) {
+        if (v == null || v === '') this.removeAttribute('label');
+        else this.setAttribute('label', String(v));
+    }
 
     connectedCallback() {
         this.classList.add('df-zone-bar');
@@ -123,10 +129,10 @@ class DfZoneBar extends HTMLElement {
             });
         }
 
-        this._trackEl.setAttribute(
-            'aria-label',
-            summaryParts.length ? `Power zones: ${summaryParts.join(', ')}` : 'No zone data',
-        );
+        const ariaLabel = this.label || (summaryParts.length ? `Power zones: ${summaryParts.join(', ')}` : 'No zone data');
+        this._trackEl.setAttribute('aria-label', ariaLabel);
+        if (this.label) this._trackEl.title = this.label;
+        else this._trackEl.removeAttribute('title');
         this._trackEl.replaceChildren(segFrag);
 
         this._legendEl.hidden = !this.showLabels || summaryParts.length === 0;

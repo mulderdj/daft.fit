@@ -38,10 +38,10 @@ class WeekCard extends HTMLElement {
             ftp: this._data.ftp > 0 ? this._data.ftp : 250,
         });
         const notes = brief.items.length ?
-            `<ul class="wc-summary">${brief.items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : '';
+            `<ul class="wc-summary list-reset">${brief.items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : '';
         this.innerHTML = `
             <h2 class="card__title">This week</h2>
-            <dl class="wc-grid">
+            <dl class="df-stat-grid wc-grid">
                 <div><dt>Activities</dt><dd>${c.rides}</dd>${delta(c.rides, p.rides)}</div>
                 <div><dt>Hours</dt><dd>${fmtHours(c.hours)}</dd>${delta(c.hours, p.hours, fmtHours)}</div>
                 <div><dt>TSS</dt><dd>${Math.round(c.tss)}</dd>${delta(c.tss, p.tss)}</div>
