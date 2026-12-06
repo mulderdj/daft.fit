@@ -8,11 +8,13 @@
 import { weekCompare } from '../../training/progress.js';
 import { weeklySummary } from '../../analysis/insights.js';
 import { esc, fmtHours } from './format.js';
+import { t, onLocaleChange } from '../../i18n/index.js';
 
 function delta(now, before, fmt = x => Math.round(x)) {
     const d = now - before;
-    if(Math.abs(d) < 0.05) return '<small class="wc-delta">same as last week</small>';
-    return `<small class="wc-delta" data-dir="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${fmt(Math.abs(d))} vs last week</small>`;
+    if(Math.abs(d) < 0.05) return `<small class="wc-delta">${esc(t('progress.sameAsLastWeek'))}</small>`;
+    const diff = `${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}`;
+    return `<small class="wc-delta" data-dir="${d > 0 ? 'up' : 'down'}">${esc(t('progress.vsLastWeek', {delta: diff}))}</small>`;
 }
 
 class WeekCard extends HTMLElement {
@@ -24,7 +26,15 @@ class WeekCard extends HTMLElement {
     get data() { return this._data; }
 
     connectedCallback() {
+        if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
         this.render();
+    }
+
+    disconnectedCallback() {
+        if(this._unsubLocale) {
+            this._unsubLocale();
+            this._unsubLocale = null;
+        }
     }
 
     render() {
@@ -40,12 +50,12 @@ class WeekCard extends HTMLElement {
         const notes = brief.items.length ?
             `<ul class="wc-summary list-reset">${brief.items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : '';
         this.innerHTML = `
-            <h2 class="card__title">This week</h2>
+            <h2 class="card__title">${esc(t('progress.thisWeek'))}</h2>
             <dl class="df-stat-grid wc-grid">
-                <div><dt>Activities</dt><dd>${c.rides}</dd>${delta(c.rides, p.rides)}</div>
-                <div><dt>Hours</dt><dd>${fmtHours(c.hours)}</dd>${delta(c.hours, p.hours, fmtHours)}</div>
-                <div><dt>TSS</dt><dd>${Math.round(c.tss)}</dd>${delta(c.tss, p.tss)}</div>
-                <div><dt>kJ</dt><dd>${Math.round(c.kj)}</dd>${delta(c.kj, p.kj)}<small class="wc-note">cycling</small></div>
+                <div><dt>${esc(t('progress.activities'))}</dt><dd>${c.rides}</dd>${delta(c.rides, p.rides)}</div>
+                <div><dt>${esc(t('progress.hours'))}</dt><dd>${fmtHours(c.hours)}</dd>${delta(c.hours, p.hours, fmtHours)}</div>
+                <div><dt>${esc(t('progress.tss'))}</dt><dd>${Math.round(c.tss)}</dd>${delta(c.tss, p.tss)}</div>
+                <div><dt>${esc(t('progress.kj'))}</dt><dd>${Math.round(c.kj)}</dd>${delta(c.kj, p.kj)}<small class="wc-note">${esc(t('progress.cycling'))}</small></div>
             </dl>${notes}`;
     }
 }

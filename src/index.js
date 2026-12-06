@@ -1,11 +1,15 @@
 import { platform, startPlatform } from './platform/index.js';
 import { xf } from './functions.js';
+import { initI18n } from './i18n/index.js';
 import '@daft/ui/components/metric-tile.js';
 import '@daft/ui/components/stat-card.js';
 import '@daft/ui/components/zone-bar.js';
 import '@daft/ui/components/activity-row.js';
+import './views/language-select.js';
 import './db.js';
 import './views/views.js';
+
+initI18n();
 import './ble/devices.js';
 import './ble/obc/controls.js';
 import './gps.js';

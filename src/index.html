@@ -1269,12 +1269,18 @@
                     <section class="card list--sub-section settings__options settings__appearance" aria-labelledby="settings-appearance-title">
                         <div class="list--row--outer">
                             <div class="list--row--inner list--heading--cont">
-                                <h2 id="settings-appearance-title" class="list--sub-heading card__title">Appearance</h2>
+                                <h2 id="settings-appearance-title" class="list--sub-heading card__title" data-i18n="settings.appearance">Appearance</h2>
                             </div>
                         </div>
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
-                                <div class="option--name">Theme</div>
+                                <div class="option--name" data-i18n="settings.language">Language</div>
+                                <language-select class="option--value"></language-select>
+                            </div>
+                        </div>
+                        <div class="list--row--outer">
+                            <div class="list--row--inner option list-row">
+                                <div class="option--name" data-i18n="settings.theme">Theme</div>
                                 <theme-layout class="option--value btn btn--secondary">
                                     DARK
                                 </theme-layout>
@@ -1283,7 +1289,7 @@
 
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
-                                <div class="option--name">Palette</div>
+                                <div class="option--name" data-i18n="settings.palette">Palette</div>
                                 <palette-layout class="option--value btn btn--secondary">
                                     Default
                                 </palette-layout>
@@ -1293,7 +1299,7 @@
 
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
-                                <div class="option--name">Map style</div>
+                                <div class="option--name" data-i18n="settings.mapStyle">Map style</div>
                                 <map-style-layout></map-style-layout>
                             </div>
                         </div>
@@ -1301,7 +1307,7 @@
 
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
-                                <div class="option--name">Units</div>
+                                <div class="option--name" data-i18n="settings.units">Units</div>
                                 <button is="effect-button"
                                         id="msystem-settings"
                                         class="settings-switch-btn-cont btn btn--secondary"
@@ -1315,7 +1321,7 @@
 
                     <!-- about -->
                     <section id="about" class="card settings__about">
-                        <h2 class="page--heading card__title">About</h2>
+                        <h2 class="page--heading card__title" data-i18n="settings.about">About</h2>
                         <svg class="about__logo" role="img" aria-label="Soigneur Studio" viewBox="200 175 970 545"><defs>
   <linearGradient id="logo-fw" x1="1140" y1="380" x2="930" y2="560" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2E90F2"></stop><stop offset=".55" stop-color="#5AAEF8"></stop><stop offset="1" stop-color="#EAF4FF"></stop></linearGradient>
   <linearGradient id="logo-sp" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1E7FE8" stop-opacity="0"></stop><stop offset=".5" stop-color="#1E86F0"></stop><stop offset="1" stop-color="#2B95FA"></stop></linearGradient>
@@ -1408,12 +1414,12 @@
                             </svg>
                         </div>
                     </watch-control>
-                    <button type="button" class="btn btn--secondary app-bar__return" data-bar-return hidden>Ride view</button>
+                    <button type="button" class="btn btn--secondary app-bar__return" data-bar-return data-i18n="nav.rideView" hidden>Ride view</button>
                 </div>
-                <button type="button" class="app-bar__menu btn btn--icon" aria-label="Pages" aria-expanded="false">
+                <button type="button" class="app-bar__menu btn btn--icon" aria-label="Pages" data-i18n-aria="nav.pages" aria-expanded="false">
                     <svg width="24" height="24"><use href="#icon--menu"></use></svg>
                 </button>
-                <nav id="menu" class="app-bar__tabs" aria-label="Pages">
+                <nav id="menu" class="app-bar__tabs" aria-label="Pages" data-i18n-aria="nav.pages">
                     <page-btn id="home-tab-btn"
                               class="app-bar__tab active"
                               prop="page"
@@ -1422,7 +1428,7 @@
                         <svg class="app-bar__tab-icon" width="24" height="24">
                             <use href="#icon--home"></use>
                         </svg>
-                        <span class="app-bar__tab-label">Ride</span>
+                        <span class="app-bar__tab-label" data-i18n="nav.ride">Ride</span>
                     </page-btn>
                     <page-btn id="training-tab-btn"
                               class="app-bar__tab"
@@ -1432,7 +1438,7 @@
                         <svg class="app-bar__tab-icon" width="24" height="24">
                             <use href="#icon--list"></use>
                         </svg>
-                        <span class="app-bar__tab-label">Feed</span>
+                        <span class="app-bar__tab-label" data-i18n="nav.feed">Feed</span>
                     </page-btn>
                     <page-btn id="plan-tab-btn"
                               class="app-bar__tab"
@@ -1443,7 +1449,7 @@
                         <svg class="app-bar__tab-icon" width="24" height="24">
                             <use href="#icon--calendar"></use>
                         </svg>
-                        <span class="app-bar__tab-label">Plan</span>
+                        <span class="app-bar__tab-label" data-i18n="nav.plan">Plan</span>
                     </page-btn>
                     <page-btn id="progress-tab-btn"
                               class="app-bar__tab"
@@ -1453,7 +1459,7 @@
                         <svg class="app-bar__tab-icon" width="24" height="24">
                             <use href="#icon--trend"></use>
                         </svg>
-                        <span class="app-bar__tab-label">Progress</span>
+                        <span class="app-bar__tab-label" data-i18n="nav.progress">Progress</span>
                     </page-btn>
                     <page-btn id="settings-tab-btn"
                               class="app-bar__tab"
@@ -1463,7 +1469,7 @@
                         <svg class="app-bar__tab-icon" width="24" height="24">
                             <use href="#icon--settings"></use>
                         </svg>
-                        <span class="app-bar__tab-label">Settings</span>
+                        <span class="app-bar__tab-label" data-i18n="nav.settings">Settings</span>
                     </page-btn>
                 </nav>
             </app-bar>

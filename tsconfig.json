@@ -36,6 +36,7 @@
     "src/storage/**/*.js",
     "src/workouts/**/*.js",
     "src/*.js",
+    "src/i18n/**/*.js",
     "src/css.d.ts",
     "packages/ui/components/**/*.js"
   ],

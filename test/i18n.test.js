@@ -1,0 +1,100 @@
+/**
+ * @jest-environment jsdom
+ */
+import {
+    t,
+    getLocale,
+    setLocale,
+    initI18n,
+    onLocaleChange,
+    STORAGE_KEY,
+    SUPPORTED_LOCALES,
+} from '../src/i18n/index.js';
+import '../src/views/language-select.js';
+import '../src/views/training/week-card.js';
+
+describe('i18n module and <language-select>', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        document.body.innerHTML = '';
+        document.documentElement.lang = 'en';
+        setLocale('en', { persist: false });
+    });
+
+    test('translates keys across en, fr, nl with interpolation and safe fallback', () => {
+        expect(SUPPORTED_LOCALES).toEqual(['en', 'fr', 'nl']);
+        expect(t('nav.settings')).toBe('Settings');
+        expect(t('feed.showMore', { count: 5 })).toBe('Show more (5 older)');
+
+        setLocale('fr');
+        expect(t('nav.settings')).toBe('Réglages');
+        expect(t('feed.showMore', { count: 5 })).toBe('Afficher plus (5 plus anciennes)');
+
+        setLocale('nl');
+        expect(t('nav.settings')).toBe('Instellingen');
+        expect(t('feed.showMore', { count: 5 })).toBe('Meer tonen (5 ouder)');
+
+        // Unknown key falls back to the key string itself
+        expect(t('unknown.key')).toBe('unknown.key');
+        // Unsupported locale falls back to en
+        expect(t('nav.settings', undefined, 'de')).toBe('Settings');
+    });
+
+    test('setLocale persists to localStorage, updates <html lang>, DOM [data-i18n], and notifies listeners', () => {
+        document.body.innerHTML = `
+            <span data-i18n="nav.ride">Ride</span>
+            <nav data-i18n-aria="nav.pages" aria-label="Pages"></nav>
+        `;
+        const seen = [];
+        const unsub = onLocaleChange((loc) => seen.push(loc));
+
+        setLocale('fr-FR');
+        expect(getLocale()).toBe('fr');
+        expect(localStorage.getItem(STORAGE_KEY)).toBe('fr');
+        expect(document.documentElement.lang).toBe('fr');
+        expect(document.querySelector('[data-i18n="nav.ride"]').textContent).toBe('Sortie');
+        expect(document.querySelector('nav').getAttribute('aria-label')).toBe('Pages');
+        expect(seen).toEqual(['fr']);
+
+        setLocale('nl');
+        expect(document.querySelector('[data-i18n="nav.ride"]').textContent).toBe('Rit');
+        expect(document.querySelector('nav').getAttribute('aria-label')).toBe('Pagina\'s');
+        expect(seen).toEqual(['fr', 'nl']);
+
+        // initI18n restores persisted locale
+        setLocale('en', { persist: false });
+        expect(initI18n()).toBe('nl');
+        expect(getLocale()).toBe('nl');
+        unsub();
+    });
+
+    test('<language-select> updates locale on change and triggers live view re-renders', () => {
+        document.body.innerHTML = `
+            <span data-i18n="settings.language">Language</span>
+            <language-select></language-select>
+            <week-card></week-card>
+        `;
+        const selector = document.querySelector('language-select');
+        expect(selector.shadowRoot).toBeNull();
+        expect(selector.classList.contains('df-field')).toBe(true);
+
+        const weekCard = document.querySelector('week-card');
+        weekCard.data = { today: '2026-12-06', summaries: [], plan: [], ftp: 250 };
+        expect(weekCard.querySelector('.card__title').textContent).toBe('This week');
+
+        const select = selector.querySelector('select');
+        expect(select.value).toBe('en');
+
+        select.value = 'fr';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+
+        expect(getLocale()).toBe('fr');
+        expect(document.querySelector('[data-i18n="settings.language"]').textContent).toBe('Langue');
+        expect(weekCard.querySelector('.card__title').textContent).toBe('Cette semaine');
+
+        // Programmatic setLocale keeps <select> synced
+        setLocale('nl');
+        expect(select.value).toBe('nl');
+        expect(weekCard.querySelector('.card__title').textContent).toBe('Deze week');
+    });
+});

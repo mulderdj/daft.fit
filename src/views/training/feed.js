@@ -19,6 +19,7 @@ import { riders } from '../../riders.js';
 import { isValidAvatar } from '../../avatar.js';
 import { esc, fmtDuration, fmtDay, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
 import { familyOf, subSportName } from '../../training/sports.js';
+import { t, onLocaleChange } from '../../i18n/index.js';
 
 const PAGE = 20;
 const NEXT = 3;
@@ -41,28 +42,32 @@ class NextUp extends HTMLElement {
                 if(b) openDay(this, b.getAttribute('data-day'));
             });
         }
+        if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
         this.render();
+    }
+    disconnectedCallback() {
+        if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
     }
     render() {
         const d = this._data;
         if(!d || !this.isConnected) return;
-        const t = d.today;
+        const today = d.today;
         const next = (d.plan ?? [])
-            .filter(e => !e.deleted && !isGoalEvent(e) && e.day >= t && planStatus(e, t) === 'planned')
+            .filter(e => !e.deleted && !isGoalEvent(e) && e.day >= today && planStatus(e, today) === 'planned')
             .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
             .slice(0, NEXT);
-        const goal = goalEventsFromPlan(d.plan ?? []).find(g => g.day >= t);
-        const when = day => (day === t ? 'Today' : fmtDay(day, {weekday: 'short', day: 'numeric', month: 'short'}));
+        const goal = goalEventsFromPlan(d.plan ?? []).find(g => g.day >= today);
+        const when = day => (day === today ? 'Today' : fmtDay(day, {weekday: 'short', day: 'numeric', month: 'short'}));
         const row = (day, title, meta) => `<li><button type="button" class="list-row nu-row" data-day="${esc(day)}">
                 <span class="nu-when">${esc(when(day))}</span>
                 <span class="list-row__main"><span class="list-row__title">${title}</span><span class="list-row__meta">${meta}</span></span>
             </button></li>`;
         const items = next.map(e => row(e.day, esc(e.workout?.meta?.name ?? e.name ?? 'Workout'),
             `${e.workout ? `${Math.round(plannedTss(e.workout, d.ftp))} TSS` : ''}${e.plannedBy?.name ? ` · by ${esc(e.plannedBy.name)}` : ''}`));
-        if(goal) items.push(row(goal.day, `<span class="badge cal-goal__prio" data-priority="${esc(goal.priority)}">${esc(goal.priority)}</span> ${esc(goal.name)}`, 'Goal event'));
-        this.innerHTML = `<h2 class="card__title">Next up</h2>
+        if(goal) items.push(row(goal.day, `<span class="badge cal-goal__prio" data-priority="${esc(goal.priority)}">${esc(goal.priority)}</span> ${esc(goal.name)}`, esc(t('feed.goalEvent'))));
+        this.innerHTML = `<h2 class="card__title">${esc(t('feed.nextUp'))}</h2>
             ${items.length ? `<ul class="nu-list list-reset">${items.join('')}</ul>` :
-                '<p class="card__note">Nothing planned. Plan workouts on the Plan page.</p>'}`;
+                `<p class="card__note">${esc(t('feed.nothingPlanned'))}</p>`}`;
     }
 }
 
@@ -91,7 +96,11 @@ class ActivityFeed extends HTMLElement {
                 openRide(row.getAttribute('data-analyse'), 'training');
             });
         }
+        if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
         this.render();
+    }
+    disconnectedCallback() {
+        if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
     }
     render() {
         const d = this._data;
@@ -103,7 +112,7 @@ class ActivityFeed extends HTMLElement {
         const notesOf = r => comments.filter(c => (!r.athlete || c.athlete?.id === r.athlete.id) && (c.rideId === r.id || (!c.rideId && c.day === r.day)));
         const list = all.slice(0, this.shown);
         if(list.length === 0) { this.innerHTML = ''; return; }
-        this.innerHTML = `<h2 class="af-title">Activities</h2>
+        this.innerHTML = `<h2 class="af-title">${esc(t('feed.activities'))}</h2>
             <ol class="af-list list-reset">${list.map(r => {
                 const sport = subSportName(r) || sportLabelFor(r);
                 const tag = loadTag(r.loadSource);
@@ -137,7 +146,7 @@ class ActivityFeed extends HTMLElement {
                     <ride-thumb class="af-thumb" data-slot="aside" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="Analyse activity"></ride-thumb>
                 </df-activity-row></li>`;
             }).join('')}</ol>
-            ${all.length > list.length ? `<button type="button" class="btn btn--secondary af-more" data-more>Show more (${all.length - list.length} older)</button>` : ''}`;
+            ${all.length > list.length ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: all.length - list.length}))}</button>` : ''}`;
     }
 }
 
