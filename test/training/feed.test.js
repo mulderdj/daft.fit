@@ -18,11 +18,11 @@ describe('<activity-feed> notes', () => {
                 {id: '3', day: '2026-11-30', rideId: 'a', text: 'Even reps.', createdAt: 3, role: 'ai', author: {name: 'DJ'}},
             ],
         };
-        const a = el.querySelector('.af-item[data-analyse="a"]'), b = el.querySelector('.af-item[data-analyse="b"]');
+        const a = el.querySelector('df-activity-row.af-item[data-analyse="a"]'), b = el.querySelector('df-activity-row.af-item[data-analyse="b"]');
         expect(a.querySelector('.af-notes').textContent).toContain('3');
         expect(a.querySelector('.af-latest').textContent).toMatch(/AI:\s+Even reps\./);
         expect(b.querySelector('.af-notes').textContent).toContain('1');       // only the day's comment
-        expect(a.querySelector(':scope > .af-zones')).not.toBeNull();
+        expect(a.querySelector(':scope > df-zone-bar.df-activity-row__zones')).not.toBeNull();
         expect(a.querySelector('[data-day]')).toBeNull();                     // the whole card opens the ride
     });
 });

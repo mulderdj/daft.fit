@@ -10,7 +10,7 @@
 //
 
 import './feed.css';
-import '@daft/ui/components/zone-bar.js';
+import '@daft/ui/components/activity-row.js';
 import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan } from '../../training/season.js';
 import { openRide } from '../analysis/open-ride.js';
@@ -23,10 +23,9 @@ import { familyOf, subSportName } from '../../training/sports.js';
 const PAGE = 20;
 const NEXT = 3;
 
-function zoneBar(r) {
+function zoneAttr(r) {
     const raw = (r.zoneSeconds ?? []).map(s => Number(s) || 0);
-    if(!raw.some(s => s > 0)) return '';
-    return `<df-zone-bar class="af-zones" compact aria-hidden="true" zones="${esc(JSON.stringify(raw))}"></df-zone-bar>`;
+    return raw.some(s => s > 0) ? ` zones="${esc(JSON.stringify(raw))}"` : '';
 }
 
 const openDay = (el, day) => el.dispatchEvent(new CustomEvent('day-open', {bubbles: true, detail: {day}}));
@@ -84,11 +83,12 @@ class ActivityFeed extends HTMLElement {
             this.listening = true;
             this.addEventListener('click', e => {
                 const t = /** @type {HTMLElement} */ (e.target);
-                // the card opens the ride, its notes and analyses on the ride page
-                if(t?.closest?.('[data-more]')) { this.shown += PAGE; this.render(); return; }
-                const analyse = t?.closest?.('[data-analyse]');
-                if(!analyse) return;
-                openRide(analyse.getAttribute('data-analyse'), 'training');
+                if(t?.closest?.('[data-more]')) { this.shown += PAGE; this.render(); }
+            });
+            this.addEventListener('df-select', e => {
+                const row = /** @type {HTMLElement} */ (e.target)?.closest?.('[data-analyse]');
+                if(!row) return;
+                openRide(row.getAttribute('data-analyse'), 'training');
             });
         }
         this.render();
@@ -109,27 +109,33 @@ class ActivityFeed extends HTMLElement {
                 const tag = loadTag(r.loadSource);
                 const notes = notesOf(r), n = notes.length, latest = notes.at(-1);
                 const who = rider(r);
-                return `<li class="card af-item" data-family="${familyOf(r)}" data-analyse="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''}>
-                    <button type="button" class="af-main" data-analyse="${esc(r.id)}" aria-label="${esc(`${r.name ?? 'Activity'}, ${fmtDay(r.day, {weekday: 'long', day: 'numeric', month: 'long'})}: analyse`)}">
-                        <span class="af-head">
-                            <span class="af-avatar" aria-hidden="true">${who.avatar}</span>
-                            <span class="af-who">${esc(who.name)}</span>
-                            <span class="af-date">${esc(fmtDay(r.day, {weekday: 'short', day: 'numeric', month: 'short'}))}${sport ? ` · ${esc(sport)}` : ''}</span>
-                            ${n ? `<span class="af-notes" aria-label="${n} ${n === 1 ? 'note' : 'notes'}">💬 ${n}</span>` : ''}
-                        </span>
-                        <span class="af-name">${esc(r.name ?? 'Activity')}</span>
-                        <span class="af-stats">
-                            <span><b>${fmtDuration(r.duration)}</b></span>
-                            <span><b>${fmtTss(r.tss)}</b> TSS${tag ? ` <span class="badge cal-load" title="${esc(loadTitle(r.loadSource))}">${tag}</span>` : ''}</span>
-                            ${Number.isFinite(r.np) ? `<span><b>${Math.round(r.np)}</b> W NP</span>` : ''}
-                            ${Number.isFinite(r.avgHr) ? `<span><b>${Math.round(r.avgHr)}</b> bpm</span>` : ''}
-                            ${Number.isInteger(r.rating) ? `<span>RPE <b>${r.rating}</b></span>` : ''}
-                        </span>
-                        ${latest ? `<span class="af-latest"><span class="af-latest__who">${latest.role === 'ai' ? 'AI' : esc(latest.author?.name ?? '')}:</span> ${esc(latest.text)}</span>` : ''}
-                    </button>
-                    <ride-thumb class="af-thumb" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="Analyse activity"></ride-thumb>
-                    ${zoneBar(r)}
-                </li>`;
+                const dateStr = fmtDay(r.day, {weekday: 'short', day: 'numeric', month: 'short'});
+                const aria = `${r.name ?? 'Activity'}, ${fmtDay(r.day, {weekday: 'long', day: 'numeric', month: 'long'})}: analyse`;
+                const extraStats = [
+                    tag ? `<span class="badge cal-load" title="${esc(loadTitle(r.loadSource))}">${tag}</span>` : '',
+                    Number.isFinite(r.np) ? `<span><b>${Math.round(r.np)}</b> W NP</span>` : '',
+                    Number.isFinite(r.avgHr) ? `<span><b>${Math.round(r.avgHr)}</b> bpm</span>` : '',
+                    Number.isInteger(r.rating) ? `<span>RPE <b>${r.rating}</b></span>` : '',
+                ].filter(Boolean).join('');
+                const footer = extraStats || latest ? `<div class="af-footer" data-slot="footer">
+                    ${extraStats ? `<span class="af-stats">${extraStats}</span>` : ''}
+                    ${latest ? `<span class="af-latest"><span class="af-latest__who">${latest.role === 'ai' ? 'AI' : esc(latest.author?.name ?? '')}:</span> ${esc(latest.text)}</span>` : ''}
+                </div>` : '';
+                return `<li><df-activity-row class="af-item" data-family="${familyOf(r)}" data-analyse="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''}
+                    title="${esc(r.name ?? 'Activity')}"
+                    date="${esc(dateStr)}"
+                    sport="${esc(sport)}"
+                    duration="${esc(fmtDuration(r.duration))}"
+                    load="${esc(`${fmtTss(r.tss)} TSS`)}"${zoneAttr(r)}
+                    aria-label="${esc(aria)}">
+                    <span class="af-head cluster" data-slot="header">
+                        <span class="af-avatar" aria-hidden="true">${who.avatar}</span>
+                        <span class="af-who">${esc(who.name)}</span>
+                        ${n ? `<span class="af-notes" aria-label="${n} ${n === 1 ? 'note' : 'notes'}">💬 ${n}</span>` : ''}
+                    </span>
+                    ${footer}
+                    <ride-thumb class="af-thumb" data-slot="aside" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="Analyse activity"></ride-thumb>
+                </df-activity-row></li>`;
             }).join('')}</ol>
             ${all.length > list.length ? `<button type="button" class="btn btn--secondary af-more" data-more>Show more (${all.length - list.length} older)</button>` : ''}`;
     }

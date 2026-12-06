@@ -446,6 +446,27 @@
     border-color: var(--ink);
 }
 
+.df-activity-row__content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.df-activity-row__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+@container (min-width: 600px) {
+    .df-activity-row__content:has(> [data-slot="aside"]:not([hidden])) {
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        align-items: stretch;
+    }
+}
+
 .df-activity-row__main {
     gap: var(--space-3);
     min-width: 0;

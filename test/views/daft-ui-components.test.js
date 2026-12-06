@@ -186,5 +186,20 @@ describe('@daft/ui Light-DOM custom elements', () => {
             el.selected = false;
             expect(el.getAttribute('aria-pressed')).toBe('false');
         });
+
+        test('projects Light-DOM header, footer, and aside slots without clobbering them', () => {
+            document.body.innerHTML = `
+                <df-activity-row title="Tempo" duration="1h 10m" load="80 TSS" zones="[300, 1200]">
+                    <span class="custom-head" data-slot="header">Rider A</span>
+                    <div class="custom-foot" data-slot="footer">Latest note</div>
+                    <div class="custom-aside" data-slot="aside">Thumb</div>
+                </df-activity-row>
+            `;
+            const el = document.querySelector('df-activity-row');
+            expect(el.querySelector('.df-activity-row__body > .custom-head').textContent).toBe('Rider A');
+            expect(el.querySelector('.df-activity-row__body > .custom-foot').textContent).toBe('Latest note');
+            expect(el.querySelector('.df-activity-row__content > .custom-aside').textContent).toBe('Thumb');
+            expect(el.querySelector(':scope > df-zone-bar.df-activity-row__zones')).not.toBeNull();
+        });
     });
 });

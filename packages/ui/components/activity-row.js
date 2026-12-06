@@ -118,6 +118,16 @@ class DfActivityRow extends HTMLElement {
         if (this._built) return;
         this._built = true;
 
+        const headerSlot = this.querySelector(':scope > [data-slot="header"]');
+        const footerSlot = this.querySelector(':scope > [data-slot="footer"]');
+        const asideSlot = this.querySelector(':scope > [data-slot="aside"]');
+
+        const contentEl = document.createElement('div');
+        contentEl.className = 'df-activity-row__content';
+
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'df-activity-row__body';
+
         const mainEl = document.createElement('div');
         mainEl.className = 'df-activity-row__main cluster cluster--between';
 
@@ -147,11 +157,18 @@ class DfActivityRow extends HTMLElement {
         metricsEl.append(distEl, durEl, loadEl);
         mainEl.append(metaEl, metricsEl);
 
+        if (headerSlot) bodyEl.append(headerSlot);
+        bodyEl.append(mainEl);
+        if (footerSlot) bodyEl.append(footerSlot);
+
+        contentEl.append(bodyEl);
+        if (asideSlot) contentEl.append(asideSlot);
+
         const zoneBarEl = document.createElement('df-zone-bar');
         zoneBarEl.className = 'df-activity-row__zones';
         zoneBarEl.setAttribute('compact', '');
 
-        this.replaceChildren(mainEl, zoneBarEl);
+        this.replaceChildren(contentEl, zoneBarEl);
         this._els = { titleEl, subEl, distEl, durEl, loadEl, zoneBarEl };
     }
 

@@ -135,34 +135,22 @@
 .af-item[data-family="other"],
 .cal-ride[data-family="other"] { border-left-color: var(--muted); }
 
-.af-item {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    cursor: pointer;
-}
-
 @container (min-width: 600px) {
-    .af-item:has(.af-thumb:not([hidden])) {
-        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-        align-items: stretch;
-    }
     /* room to read the latest note on a wide feed */
     .af-latest {
         display: -webkit-box;
     }
 }
 
-/* the zones under both the text and the figure */
-.af-item > .af-zones {
-    grid-column: 1 / -1;
-    margin-top: 0;
+.af-footer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
 }
 
 .af-latest {
     display: none;
-    margin-top: var(--space-2);
+    margin-top: var(--space-1);
     color: var(--muted);
     font-size: var(--text-s);
     line-height: 1.4;
@@ -177,24 +165,7 @@
     font-weight: var(--weight-bold);
 }
 
-.af-main {
-    min-width: 0;
-    display: grid;
-    align-content: start;
-    gap: 2px;
-    background: none;
-    border: 0;
-    padding: 0;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
 .af-head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
     min-width: 0;
 }
 
@@ -267,18 +238,6 @@
     pointer-events: none;
 }
 
-.af-date {
-    color: var(--muted);
-    font-size: var(--text-s);
-}
-
-.af-name {
-    font-weight: var(--weight-bold);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .af-stats {
     display: flex;
     flex-wrap: wrap;
@@ -297,11 +256,6 @@
     flex: none;
     color: var(--accent);
     font-size: var(--text-s);
-}
-
-.af-zones {
-    margin-top: var(--space-1);
-    height: 6px;
 }
 
 .af-more {
