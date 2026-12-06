@@ -18,7 +18,11 @@ import '../src/views/training/week-card.js';
 import '../src/views/training/readiness-card.js';
 import '../src/views/training/calendar.js';
 import '../src/views/analysis/ride-cards.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import '../src/views/analysis/interval-table.js';
+import '../src/views/partner-setting.js';
+import '../src/views/training/hr-thresholds.js';
 
 describe('i18n module and <language-select>', () => {
     beforeEach(() => {
@@ -203,3 +207,61 @@ describe('i18n module and <language-select>', () => {
         expect(document.querySelector('[data-i18n="settings.language"]').textContent).toBe('Taal');
     });
 });
+
+describe('full-app i18n coverage & parity', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        document.body.innerHTML = '';
+        document.documentElement.lang = 'en';
+        setLocale('en', { persist: false });
+    });
+
+    test('all interpolation {param} placeholders match across en, fr, and nl', () => {
+        const paramsOf = (str) => [...str.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+        for (const key of Object.keys(en)) {
+            expect(paramsOf(fr[key])).toEqual(paramsOf(en[key]));
+            expect(paramsOf(nl[key])).toEqual(paramsOf(en[key]));
+        }
+    });
+
+    test('every data-i18n* attribute in src/index.html resolves to a defined key in en, fr, and nl', () => {
+        const html = fs.readFileSync(path.join(process.cwd(), 'src/index.html'), 'utf8');
+        const matches = [...html.matchAll(/data-i18n(?:-(?:aria|title|placeholder))?="([^"]+)"/g)];
+        expect(matches.length).toBeGreaterThan(100);
+        for (const [, key] of matches) {
+            expect(Object.prototype.hasOwnProperty.call(en, key)).toBe(true);
+            expect(Object.prototype.hasOwnProperty.call(fr, key)).toBe(true);
+            expect(Object.prototype.hasOwnProperty.call(nl, key)).toBe(true);
+        }
+    });
+
+    test('setLocale translates data-i18n-title and data-i18n-placeholder attributes', () => {
+        document.body.innerHTML = `
+            <button data-i18n-title="ride.startRide" title="Start ride"></button>
+            <input data-i18n-placeholder="workouts.searchPlaceholder" placeholder="Search workouts…">
+        `;
+        setLocale('fr');
+        expect(document.querySelector('button').getAttribute('title')).toBe('Démarrer la sortie');
+        expect(document.querySelector('input').getAttribute('placeholder')).toBe('Rechercher une séance…');
+        setLocale('nl');
+        expect(document.querySelector('button').getAttribute('title')).toBe('Rit starten');
+        expect(document.querySelector('input').getAttribute('placeholder')).toBe('Trainingen zoeken…');
+    });
+
+    test('<partner-setting> and <hr-thresholds> update live on locale switch', () => {
+        document.body.innerHTML = '<partner-setting></partner-setting><hr-thresholds></hr-thresholds>';
+        const ps = document.querySelector('partner-setting');
+        const hr = document.querySelector('hr-thresholds');
+        expect(ps.querySelector('option[value="best"]').textContent).toBe('Your best');
+        expect(hr.querySelector('.hr-thresholds__save').textContent).toBe('Save thresholds');
+
+        setLocale('fr');
+        expect(ps.querySelector('option[value="best"]').textContent).toBe('Votre meilleur');
+        expect(hr.querySelector('.hr-thresholds__save').textContent).toBe('Enregistrer les seuils');
+
+        setLocale('nl');
+        expect(ps.querySelector('option[value="best"]').textContent).toBe('Je beste');
+        expect(hr.querySelector('.hr-thresholds__save').textContent).toBe('Drempels opslaan');
+    });
+});
+

@@ -11,10 +11,11 @@
 //
 
 import { esc } from './training/format.js';
+import { t } from '../i18n/index.js';
 
 let pending = null;
 
-function confirmAction({title = 'Confirm', message = '', confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false} = {}) {
+function confirmAction({title = t('common.confirm'), message = '', confirmLabel = t('common.confirm'), cancelLabel = t('common.cancel'), danger = false} = {}) {
     if(typeof document === 'undefined' || !document.body) return Promise.resolve(false);
     // cancel any superseded dialog cleanly
     if(pending) { pending.resolve(false); pending = null; }

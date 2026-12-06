@@ -9,15 +9,16 @@
 
 import { xf } from '../functions.js';
 import { showToast } from './toast.js';
+import { t } from '../i18n/index.js';
 
-// sensor identifier -> [what the toast calls it, the metrics it feeds]
+// sensor identifier -> [i18n key for what the toast calls it, the metrics it feeds]
 const SENSORS = {
-    'ble:heartRateMonitor':   ['Heart rate sensor', ['hr']],
-    'ant:hrm':                ['Heart rate sensor', ['hr']],
-    'ble:powerMeter':         ['Power meter', ['power']],
-    'ble:controllable':       ['Trainer', ['power', 'cadence', 'speed']],
-    'ant:controllable':       ['Trainer', ['power', 'cadence', 'speed']],
-    'ble:speedCadenceSensor': ['Speed / cadence sensor', ['cadence', 'speed']],
+    'ble:heartRateMonitor':   ['ride.sensorHr', ['hr']],
+    'ant:hrm':                ['ride.sensorHr', ['hr']],
+    'ble:powerMeter':         ['ride.sensorPowerMeter', ['power']],
+    'ble:controllable':       ['ride.sensorTrainer', ['power', 'cadence', 'speed']],
+    'ant:controllable':       ['ride.sensorTrainer', ['power', 'cadence', 'speed']],
+    'ble:speedCadenceSensor': ['ride.sensorSpeedCadence', ['cadence', 'speed']],
 };
 
 /** @type {Map<string, Set<string>>} metric -> identifiers currently lost */
@@ -39,7 +40,7 @@ function markLost(identifier) {
         lost.get(m)?.add(identifier);
     }
     paint();
-    showToast({text: `${entry[0]} lost. Trying to reconnect.`, tone: 'warn', duration: 4000});
+    showToast({text: t('ride.sensorLost', {sensor: t(entry[0])}), tone: 'warn', duration: 4000});
 }
 
 function markBack(identifier) {

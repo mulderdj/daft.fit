@@ -7,6 +7,8 @@
 // browser without it (Firefox, Safari).
 //
 
+import { t } from '../i18n/index.js';
+
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 }
@@ -18,22 +20,18 @@ function compatibilityProblem({secure, bluetooth, host = '', userAgent = ''}) {
     if(!secure) {
         return {
             kind: 'insecure',
-            text: `The trainer and sensors can't connect: Bluetooth only works on a secure page, and ${host} is opened over plain http. ` +
-                  `Open https://${name}:8443 (with the Docker setup and its certificate), or http://localhost on the computer that runs it. ` +
-                  'Everything else works here.',
+            text: t('errors.compatInsecure', {host, name}),
         };
     }
     if(/iPhone|iPad|iPod/.test(userAgent)) {
         return {
             kind: 'ios',
-            text: "iPhone and iPad have no Bluetooth for web pages, whatever the browser, so the trainer and sensors can't connect here. " +
-                  'You can still look at your training. To ride, use Chrome or Edge on a computer or an Android device.',
+            text: t('errors.compatIos'),
         };
     }
     return {
         kind: 'browser',
-        text: "This browser has no Bluetooth for web pages, so the trainer and sensors can't connect. " +
-              'Use Chrome or Edge (or another Chromium browser) on Windows, macOS, Linux or Android. Everything else works here.',
+        text: t('errors.compatBrowser'),
     };
 }
 

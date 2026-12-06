@@ -15,6 +15,7 @@ import { thresholds } from '../../training/rider-thresholds.js';
 import { estimateThresholdPace } from '../../training/run-threshold.js';
 import { fmtPace } from '../../analysis/run.js';
 import { esc, fmtDuration } from './format.js';
+import { t } from '../../i18n/index.js';
 
 const clock = s => {
     const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
@@ -26,8 +27,8 @@ function runningChart(data, metric = 'km', colors = {}) {
     if(!weeks.some(w => w.runs > 0)) return {model: {x: [], series: []}, readout: () => null, weeks};
     const model = {
         x: weeks.map(w => daySec(w.week)),
-        series: [{label: metric === 'km' ? 'km' : 'Hours', color: colors.accent, kind: 'bars', values: weeks.map(w => w[metric] ?? 0)}],
-        ranges: [['12w', '12 weeks'], ['1y', '1 year']],
+        series: [{label: metric === 'km' ? 'km' : t('training.hours'), color: colors.accent, kind: 'bars', values: weeks.map(w => w[metric] ?? 0)}],
+        ranges: [['12w', t('training.weeks12')], ['1y', t('training.year1')]],
         defaultRange: '12w',
         today: daySec(data.today),
         xFormat: t => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -39,10 +40,10 @@ function runningChart(data, metric = 'km', colors = {}) {
         return {
             title: weekTitle(w.week),
             rows: [
-                {label: 'Distance', value: `${w.km.toFixed(1)} km`},
-                {label: 'Time', value: fmtDuration(w.hours * 3600)},
-                {label: 'Runs', value: String(w.runs)},
-                ...(w.climb ? [{label: 'Climbing', value: `${w.climb} m`}] : []),
+                {label: t('ride.distance'), value: `${w.km.toFixed(1)} km`},
+                {label: t('training.time'), value: fmtDuration(w.hours * 3600)},
+                {label: t('training.runs'), value: String(w.runs)},
+                ...(w.climb ? [{label: t('training.climbing'), value: `${w.climb} m`}] : []),
             ],
             more: [],
         };
@@ -60,23 +61,23 @@ function paceNudge(summaries, today, pace) {
 }
 
 class RunningCard extends ToggleCard {
-    get title() { return 'Running'; }
+    get title() { return t('training.running'); }
     get defaultOption() { return 'km'; }
-    get options() { return [['km', 'km'], ['hours', 'Hours']]; }
-    emptyText() { return 'Runs from Garmin or intervals.icu show up here.'; }
+    get options() { return [['km', 'km'], ['hours', t('training.hours')]]; }
+    emptyText() { return t('training.runningEmpty'); }
     foot() {
         const best = bestRuns(this.data?.summaries ?? [], {today: this.data?.today});
         const pace = thresholds.effective().runningPace;
         const rows = best.map(b => `<tr><th scope="row">${esc(b.label)}</th>
             <td>${b.recent ? `${clock(b.recent.seconds)} <small>${fmtPace(b.recent.seconds / b.metres * 1000)} /km</small>` : '–'}</td>
             <td>${clock(b.ever.seconds)} <small>${esc(shortDay(b.ever.day))}</small></td></tr>`).join('');
-        const table = rows ? `<table class="rc-table" data-k="best"><thead><tr><th></th><th scope="col">90 days</th><th scope="col">Best</th></tr></thead><tbody>${rows}</tbody></table>
-            <p class="card__note">Fastest times within your runs, from runs you have opened (that reads their file).</p>` : '';
+        const table = rows ? `<table class="rc-table" data-k="best"><thead><tr><th></th><th scope="col">${esc(t('training.days90'))}</th><th scope="col">${esc(t('training.best'))}</th></tr></thead><tbody>${rows}</tbody></table>
+            <p class="card__note">${esc(t('training.runningBestNote'))}</p>` : '';
         const offer = paceNudge(this.data?.summaries ?? [], this.data?.today, pace);
         const th = offer ?
             `<p class="card__note pc-nudge" data-k="threshold">Your runs suggest a <span data-term="thresholdPace">threshold pace</span> of ${fmtPace(offer.pace)} /km (${pace ? `set: ${fmtPace(pace)}` : 'none set'}; from ${offer.runs} runs).
-                <button type="button" class="btn btn--secondary" data-use-pace="${offer.pace}">Use ${fmtPace(offer.pace)}</button></p>` :
-            `<p class="card__note" data-k="threshold">${pace ? `<span data-term="thresholdPace">Threshold pace</span>: ${fmtPace(pace)} /km.` : 'Set your running threshold pace in <button type="button" class="btn btn--quiet" data-open-rider-tab="profile">Profile &amp; Thresholds</button> for the load of runs (rTSS).'}</p>`;
+                <button type="button" class="btn btn--secondary" data-use-pace="${offer.pace}">${esc(t('common.use'))} ${fmtPace(offer.pace)}</button></p>` :
+            `<p class="card__note" data-k="threshold">${pace ? `<span data-term="thresholdPace">Threshold pace</span>: ${fmtPace(pace)} /km.` : `Set your running threshold pace in <button type="button" class="btn btn--quiet" data-open-rider-tab="profile">${esc(t('settings.profileThresholds'))}</button> for the load of runs (rTSS).`}</p>`;
         return table + th;
     }
     onHeadClick(e) {

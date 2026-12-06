@@ -214,10 +214,10 @@ class RiderMenu extends HTMLElement {
     render_account() {
         const r = riders.current();
         this.$body.innerHTML = `
-            <p class="rm--lead">${esc(r.name)}'s activities, workouts and settings are kept on this device.</p>
+            <p class="rm--lead">${esc(t('rider.accountKeptLocal', {name: r.name}))}</p>
             ${platform.android ? '<computer-connect></computer-connect>' : '<phone-connect></phone-connect>'}
             <daft-panel></daft-panel>
-            <p class="rm--note"><button type="button" class="btn btn--quiet rm--btn" data-act="welcome">Show the welcome screen</button></p>`;
+            <p class="rm--note"><button type="button" class="btn btn--quiet rm--btn" data-act="welcome">${esc(t('rider.showWelcome'))}</button></p>`;
     }
 
     render_users() {
@@ -241,14 +241,14 @@ class RiderMenu extends HTMLElement {
                 </li>`).join('')}
             </ul>
             <form class="rm--form stack rm--inline" data-form="add-rider">
-                <label class="field">${esc(t('rider.newAthlete'))} <input class="input" name="name" maxlength="40" placeholder="Name" required></label>
+                <label class="field">${esc(t('rider.newAthlete'))} <input class="input" name="name" maxlength="40" placeholder="${esc(t('common.name'))}" required></label>
                 <button type="submit" class="btn rm--btn rm--primary btn--primary">${esc(t('rider.addAthlete'))}</button>
             </form>
-            <p class="rm--note">Switching reloads the app with that athlete's data. Removing an athlete deletes their data and account key from this device: back up their account first.</p>`;
+            <p class="rm--note">${esc(t('rider.switchReloadNote'))}</p>`;
     }
 
     // two-step confirmation for destructive buttons
-    confirmed(btn, label = 'Click again to confirm') {
+    confirmed(btn, label = t('common.tapAgainConfirm')) {
         if(btn.dataset.armed === '1') return true;
         btn.dataset.armed = '1';
         btn.dataset.label = btn.textContent;

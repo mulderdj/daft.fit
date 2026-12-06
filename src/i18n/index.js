@@ -74,7 +74,17 @@ export function applyTranslations(root = globalThis.document) {
         const key = el.getAttribute('data-i18n-aria');
         if (key) el.setAttribute('aria-label', t(key));
     }
+    for (const el of root.querySelectorAll('[data-i18n-title]')) {
+        const key = el.getAttribute('data-i18n-title');
+        if (key) el.setAttribute('title', t(key));
+    }
+    for (const el of root.querySelectorAll('[data-i18n-placeholder]')) {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (key) el.setAttribute('placeholder', t(key));
+    }
 }
+
+export const applyDomTranslations = applyTranslations;
 
 export function onLocaleChange(fn) {
     listeners.add(fn);

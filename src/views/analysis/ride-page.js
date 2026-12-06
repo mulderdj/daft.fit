@@ -247,7 +247,7 @@ class RidePage extends HTMLElement {
     renderShell(s) {
         const kind = activityNoun(s);
         this.innerHTML = `<div class="rp">${this.header(s)}
-            <div class="rp-body"><p class="card__note rp-loading">Reading the ${kind}…</p></div></div>`;
+            <div class="rp-body"><p class="card__note rp-loading">${esc(t('analysis.readingActivity', {kind}))}</p></div></div>`;
         if(this.closest('.page.active')) placeRiderMenu();
     }
 

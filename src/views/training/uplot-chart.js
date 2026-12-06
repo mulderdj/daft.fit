@@ -27,6 +27,7 @@
 //
 
 import uPlot from 'uplot';
+import { onLocaleChange } from '../../i18n/index.js';
 import { esc, fmtDay } from './format.js';
 import { chipSelect, listenChips } from './chip-select.js';
 import { ChartTooltip } from '../charts/tooltip.js';
@@ -129,6 +130,7 @@ class UPlotCard extends HTMLElement {
             }
         };
         window.addEventListener('theme:changed', this._onThemeChanged);
+        this._offLocale = onLocaleChange(() => { if(this.isConnected) this.rebuild(); });
         this.rebuild();
     }
 
@@ -138,6 +140,8 @@ class UPlotCard extends HTMLElement {
             this._themeRaf = 0;
         }
         if(this._onThemeChanged) window.removeEventListener('theme:changed', this._onThemeChanged);
+        this._offLocale?.();
+        this._offLocale = null;
         clearTimeout(this.clickTimer);
         this.hideTip();
         this._io?.disconnect();

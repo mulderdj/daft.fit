@@ -2,6 +2,7 @@ import { xf, formatDate, escapeHtml, } from '../functions.js';
 import { models } from '../models/models.js';
 import { formatTime, } from '../utils.js';
 import { openRide } from './analysis/open-ride.js';
+import { t } from '../i18n/index.js';
 
 class ActivityList extends HTMLElement {
     constructor() {
@@ -57,9 +58,8 @@ class ActivityList extends HTMLElement {
     }
     template(i, data) {
         const id = escapeHtml(this.id(data));
-        const name = escapeHtml(this.name(data));
-        // uploads to Strava and intervals.icu happen through the account
-        // server (rider menu); this list keeps rides on this device
+        const rawName = this.name(data);
+        const name = escapeHtml(rawName);
         return `
             <activity-item id="i${i}--activity--item" class="list-row activity" data-id="${id}">
                 <div class="list-row__main">
@@ -69,14 +69,14 @@ class ActivityList extends HTMLElement {
                         <span id="i${i}--activity--duration" class="activity--duration">${this.duration(data)}</span>
                     </div>
                 </div>
-                <button type="button" class="btn btn--secondary" data-analyse="${id}" aria-label="Analyse ${name}">Analyse</button>
+                <button type="button" class="btn btn--secondary" data-analyse="${id}" data-i18n="workouts.analyse" aria-label="${escapeHtml(t('workouts.analyseAria', {name: rawName}))}">${escapeHtml(t('workouts.analyse'))}</button>
                 <view-action on="click" action=":download" topic=":activity:${id}">
-                    <button type="button" class="btn btn--icon" aria-label="Download ${name} (.fit)">
+                    <button type="button" class="btn btn--icon" aria-label="${escapeHtml(t('workouts.downloadFitAria', {name: rawName}))}">
                         <svg width="24" height="24"><use href="#icon--save-btn" /></svg>
                     </button>
                 </view-action>
                 <view-action on="click" action=":remove" topic=":activity:${id}">
-                    <button type="button" class="btn btn--icon btn--danger" aria-label="Delete ${name}">
+                    <button type="button" class="btn btn--icon btn--danger" aria-label="${escapeHtml(t('workouts.deleteWorkout', {name: rawName}))}">
                         <svg width="24" height="24"><use href="#icon--delete" /></svg>
                     </button>
                 </view-action>
@@ -113,7 +113,7 @@ class ActivityItem extends HTMLElement {
         const $btn = this.querySelector('.btn--danger');
         const label = $btn?.getAttribute('aria-label') ?? '';
         this.dataset.armed = '1';
-        $btn?.setAttribute('aria-label', label.replace(/^Delete/, 'Tap again to delete'));
+        $btn?.setAttribute('aria-label', t('workouts.tapAgainDelete'));
         this.disarmTimer = setTimeout(() => {
             delete this.dataset.armed;
             $btn?.setAttribute('aria-label', label);
