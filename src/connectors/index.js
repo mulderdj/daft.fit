@@ -1,0 +1,735 @@
+// @ts-check
+//
+// Phase 5 connector orchestrator: wires the sealed credential vault, Garmin
+// Personal API, intervals.icu (pull + two-way plan sync), wellness store,
+// ignoredExternalIds deletion isolation, startup/background throttling, and
+// 429 rate-limit cooldowns.
+//
+
+import { xf as defaultXf } from '../functions.js';
+import { idb as defaultIdb } from '../storage/idb.js';
+import { durable } from '../storage/durable.js';
+import { platformSealers } from '../storage/key-vault.js';
+import { platform } from '../platform/index.js';
+import { riders as defaultRiders } from '../riders.js';
+import { history as defaultHistory } from '../training/history.js';
+import { thresholds as defaultThresholds } from '../training/rider-thresholds.js';
+import { sameRide } from '../training/merge.js';
+import { createConnectorVault } from './vault.js';
+import { upsertWellnessBatch } from './wellness-store.js';
+import {
+    PERSONAL_USE_NOTICE,
+    REVOKED_MESSAGE,
+    buildGarminDateWindows,
+    computeGarminStatus,
+    createGarminClient,
+    extractFitPayload,
+    garminActivityToSummary,
+    garminThresholdsFrom,
+    garminWellnessFrom,
+} from './garmin.js';
+import {
+    computeIntervalsStatus,
+    createIntervalsClient,
+    intervalsActivityToSummary,
+    intervalsWellnessFrom,
+    isIntervalsStub,
+    normalizeAthleteId,
+    parseZwoLite,
+    syncIntervalsPlanTwoWay,
+    writeZwoLite,
+} from './intervals.js';
+
+const DAY_MS = 86_400_000;
+const DEFAULT_MIN_SYNC_INTERVAL_MS = 15 * 60 * 1000;
+const GARMIN_HEALTH_FIRST_DAYS = 90;
+const GARMIN_HEALTH_OVERLAP_DAYS = 3;
+const GARMIN_ACTIVITY_FIRST_DAYS = 365;
+const GARMIN_ACTIVITY_OVERLAP_DAYS = 7;
+const INTERVALS_FIRST_DAYS = 365;
+const INTERVALS_OVERLAP_DAYS = 7;
+const GARMIN_PAGE_SIZE = 100;
+
+/** @param {number} ms */
+function isoDay(ms) {
+    return new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * Creates an isolated or singleton connector orchestrator.
+ * @param {{
+ *   vault?: ReturnType<typeof createConnectorVault>,
+ *   storage?: import('./vault.js').KeyValue,
+ *   sealers?: import('../storage/key-vault.js').Sealer[],
+ *   idb?: typeof defaultIdb,
+ *   xf?: typeof defaultXf,
+ *   riders?: typeof defaultRiders,
+ *   history?: typeof defaultHistory,
+ *   thresholds?: typeof defaultThresholds,
+ *   fetch?: typeof globalThis.fetch,
+ *   garminBaseUrl?: string,
+ *   intervalsBaseUrl?: string,
+ *   now?: () => number,
+ *   sleep?: (ms: number) => Promise<void>,
+ *   minSyncIntervalMs?: number,
+ *   baseBackoffMs?: number,
+ *   maxBackoffMs?: number,
+ *   maxRetries?: number,
+ *   parseWorkout?: (text: string) => any,
+ *   toZwo?: (workout: any) => string | null,
+ * }} [options]
+ */
+function createConnectorSync(options = {}) {
+    const idb = options.idb ?? defaultIdb;
+    const bus = options.xf ?? defaultXf;
+    const riders = options.riders ?? defaultRiders;
+    const history = options.history ?? defaultHistory;
+    const thresholds = options.thresholds ?? defaultThresholds;
+    const now = options.now ?? (() => Date.now());
+    const minSyncIntervalMs = options.minSyncIntervalMs ?? DEFAULT_MIN_SYNC_INTERVAL_MS;
+    let parseWorkout = options.parseWorkout ?? parseZwoLite;
+    let toZwo = options.toZwo ?? writeZwoLite;
+
+    /**
+     * Allows the browser app shell to wire full DOM ZWO codecs at startup.
+     * @param {{ parseWorkout?: (text: string) => any, toZwo?: (workout: any) => string | null }} codecs
+     */
+    function connect(codecs = {}) {
+        if (typeof codecs.parseWorkout === 'function') parseWorkout = codecs.parseWorkout;
+        if (typeof codecs.toZwo === 'function') toZwo = codecs.toZwo;
+    }
+
+    const vault = options.vault ?? createConnectorVault({
+        storage: options.storage ?? durable,
+        sealers: options.sealers ?? [],
+        riderKey: (k) => riders.key(k),
+    });
+
+    const garminClient = createGarminClient({
+        fetch: options.fetch,
+        baseUrl: options.garminBaseUrl,
+        now,
+        sleep: options.sleep,
+        baseBackoffMs: options.baseBackoffMs,
+        maxBackoffMs: options.maxBackoffMs,
+        maxRetries: options.maxRetries,
+    });
+
+    const intervalsClient = createIntervalsClient({
+        fetch: options.fetch,
+        baseUrl: options.intervalsBaseUrl,
+        now,
+        sleep: options.sleep,
+        baseBackoffMs: options.baseBackoffMs,
+        maxBackoffMs: options.maxBackoffMs,
+        maxRetries: options.maxRetries,
+    });
+
+    /** @type {Map<string, Promise<any>>} */
+    const inFlight = new Map();
+    let backgroundTimer = null;
+
+    function currentRiderId() {
+        return riders.current?.()?.id ?? 'default';
+    }
+
+    function emitStatus() {
+        const snap = getStatus();
+        bus.dispatch('connectors:status', snap);
+        return snap;
+    }
+
+    function notifyTrainingChanged() {
+        bus.dispatch('training:changed', now());
+    }
+
+    async function ignoredSet() {
+        const set = new Set();
+        try {
+            if (typeof history.ignoredExternalIds === 'function') {
+                for (const id of await history.ignoredExternalIds()) set.add(String(id));
+            }
+            const rows = (await idb.getAll('ignoredExternalIds')) ?? [];
+            for (const r of rows) {
+                if (r?.id) set.add(String(r.id));
+                if (r?.externalId) set.add(String(r.externalId));
+            }
+        } catch { /* store optional in minimal test harnesses */ }
+        return set;
+    }
+
+    /**
+     * @param {Record<string, any>} summary
+     * @param {Set<string>} ignored
+     */
+    function isIgnoredSummary(summary, ignored) {
+        if (!summary) return true;
+        if (ignored.has(String(summary.id))) return true;
+        if (summary.remote?.externalId && ignored.has(`${summary.source}:${summary.remote.externalId}`)) return true;
+        if (summary.remote?.externalId && ignored.has(String(summary.remote.externalId))) return true;
+        return false;
+    }
+
+    /**
+     * Single-flight wrapper per `(rider, service)` so concurrent sync calls coalesce.
+     * @template T
+     * @param {string} key
+     * @param {() => Promise<T>} fn
+     * @returns {Promise<T>}
+     */
+    function singleFlight(key, fn) {
+        const slot = `${currentRiderId()}:${key}`;
+        if (inFlight.has(slot)) return /** @type {Promise<T>} */ (inFlight.get(slot));
+        const p = fn().finally(() => {
+            if (inFlight.get(slot) === p) inFlight.delete(slot);
+        });
+        inFlight.set(slot, p);
+        return p;
+    }
+
+    function getStatus() {
+        const t = now();
+        return {
+            personalUseNotice: PERSONAL_USE_NOTICE,
+            garmin: computeGarminStatus(vault.getMeta('garmin'), t),
+            intervals: computeIntervalsStatus(vault.getMeta('intervals'), t),
+        };
+    }
+
+    /**
+     * Validates a Garmin Personal API key via token exchange, seals it in the
+     * vault, and runs an initial sync.
+     * @param {{ apiKey: string, expiresOn?: string | null, syncOnConnect?: boolean }} input
+     */
+    async function connectGarmin({ apiKey, expiresOn = null, syncOnConnect = true }) {
+        const cleanKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+        if (!cleanKey || cleanKey.length < 8) {
+            throw new Error('Enter your Garmin Personal API key.');
+        }
+        const cleanExp = typeof expiresOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(expiresOn.trim())
+            ? expiresOn.trim()
+            : null;
+        const { token, tokenExp } = await garminClient.exchangeToken(cleanKey);
+        await vault.saveCredentials(
+            'garmin',
+            { apiKey: cleanKey, token, tokenExp },
+            {
+                expiresOn: cleanExp,
+                connectedAt: now(),
+                revoked: false,
+                rateLimitedUntil: null,
+                lastError: null,
+            },
+        );
+        emitStatus();
+        if (syncOnConnect) {
+            await syncGarmin({ manual: true });
+        }
+        return getStatus().garmin;
+    }
+
+    /**
+     * Wipes the Garmin Personal API key and cached token from storage and memory.
+     * Synced rides and wellness data remain on-device.
+     */
+    function disconnectGarmin() {
+        vault.wipeCredentials('garmin');
+        return emitStatus().garmin;
+    }
+
+    /**
+     * Pulls Garmin LTHR zones, 28-day wellness windows, and activities.
+     * @param {{ manual?: boolean, downloadFitIds?: string[] }} [opts]
+     */
+    async function syncGarmin({ manual = false, downloadFitIds = [] } = {}) {
+        return singleFlight('garmin', async () => {
+            const t = now();
+            const meta = vault.getMeta('garmin');
+            if (!meta?.hasSecret) {
+                return { skipped: 'not-connected', status: getStatus().garmin };
+            }
+            if (typeof meta.rateLimitedUntil === 'number' && meta.rateLimitedUntil > t) {
+                emitStatus();
+                return { skipped: 'rate-limited', status: getStatus().garmin };
+            }
+            if (!manual && typeof meta.lastSyncAt === 'number' && t - meta.lastSyncAt < minSyncIntervalMs) {
+                return { skipped: 'throttled', status: getStatus().garmin };
+            }
+
+            const creds = await vault.openCredentials('garmin');
+            if (!creds?.apiKey) {
+                return { skipped: 'locked', status: getStatus().garmin };
+            }
+
+            const session = garminClient.session({
+                apiKey: creds.apiKey,
+                token: creds.token ?? null,
+                tokenExp: creds.tokenExp ?? null,
+                onToken: async ({ token, tokenExp }) => {
+                    await vault.saveCredentials('garmin', { apiKey: creds.apiKey, token, tokenExp });
+                },
+            });
+
+            try {
+                // 1. Heart rate threshold zones
+                const zones = await session.get('/biometric-service/heartRateZones/v2', { optional: true });
+                if (zones && thresholds?.setGarmin) {
+                    thresholds.setGarmin(garminThresholdsFrom(zones));
+                }
+
+                // 2. Daily wellness in 28-day windows
+                const riderId = currentRiderId();
+                const existingExternal = ((await idb.getAll('externalRides')) ?? []).filter((r) => r?.source === 'garmin');
+                const fromHealth = meta.lastHealthDay
+                    ? isoDay(Date.parse(`${meta.lastHealthDay}T00:00:00Z`) - GARMIN_HEALTH_OVERLAP_DAYS * DAY_MS)
+                    : isoDay(now() - GARMIN_HEALTH_FIRST_DAYS * DAY_MS);
+                const toHealth = isoDay(now());
+
+                let wellnessUpdated = 0;
+                let newestHealthDay = meta.lastHealthDay ?? null;
+                for (const [a, b] of buildGarminDateWindows(fromHealth, toHealth)) {
+                    const q = `startDate=${a}&endDate=${b}`;
+                    const daysMap = garminWellnessFrom({
+                        hrv: await session.get(`/hrv-service/hrv/daily/${a}/${b}`, { optional: true }),
+                        daily: await session.get(`/usersummary-service/v2/dailysummaries?${q}`, { optional: true }),
+                        sleep: await session.get(`/sleep-service/sleep/dailySleepSummariesByDate?${q}`, { optional: true }),
+                        bodyBattery: await session.get(`/wellness-service/wellness/bodyBattery/reports/daily?${q}`, { optional: true }),
+                        stress: await session.get(`/usersummary-service/stats/stress/daily/${a}/${b}`, { optional: true }),
+                        spo2: await session.get(`/wellness-service/wellness/dailySpo2/${a}/${b}`, { optional: true }),
+                        weight: await session.get(`/weight-service/weight/range/${a}/${b}?includeAll=true`, { optional: true }),
+                        vo2: await session.get(`/metrics-service/metrics/maxmet/daily/${a}/${b}`, { optional: true }),
+                    });
+                    const saved = await upsertWellnessBatch({
+                        rider: riderId,
+                        source: 'garmin',
+                        days: daysMap,
+                        idb,
+                        now: now(),
+                    });
+                    wellnessUpdated += saved.length;
+                    for (const row of saved) {
+                        if (!newestHealthDay || row.day > newestHealthDay) newestHealthDay = row.day;
+                    }
+                }
+
+                // 3. Activities
+                const newestActDay = existingExternal.reduce(
+                    (max, r) => (typeof r.day === 'string' && (!max || r.day > max) ? r.day : max),
+                    /** @type {string | null} */ (null),
+                );
+                const fromAct = newestActDay && meta.activitiesBackfilled
+                    ? isoDay(Date.parse(`${newestActDay}T00:00:00Z`) - GARMIN_ACTIVITY_OVERLAP_DAYS * DAY_MS)
+                    : isoDay(now() - GARMIN_ACTIVITY_FIRST_DAYS * DAY_MS);
+                const toAct = isoDay(now() + DAY_MS);
+                const ignored = await ignoredSet();
+
+                let activitiesImported = 0;
+                let activitiesIgnored = 0;
+                for (let start = 0, page = 0; page < 50; start += GARMIN_PAGE_SIZE, page++) {
+                    const res = await session.get(
+                        `/activitylist-service/activities/search/activities?start=${start}&limit=${GARMIN_PAGE_SIZE}&startDate=${fromAct}&endDate=${toAct}`,
+                    );
+                    const list = Array.isArray(res) ? res : (Array.isArray(res?.activityList) ? res.activityList : []);
+                    for (const raw of list) {
+                        const summary = garminActivityToSummary(raw);
+                        if (!summary) continue;
+                        if (isIgnoredSummary(summary, ignored)) {
+                            activitiesIgnored += 1;
+                            continue;
+                        }
+                        const prev = await idb.get('externalRides', summary.id);
+                        const merged = {
+                            ...summary,
+                            notes: prev?.notes ?? summary.notes ?? null,
+                            workoutId: prev?.workoutId ?? summary.workoutId ?? null,
+                            decoupling: prev?.decoupling ?? summary.decoupling ?? null,
+                            durability: prev?.durability ?? summary.durability ?? null,
+                        };
+                        await idb.put('externalRides', merged);
+                        activitiesImported += 1;
+                    }
+                    if (list.length < GARMIN_PAGE_SIZE) break;
+                }
+
+                // 4. Optional .fit file downloads for requested Garmin activity IDs
+                let fitFilesStored = 0;
+                for (const rawId of downloadFitIds) {
+                    const cleanActId = String(rawId).replace(/^garmin-/, '');
+                    const summaryId = `garmin-${cleanActId}`;
+                    if (ignored.has(summaryId)) continue;
+                    // Never overwrite a local trainer .fit
+                    const existingActivity = await idb.get('activity', summaryId);
+                    if (existingActivity?.source === 'local') continue;
+                    const archive = await session.get(
+                        `/download-service/files/activity/${encodeURIComponent(cleanActId)}`,
+                        { raw: true, accept: 'application/zip, application/octet-stream', optional: true },
+                    );
+                    if (archive instanceof Uint8Array) {
+                        const fitBytes = await extractFitPayload(archive);
+                        if (fitBytes) {
+                            await idb.put('activity', {
+                                id: summaryId,
+                                source: 'garmin',
+                                blob: new Blob([/** @type {Uint8Array<ArrayBuffer>} */ (fitBytes)]),
+                                summary: { id: summaryId },
+                            });
+                            fitFilesStored += 1;
+                        }
+                    }
+                }
+
+                vault.updateMeta('garmin', {
+                    lastSyncAt: now(),
+                    lastError: null,
+                    rateLimitedUntil: null,
+                    revoked: false,
+                    lastHealthDay: newestHealthDay,
+                    activitiesBackfilled: true,
+                });
+                emitStatus();
+                if (wellnessUpdated > 0 || activitiesImported > 0 || fitFilesStored > 0) {
+                    notifyTrainingChanged();
+                }
+                return {
+                    activitiesImported,
+                    activitiesIgnored,
+                    wellnessUpdated,
+                    fitFilesStored,
+                    status: getStatus().garmin,
+                };
+            } catch (err) {
+                const e = /** @type {any} */ (err);
+                if (e?.revoked) {
+                    vault.wipeCredentials('garmin', {
+                        keepMeta: {
+                            expiresOn: meta.expiresOn ?? null,
+                            lastSyncAt: now(),
+                            revoked: true,
+                            lastError: REVOKED_MESSAGE,
+                        },
+                    });
+                    emitStatus();
+                    return { error: REVOKED_MESSAGE, revoked: true, status: getStatus().garmin };
+                }
+                if (e?.rateLimited || e?.status === 429) {
+                    const waitMs = typeof e.retryAfterMs === 'number' && e.retryAfterMs > 0 ? e.retryAfterMs : 60_000;
+                    vault.updateMeta('garmin', {
+                        rateLimitedUntil: now() + waitMs,
+                        lastError: e.message || 'Garmin rate limit reached.',
+                    });
+                    emitStatus();
+                    return { error: e.message, rateLimited: true, status: getStatus().garmin };
+                }
+                const message = String(e?.message ?? e).slice(0, 300);
+                vault.updateMeta('garmin', { lastError: message });
+                emitStatus();
+                return { error: message, status: getStatus().garmin };
+            }
+        });
+    }
+
+    /**
+     * Validates `intervals.icu` credentials, seals them in the vault, and runs initial sync.
+     * @param {{ apiKey: string, athleteId?: string, syncOnConnect?: boolean }} input
+     */
+    async function connectIntervals({ apiKey, athleteId = '0', syncOnConnect = true }) {
+        const cleanKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+        if (!cleanKey) {
+            throw new Error('Enter your intervals.icu API key.');
+        }
+        const aid = normalizeAthleteId(athleteId);
+        // Verify credentials with a lightweight read
+        const checkSession = intervalsClient.session({ apiKey: cleanKey, athleteId: aid });
+        const todayIso = isoDay(now());
+        await checkSession.request('GET', `${checkSession.athletePath}/wellness?oldest=${todayIso}&newest=${todayIso}`);
+
+        await vault.saveCredentials(
+            'intervals',
+            { apiKey: cleanKey },
+            {
+                athleteId: aid,
+                connectedAt: now(),
+                revoked: false,
+                rateLimitedUntil: null,
+                lastError: null,
+            },
+        );
+        emitStatus();
+        if (syncOnConnect) {
+            await syncIntervals({ manual: true });
+        }
+        return getStatus().intervals;
+    }
+
+    /**
+     * Wipes the `intervals.icu` API key from storage and memory.
+     */
+    function disconnectIntervals() {
+        vault.wipeCredentials('intervals');
+        return emitStatus().intervals;
+    }
+
+    /**
+     * Pulls `intervals.icu` activities, power curves, daily wellness, and runs
+     * deterministic two-way workout & plan sync.
+     * @param {{ manual?: boolean }} [opts]
+     */
+    async function syncIntervals({ manual = false } = {}) {
+        return singleFlight('intervals', async () => {
+            const t = now();
+            const meta = vault.getMeta('intervals');
+            if (!meta?.hasSecret) {
+                return { skipped: 'not-connected', status: getStatus().intervals };
+            }
+            if (typeof meta.rateLimitedUntil === 'number' && meta.rateLimitedUntil > t) {
+                emitStatus();
+                return { skipped: 'rate-limited', status: getStatus().intervals };
+            }
+            if (!manual && typeof meta.lastSyncAt === 'number' && t - meta.lastSyncAt < minSyncIntervalMs) {
+                return { skipped: 'throttled', status: getStatus().intervals };
+            }
+
+            const creds = await vault.openCredentials('intervals');
+            if (!creds?.apiKey) {
+                return { skipped: 'locked', status: getStatus().intervals };
+            }
+
+            const aid = normalizeAthleteId(meta.athleteId);
+            const session = intervalsClient.session({ apiKey: creds.apiKey, athleteId: aid });
+
+            try {
+                const riderId = currentRiderId();
+                const ignored = await ignoredSet();
+                const existingExternal = ((await idb.getAll('externalRides')) ?? []).filter((r) => r?.source === 'intervals');
+                const newestDay = existingExternal.reduce(
+                    (max, r) => (typeof r.day === 'string' && (!max || r.day > max) ? r.day : max),
+                    /** @type {string | null} */ (null),
+                );
+                const oldest = newestDay && meta.activitiesBackfilled
+                    ? isoDay(Date.parse(`${newestDay}T00:00:00Z`) - INTERVALS_OVERLAP_DAYS * DAY_MS)
+                    : isoDay(now() - INTERVALS_FIRST_DAYS * DAY_MS);
+                const newest = isoDay(now() + DAY_MS);
+
+                // 1. Activities + cycling power curves
+                const rawActivities = await session.request(
+                    'GET',
+                    `${session.athletePath}/activities?oldest=${oldest}&newest=${newest}`,
+                );
+                let activitiesImported = 0;
+                let activitiesIgnored = 0;
+                let stubsSkipped = 0;
+                /** @type {Map<string, Record<string, any>>} */
+                const importedIcuById = new Map();
+
+                for (const raw of Array.isArray(rawActivities) ? rawActivities : []) {
+                    if (!raw?.id) continue;
+                    if (isIntervalsStub(raw)) {
+                        stubsSkipped += 1;
+                        continue;
+                    }
+                    const candidateId = `icu-${raw.id}`;
+                    if (ignored.has(candidateId) || (raw.external_id && ignored.has(String(raw.external_id)))) {
+                        activitiesIgnored += 1;
+                        continue;
+                    }
+
+                    let powerCurve = null;
+                    const hasPower = Number(raw.icu_weighted_avg_watts) > 0
+                        || Number(raw.icu_average_watts) > 0
+                        || raw.device_watts === true;
+                    const prev = await idb.get('externalRides', candidateId);
+                    if (hasPower && String(raw.type ?? '').toLowerCase().includes('ride') && !prev?.best?.[300]) {
+                        powerCurve = await session.request(
+                            'GET',
+                            `/activity/${encodeURIComponent(String(raw.id))}/power-curve`,
+                            undefined,
+                            { optional: true },
+                        );
+                    }
+
+                    const summary = intervalsActivityToSummary(raw, { powerCurve });
+                    if (!summary) continue;
+                    const merged = {
+                        ...summary,
+                        best: powerCurve ? summary.best : (prev?.best ?? summary.best),
+                        notes: prev?.notes ?? summary.notes ?? null,
+                        workoutId: prev?.workoutId ?? summary.workoutId ?? null,
+                    };
+                    await idb.put('externalRides', merged);
+                    importedIcuById.set(String(raw.id), merged);
+                    if (merged.rpe && !(await idb.get('rideRatings', merged.id))) {
+                        await idb.put('rideRatings', { id: merged.id, rpe: merged.rpe, dirty: false });
+                    }
+                    activitiesImported += 1;
+                }
+
+                // 2. Daily wellness (precedence: manual > garmin > intervals)
+                const fromWellness = meta.lastWellnessDay
+                    ? isoDay(Date.parse(`${meta.lastWellnessDay}T00:00:00Z`) - 3 * DAY_MS)
+                    : isoDay(now() - 90 * DAY_MS);
+                const toWellness = isoDay(now());
+                const rawWellness = await session.request(
+                    'GET',
+                    `${session.athletePath}/wellness?oldest=${fromWellness}&newest=${toWellness}`,
+                    undefined,
+                    { optional: true },
+                );
+                const wellnessRows = intervalsWellnessFrom(rawWellness);
+                const savedWellness = await upsertWellnessBatch({
+                    rider: riderId,
+                    source: 'intervals',
+                    days: wellnessRows,
+                    idb,
+                    now: now(),
+                });
+
+                // 3. Two-way workout & plan sync (resolving rideId <-> intervals activity without duplicating rides)
+                const allOwn = (await idb.getAll('rideSummaries')) ?? [];
+                const allExt = ((await idb.getAll('externalRides')) ?? []).filter((r) => !r?.deleted);
+                const canonicalSummaries = await history.summaries();
+
+                const resolveRideId = (/** @type {string} */ rawActId) => {
+                    const icuId = rawActId.startsWith('icu-') ? rawActId : `icu-${rawActId}`;
+                    const icuSum = importedIcuById.get(rawActId.replace(/^icu-/, ''))
+                        ?? allExt.find((r) => r.id === icuId);
+                    if (icuSum) {
+                        const winner = canonicalSummaries.find((s) => s.id === icuId || s.mergedIds?.includes?.(icuId) || sameRide(s, icuSum));
+                        if (winner) return winner.id;
+                    }
+                    return icuId;
+                };
+
+                const resolveIntervalsActivityId = (/** @type {string} */ localRideId) => {
+                    if (localRideId.startsWith('icu-')) return localRideId.slice('icu-'.length);
+                    const localSum = allOwn.find((s) => s.id === localRideId)
+                        ?? allExt.find((s) => s.id === localRideId);
+                    if (!localSum) return null;
+                    const matchIcu = allExt.find((r) => r.source === 'intervals' && (r.auukiRideId === localRideId || sameRide(localSum, r)));
+                    return matchIcu ? matchIcu.id.replace(/^icu-/, '') : null;
+                };
+
+                const planResult = await syncIntervalsPlanTwoWay({
+                    session,
+                    getPlanEntries: async () => (await idb.getAll('plan')) ?? [],
+                    savePlanEntry: async (entry) => { await idb.put('plan', entry); },
+                    parseWorkout,
+                    toZwo,
+                    resolveRideId,
+                    resolveIntervalsActivityId,
+                    now,
+                });
+
+                vault.updateMeta('intervals', {
+                    lastSyncAt: now(),
+                    lastError: null,
+                    rateLimitedUntil: null,
+                    revoked: false,
+                    activitiesBackfilled: true,
+                    lastWellnessDay: savedWellness.at(-1)?.day ?? meta.lastWellnessDay ?? null,
+                    stubsSkipped,
+                });
+                emitStatus();
+                if (activitiesImported > 0 || savedWellness.length > 0 || planResult.pulled > 0 || planResult.pushed > 0 || planResult.deleted > 0) {
+                    notifyTrainingChanged();
+                }
+                return {
+                    activitiesImported,
+                    activitiesIgnored,
+                    stubsSkipped,
+                    wellnessUpdated: savedWellness.length,
+                    plan: planResult,
+                    status: getStatus().intervals,
+                };
+            } catch (err) {
+                const e = /** @type {any} */ (err);
+                if (e?.revoked) {
+                    vault.wipeCredentials('intervals', {
+                        keepMeta: {
+                            athleteId: aid,
+                            lastSyncAt: now(),
+                            revoked: true,
+                            lastError: e.message || 'intervals.icu rejected the API key.',
+                        },
+                    });
+                    emitStatus();
+                    return { error: e.message, revoked: true, status: getStatus().intervals };
+                }
+                if (e?.rateLimited || e?.status === 429) {
+                    const waitMs = typeof e.retryAfterMs === 'number' && e.retryAfterMs > 0 ? e.retryAfterMs : 60_000;
+                    vault.updateMeta('intervals', {
+                        rateLimitedUntil: now() + waitMs,
+                        lastError: e.message || 'intervals.icu rate limit reached.',
+                    });
+                    emitStatus();
+                    return { error: e.message, rateLimited: true, status: getStatus().intervals };
+                }
+                const message = String(e?.message ?? e).slice(0, 300);
+                vault.updateMeta('intervals', { lastError: message });
+                emitStatus();
+                return { error: message, status: getStatus().intervals };
+            }
+        });
+    }
+
+    /**
+     * Runs all connected services respecting startup/background throttling & rate-limit windows.
+     * @param {{ manual?: boolean }} [opts]
+     */
+    async function syncAll({ manual = false } = {}) {
+        const out = { garmin: null, intervals: null };
+        if (vault.getMeta('garmin')?.hasSecret) {
+            out.garmin = await syncGarmin({ manual });
+        }
+        if (vault.getMeta('intervals')?.hasSecret) {
+            out.intervals = await syncIntervals({ manual });
+        }
+        return out;
+    }
+
+    /**
+     * Initializes platform sealers and background/startup sync triggers.
+     */
+    async function start() {
+        if (!options.sealers?.length) {
+            vault.useSealers(await platformSealers(platform));
+        }
+        emitStatus();
+        await syncAll({ manual: false }).catch(() => {});
+        if (!backgroundTimer && minSyncIntervalMs > 0 && typeof setInterval === 'function') {
+            backgroundTimer = setInterval(() => {
+                syncAll({ manual: false }).catch(() => {});
+            }, minSyncIntervalMs);
+            /** @type {any} */ (backgroundTimer)?.unref?.();
+        }
+    }
+
+    function stop() {
+        if (backgroundTimer) {
+            clearInterval(backgroundTimer);
+            backgroundTimer = null;
+        }
+    }
+
+    return Object.freeze({
+        vault,
+        connect,
+        getStatus,
+        connectGarmin,
+        disconnectGarmin,
+        syncGarmin,
+        connectIntervals,
+        disconnectIntervals,
+        syncIntervals,
+        syncAll,
+        start,
+        stop,
+    });
+}
+
+const connectors = createConnectorSync();
+
+export {
+    DEFAULT_MIN_SYNC_INTERVAL_MS,
+    createConnectorSync,
+    connectors,
+};

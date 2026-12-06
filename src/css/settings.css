@@ -591,16 +591,178 @@ battery-level.critical::before { background-color: var(--danger); }
 
     .settings__devices {
         grid-column: 1;
-        grid-row: 1 / span 6;
+        grid-row: 1 / span 7;
     }
 
     .settings__athlete,
+    .settings__connectors,
     .settings__ride,
     .settings__storage,
     .settings__appearance,
     .settings__about {
         grid-column: 2;
     }
+}
+
+/* ---------- connectors (Garmin Personal API & intervals.icu) ---------- */
+
+connectors-settings {
+    display: block;
+    padding-top: var(--space-2);
+}
+
+.connectors-grid {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.connector-card {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background-color: var(--surface-2);
+}
+
+.connector-card__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.connector-card__title-group {
+    display: grid;
+    gap: var(--space-half);
+    min-width: 0;
+}
+
+.connector-card__title {
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--text-m);
+    font-weight: var(--weight-bold);
+    line-height: 1.2;
+}
+
+.connector-card__subtitle {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    line-height: 1.3;
+}
+
+.connector-status {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    padding: 2px var(--space-2);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-pill);
+    background-color: var(--surface);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.connector-status[data-connector-status="active"] {
+    border-color: var(--good);
+    color: var(--good);
+}
+
+.connector-status[data-connector-status="expiring-soon"],
+.connector-status[data-connector-status="rate-limited"] {
+    border-color: var(--warn);
+    color: var(--warn);
+}
+
+.connector-status[data-connector-status="revoked"] {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.connector-card__notice {
+    margin: 0;
+    padding: var(--space-2);
+    border-left: var(--stripe-w) solid var(--accent);
+    background-color: var(--surface);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    line-height: 1.4;
+}
+
+.connector-card__meta {
+    margin: 0;
+    color: var(--muted);
+    font-family: var(--font-num);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.connector-card__error {
+    margin: 0;
+    padding: var(--space-2);
+    border: var(--line-w) solid var(--danger);
+    border-radius: var(--radius-s);
+    background-color: var(--surface);
+    color: var(--danger);
+    font-size: var(--text-xs);
+    line-height: 1.35;
+}
+
+.connector-card__form {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.connector-card__fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+}
+
+@media (min-width: 520px) {
+    .connector-card__fields {
+        grid-template-columns: minmax(0, 1fr) minmax(136px, 168px);
+    }
+}
+
+.connector-field {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.connector-field__label {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.connector-field__input {
+    width: 100%;
+    min-height: var(--tap);
+}
+
+.connector-field__input--mono {
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
+}
+
+.connector-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding-top: var(--space-1);
+}
+
+.connector-btn--danger:not(:disabled) {
+    border-color: var(--danger);
+    color: var(--danger);
 }
 
 /* threshold heart rate per sport (hr-thresholds) */

@@ -20,6 +20,8 @@
 import { xf } from '../functions.js';
 import { idb } from '../storage/idb.js';
 import { uuid } from '../storage/uuid.js';
+import { riders } from '../riders.js';
+import { upsertWellnessDay, getWellnessDays } from '../connectors/wellness-store.js';
 import { rideSummary, SUMMARY_VERSION } from './summary.js';
 import { fitToSamples } from './fit-records.js';
 import { matchRide } from './plan.js';
@@ -34,6 +36,10 @@ const HIDDEN = 'hiddenRides';
 const RATINGS = 'rideRatings';
 const INTERVALS = 'rideIntervals';
 const WELLNESS = 'wellness';
+const IGNORED_EXTERNAL = 'ignoredExternalIds';
+
+/** @type {Set<string>} fallback when a test opens idb without IGNORED_EXTERNAL */
+const memoryIgnoredExternal = new Set();
 
 let remote = {
     parseWorkout: null, // .zwo text -> workout (models.workout.parse)
@@ -56,8 +62,23 @@ async function ownSummaries() {
     return all.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
 }
 
+async function ignoredExternalIds() {
+    const out = new Set(memoryIgnoredExternal);
+    try {
+        const rows = (await idb.getAll(IGNORED_EXTERNAL)) ?? [];
+        for(const r of rows) {
+            if(r?.id) out.add(String(r.id));
+            if(r?.externalId) out.add(String(r.externalId));
+        }
+    } catch(e) {}
+    return out;
+}
+
 async function externalRides() {
-    try { return ((await idb.getAll(EXTERNAL)) ?? []).filter(r => !r.deleted); } catch(e) { return []; }
+    try {
+        const ignored = await ignoredExternalIds();
+        return ((await idb.getAll(EXTERNAL)) ?? []).filter(r => !r.deleted && !ignored.has(String(r.id)));
+    } catch(e) { return []; }
 }
 
 // every workout: Auuki's own and the external ones, each counted once.
@@ -78,10 +99,26 @@ async function summaries() {
     });
 }
 
-// --- health data (brought in by an earlier version from Garmin) --------------------
+// --- health data (keyed per rider & date; manual > Garmin > intervals.icu) ---
 
-async function wellnessDays() {
-    try { return ((await idb.getAll(WELLNESS)) ?? []).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)); } catch(e) { return []; }
+async function wellnessDays(riderId = undefined) {
+    try {
+        const r = riderId ?? riders.current?.()?.id ?? 'default';
+        return await getWellnessDays({rider: r, idb});
+    } catch(e) { return []; }
+}
+
+async function upsertWellness(day, metrics, {source = 'manual', rider = undefined} = {}) {
+    const r = rider ?? riders.current?.()?.id ?? 'default';
+    const saved = await upsertWellnessDay({
+        rider: r,
+        day,
+        source: /** @type {'manual' | 'garmin' | 'intervals'} */ (source),
+        metrics,
+        idb,
+    });
+    changed();
+    return saved;
 }
 
 async function wellnessMap() {
@@ -140,21 +177,41 @@ async function setHidden(id, hidden) {
 const hideRide = (id) => setHidden(id, true);
 const showRide = (id) => setHidden(id, false);
 
-// deletes a ride and everything kept with it from this device
+async function rememberIgnoredExternal(strId) {
+    const ext = await Promise.resolve(idb.get(EXTERNAL, strId)).catch(() => null);
+    if(!ext && !/^(garmin|icu|fit)-/.test(strId)) return;
+    memoryIgnoredExternal.add(strId);
+    if(ext?.remote?.externalId) memoryIgnoredExternal.add(String(ext.remote.externalId));
+    await Promise.resolve(idb.put(IGNORED_EXTERNAL, {
+        id: strId,
+        source: ext?.source ?? (strId.startsWith('garmin-') ? 'garmin' : strId.startsWith('icu-') ? 'intervals' : 'fit'),
+        externalId: ext?.remote?.externalId ? String(ext.remote.externalId) : null,
+        deletedAt: Date.now(),
+    })).catch(() => {});
+}
+
+// deletes a ride and everything kept with it from this device; external IDs
+// are recorded in ignoredExternalIds without touching daftfit-replica.
 async function deleteRide(id) {
     if(!id) return;
+    const strId = String(id);
+    await rememberIgnoredExternal(strId);
     await Promise.all([
-        idb.remove('activity', id).catch(() => {}),
-        idb.remove(SUMMARIES, id).catch(() => {}),
-        idb.remove(EXTERNAL, id).catch(() => {}),
-        idb.remove(HIDDEN, id).catch(() => {}),
-        idb.remove(RATINGS, id).catch(() => {}),
+        Promise.resolve(idb.remove('activity', strId)).catch(() => {}),
+        Promise.resolve(idb.remove(SUMMARIES, strId)).catch(() => {}),
+        Promise.resolve(idb.remove(EXTERNAL, strId)).catch(() => {}),
+        Promise.resolve(idb.remove(HIDDEN, strId)).catch(() => {}),
+        Promise.resolve(idb.remove(RATINGS, strId)).catch(() => {}),
     ]);
     changed();
 }
 
-// a ride imported from a .fit file: kept with the external rides
+// a ride imported from a .fit file: kept with the external rides (deliberate re-import clears ignore)
 async function saveImported(summary) {
+    if(summary?.id) {
+        memoryIgnoredExternal.delete(String(summary.id));
+        await Promise.resolve(idb.remove(IGNORED_EXTERNAL, String(summary.id))).catch(() => {});
+    }
     await idb.put(EXTERNAL, summary);
     changed();
 }
@@ -429,6 +486,9 @@ const history = Object.freeze({
     replacePlanWorkout,
     restorePlanWorkout,
     wellnessDays,
+    upsertWellness,
+    ignoredExternalIds,
+    clearIgnoredMemory: () => memoryIgnoredExternal.clear(),
     saveImported,
     saveSummary,
     summaryFor,

@@ -13,10 +13,16 @@ import { todayChecker } from './today.js';
 import { models } from '../models/models.js';
 import { zwo } from '../workouts/zwo.js';
 import { thresholds } from './rider-thresholds.js';
+import { connectors } from '../connectors/index.js';
 
 history.connect({
     thresholds: () => thresholds.effective(), // the rider's own, else Garmin's (from before)
     // workouts planned on intervals.icu (from before) are kept as .zwo
+    parseWorkout: text => models.workout.parse(text),
+    toZwo: workout => zwo.write(zwo.fromInterval(workout)),
+});
+
+connectors.connect({
     parseWorkout: text => models.workout.parse(text),
     toZwo: workout => zwo.write(zwo.fromInterval(workout)),
 });
@@ -89,4 +95,5 @@ xf.sub('activity:restore', () => {
     checkToday();
     setInterval(checkToday, 60 * 1000);
     xf.sub('training:changed', checkToday);
+    connectors.start().catch(e => console.warn(':connectors :start', e));
 });
