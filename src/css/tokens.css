@@ -1,3 +1,8 @@
+@import '@daft/ui/css/tokens.css';
+@import '@daft/ui/css/tokens-sport.css';
+@import '@daft/ui/css/base.css';
+@import '@daft/ui/css/primitives.css';
+
 /*
  * Soigneur Studio — App-shell specific tokens.
  * Core & sport design tokens live in @daft/ui/css/tokens.css and
