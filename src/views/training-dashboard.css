@@ -48,22 +48,7 @@
     cursor: pointer;
 }
 
-@media (max-width: 599px), (max-height: 599px), (pointer: coarse) {
-    .le-dims,
-    .le-edge { display: none; }
-}
-
 @media (pointer: coarse) {
-    .le-bar {
-        overflow-y: auto;
-    }
-
-    .le-btn,
-    .le-step__btn {
-        min-width: var(--tap);
-        min-height: var(--tap);
-    }
-
     .lc--chip,
     .lc--seg {
         min-height: var(--tap);
