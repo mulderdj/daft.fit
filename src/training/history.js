@@ -81,22 +81,47 @@ async function externalRides() {
     } catch(e) { return []; }
 }
 
-// every workout: Auuki's own and the external ones, each counted once.
+// every workout: DAFT.fit's own and the external ones, each counted once.
 // Each carries its effective load (tss), where it came from (loadSource:
 // power, hr, rpe or estimate) and the original (rawTss); hidden rides are
-// marked hidden: true
+// marked hidden: true. Ratings and notes on deduplicated secondary IDs
+// carry over to the winning ride summary.
 async function summaries() {
     const hidden = await hiddenIds();
     const rated = await ratings();
+    const noteMap = await notesByRide();
     const days = await wellnessMap();
     let thresholds = {};
     try { thresholds = remote.thresholds?.() ?? {}; } catch(e) { thresholds = {}; }
     return mergeRides(await ownSummaries(), await externalRides()).map(s => {
-        const load = effectiveLoad(s, {rating: rated.get(s.id) ?? null, thresholds, restingHr: restingHrOn(s.day, days)});
-        const out = {...s, rawTss: Number.isFinite(s.tss) ? s.tss : null, ...load, rating: rated.get(s.id) ?? null};
-        if(hidden.has(s.id)) out.hidden = true;
+        const candidateIds = [s.id, ...(Array.isArray(s.mergedIds) ? s.mergedIds : [])];
+        let rpeVal = null;
+        for(const cid of candidateIds) {
+            if(rated.has(cid)) { rpeVal = rated.get(cid); break; }
+        }
+        if(rpeVal === null && Number.isInteger(s.rating)) rpeVal = s.rating;
+        if(rpeVal === null && Number.isInteger(s.rpe)) rpeVal = s.rpe;
+
+        let resolvedNotes = s.notes ?? null;
+        for(const cid of candidateIds) {
+            if(noteMap.has(cid)) { resolvedNotes = noteMap.get(cid); break; }
+        }
+
+        const isAnyHidden = candidateIds.some(cid => hidden.has(cid));
+        const load = effectiveLoad(s, {rating: rpeVal, thresholds, restingHr: restingHrOn(s.day, days)});
+        const out = {...s, rawTss: Number.isFinite(s.tss) ? s.tss : null, ...load, rating: rpeVal, notes: resolvedNotes};
+        if(isAnyHidden) out.hidden = true;
         return out;
     });
+}
+
+// Local rides eligible for phone -> desktop replica sync (excludes external
+// Garmin / intervals.icu connector pulls so deleting external rides locally
+// never pollutes daftfit-replica sync tombstones).
+async function replicaSyncRides() {
+    const own = await ownSummaries();
+    const importedFits = (await externalRides()).filter(r => r.source === 'fit');
+    return mergeRides(own, importedFits);
 }
 
 // --- health data (keyed per rider & date; manual > Garmin > intervals.icu) ---
@@ -135,10 +160,27 @@ async function ratings() {
     return new Map((await ratingRecords()).filter(r => Number.isInteger(r.rpe)).map(r => [r.id, r.rpe]));
 }
 
-// rpe 1–10, or null to take the rating away
+async function notesByRide() {
+    return new Map(
+        (await ratingRecords())
+            .filter(r => typeof r.notes === 'string' && r.notes.trim() !== '')
+            .map(r => [r.id, r.notes.trim()]),
+    );
+}
+
+// rpe 1–10, or null to take the rating away (preserving any user notes on the record)
 async function rateRide(id, rpe) {
+    const existing = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
     const value = Number.isInteger(rpe) && rpe >= 1 && rpe <= 10 ? rpe : null;
-    await idb.put(RATINGS, {id, rpe: value, dirty: true});
+    await idb.put(RATINGS, {...(existing ?? {}), id, rpe: value, dirty: true});
+    changed();
+}
+
+async function setRideNotes(id, notes) {
+    if(!id) return;
+    const existing = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
+    const clean = typeof notes === 'string' && notes.trim() ? notes.trim() : null;
+    await idb.put(RATINGS, {...(existing ?? {rpe: null}), id, notes: clean, dirty: true});
     changed();
 }
 
@@ -353,20 +395,47 @@ async function allPlanEntries() {
 // parser was there, or by an older app) is read from its .zwo now
 const needsSteps = (e) => e.origin === 'intervals' && e.zwo && e.workout && !(e.workout.intervals?.length > 0);
 
-// a ride's .fit for the ride page, from this device. Never throws: {view}
+// a ride's .fit for the ride page, from this device. Prefers local trainer .fit,
+// then merged Garmin / imported .fit fallback. Never throws: {view, source?}
 // or {reason, message}
 async function rideFile(id) {
     try {
-        const local = await idb.get('activity', id);
-        if(local?.blob) return {view: await toDataView(local.blob)};
+        const direct = await idb.get('activity', id);
+        if(direct?.blob) {
+            return {view: await toDataView(direct.blob), source: direct.source ?? 'local-fit'};
+        }
+        const canonical = mergeRides(await ownSummaries(), await externalRides())
+            .find(s => s.id === id || s.mergedIds?.includes?.(id));
+        if(canonical) {
+            const candidates = [canonical.id, ...(canonical.mergedIds ?? [])];
+            for(const cid of candidates) {
+                if(cid === id) continue;
+                const alt = await idb.get('activity', cid);
+                if(alt?.blob) {
+                    return {view: await toDataView(alt.blob), source: alt.source ?? (cid.startsWith('garmin-') ? 'garmin-fit' : 'local-fit')};
+                }
+            }
+        }
     } catch(e) { /* not on this device */ }
     return {reason: 'not-on-device', message: 'This ride\'s file is not on this device.'};
 }
 
 async function planEntries() {
+    const merged = mergeRides(await ownSummaries(), await externalRides());
+    const canonicalRideId = new Map();
+    for(const s of merged) {
+        canonicalRideId.set(s.id, s.id);
+        for(const mid of s.mergedIds ?? []) canonicalRideId.set(mid, s.id);
+    }
     return (await allPlanEntries())
         .filter(e => !e.deleted)
-        .map(e => (needsSteps(e) ? readWorkout(e) : e))
+        .map(e => {
+            const withSteps = needsSteps(e) ? readWorkout(e) : e;
+            if(withSteps.rideId && canonicalRideId.has(withSteps.rideId)) {
+                return {...withSteps, rideId: canonicalRideId.get(withSteps.rideId)};
+            }
+            return withSteps;
+        })
         .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : (a.updatedAt ?? 0) - (b.updatedAt ?? 0)));
 }
 
@@ -474,11 +543,13 @@ async function summaryFor(id) {
 const history = Object.freeze({
     connect,
     summaries,
+    replicaSyncRides,
     hideRide,
     showRide,
     deleteRide,
     hiddenIds,
     rateRide,
+    setRideNotes,
     ratings,
     rideIntervals,
     setRideIntervals,

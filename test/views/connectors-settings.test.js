@@ -160,6 +160,7 @@ describe('<connectors-settings> Settings UI', () => {
 
         expect(el.querySelector('[data-garmin-status]').getAttribute('data-connector-status')).toBe('expiring-soon');
         expect(el.querySelector('[data-garmin-status]').textContent).toBe('Expiring soon');
+        expect(el.querySelector('[data-garmin-warning]').textContent).toContain('2026-12-09');
         expect(el.querySelector('[data-intervals-status]').getAttribute('data-connector-status')).toBe('rate-limited');
 
         ctl.setState({ garmin: { state: 'revoked', connected: false, lastError: 'Garmin no longer accepts this Personal API key.' } });

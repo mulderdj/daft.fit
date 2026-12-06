@@ -570,6 +570,8 @@ export const fr = Object.freeze({
     'connectors.statusDisconnected': 'Déconnecté',
     'connectors.expiresInDays': 'Expire le {date} ({days} j)',
     'connectors.expiresOnDate': 'Expire le {date}',
+    'connectors.garminExpiringWarning': 'La clé Garmin Personal API expire le {date} ({days} j restants). Créez une nouvelle clé sur Garmin Connect Web avant l\'arrêt de la synchro.',
+    'connectors.garminExpiredWarning': 'La clé Garmin Personal API a atteint sa date d\'expiration ({date}). Collez une nouvelle clé depuis Garmin Connect Web.',
     'connectors.lastSynced': 'Synchro {time}',
     'connectors.retryInSeconds': 'Nouvel essai dans {seconds} s',
     'connectors.athleteId': 'ID athlète',

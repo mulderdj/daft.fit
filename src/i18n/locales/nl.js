@@ -570,6 +570,8 @@ export const nl = Object.freeze({
     'connectors.statusDisconnected': 'Niet verbonden',
     'connectors.expiresInDays': 'Verloopt {date} ({days}d)',
     'connectors.expiresOnDate': 'Verloopt {date}',
+    'connectors.garminExpiringWarning': 'Garmin Personal API-sleutel verloopt op {date} ({days}d resterend). Maak tijdig een nieuwe sleutel aan op Garmin Connect Web.',
+    'connectors.garminExpiredWarning': 'Garmin Personal API-sleutel heeft de vervaldatum {date} bereikt. Plak een vernieuwde sleutel uit Garmin Connect Web.',
     'connectors.lastSynced': 'Gesynchroniseerd {time}',
     'connectors.retryInSeconds': 'Opnieuw over {seconds}s',
     'connectors.athleteId': 'Atleet-ID',

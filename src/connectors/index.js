@@ -15,6 +15,8 @@ import { riders as defaultRiders } from '../riders.js';
 import { history as defaultHistory } from '../training/history.js';
 import { thresholds as defaultThresholds } from '../training/rider-thresholds.js';
 import { sameRide } from '../training/merge.js';
+import { fitToSamples } from '../training/fit-records.js';
+import { rideSummary } from '../training/summary.js';
 import { createConnectorVault } from './vault.js';
 import { upsertWellnessBatch } from './wellness-store.js';
 import {
@@ -42,6 +44,8 @@ import {
 
 const DAY_MS = 86_400_000;
 const DEFAULT_MIN_SYNC_INTERVAL_MS = 15 * 60 * 1000;
+const DEFAULT_COOLDOWN_BASE_MS = 30_000;
+const DEFAULT_MAX_COOLDOWN_MS = 60 * 60 * 1000;
 const GARMIN_HEALTH_FIRST_DAYS = 90;
 const GARMIN_HEALTH_OVERLAP_DAYS = 3;
 const GARMIN_ACTIVITY_FIRST_DAYS = 365;
@@ -72,6 +76,8 @@ function isoDay(ms) {
  *   now?: () => number,
  *   sleep?: (ms: number) => Promise<void>,
  *   minSyncIntervalMs?: number,
+ *   cooldownBaseMs?: number,
+ *   maxCooldownMs?: number,
  *   baseBackoffMs?: number,
  *   maxBackoffMs?: number,
  *   maxRetries?: number,
@@ -87,6 +93,8 @@ function createConnectorSync(options = {}) {
     const thresholds = options.thresholds ?? defaultThresholds;
     const now = options.now ?? (() => Date.now());
     const minSyncIntervalMs = options.minSyncIntervalMs ?? DEFAULT_MIN_SYNC_INTERVAL_MS;
+    const cooldownBaseMs = options.cooldownBaseMs ?? DEFAULT_COOLDOWN_BASE_MS;
+    const maxCooldownMs = options.maxCooldownMs ?? DEFAULT_MAX_COOLDOWN_MS;
     let parseWorkout = options.parseWorkout ?? parseZwoLite;
     let toZwo = options.toZwo ?? writeZwoLite;
 
@@ -128,14 +136,41 @@ function createConnectorSync(options = {}) {
     /** @type {Map<string, Promise<any>>} */
     const inFlight = new Map();
     let backgroundTimer = null;
+    /** @type {AbortController | null} */
+    let lifecycleAbort = null;
 
     function currentRiderId() {
         return riders.current?.()?.id ?? 'default';
     }
 
+    /**
+     * @param {number} strikes
+     * @param {number} [retryAfterMs]
+     */
+    function computeRateLimitCooldownMs(strikes, retryAfterMs = 0) {
+        const expMs = cooldownBaseMs * (2 ** Math.max(0, strikes - 1));
+        return Math.min(maxCooldownMs, Math.max(retryAfterMs || 0, expMs));
+    }
+
     function emitStatus() {
         const snap = getStatus();
         bus.dispatch('connectors:status', snap);
+        if (snap.garmin.state === 'expiring-soon' || snap.garmin.state === 'revoked') {
+            bus.dispatch('connectors:warning', {
+                service: 'garmin',
+                state: snap.garmin.state,
+                expiresOn: snap.garmin.expiresOn,
+                daysRemaining: snap.garmin.daysRemaining,
+                message: snap.garmin.lastError,
+            });
+        }
+        if (snap.intervals.state === 'revoked') {
+            bus.dispatch('connectors:warning', {
+                service: 'intervals',
+                state: snap.intervals.state,
+                message: snap.intervals.lastError,
+            });
+        }
         return snap;
     }
 
@@ -369,10 +404,37 @@ function createConnectorSync(options = {}) {
                         if (fitBytes) {
                             await idb.put('activity', {
                                 id: summaryId,
-                                source: 'garmin',
-                                blob: new Blob([/** @type {Uint8Array<ArrayBuffer>} */ (fitBytes)]),
+                                source: 'garmin-fit',
+                                blob: new Blob([new Uint8Array(fitBytes)]),
                                 summary: { id: summaryId },
                             });
+                            // Enrich the Garmin summary in externalRides directly from raw .fit samples
+                            try {
+                                const prev = await idb.get('externalRides', summaryId);
+                                const parsedFit = fitToSamples(new DataView(fitBytes.buffer, fitBytes.byteOffset, fitBytes.byteLength));
+                                if (parsedFit?.samples?.length > 0) {
+                                    const enriched = rideSummary(parsedFit.samples, {
+                                        id: summaryId,
+                                        start: parsedFit.start ?? prev?.start ?? now(),
+                                        name: prev?.name ?? 'Garmin Activity',
+                                        workoutId: prev?.workoutId ?? null,
+                                        ftp: parsedFit.ftp ?? prev?.ftp ?? 250,
+                                        weight: prev?.weight ?? 75,
+                                        distance: parsedFit.distance ?? prev?.distance ?? null,
+                                    });
+                                    await idb.put('externalRides', {
+                                        ...(prev ?? {}),
+                                        ...enriched,
+                                        id: summaryId,
+                                        source: 'garmin',
+                                        hasFit: true,
+                                        telemetrySource: 'garmin-fit',
+                                        sport: prev?.sport ?? parsedFit.sport ?? 'cycling',
+                                        notes: prev?.notes ?? null,
+                                        remote: prev?.remote ?? { source: 'garmin', externalId: cleanActId },
+                                    });
+                                }
+                            } catch { /* keep activity summary if fit samples cannot be parsed */ }
                             fitFilesStored += 1;
                         }
                     }
@@ -382,6 +444,7 @@ function createConnectorSync(options = {}) {
                     lastSyncAt: now(),
                     lastError: null,
                     rateLimitedUntil: null,
+                    rateLimitStrikes: 0,
                     revoked: false,
                     lastHealthDay: newestHealthDay,
                     activitiesBackfilled: true,
@@ -412,13 +475,15 @@ function createConnectorSync(options = {}) {
                     return { error: REVOKED_MESSAGE, revoked: true, status: getStatus().garmin };
                 }
                 if (e?.rateLimited || e?.status === 429) {
-                    const waitMs = typeof e.retryAfterMs === 'number' && e.retryAfterMs > 0 ? e.retryAfterMs : 60_000;
+                    const strikes = Number(meta.rateLimitStrikes ?? 0) + 1;
+                    const waitMs = computeRateLimitCooldownMs(strikes, e.retryAfterMs);
                     vault.updateMeta('garmin', {
+                        rateLimitStrikes: strikes,
                         rateLimitedUntil: now() + waitMs,
                         lastError: e.message || 'Garmin rate limit reached.',
                     });
                     emitStatus();
-                    return { error: e.message, rateLimited: true, status: getStatus().garmin };
+                    return { error: e.message, rateLimited: true, cooldownMs: waitMs, strikes, status: getStatus().garmin };
                 }
                 const message = String(e?.message ?? e).slice(0, 300);
                 vault.updateMeta('garmin', { lastError: message });
@@ -623,6 +688,7 @@ function createConnectorSync(options = {}) {
                     lastSyncAt: now(),
                     lastError: null,
                     rateLimitedUntil: null,
+                    rateLimitStrikes: 0,
                     revoked: false,
                     activitiesBackfilled: true,
                     lastWellnessDay: savedWellness.at(-1)?.day ?? meta.lastWellnessDay ?? null,
@@ -655,13 +721,15 @@ function createConnectorSync(options = {}) {
                     return { error: e.message, revoked: true, status: getStatus().intervals };
                 }
                 if (e?.rateLimited || e?.status === 429) {
-                    const waitMs = typeof e.retryAfterMs === 'number' && e.retryAfterMs > 0 ? e.retryAfterMs : 60_000;
+                    const strikes = Number(meta.rateLimitStrikes ?? 0) + 1;
+                    const waitMs = computeRateLimitCooldownMs(strikes, e.retryAfterMs);
                     vault.updateMeta('intervals', {
+                        rateLimitStrikes: strikes,
                         rateLimitedUntil: now() + waitMs,
                         lastError: e.message || 'intervals.icu rate limit reached.',
                     });
                     emitStatus();
-                    return { error: e.message, rateLimited: true, status: getStatus().intervals };
+                    return { error: e.message, rateLimited: true, cooldownMs: waitMs, strikes, status: getStatus().intervals };
                 }
                 const message = String(e?.message ?? e).slice(0, 300);
                 vault.updateMeta('intervals', { lastError: message });
@@ -695,6 +763,20 @@ function createConnectorSync(options = {}) {
         }
         emitStatus();
         await syncAll({ manual: false }).catch(() => {});
+        if (!lifecycleAbort) {
+            lifecycleAbort = new AbortController();
+            const sig = { signal: lifecycleAbort.signal };
+            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                window.addEventListener('online', () => { syncAll({ manual: false }).catch(() => {}); }, sig);
+            }
+            if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') {
+                        syncAll({ manual: false }).catch(() => {});
+                    }
+                }, sig);
+            }
+        }
         if (!backgroundTimer && minSyncIntervalMs > 0 && typeof setInterval === 'function') {
             backgroundTimer = setInterval(() => {
                 syncAll({ manual: false }).catch(() => {});
@@ -707,6 +789,10 @@ function createConnectorSync(options = {}) {
         if (backgroundTimer) {
             clearInterval(backgroundTimer);
             backgroundTimer = null;
+        }
+        if (lifecycleAbort) {
+            lifecycleAbort.abort();
+            lifecycleAbort = null;
         }
     }
 

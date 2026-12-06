@@ -188,6 +188,11 @@ class ConnectorsSettings extends HTMLElement {
             const retrySec = Math.max(1, Math.ceil((g.rateLimitedUntil - Date.now()) / 1000));
             gMetaParts.push(t('connectors.retryInSeconds', { seconds: retrySec }));
         }
+        const gWarning = g.state === 'expiring-soon' && g.expiresOn
+            ? (g.daysRemaining !== null && g.daysRemaining <= 0
+                ? t('connectors.garminExpiredWarning', { date: g.expiresOn })
+                : t('connectors.garminExpiringWarning', { date: g.expiresOn, days: g.daysRemaining ?? 0 }))
+            : null;
         const gError = this._feedback.garmin ?? g.lastError;
 
         const icuSyncTime = fmtSyncTime(icu.lastSyncAt);
@@ -216,6 +221,7 @@ class ConnectorsSettings extends HTMLElement {
                     <p class="connector-card__notice" data-garmin-notice>${esc(t('connectors.garminPersonalUseNotice'))}</p>
 
                     ${gMetaParts.length ? `<p class="connector-card__meta">${esc(gMetaParts.join(' · '))}</p>` : ''}
+                    ${gWarning ? `<p class="connector-card__warn" role="status" data-garmin-warning>${esc(gWarning)}</p>` : ''}
                     ${gError ? `<p class="connector-card__error" role="alert" data-garmin-error>${esc(gError)}</p>` : ''}
 
                     <form class="connector-card__form" data-connector-form="garmin" autocomplete="off">

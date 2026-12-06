@@ -58,6 +58,11 @@ function mergeRides(own = [], external = []) {
     // (e.g. Garmin's list without TSS/power curve, intervals.icu's with them)
     const lend = (kept, x) => {
         if(!kept || !x) return;
+        if(!Array.isArray(kept.mergedIds)) kept.mergedIds = [kept.id];
+        if(x.id && !kept.mergedIds.includes(x.id)) kept.mergedIds.push(x.id);
+        for(const extraId of x.mergedIds ?? []) {
+            if(extraId && !kept.mergedIds.includes(extraId)) kept.mergedIds.push(extraId);
+        }
         if(!Number.isFinite(kept.tss) && Number.isFinite(x.tss)) {
             kept.tss = x.tss;
             if(!Number.isFinite(kept.np) && Number.isFinite(x.np)) kept.np = x.np;
@@ -77,8 +82,14 @@ function mergeRides(own = [], external = []) {
             }
             if(changed) kept.best = mergedBest;
         }
+        const noteText = x.notes ?? x.note ?? null;
+        if(!kept.notes && typeof noteText === 'string' && noteText.trim()) kept.notes = noteText.trim();
+        if(!Number.isInteger(kept.rpe) && Number.isInteger(x.rpe)) kept.rpe = x.rpe;
+        if(!Number.isInteger(kept.rating) && Number.isInteger(x.rating)) kept.rating = x.rating;
+        if(!kept.workoutId && x.workoutId) kept.workoutId = x.workoutId;
+        if(!kept.planEntryId && x.planEntryId) kept.planEntryId = x.planEntryId;
     };
-    const mine = own.map(s => ({...s}));   // copies: the inputs stay as they are
+    const mine = own.map(s => ({...s, telemetrySource: s.telemetrySource ?? 'local-fit'}));   // copies: the inputs stay as they are
     const byId = new Map(mine.map(s => [s.id, s]));
     mine.forEach(keep);
     const kept = [];
@@ -86,7 +97,8 @@ function mergeRides(own = [], external = []) {
         if(x.auukiRideId && ids.has(x.auukiRideId)) { lend(byId.get(x.auukiRideId), x); continue; }
         const dup = duplicateOf(x);
         if(dup) { lend(dup, x); continue; }
-        const copy = {...x};
+        const defaultTelemetry = x.telemetrySource ?? (x.source === 'garmin' ? (x.hasFit ? 'garmin-fit' : 'garmin') : x.source === 'fit' ? 'imported-fit' : 'intervals-curve');
+        const copy = {...x, telemetrySource: defaultTelemetry};
         keep(copy);
         kept.push(copy);
     }

@@ -43,7 +43,7 @@ async function appHost(onStatus) {
       rider: riderPubkey,
       kv: idbKeyValue('daftfit-phone-sync'),
       read: {
-        rides: () => history.summaries(),
+        rides: () => history.replicaSyncRides(),
         workouts: () => all('workouts'),
         plan: () => all('plan'),
         ratings: () => all('rideRatings'),
