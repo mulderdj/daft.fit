@@ -11,6 +11,7 @@
 // data = {today, ftp, weight, summaries}
 //
 
+import './model-cards.css';
 import { xf } from '../../functions.js';
 import { powerProfile, cpTrend, CATEGORIES } from '../../training/rider-model.js';
 import { modelSettings } from '../../training/rider-model-settings.js';

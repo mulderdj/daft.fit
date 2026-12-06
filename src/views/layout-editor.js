@@ -16,6 +16,7 @@
 //   });
 //
 
+import './layout-editor.css';
 import { esc } from './training/format.js';
 
 const HOLD_MS = 220;

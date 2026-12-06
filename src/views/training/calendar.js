@@ -7,6 +7,7 @@
 // screen-size check (tests).
 //
 
+import './calendar.css';
 import { addDays, weekStart, monthStart, dayToDate } from '../../training/dates.js';
 import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan, eventTypeLabel, phaseForWeek } from '../../training/season.js';

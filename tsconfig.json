@@ -36,6 +36,7 @@
     "src/storage/**/*.js",
     "src/workouts/**/*.js",
     "src/*.js",
+    "src/css.d.ts",
     "packages/ui/components/**/*.js"
   ],
   "exclude": [

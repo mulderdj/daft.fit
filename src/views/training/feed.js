@@ -9,6 +9,7 @@
 // data = {today, summaries (countable), plan, comments, ftp}
 //
 
+import './feed.css';
 import '@daft/ui/components/zone-bar.js';
 import { planStatus, plannedTss, isGoalEvent } from '../../training/plan.js';
 import { goalEventsFromPlan } from '../../training/season.js';

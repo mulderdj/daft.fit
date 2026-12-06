@@ -8,6 +8,7 @@
 // `actions` defaults to the training history (tests swap it).
 //
 
+import './day-dialog.css';
 import { showToast } from '../toast.js';
 import { history } from '../../training/history.js';
 import '@daft/ui/components/zone-bar.js';

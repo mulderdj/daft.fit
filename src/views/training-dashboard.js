@@ -8,6 +8,7 @@
 // recorded second (every tick of the watch while it is running).
 //
 
+import './training-dashboard.css';
 import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { riders } from '../riders.js';

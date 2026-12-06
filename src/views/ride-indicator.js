@@ -17,6 +17,7 @@
 //   pill    — Compact status meter card with accent stripe & progress bar
 //
 
+import './ride-indicator.css';
 import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { riders } from '../riders.js';

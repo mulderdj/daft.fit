@@ -12,6 +12,7 @@
 // ([data-sp-trainer]); it is moved into the panel, so it keeps working as is.
 //
 
+import './sensor-panel.css';
 import { xf } from '../functions.js';
 import { sensors } from '../sensors.js';
 import { esc } from './training/format.js';

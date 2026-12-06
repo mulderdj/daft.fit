@@ -10,6 +10,7 @@
 // (src/training/readiness-source.js), replaced in tests.
 //
 
+import './readiness-note.css';
 import { xf } from '../functions.js';
 import { riders } from '../riders.js';
 import { isHard, easier, recoverySpin } from '../training/readiness.js';

@@ -1,0 +1,185 @@
+/*
+ * Sensor panel (<sensor-panel>) — colocated feature styles.
+ */
+
+@layer pages {
+/* ---------- sensor panel ---------- */
+
+.sensor-panel {
+    position: fixed;
+    inset: auto;
+    width: min(320px, calc(100vw - 16px));
+    max-height: calc(100vh - var(--sp-top, 16px) - 8px);
+    max-height: calc(100dvh - var(--sp-top, 16px) - 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: var(--space-4);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-m);
+    background-color: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+}
+
+.sensor-panel::backdrop { background: transparent; }
+
+.sensor-panel[open] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.sp-title {
+    margin: 0;
+    font-size: var(--text-m, 16px);
+}
+
+.sp-status {
+    color: var(--muted);
+    font-size: var(--text-s);
+}
+
+.sp-status[data-status="on"]      { color: var(--good); }
+.sp-status[data-status="loading"] { color: var(--warn); }
+
+.sp-close {
+    margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) auto;
+}
+
+.sp-rows {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+}
+
+.sp-rows[hidden] { display: none; }
+
+.sp-rows div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.sp-rows dt { color: var(--muted); }
+.sp-rows dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
+.sp-trainer[hidden] { display: none; }
+
+/* "+N": the sensors that didn't fit in the header */
+.sp-list {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sp-list[hidden] { display: none; }
+
+.sp-pick {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 48px;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sp-pick:hover { background-color: var(--surface-2); }
+
+.sp-pick__icon {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sp-pick__name { flex: 1; }
+
+.sp-trainer .mode-selector {
+    display: flex;
+    align-items: center;
+}
+
+.sp-trainer .mode {
+    flex: 1;
+    min-height: var(--tap);
+    padding: 0 var(--space-2);
+    font-size: var(--text-xs);
+}
+
+.sp-trainer mode-lock-toggle {
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.sp-trainer .mode-lock--toggle--icon {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+}
+
+.sp-log__list {
+    max-height: 12rem;
+    overflow-y: auto;
+    margin: 0 0 var(--space-2);
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-s);
+    font-variant-numeric: tabular-nums;
+}
+
+.sp-log__entry,
+.sp-log__empty {
+    padding: 2px 0;
+    overflow-wrap: anywhere;
+}
+
+.sp-log__entry time,
+.sp-log__empty {
+    color: var(--muted);
+}
+
+.sp-log__entry[data-kind="error"],
+.sp-log__entry[data-kind="drop"] {
+    color: var(--danger);
+}
+
+.sp-log__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+}
+
+.hdr-icon__dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    box-shadow: 0 0 0 2px var(--surface);
+}
+
+.ride__header .connection-switch--indicator.loading {
+    background-color: var(--warn);
+}
+
+.ride__header .connection-switch--indicator.on {
+    background-color: var(--good);
+}
+}
