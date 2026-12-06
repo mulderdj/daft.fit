@@ -66,13 +66,13 @@
                         <sensor-tray class="ride__tray" hidden></sensor-tray>
                         <!-- the screen indicator: the screen's name and the dots, shown for a moment on a change -->
                         <div class="ride__hint" data-rs-dots-slot aria-live="polite"><span class="ride__hint-name" data-rs-hint-name></span></div>
-                        <button type="button" class="btn btn--icon ride__layout" data-ride-layout aria-label="Edit layout" title="Edit layout">
+                        <button type="button" class="btn btn--icon ride__layout" data-ride-layout data-i18n-aria="layout.editLayout" aria-label="Edit layout" title="Edit layout">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v5h-8zm2 2v1h4V5zm-2 5h8v11h-8zm2 2v7h4v-7zM3 13h8v8H3zm2 2v4h4v-4z"/></svg>
                         </button>
-                        <button type="button" class="btn btn--icon ride__fullscreen" data-app-fullscreen aria-label="Full screen" title="Full screen" aria-pressed="false">
+                        <button type="button" class="btn btn--icon ride__fullscreen" data-app-fullscreen data-i18n-aria="layout.fullScreen" aria-label="Full screen" title="Full screen" aria-pressed="false">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
                         </button>
-                        <page-btn class="btn btn--icon ride__settings" prop="page" effect="page-set" param="settings" aria-label="Settings" title="Settings">
+                        <page-btn class="btn btn--icon ride__settings" prop="page" effect="page-set" param="settings" data-i18n-aria="nav.settings" aria-label="Settings" title="Settings">
                             <svg width="22" height="22" aria-hidden="true"><use href="#icon--settings"></use></svg>
                         </page-btn>
                     </header>
@@ -453,22 +453,23 @@
             <div id="workouts-page" class="page" page="workouts">
                 <header class="page-head page-content">
                     <span class="page-head__rider" data-rider-slot></span>
-                    <h1 class="page-head__title">Plan</h1>
-                    <div class="segmented" role="group" aria-label="Plan">
-                        <page-btn class="segmented__opt" prop="page" effect="page-set" param="plan">Calendar</page-btn>
-                        <button type="button" class="segmented__opt" aria-pressed="true">Library</button>
+                    <h1 class="page-head__title" data-i18n="nav.plan">Plan</h1>
+                    <div class="segmented" role="group" data-i18n-aria="nav.plan" aria-label="Plan">
+                        <page-btn class="segmented__opt" prop="page" effect="page-set" param="plan" data-i18n="workouts.calendar">Calendar</page-btn>
+                        <button type="button" class="segmented__opt" aria-pressed="true" data-i18n="workouts.library">Library</button>
                     </div>
-                    <page-btn class="btn btn--icon page-head__gear" prop="page" effect="page-set" param="settings" aria-label="Settings" title="Settings">
+                    <page-btn class="btn btn--icon page-head__gear" prop="page" effect="page-set" param="settings" data-i18n-aria="nav.settings" aria-label="Settings" title="Settings">
                         <svg width="22" height="22" aria-hidden="true"><use href="#icon--settings"></use></svg>
                     </page-btn>
                 </header>
                 <div class="workouts__toolbar page-content">
-                    <nav class="workouts__tabs tabs" aria-label="Workouts">
+                    <nav class="workouts__tabs tabs" data-i18n-aria="workouts.workouts" aria-label="Workouts">
                         <navigation-action
                             id="link--workouts-workouts"
                             class="library--switch--heading tabs__tab active"
                             action="workouts:workouts"
                             topic=":nav"
+                            data-i18n="workouts.workouts"
                         >Workouts
                         </navigation-action>
                         <navigation-action
@@ -476,11 +477,12 @@
                             class="library--switch--heading tabs__tab"
                             action="workouts:editor"
                             topic=":nav"
+                            data-i18n="workouts.editor"
                         >Editor
                         </navigation-action>
                     </nav>
                     <label class="btn btn--secondary file-btn workouts__import-btn" title="Import .zwo, .erg, .mrc, .txt workouts or .fit, .gpx, .tcx routes">
-                        + Import files
+                        <span data-i18n="workouts.importFiles">+ Import files</span>
                         <input is="workout-upload"
                                id="workout-file"
                                class="file-btn-native"
@@ -497,7 +499,7 @@
                             <div class="editor--meta">
                                 <div class="editor--form--group">
                                     <label class="editor--label"
-                                           for="editor-name">Name</label>
+                                           for="editor-name" data-i18n="workouts.name">Name</label>
                                     <input id="editor-name"
                                            class="editor--name editor--input"
                                            name="name"
@@ -505,7 +507,7 @@
                                 </div>
                                 <div class="editor--form--group">
                                     <label class="editor--label"
-                                           for="editor-category">Category</label>
+                                           for="editor-category" data-i18n="workouts.category">Category</label>
                                     <input id="editor-category"
                                            class="editor--category editor--input"
                                         name="category"
@@ -513,7 +515,7 @@
                                 </div>
                                 <div class="editor--form--group">
                                     <label class="editor--label"
-                                           for="editor-author">Author</label>
+                                           for="editor-author" data-i18n="workouts.author">Author</label>
                                     <input id="editor-author"
                                            class="editor--author editor--input"
                                         name="author"
@@ -521,7 +523,7 @@
                                 </div>
                                 <div class="editor--form--group editor--form--group--wide">
                                     <label class="editor--label editor--label--textarea"
-                                           for="editor-description">Description</label>
+                                           for="editor-description" data-i18n="workouts.description">Description</label>
                                     <textarea id="editor-description"
                                             class="editor--description editor--input"
                                             name="description"
@@ -530,34 +532,34 @@
                             </div>
                             <div class="card editor--preview">
                                 <div class="editor--preview-head">
-                                    <span class="editor--label">Preview</span>
+                                    <span class="editor--label" data-i18n="workouts.preview">Preview</span>
                                     <span class="editor--preview-meta"></span>
                                 </div>
                                 <div class="editor--graph"></div>
                             </div>
                             <div class="editor--table">
                                 <div class="editor--table-bar">
-                                    <h3 class="editor--header">Intervals</h3>
+                                    <h3 class="editor--header" data-i18n="workouts.intervals">Intervals</h3>
                                     <div class="editor--controls cluster cluster--wrap">
-                                        <button type="button" class="btn btn--icon editor--add editor--icon" aria-label="Add interval" title="Add interval">
+                                        <button type="button" class="btn btn--icon editor--add editor--icon" data-i18n-aria="workouts.addInterval" aria-label="Add interval" title="Add interval">
                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24" width="24" aria-hidden="true">
                                                 <path d="M0 0h24v24H0V0z" fill="none"/>
                                                 <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
                                             </svg>
                                         </button>
-                                        <button type="button" class="btn btn--icon editor--remove editor--icon" aria-label="Remove last interval" title="Remove last interval">
+                                        <button type="button" class="btn btn--icon editor--remove editor--icon" data-i18n-aria="workouts.removeLastInterval" aria-label="Remove last interval" title="Remove last interval">
                                             <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path d="M0 0h24v24H0V0z" fill="none"/>
                                                 <path d="M19 13H5v-2h14v2z"/>
                                             </svg>
                                         </button>
-                                        <button type="button" class="btn btn--icon editor--save editor--icon" aria-label="Save workout" title="Save workout">
+                                        <button type="button" class="btn btn--icon editor--save editor--icon" data-i18n-aria="workouts.saveWorkout" aria-label="Save workout" title="Save workout">
                                             <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path d="M0 0h24v24H0V0z" fill="none"/>
                                                 <path d="M17 3H3v18h18V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/>
                                             </svg>
                                         </button>
-                                        <button type="button" class="btn btn--icon editor--download editor--icon" aria-label="Download workout (.zwo)" title="Download workout (.zwo)">
+                                        <button type="button" class="btn btn--icon editor--download editor--icon" data-i18n-aria="workouts.downloadWorkout" aria-label="Download workout (.zwo)" title="Download workout (.zwo)">
                                             <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 0 24 24" aria-hidden="true">
                                                 <path d="M0 0h24v24H0V0z" fill="none"/>
                                                 <path d="M19 12v7H5v-7H3v9h18v-9h-2zm-6 .67l2.59-2.58L17 11.5l-5 5-5-5 1.41-1.41L11 12.67V3h2v9.67z"/>
@@ -568,12 +570,12 @@
                                 <div class="editor--head">
                                     <div class="editor--row">
                                         <div class="editor--th"></div>
-                                        <div class="editor--th">Time</div>
-                                        <div class="editor--th">Duration</div>
-                                        <div class="editor--th">Power</div>
-                                        <div class="editor--th">Ramp</div>
-                                        <div class="editor--th">Slope</div>
-                                        <div class="editor--th">Cadence</div>
+                                        <div class="editor--th" data-i18n="workouts.time">Time</div>
+                                        <div class="editor--th" data-i18n="workouts.duration">Duration</div>
+                                        <div class="editor--th" data-i18n="workouts.power">Power</div>
+                                        <div class="editor--th" data-i18n="workouts.ramp">Ramp</div>
+                                        <div class="editor--th" data-i18n="workouts.slope">Slope</div>
+                                        <div class="editor--th" data-i18n="workouts.cadence">Cadence</div>
                                     </div>
                                 </div>
                                 <div class="editor--body"></div>
@@ -584,13 +586,13 @@
 
                 <!-- workout-list -->
                 <div id="view--workouts-workouts" class="workout-list sub-tab active workouts__library page-content">
-                    <section class="card workouts__list" aria-label="Workout catalog">
+                    <section class="card workouts__list" data-i18n-aria="workouts.catalogAria" aria-label="Workout catalog">
                         <workout-list id="workout-list" class="workout-list list" prop="workouts" metric="ftp">
                         </workout-list>
                     </section>
 
                     <details class="card workout-loader">
-                        <summary class="workout-loader__summary">Supported workout &amp; route formats (.zwo, .erg, .mrc, .txt, .fit, .gpx, .tcx)</summary>
+                        <summary class="workout-loader__summary" data-i18n="workouts.supportedFormats">Supported workout &amp; route formats (.zwo, .erg, .mrc, .txt, .fit, .gpx, .tcx)</summary>
                         <div class="workout-loader--note card__note">
                             <ul class="workout-loader--formats">
                                 <li><b>.zwo</b> Zwift workouts (also saved as .xml)</li>
@@ -607,23 +609,23 @@
             <div id="settings-page" class="page" page="settings">
                 <header class="page-head page-content">
                     <span class="page-head__rider" data-rider-slot></span>
-                    <h1 class="page-head__title">Settings</h1>
+                    <h1 class="page-head__title" data-i18n="nav.settings">Settings</h1>
                 </header>
 
                 <!-- ant-device-request -->
                 <ant-device-request id="ant-device-request">
-                    <dialog class="dialog device-request--dialog" aria-label="Pair ANT+ device">
+                    <dialog class="dialog device-request--dialog" data-i18n-aria="common.pairAntDevice" aria-label="Pair ANT+ device">
                         <div class="device-request--wrapper">
                             <div id="device-request--list" class="device-request--list" role="listbox" aria-label="Discovered ANT+ devices">
                             </div> <!-- end device-request--list -->
                             <div class="device-request--controls">
                                 <div id="device-request--status"
-                                     class="device-request--status" role="status" aria-live="polite">Searching ...</div>
+                                     class="device-request--status" role="status" aria-live="polite" data-i18n="common.searching">Searching ...</div>
                                 <div></div>
                                 <button type="button" id="device-request--cancel"
-                                        class="device-request--cancel">Cancel</button>
+                                        class="device-request--cancel" data-i18n="common.cancel">Cancel</button>
                                 <button type="button" id="device-request--pair"
-                                        class="device-request--pair">Pair</button>
+                                        class="device-request--pair" data-i18n="common.pair">Pair</button>
                             </div> <!-- end device-request--controls -->
                         </div> <!-- end device-request--wrapper -->
                     </dialog>

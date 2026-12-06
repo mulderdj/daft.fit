@@ -17,6 +17,7 @@
 
 import { esc } from '../training/format.js';
 import { fmtPace } from '../../analysis/run.js';
+import { t, onLocaleChange } from '../../i18n/index.js';
 
 const SOURCE = {
     workout: 'From the workout\'s steps.',
@@ -26,7 +27,15 @@ const SOURCE = {
     splits: 'Every km or mile, as you chose.',
     mine: 'Marked by you.',
 };
-const MODES = [['auto', 'Automatic'], ['laps', 'Laps'], ['found', 'Found'], ['km', 'Every km'], ['mile', 'Every mile'], ['mine', 'My own'], ['none', 'None']];
+const MODE_KEYS = [
+    ['auto', 'analysis.modeAuto'],
+    ['laps', 'analysis.modeLaps'],
+    ['found', 'analysis.modeFound'],
+    ['km', 'analysis.modeKm'],
+    ['mile', 'analysis.modeMile'],
+    ['mine', 'analysis.modeMine'],
+    ['none', 'analysis.modeNone'],
+];
 // a set of similar reps in one line: 6 × 800 m @ 3:42 /km, 1:30 recovery, last 3 % slower
 function setLine(set) {
     const pace = num(set.speed) && set.speed > 0 ? ` @ ${fmtPace(1000 / set.speed)} /km` : '';
@@ -34,7 +43,7 @@ function setLine(set) {
     const fade = num(set.fade) && Math.abs(set.fade) >= 1 ? `, last ${Math.abs(set.fade).toFixed(0)} % ${set.fade > 0 ? 'slower' : 'faster'} than the first` : '';
     return `<b>${set.count} × ${esc(set.label)}</b>${pace}${rest}${fade}`;
 }
-const STATUS = {'done': 'Done', 'cut-short': 'Cut short', 'skipped': 'Skipped'};
+const statusLabel = s => (s === 'done' ? t('analysis.statusDone') : s === 'cut-short' ? t('analysis.statusCutShort') : s === 'skipped' ? t('analysis.statusSkipped') : s);
 const num = x => Number.isFinite(x);
 const w = x => (num(x) ? `${Math.round(x)}` : '–');
 const pct = x => (num(x) ? `${Math.round(x * 100)} %` : '–');
@@ -48,7 +57,7 @@ const signed = (x, unit = '') => {
 // 4:00, 1:02:30
 const clock = s => {
     if(!num(s)) return '–';
-    const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
+    const tSec = Math.round(s), h = Math.floor(tSec / 3600), m = Math.floor(tSec / 60) % 60, sec = tSec % 60;
     return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 };
 
@@ -57,31 +66,38 @@ const closeness = pctDiff => (!num(pctDiff) ? null : Math.abs(pctDiff) <= 5 ? 'g
 
 class IntervalTable extends HTMLElement {
     connectedCallback() {
-        if(this.listening) return;
-        this.listening = true;
-        this.open = null;           // the interval whose details show
-        this.showRests = false;
-        this.addEventListener('click', e => {
-            const t = /** @type {HTMLElement} */ (e.target);
-            if(t.closest('[data-rests]')) { this.showRests = !this.showRests; this.render(); return; }
-            if(t.closest('[data-edit]')) { this.editing = !this.editing; this.pending = null; this.render(); return; }
-            const mode = t.closest('[data-mode]');
-            if(mode) { this.choose(mode.getAttribute('data-mode')); return; }
-            const remove = t.closest('[data-remove-iv]');
-            if(remove) { this.removeMarked(Number(remove.getAttribute('data-remove-iv'))); return; }
-            const b = t.closest('[data-toggle]');
-            if(!b) return;
-            const key = b.getAttribute('data-toggle');
-            const i = key.startsWith('c') ? key : Number(key);
-            this.open = this.open === i ? null : i;
-            this.render();
-            const zoom = b.getAttribute('data-zoom');
-            if(this.open === i && zoom) {
-                const [start, end] = zoom.split(',').map(Number);
-                this.dispatchEvent(new CustomEvent('interval-zoom', {bubbles: true, detail: {start, end}}));
-            }
-        });
+        if(!this.listening) {
+            this.listening = true;
+            this.open = null;           // the interval whose details show
+            this.showRests = false;
+            this.addEventListener('click', e => {
+                const target = /** @type {HTMLElement} */ (e.target);
+                if(target.closest('[data-rests]')) { this.showRests = !this.showRests; this.render(); return; }
+                if(target.closest('[data-edit]')) { this.editing = !this.editing; this.pending = null; this.render(); return; }
+                const mode = target.closest('[data-mode]');
+                if(mode) { this.choose(mode.getAttribute('data-mode')); return; }
+                const remove = target.closest('[data-remove-iv]');
+                if(remove) { this.removeMarked(Number(remove.getAttribute('data-remove-iv'))); return; }
+                const b = target.closest('[data-toggle]');
+                if(!b) return;
+                const key = b.getAttribute('data-toggle');
+                const i = key.startsWith('c') ? key : Number(key);
+                this.open = this.open === i ? null : i;
+                this.render();
+                const zoom = b.getAttribute('data-zoom');
+                if(this.open === i && zoom) {
+                    const [start, end] = zoom.split(',').map(Number);
+                    this.dispatchEvent(new CustomEvent('interval-zoom', {bubbles: true, detail: {start, end}}));
+                }
+            });
+        }
+        if(!this._offLocale) this._offLocale = onLocaleChange(() => this.render());
         this.render();
+    }
+
+    disconnectedCallback() {
+        this._offLocale?.();
+        this._offLocale = null;
     }
 
     set data(d) { this._data = d; this.open = null; this.render(); }
@@ -125,13 +141,13 @@ class IntervalTable extends HTMLElement {
 
     head(extra = '') {
         return `<div class="it-head">
-                <h2 class="card__title">Intervals</h2>
+                <h2 class="card__title">${esc(t('analysis.intervals'))}</h2>
                 ${extra}
-                ${this._data?.readOnly ? '' : `<button type="button" class="btn btn--quiet it-edit-btn" data-edit aria-pressed="${!!this.editing}">${this.editing ? 'Done' : 'Edit'}</button>`}
+                ${this._data?.readOnly ? '' : `<button type="button" class="btn btn--quiet it-edit-btn" data-edit aria-pressed="${!!this.editing}">${esc(this.editing ? t('ride.done') : t('dialog.edit'))}</button>`}
             </div>
             ${this.editing ? `<div class="it-edit" data-k="edit">
-                <div class="segmented it-modes" role="group" aria-label="Intervals from">${MODES.map(([k, label]) =>
-                    `<button type="button" class="segmented__opt" data-mode="${k}" aria-pressed="${k === this.mode}">${label}</button>`).join('')}</div>
+                <div class="segmented it-modes" role="group" aria-label="${esc(t('analysis.intervalsFrom'))}">${MODE_KEYS.map(([k, key]) =>
+                    `<button type="button" class="segmented__opt" data-mode="${k}" aria-pressed="${k === this.mode}">${esc(t(key))}</button>`).join('')}</div>
                 ${this.mode === 'mine' ? `<p class="card__note it-mark" data-k="mark">${num(this.pending)
                     ? 'Now tap the chart where it ends.'
                     : 'Tap the chart where an interval starts, then where it ends. × removes one.'}</p>` : ''}
@@ -162,42 +178,42 @@ class IntervalTable extends HTMLElement {
     label(iv) {
         if(iv.kind === 'work') return `Rep ${iv.rep}`;
         if(iv.kind === 'lap') return `Lap ${iv.lap}`;
-        return 'Recovery';
+        return t('analysis.recovery');
     }
 
     details(iv, rep, {power, planned}) {
         const s = iv.stats;
         const items = [
-            ...(num(s?.pace) ? [['Pace', `${fmtPace(s.pace)} /km`]] : []),
+            ...(num(s?.pace) ? [['Pace', t('analysis.pace'), `${fmtPace(s.pace)} /km`]] : []),
             // a run's power (a watch's or a pod's) isn't measured against the bike's FTP
-            ...(power ? [['NP', `${w(s?.np)} W`], ...(this._data?.run ? [] : [['% FTP', num(s?.pctFtp) ? `${Math.round(s.pctFtp)} %` : '–']])] : []),
-            ...(planned && power && iv.kind === 'work' ? [['± target', rep ? signed(rep.diffW, ' W') : '–'], ['On target', pct(s?.onTarget)]] : []),
-            ...(power ? [['Fade', num(s?.fade) ? signed(s.fade * 100, ' %') : '–']] : []),
-            ['HR', num(s?.avgHr) ? `${s.avgHr}${num(s.maxHr) ? ` / ${s.maxHr}` : ''} bpm` : '–'],
-            ['HR drift', num(s?.hrDrift) ? `${signed(s.hrDrift)} bpm` : '–'],
+            ...(power ? [['NP', t('analysis.np'), `${w(s?.np)} W`], ...(this._data?.run ? [] : [['% FTP', '% FTP', num(s?.pctFtp) ? `${Math.round(s.pctFtp)} %` : '–']])] : []),
+            ...(planned && power && iv.kind === 'work' ? [['± target', '± target', rep ? signed(rep.diffW, ' W') : '–'], ['On target', t('analysis.onTarget'), pct(s?.onTarget)]] : []),
+            ...(power ? [['Fade', t('analysis.fade'), num(s?.fade) ? signed(s.fade * 100, ' %') : '–']] : []),
+            ['HR', t('analysis.hr'), num(s?.avgHr) ? `${s.avgHr}${num(s.maxHr) ? ` / ${s.maxHr}` : ''} bpm` : '–'],
+            ['HR drift', t('analysis.hrDrift'), num(s?.hrDrift) ? `${signed(s.hrDrift)} bpm` : '–'],
             // a run's cadence in steps a minute (the file keeps strides)
-            ['Cadence', num(s?.avgCadence) ? (this._data?.run ? `${w(s.avgCadence * 2)} spm` : `${w(s.avgCadence)} rpm`) : '–'],
+            ['Cadence', t('analysis.cadence'), num(s?.avgCadence) ? (this._data?.run ? `${w(s.avgCadence * 2)} spm` : `${w(s.avgCadence)} rpm`) : '–'],
         ];
-        return `<dl class="it-detail">${items.map(([k, v]) => `<div><dt>${k}</dt><dd data-l="${k}">${v}</dd></div>`).join('')}</dl>`;
+        return `<dl class="it-detail">${items.map(([k, l, v]) => `<div><dt>${esc(l)}</dt><dd data-l="${k}">${v}</dd></div>`).join('')}</dl>`;
     }
 
     climbDetails(cl, power) {
         const s = cl.stats;
         const items = [
-            ['Category', cl.category ? (cl.category === 'HC' ? 'HC' : `Cat ${cl.category}`) : 'None'],
-            ['Length', km(cl.length)],
-            ['Height', `${cl.gain} m`],
-            ['Gradient', `${grade(cl.avgGrade)} avg, ${grade(cl.maxGrade)} max`],
-            ['VAM', num(cl.vam) ? `${cl.vam} m/h` : '–'],
-            ...(num(s?.pace) ? [['Pace', `${fmtPace(s.pace)} /km`]] : []),
-            ...(power ? [['W/kg', num(cl.wkg) ? cl.wkg.toFixed(2) : '–'], ['NP', `${w(s?.np)} W`], ...(this._data?.run ? [] : [['% FTP', num(s?.pctFtp) ? `${Math.round(s.pctFtp)} %` : '–']]),
-                ['Fade', num(s?.fade) ? signed(s.fade * 100, ' %') : '–']] : []),
-            ['HR', num(s?.avgHr) ? `${s.avgHr}${num(s.maxHr) ? ` / ${s.maxHr}` : ''} bpm` : '–'],
-            ['HR drift', num(s?.hrDrift) ? `${signed(s.hrDrift)} bpm` : '–'],
-            ['Cadence', num(s?.avgCadence) ? `${w(s.avgCadence)} rpm` : '–'],
-            ['From', `${cl.startAlt} m to ${cl.topAlt} m, at km ${(cl.startDistance / 1000).toFixed(1)}`],
+            ['Category', t('analysis.category'), cl.category ? (cl.category === 'HC' ? 'HC' : `Cat ${cl.category}`) : t('analysis.modeNone')],
+            ['Length', t('analysis.length'), km(cl.length)],
+            ['Height', t('analysis.height'), `${cl.gain} m`],
+            ['Gradient', t('analysis.gradient'), `${grade(cl.avgGrade)} avg, ${grade(cl.maxGrade)} max`],
+            ['VAM', 'VAM', num(cl.vam) ? `${cl.vam} m/h` : '–'],
+            ...(num(s?.pace) ? [['Pace', t('analysis.pace'), `${fmtPace(s.pace)} /km`]] : []),
+            ...(power ? [['W/kg', 'W/kg', num(cl.wkg) ? cl.wkg.toFixed(2) : '–'], ['NP', t('analysis.np'), `${w(s?.np)} W`], ...(this._data?.run ? [] : [['% FTP', '% FTP', num(s?.pctFtp) ? `${Math.round(s.pctFtp)} %` : '–']]),
+                ['Fade', t('analysis.fade'), num(s?.fade) ? signed(s.fade * 100, ' %') : '–']] : []),
+            ['HR', t('analysis.hr'), num(s?.avgHr) ? `${s.avgHr}${num(s.maxHr) ? ` / ${s.maxHr}` : ''} bpm` : '–'],
+            ['HR drift', t('analysis.hrDrift'), num(s?.hrDrift) ? `${signed(s.hrDrift)} bpm` : '–'],
+            ['Cadence', t('analysis.cadence'), num(s?.avgCadence) ? `${w(s.avgCadence)} rpm` : '–'],
+            ['From', t('analysis.from'), `${cl.startAlt} m to ${cl.topAlt} m, at km ${(cl.startDistance / 1000).toFixed(1)}`],
         ];
-        return `<dl class="it-detail">${items.map(([k, v]) => `<div><dt>${k}</dt><dd data-l="${k}">${v}</dd></div>`).join('')}</dl>`;
+        return `<dl class="it-detail">${items.map(([k, l, v]) => `<div><dt>${esc(l)}</dt><dd data-l="${k}">${v}</dd></div>`).join('')}</dl>`;
     }
 
     climbRows(climbs, power) {
@@ -226,7 +242,7 @@ class IntervalTable extends HTMLElement {
 
     climbSection(climbs, power) {
         if(!climbs.length) return '';
-        return `<div class="it-head it-climbs-head"><h2 class="card__title">Climbs</h2></div>
+        return `<div class="it-head it-climbs-head"><h2 class="card__title">${esc(t('analysis.climbs'))}</h2></div>
             <p class="card__note it-source">At least 500 m long, 25 m up and 3 % on average.</p>
             <ul class="it-list it-climbs list-reset">${this.climbRows(climbs, power)}</ul>`;
     }
@@ -269,7 +285,7 @@ class IntervalTable extends HTMLElement {
                     <span class="it-name">${name}</span>
                     <span class="it-time" data-l="Time">${clock(s ? s.duration : iv.planned)}</span>
                     ${main}
-                    <span class="it-state">${status && status !== 'done' ? `<span class="badge it-status" data-status="${status}">${STATUS[status]}</span>` : ''}</span>
+                    <span class="it-state">${status && status !== 'done' ? `<span class="badge it-status" data-status="${status}">${esc(statusLabel(status))}</span>` : ''}</span>
                     <span class="it-chev" aria-hidden="true"></span>
                 </button>
                 ${this.editing && this.mode === 'mine' && iv.kind === 'work' ? `<button type="button" class="btn btn--quiet it-remove" data-remove-iv="${i}" aria-label="Remove interval ${iv.rep}">×</button>` : ''}
@@ -277,7 +293,7 @@ class IntervalTable extends HTMLElement {
             </li>`;
         }).join('');
         this.innerHTML = `<div class="card it">
-            ${this.head(rests ? `<button type="button" class="btn btn--quiet it-rests" data-rests aria-pressed="${this.showRests}">${this.showRests ? 'Hide' : 'Show'} recoveries (${rests})</button>` : '')}
+            ${this.head(rests ? `<button type="button" class="btn btn--quiet it-rests" data-rests aria-pressed="${this.showRests}">${esc(t(this.showRests ? 'analysis.hideRecoveries' : 'analysis.showRecoveries', {count: rests}))}</button>` : '')}
             ${(analysis.sets ?? []).length ? `<p class="it-sets" data-k="sets">${analysis.sets.map(setLine).join('<br>')}</p>` : ''}
             <p class="card__note it-source">${esc(SOURCE[analysis.intervalSource] ?? '')} Tap an interval, here or on the chart, for its details.</p>
             <ul class="it-list list-reset">${rows}</ul>

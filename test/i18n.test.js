@@ -17,6 +17,8 @@ import '../src/views/language-select.js';
 import '../src/views/training/week-card.js';
 import '../src/views/training/readiness-card.js';
 import '../src/views/training/calendar.js';
+import '../src/views/analysis/ride-cards.js';
+import '../src/views/analysis/interval-table.js';
 
 describe('i18n module and <language-select>', () => {
     beforeEach(() => {
@@ -132,5 +134,42 @@ describe('i18n module and <language-select>', () => {
         setLocale('nl');
         expect(rd.querySelector('.card__title').textContent).toBe('Herstelstatus');
         expect(cal.querySelector('[data-nav="today"]').textContent).toBe('Vandaag');
+    });
+
+    test('<ride-cards> and <interval-table> re-render live on locale switch', () => {
+        document.body.innerHTML = '<ride-cards></ride-cards><interval-table></interval-table>';
+        const rc = document.querySelector('ride-cards');
+        const it = document.querySelector('interval-table');
+        rc.data = {
+            analysis: {
+                decoupling: 3.2,
+                ef: 1.45,
+                avgHr: 148,
+                bests: [{ seconds: 300, watts: 310, record: 'all' }],
+            },
+            ftp: 250,
+        };
+        it.data = {
+            analysis: {
+                hasPower: true,
+                intervals: [],
+                climbs: [],
+            },
+            ftp: 250,
+        };
+
+        expect(rc.querySelector('[data-card="endurance"] .card__title').textContent).toBe('Endurance');
+        expect(rc.querySelector('.rc-record').textContent).toBe('Best ever');
+        expect(it.querySelector('.card__title').textContent).toBe('Intervals');
+
+        setLocale('fr');
+        expect(rc.querySelector('[data-card="endurance"] .card__title').textContent).toBe('Endurance');
+        expect(rc.querySelector('.rc-record').textContent).toBe('Record absolu');
+        expect(it.querySelector('.card__title').textContent).toBe('Intervalles');
+
+        setLocale('nl');
+        expect(rc.querySelector('[data-card="endurance"] .card__title').textContent).toBe('Duurvermogen');
+        expect(rc.querySelector('.rc-record').textContent).toBe('Beste ooit');
+        expect(it.querySelector('.card__title').textContent).toBe('Intervallen');
     });
 });

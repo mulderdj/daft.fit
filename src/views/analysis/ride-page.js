@@ -16,6 +16,7 @@ import { openRide, rideFromHash } from './open-ride.js';
 import { confirmAction } from '../confirm.js';
 import { history as rideHistory } from '../../training/history.js';
 import { placeRiderMenu } from '../rider-pill.js';
+import { t } from '../../i18n/index.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
 import './ride-insights.js';
@@ -182,27 +183,27 @@ class RidePage extends HTMLElement {
 
     // the facts under the title; a run's pace from its summary, then from its file
     facts(s, run = null) {
-        const fact = (label, value) => (value === null || value === undefined || value === '' ? '' : `<div><dt>${label}</dt><dd>${value}</dd></div>`);
+        const fact = (key, value) => (value === null || value === undefined || value === '' ? '' : `<div><dt data-i18n="${key}">${esc(t(key))}</dt><dd>${value}</dd></div>`);
         const km = Number.isFinite(s.distance) && s.distance > 0 ? `${(s.distance / 1000).toFixed(1)}<small> km</small>` : null;
         if(isRunSport(s.sport)) {
             const paceS = run?.pace ?? (s.distance > 0 && s.duration > 0 ? s.duration / s.distance * 1000 : null);
             const gapS = run?.gapPace ?? (s.gapSpeed > 0 ? 1000 / s.gapSpeed : null);
             return `<dl class="df-stat-grid rp-facts">
-                ${fact('Time', esc(fmtDuration(run?.movingSeconds ?? s.duration ?? 0)))}
-                ${fact('Distance', run ? `${(run.distance / 1000).toFixed(1)}<small> km</small>` : km)}
-                ${fact('Pace', Number.isFinite(paceS) ? `${fmtPace(paceS)}<small> /km</small>` : null)}
-                ${fact('GAP', Number.isFinite(gapS) ? `${fmtPace(gapS)}<small> /km</small>` : null)}
-                ${fact('TSS', Number.isFinite(run?.rtss) ? run.rtss : Number.isFinite(s.tss) ? Math.round(s.tss) : null)}
-                ${fact('Avg HR', Number.isFinite(s.avgHr) ? `${Math.round(s.avgHr)}<small> bpm</small>` : null)}
+                ${fact('analysis.time', esc(fmtDuration(run?.movingSeconds ?? s.duration ?? 0)))}
+                ${fact('analysis.distance', run ? `${(run.distance / 1000).toFixed(1)}<small> km</small>` : km)}
+                ${fact('analysis.pace', Number.isFinite(paceS) ? `${fmtPace(paceS)}<small> /km</small>` : null)}
+                ${fact('analysis.gap', Number.isFinite(gapS) ? `${fmtPace(gapS)}<small> /km</small>` : null)}
+                ${fact('analysis.tss', Number.isFinite(run?.rtss) ? run.rtss : Number.isFinite(s.tss) ? Math.round(s.tss) : null)}
+                ${fact('analysis.avgHr', Number.isFinite(s.avgHr) ? `${Math.round(s.avgHr)}<small> bpm</small>` : null)}
             </dl>`;
         }
         return `<dl class="df-stat-grid rp-facts">
-                ${fact('Time', esc(fmtDuration(s.duration ?? 0)))}
-                ${fact('Distance', km)}
-                ${fact('TSS', Number.isFinite(s.tss) ? Math.round(s.tss) : null)}
-                ${fact('IF', Number.isFinite(s.if) ? s.if.toFixed(2) : null)}
-                ${fact('NP', Number.isFinite(s.np) ? `${Math.round(s.np)}<small> W</small>` : null)}
-                ${fact('Avg HR', Number.isFinite(s.avgHr) ? `${Math.round(s.avgHr)}<small> bpm</small>` : null)}
+                ${fact('analysis.time', esc(fmtDuration(s.duration ?? 0)))}
+                ${fact('analysis.distance', km)}
+                ${fact('analysis.tss', Number.isFinite(s.tss) ? Math.round(s.tss) : null)}
+                ${fact('analysis.if', Number.isFinite(s.if) ? s.if.toFixed(2) : null)}
+                ${fact('analysis.np', Number.isFinite(s.np) ? `${Math.round(s.np)}<small> W</small>` : null)}
+                ${fact('analysis.avgHr', Number.isFinite(s.avgHr) ? `${Math.round(s.avgHr)}<small> bpm</small>` : null)}
             </dl>`;
     }
 
@@ -219,7 +220,7 @@ class RidePage extends HTMLElement {
                 </button>` : '';
         return `
             <div class="rp-head cluster">
-                <button type="button" class="btn btn--icon rp-back" data-rp-back aria-label="Back">
+                <button type="button" class="btn btn--icon rp-back" data-rp-back data-i18n-aria="analysis.back" aria-label="${esc(t('analysis.back'))}">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg>
                 </button>
                 <div class="rp-titles">
@@ -234,12 +235,12 @@ class RidePage extends HTMLElement {
 
     renderNotFound() {
         this.innerHTML = `<div class="rp">
-            <div class="rp-head cluster"><button type="button" class="btn btn--icon rp-back" data-rp-back aria-label="Back">
+            <div class="rp-head cluster"><button type="button" class="btn btn--icon rp-back" data-rp-back data-i18n-aria="analysis.back" aria-label="${esc(t('analysis.back'))}">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
-                <h1 class="rp-title">Activity not found</h1>
+                <h1 class="rp-title" data-i18n="analysis.notFoundTitle">${esc(t('analysis.notFoundTitle'))}</h1>
                 <span class="page-head__rider" data-rider-slot></span></div>
-            <p class="card__note">This activity isn't on this device (any more).</p>
-            <button type="button" class="btn btn--secondary" data-rp-back>Back</button></div>`;
+            <p class="card__note" data-i18n="analysis.notFoundNote">${esc(t('analysis.notFoundNote'))}</p>
+            <button type="button" class="btn btn--secondary" data-rp-back data-i18n="analysis.back">${esc(t('analysis.back'))}</button></div>`;
         if(this.closest('.page.active')) placeRiderMenu();
     }
 
@@ -252,13 +253,13 @@ class RidePage extends HTMLElement {
 
     // what the rider can do about it: try again, when it may work then
     renderProblem(text, reason = '') {
-        const action = !reason ? `<button type="button" class="btn btn--secondary" data-rp-retry>Try again</button>` : '';
+        const action = !reason ? `<button type="button" class="btn btn--secondary" data-rp-retry data-i18n="analysis.tryAgain">${esc(t('analysis.tryAgain'))}</button>` : '';
         this.querySelector('.rp-body').innerHTML = `<div class="rp-problem card"><p>${esc(text)}</p>${action}</div>`;
     }
 
     renderRide() {
         const a = this.analysis;
-        const workout = this.context.workout?.name ? `<p class="card__note rp-workout">Planned: ${esc(this.context.workout.name)}</p>` : '';
+        const workout = this.context.workout?.name ? `<p class="card__note rp-workout">${esc(t('analysis.plannedPrefix', {name: this.context.workout.name}))}</p>` : '';
         const gpsPoints = (this.ride.samples ?? [])
             .filter(s => Number.isFinite(s.lat) && Number.isFinite(s.lon))
             .map(s => ({
@@ -276,7 +277,7 @@ class RidePage extends HTMLElement {
             ${workout}
             <section class="card rp-chart"><ride-chart></ride-chart></section>
             <section class="rp-intervals"></section>
-            ${hasRoute ? '<section class="card rp-route"><div class="card__head"><h2 class="card__title">Route</h2></div><route-map class="rp-map"></route-map></section>' : ''}
+            ${hasRoute ? `<section class="card rp-route"><div class="card__head"><h2 class="card__title" data-i18n="analysis.route">${esc(t('analysis.route'))}</h2></div><route-map class="rp-map"></route-map></section>` : ''}
             <ride-insights class="rp-insights"></ride-insights>
             ${this.run ? '<run-insights class="rp-insights"></run-insights>' : ''}
             <section class="rp-cards"></section>`;

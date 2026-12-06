@@ -18,6 +18,7 @@
 
 import './layout-editor.css';
 import { esc } from './training/format.js';
+import { t } from '../i18n/index.js';
 
 const HOLD_MS = 220;
 const SLOP = 8;          // px a finger may wander before the hold counts as a scroll
@@ -207,18 +208,18 @@ class LayoutEditor {
             <div class="le-insp__head">
                 <strong class="le-insp__title">${name}</strong>
                 <span class="le-insp__badge">${w}/${maxW} cols · ${h} ${h === 1 ? 'row' : 'rows'}</span>
-                <button type="button" class="btn btn--quiet btn--danger le-insp__remove" data-insp="hide" aria-label="Remove ${name}">Remove</button>
+                <button type="button" class="btn btn--quiet btn--danger le-insp__remove" data-insp="hide" aria-label="Remove ${name}">${esc(t('dialog.remove'))}</button>
             </div>
             <div class="le-insp__controls cluster cluster--wrap">
-                <div class="le-insp__group" role="group" aria-label="Width">
+                <div class="le-insp__group" role="group" aria-label="${esc(t('layout.width'))}">
                     <button type="button" class="btn btn--secondary le-insp__btn" data-insp="w-" ${w <= b.minW ? 'disabled' : ''} aria-label="Narrower ${name}">W −</button>
                     <button type="button" class="btn btn--secondary le-insp__btn" data-insp="w+" ${w >= b.maxW ? 'disabled' : ''} aria-label="Wider ${name}">W +</button>
                 </div>
-                <div class="le-insp__group" role="group" aria-label="Height">
+                <div class="le-insp__group" role="group" aria-label="${esc(t('layout.height'))}">
                     <button type="button" class="btn btn--secondary le-insp__btn" data-insp="h-" ${h <= b.minH ? 'disabled' : ''} aria-label="Shorter ${name}">H −</button>
                     <button type="button" class="btn btn--secondary le-insp__btn" data-insp="h+" ${h >= b.maxH ? 'disabled' : ''} aria-label="Taller ${name}">H +</button>
                 </div>
-                <div class="le-insp__group" role="group" aria-label="Order">
+                <div class="le-insp__group" role="group" aria-label="${esc(t('layout.order'))}">
                     <button type="button" class="btn btn--secondary le-insp__btn" data-insp="move-prev" ${i <= 0 ? 'disabled' : ''} aria-label="Move ${name} earlier">◀</button>
                     <button type="button" class="btn btn--secondary le-insp__btn" data-insp="move-next" ${i >= list.length - 1 ? 'disabled' : ''} aria-label="Move ${name} later">▶</button>
                 </div>
