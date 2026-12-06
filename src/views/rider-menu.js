@@ -120,12 +120,6 @@ class RiderMenu extends HTMLElement {
         this.renderPill();
     }
 
-    disconnectedCallback() {
-        this.abort?.abort();
-        this._offLocale?.();
-        this._offLocale = null;
-    }
-
     // --- pill ---
 
     renderPill() {
@@ -388,6 +382,8 @@ class RiderMenu extends HTMLElement {
 
     disconnectedCallback() {
         this.abort?.abort();
+        this._offLocale?.();
+        this._offLocale = null;
         clearTimeout(this._metricsSavedTimer);
     }
 }
