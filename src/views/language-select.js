@@ -20,7 +20,9 @@ class LanguageSelect extends HTMLElement {
         this.classList.add('df-field');
         this._ensureDom();
         this._sync();
+        this._select.removeEventListener('change', this._onChange);
         this._select.addEventListener('change', this._onChange);
+        this._unsub?.();
         this._unsub = onLocaleChange(() => this._sync());
     }
 
@@ -33,21 +35,30 @@ class LanguageSelect extends HTMLElement {
     }
 
     _ensureDom() {
-        if (this._built) return;
+        if (this._built && this._select?.isConnected) return;
         this._built = true;
 
-        const select = document.createElement('select');
-        select.className = 'df-field__input input';
+        let select = this.querySelector('select');
+        if (!select) {
+            select = document.createElement('select');
+            this.replaceChildren(select);
+        }
+        select.className = 'df-field__input input language-select__input';
         select.id = 'language-select-input';
 
-        for (const code of SUPPORTED_LOCALES) {
-            const opt = document.createElement('option');
-            opt.value = code;
-            opt.textContent = LOCALE_LABELS[code] ?? code;
-            select.append(opt);
+        const existingValues = Array.from(select.options).map(o => o.value);
+        const matches = existingValues.length === SUPPORTED_LOCALES.length &&
+            SUPPORTED_LOCALES.every((code, i) => existingValues[i] === code);
+        if (!matches) {
+            select.replaceChildren();
+            for (const code of SUPPORTED_LOCALES) {
+                const opt = document.createElement('option');
+                opt.value = code;
+                opt.textContent = LOCALE_LABELS[code] ?? code;
+                select.append(opt);
+            }
         }
 
-        this.replaceChildren(select);
         this._select = select;
     }
 

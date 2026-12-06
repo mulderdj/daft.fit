@@ -667,6 +667,18 @@ map-provider-config[hidden] { display: none; }
     max-width: 200px;
 }
 
+language-select.option--value {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.language-select__input {
+    min-height: var(--tap);
+    min-width: 120px;
+    max-width: 200px;
+}
+
 .material-seed__picker {
     width: var(--tap);
     height: var(--tap);

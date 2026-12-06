@@ -1276,8 +1276,14 @@
                         </div>
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
-                                <div class="option--name" data-i18n="settings.language">Language</div>
-                                <language-select class="option--value"></language-select>
+                                <label class="option--name" for="language-select-input" data-i18n="settings.language">Language</label>
+                                <language-select class="option--value df-field">
+                                    <select id="language-select-input" class="df-field__input input language-select__input" data-i18n-aria="settings.language" aria-label="Language">
+                                        <option value="en">English</option>
+                                        <option value="fr">Français</option>
+                                        <option value="nl">Nederlands</option>
+                                    </select>
+                                </language-select>
                             </div>
                         </div>
                         <div class="list--row--outer">

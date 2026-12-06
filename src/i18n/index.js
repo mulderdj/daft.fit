@@ -101,11 +101,17 @@ export function setLocale(locale, { persist = true } = {}) {
 }
 
 export function initI18n() {
+    const prev = currentLocale;
     const restored = readStoredLocale();
     currentLocale = restored;
     if (globalThis.document?.documentElement) {
         globalThis.document.documentElement.lang = restored;
     }
     applyTranslations(globalThis.document);
+    if (restored !== prev) {
+        for (const fn of listeners) {
+            try { fn(restored); } catch { /* isolate listener errors */ }
+        }
+    }
     return restored;
 }

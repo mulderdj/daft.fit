@@ -172,4 +172,34 @@ describe('i18n module and <language-select>', () => {
         expect(rc.querySelector('.rc-record').textContent).toBe('Beste ooit');
         expect(it.querySelector('.card__title').textContent).toBe('Intervallen');
     });
+
+    test('<language-select> adopts static Settings select markup and syncs on initI18n()', () => {
+        localStorage.setItem(STORAGE_KEY, 'fr');
+        document.body.innerHTML = `
+            <label for="language-select-input" data-i18n="settings.language">Language</label>
+            <language-select class="option--value df-field">
+                <select id="language-select-input" class="df-field__input input language-select__input" aria-label="Language">
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                    <option value="nl">Nederlands</option>
+                </select>
+            </language-select>
+        `;
+        const select = document.querySelector('#language-select-input');
+        expect(select).not.toBeNull();
+        expect(select.options.length).toBe(3);
+
+        // initI18n() restores persisted 'fr' and syncs already-connected <language-select>
+        expect(initI18n()).toBe('fr');
+        expect(select.value).toBe('fr');
+        expect(document.querySelector('[data-i18n="settings.language"]').textContent).toBe('Langue');
+
+        // User switches to nl via the adopted select
+        select.value = 'nl';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(getLocale()).toBe('nl');
+        expect(localStorage.getItem(STORAGE_KEY)).toBe('nl');
+        expect(document.documentElement.lang).toBe('nl');
+        expect(document.querySelector('[data-i18n="settings.language"]').textContent).toBe('Taal');
+    });
 });
