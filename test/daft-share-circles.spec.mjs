@@ -1,0 +1,175 @@
+// Phase 9 Batch 3: training circles. Invites with and without mutual approval,
+// keys by gift wrap, encrypted posts and files, a new key on every change of
+// members, and nothing readable on the relay or in storage.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { bytesToHex } from 'nostr-tools/utils';
+import { createSharingController } from '../src/daft-backend/sharing.js';
+import { createSharePosts, rideToShare } from '../src/daft-backend/share-posts.js';
+import { createShareCircles } from '../src/daft-backend/share-circles.js';
+import { readCircleMessage, unwrapCircleMessage, wrapCircleMessage } from '../src/daft-protocol/circles.js';
+import { readRide } from '../src/training/fit-records.js';
+import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
+
+const RELAY = 'wss://relay.mine.test';
+const BLOSSOM = 'https://blossom.mine.test';
+const START = Date.UTC(2026, 11, 7, 9, 0, 0);
+const RIDE = { start: START, name: 'Tempo', sport: 'cycling', duration: 600, distance: 5000, avgPower: 250, np: 255, avgHr: 150, maxHr: 160, tss: 15 };
+const samples = (n = 600) => Array.from({ length: n }, (_, t) => ({ t, power: 250, heartRate: 150, cadence: 90, speed: 8.3, distance: t * 8.3, lat: 45, lon: 5 + t * 0.0001, altitude: 300 }));
+
+function world() {
+  const net = createFakeRelays();
+  const store = createFakeBlossom();
+  const riders = [];
+  function rider() {
+    const sk = generateSecretKey();
+    const storage = memoryStorage();
+    storage.setItem('daftfit:nostr:epochs.v1', '{"current":{"epochKeyBase64":"old-plain"}}');
+    const sharing = createSharingController({ storage, getSecretKey: () => sk, WebSocketImpl: net.WebSocketImpl, fetchImpl: store.fetchImpl });
+    sharing.setEndpoints({ relays: [RELAY], blossom: [BLOSSOM] });
+    const posts = createSharePosts({ sharing, storage });
+    const circles = createShareCircles({ sharing, storage, getSecretKey: () => sk, getPubkey: () => getPublicKey(sk), getSettings: posts.getSettings });
+    const r = { sk, pk: getPublicKey(sk), storage, sharing, posts, circles };
+    riders.push(r);
+    return r;
+  }
+  const close = () => Promise.all(riders.map((r) => r.sharing.close()));
+  return { net, store, rider, riders, close };
+}
+
+test('control messages: only valid ones open, only for their recipient, sender proven by the seal', () => {
+  const a = generateSecretKey(), b = generateSecretKey(), c = generateSecretKey();
+  const msg = { t: 'accept', circle: 'a'.repeat(32), code: 'b'.repeat(32) };
+  const wrap = wrapCircleMessage(msg, a, getPublicKey(b), 1000);
+  assert.notEqual(wrap.pubkey, getPublicKey(a), 'the wrap is signed by a one-time key');
+  assert.deepEqual(unwrapCircleMessage(wrap, b), { from: getPublicKey(a), msg });
+  assert.equal(unwrapCircleMessage(wrap, c), null);
+  assert.equal(unwrapCircleMessage({ ...wrap, content: wrap.content.slice(1) }, b), null);
+  assert.equal(readCircleMessage({ t: 'key', circle: 'a'.repeat(32), epoch: 'x', key: 'k', members: [] }), null);
+  assert.equal(readCircleMessage({ t: 'shout', circle: 'a'.repeat(32) }), null);
+});
+
+test('mutual approval: accept waits for the owner; then shares are encrypted and readable by members only', async () => {
+  const w = world();
+  const owner = w.rider(), bob = w.rider();
+  const circle = await owner.circles.create({ name: 'Tuesday crew' });
+  assert.equal(circle.mutual, true);
+  assert.equal(owner.storage.getItem('daftfit:nostr:epochs.v1'), null, 'old unsealed keys removed');
+
+  await owner.circles.invite(circle.id, bob.pk);
+  await bob.circles.sync();
+  const [inv] = bob.circles.invites();
+  assert.equal(inv.name, 'Tuesday crew');
+  await bob.circles.accept(inv);
+
+  await owner.circles.sync();
+  assert.deepEqual(owner.circles.get(circle.id).members.map((m) => m.status), ['member', 'pending']);
+  await bob.circles.sync();
+  assert.equal(bob.circles.get(circle.id).status, 'joining', 'no key before the owner approves');
+  await assert.rejects(bob.circles.share({ circle: circle.id, rideId: 'r1', ride: rideToShare(RIDE), samples: samples() }), /Not an active member/);
+
+  await owner.circles.approve(circle.id, bob.pk);
+  await bob.circles.sync();
+  assert.equal(bob.circles.get(circle.id).status, 'active');
+
+  // nothing on the relay so far says which circle, who invited whom, or a key
+  const wire = JSON.stringify(w.net.wire);
+  assert.ok(!wire.includes(circle.id), 'circle id visible on the relay');
+  assert.ok(!wire.includes('Tuesday crew'));
+
+  await bob.circles.share({ circle: circle.id, rideId: 'r1', ride: rideToShare(RIDE), samples: samples(), withFile: true });
+  const feed = await owner.circles.feed(circle.id);
+  assert.equal(feed.length, 1);
+  assert.equal(feed[0].author, bob.pk);
+  assert.equal(feed[0].payload.summary.avgPowerW, 250, 'circles get power by default');
+  assert.equal(feed[0].payload.summary.name, 'Tempo');
+
+  const blob = w.store.blobs.get(feed[0].payload.file.sha256);
+  assert.equal(readRide(new DataView(blob.buffer)).samples.length, 0, 'the stored file is not readable without the key');
+  const fit = await owner.circles.fetchFile(feed[0].payload.file);
+  const read = readRide(new DataView(fit.buffer, fit.byteOffset, fit.byteLength));
+  assert.equal(read.samples.length, 600);
+  assert.ok(read.samples.every((s) => s.lat === null), 'GPS stays off for circles by default');
+  assert.equal(read.samples[10].power, 250);
+
+  const outsider = w.rider();
+  const stranger = await outsider.circles.feed(circle.id);
+  assert.deepEqual(stranger, []);
+
+  for (const r of w.riders) {
+    const text = JSON.stringify([...r.storage.map]);
+    assert.ok(!text.includes(bytesToHex(r.sk)), 'a rider key in storage');
+    assert.ok(!text.includes(feed[0].payload.file.key), 'a file key in plain storage');
+  }
+  await w.close();
+});
+
+test('no mutual approval: accepting a link is enough; a wrong code is ignored', async () => {
+  const w = world();
+  const owner = w.rider(), carol = w.rider(), mallory = w.rider();
+  const circle = await owner.circles.create({ name: 'Open loop', mutual: false });
+  const link = owner.circles.inviteLink(circle.id);
+  await carol.circles.accept(link);
+  await mallory.circles.accept({ ...link, code: 'f'.repeat(32) });
+  await owner.circles.sync();
+  await carol.circles.sync();
+  await mallory.circles.sync();
+  assert.equal(carol.circles.get(circle.id).status, 'active');
+  assert.equal(mallory.circles.get(circle.id).status, 'joining');
+  assert.deepEqual(owner.circles.get(circle.id).members.map((m) => m.pubkey), [owner.pk, carol.pk]);
+  await w.close();
+});
+
+test('removal and leaving make a new key: old posts stay readable, new ones do not', async () => {
+  const w = world();
+  const owner = w.rider(), bob = w.rider(), carol = w.rider();
+  const circle = await owner.circles.create({ name: 'Club', mutual: false });
+  const link = owner.circles.inviteLink(circle.id);
+  await bob.circles.accept(link);
+  await carol.circles.accept(link);
+  await owner.circles.sync();
+  await bob.circles.sync();
+  await carol.circles.sync();
+  assert.equal(carol.circles.get(circle.id).status, 'active');
+  const epochBefore = owner.circles.get(circle.id).epoch;
+
+  await owner.circles.share({ circle: circle.id, rideId: 'old', ride: rideToShare({ ...RIDE, name: 'Before' }), samples: [] });
+  await owner.circles.remove(circle.id, carol.pk);
+  assert.notEqual(owner.circles.get(circle.id).epoch, epochBefore);
+  await bob.circles.sync();
+  await owner.circles.share({ circle: circle.id, rideId: 'new', ride: rideToShare({ ...RIDE, name: 'After' }), samples: [] });
+
+  await carol.circles.sync();
+  assert.equal(carol.circles.get(circle.id).status, 'removed');
+  assert.deepEqual((await carol.circles.feed(circle.id)).map((p) => p.payload.summary.name), ['Before']);
+  assert.deepEqual((await bob.circles.feed(circle.id)).map((p) => p.payload.summary.name).sort(), ['After', 'Before']);
+
+  // removed stays removed, even with the code
+  await carol.circles.accept(link);
+  await owner.circles.sync();
+  assert.equal(owner.circles.get(circle.id).members.find((m) => m.pubkey === carol.pk).status, 'removed');
+
+  const epochMid = owner.circles.get(circle.id).epoch;
+  await bob.circles.leave(circle.id);
+  await owner.circles.sync();
+  assert.notEqual(owner.circles.get(circle.id).epoch, epochMid, 'leaving makes a new key too');
+  assert.equal(bob.circles.get(circle.id).status, 'left');
+
+  // unshare: gone from the feed
+  await owner.circles.unshare(circle.id, 'old');
+  assert.deepEqual((await owner.circles.feed(circle.id)).map((p) => p.payload.summary.name), ['After']);
+  await w.close();
+});
+
+test('per-circle categories: a circle can get GPS (trimmed) while others do not', async () => {
+  const w = world();
+  const owner = w.rider();
+  const a = await owner.circles.create({ name: 'Close friends' });
+  owner.circles.setCategories(a.id, { gps: true, powerHr: false });
+  const res = await owner.circles.share({ circle: a.id, rideId: 'r', ride: rideToShare(RIDE), samples: samples() });
+  assert.equal(res.redacted.hasRoute, true);
+  assert.equal(res.redacted.summary.avgPowerW, undefined);
+  assert.ok(!('lat' in res.redacted.samples[0]), 'the start is trimmed');
+  await w.close();
+});

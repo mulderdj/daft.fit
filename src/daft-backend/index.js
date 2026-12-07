@@ -7,6 +7,7 @@ import { platform } from '../platform/index.js';
 import { createDaftBackendController } from './backend.js';
 import { createSharingController } from './sharing.js';
 import { createSharePosts, rideToShare } from './share-posts.js';
+import { createShareCircles } from './share-circles.js';
 import {
   DEVICE_KEY,
   createDeviceKeyStore,
@@ -59,6 +60,13 @@ const sharePosts = createSharePosts({
   storage: riderStorage,
   getFollows: () => daftBackend.getFollows().map((f) => f.pubkey),
 });
+const shareCircles = createShareCircles({
+  sharing,
+  storage: riderStorage,
+  getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
+  getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
+  getSettings: () => sharePosts.getSettings(),
+});
 let started = false;
 
 function dispatchDaftStatus(state, message = '') {
@@ -104,11 +112,6 @@ function startDaftBackend() {
   sharing.flush().catch(() => {});
   globalThis.addEventListener?.('online', () => { sharing.flush().catch(() => {}); });
 
-  xf.sub('daft:epoch:rotate', () => {
-    const ep = daftBackend.rotateEpoch();
-    xf.dispatch('daft:epoch:rotated', { epochId: ep.epochId });
-  });
-
   return daftBackend;
 }
 
@@ -116,6 +119,7 @@ export {
   daftBackend,
   sharing,
   sharePosts,
+  shareCircles,
   keyVault,
   deviceKeys,
   pairedPhones,

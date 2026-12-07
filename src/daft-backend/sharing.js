@@ -106,6 +106,16 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
     return { event, ...result };
   }
 
+  /**
+   * Sends an event signed elsewhere (a gift wrap signs with a one-time key).
+   * @param {import('nostr-tools/pure').Event} event
+   */
+  async function publishSigned(event) {
+    outbox.add(event);
+    const result = await flush();
+    return { event, ...result };
+  }
+
   /** @param {import('nostr-tools/filter').Filter[]} filters @param {{timeoutMs?: number}} [options] */
   function query(filters, options) {
     return relays.query(getEndpoints().relays, filters, options);
@@ -145,6 +155,7 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
     setEndpoints,
     canContact,
     publish,
+    publishSigned,
     flush,
     query,
     uploadBlob,

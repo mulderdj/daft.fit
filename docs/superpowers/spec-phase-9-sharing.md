@@ -1,6 +1,6 @@
 # Phase 9: decentralized sharing
 
-Status: approved 2026-12-07 with all seven proposals in section 6. Batches 1 and 2 built (section 7).
+Status: approved 2026-12-07 with all seven proposals in section 6. Batches 1 to 3 built (section 7).
 Roadmap: Phase 9 in `roadmap-2026-11.md`. Builds on the sealed identity (Phase 1), pairing v2 (Phase 3) and
 scoped two-way sync (Phase 7).
 
@@ -129,11 +129,18 @@ without deleted posts). The posted `d` tag is random, never the app's ride id. `
 fetches from a host named in the event. `daft-fit/` (broken imports, replaced by `share-privacy.ts`) is deleted.
 Tests: `test/daft-share-posts.spec.mjs`. The settings screen and Share button are Batch 4.
 
+**Batch 3 (2026-12-07).** `daft-protocol/circles.ts` (control messages invite, accept, key, leave, removed, only
+inside NIP-59 gift wraps with an inner kind 1304; encrypted circle posts on kind 30078 bound to their `d` tag; a
+`.fit` encrypted once with its own key, carried inside the post; keys kept encrypted to the rider themselves with
+NIP-44), `daft-backend/share-circles.js` (create, invite by key or link code, accept, approve, remove, leave,
+per-circle categories, inbox sync, share, unshare, feed, fetch a file). The owner makes a new epoch key on every
+change of members, joins included, so a new member can't read older posts. Members are capped at 50. The old
+follower epochs, grants and publishing code in `backend.js` are removed, and their unsealed keys are deleted
+from storage on start. `epochs.ts` is no longer used (kept per decision 6). Tests: `test/daft-share-circles.spec.mjs`.
+
 Found while building, for later batches:
 - Batch 4: a `.fit` upload needs the Blossom server online at share time; only the signed event waits in the
   outbox. The Share button should say so when no server answers.
-- Batch 3: epoch keys and received grants are stored unsealed (`daftfit:nostr:epochs.v1`, `grants.v1`): the key
-  vault only seals identity-shaped records. Seal them before circles ship.
 - Batch 4: a desktop has its own rider key, so "only the phone signs" must mean: rides from the phone's replica
   are shared through the phone, never signed with the desktop's key.
 

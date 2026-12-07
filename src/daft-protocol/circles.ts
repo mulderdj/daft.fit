@@ -1,0 +1,184 @@
+// Training circles (Phase 9 Batch 3): the messages that run a circle, and
+// its encrypted posts.
+//
+// Control messages (invite, accept, key, leave, removed) travel only inside
+// NIP-59 gift wraps: relays see a one-time sender key and the recipient, never
+// who sent what to whom or that it is about a circle. A circle has one epoch
+// key at a time (AES-256-GCM); the owner makes a new one whenever a member
+// joins, leaves or is removed, and sends it to each member, so a new member
+// can't read what came before and a removed one can't read what comes after.
+//
+// A circle post is NIP-78 app data (kind 30078) whose content is encrypted
+// with the epoch key, bound to its `d` tag. A .fit goes to Blossom encrypted
+// once with its own key; that key travels inside the post.
+
+import * as nip44 from "nostr-tools/nip44";
+import * as nip59 from "nostr-tools/nip59";
+import { getPublicKey, verifyEvent } from "nostr-tools/pure";
+import { aesGcmDecrypt, aesGcmEncrypt, base64ToBytes, bytesToBase64, generateAes256Key } from "./crypto";
+import { CIRCLE_POST_D_PREFIX, CIRCLE_POST_KIND } from "./share-endpoints";
+import type { SharedSummary } from "./share-privacy";
+
+export const CIRCLE_RUMOR_KIND = 1304;
+export const GIFT_WRAP_KIND = 1059;
+export const CIRCLE_MAX_MEMBERS = 50;
+const CIRCLE_POST_VERSION = 1;
+
+const HEX16 = /^[0-9a-f]{16}$/;
+const HEX32 = /^[0-9a-f]{32}$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+
+export type CircleMessage =
+  | { t: "invite"; circle: string; name: string; code: string; mutual: boolean }
+  | { t: "accept"; circle: string; code: string }
+  | { t: "key"; circle: string; name: string; epoch: string; key: string; members: string[] }
+  | { t: "leave"; circle: string }
+  | { t: "removed"; circle: string };
+
+export interface CirclePostFile { url: string; sha256: string; size: number; key: string }
+export interface CirclePostPayload { v: number; summary: SharedSummary; file: CirclePostFile | null }
+
+export interface Template { kind: number; created_at: number; tags: string[][]; content: string }
+interface SignedEvent extends Template { id: string; pubkey: string; sig: string }
+
+const isKey = (s: unknown) => {
+  try { return typeof s === "string" && base64ToBytes(s).byteLength === 32; } catch { return false; }
+};
+
+/** Checks a decrypted control message field by field; anything else is null. */
+export function readCircleMessage(value: unknown): CircleMessage | null {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  if (typeof v.circle !== "string" || !HEX32.test(v.circle)) return null;
+  const name = typeof v.name === "string" ? v.name.trim().slice(0, 60) : "";
+  switch (v.t) {
+    case "invite":
+      return typeof v.code === "string" && HEX32.test(v.code) && typeof v.mutual === "boolean"
+        ? { t: "invite", circle: v.circle, name, code: v.code, mutual: v.mutual } : null;
+    case "accept":
+      return typeof v.code === "string" && HEX32.test(v.code) ? { t: "accept", circle: v.circle, code: v.code } : null;
+    case "key": {
+      const members = Array.isArray(v.members) ? v.members : [];
+      if (typeof v.epoch !== "string" || !HEX16.test(v.epoch) || !isKey(v.key)) return null;
+      if (members.length > CIRCLE_MAX_MEMBERS || !members.every((m) => typeof m === "string" && HEX64.test(m))) return null;
+      return { t: "key", circle: v.circle, name, epoch: v.epoch, key: v.key as string, members: members as string[] };
+    }
+    case "leave":
+    case "removed":
+      return { t: v.t, circle: v.circle };
+    default:
+      return null;
+  }
+}
+
+/** Gift-wraps a control message for one recipient (NIP-59). */
+export function wrapCircleMessage(msg: CircleMessage, senderSecretKey: Uint8Array, recipient: string, nowS: number): SignedEvent {
+  if (!HEX64.test(recipient)) throw new Error("recipient must be a hex pubkey");
+  return nip59.wrapEvent(
+    { kind: CIRCLE_RUMOR_KIND, created_at: nowS, tags: [["p", recipient]], content: JSON.stringify(msg) },
+    senderSecretKey,
+    recipient,
+  ) as SignedEvent;
+}
+
+/** Opens a gift wrap addressed to us; null for anything that isn't a valid circle message. */
+export function unwrapCircleMessage(wrap: unknown, secretKey: Uint8Array): { from: string; msg: CircleMessage } | null {
+  try {
+    const w = wrap as SignedEvent;
+    if (w?.kind !== GIFT_WRAP_KIND || !verifyEvent(w)) return null;
+    const me = getPublicKey(secretKey);
+    if (!w.tags.some((t) => t[0] === "p" && t[1] === me)) return null;
+    const rumor = nip59.unwrapEvent(w as never, secretKey);   // checks the seal's signature and author
+    if (rumor.kind !== CIRCLE_RUMOR_KIND || !HEX64.test(rumor.pubkey)) return null;
+    const msg = readCircleMessage(JSON.parse(rumor.content));
+    return msg ? { from: rumor.pubkey, msg } : null;
+  } catch {
+    return null;
+  }
+}
+
+export const newEpochId = () => bytesHex(globalThis.crypto.getRandomValues(new Uint8Array(8)));
+export const newCircleId = () => bytesHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+export const newEpochKey = () => bytesToBase64(generateAes256Key());
+
+function bytesHex(b: Uint8Array): string {
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+export const circlePostDTag = (circle: string, post: string) => `${CIRCLE_POST_D_PREFIX}${circle}:${post}`;
+
+/** The circle and post a `d` tag names, or null when it isn't a circle post. */
+export function readCirclePostDTag(d: unknown): { circle: string; post: string } | null {
+  if (typeof d !== "string" || !d.startsWith(CIRCLE_POST_D_PREFIX)) return null;
+  const [circle, post] = d.slice(CIRCLE_POST_D_PREFIX.length).split(":");
+  return HEX32.test(circle ?? "") && HEX32.test(post ?? "") ? { circle, post } : null;
+}
+
+/** An encrypted circle post, ready to sign. */
+export async function buildCirclePost(
+  { circle, post, epoch, key, payload, nowS }: { circle: string; post: string; epoch: string; key: string; payload: CirclePostPayload; nowS: number },
+): Promise<Template> {
+  const d = circlePostDTag(circle, post);
+  const { nonce, ciphertext } = await aesGcmEncrypt(enc.encode(JSON.stringify(payload)), base64ToBytes(key), enc.encode(d));
+  return {
+    kind: CIRCLE_POST_KIND,
+    created_at: nowS,
+    tags: [["d", d], ["epoch", epoch], ["alt", "Encrypted DAFT.fit training circle post"]],
+    content: `${bytesToBase64(nonce)}.${bytesToBase64(ciphertext)}`,
+  };
+}
+
+/** Decrypts a circle post with the epoch key it names; null if we don't have that key or it doesn't open. */
+export async function openCirclePost(
+  event: SignedEvent,
+  keyFor: (circle: string, epoch: string) => string | null,
+): Promise<{ circle: string; post: string; author: string; createdAt: number; payload: CirclePostPayload } | null> {
+  try {
+    if (event.kind !== CIRCLE_POST_KIND || !verifyEvent(event as never)) return null;
+    const d = event.tags.find((t) => t[0] === "d")?.[1];
+    const ids = readCirclePostDTag(d);
+    const epoch = event.tags.find((t) => t[0] === "epoch")?.[1] ?? "";
+    if (!ids || !HEX16.test(epoch)) return null;
+    const key = keyFor(ids.circle, epoch);
+    if (!key) return null;
+    const [n, c] = event.content.split(".");
+    const plain = await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(d as string));
+    const payload = JSON.parse(dec.decode(plain)) as CirclePostPayload;
+    if (payload?.v !== CIRCLE_POST_VERSION || !payload.summary) return null;
+    return { ...ids, author: event.pubkey, createdAt: event.created_at, payload };
+  } catch {
+    return null;
+  }
+}
+
+/** A .fit encrypted once with a key of its own: nonce || ciphertext. */
+export async function encryptFile(bytes: Uint8Array): Promise<{ data: Uint8Array; key: string }> {
+  const key = generateAes256Key();
+  const { nonce, ciphertext } = await aesGcmEncrypt(bytes, key);
+  const data = new Uint8Array(nonce.byteLength + ciphertext.byteLength);
+  data.set(nonce);
+  data.set(ciphertext, nonce.byteLength);
+  return { data, key: bytesToBase64(key) };
+}
+
+export async function decryptFile(data: Uint8Array, key: string): Promise<Uint8Array> {
+  return aesGcmDecrypt(data.subarray(12), base64ToBytes(key), data.subarray(0, 12));
+}
+
+/**
+ * Keys kept on this device, encrypted to the rider themselves (NIP-44 with
+ * their own key pair), so they are as safe at rest as the sealed rider key.
+ */
+export function sealForSelf(value: unknown, secretKey: Uint8Array): string {
+  const ck = nip44.v2.utils.getConversationKey(secretKey, getPublicKey(secretKey));
+  return nip44.v2.encrypt(JSON.stringify(value), ck);
+}
+
+export function openForSelf<T>(sealed: string, secretKey: Uint8Array): T {
+  const ck = nip44.v2.utils.getConversationKey(secretKey, getPublicKey(secretKey));
+  return JSON.parse(nip44.v2.decrypt(sealed, ck)) as T;
+}
+
+export { CIRCLE_POST_VERSION };
