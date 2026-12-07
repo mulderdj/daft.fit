@@ -195,6 +195,22 @@ function mergeWellnessRecord(existing, { rider = DEFAULT_RIDER, day, source, met
 /** @type {Promise<any>} one write after the other: each reads what the one before it left */
 let writing = Promise.resolve();
 
+/** @template T @param {() => Promise<T>} fn @returns {Promise<T>} a write of health data from elsewhere, in the same line */
+function inWellnessTurn(fn) {
+    const done = writing.then(fn);
+    writing = done.catch(() => {});
+    return done;
+}
+
+/** @type {Set<(before: Record<string, any> | null, after: Record<string, any>) => void>} */
+const savedListeners = new Set();
+
+/** hears of each day saved on this device @param {(before: Record<string, any> | null, after: Record<string, any>) => void} fn @returns {() => void} */
+function onWellnessSaved(fn) {
+    savedListeners.add(fn);
+    return () => { savedListeners.delete(fn); };
+}
+
 /**
  * Upserts one `(rider, day)` wellness record into IndexedDB `wellness`.
  * @param {{
@@ -207,9 +223,7 @@ let writing = Promise.resolve();
  * }} options
  */
 function upsertWellnessDay(options) {
-    const done = writing.then(() => writeWellnessDay(options));
-    writing = done.catch(() => {});
-    return done;
+    return inWellnessTurn(() => writeWellnessDay(options));
 }
 
 /** @param {Parameters<typeof upsertWellnessDay>[0]} options */
@@ -230,6 +244,7 @@ async function writeWellnessDay({ rider = DEFAULT_RIDER, day, source, metrics, i
     if (migrateLegacyKey && id !== day) {
         await idb.remove(WELLNESS_STORE, day).catch(() => {});
     }
+    for (const fn of savedListeners) { try { fn(existing ?? null, merged); } catch (e) { console.error(':wellness', e); } }
     return merged;
 }
 
@@ -285,4 +300,6 @@ export {
     upsertWellnessDay,
     upsertWellnessBatch,
     getWellnessDays,
+    inWellnessTurn,
+    onWellnessSaved,
 };

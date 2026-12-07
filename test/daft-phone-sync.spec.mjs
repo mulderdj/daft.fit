@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { idb, createIdbManager, DEFAULT_STORES } from '../src/storage/idb.js';
 import { history, summaryFromFit } from '../src/training/history.js';
+import { getWellnessDays, onWellnessSaved, upsertWellnessDay } from '../src/connectors/wellness-store.js';
 import { mergeRides } from '../src/training/merge.js';
 import { fit } from '../src/fit/fit.js';
 import { PairingError } from '../src/daft-protocol/pairing-v2.js';
@@ -43,7 +44,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
     rider: () => who.pubkey, kv: memoryKeyValue(), now: () => clock.now,
     read: {
       rides: async () => mergeRides(await there.read('rideSummaries'), (await there.read('externalRides')).filter((r) => r.source === 'fit')),
-      workouts: () => there.read('workouts'), plan: () => there.read('plan'), ratings: () => there.read('rideRatings'),
+      workouts: () => there.read('workouts'), plan: () => there.read('plan'), ratings: () => there.read('rideRatings'), wellness: () => getWellnessDays({ rider: 'default', idb: there }),
       profile: () => ({ ftp: 260 }),
       rideFile: async (id) => { const b = await bytesOf(there, id); return b ? { view: new DataView(b.buffer, b.byteOffset, b.byteLength) } : {}; },
     },
@@ -67,9 +68,12 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
         if (!link.up) throw new PairingError('unreachable', 'no phone');
         return link.wrap(phone.native.connect());
       },
+      beforeSending: async () => layer.fillHealth(await getWellnessDays({ rider: 'default', idb })),
       onStatus: (s) => statuses.push(s),
     });
-    const layer = createPhoneLayer({ rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
+    const layer = createPhoneLayer({
+      sharesHealth: () => (connection.linked()?.scopes ?? []).includes('write:wellness'),
+      rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
     history.connect({ phone: layer, toZwo: null });
     return { queue, connection, layer };
   };
@@ -425,6 +429,93 @@ test('the computer\'s library workouts: its own only', async () => {
   await p.layer.change([{ collection: 'workouts', id: 'mine', record: null }]);
   await p.connection.sync();
   assert.deepEqual((await p.there.getAll('workouts')).map((w) => w.id), ['phone']);
+});
+
+const HEALTH = ['read', 'write:wellness'];
+const D = '2026-12-06';
+const onPhone = (p, source, metrics, day = D) => upsertWellnessDay({ rider: 'default', day, source, metrics, idb: p.there });
+const onComputer = async (p, source, metrics, day = D) => {
+  const heard = [];
+  const off = onWellnessSaved((a, b) => heard.push(p.layer.healthSaved(a, b)));
+  await upsertWellnessDay({ rider: 'default', day, source, metrics, idb });
+  off();
+  await Promise.all(heard);
+};
+const phoneDay = (p, day = D) => p.there.get('wellness', `default:${day}`);
+
+test('health data: nothing without its own permission, the days from before once allowed, gone when taken away', async () => {
+  const p = await peers({ scopes: ['read', 'write:rides', 'write:plan'] });
+  await onPhone(p, 'garmin', { hrv: 61, restingHr: 47 });
+  await onComputer(p, 'garmin', { hrv: 50 }, '2026-12-05');
+  await p.addRide('r1', T0);
+  await p.connection.sync();
+  assert.deepEqual((await history.wellnessDays()).map((d) => d.day), ['2026-12-05']);
+  assert.deepEqual(await p.computer.replica.view.list(p.who.pubkey, 'wellness'), []);
+  assert.equal(await phoneDay(p, '2026-12-05'), undefined);
+  assert.deepEqual(await p.waiting(), []);
+
+  await p.phone.host.setScopes(p.grant.id, HEALTH);
+  await p.connection.sync();
+  assert.deepEqual((await history.wellnessDays()).map((d) => [d.day, d.hrv]), [['2026-12-05', 50], [D, 61]]);
+  assert.equal((await phoneDay(p, '2026-12-05')).hrv, 50);
+  assert.deepEqual((await idb.getAll('wellness')).map((d) => d.day), ['2026-12-05']);
+
+  await p.phone.host.setScopes(p.grant.id, ['read']);
+  await p.connection.sync();
+  assert.deepEqual((await history.wellnessDays()).map((d) => d.day), ['2026-12-05']);
+  assert.deepEqual(await p.computer.replica.view.list(p.who.pubkey, 'wellness'), []);
+});
+
+test('health data: each pair of sources, both ways, and the same sync twice changes nothing', async () => {
+  const order = ['intervals', 'garmin', 'manual'];
+  for (const a of order) {
+    for (const b of order) {
+      const p = await peers({ scopes: HEALTH });
+      await onPhone(p, a, { hrv: 40, spo2: 97 });
+      await onComputer(p, b, { hrv: 70, weight: 71 });
+      await p.connection.sync();
+      const wins = order.indexOf(b) > order.indexOf(a) ? 70 : 40;   // the same source: the phone's
+      const there = await phoneDay(p);
+      const [here] = await history.wellnessDays();
+      assert.deepEqual([there.hrv, there.spo2, there.weight], [wins, 97, 71], `phone ${a}, computer ${b}`);
+      assert.deepEqual([here.hrv, here.spo2, here.weight], [wins, 97, 71], `phone ${a}, computer ${b}`);
+      assert.equal(there.sources.hrv, wins === 70 ? b : a);
+      const { cursor } = p.computer.phones.get(p.who.pubkey);
+      await p.connection.sync();
+      assert.deepEqual([await p.waiting(), p.computer.phones.get(p.who.pubkey).cursor, await phoneDay(p)], [[], cursor, there]);
+    }
+  }
+});
+
+test('health data: a newer value from the same source arrives; typed on both, the phone\'s stays', async () => {
+  const p = await peers({ scopes: HEALTH });
+  await onComputer(p, 'garmin', { stress: 20 });
+  await p.connection.sync();
+  await onComputer(p, 'garmin', { stress: 35 });
+  assert.equal((await history.wellnessDays())[0].stress, 35);
+  await p.connection.sync();
+  assert.equal((await phoneDay(p)).stress, 35);
+  assert.deepEqual(p.notices, []);
+  p.link.up = false;
+  await onComputer(p, 'manual', { weight: 70 });
+  await onPhone(p, 'manual', { weight: 72 });
+  p.clock.now += 1000;
+  p.link.up = true;
+  await p.connection.sync();
+  assert.equal((await phoneDay(p)).weight, 72);
+  assert.equal((await history.wellnessDays())[0].weight, 72);
+  assert.deepEqual(p.notices.map((n) => [n.kind, n.collection]), [['conflict', 'wellness']]);
+});
+
+test('health data: only known values from known sources', async () => {
+  const p = await peers({ scopes: HEALTH });
+  const writes = p.phone.host && createPhoneWrites({ idb: p.there, kv: memoryKeyValue(), summaryFromFit });
+  let n = 0;
+  for (const data of [{}, { hrv: -4, sources: { hrv: 'manual' } }, { hrv: 50, sources: { hrv: 'me' } }, { hrv: 50 }, { hrv: 50, note: 'x', sources: { hrv: 'manual' } }, { hrv: 50, sources: { hrv: 'constructor' } }]) {
+    const r = await writes.apply({ eventId: String(n++), device: 'd', grant: 'g', collection: 'wellness', id: D, op: 'put', base: 'none', sha256: null, data }, () => true);
+    assert.equal(r.code, 'invalid', JSON.stringify(data));
+  }
+  assert.deepEqual(await p.there.getAll('wellness'), []);
 });
 
 test('revoked: the copy and the queue go; unreachable or another rider: they stay', async () => {

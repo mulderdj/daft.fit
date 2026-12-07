@@ -7,6 +7,7 @@
 
 import { xf } from '../functions.js';
 import { db } from '../db.js';
+import { riders } from '../riders.js';
 import { idb } from '../storage/idb.js';
 import { durable } from '../storage/durable.js';
 import { history, summaryFromFit } from '../training/history.js';
@@ -41,6 +42,7 @@ function phoneHost() {
       workouts: () => idb.read('workouts'),
       plan: () => idb.read('plan'),
       ratings: () => idb.read('rideRatings'),
+      wellness: () => history.wellnessDays(),
       profile: () => ({ ftp: /** @type {any} */ (db).ftp, weight: /** @type {any} */ (db).weight, lthr: thresholds.effective() }),
       rideFile: (id) => history.rideFile(id),
     },
@@ -60,6 +62,7 @@ function phoneHost() {
       summaryFromFit,
       toZwo: (workout) => zwo.write(zwo.fromInterval(workout)),
       isDeleted: source.isDeleted,
+      profile: () => riders.current().id,
       onChange: (collection, id) => {
         if (collection === 'rides') xf.dispatch('activity:received');
         if (collection === 'workouts') xf.dispatch('workouts:received', id);

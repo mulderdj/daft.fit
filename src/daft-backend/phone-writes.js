@@ -10,6 +10,9 @@
 //   - a ride's numbers come from its file, not from the computer
 //   - a planned workout that was ridden, or comes from intervals.icu, can't be
 //     changed by a computer; it can only be marked as ridden
+//   - health data is taken value by value: manual, then Garmin, then
+//     intervals.icu; of two values from the same source, the phone's stays
+//     unless the computer had seen it
 //
 // A ride's file arrives before its change and waits here. One nobody asked to
 // keep is dropped after an hour.
@@ -20,7 +23,8 @@ import { SYNC_MAX_ID_LENGTH } from '../daft-protocol/device-sync.js';
 import { normalizeGoalEvent } from '../training/season.js';
 import { matchRide } from '../training/plan.js';
 import { sameRide } from '../training/merge.js';
-import { contentOf, fieldsOf, stable, versionOf } from './phone-records.js';
+import { inWellnessTurn, mergeWellnessRecord, normalizeWellnessMetrics, SOURCE_PRECEDENCE, wellnessRecordId } from '../connectors/wellness-store.js';
+import { contentOf, fieldsOf, healthOf, healthOver, stable, versionOf } from './phone-records.js';
 
 /** @typedef {import('../daft-protocol/device-relay').DeviceWrite} DeviceWrite */
 /** @typedef {import('../daft-protocol/device-relay').WriteCode} WriteCode */
@@ -68,13 +72,14 @@ function planProblem(d) {
  *   summaryFromFit: (bytes: Uint8Array, meta: Record<string, any>, o: {ftp?: number, weight?: number}) => Promise<Record<string, any> | null>,
  *   toZwo?: (workout: any) => string | null,
  *   isDeleted?: (collection: string, id: string) => Promise<boolean>,
+ *   profile?: () => string,
  *   onChange?: (collection: string, id: string) => void,
  *   now?: () => number,
  *   filesPerDay?: number,
- * }} o isDeleted: the phone told computers that this record is gone
+ * }} o isDeleted: the phone told computers that this record is gone; profile: whose health data
  * @returns {Required<import('./phone-host.js').Writes>}
  */
-function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDeleted = async () => false, onChange = () => {}, now = Date.now, filesPerDay = FILES_PER_DAY }) {
+function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDeleted = async () => false, profile = () => 'default', onChange = () => {}, now = Date.now, filesPerDay = FILES_PER_DAY }) {
   /** @type {Promise<unknown>} one after the other */
   let turn = Promise.resolve();
   /** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
@@ -242,6 +247,43 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
     return OK;
   }
 
+  /** @param {DeviceWrite} w @param {() => boolean} allowed */
+  async function wellness(w, allowed) {
+    const day = w.id;
+    const data = w.data ?? {};
+    const values = healthOf(data);
+    const { sources = {}, ...metrics } = values;
+    if (w.op !== 'put' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day)) || !Object.keys(metrics).length
+        || stable(values) !== stable(data) || stable(normalizeWellnessMetrics(metrics)) !== stable(metrics)
+        || !Object.values(sources).every((s) => Object.hasOwn(SOURCE_PRECEDENCE, s))) return no('invalid', 'bad health data');
+    const rider = profile();
+    const id = wellnessRecordId(rider, day);
+    let kept = false;   // a value the rider typed on both devices
+    /** @type {Answer} */
+    let answer = no('error', 'the store isn\'t open');
+    let wrote = false;
+    await inWellnessTurn(() => idb.change('wellness', (all) => {
+      const mine = (/** @type {any} */ r) => (r.rider ?? 'default') === rider && r.day === day;
+      const cur = all.find((r) => r.id === id) ?? all.find(mine) ?? null;
+      const seen = versionOf('wellness', healthOf(cur)) === w.base;
+      const take = healthOver(cur, values, { equal: seen });
+      const asked = healthOver(cur, values, { equal: true });
+      kept = Object.entries(asked?.sources ?? {}).some(([f, s]) => s === 'manual' && !(take && f in take));
+      answer = OK;
+      if (!take) return null;
+      if (!allowed()) { answer = no('revoked', 'access was taken away'); return null; }
+      let next = cur;
+      for (const source of new Set(Object.values(take.sources))) {
+        const part = Object.fromEntries(Object.keys(take.sources).filter((f) => take.sources[f] === source).map((f) => [f, take[f]]));
+        next = mergeWellnessRecord(next, { rider, day, source: /** @type {any} */ (source), metrics: part, now: now() });
+      }
+      wrote = true;
+      return [next];
+    }));
+    if (wrote) onChange('wellness', day);
+    return answer === OK && kept ? no('conflict', 'changed on the phone') : answer;
+  }
+
   /** @param {DeviceWrite} w @param {() => boolean} allowed @returns {Promise<Answer>} */
   async function store(w, allowed) {
     switch (w.collection) {
@@ -249,6 +291,7 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
       case 'ratings': return ratings(w, allowed);
       case 'workouts': return workouts(w, allowed);
       case 'rides': return rides(w, allowed);
+      case 'wellness': return wellness(w, allowed);
       default: return no('invalid', 'not supported');
     }
   }

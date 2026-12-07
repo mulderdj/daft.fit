@@ -338,6 +338,12 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
     view,
     apply,
     putRideFile,
+    /** drop one collection, e.g. once the phone doesn't share it any more @param {string} rider @param {string} name */
+    async drop(rider, name) {
+      checkName(name);
+      cache.delete(slot(rider, name));
+      await kv.delete(slot(rider, name));
+    },
     /** drop a rider's copy and files (e.g. after unpairing) @param {string} rider */
     async forget(rider) {
       for (const name of Object.keys(SYNC_COLLECTIONS)) {
@@ -353,6 +359,19 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
 }
 
 // --- sync -----------------------------------------------------------------------
+
+/**
+ * What the phone allows from now on. Health data comes and goes with its
+ * permission: newly allowed, the next sync starts from the beginning (the
+ * days from before are older than the last position); taken away, it goes.
+ * @param {{phones: ReturnType<typeof createPairedPhoneStore>, replica: ReturnType<typeof createReplicaStore>, rider: string, scopes: string[]}} o
+ */
+async function useScopes({ phones, replica, rider, scopes }) {
+  const had = (phones.get(rider)?.scopes ?? []).includes('write:wellness');
+  const has = scopes.includes('write:wellness');
+  phones.update(rider, { scopes, ...(has && !had ? { cursor: 0 } : {}) });
+  if (had && !has) await replica.drop(rider, 'wellness');
+}
 
 /**
  * Reads the rider's data over an open channel. `send` takes only `req`,
@@ -542,7 +561,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     // the rider changed what this computer may do
     if (opened && typeof opened === 'object' && opened.type === 'welcome') {
       const scopes = normalizeScopes(opened.grant?.scopes);
-      phones.update(rider, { scopes });
+      await useScopes({ phones, replica, rider, scopes });
       onStatus({ state: 'access', scopes });
       return;
     }
@@ -566,7 +585,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
 
   const api = Object.freeze({
     /** ask for everything since the last sync */
-    request(collections = Object.keys(SYNC_COLLECTIONS)) {
+    request(collections = Object.keys(SYNC_COLLECTIONS).filter((c) => c !== 'wellness' || (phones.get(rider)?.scopes ?? []).includes('write:wellness'))) {
       const since = phones.get(rider)?.cursor ?? 0;
       send({ type: 'req', since, collections });
       onStatus({ state: 'syncing', since });
@@ -847,10 +866,7 @@ function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus
         const { welcome, channel } = signIn.open(msg);
         done = true;
         clearTimeout(timer);
-        phones.update(rider, {
-          scopes: welcome.grant.scopes,
-          pin: { ...record.pin, hosts: welcome.hosts, port: welcome.port },
-        });
+        phones.update(rider, { pin: { ...record.pin, hosts: welcome.hosts, port: welcome.port } });
         /** @type {Transport} */
         const relay = {
           send: (m) => transport.send(m),
@@ -859,8 +875,10 @@ function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus
           onClose: (cb) => { closed = cb; },
         };
         const sync = createDeviceSync({ channel, transport: relay, rider, phones, replica, onStatus });
-        onStatus({ state: 'connected', scopes: welcome.grant.scopes });
-        resolve({ sync, scopes: welcome.grant.scopes });
+        useScopes({ phones, replica, rider, scopes: welcome.grant.scopes }).then(() => {
+          onStatus({ state: 'connected', scopes: welcome.grant.scopes });
+          resolve({ sync, scopes: welcome.grant.scopes });
+        }).catch((err) => { sync.stop(); reject(err); });
       } catch (err) {
         failed(err);
       }

@@ -34,14 +34,15 @@ const SCOPE = { plan: 'write:plan', workouts: 'write:plan', rides: 'write:rides'
  *   profile: () => string,
  *   connect: (pin: {hosts: string[], port: number, fingerprint: string}) => Promise<import('./device-sync.js').Transport>,
  *   rideBytes: (id: string) => Promise<Uint8Array | null>,
+ *   beforeSending?: () => Promise<void>,
  *   onStatus?: (s: PhoneStatus) => void,
  *   onData?: () => void,
  *   everyMs?: number,
  *   afterChangeMs?: number,
  *   filesPerRun?: number,
- * }} o onData: the phone's copy or the queue changed
+ * }} o beforeSending: the copy is up to date; onData: the copy or the queue changed
  */
-function createPhoneConnection({ phones, replica, queue, deviceKeys, profile, connect, rideBytes, onStatus = () => {}, onData = () => {}, everyMs = 300_000, afterChangeMs = 3000, filesPerRun = 50 }) {
+function createPhoneConnection({ phones, replica, queue, deviceKeys, profile, connect, rideBytes, beforeSending = async () => {}, onStatus = () => {}, onData = () => {}, everyMs = 300_000, afterChangeMs = 3000, filesPerRun = 50 }) {
   /** @type {PhoneState} */
   let state = 'none';
   /** @type {Promise<void> | null} */
@@ -141,6 +142,7 @@ function createPhoneConnection({ phones, replica, queue, deviceKeys, profile, co
       open = sync;
       await sync.pull();
       await queue.reconcile(p.rider);
+      await beforeSending();
       if (await push(sync, p)) {
         changed = true;
         await sync.pull();

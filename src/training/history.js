@@ -27,7 +27,8 @@ import { xf } from '../functions.js';
 import { idb } from '../storage/idb.js';
 import { uuid } from '../storage/uuid.js';
 import { riders } from '../riders.js';
-import { upsertWellnessDay, getWellnessDays } from '../connectors/wellness-store.js';
+import { upsertWellnessDay, getWellnessDays, wellnessRecordId } from '../connectors/wellness-store.js';
+import { healthOver, withHealth } from '../daft-backend/phone-records.js';
 import { rideSummary, SUMMARY_VERSION } from './summary.js';
 import { fitToSamples } from './fit-records.js';
 import { matchRide } from './plan.js';
@@ -152,8 +153,20 @@ async function replicaSyncRides() {
 
 async function wellnessDays(riderId = undefined) {
     try {
-        const r = riderId ?? riders.current?.()?.id ?? 'default';
-        return await getWellnessDays({rider: r, idb});
+        const current = riders.current?.()?.id ?? 'default';
+        const r = riderId ?? current;
+        const own = await getWellnessDays({rider: r, idb});
+        const p = phone();
+        if(!p || r !== current) return own;
+        // value by value the best source; of the same source, the phone's
+        const byDay = new Map(own.map(d => [d.day, d]));
+        for(const [day, there] of await p.wellness()) {
+            const mine = byDay.get(day);
+            const values = withHealth(there, healthOver(there, mine));
+            byDay.set(day, {...(mine ?? {id: wellnessRecordId(r, day), rider: r, day}), ...values,
+                ...(values.restingHr != null ? {restingHR: values.restingHr} : {}), ...(values.sleepSeconds != null ? {sleep: values.sleepSeconds} : {})});
+        }
+        return [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     } catch(e) { return []; }
 }
 

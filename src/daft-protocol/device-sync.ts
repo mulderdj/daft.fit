@@ -60,6 +60,7 @@ export const SYNC_COLLECTIONS: Readonly<Record<string, CollectionRule>> = Object
   plan: { deletable: true, singleton: false },       // planned sessions
   ratings: { deletable: true, singleton: false },    // how a ride felt
   profile: { deletable: false, singleton: true },    // FTP, weight, zones
+  wellness: { deletable: false, singleton: false },  // health data, by day; only with write:wellness
 });
 
 export type CollectionName = keyof typeof SYNC_COLLECTIONS & string;
@@ -597,7 +598,7 @@ export function createPhoneSyncResponder({
         const file = await fileAnswer(req);
         return { ...file, close: channel.closed };
       }
-      const collections = gate ? req.collections.filter((collection) => may(granted, "REQ", { collection }).ok) : req.collections;
+      const collections = req.collections.filter((collection) => (gate ? may(granted, "REQ", { collection }).ok : collection !== "wellness"));
       const { data, cursor } = await source.collect(collections);
       // reading takes a moment: the rider may have revoked meanwhile
       if (channel.closed) { done = true; return { frames: [], close: true }; }

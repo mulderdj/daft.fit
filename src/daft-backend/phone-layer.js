@@ -7,7 +7,9 @@
 //
 
 import { sha256Hex } from '../daft-protocol/blob-sync.js';
-import { fieldsOf } from './phone-records.js';
+import { fieldsOf, healthOver, stable, withHealth } from './phone-records.js';
+
+const HEALTH_DAYS = 90;
 
 /**
  * @param {{
@@ -15,9 +17,10 @@ import { fieldsOf } from './phone-records.js';
  *   view: ReturnType<typeof import('./device-sync.js').createReplicaStore>['view'],
  *   queue: ReturnType<typeof import('./phone-queue.js').createPhoneQueue>,
  *   rideBytes: (id: string) => Promise<Uint8Array | null>,
- * }} o rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
+ *   sharesHealth?: () => boolean,
+ * }} o sharesHealth: the phone allows it; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
  */
-function createPhoneLayer({ rider, view, queue, rideBytes }) {
+function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false }) {
   const who = () => /** @type {string} */ (rider());
 
   /** the copy with the unconfirmed changes on top @param {'plan' | 'ratings'} name @returns {Promise<{records: Map<string, any>, gone: Set<string>}>} */
@@ -35,8 +38,51 @@ function createPhoneLayer({ rider, view, queue, rideBytes }) {
     return { records, gone };
   }
 
+  const healthWaiting = async () => new Map((await queue.items(who())).filter((i) => i.collection === 'wellness').map((i) => [i.id, i.data]));
+
+  /** @param {Array<[string, Record<string, any>]>} days values to send, by day */
+  async function sendHealth(days) {
+    const waiting = await healthWaiting();
+    const changes = days.map(([id, values]) => ({ collection: /** @type {const} */ ('wellness'), id, record: withHealth(waiting.get(id), values) }))
+      .filter((c) => stable(c.record) !== stable(waiting.get(c.id) ?? {}));
+    if (changes.length) await queue.put(who(), changes);
+  }
+
   return Object.freeze({
     active: () => rider() !== null,
+
+    /** the phone's health data by day, with what was saved here and isn't there yet @returns {Promise<Map<string, Record<string, any>>>} */
+    async wellness() {
+      if (!sharesHealth()) return new Map();
+      const waiting = await healthWaiting();
+      /** @type {Map<string, Record<string, any>>} */
+      const days = new Map((await view.list(who(), 'wellness')).map((v) => [v.id, v.data]));
+      for (const [day, values] of waiting) days.set(day, withHealth(days.get(day), healthOver(days.get(day), values, { equal: true })));
+      return days;
+    },
+    /** a day saved on this computer: the values that changed @param {Record<string, any> | null} before @param {Record<string, any>} after */
+    async healthSaved(before, after) {
+      if (!rider() || !sharesHealth()) return;
+      const changed = healthOver(before, after, { equal: true });
+      const values = changed && healthOver((await view.get(who(), 'wellness', after.day))?.data, changed, { equal: true });
+      if (values) await sendHealth([[after.day, values]]);
+    },
+    /**
+     * What this computer has of the last weeks and the phone has not, or from
+     * a lesser source. Never another value from the same source: both devices
+     * would keep changing each other's.
+     * @param {any[]} days this computer's own, oldest first
+     */
+    async fillHealth(days) {
+      if (!rider() || !sharesHealth()) return;
+      /** @type {Array<[string, Record<string, any>]>} */
+      const send = [];
+      for (const d of days.slice(-HEALTH_DAYS)) {
+        const values = healthOver((await view.get(who(), 'wellness', d.day))?.data, d);
+        if (values) send.push([d.day, values]);
+      }
+      await sendHealth(send);
+    },
 
     /** the phone's rides, marked onPhone */
     rides: async () => (await view.list(who(), 'rides')).map((v) => /** @type {Record<string, any>} */ ({ ...v.data, id: v.id, onPhone: true })),

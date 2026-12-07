@@ -11,7 +11,7 @@
 //
 
 import { WRITE_MAX_CONTENT, createWriteEvent } from '../daft-protocol/device-relay.js';
-import { contentOf, versionOf } from './phone-records.js';
+import { contentOf, healthOver, stable, versionOf } from './phone-records.js';
 
 /** @typedef {import('../daft-protocol/device-relay').WriteCollection} WriteCollection */
 /**
@@ -151,7 +151,7 @@ function createPhoneQueue({ kv, view, onChange = () => {}, onNotice = () => {}, 
       else if (code === 'error') i.state = 'waiting';
       else {
         items = items.filter((v) => v !== i);
-        if (!(i.collection === 'rides' && code === 'deleted')) await notice(rider, i, code);
+        if (!(i.collection === 'rides' && code === 'deleted') && !(i.collection === 'wellness' && code === 'invalid')) await notice(rider, i, code);
       }
       await kv.set(key(rider), items);
     }),
@@ -171,6 +171,15 @@ function createPhoneQueue({ kv, view, onChange = () => {}, onNotice = () => {}, 
         const deleted = await view.isDeleted(rider, i.collection, i.id);
         if (i.collection === 'rides') { if (!copy && !deleted) left.push(i); continue; }
         const version = versionOf(i.collection, copy?.data);
+        if (i.collection === 'wellness') {
+          // value by value: what the phone has or knows better doesn't wait
+          const still = healthOver(copy?.data, i.data, { equal: version === i.base });
+          const asked = healthOver(copy?.data, i.data, { equal: true });
+          if (Object.entries(asked?.sources ?? {}).some(([f, s]) => s === 'manual' && !(still && f in still))) await notice(rider, i, 'conflict');
+          if (!still) continue;
+          left.push(version === i.base && stable(still) === stable(i.data) ? i : { ...i, data: still, base: version, event: null });
+          continue;
+        }
         if (i.op === 'put' && deleted) { await notice(rider, i, 'deleted'); continue; }
         if (version === result(i)) continue;
         if (version !== i.base) {

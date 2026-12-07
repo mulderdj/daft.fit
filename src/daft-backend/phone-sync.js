@@ -12,6 +12,7 @@ import { xf } from '../functions.js';
 import { riders } from '../riders.js';
 import { idb } from '../storage/idb.js';
 import { fromBase64Url } from '../daft-protocol/pairing-v2.js';
+import { getWellnessDays, onWellnessSaved } from '../connectors/wellness-store.js';
 import { history, toDataView } from '../training/history.js';
 import { isRecordedHere } from '../training/ride-files.js';
 import { deviceKeys, pairedPhones, replica } from './index.js';
@@ -44,6 +45,7 @@ const phoneConnection = createPhoneConnection({
   profile: () => riders.current().id,
   connect: (pin) => openPinnedTransport(/** @type {any} */ (desktopBridge()), { ...pin, fingerprint: fromBase64Url(pin.fingerprint, 32) }),
   rideBytes,
+  beforeSending: async () => layer.fillHealth(await getWellnessDays({ rider: riders.current().id })),
   onStatus: (s) => xf.dispatch('phone-sync:status', s),
   onData: () => xf.dispatch('training:changed', Date.now()),
 });
@@ -53,6 +55,7 @@ const layer = createPhoneLayer({
   view: replica.view,
   queue: phoneQueue,
   rideBytes,
+  sharesHealth: () => (phoneConnection.linked()?.scopes ?? []).includes('write:wellness'),
 });
 
 let started = false;
@@ -69,6 +72,7 @@ function startPhoneSync() {
   xf.sub('workout:saved', (/** @type {any} */ w) => library(w.id, w));
   xf.sub('workout:added', (/** @type {any} */ w) => library(w.id, w));
   xf.sub('ui:workout:remove', (/** @type {string} */ id) => library(id, null));
+  onWellnessSaved((before, after) => { layer.healthSaved(before, after).catch((e) => console.error(':phone-sync', e)); });
   // the screen that pairs and forgets (views/phone-connect.js)
   xf.sub('phone-sync:forget', (/** @type {string} */ rider) => { phoneConnection.forget(rider).catch((e) => console.error(':phone-sync', e)); });
   xf.sub('phone-sync:paired', () => {

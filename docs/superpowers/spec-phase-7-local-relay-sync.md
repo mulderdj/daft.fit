@@ -1,6 +1,6 @@
 # Phase 7: two-way sync with the phone
 
-Status (2026-12-07): the proposals in section 8 are approved. Batch 1 is built. [Roadmap](roadmap-2026-11.md).
+Status (2026-12-07): the proposals in section 8 are approved. Batches 1 and 2 are built. [Roadmap](roadmap-2026-11.md).
 
 **Goal:** a paired computer can send rides, plan changes and health data to the rider's phone, as far as the rider allows it, and loses that the moment the rider revokes it. The phone's rides show up in the computer's own screens and in `daft-mcp`. The account key (`nsec`) and the Garmin and intervals.icu keys stay where they are.
 
@@ -151,14 +151,16 @@ The phone's version is the version. A computer asks for a change; the phone chec
 
 **On the computer, `history` reads three layers:** its own stores, the phone's copy, and changes not confirmed yet. The rider chooses once which profile on the computer a phone belongs to. Nothing from the copy is written into the computer's own stores, so forgetting a phone removes exactly its data.
 
-**No loops:** only what the rider does on the computer goes into the queue. What came from the phone never does. The times and sync notes on a record are left out of its hash, so a sync alone changes nothing.
+New plan entries made on a paired computer belong to the phone. What the computer had planned before stays its own and isn't sent, and neither are rides from before the pairing.
+
+**No loops:** only what the rider does on the computer goes into the queue, and health data this computer has and the phone doesn't, or from a lesser source. What came from the phone never does. The times and sync notes on a record are left out of its hash, so a sync alone changes nothing.
 
 | Data | Rule |
 | --- | --- |
 | Rides | The same ride: same id or same file hash, else the 80 % overlap rule in `merge.js`. Best source: trainer `.fit`, then Garmin, then an imported `.fit`, then intervals.icu. The phone works out the summary from the `.fit` itself and takes only name, workout, FTP and weight from the computer |
 | Plan | `base` decides, not the clock. A ridden entry wins from any edit. One intervals.icu event is one entry, whichever device fetched it. **Only the phone sends phone entries to intervals.icu**, or the event would be made twice |
 | Ratings and notes | `base` decides |
-| Health | Per value: manual, then Garmin, then intervals.icu (`mergeWellnessRecord`). For two manual values, `base` decides |
+| Health | Per value: manual, then Garmin, then intervals.icu (`mergeWellnessRecord`). For two values from the same source, `base` decides |
 
 **Deleting:**
 

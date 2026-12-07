@@ -8,6 +8,8 @@
 //   workouts  the 'workouts' store (the rider's own workouts)
 //   plan      the 'plan' store; entries marked deleted become tombstones
 //   ratings   the 'rideRatings' store (how a ride felt, and the rider's notes)
+//   wellness  health data, one record a day with each value's source; only
+//             sent to a computer the rider allowed to have it
 //   profile   one record, "self": FTP, weight and threshold heart rate
 //             (lthr: {cycling, running}); power zones are fixed shares of
 //             FTP, so the computer works them out
@@ -34,7 +36,7 @@
 // fails has to throw.
 //
 
-import { stable } from './phone-records.js';
+import { healthOf, stable } from './phone-records.js';
 
 /** @typedef {import('../daft-protocol/device-sync').CollectionName} CollectionName */
 /** @typedef {import('../daft-protocol/device-sync').PhoneData} PhoneData */
@@ -74,6 +76,7 @@ function clean(r) {
  *     workouts: () => Promise<any[]>,
  *     plan: () => Promise<any[]>,
  *     ratings: () => Promise<any[]>,
+ *     wellness?: () => Promise<any[]>,
  *     profile: () => Promise<Record<string, any>> | Record<string, any>,
  *     rideFile?: (id: string) => Promise<{view?: DataView, reason?: string}>,
  *   },
@@ -113,6 +116,10 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
         rpe: Number.isInteger(r.rpe) ? r.rpe : null,
         ...(typeof r.notes === 'string' && r.notes ? { notes: r.notes } : {}),
       }));
+      case 'wellness':
+        return ((await read.wellness?.()) ?? [])
+          .map((d) => /** @type {[string, Record<string, any>]} */ ([String(d?.day), healthOf(d)]))
+          .filter(([day, values]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Object.keys(values).length > 0);
       case 'profile': {
         const p = (await read.profile()) ?? {};
         /** @type {Record<string, any>} */
