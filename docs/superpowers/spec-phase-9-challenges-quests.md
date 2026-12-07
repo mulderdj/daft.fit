@@ -1,6 +1,6 @@
 # Phase 9b: challenges, quests and opt-in leaderboards
 
-Status: design input from DJ, 2026-12-07. 9b's full spec (batches, tests) is written after 9a ships; this file
+Status: design input from DJ, 2026-12-07; audit and batch plan added 2026-12-07 (sections 4 to 7), awaiting DJ's OK. Parent: `spec-phase-9-sharing.md`, section 5.
 holds the agreed direction so 9a doesn't build against it. Parent: `spec-phase-9-sharing.md`, section 5.
 
 ## Community badge value, zero-authority curation and consumer UX
@@ -68,3 +68,86 @@ Award (kind 8) tags:
 3. **What a witness signs:** the proof JSON, the claim event id, or both; and whether 2 witnesses is per circle.
 4. **`fit_sha256_prefix`** (48 bits) lets the athlete later prove which file was graded without publishing it;
    the full hash would let anyone holding the file confirm it. Prefix is the privacy-friendly default.
+
+## 4. Audit (2026-12-07, against PR 5 at 82ac389)
+
+| Needed by 9b | Already there | Missing |
+|---|---|---|
+| Signing, publishing, offline queue | `sharing.js` (relays with NIP-42, Blossom, outbox), `relay-client.js`, `assertNoSecrets` on outbox saves | kinds 8, 30009, 10008, 30000; a check on every outbound event, not only outbox saves |
+| Circles as witness pool | `share-circles.js`: members, encrypted posts with the redacted `.fit` and its key | witness request and reply messages; quorum logic |
+| Phone signs for computer | `share` scope, `share-requests` collection, phone confirms then signs (Batch 4) | request types for claim, witness, challenge and club list |
+| Grading inputs | `analyseRide` (intervals with targets, `plannedVsActual`, W'bal min, decoupling), `summary.decoupling`, `readRide` | one deterministic grader over a `.fit`; a single compliance % (none exists per ride; `planCompliance` is weekly) |
+| QR and links | `qr-code.js` (versions 1 to 10, level L, 271 bytes max), `daftfit://pair` and `daftfit://circle` links | a signed definition does not fit as JSON (about 600 bytes) |
+| Workouts for quest stages | workout library with `toZwo`, plan collection | stage workouts as %FTP steps, added on unlock |
+| Platform curator keys | none: no 64-hex constants, no "official" keys anywhere in `src/` | keep it so (test) |
+
+French ride page, 412 px: `.rp-body` is a grid with an implicit `auto` column, so its width is the widest
+child's min-content. The interval table header ("Intervalles · Afficher les récupérations (7) · Modifier") is
+413 px wide in French. Fix: `grid-template-columns: minmax(0, 1fr)` on `.rp-body` and let that header wrap.
+
+## 5. Proposals for the open points
+
+1. **Who signs a club's award: the athlete.** The athlete's kind 8 cites the club's definition (`a` tag) and
+   carries `proof`; DAFT.fit reads it as `curated` when the definition's issuer is in the viewer's Clubs list.
+   Other Nostr clients will show it as self-issued (not NIP-58 strict). Club-issued kind 8 needs the club's
+   device online for every award; it can be added later as "confirmed by the club" without changing this.
+2. **Drop `proof_sig`.** The athlete signs the event that carries `proof`, so the event signature covers it.
+3. **Witnesses sign the proof, not the event id.** Adding a witness tag changes the event id, so a witness
+   signs `sha256("daft.fit:witness:v1" | athlete | definition coordinate | canonical proof JSON)`. The witness's
+   phone re-grades the circle's encrypted `.fit` before it signs, so a witness checks the ride, not only the
+   summary. A witness counts when the viewer shares a circle with them or follows them (trust is local); 2
+   distinct witnesses promote `personal` to `peer_witnessed`. The athlete's phone adds the tags, publishes the
+   award again and deletes the older copy (NIP-09).
+4. **48-bit `fit_sha256_prefix`** as written.
+5. **A club is the organizer's own key** in 9b (no second key in the KeyVault); a club card (name, emblem) is a
+   replaceable kind 30078 `daft.fit:club:<id>`. The Clubs list is NIP-51 kind 30000 with its entries encrypted to
+   self, and sync is off by default, so which clubs a rider follows stays private.
+6. **QR payload is a compact binary form of the signed event**, base64url in `daftfit://c?…`, rebuilt into the
+   exact event and checked by signature on scan. Titles up to 32 characters; the QR encoder grows to version 15
+   (520 bytes) for headroom. Works offline: scanning needs no relay.
+7. **Computers ask, phones sign**, using the existing `share` scope (one permission: "ask my phone to share and
+   sign"), with the phone confirming each request.
+
+## 6. Batches
+
+**Batch 1: clubs list, challenge engine, proofs** (no UI)
+- `daft-protocol/challenges.ts`: build and parse kind 30009 (tags in section 2, ranges checked), kind 8 with
+  `proof`, kind 10008, witness digest, canonical proof JSON, compact binary form.
+- `daft-backend/challenge-grader.js`: a pure function over a parsed `.fit` and the definition. Compliance is the
+  time-weighted share of work intervals within ±5 % of target (power, or pace for runs); drift is decoupling;
+  W'bal floor from the ride's W' and CP; multi-session blocks count qualifying rides in the window. The same
+  input always gives the same proof.
+- `daft-backend/clubs.js`: subscribe, unsubscribe, optional encrypted kind 30000 sync; `trustOf(award)` gives
+  `curated`, `peer_witnessed` or `personal`. Unsubscribing downgrades right away; no ride or progress is deleted.
+- Quests: `unlocks` names the next stage's `d`; an unlocked stage's %FTP steps go into the library at the
+  rider's current FTP.
+- Accept: thresholds pass and fail at their edges; a changed proof fails its check; unsubscribe downgrade;
+  no GPS, serial or key in any event (`assertNoSecrets` on every outbound event); no curator keys in `src/`.
+
+**Batch 2: QR invites, witnessing, phone signing**
+- Club and challenge invites: encode, decode, signature check, QR up to version 15.
+- Witness request and reply inside circles; quorum promotion; republish with tags and delete the old copy.
+- Phone request types `claim`, `witness`, `challenge`, `clubs`, queued from the computer and confirmed on the phone.
+- Accept: QR round trip byte-exact and tamper rejected; 1 witness stays `personal`, 2 promote, an unknown
+  witness doesn't count; a desktop request reaches the phone, waits while it is offline, and is signed only by
+  the phone; a computer without the scope is refused.
+
+**Batch 3: screens, overflow fix, full verification**
+- Clubs and Challenges hub with the one-scan join card; 3-step builder (template, patch with
+  Bronze/Silver/Gold rim and emblem, Invite QR card that prints); post-ride check-off card; Verify in circle
+  posts; Trophy Case with a Verification Details drawer. en, fr, nl; no emoji; none of the words in section 3.
+- French ride page overflow fix (section 4).
+- Accept: screens in en/fr/nl at desktop and 412 px with no clipping or sideways scroll; typecheck, build,
+  Jest, test:daft, visual check, test:electron, Android (CI).
+
+## 7. Test matrix
+
+| Area | Test file | Cases |
+|---|---|---|
+| Definitions, proofs, compact form | `test/daft-challenges.spec.mjs` | build and parse, bad ranges, canonical JSON, changed proof, binary round trip |
+| Grader | `test/daft-challenge-grader.spec.mjs` | compliance and drift edges, W'bal floor, runs by pace, multi-session window, same input same proof |
+| Clubs and trust | `test/daft-clubs.spec.mjs` | three tiers, unsubscribe downgrade, encrypted list, no curator constants |
+| Witnessing | `test/daft-witness.spec.mjs` | quorum 1 and 2, unknown witness, re-grade mismatch refused, republish and delete |
+| Phone signing | `test/daft-phone-sync.spec.mjs` | each new request type, offline queue, scope refused |
+| Secrets | every spec above | `assertNoSecrets` on each outbound event and stored record |
+| Screens | `test/views/*.test.js`, visual check | render, no emoji or listed words, 412 px |
