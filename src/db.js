@@ -511,7 +511,7 @@ xf.reg('app:start', async (_, state) => {
     state.sources = models.sources.set(models.sources.restore());
 
     // 8: ignoredExternalIds (local deletion isolation for Phase 5 connectors)
-    await idb.start(riders.dbName('store'), 9, DEFAULT_STORES);   // 9: shoes
+    await idb.start(riders.dbName('store'), 10, DEFAULT_STORES);   // 9: shoes, 10: bikes
     state.workouts = await models.workouts.restore();
     state.activity = await models.activity.restore();
     state.workout = models.workout.restore(state);

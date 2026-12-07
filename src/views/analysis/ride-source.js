@@ -13,6 +13,7 @@
 import { db } from '../../db.js';
 import { history } from '../../training/history.js';
 import { shoeOf } from '../../training/shoes.js';
+import { bikeOf } from '../../training/bikes.js';
 import { readRide } from '../../training/fit-records.js';
 import { thresholds } from '../../training/rider-thresholds.js';
 import { session } from '../training-dashboard.js';
@@ -55,6 +56,16 @@ const rideSource = {
     },
     async setRunShoe(id, shoeId) {
         await history.setRunShoe(id, shoeId);
+    },
+    // the ride's bike, as the run's shoe
+    async bikes(id) {
+        const [all, chosen, s] = await Promise.all([history.bikes(), history.chosenBikes(), history.summaries().then(l => l.find(x => x.id === id))]);
+        const ids = s ? [s.id, ...(s.mergedIds ?? [])] : [id];
+        const pick = ids.map(i => chosen.get(i)).find(Boolean) ?? null;
+        return {bikes: all, chosen: pick, counts: s ? bikeOf(s, all, chosen)?.id ?? null : null};
+    },
+    async setRideBike(id, bikeId) {
+        await history.setRideBike(id, bikeId);
     },
     async setIntervalChoice(id, choice) {
         await history.setRideIntervals(id, choice);

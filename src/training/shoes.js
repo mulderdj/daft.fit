@@ -165,4 +165,4 @@ function shoeTotals(shoes, runs, chosen = new Map()) {
     });
 }
 
-export { RETIRE_METERS, WARN_AT, shoeProblem, newShoe, withDefault, retired, defaultOn, shoeOf, shoeTotals, dayBefore };
+export { RETIRE_METERS, WARN_AT, shoeProblem, newShoe, withDefault, retired, defaultOn, shoeOf, shoeTotals, dayBefore, closed };
