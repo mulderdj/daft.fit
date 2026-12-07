@@ -52,6 +52,7 @@ const GARMIN_ACTIVITY_FIRST_DAYS = 365;
 const GARMIN_ACTIVITY_OVERLAP_DAYS = 7;
 const INTERVALS_FIRST_DAYS = 365;
 const INTERVALS_OVERLAP_DAYS = 7;
+const FAILED_PAUSE_MS = 60_000;        // before a background sync tries again after one that failed
 const GARMIN_PAGE_SIZE = 100;
 const GARMIN_FILES_BACKGROUND = 25;   // .fit files per sync the rider didn't ask for; Sync Now gets them all
 const GARMIN_FILES_NOTIFY = 25;       // the screens follow after this many files
@@ -159,7 +160,17 @@ function createConnectorSync(options = {}) {
      */
     function computeRateLimitCooldownMs(strikes, retryAfterMs = 0) {
         const expMs = cooldownBaseMs * (2 ** Math.max(0, strikes - 1));
-        return Math.min(maxCooldownMs, Math.max(retryAfterMs || 0, expMs));
+        return Math.max(retryAfterMs || 0, Math.min(maxCooldownMs, expMs));
+    }
+
+    /**
+     * Whether a sync nobody asked for should wait: one worked or was tried a moment ago.
+     * @param {Record<string, any>} meta
+     * @param {number} t
+     */
+    function tooSoon(meta, t) {
+        return t - (meta.lastSyncAt ?? -Infinity) < minSyncIntervalMs
+            || t - (meta.lastAttemptAt ?? -Infinity) < Math.min(minSyncIntervalMs, FAILED_PAUSE_MS);
     }
 
     function emitStatus() {
@@ -289,18 +300,21 @@ function createConnectorSync(options = {}) {
             token: creds.token ?? null,
             tokenExp: creds.tokenExp ?? null,
             onToken: async ({ token, tokenExp }) => {
-                await vault.saveCredentials('garmin', { apiKey: creds.apiKey, token, tokenExp });
+                await vault.saveCredentials('garmin', { apiKey: creds.apiKey, token, tokenExp }, {}, { ifKey: creds.apiKey });
             },
         });
     }
 
     /**
      * Records why Garmin stopped answering: the key wiped when revoked, a
-     * longer wait after each 429, else the message.
+     * longer wait after each 429, else the message. Nothing when the key it
+     * happened with was wiped or replaced meanwhile.
      * @param {any} e
-     * @returns {{ error: string, revoked?: boolean, rateLimited?: boolean, cooldownMs?: number, strikes?: number, status: ReturnType<typeof computeGarminStatus> }}
+     * @param {string} apiKey
+     * @returns {{ error?: string, skipped?: string, revoked?: boolean, rateLimited?: boolean, cooldownMs?: number, strikes?: number, status: ReturnType<typeof computeGarminStatus> }}
      */
-    function garminFailure(e) {
+    function garminFailure(e, apiKey) {
+        if (!vault.holds('garmin', apiKey)) return { skipped: 'disconnected', status: getStatus().garmin };
         const meta = vault.getMeta('garmin') ?? {};
         if (e?.revoked) {
             vault.wipeCredentials('garmin', {
@@ -362,8 +376,9 @@ function createConnectorSync(options = {}) {
      * @param {ReturnType<typeof garminSession>} session
      * @param {Set<string>} ignored
      * @param {number} max
+     * @param {() => boolean} connected
      */
-    async function downloadMissingFits(session, ignored, max) {
+    async function downloadMissingFits(session, ignored, max, connected) {
         const ids = (await files.missing((row) => isIgnoredSummary(row, ignored))).slice(0, max);
         let stored = 0;
         let failures = 0;
@@ -372,6 +387,7 @@ function createConnectorSync(options = {}) {
         let asked = false;
         try {
             for (const id of ids) {
+                if (!connected()) break;
                 if (await files.relink(id)) { stored += 1; continue; }
                 if (asked) await sleep(GARMIN_FILE_PAUSE_MS);
                 asked = true;
@@ -409,15 +425,15 @@ function createConnectorSync(options = {}) {
             const meta = vault.getMeta('garmin');
             if (!meta?.hasSecret) return { reason: 'garmin-not-connected' };
             if (meta.rateLimitedUntil > now()) return { reason: 'garmin-rate-limited' };
+            const creds = await vault.openCredentials('garmin').catch(() => null);
+            if (!creds?.apiKey) return { reason: 'garmin-not-connected' };
             try {
-                const creds = await vault.openCredentials('garmin');
-                if (!creds?.apiKey) return { reason: 'garmin-not-connected' };
                 if (!await downloadFit(garminSession(creds), garminId)) return { reason: 'garmin-no-file' };
                 notifyTrainingChanged();
                 return { stored: true };
             } catch (err) {
-                const failed = garminFailure(err);
-                if (failed.revoked) return { reason: 'garmin-not-connected' };
+                const failed = garminFailure(err, creds.apiKey);
+                if (failed.revoked || failed.skipped) return { reason: 'garmin-not-connected' };
                 return { reason: failed.rateLimited ? 'garmin-rate-limited' : 'garmin-failed' };
             }
         });
@@ -440,7 +456,7 @@ function createConnectorSync(options = {}) {
                 emitStatus();
                 return { skipped: 'rate-limited', status: getStatus().garmin };
             }
-            if (!manual && typeof meta.lastSyncAt === 'number' && t - meta.lastSyncAt < minSyncIntervalMs) {
+            if (!manual && tooSoon(meta, t)) {
                 return { skipped: 'throttled', status: getStatus().garmin };
             }
 
@@ -450,6 +466,8 @@ function createConnectorSync(options = {}) {
             }
 
             const session = garminSession(creds);
+            const connected = () => vault.holds('garmin', creds.apiKey);
+            vault.updateMeta('garmin', { lastAttemptAt: t });
 
             try {
                 // 1. Heart rate threshold zones
@@ -534,12 +552,14 @@ function createConnectorSync(options = {}) {
                     if (list.length < GARMIN_PAGE_SIZE) break;
                 }
 
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().garmin };
                 // what came in so far counts, whatever happens to the files
                 vault.updateMeta('garmin', { lastHealthDay: newestHealthDay, activitiesBackfilled: true });
                 if (wellnessUpdated > 0 || activitiesImported > 0) notifyTrainingChanged();
 
                 // 4. The .fit files still missing, also of activities imported earlier
-                const { stored: fitFilesStored, problem } = await downloadMissingFits(session, ignored, maxFiles);
+                const { stored: fitFilesStored, problem } = await downloadMissingFits(session, ignored, maxFiles, connected);
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().garmin };
 
                 vault.updateMeta('garmin', {
                     lastSyncAt: now(),
@@ -557,7 +577,7 @@ function createConnectorSync(options = {}) {
                     status: getStatus().garmin,
                 };
             } catch (err) {
-                return garminFailure(err);
+                return garminFailure(err, creds.apiKey);
             }
         });
     }
@@ -619,7 +639,7 @@ function createConnectorSync(options = {}) {
                 emitStatus();
                 return { skipped: 'rate-limited', status: getStatus().intervals };
             }
-            if (!manual && typeof meta.lastSyncAt === 'number' && t - meta.lastSyncAt < minSyncIntervalMs) {
+            if (!manual && tooSoon(meta, t)) {
                 return { skipped: 'throttled', status: getStatus().intervals };
             }
 
@@ -630,6 +650,8 @@ function createConnectorSync(options = {}) {
 
             const aid = normalizeAthleteId(meta.athleteId);
             const session = intervalsClient.session({ apiKey: creds.apiKey, athleteId: aid });
+            const connected = () => vault.holds('intervals', creds.apiKey);
+            vault.updateMeta('intervals', { lastAttemptAt: t });
 
             try {
                 const riderId = currentRiderId();
@@ -753,6 +775,7 @@ function createConnectorSync(options = {}) {
                     now,
                 });
 
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().intervals };
                 vault.updateMeta('intervals', {
                     lastSyncAt: now(),
                     lastError: null,
@@ -777,6 +800,7 @@ function createConnectorSync(options = {}) {
                 };
             } catch (err) {
                 const e = /** @type {any} */ (err);
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().intervals };
                 if (e?.revoked) {
                     vault.wipeCredentials('intervals', {
                         keepMeta: {

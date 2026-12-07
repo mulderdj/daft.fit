@@ -192,6 +192,9 @@ function mergeWellnessRecord(existing, { rider = DEFAULT_RIDER, day, source, met
     return next;
 }
 
+/** @type {Promise<any>} one write after the other: each reads what the one before it left */
+let writing = Promise.resolve();
+
 /**
  * Upserts one `(rider, day)` wellness record into IndexedDB `wellness`.
  * @param {{
@@ -203,7 +206,14 @@ function mergeWellnessRecord(existing, { rider = DEFAULT_RIDER, day, source, met
  *   now?: number,
  * }} options
  */
-async function upsertWellnessDay({ rider = DEFAULT_RIDER, day, source, metrics, idb = defaultIdb, now = Date.now() }) {
+function upsertWellnessDay(options) {
+    const done = writing.then(() => writeWellnessDay(options));
+    writing = done.catch(() => {});
+    return done;
+}
+
+/** @param {Parameters<typeof upsertWellnessDay>[0]} options */
+async function writeWellnessDay({ rider = DEFAULT_RIDER, day, source, metrics, idb = defaultIdb, now = Date.now() }) {
     const r = typeof rider === 'string' && rider.trim() ? rider.trim() : DEFAULT_RIDER;
     const id = wellnessRecordId(r, day);
     let existing = await idb.get(WELLNESS_STORE, id);

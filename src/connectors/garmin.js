@@ -6,6 +6,7 @@
 //
 
 import { DURATIONS } from '../training/summary.js';
+import { askedWaitMs } from './backoff.js';
 
 const GARMIN_BASE_URL = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
@@ -513,12 +514,7 @@ function createGarminClient(options = {}) {
      * @param {number} attempt
      */
     function computeRetryDelayMs(res, attempt) {
-        const header = res.headers?.get?.('retry-after');
-        const parsedSec = header != null && header.trim() !== '' ? Number(header) : NaN;
-        if (Number.isFinite(parsedSec) && parsedSec > 0) {
-            return Math.min(parsedSec * 1000, maxBackoffMs);
-        }
-        return Math.min(baseBackoffMs * (2 ** Math.max(0, attempt - 1)), maxBackoffMs);
+        return askedWaitMs(res, now()) || Math.min(baseBackoffMs * (2 ** Math.max(0, attempt - 1)), maxBackoffMs);
     }
 
     /**
@@ -546,7 +542,7 @@ function createGarminClient(options = {}) {
             if (res.status === 429) {
                 attempts += 1;
                 const retryAfterMs = computeRetryDelayMs(res, attempts);
-                if (attempts >= maxRetries) {
+                if (attempts >= maxRetries || retryAfterMs > maxBackoffMs) {
                     throw new GarminConnectorError('Garmin Personal API rate limit reached.', {
                         code: 'rate-limited',
                         status: 429,
@@ -627,7 +623,7 @@ function createGarminClient(options = {}) {
                 if (res.status === 429) {
                     attempts += 1;
                     const retryAfterMs = computeRetryDelayMs(res, attempts);
-                    if (attempts >= maxRetries) {
+                    if (attempts >= maxRetries || retryAfterMs > maxBackoffMs) {
                         throw new GarminConnectorError('Garmin Personal API rate limit reached.', {
                             code: 'rate-limited',
                             status: 429,

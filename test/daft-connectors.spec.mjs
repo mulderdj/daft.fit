@@ -884,6 +884,225 @@ test('an activity without a .fit at Garmin is asked for once, not at every sync'
     assert.equal((await history.summaries()).length, 1);
 });
 
+// --- edge cases ----------------------------------------------------------------
+
+/** A connector whose answers each test decides. */
+async function connectorWith(fetch, options = {}) {
+    const idb = await resetSharedHistoryDb();
+    const storage = createMemoryStorage();
+    const clock = { now: T0 };
+    const slept = [];
+    const sync = createConnectorSync({
+        storage,
+        sealers: [webCryptoSealer()],
+        idb,
+        history,
+        riders: /** @type {any} */ ({ current: () => ({ id: 'default' }), key: (k) => k }),
+        xf: /** @type {any} */ ({ dispatch: () => {} }),
+        fetch,
+        now: () => clock.now,
+        sleep: async (ms) => { slept.push(ms); },
+        ...options,
+    });
+    return { idb, storage, clock, slept, sync };
+}
+
+const json = (data, init = {}) => new Response(JSON.stringify(data), { status: 200, ...init });
+
+test('a wait Garmin asks for is kept in full: no early retry, seconds or a date', async () => {
+    let header = '7200';
+    let limited = false;
+    let requests = 0;
+    const jwt = makeFakeJwt(Math.floor(T0 / 1000) + 24 * 3600);
+    const { sync, clock, slept } = await connectorWith(async (url) => {
+        if (String(url).endsWith('/token')) return new Response(jwt);
+        requests += 1;
+        return limited ? new Response('', { status: 429, headers: { 'Retry-After': header } }) : json({ data: [] });
+    });
+    await sync.connectGarmin({ apiKey: 'mock-garmin-retry-after-key', syncOnConnect: false });
+    limited = true;
+    const res = await sync.syncGarmin({ manual: true });
+    assert.equal(res.cooldownMs, 7_200_000);
+    assert.equal(requests, 1);
+    assert.deepEqual(slept, []);
+
+    clock.now += 7_200_000;
+    header = new Date(clock.now + 600_000).toUTCString();
+    assert.equal((await sync.syncGarmin({ manual: true })).cooldownMs, 600_000);
+
+    // a short wait is sat out
+    clock.now += 600_000;
+    header = '2';
+    await sync.syncGarmin({ manual: true });
+    assert.deepEqual(slept, [2000, 2000]);
+});
+
+test('a background sync that failed is throttled like one that worked; Sync Now is not', async () => {
+    let requests = 0;
+    const jwt = makeFakeJwt(Math.floor(T0 / 1000) + 24 * 3600);
+    const { sync, clock } = await connectorWith(async (url) => {
+        if (String(url).endsWith('/token')) return new Response(jwt);
+        requests += 1;
+        throw new TypeError('Failed to fetch');
+    }, { minSyncIntervalMs: 60_000 });
+    await sync.connectGarmin({ apiKey: 'mock-garmin-offline-key-01', syncOnConnect: false });
+    assert.match((await sync.syncGarmin()).error, /Failed to fetch/);
+    clock.now += 5_000;
+    assert.equal((await sync.syncGarmin()).skipped, 'throttled');
+    assert.equal(requests, 1);
+    assert.match((await sync.syncGarmin({ manual: true })).error, /Failed to fetch/);
+    clock.now += 61_000;
+    assert.match((await sync.syncGarmin()).error, /Failed to fetch/);
+});
+
+test('a key wiped or replaced during a sync stays wiped or replaced', async () => {
+    let hold = null;
+    let tokenStatus = 200;
+    const { sync, storage, clock } = await connectorWith(async (url) => {
+        if (String(url).endsWith('/token')) {
+            if (hold) await hold;
+            return new Response(tokenStatus === 200 ? makeFakeJwt(Math.floor(clock.now / 1000) + 24 * 3600) : '', { status: tokenStatus });
+        }
+        return json({ data: [] });
+    });
+    const renewDuring = async (act) => {
+        clock.now += 24 * 3600_000;                // the token ran out: the sync asks for a new one
+        let release;
+        hold = new Promise((r) => { release = r; });
+        const running = sync.syncGarmin({ manual: true });
+        await new Promise((r) => setTimeout(r, 10));
+        const gate = hold;
+        hold = null;
+        await act();
+        release();
+        await gate;
+        return running;
+    };
+
+    await sync.connectGarmin({ apiKey: 'mock-garmin-old-key-0001', syncOnConnect: false });
+    await renewDuring(() => sync.disconnectGarmin());
+    assert.equal(sync.getStatus().garmin.state, 'disconnected');
+    assert.equal(await sync.vault.openCredentials('garmin'), null);
+    assert.equal(storage.map.size, 0, 'nothing written after Disconnect / Wipe');
+
+    await sync.connectGarmin({ apiKey: 'mock-garmin-old-key-0001', syncOnConnect: false });
+    await renewDuring(async () => {
+        await sync.connectGarmin({ apiKey: 'mock-garmin-new-key-0002', syncOnConnect: false });
+        tokenStatus = 401;                         // the old key no longer works
+    });
+    assert.equal((await sync.vault.openCredentials('garmin')).apiKey, 'mock-garmin-new-key-0002');
+    assert.equal(sync.getStatus().garmin.state, 'active');
+});
+
+test('intervals.icu: a 403 on one activity keeps the key; a refused key is wiped, the data stays', async () => {
+    let refused = false;
+    let limited = false;
+    const { sync, storage, clock } = await connectorWith(async (url) => {
+        const path = new URL(String(url)).pathname;
+        if (refused) return new Response('', { status: 401 });
+        if (limited) return new Response('', { status: 429, headers: { 'Retry-After': '900' } });
+        if (path.endsWith('/power-curve')) return new Response('', { status: 403 });
+        if (path.endsWith('/activities')) {
+            return json([{ id: 'i1', type: 'Ride', name: 'Loop', start_date: '2026-12-05T08:00:00Z', start_date_local: '2026-12-05T09:00:00', moving_time: 3600, icu_average_watts: 200, icu_weighted_avg_watts: 210, icu_training_load: 60 }]);
+        }
+        return json([]);
+    });
+    await sync.connectIntervals({ apiKey: 'mock-icu-key-403-0001' });
+    assert.equal(sync.getStatus().intervals.state, 'active');
+    assert.equal((await history.summaries()).length, 1);
+    limited = true;
+    const waiting = await sync.syncIntervals({ manual: true });
+    assert.equal(waiting.cooldownMs, 900_000);
+    assert.equal(sync.getStatus().intervals.state, 'rate-limited');
+    limited = false;
+    clock.now += 900_000;
+    refused = true;
+    assert.equal((await sync.syncIntervals({ manual: true })).revoked, true);
+    assert.equal(sync.getStatus().intervals.state, 'revoked');
+    assert.equal(await sync.vault.openCredentials('intervals'), null);
+    assert.equal([...storage.map.values()].some((v) => v.includes('mock-icu-key-403-0001')), false);
+    assert.equal((await history.summaries()).length, 1);
+});
+
+test('deleting a ride kept from several sources deletes every copy, and none comes back', async () => {
+    const start = T0 - 3600_000;
+    const { idb, sync, state } = await garminSetup({
+        items: [garminItem(601, start)],
+        files: { 601: encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 200 }) },
+    });
+    await sync.syncGarmin({ manual: true });
+    await idb.put('externalRides', { id: 'icu-i601', source: 'intervals', sport: 'cycling', start: start + 5000, day: '2026-12-06', duration: 600, best: {}, remote: { source: 'intervals', externalId: 'i601' } });
+    await history.saveSummary(rideSummary(Array.from({ length: 600 }, () => ({ power: 260 })), { id: 'own-601', start, name: 'ERG', ftp: 260, weight: 70 }));
+    assert.deepEqual((await history.summaries()).map((s) => s.id), ['own-601']);
+
+    await history.deleteRide('own-601');
+    assert.deepEqual(await history.summaries(), []);
+    assert.equal(await idb.get('activity', 'garmin-601'), undefined);
+    const ignored = await history.ignoredExternalIds();
+    assert.deepEqual([ignored.has('garmin-601'), ignored.has('icu-i601'), ignored.has('own-601')], [true, true, false]);
+
+    const again = await sync.syncGarmin({ manual: true });
+    assert.equal(again.activitiesIgnored, 1);
+    assert.deepEqual(state.downloads, ['601']);
+    assert.deepEqual(await history.summaries(), []);
+});
+
+test('a manual wellness entry made while connectors write the same day is never lost', async () => {
+    const idb = await openIsolatedDb();
+    const at = (source, metrics) => upsertWellnessDay({ rider: 'r', day: '2026-12-05', source, metrics, idb });
+    await Promise.all([
+        at('intervals', { hrv: 50, weight: 72 }),
+        at('manual', { hrv: 66 }),
+        at('garmin', { hrv: 61, restingHr: 48 }),
+        at('intervals', { hrv: 44, restingHr: 55, spo2: 97 }),
+    ]);
+    const [rec] = await getWellnessDays({ rider: 'r', idb });
+    assert.deepEqual([rec.hrv, rec.restingHr, rec.weight, rec.spo2], [66, 48, 72, 97]);
+    assert.deepEqual(rec.sources, { hrv: 'manual', restingHr: 'garmin', weight: 'intervals', spo2: 'intervals' });
+});
+
+test('a workout changed on both sides: the later change wins, on both sides', async () => {
+    const events = new Map();
+    const puts = [];
+    const { sync, idb, clock } = await connectorWith(async (url, init = {}) => {
+        const path = new URL(String(url)).pathname;
+        if (path.endsWith('/events') && (init.method ?? 'GET') === 'GET') return json([...events.values()]);
+        if (path.includes('/events/') && init.method === 'PUT') {
+            const id = path.split('/events/')[1];
+            puts.push(id);
+            events.set(id, { ...events.get(id), ...JSON.parse(init.body), updated: new Date(clock.now).toISOString() });
+            return json(events.get(id));
+        }
+        return json([]);
+    });
+    const event = (id) => ({
+        id: Number(id), name: 'Sweet Spot', category: 'WORKOUT', type: 'Ride', start_date_local: '2026-12-08T00:00:00',
+        updated: new Date(T0 - 60_000).toISOString(), workout_file_base64: encodeBase64Utf8(SAMPLE_ZWO),
+    });
+    events.set('1', event('1'));
+    events.set('2', event('2'));
+    await sync.connectIntervals({ apiKey: 'mock-icu-conflict-key-01' });
+
+    const edit = async (id, { local, remote }) => {
+        const row = await idb.get('plan', `icu-ev-${id}`);
+        await idb.put('plan', { ...row, day: '2026-12-10', dirty: true, updatedAt: T0 + local });
+        events.set(id, { ...events.get(id), start_date_local: '2026-12-11T00:00:00', updated: new Date(T0 + remote).toISOString() });
+    };
+    await edit('1', { local: 20_000, remote: 10_000 });
+    await edit('2', { local: 10_000, remote: 20_000 });
+    clock.now += 60_000;
+    await sync.syncIntervals({ manual: true });
+    const day = async (id) => (await idb.get('plan', `icu-ev-${id}`)).day;
+    assert.deepEqual([await day('1'), await day('2')], ['2026-12-10', '2026-12-11']);
+    assert.deepEqual(puts, ['1']);
+    assert.equal(events.get('1').start_date_local, '2026-12-10T00:00:00');
+
+    // and then it is quiet
+    clock.now += 60_000;
+    const { plan } = await sync.syncIntervals({ manual: true });
+    assert.deepEqual([plan.pulled, plan.pushed, plan.deleted], [0, 0, 0]);
+});
+
 test('desktop HTTP bridge: exact bytes both ways, only the connectors\' hosts, only from the app', async () => {
     const { createConnectorHttp } = require('../electron/connector-http.cjs');
     const every = Uint8Array.from({ length: 256 }, (_, i) => i);

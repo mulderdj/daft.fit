@@ -233,19 +233,22 @@ async function rememberIgnoredExternal(strId) {
     })).catch(() => {});
 }
 
-// deletes a ride and everything kept with it from this device; external IDs
-// are recorded in ignoredExternalIds without touching daftfit-replica.
+// deletes a ride and everything kept with it from this device, also the
+// copies of it merged into the one the rider sees (Garmin's, intervals.icu's);
+// external IDs are recorded in ignoredExternalIds without touching daftfit-replica.
 async function deleteRide(id) {
     if(!id) return;
-    const strId = String(id);
-    await rememberIgnoredExternal(strId);
-    await Promise.all([
-        Promise.resolve(idb.remove('activity', strId)).catch(() => {}),
-        Promise.resolve(idb.remove(SUMMARIES, strId)).catch(() => {}),
-        Promise.resolve(idb.remove(EXTERNAL, strId)).catch(() => {}),
-        Promise.resolve(idb.remove(HIDDEN, strId)).catch(() => {}),
-        Promise.resolve(idb.remove(RATINGS, strId)).catch(() => {}),
-    ]);
+    const shown = mergeRides(await ownSummaries(), await externalRides()).find(s => s.id === id);
+    for(const strId of new Set([id, ...(shown?.mergedIds ?? [])].map(String))) {
+        await rememberIgnoredExternal(strId);
+        await Promise.all([
+            Promise.resolve(idb.remove('activity', strId)).catch(() => {}),
+            Promise.resolve(idb.remove(SUMMARIES, strId)).catch(() => {}),
+            Promise.resolve(idb.remove(EXTERNAL, strId)).catch(() => {}),
+            Promise.resolve(idb.remove(HIDDEN, strId)).catch(() => {}),
+            Promise.resolve(idb.remove(RATINGS, strId)).catch(() => {}),
+        ]);
+    }
     changed();
 }
 

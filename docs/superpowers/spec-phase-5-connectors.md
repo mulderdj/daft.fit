@@ -28,4 +28,6 @@ Status: active implementation (zero-server, on-device)
 - **Personal-use notice:** Displayed inline in the Garmin connector form ("Personal use only: Garmin Personal API keys are issued for your own account and data on your own device.").
 - **Expiry warning (`expiring-soon`):** Surfaced when `expiresOn` is within 7 days (or past due).
 - **Revocation (`401`/`403`):** Immediately wipes sealed API key and cached token, sets status to `revoked`, and preserves previously synced rides and wellness data.
-- **Rate limits (`429`):** Honors `Retry-After` or exponential backoff (`baseDelayMs * 2^(attempt - 1)`), surfaces `rate-limited` status with retry timestamp, and resumes cleanly on the next run.
+- **Rate limits (`429`):** Keeps the whole `Retry-After` (seconds or a date; up to a minute is sat out, longer ends the sync), else exponential backoff (`baseDelayMs * 2^(attempt - 1)`); surfaces `rate-limited` status with retry timestamp, and resumes cleanly on the next run. A background sync that failed waits a minute before the next.
+- **Key changes during a sync:** A renewed token is stored, and a refusal counts, only while the key it belongs to is still the stored one, so a wiped key never comes back and a new key is never wiped for the old one. An `intervals.icu` `403` on one optional item says nothing about the key.
+- **Deleting a merged ride** deletes every copy of it (recorded here, Garmin, `intervals.icu`) and ignores the external ones from then on.
