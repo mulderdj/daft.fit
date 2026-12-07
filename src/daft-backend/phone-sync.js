@@ -72,6 +72,7 @@ const layer = createPhoneLayer({
   rideBytes,
   sharesHealth: () => (phoneConnection.linked()?.scopes ?? []).includes('write:wellness'),
   sharesShoes: () => (phoneConnection.linked()?.features ?? []).includes('shoes'),
+  sharesRequests: () => (phoneConnection.linked()?.features ?? []).includes('share') && (phoneConnection.linked()?.scopes ?? []).includes('share'),
 });
 
 let started = false;
@@ -99,4 +100,4 @@ function startPhoneSync() {
   phoneConnection.start();
 }
 
-export { startPhoneSync, phoneConnection, phoneQueue };
+export { startPhoneSync, phoneConnection, phoneQueue, layer as phoneLayer };

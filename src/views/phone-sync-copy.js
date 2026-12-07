@@ -12,6 +12,7 @@ const SCOPES = Object.freeze([
   ['write:rides', 'phoneSync.scopeRides'],
   ['write:plan', 'phoneSync.scopePlan'],
   ['write:wellness', 'phoneSync.scopeHealth'],
+  ['share', 'phoneSync.scopeShare'],
 ]);
 
 /** "5 minutes ago", "yesterday", in the rider's language @param {number} ms @param {number} [now] */

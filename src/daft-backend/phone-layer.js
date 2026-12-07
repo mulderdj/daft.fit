@@ -19,9 +19,10 @@ const HEALTH_DAYS = 90;
  *   rideBytes: (id: string) => Promise<Uint8Array | null>,
  *   sharesHealth?: () => boolean,
  *   sharesShoes?: () => boolean,
- * }} o sharesHealth: the phone allows it; sharesShoes: the phone's app knows shoes; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
+ *   sharesRequests?: () => boolean,
+ * }} o sharesRequests: the phone's app takes share requests and this computer has the share scope; sharesHealth: the phone allows it; sharesShoes: the phone's app knows shoes; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
  */
-function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false }) {
+function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesRequests = () => false }) {
   const who = () => /** @type {string} */ (rider());
 
   /** the copy with the unconfirmed changes on top @param {'plan' | 'ratings' | 'shoes'} name @returns {Promise<{records: Map<string, any>, gone: Set<string>}>} */
@@ -103,6 +104,19 @@ function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => 
 
     /** @param {Array<{collection: 'plan' | 'ratings' | 'workouts' | 'shoes', id: string, record: Record<string, any> | null}>} changes record null: delete */
     change: (changes) => queue.put(who(), changes),
+    /** whether the phone takes share requests from this computer (Phase 9) */
+    canAskToShare: () => rider() !== null && sharesRequests(),
+    /**
+     * Asks the phone to share one of its rides; the rider says yes on the
+     * phone, which redacts, signs and publishes.
+     * @param {{rideId: string, audience: 'public' | 'circle', circle?: string, withFile: boolean}} req
+     */
+    async askToShare({ rideId, audience, circle, withFile }) {
+      if (!sharesRequests()) throw new Error('Your phone does not take share requests from this computer');
+      const id = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      await queue.put(who(), [{ collection: 'share-requests', id, record: { rideId, audience, ...(audience === 'circle' ? { circle } : {}), withFile } }]);
+      return id;
+    },
     /** a ride just recorded here, with its file @param {Record<string, any>} s its summary */
     async sendRide(s) {
       const bytes = await rideBytes(s.id);

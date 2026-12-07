@@ -17,6 +17,7 @@ const FIELDS = {
   ratings: ['rpe', 'notes', 'shoeId'],
   shoes: ['name', 'brand', 'startMeters', 'retireMeters', 'isDefault', 'defaults', 'retiredAt', 'addedAt'],
   wellness: [...METRIC_FIELDS, 'sources'],
+  'share-requests': ['rideId', 'audience', 'circle', 'withFile'],
 };
 const NOTES = new Set(['id', 'dirty', 'updatedAt', 'from']);
 

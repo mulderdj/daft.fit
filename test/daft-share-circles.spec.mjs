@@ -84,6 +84,7 @@ test('mutual approval: accept waits for the owner; then shares are encrypted and
   assert.equal(feed[0].author, bob.pk);
   assert.equal(feed[0].payload.summary.avgPowerW, 250, 'circles get power by default');
   assert.equal(feed[0].payload.summary.name, 'Tempo');
+  assert.ok(!JSON.stringify(w.net.wire).includes('Tempo'), 'the ride travels only as ciphertext');
 
   const blob = w.store.blobs.get(feed[0].payload.file.sha256);
   assert.equal(readRide(new DataView(blob.buffer)).samples.length, 0, 'the stored file is not readable without the key');
@@ -171,5 +172,42 @@ test('per-circle categories: a circle can get GPS (trimmed) while others do not'
   assert.equal(res.redacted.hasRoute, true);
   assert.equal(res.redacted.summary.avgPowerW, undefined);
   assert.ok(!('lat' in res.redacted.samples[0]), 'the start is trimmed');
+  await w.close();
+});
+
+test('joining makes a new key: a new member cannot open what was shared before they joined', async () => {
+  const w = world();
+  const owner = w.rider(), dana = w.rider();
+  const circle = await owner.circles.create({ name: 'Early birds' });
+  await owner.circles.share({ circle: circle.id, rideId: 'before', ride: rideToShare({ ...RIDE, name: 'Before Dana' }), samples: samples(), withFile: true });
+  const [early] = await owner.circles.feed(circle.id);
+  await owner.circles.invite(circle.id, dana.pk);
+  await dana.circles.sync();
+  await dana.circles.accept(dana.circles.invites()[0]);
+  await owner.circles.sync();
+  await owner.circles.approve(circle.id, dana.pk);
+  await dana.circles.sync();
+  await owner.circles.share({ circle: circle.id, rideId: 'after', ride: rideToShare({ ...RIDE, name: 'After Dana' }), samples: [] });
+  assert.deepEqual((await dana.circles.feed(circle.id)).map((p) => p.payload.summary.name), ['After Dana']);
+  assert.deepEqual((await owner.circles.feed(circle.id)).map((p) => p.payload.summary.name).sort(), ['After Dana', 'Before Dana']);
+  // the old file's key only travels inside the old post, which Dana can't open
+  const blob = w.store.blobs.get(early.payload.file.sha256);
+  assert.ok(blob, 'the encrypted file is on the server');
+  assert.equal(readRide(new DataView(blob.buffer)).samples.length, 0);
+  await w.close();
+});
+
+test('on start, leftover unsealed follower keys are wiped and circle keys stay', async () => {
+  const w = world();
+  const owner = w.rider();
+  const circle = await owner.circles.create({ name: 'Keep me' });
+  owner.storage.setItem('daftfit:nostr:epochs.v1', '{"current":{"epochKeyBase64":"bGVnYWN5"}}');
+  owner.storage.setItem('daftfit:nostr:grants.v1', '{"epochs":{"x":{"epochKeyBase64":"bGVnYWN5"}}}');
+  // the app starts again: a new controller on the same storage
+  const again = createShareCircles({ sharing: owner.sharing, storage: owner.storage, getSecretKey: () => owner.sk, getPubkey: () => owner.pk, getSettings: owner.posts.getSettings });
+  assert.equal(owner.storage.getItem('daftfit:nostr:epochs.v1'), null);
+  assert.equal(owner.storage.getItem('daftfit:nostr:grants.v1'), null);
+  await again.share({ circle: circle.id, rideId: 'r', ride: rideToShare(RIDE), samples: [] });
+  assert.deepEqual((await again.feed(circle.id)).map((p) => p.payload.summary.name), ['Tempo']);
   await w.close();
 });

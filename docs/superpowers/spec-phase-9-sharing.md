@@ -1,6 +1,6 @@
 # Phase 9: decentralized sharing
 
-Status: approved 2026-12-07 with all seven proposals in section 6. Batches 1 to 3 built (section 7).
+Status: approved 2026-12-07 with all seven proposals in section 6. Batches 1 to 4 built (section 7).
 Roadmap: Phase 9 in `roadmap-2026-11.md`. Builds on the sealed identity (Phase 1), pairing v2 (Phase 3) and
 scoped two-way sync (Phase 7).
 
@@ -144,3 +144,19 @@ Found while building, for later batches:
 - Batch 4: a desktop has its own rider key, so "only the phone signs" must mean: rides from the phone's replica
   are shared through the phone, never signed with the desktop's key.
 
+
+**Batch 4 (2026-12-07).** A paired computer asks, the phone signs: the new `share` scope (off by default, shown
+on both screens) lets a computer write a share request (`share-requests`: ride, audience, circle, with file)
+over the pinned channel; the phone keeps it, the rider confirms it under Sharing, and only then the phone
+redacts, encrypts and signs with its own key. A request for a ride the phone doesn't have is refused; a computer
+without the scope sees "allow sharing on your phone" instead of a Share button that does nothing; an offline
+phone gets the request from the computer's queue when it is back. Rides that are the desktop's own are shared
+with the desktop's key. The Sharing panel replaces the old daft panel (default audience, per-audience switches,
+trim, privacy zones, circles with invites, approvals and removal, servers, outbox); a Share button on each ride
+opens a dialog that says what will be shared before it goes. Plain words on the main lines (DAFT.fit ID, post and
+file servers); relay and Blossom only in brackets for riders who run their own. Witness signatures and club
+badge events belong to 9b and will use the same request path. Tests: share requests in
+`test/daft-phone-sync.spec.mjs`, the permission table in `test/daft-phone-grants.spec.mjs`, join rotation and
+legacy key cleanup in `test/daft-share-circles.spec.mjs`. Not run from the cloud: a live check on public relays
+and Blossom servers (the cloud's network blocks those hosts and WebSockets) and the Android unit tests (no SDK);
+CI runs the Android job.
