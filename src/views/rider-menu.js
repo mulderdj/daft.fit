@@ -13,6 +13,7 @@ import { platform } from '../platform/index.js';
 import './phone-connect.js';
 import './computer-connect.js';
 import './daft-panel.js';
+import './ai-access.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 
 function esc(s) {
@@ -216,6 +217,7 @@ class RiderMenu extends HTMLElement {
         this.$body.innerHTML = `
             <p class="rm--lead">${esc(t('rider.accountKeptLocal', {name: r.name}))}</p>
             ${platform.android ? '<computer-connect></computer-connect>' : '<phone-connect></phone-connect>'}
+            <ai-access></ai-access>
             <daft-panel></daft-panel>
             <p class="rm--note"><button type="button" class="btn btn--quiet rm--btn" data-act="welcome">${esc(t('rider.showWelcome'))}</button></p>`;
     }

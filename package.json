@@ -2,7 +2,7 @@
   "name": "daft-fit",
   "productName": "DAFT.fit",
   "version": "0.1.0",
-  "description": "DAFT.fit \u2014 local-first training & telemetry engine with a decentralized Nostr + Blossom backend",
+  "description": "DAFT.fit — local-first training & telemetry engine with a decentralized Nostr + Blossom backend",
   "main": "electron/main.cjs",
   "license": "MIT",
   "private": true,
@@ -28,8 +28,9 @@
     "desktop:dist": "vite build && node electron/write-config.cjs && electron-builder --linux AppImage --publish never",
     "desktop:win": "vite build && node electron/write-config.cjs && electron-builder --win --x64 --publish never",
     "release": "node scripts/release.mjs",
-    "test:daft": "tsx --test test/daft-blob-sync.spec.mjs test/daft-ride-files.spec.mjs test/daft-backend.spec.mjs test/daft-pairing-v2.spec.mjs test/daft-device-sync.spec.mjs test/daft-phone-link.spec.mjs test/daft-phone-host.spec.mjs test/daft-connectors.spec.mjs test/daft-ble-hardening.spec.mjs",
-    "test:electron": "electron test/electron/pairing-transport.check.cjs"
+    "test:daft": "tsx --test test/daft-blob-sync.spec.mjs test/daft-ride-files.spec.mjs test/daft-backend.spec.mjs test/daft-pairing-v2.spec.mjs test/daft-device-sync.spec.mjs test/daft-phone-link.spec.mjs test/daft-phone-host.spec.mjs test/daft-connectors.spec.mjs test/daft-ble-hardening.spec.mjs test/daft-ai-access.spec.mjs",
+    "test:electron": "electron test/electron/pairing-transport.check.cjs && electron test/electron/ai-access.check.cjs",
+    "mcp": "node server/mcp/index.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
@@ -37,6 +38,7 @@
     "@babel/plugin-transform-typescript": "^7.29.17",
     "@capacitor/android": "^9.0.0",
     "@capacitor/cli": "^9.0.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^26.6.11",
     "babel-jest": "^30.5.2",
     "electron": "39.8.10",
@@ -47,9 +49,9 @@
     "patch-package": "^8.0.1",
     "playwright-core": "^1.65.1",
     "process": "^0.11.10",
+    "tsx": "^4.19.2",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0",
-    "tsx": "^4.19.2"
+    "vite": "^8.4.0"
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "^1.3.2",
@@ -57,15 +59,17 @@
     "@capacitor-community/keep-awake": "^8.0.1",
     "@capacitor/core": "^9.0.0",
     "@capacitor/preferences": "^9.0.2",
+    "@garmin/fitsdk": "^21.221.0",
     "@material/material-color-utilities": "^0.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "@noble/ciphers": "2.1.1",
     "@noble/curves": "2.0.1",
     "@noble/hashes": "2.0.1",
     "jsqr": "1.4.0",
+    "nostr-tools": "^2.26.1",
     "uplot": "^1.6.32",
     "web-ant-plus": "^2.1.0",
-    "nostr-tools": "^2.26.1",
-    "@garmin/fitsdk": "^21.221.0"
+    "zod": "4.6.7"
   },
   "allowScripts": {
     "electron@39.8.10": true
@@ -76,7 +80,9 @@
     "protocols": [
       {
         "name": "daft.fit pairing link",
-        "schemes": ["daftfit"]
+        "schemes": [
+          "daftfit"
+        ]
       }
     ],
     "directories": {

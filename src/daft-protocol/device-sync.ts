@@ -101,18 +101,21 @@ const validTime = (t: unknown): t is number => Number.isSafeInteger(t) && (t as 
 
 // ---------- secrets never cross into the computer ----------
 
-const SECRET_KEY_NAME = /secret|private|privkey|nsec|ncryptsec|seed|mnemonic|password|passphrase/i;
-const SECRET_VALUE = /^(nsec1|ncryptsec1)[02-9ac-hj-np-z]+$/;
+// the same rules guard what AI apps get: electron/ai-contract.cjs
+const SECRET_KEY_NAME = /secret|private|privkey|nsec|ncryptsec|seed|mnemonic|password|passphrase|api[-_ ]?key|token|bearer|authorization|credential/i;
+// text of a file in base64url must never match by chance, so short patterns need a boundary it has not
+const SECRET_VALUE = /(?:nsec1|ncryptsec1)[02-9ac-hj-np-z]{50,}|^\s*(?:nsec1|ncryptsec1)[02-9ac-hj-np-z]+\s*$|(?:^|[^a-z0-9_-])(?:bearer\s+[a-z0-9._~+/=-]{16,}|dft_[a-z0-9_-]{43})/i;
 
 /**
  * Throws not-allowed if a value carries anything that looks like a key or a
- * backup: a field named like one, or a bech32 nsec / ncryptsec string.
+ * backup: a field named like one (also a service's API key or token), or text
+ * with an nsec, ncryptsec, bearer token or AI access key in it.
  * The phone never sends these; the computer refuses them if it ever did.
  */
 export function assertNoSecrets(value: unknown, depth = 0): void {
   if (depth > SYNC_MAX_DEPTH) bad("Data nested too deeply");
   if (typeof value === "string") {
-    if (SECRET_VALUE.test(value.trim().toLowerCase())) {
+    if (SECRET_VALUE.test(value)) {
       throw new PairingError("not-allowed", "Refused data that contains a private key");
     }
     return;
@@ -123,7 +126,7 @@ export function assertNoSecrets(value: unknown, depth = 0): void {
   }
   if (value && typeof value === "object") {
     for (const [k, v] of Object.entries(value)) {
-      if (SECRET_KEY_NAME.test(k)) throw new PairingError("not-allowed", "Refused data that contains a private key");
+      if (SECRET_KEY_NAME.test(k) || SECRET_VALUE.test(k)) throw new PairingError("not-allowed", "Refused data that contains a private key");
       assertNoSecrets(v, depth + 1);
     }
   }

@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { createPairingTransport, pairingLinkFromArgv } = require('./pairing-transport.cjs');
 const { createConnectorHttp } = require('./connector-http.cjs');
+const { createAiAccess } = require('./ai-bridge.cjs');
 
 const SCHEME = 'app';
 const HOST = 'daft';
@@ -305,6 +306,11 @@ if(!IN_ELECTRON) {
         keyVault();
         phonePairing();
         createConnectorHttp({net, isTrusted: fromApp}).register(ipcMain);
+        const dataDir = app.getPath('userData');
+        const aiAccess = createAiAccess({dataDir, grantsFile: path.join(dataDir, 'ai-access.json'), isTrusted: fromApp});
+        aiAccess.register(ipcMain);
+        if(!process.env.DAFT_SMOKE) aiAccess.start();
+        app.on('will-quit', () => aiAccess.stop());
         serve();
         const win = createWindow();
         // DAFT_SMOKE=1: load, print what the page has, quit (a build check)
