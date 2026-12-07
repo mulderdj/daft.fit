@@ -1,6 +1,6 @@
 # Phase 9b: challenges, quests and opt-in leaderboards
 
-Status: design input from DJ, 2026-12-07; audit and batch plan added 2026-12-07 (sections 4 to 7), awaiting DJ's OK. Parent: `spec-phase-9-sharing.md`, section 5.
+Status: design input from DJ, 2026-12-07; audit and batch plan added 2026-12-07 (sections 4 to 7), approved 2026-12-07, Batches 1 and 2 built (section 8). Parent: `spec-phase-9-sharing.md`, section 5.
 
 ## Community badge value, zero-authority curation and consumer UX
 
@@ -150,3 +150,70 @@ child's min-content. The interval table header ("Intervalles · Afficher les ré
 | Phone signing | `test/daft-phone-sync.spec.mjs` | each new request type, offline queue, scope refused |
 | Secrets | every spec above | `assertNoSecrets` on each outbound event and stored record |
 | Screens | `test/views/*.test.js`, visual check | render, no emoji or listed words, 412 px |
+
+## 8. Built
+
+Approved by DJ 2026-12-07 with all seven proposals. Witness note from DJ: offer Verify only when the circle post
+carries the encrypted `.fit` and it passes the witness's own re-grade (Batch 2).
+
+**Batch 1 (2026-12-07).** `daft-protocol/challenges.ts` (definitions in one fixed tag order, awards with
+`proof` and `witness` tags, canonical proof JSON, witness digest and signatures, Trophy Case, compact binary
+form), `daft-backend/challenge-grader.js` (compliance, drift, W'bal floor, blocks), `daft-backend/clubs.js`
+(list, three trust levels, encrypted sync off by default), `daft-backend/challenges.js` (keep, create, claim,
+awards with their trust worked out live, quest stages, Trophy Case, fetch a club's challenges). `sharing.js` now
+checks every outbound event for secrets. Tests: `test/daft-challenges.spec.mjs`,
+`test/daft-challenge-grader.spec.mjs`, `test/daft-clubs.spec.mjs`.
+
+Found while building:
+- Definition tags beyond section 2, so a QR code can carry a whole challenge: `name`, `description`,
+  `window_days` (the window for `min_sessions`), `emblem` (shape, colour) and `step` (a stage workout, %FTP).
+  A definition with any other tag isn't read, because the compact form must rebuild the exact event.
+- Runs have no compliance yet: the app's workouts carry power targets only. A running challenge can use
+  duration, sessions and drift.
+- `verifyEvent` (nostr-tools) remembers its answer on the object it checked, so a copy changed afterwards still
+  passed. Challenge and award parsing now checks a fresh copy. 9a's parsers read events fresh from relays.
+- Pulling the clubs list from another device adds clubs; it doesn't remove ones dropped elsewhere.
+
+**Batch 2 (2026-12-07).**
+- **QR codes:** `qr-code.js` now goes up to version 15 (520 bytes); every length up to 520 bytes scans back
+  exactly (jsQR) at 3 and 6 px per module.
+- **Invites:** `challenges.ts` adds club cards (kind 30078, name and emblem) and invite links
+  (`daftfit://challenge?`, `daftfit://club?`) holding the signed event, checked on a fresh copy. Joining works
+  offline; a club's challenges are fetched once the rider's servers answer.
+- **Witnessing:**
+  - `share-circles.js` lets a circle post carry the athlete's claim, and puts the workout steps and FTP into the
+    circle's `.fit` when it has power.
+  - The new `witness` circle message is taken only from a current member of that circle.
+  - `witness.js` offers Verify only after this device decrypts the circle's `.fit`, re-grades it and gets a pass
+    that matches the claim. It answers `no-file` without the file.
+  - The athlete's phone adds each witness, publishes the award again and deletes the older copy.
+- **Sign requests:** a new `sign-requests` collection under the `share` scope, with phone feature `sign`, carries
+  `challenge`, `claim` and `witness` requests. `sign-requests.js` carries them out on the phone after the rider
+  confirms, grading its own copy.
+- **Tests:** `test/daft-witness.spec.mjs`, sign requests in `test/daft-phone-sync.spec.mjs`.
+
+Found while building:
+- The circle copy is the redacted file, so a witness can't match the 48-bit fingerprint or recompute the W'bal
+  floor (it needs the athlete's CP and W'). A witness checks that the challenge passes on the copy, and that
+  duration (±2 % or 60 s), compliance (±2), drift (±0.5) and end time (±2 min) match the claim.
+- A block of sessions can't be witnessed from one post.
+- Descriptions are capped at 120 bytes, so a challenge with every field at its limit still fits the Invite QR.
+
+### Batch 3: screens (en, fr, nl)
+
+- Rider menu gets a Challenges tab: join a club or add a challenge from an Invite QR (camera) or link, with
+  an offline preview and one Join Club button; your clubs, with an Invite QR for a club you run; challenges
+  with their Invite QR; Verify in Training Circles; the Trophy Case.
+- 3-step builder: goal template (Distance / Climb, Pacing Discipline, Multi-Week Block), patch designer
+  (rim, emblem, colour, sliders, live preview), then the Invite QR. Names are capped at 32 characters.
+- New goals: minimum distance (1–1000 km) and minimum climbing (50–20 000 m), carried in the proof only
+  when asked for, and matched by witnesses within ±2 % or 100 m and ±10 % or 20 m.
+- The ride page shows a completion card with Claim when a ride meets a challenge the rider holds.
+- Verify shows only when the circle post carries the ride file and the local re-grade passes; otherwise the
+  reason in plain words. Circle Verified shows once 2 known witnesses have signed.
+- Trophy Case: club awards (up to 4 shown on the profile), Circle Verified and Personal Milestones apart,
+  each with a Verification Details drawer. A challenge you made yourself counts as Personal unless you
+  follow its issuer as a club.
+- A computer that can ask its phone to sign sends challenge, claim and witness requests there.
+- French ride page at 412 px: `.rp-body` now uses `minmax(0, 1fr)` and the interval header wraps, so the
+  page no longer scrolls sideways.

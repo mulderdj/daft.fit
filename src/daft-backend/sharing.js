@@ -16,6 +16,7 @@ import {
   canContact as canContactWith,
   hostOf,
 } from '../daft-protocol/share-endpoints.js';
+import { assertNoSecrets } from '../daft-protocol/device-sync.js';
 import { createRelayClient } from './relay-client.js';
 import { createBlossomClient } from './blossom-client.js';
 import { createShareOutbox } from './share-outbox.js';
@@ -100,6 +101,7 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
    * @param {EventTemplate} template
    */
   async function publish(template) {
+    assertNoSecrets(template);
     const event = await signer(template);
     outbox.add(event);
     const result = await flush();
@@ -111,6 +113,7 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
    * @param {import('nostr-tools/pure').Event} event
    */
   async function publishSigned(event) {
+    assertNoSecrets(event);
     outbox.add(event);
     const result = await flush();
     return { event, ...result };

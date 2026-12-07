@@ -20,14 +20,14 @@ const backend = () => import('../daft-backend/index.js');
 /**
  * A ride's summary and its 1 s samples, from this device's own history.
  * @param {string} id
- * @returns {Promise<{summary: Record<string, any>, samples: any[]} | null>}
+ * @returns {Promise<{summary: Record<string, any>, samples: any[], workout?: any, ftp?: number | null} | null>}
  */
 async function loadRide(id) {
   const summary = (await history.summaries()).find((s) => s.id === id);
   if (!summary) return null;
   const file = await history.rideFile(id).catch(() => null);
-  const samples = file?.view ? readRide(file.view).samples : [];
-  return { summary, samples };
+  const read = file?.view ? readRide(file.view) : null;
+  return { summary, samples: read?.samples ?? [], workout: read?.workout ?? null, ftp: read?.ftp ?? null };
 }
 
 /** Whether this ride lives on the rider's phone, seen from a computer. @param {string} id */
@@ -39,15 +39,18 @@ async function isPhoneRide(id) {
 
 /**
  * Shares a ride of this device: redacted, signed here, sent to the rider's relays.
- * @param {{summary: Record<string, any>, samples: any[]}} ride @param {ShareChoice} choice
+ * @param {{summary: Record<string, any>, samples: any[], workout?: any, ftp?: number | null}} ride @param {ShareChoice} choice
  */
-async function shareHere({ summary, samples }, choice) {
-  const { sharePosts, shareCircles } = await backend();
+async function shareHere({ summary, samples, workout = null, ftp = null }, choice) {
+  const { sharePosts, shareCircles, challenges } = await backend();
   const { rideToShare } = await import('../daft-backend/share-posts.js');
   const args = { rideId: String(summary.id), ride: rideToShare(summary), samples, withFile: choice.withFile };
   if (choice.audience === 'public') return sharePosts.sharePublic(args);
   if (!choice.circle) throw new Error('Pick a circle');
-  return shareCircles.share({ ...args, circle: choice.circle });
+  // Phase 9b: a challenge claimed for this ride goes with it, so circle members can witness it
+  const award = challenges.awards().find((a) => a.rideId === String(summary.id));
+  const claim = award ? { coordinate: award.coordinate, proof: award.proofJson } : undefined;
+  return shareCircles.share({ ...args, circle: choice.circle, claim, workout, ftp: ftp ?? undefined });
 }
 
 /**

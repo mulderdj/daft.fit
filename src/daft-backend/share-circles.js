@@ -71,9 +71,10 @@ const HEX64 = /^[0-9a-f]{64}$/;
  *   getPubkey: () => string,
  *   getSettings: () => import('../daft-protocol/share-privacy.js').ShareSettings,
  *   now?: () => number,
+ *   onWitness?: (m: {circle: string, from: string, coordinate: string, proof: string, sig: string}) => Promise<void>,
  * }} options
  */
-export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, getSettings, now = Date.now }) {
+export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, getSettings, now = Date.now, onWitness = async () => {} }) {
   const nowS = () => Math.floor(now() / 1000);
   // keys from the old followers code were stored unsealed: gone (Phase 9 decision 6)
   for (const k of OLD_PLAIN_KEYS) storage.removeItem?.(k);
@@ -287,6 +288,12 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       case 'removed':
         if (c && c.role === 'member' && from === c.owner) save({ ...c, status: 'removed' });
         return;
+      case 'witness':
+        // only from someone in that circle with the rider, now
+        if (c && c.status === 'active' && c.members.some((m) => m.pubkey === from && m.status === 'member')) {
+          await onWitness({ circle: msg.circle, from, coordinate: msg.coordinate, proof: msg.proof, sig: msg.sig });
+        }
+        return;
     }
   }
 
@@ -322,9 +329,12 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   /**
    * Shares a ride with a circle: redacted with the circle's switches,
    * encrypted with the current epoch key, the .fit encrypted once.
-   * @param {{circle: string, rideId: string, ride: import('../daft-protocol/share-privacy.js').RideToShare, samples?: import('../daft-protocol/share-privacy.js').SampleToShare[], withFile?: boolean}} args
+   * A claim (Phase 9b) lets members witness the award; the workout and FTP
+   * go into the file so they can re-grade it.
+   * @param {{circle: string, rideId: string, ride: import('../daft-protocol/share-privacy.js').RideToShare, samples?: import('../daft-protocol/share-privacy.js').SampleToShare[], withFile?: boolean,
+   *   claim?: {coordinate: string, proof: string}, workout?: any, ftp?: number}} args
    */
-  async function share({ circle, rideId, ride, samples = [], withFile = false }) {
+  async function share({ circle, rideId, ride, samples = [], withFile = false, claim, workout, ftp }) {
     const c = get(circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
     const settings = getSettings();
@@ -335,13 +345,13 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     if (!key) throw new Error('No key for this circle yet');
     let file = null;
     if (withFile && redacted.samples.length > 0) {
-      const sealed = await encryptFile(redactedFit(redacted));
+      const sealed = await encryptFile(redactedFit(redacted, { workout, ftp }));
       const [stored] = await sharing.uploadBlob(sealed.data);
       file = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key };
     }
     const before = posts().find((p) => p.circle === circle && p.rideId === rideId);
     const post = before?.post ?? bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
-    const template = await buildCirclePost({ circle, post, epoch: c.epoch, key, payload: { v: 1, summary: redacted.summary, file }, nowS: nowS() });
+    const template = await buildCirclePost({ circle, post, epoch: c.epoch, key, payload: { v: 1, summary: redacted.summary, file, ...(claim ? { claim } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
     const entry = { rideId, circle, post, eventId: result.event.id, fileSha256: file?.sha256 ?? null };
     write(POSTS_KEY, [...posts().filter((p) => !(p.circle === circle && p.rideId === rideId)), entry]);
@@ -390,8 +400,22 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return decryptFile(await sharing.getBlob(file.sha256), file.key);
   }
 
+  /**
+   * Sends a witness mark to a circle partner (Phase 9b): only inside a circle
+   * both are active members of.
+   * @param {string} id @param {string} athlete @param {{coordinate: string, proof: string, sig: string}} mark
+   */
+  async function sendWitness(id, athlete, { coordinate, proof, sig }) {
+    const c = get(id);
+    if (!c || c.status !== 'active' || !activeMembers(c).includes(athlete)) throw new Error('Not in this circle with you');
+    await send({ t: 'witness', circle: id, coordinate, proof, sig }, athlete);
+  }
+
+  /** Everyone the rider shares an active circle with: who may witness. */
+  const peers = () => new Set(list().filter((c) => c.status === 'active').flatMap((c) => activeMembers(c)).filter((p) => p !== getPubkey()));
+
   return {
     list, get, create, inviteLink, invite, invites, accept, decline, approve, remove, leave,
-    setCategories, sync, share, unshare, feed, fetchFile, posts,
+    setCategories, sync, share, unshare, feed, fetchFile, posts, sendWitness, peers,
   };
 }

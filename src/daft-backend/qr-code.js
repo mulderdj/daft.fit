@@ -1,7 +1,8 @@
 // @ts-check
 //
-// Zero-dependency QR Code Version 1..10 Byte-Mode (ECC Level L) SVG encoder.
-// Sized specifically for short daftfit://pair?... pairing URIs (~150-210 chars).
+// Zero-dependency QR Code Version 1..15 Byte-Mode (ECC Level L) SVG encoder.
+// Pairing links (~150-210 chars) fit by version 10; signed challenge and club
+// invites need up to version 15 (520 bytes).
 //
 
 const EC_L_CODEWORDS = [
@@ -16,7 +17,13 @@ const EC_L_CODEWORDS = [
   { total: 242, data: 194, ecPerBlock: 24, blocks: 2 },
   { total: 292, data: 232, ecPerBlock: 30, blocks: 2 },
   { total: 346, data: 274, ecPerBlock: 18, blocks: 4 },
+  { total: 404, data: 324, ecPerBlock: 20, blocks: 4 },
+  { total: 466, data: 370, ecPerBlock: 24, blocks: 4 },
+  { total: 532, data: 428, ecPerBlock: 26, blocks: 4 },
+  { total: 581, data: 461, ecPerBlock: 30, blocks: 4 },
+  { total: 655, data: 523, ecPerBlock: 22, blocks: 6 },
 ];
+const MAX_VERSION = EC_L_CODEWORDS.length - 1;
 
 const ALIGNMENT_POSITIONS = [
   [],
@@ -30,6 +37,11 @@ const ALIGNMENT_POSITIONS = [
   [6, 24, 42],
   [6, 26, 46],
   [6, 28, 50],
+  [6, 30, 54],
+  [6, 32, 58],
+  [6, 34, 62],
+  [6, 26, 46, 66],
+  [6, 26, 48, 70],
 ];
 
 const GF_EXP = new Uint8Array(512);
@@ -79,12 +91,12 @@ function rsComputeEcc(data, ecLen) {
 }
 
 function chooseVersion(byteLen) {
-  for (let v = 1; v <= 10; v++) {
+  for (let v = 1; v <= MAX_VERSION; v++) {
     const countBits = v <= 9 ? 8 : 16;
     const neededBits = 4 + countBits + byteLen * 8;
     if (neededBits <= EC_L_CODEWORDS[v].data * 8) return v;
   }
-  throw new Error('Pairing payload exceeds QR capacity');
+  throw new Error('Too long for a QR code');
 }
 
 function buildCodewords(bytes, version) {
@@ -239,7 +251,8 @@ function drawFormatInfo(size, modules, mask) {
   for (let i = 8; i < 15; i++) modules[size - 15 + i][8] = (bits >>> i) & 1;
 }
 
-export function renderQrSvg(text, { moduleSize = 5, margin = 3 } = {}) {
+/** The QR code's modules (1 = dark), for drawing or checking. @param {string} text */
+export function qrMatrix(text) {
   const bytes = new TextEncoder().encode(String(text));
   const version = chooseVersion(bytes.length);
   const codewords = buildCodewords(bytes, version);
@@ -269,7 +282,12 @@ export function renderQrSvg(text, { moduleSize = 5, margin = 3 } = {}) {
   }
 
   drawFormatInfo(size, modules, 0);
+  return modules;
+}
 
+export function renderQrSvg(text, { moduleSize = 5, margin = 3, label = 'daft.fit QR Login Code' } = {}) {
+  const modules = qrMatrix(text);
+  const size = modules.length;
   const dim = (size + margin * 2) * moduleSize;
   const rects = [];
   for (let r = 0; r < size; r++) {
@@ -280,5 +298,5 @@ export function renderQrSvg(text, { moduleSize = 5, margin = 3 } = {}) {
     }
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="${dim}" height="${dim}" shape-rendering="crispEdges" role="img" aria-label="daft.fit QR Login Code"><rect width="100%" height="100%" fill="#ffffff"/><path d="${rects.join('')}" fill="#111111"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="${dim}" height="${dim}" shape-rendering="crispEdges" role="img" aria-label="${String(label).replace(/[<>&"]/g, '')}"><rect width="100%" height="100%" fill="#ffffff"/><path d="${rects.join('')}" fill="#111111"/></svg>`;
 }

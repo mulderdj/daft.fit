@@ -20,9 +20,10 @@ const HEALTH_DAYS = 90;
  *   sharesHealth?: () => boolean,
  *   sharesShoes?: () => boolean,
  *   sharesRequests?: () => boolean,
- * }} o sharesRequests: the phone's app takes share requests and this computer has the share scope; sharesHealth: the phone allows it; sharesShoes: the phone's app knows shoes; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
+ *   signsRequests?: () => boolean,
+ * }} o sharesRequests: the phone's app takes share requests and this computer has the share scope; signsRequests: the same for sign requests (phone feature `sign`); sharesHealth: the phone allows it; sharesShoes: the phone's app knows shoes; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
  */
-function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesRequests = () => false }) {
+function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesRequests = () => false, signsRequests = () => false }) {
   const who = () => /** @type {string} */ (rider());
 
   /** the copy with the unconfirmed changes on top @param {'plan' | 'ratings' | 'shoes'} name @returns {Promise<{records: Map<string, any>, gone: Set<string>}>} */
@@ -115,6 +116,20 @@ function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => 
       if (!sharesRequests()) throw new Error('Your phone does not take share requests from this computer');
       const id = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
       await queue.put(who(), [{ collection: 'share-requests', id, record: { rideId, audience, ...(audience === 'circle' ? { circle } : {}), withFile } }]);
+      return id;
+    },
+    /** whether the phone signs challenges, awards and witness marks for this computer (Phase 9b) */
+    canAskToSign: () => rider() !== null && signsRequests(),
+    /**
+     * Asks the phone to sign: a challenge to publish, an award to claim for
+     * one of its rides, or a circle partner's award to witness. The rider says
+     * yes on the phone, which grades the ride itself and signs.
+     * @param {{type: 'challenge', rules: Record<string, any>} | {type: 'claim', coordinate: string, rideId: string} | {type: 'witness', circle: string, post: string}} req
+     */
+    async askToSign(req) {
+      if (!signsRequests()) throw new Error('Your phone does not sign for this computer');
+      const id = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      await queue.put(who(), [{ collection: 'sign-requests', id, record: { ...req } }]);
       return id;
     },
     /** a ride just recorded here, with its file @param {Record<string, any>} s its summary */

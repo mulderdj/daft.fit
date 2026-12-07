@@ -76,6 +76,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
       sharesHealth: () => (connection.linked()?.scopes ?? []).includes('write:wellness'),
       sharesShoes: () => (connection.linked()?.features ?? []).includes('shoes'),
       sharesRequests: () => (connection.linked()?.features ?? []).includes('share') && (connection.linked()?.scopes ?? []).includes('share'),
+      signsRequests: () => (connection.linked()?.features ?? []).includes('sign') && (connection.linked()?.scopes ?? []).includes('share'),
       rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
     history.connect({ phone: layer, toZwo: null });
     return { queue, connection, layer };
@@ -652,7 +653,7 @@ test('shoes go both ways; the shoe of a run is the phone\'s rating; the phone\'s
   await p.there.put('rideSummaries', runOn('run1', '2026-12-06', 6000));
   await p.there.put('shoes', { id: 's1', name: 'Daily', startMeters: 0, retireMeters: 700000, isDefault: true, defaults: [{ from: '2026-12-01', to: null }], addedAt: '2026-12-01' });
   await p.connection.sync();
-  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share']);
+  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign']);
   let report = await history.shoeReport();
   assert.deepEqual(report.map((r) => [r.shoe.id, r.metres, r.runs]), [['s1', 6000, 1]]);
 
@@ -745,3 +746,50 @@ test('share requests need the share permission, and an older phone is never aske
   assert.equal(old.layer.canAskToShare(), false);
 });
 
+
+// --- Phase 9b Batch 2: a computer asks the phone to sign a challenge, an award or a witness mark ---
+
+test('sign requests: kept on the phone for the rider to confirm; they wait while the phone is offline', async () => {
+  const p = await peers({ scopes: ['read', 'share'] });
+  await p.addRide('r1', T0, 'Climb');
+  await p.connection.sync();
+  assert.equal(p.layer.canAskToSign(), true);
+  const coordinate = `30009:${'a'.repeat(64)}:daft.fit:challenge:${'1'.repeat(16)}`;
+  const rules = { id: '2'.repeat(16), title: 'Steady hour', tier: 'bronze', sport: 'cycling', minDurationS: 3600 };
+
+  p.link.up = false;
+  await p.layer.askToSign({ type: 'challenge', rules });
+  await p.layer.askToSign({ type: 'claim', coordinate, rideId: 'r1' });
+  await p.layer.askToSign({ type: 'witness', circle: 'c'.repeat(32), post: 'd'.repeat(32) });
+  await p.connection.sync();
+  assert.equal(p.statuses.at(-1).state, 'offline');
+  assert.equal((await p.waiting()).length, 3, 'queued on the computer while the phone is away');
+
+  p.link.up = true;
+  await p.connection.sync();
+  const asked = await p.writesKv.get('sign-requests');
+  assert.deepEqual(asked.map((r) => r.type), ['challenge', 'claim', 'witness']);
+  assert.deepEqual(asked[0].rules, rules);
+  assert.equal(asked[1].rideId, 'r1');
+  assert.equal(asked[2].device, p.computer.deviceKeys.ensure().pubkey);
+  assert.deepEqual(await p.waiting(), []);
+
+  // refused: a claim for a ride the phone doesn't have, bad rules, extra fields
+  await p.layer.askToSign({ type: 'claim', coordinate, rideId: 'nowhere' });
+  await p.layer.askToSign({ type: 'challenge', rules: { ...rules, tier: 'platinum' } });
+  await p.layer.askToSign({ type: 'witness', circle: 'c'.repeat(32), post: 'd'.repeat(32), proof: 'x' });
+  await p.connection.sync();
+  assert.equal((await p.writesKv.get('sign-requests')).length, 3);
+  assert.ok(p.notices.some((n) => n.kind === 'deleted' && n.collection === 'sign-requests'));
+  assert.ok(p.notices.some((n) => n.kind === 'invalid' && n.collection === 'sign-requests'));
+});
+
+test('sign requests need the share permission and a phone that signs', async () => {
+  const p = await peers({ scopes: ['read', 'write:rides'] });
+  await p.connection.sync();
+  assert.equal(p.layer.canAskToSign(), false);
+  await assert.rejects(p.layer.askToSign({ type: 'witness', circle: 'c'.repeat(32), post: 'd'.repeat(32) }), /does not sign/);
+  const old = await peers({ scopes: ['read', 'share'], features: ['shoes', 'share'] });
+  await old.connection.sync();
+  assert.equal(old.layer.canAskToSign(), false);
+});

@@ -25,6 +25,7 @@ import './run-insights.js';
 import './interval-table.js';
 import './ride-cards.js';
 import './run-cards.js';
+import '../challenge-check.js';
 
 const SOURCES = {garmin: 'Garmin', intervals: 'intervals.icu', fit: 'Imported .fit'};
 const sourceOf = s => SOURCES[s?.source] ?? (String(s?.id ?? '').startsWith('garmin-') ? 'Garmin' : String(s?.id ?? '').startsWith('icu-') ? 'intervals.icu' : 'DAFT.fit');
@@ -254,7 +255,8 @@ class RidePage extends HTMLElement {
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.1c-.8 0-1.4.3-2 .8l-7.1-4.2c.1-.2.1-.5.1-.7s0-.5-.1-.7L16 7.2c.5.5 1.2.8 2 .8 1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3c0 .2 0 .5.1.7L8 9.8C7.5 9.3 6.8 9 6 9c-1.7 0-3 1.3-3 3s1.3 3 3 3c.8 0 1.5-.3 2-.8l7.1 4.2c-.1.2-.1.4-.1.6 0 1.6 1.3 2.9 2.9 2.9s2.9-1.3 2.9-2.9-1.2-2.9-2.8-2.9z" fill="currentColor" stroke="none"/></svg>
                 </button>${deleteBtn}
             </div>
-            ${this.facts(s)}`;
+            ${this.facts(s)}
+            ${s.id ? `<challenge-check ride="${esc(String(s.id))}"></challenge-check>` : ''}`;
     }
 
     renderNotFound() {

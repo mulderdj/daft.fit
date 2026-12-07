@@ -28,7 +28,7 @@ describe('RiderMenu Profile tab', () => {
         await el.open();
 
         const tabs = Array.from(el.querySelectorAll('[data-tab]')).map(b => [b.dataset.tab, b.textContent]);
-        expect(tabs).toEqual([['profile', 'Profile'], ['shoes', 'Shoes'], ['account', 'Account'], ['users', 'Users']]);
+        expect(tabs).toEqual([['profile', 'Profile'], ['shoes', 'Shoes'], ['challenges', 'Challenges'], ['account', 'Account'], ['users', 'Users']]);
         expect(el.querySelector('[data-tab="sensors"]')).toBeNull();
         expect(el.querySelector('hr-thresholds')).not.toBeNull();
         expect(el.querySelector('[data-form="add-rider"]')).toBeNull();
