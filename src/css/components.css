@@ -72,7 +72,8 @@
 .card__title {
     margin: 0 0 var(--space-2);
     color: var(--ink);
-    font-size: var(--text-m);
+    font-size: var(--text-l);
+    font-weight: var(--weight-bold);
     letter-spacing: 0;
     text-align: left;
     text-transform: none;
@@ -156,7 +157,7 @@
     color: var(--muted);
     font-family: var(--font-text);
     font-size: var(--text-s);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-light);
 }
 
 /* ---------- list row ---------- */
@@ -209,7 +210,8 @@
     background: none;
     color: var(--muted);
     font-size: var(--text-s);
-    font-weight: var(--weight-bold);
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.02em;
     white-space: nowrap;
     cursor: pointer;
 }

@@ -92,7 +92,8 @@
 }
 
 .page-title {
-    font-size: var(--text-l);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-black);
     margin-bottom: var(--space-2);
 }
 
@@ -105,7 +106,7 @@
     }
 
     .page-title {
-        font-size: var(--text-xl);
+        font-size: var(--text-2xl);
         margin-bottom: var(--space-3);
     }
 }

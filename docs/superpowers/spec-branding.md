@@ -374,6 +374,12 @@ fails on a missing or unused icon, an inline icon outside the sprite, or an emoj
 Gate: `npm run typecheck`, `npm run build`, Jest, `npm run test:daft`, `npm run test:electron`, Android
 unit tests and `npm run check:visual` all pass.
 
+Built 2026-12-07: page titles 900 (`--text-xl` on phones, `--text-2xl` from 600 px), card titles 700
+`--text-l`, tabs and table headers 500 with +0.02em, units next to numbers 300. The longer French and
+Dutch labels overflowed on phones, so the ride page grid columns are `minmax(0, 1fr)` and the page
+header, calendar bar and intervals header wrap. Visual checks run in the cloud session, not on CI
+(DJ, 2026-12-07: the Actions artifact storage quota is full).
+
 ---
 
 ## Part D — Questions before Batch 1 (answered 2026-12-07)
