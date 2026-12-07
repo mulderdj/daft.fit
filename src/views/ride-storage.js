@@ -78,13 +78,16 @@ class RideStorage extends HTMLElement {
     async refresh() {
         const cap = models.activity.capacity;
         this.$select.value = String(cap);
-        let usage = {count: 0, bytes: 0};
+        let usage = {count: 0, bytes: 0, garmin: {count: 0, bytes: 0}};
         try { usage = await models.activity.usage(); } catch(e) { /* storage not ready */ }
+        const garmin = usage.garmin?.count
+            ? t('settings.garminFilesUsage', {count: usage.garmin.count, bytes: formatBytes(usage.garmin.bytes)})
+            : '';
         this.$usage.textContent = t('settings.activitiesUsage', {
             count: usage.count,
             cap: cap === 0 ? '∞' : cap,
             bytes: formatBytes(usage.bytes),
-        });
+        }) + garmin;
 
         let free = null;
         try {

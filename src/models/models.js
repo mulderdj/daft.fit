@@ -563,11 +563,15 @@ class Activity extends BaseModel {
         return removed;
     }
 
-    // the rides on this device and the space their files take
+    // the rides recorded on this device and the space their files take, and
+    // apart from them the .fit files downloaded from Garmin (not "kept" rides,
+    // never trimmed, but they take space too)
     async usage() {
-        const records = ((await idb.getAll('activity')) ?? []).filter(isRecordedHere);
-        const bytes = records.reduce((sum, r) => sum + (r?.blob?.size ?? 0), 0);
-        return { count: records.length, bytes };
+        const all = (await idb.getAll('activity')) ?? [];
+        const size = (/** @type {any[]} */ list) => list.reduce((sum, r) => sum + (r?.blob?.size ?? 0), 0);
+        const recorded = all.filter(isRecordedHere);
+        const garmin = all.filter(r => !isRecordedHere(r));
+        return { count: recorded.length, bytes: size(recorded), garmin: { count: garmin.length, bytes: size(garmin) } };
     }
 
     defaultValue() { return []; }
