@@ -307,7 +307,7 @@ if(!IN_ELECTRON) {
         phonePairing();
         createConnectorHttp({net, isTrusted: fromApp}).register(ipcMain);
         const dataDir = app.getPath('userData');
-        const aiAccess = createAiAccess({dataDir, grantsFile: path.join(dataDir, 'ai-access.json'), isTrusted: fromApp});
+        const aiAccess = createAiAccess({dataDir, grantsFile: path.join(dataDir, 'ai-access.json'), mcpFile: path.join(__dirname, 'daft-mcp.mjs'), isTrusted: fromApp});
         aiAccess.register(ipcMain);
         if(!process.env.DAFT_SMOKE) aiAccess.start();
         app.on('will-quit', () => aiAccess.stop());

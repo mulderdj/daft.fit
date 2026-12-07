@@ -13,6 +13,7 @@
 
 const fs = require('node:fs');
 const net = require('node:net');
+const path = require('node:path');
 const { TOOLS, ERRORS, OUTPUT, allow, assertNoSecrets } = require('./ai-contract.cjs');
 const { createGrants } = require('./ai-grants.cjs');
 const { newAddress, writeEndpoint, clearEndpoint } = require('./ai-endpoint.cjs');
@@ -174,14 +175,28 @@ function createPageLink({answerMs = ANSWER_MS} = {}) {
     };
 }
 
+// The MCP server as one file at a path that stays the same: an AppImage runs
+// from another folder every time. AI apps start it with Node.
+function installMcp(from, dataDir) {
+    if(!from || !fs.existsSync(from)) return false;
+    const to = path.join(dataDir, 'ai', 'daft-mcp.mjs');
+    const code = fs.readFileSync(from);
+    if(fs.existsSync(to) && fs.readFileSync(to).equals(code)) return false;
+    fs.mkdirSync(path.dirname(to), {recursive: true, mode: 0o700});
+    fs.writeFileSync(`${to}.new`, code, {mode: 0o600});
+    fs.renameSync(`${to}.new`, to);
+    return true;
+}
+
 /** everything together, for main.cjs */
-function createAiAccess({dataDir, grantsFile, isTrusted, warn = m => console.warn(m), output, answerMs}) {
+function createAiAccess({dataDir, grantsFile, mcpFile = '', isTrusted, warn = m => console.warn(m), output, answerMs}) {
     const link = createPageLink({answerMs});
     const grants = createGrants({file: grantsFile, onChange: () => follow()});
     const sockets = createSocketServer({answer: createGate({grants, ask: link.ask, output}), dataDir});
     // open while there is a key
     function follow() {
         if(!grants.count()) { sockets.stop(); return Promise.resolve(); }
+        try { installMcp(mcpFile, dataDir); } catch(e) { warn(`:ai-access :mcp ${e?.code ?? 'failed'}`); }
         return sockets.start().catch(e => warn(`:ai-access :listen ${e?.code ?? 'failed'}`));
     }
     return {
@@ -202,4 +217,4 @@ function createAiAccess({dataDir, grantsFile, isTrusted, warn = m => console.war
     };
 }
 
-module.exports = { createAiAccess, createGate, createSocketServer, createPageLink };
+module.exports = { createAiAccess, createGate, createSocketServer, createPageLink, installMcp };

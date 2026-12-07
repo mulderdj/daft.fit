@@ -14,12 +14,14 @@ import { modelSettings } from '../training/rider-model-settings.js';
 import { loadWprime } from '../views/training-dashboard.js';
 import { createAnswerer } from './bridge.js';
 import { createReadTools } from './read.js';
+import { createWriteTools } from './write.js';
 import { libraryOf } from './library.js';
 
 const bridge = globalThis.daftDesktop?.aiAccess;
 
 const source = {
     today,
+    rider: () => riders.current().id,
     profile: () => ({ftp: db.ftp, weight: db.weight, wprime: loadWprime(), model: modelSettings.get()}),
     thresholds: () => thresholds.effective(),
     summaries: () => history.summaries(),
@@ -30,7 +32,10 @@ const source = {
     library: async () => libraryOf(db.workouts ?? [], new Set(((await idb.getAll('workouts')) ?? []).map(w => String(w.id)))),
 };
 
-const tools = createReadTools(source);
+// the only way to write: planned workouts, checked against the plan as it is
+const planner = {...source, planRevision: () => history.planRevision(), changePlan: c => history.changePlan(c)};
+
+const tools = {...createReadTools(source), ...createWriteTools(planner)};
 
 if(bridge) {
     const tellRiders = () => bridge.riders(riders.list().map(r => r.id)).catch(() => {});

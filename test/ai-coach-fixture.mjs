@@ -77,5 +77,21 @@ export function rider() {
     intervalChoice: async () => null,
     library: async () => libraryOf(r.workouts, new Set(['w-own'])),
   };
+  // writing, as history.changePlan does it: all or nothing, only at that revision
+  r.writes = 0;
+  const revision = () => JSON.stringify(r.plan.map((e) => [e.id, e.day, !!e.deleted, e.rideId ?? null]));
+  r.planner = {
+    ...r.source,
+    rider: () => 'default',
+    planRevision: async () => revision(),
+    changePlan: async (c) => {
+      if (c.revision !== revision()) return false;
+      r.writes++;
+      for (const id of c.remove ?? []) r.plan.find((e) => e.id === id).deleted = true;
+      for (const m of c.move ?? []) r.plan.find((e) => e.id === m.id).day = m.day;
+      for (const a of c.add ?? []) r.plan.push({ ...a, rideId: null, origin: 'ai', name: a.workout.meta.name });
+      return true;
+    },
+  };
   return r;
 }

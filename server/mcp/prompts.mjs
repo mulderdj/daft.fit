@@ -57,6 +57,33 @@ Cover:
 
 Rules:
 ${GUARDRAILS}`));
+
+    server.registerPrompt('training_plan', {
+        title: 'Training plan',
+        description: 'Builds a block of training towards a goal, checked by DAFT.fit, planned only after you agree.',
+        argsSchema: z.object({
+            goal: z.string().describe('what you train for, e.g. "a 120 km gran fondo", "FTP up", "a 3-week base block"'),
+            date: z.string().optional().describe('the event date or the end of the block, YYYY-MM-DD'),
+            days_per_week: z.string().optional().describe('training days a week, e.g. "4"'),
+            hours_per_week: z.string().optional().describe('hours a week, e.g. "6"'),
+        }),
+    }, ({goal, date, days_per_week, hours_per_week}) => ask(
+`Build me a training plan as my cycling coach.
+
+Goal: ${line(goal)}${line(date) ? `\nBy: ${line(date)}` : ''}${line(days_per_week) ? `\nDays a week: ${line(days_per_week)}` : ''}${line(hours_per_week) ? `\nHours a week: ${line(hours_per_week)}` : ''}
+
+First look at where I am: get_athlete (today, FTP, rider model, readiness), get_form (fitness, fatigue, form), get_progress (recent volume, intensity, power curve), list_rides for the last weeks, get_plan for what's already planned, my goal events and their phases, and list_workouts for the workouts I have. Ask me what you need to know and can't find (other sports, days I can't ride, injuries, the event's demands).
+
+Then:
+1. Outline the block: weeks, the focus of each, and why.
+2. Fill it with workouts: from my library where one fits, else describe them step by step. Build fitness gradually, with recovery weeks, and keep most riding easy in base weeks.
+3. Check it with propose_plan. Fix every finding and propose again until it passes.
+4. Show me the plan week by week (focus, workouts, TSS, fitness at the end of each week), and what it replaces, and ask whether I agree.
+5. Only when I say yes: apply_plan, with exactly the proposal I saw and its proposal_id.
+
+Rules:
+${GUARDRAILS}
+- Never plan without my yes; never work around a finding without asking me (e.g. back-to-back hard days).`));
 }
 
 export { registerPrompts, GUARDRAILS, line, ask };

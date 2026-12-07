@@ -462,6 +462,34 @@ async function addPlanEntry(day, workout) {
                      origin: 'auuki', zwo: zwoOf(workout), name: workout?.meta?.name ?? null});
 }
 
+// what the plan says, as text: the same plan gives the same text, whatever a
+// sync noted on its entries. Deleted ones count: putting one back is a change
+const revisionOf = entries => entries.map(e => JSON.stringify([String(e.id), e.day, !!e.deleted, e.rideId ?? null, e.name ?? null, e.event ?? null,
+    e.deleted ? null : (e.workout?.intervals ?? null)])).sort().join('\n');
+
+async function planRevision() {
+    return revisionOf(await allPlanEntries());
+}
+
+// several changes to the plan at once, for the AI tools (src/coach): all of
+// them, or none (false) when the plan isn't at `revision` any more
+async function changePlan({revision, add = [], move = [], remove = []}) {
+    const made = add.map(({id, day, workout}) => ({id, day, workout: structuredCloneSafe(workout), rideId: null, deleted: false,
+                                                   origin: 'ai', zwo: zwoOf(workout), name: workout?.meta?.name ?? null}));
+    const written = await idb.change(PLAN, all => {
+        if(revisionOf(all) !== revision) return null;
+        const byId = new Map(all.map(e => [e.id, e]));
+        const edit = (id, patch) => {
+            if(!byId.has(id)) throw new Error(`No plan entry ${id}`);
+            return {...byId.get(id), ...patch};
+        };
+        return [...made, ...move.map(m => edit(m.id, {day: m.day})), ...remove.map(id => edit(id, {deleted: true}))]
+            .map(e => ({...e, updatedAt: Math.max(Date.now(), (e.updatedAt ?? 0) + 1), dirty: true}));
+    });
+    if(written) changed();
+    return written;
+}
+
 async function goalEvents() {
     return goalEventsFromPlan(await planEntries());
 }
@@ -570,6 +598,8 @@ const history = Object.freeze({
     backfill,
     recordRide,
     planEntries,
+    planRevision,
+    changePlan,
     goalEvents,
     rideFile,
     addPlanEntry,

@@ -1,6 +1,6 @@
 # daft-mcp: the AI coach, local-first
 
-Status (2026-12-07): spec only, nothing built. Comes right after Phase 7 in the [roadmap](roadmap-2026-11.md) and shares its write permissions. Replaces the server-era design ([2026-11-26](specs/2026-11-26-mcp-coach-design.md)).
+Status (2026-12-07): built for the desktop app with its own data, see [AI coach](../mcp-coach.md). Not built: reading a paired phone's copy, and planning on a paired phone (Phase 7 in the [roadmap](roadmap-2026-11.md)). Not tried yet: Windows and a real AI app. Replaces the server-era design ([2026-11-26](specs/2026-11-26-mcp-coach-design.md)).
 
 An AI app on the rider's computer (Claude Code, Gemini CLI, LM Studio) reads the rider's training and, when allowed, plans workouts. DAFT.fit does the calculating and the checking; the AI explains and proposes. No account server, no AI key in DAFT.fit.
 
@@ -50,7 +50,7 @@ AI app --stdio--> daft-mcp (Node) --local socket--> Electron main --IPC--> app p
 | Setup | Works |
 | --- | --- |
 | Desktop app with the rider's own data | All tools |
-| Desktop app paired with a phone | Read tools on the replica: it has rides, workouts, plan, ratings and profile, **no health data and no Garmin or intervals.icu rides**. `get_health` says so, and form and progress say that rides may be missing. Writing needs Phase 7 |
+| Desktop app paired with a phone (not built yet) | Read tools on the replica: it has rides, workouts, plan, ratings and profile, **no health data and no Garmin or intervals.icu rides**. `get_health` says so, and form and progress say that rides may be missing. Writing needs Phase 7 |
 | Browser tab or phone alone | Not supported: no local socket |
 
 ## 3. Grants
@@ -61,20 +61,21 @@ Settings, **AI access**: name, scope, rider, created, last used, **Remove**. Rem
 - A grant belongs to one rider. The rider is taken from the grant, never from an argument. When another rider is open in the app, the answer says so; nothing switches.
 - The AI app passes the token in `DAFT_MCP_TOKEN`. It is never logged, and never an argument on the command line.
 
-| | `read` | `read + plan` |
-| --- | --- | --- |
-| 8 read tools, `propose_plan` | yes | yes |
-| `plan_workout`, `move_planned`, `remove_planned`, `apply_plan` | no | yes |
-| Delete or change rides, ratings, FTP, settings, connections, grants | no such call | no such call |
-| `nsec`, device key, Garmin and intervals.icu keys | no such call | no such call |
+| | `read` (always) | `health` | `plan` |
+| --- | --- | --- | --- |
+| 7 read tools | yes | | |
+| `get_health`, `readiness_today` in `get_athlete` | | yes | |
+| `plan_workout`, `move_planned`, `remove_planned`, `propose_plan`, `apply_plan` | | | yes |
+| Delete or change rides, ratings, FTP, settings, connections, grants | no such call | no such call | no such call |
+| `nsec`, device key, Garmin and intervals.icu keys | no such call | no such call | no such call |
 
-The brief puts `propose_plan` with the write tools. It stores nothing, so `read` may call it too and get the check; only `apply_plan` needs `plan`.
+`propose_plan` stores nothing, but is part of planning, so it needs `plan` (decided 2026-12-07). With `plan` and without `health`, the check can say that a hard workout today is not allowed, but not why.
 
 **Keeping secrets out:**
 
 - `src/coach/` may not import `storage/key-vault`, `connectors/` (other than the wellness store, through `history`) or `daft-backend/`. A test walks the import graph. `history` is passed in, not imported.
 - Every answer is built from named fields; no stored record is passed on whole.
-- `assertNoSecrets` (`daft-protocol/device-sync.ts`) checks each answer as a second net. **Gap found:** it knows `nsec` and names like `secret` and `password`, but not `apiKey`, `token` or `authorization`. Extend it first, and check that no synced record uses such a field name.
+- `assertNoSecrets` (`daft-protocol/device-sync.ts`) checks each answer as a second net. It knew `nsec` and names like `secret` and `password`; it now also knows `apiKey`, `token`, `bearer` and `authorization`. Main has its own copy and a list of the fields each tool may return (`electron/ai-contract.cjs`).
 
 **Two things to tell the rider in Settings:** what the tools return goes to the AI provider they chose (or stays home with a local model), and with intervals.icu connected, planned changes go there at the next sync.
 
@@ -108,8 +109,8 @@ The `2026-07-28` MCP spec has no handshake and no sessions, so the server keeps 
    - `basis` = SHA-256 of what it was checked against: rule version, rider, today, FTP, the rides and plan entries the rules look at, and the readiness verdict.
 2. The AI shows the plan to the rider.
 3. `apply_plan(proposal, proposal_id)` gets **the whole proposal again**. In this order:
-   - Already stored under this handle: answer `applied: true, already: true`. A repeated call changes nothing.
    - Other `input`: "This is not the plan that was proposed."
+   - Already stored under this handle: answer `applied: true, already: true`. A repeated call changes nothing.
    - Other `basis`: "Your rides or plan changed. Propose again."
    - Run the plan check again, then write everything in one IndexedDB transaction, or nothing.
 
@@ -144,7 +145,9 @@ Entry ids come from the handle and the day, so a retry cannot make doubles. The 
 - Follow today's readiness; never argue for a hard day against it.
 - `training_plan` proposes until the check passes, shows the plan week by week, and applies only after a clear yes.
 
-## 8. Batches, for a later session
+## 8. Batches as planned
+
+Built in another order: access first, then the read tools, then planning.
 
 1. **Coach core, read only.** `src/coach/` with the 8 read tools and the source interface (own data, replica); the plan check with a test per rule at, under and over its limit; the wider `assertNoSecrets`; the import test.
 2. **Access and transport.** Grants and socket in `electron/`, AI access in Settings (en, fr, nl), `server/mcp/index.mjs` with the read tools and 3 prompts. Tests: wrong, removed and other-rider tokens; a call outside the 13; only protocol on stdout; a real AI app on Linux and Windows.
@@ -152,9 +155,9 @@ Entry ids come from the handle and the day, so a retry cannot make doubles. The 
 
 Batch 1 and 2 don't need Phase 7. Batch 3 on the computer's own data doesn't either; planning on a paired phone does, with the same `plan` scope in `DeviceGrant`.
 
-## 9. To decide before batch 1
+## 9. Decided (2026-12-07)
 
-1. Is "the desktop app must be open" acceptable for the first version? This spec says yes.
-2. Should health data be a separate switch on a grant? This spec keeps it in `read`, as asked.
+1. The desktop app must be open.
+2. Health data is its own scope on a key.
 
 Sources: [MCP 2026-07-28 changes](https://modelcontextprotocol.io/specification/2026-07-28/changelog), [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/) and the published package's own types.

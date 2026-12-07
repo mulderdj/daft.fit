@@ -249,7 +249,7 @@ function Element(options = {}) {
         const { content: rawContent, ...attributes } = args;
         const content = existance(rawContent, defaultContent);
         const safeContent =
-            content !== '' && !String(content).trimStart().startsWith('<')
+            content !== '' && (options.freeText || !String(content).trimStart().startsWith('<'))
                 ? escapeXml(content)
                 : content;
 
@@ -477,11 +477,12 @@ const Elements = {
     Ramp: createWarmupElement({ spec: { name: 'Ramp', tagOpen: '<Ramp', tagClose: ' />' } }),
     Cooldown: createCooldownElement(),
     Unknown: Element({ name: 'Unknown', tagOpen: '<Unknown', tagClose: ' />' }),
-    Author: Element({ name: 'author', tagOpen: '<author>', tagClose: '</author>' }),
-    Name: Element({ name: 'name', tagOpen: '<name>', tagClose: '</name>' }),
-    Category: Element({ name: 'category', tagOpen: '<category>', tagClose: '</category>' }),
-    SubCategory: Element({ name: 'subcategory', tagOpen: '<subcategory>', tagClose: '</subcategory>' }),
-    Description: Element({ name: 'description', tagOpen: '<description>', tagClose: '</description>' }),
+    // freeText: never markup, also when it starts with '<'
+    Author: Element({ name: 'author', tagOpen: '<author>', tagClose: '</author>', freeText: true }),
+    Name: Element({ name: 'name', tagOpen: '<name>', tagClose: '</name>', freeText: true }),
+    Category: Element({ name: 'category', tagOpen: '<category>', tagClose: '</category>', freeText: true }),
+    SubCategory: Element({ name: 'subcategory', tagOpen: '<subcategory>', tagClose: '</subcategory>', freeText: true }),
+    Description: Element({ name: 'description', tagOpen: '<description>', tagClose: '</description>', freeText: true }),
     SportType: Element({ name: 'sporttype', tagOpen: '<sporttype>', tagClose: '</sporttype>' }),
     Tags: Element({ name: 'tags', tagOpen: '<tags>', tagClose: '</tags>' }),
 };

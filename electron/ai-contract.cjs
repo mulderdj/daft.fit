@@ -116,6 +116,10 @@ const VOLUME = {...values('activities hours tss cycling_kj'), by_sport: map(valu
 const DURABILITY = [values('week_of watts fresh_90d_w retained_pct ride day')];
 const AFTER = {best_5min: DURABILITY, best_20min: DURABILITY};
 
+const FINDINGS = [values('rule day week_of message')];
+const PLAN_WEEKS = [values('week_of phase focus tss fitness_start fitness_end fitness_change')];
+const ENTRIES = [values('entry_id day name')];
+
 const OUTPUT = Object.freeze({
     get_athlete: {
         ...values('today ftp_w weight_kg wprime_typed_j threshold_pace_running_s_per_km note'),
@@ -193,6 +197,13 @@ const OUTPUT = Object.freeze({
         phases: [{...values('week_of phase label mini_taper weeks_to_goal'), target_goal: values('id day name')}],
     },
     list_workouts: {workouts: [values('id name from category duration_s planned_tss description')]},
+    plan_workout: {...values('planned entry_id day name planned_tss note'), findings: FINDINGS, weeks: PLAN_WEEKS},
+    move_planned: {...values('moved entry_id name from to note'), findings: FINDINGS, weeks: PLAN_WEEKS},
+    remove_planned: values('removed entry_id name day note'),
+    propose_plan: {
+        ...values('passed proposal_id goal note'), findings: FINDINGS, weeks: PLAN_WEEKS, days: [values('day name planned_tss duration_s')], replaces: ENTRIES,
+    },
+    apply_plan: {...values('applied already note'), planned: ENTRIES, replaced: ENTRIES, findings: FINDINGS},
 });
 
 module.exports = { SCOPES, TOOLS, ERRORS, OUTPUT, V, map, health, allow, assertNoSecrets };

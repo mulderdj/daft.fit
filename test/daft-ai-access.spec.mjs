@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import contract from '../electron/ai-contract.cjs';
 import { createGrants } from '../electron/ai-grants.cjs';
-import { createGate, createSocketServer } from '../electron/ai-bridge.cjs';
+import { createGate, createSocketServer, installMcp } from '../electron/ai-bridge.cjs';
 import endpoint from '../electron/ai-endpoint.cjs';
 import { createClient } from '../server/mcp/client.mjs';
 import { createAnswerer } from '../src/coach/bridge.js';
@@ -256,4 +256,17 @@ test('MCP: a read-only key gets get_athlete, not get_health or plan_workout', as
   a.server.stop();
   assert.match((await call('get_athlete')).content[0].text, /not open/);
   assert.deepEqual(problems, []);
+});
+
+test('the MCP server is put in the data folder, and again only when it changed', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'daft-mcp-'));
+  try {
+    const from = path.join(dir, 'bundle.mjs'), to = path.join(dir, 'ai', 'daft-mcp.mjs');
+    assert.equal(installMcp(from, dir), false);                  // a checkout without a bundle
+    fs.writeFileSync(from, 'one');
+    assert.deepEqual([installMcp(from, dir), installMcp(from, dir)], [true, false]);
+    fs.writeFileSync(from, 'two');
+    assert.equal(installMcp(from, dir), true);
+    assert.equal(fs.readFileSync(to, 'utf8'), 'two');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

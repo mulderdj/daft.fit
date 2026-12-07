@@ -18,6 +18,40 @@ const DAY = z.string().refine(validDay, 'a real calendar day as YYYY-MM-DD');
 
 const UNITS = 'Units are in the key names: _s seconds, _w watts, _bpm beats per minute, _j joules, _kj kilojoules, _pct percent, _h hours, _s_per_km seconds per kilometre. Days are YYYY-MM-DD in the rider\'s time zone.';
 
+const STEP = z.object({
+    duration_s: z.number().int().min(1).max(21600).describe('seconds'),
+    power_pct: z.number().min(0).max(300).optional().describe('steady power, % of FTP'),
+    power_pct_from: z.number().min(0).max(300).optional().describe('a ramp: start, % of FTP (with power_pct_to)'),
+    power_pct_to: z.number().min(0).max(300).optional().describe('a ramp: end, % of FTP'),
+    cadence_rpm: z.number().int().min(30).max(150).optional(),
+    free_ride: z.boolean().optional().describe('no power target (coasting, free riding)'),
+});
+const BLOCK = z.union([
+    z.object({repeat: z.number().int().min(2).max(50), steps: z.array(STEP).min(1).max(20).describe('the steps repeated, e.g. on and off')}),
+    STEP,
+]);
+const WORKOUT = z.object({
+    name: z.string().min(1).max(80),
+    description: z.string().max(500).optional().describe('the purpose, shown to the rider'),
+    steps: z.array(BLOCK).min(1).max(100).describe('in order: warm-up, main set, cool-down'),
+});
+const ONE_WORKOUT = {
+    workout_id: z.string().max(200).optional().describe('a workout id from list_workouts'),
+    workout: WORKOUT.optional().describe('a new workout, when none in the library fits'),
+};
+const BACK_TO_BACK = z.boolean().optional().describe('only when the rider said two hard days in a row are fine');
+const PROPOSAL = z.object({
+    goal: z.string().min(1).max(300).describe('what the block is for, e.g. "a 120 km gran fondo on 2027-03-15"'),
+    weeks: z.array(z.object({
+        week_of: DAY.describe('the Monday of the week, YYYY-MM-DD'),
+        focus: z.string().max(60).describe('base, build, peak, taper, recovery, ...'),
+        days: z.array(z.object({day: DAY, ...ONE_WORKOUT})).max(7).describe('at most one workout a day; leave rest days out'),
+    })).min(1).max(16),
+    replace_planned: z.boolean().optional().describe('replace the workouts already planned in DAFT.fit on those days (never those of intervals.icu)'),
+    allow_back_to_back_hard_days: BACK_TO_BACK,
+});
+const RULES = 'DAFT.fit checks it first: steps of 30–200 % FTP, at most 6 h and one workout a day, not on a ridden day or over a workout planned on intervals.icu, fitness (CTL) rising at most 8 a week, an easier week (at most 75 % of the hardest of the 3 before it) at least every 4th week, a day without training each week, no two days above 90 TSS in a row (unless the rider allows it), base weeks at least 75 % in Z1–Z2, no hard workout today unless readiness is ready. When a rule fails, nothing is stored and the findings say what to change.';
+
 function registerTools(server, call) {
     const tool = (name, config) => server.registerTool(name, config, async args => {
         try {
@@ -91,11 +125,47 @@ function registerTools(server, call) {
         annotations: READ,
     });
 
+    // --- planning: needs a key that may change the plan ---
+
     tool('plan_workout', {
         title: 'Plan a workout',
-        description: 'Adds a workout to the plan on a day. Needs a key that may change the plan. Ask the rider first.',
-        inputSchema: z.object({day: DAY, workout_id: z.string().optional().describe('a workout id from list_workouts')}),
+        description: `Needs a key that may change the plan. Adds one workout to the rider's plan on a day: a workout from list_workouts (workout_id), or one described step by step (workout: power as % FTP; repeat blocks for intervals). ${RULES} Ask the rider before planning. ${UNITS}`,
+        inputSchema: z.object({
+            day: DAY, ...ONE_WORKOUT,
+            allow_back_to_back_hard_days: BACK_TO_BACK,
+        }),
         annotations: WRITE,
+    });
+
+    tool('move_planned', {
+        title: 'Move a planned workout',
+        description: `Needs a key that may change the plan. Moves a workout still to be ridden to another day; checked as plan_workout is. Not for workouts planned on intervals.icu. entry_id from get_plan. Ask the rider first. ${UNITS}`,
+        inputSchema: z.object({entry_id: z.string().min(1).max(200), day: DAY, allow_back_to_back_hard_days: BACK_TO_BACK}),
+        annotations: {...WRITE, destructiveHint: true, idempotentHint: true},
+    });
+
+    tool('remove_planned', {
+        title: 'Remove a planned workout',
+        description: 'Needs a key that may change the plan. Removes a workout still to be ridden from the plan. Not for workouts planned on intervals.icu, and never a ride. entry_id from get_plan. Ask the rider first.',
+        inputSchema: z.object({entry_id: z.string().min(1).max(200)}),
+        annotations: {...WRITE, destructiveHint: true, idempotentHint: true},
+    });
+
+    tool('propose_plan', {
+        title: 'Check a training block',
+        description: `Needs a key that may change the plan. Checks a block of weeks and stores nothing. ${RULES} Returns the findings, per week the TSS and fitness (CTL) at its start and end, and, when it passes, a proposal_id. Fix the findings and propose again; when it passes, show the rider the plan and call apply_plan only after they agree. ${UNITS}`,
+        inputSchema: PROPOSAL,
+        annotations: READ,
+    });
+
+    tool('apply_plan', {
+        title: 'Plan a checked block',
+        description: 'Needs a key that may change the plan. Puts a block that passed propose_plan into the rider\'s plan, only after the rider agreed to it. Give exactly the same proposal again with its proposal_id: a changed proposal is refused, and so is an old one when the rides, the plan or the day changed since. Everything is stored, or nothing.',
+        inputSchema: z.object({
+            proposal_id: z.string().min(1).max(100).describe('from propose_plan'),
+            proposal: PROPOSAL.describe('exactly what propose_plan got'),
+        }),
+        annotations: {...WRITE, destructiveHint: true, idempotentHint: true},
     });
 }
 

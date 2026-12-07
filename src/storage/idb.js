@@ -129,6 +129,38 @@ function createIdbManager() {
         return runStoreOp(storeName, 'delete', key, 'readwrite');
     }
 
+    /**
+     * Reads a whole store and writes to it in one transaction, so nothing can
+     * come in between and either everything is written or nothing is.
+     * @param {string} storeName
+     * @param {(items: any[]) => any[] | null} fn the items to put; null (or throwing) writes nothing
+     * @returns {Promise<boolean>} whether it was written
+     */
+    function change(storeName, fn) {
+        if (!database || !database.objectStoreNames.contains(storeName)) return Promise.resolve(false);
+        const tx = database.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        return new Promise((resolve, reject) => {
+            let written = false;
+            /** @type {unknown} */
+            let failure = null;
+            const req = store.getAll();
+            req.onsuccess = () => {
+                try {
+                    const items = fn(req.result);
+                    if (!items) return;
+                    for (const item of items) store.put(item);
+                    written = true;
+                } catch (e) {
+                    failure = e;
+                    tx.abort();
+                }
+            };
+            tx.oncomplete = () => resolve(written);
+            tx.onabort = () => reject(failure ?? tx.error ?? new Error('IndexedDB transaction aborted'));
+        });
+    }
+
     function clear(storeName) {
         return runStoreOp(storeName, 'clear', undefined, 'readwrite');
     }
@@ -150,6 +182,7 @@ function createIdbManager() {
         get,
         getAll,
         remove,
+        change,
         clear,
         setId,
     });
