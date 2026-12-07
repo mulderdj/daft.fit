@@ -17,6 +17,7 @@ import { confirmAction } from '../confirm.js';
 import { history as rideHistory } from '../../training/history.js';
 import { placeRiderMenu } from '../rider-pill.js';
 import { t } from '../../i18n/index.js';
+import { LocalStorageItem } from '../../storage/local-storage.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
 import './ride-insights.js';
@@ -297,7 +298,8 @@ class RidePage extends HTMLElement {
             ${this.run ? '<run-insights class="rp-insights"></run-insights>' : ''}
             <section class="rp-cards"></section>`;
         this.$chart = this.querySelector('ride-chart');
-        this.$chart.data = {samples: this.ride.samples, analysis: a, ftp: this.context.ftp, run: this.run};
+        const unit = LocalStorageItem({key: 'measurement', fallback: 'metric'}).get() === 'imperial' ? 'mile' : 'km';
+        this.$chart.data = {samples: this.ride.samples, analysis: a, ftp: this.context.ftp, run: this.run, unit};
         if(this.run) this.querySelector('.rp-facts')?.replaceWith(Object.assign(document.createElement('div'), {innerHTML: this.facts(this.summary, this.run)}).firstElementChild);
         this.$map = hasRoute ? this.querySelector('route-map') : null;
         if(this.$map) {
@@ -327,7 +329,7 @@ class RidePage extends HTMLElement {
             const runCards = document.createElement('run-cards');
             runCards.className = 'rp-run-cards';
             this.querySelector('.rp-cards').append(runCards);
-            runCards.data = {run: this.run};
+            runCards.data = {run: this.run, unit, shoes: RidePage.source?.shoes ? {rideId: this.rideId, load: RidePage.source.shoes, choose: RidePage.source.setRunShoe} : null};
             runCards.addEventListener('interval-zoom', e => this.$chart.zoomTo(e.detail.start, e.detail.end));
         }
         const cards = document.createElement('ride-cards');

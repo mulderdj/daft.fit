@@ -26,7 +26,8 @@ import { gradeAlong } from './climbs.js';
 const MOVING = 0.5;                  // m/s: below this the runner stands
 const SLOWEST = 1000 / (20 * 60);    // 20 min/km: slower than this isn't a pace to show
 const ROLL = 30;
-const SPLIT = 1000;
+const KM = 1000;
+const MILE = 1609.344;
 const LAST_SPLIT_MIN = 100;
 const DECOUPLING_MIN = 30 * 60;
 // durations (s) for a run's best grade-adjusted speeds: the pace curve and critical speed
@@ -231,12 +232,14 @@ function analyseRun(samples = [], {pauses = [], thresholdSpeed = null} = {}) {
         bestPace: bestOverSegments(segments, i => steady[i]),
         bestRunPower: hasPower ? bestOverSegments(segments, i => (num(samples[i].power) && samples[i].power > 0 ? samples[i].power : 0)) : {},
         splits: splitsOf(samples, {speed, gap, grade, moving}),
-        series: {speed, gap, grade},
+        mileSplits: splitsOf(samples, {speed, gap, grade, moving}, MILE),
+        // the chart's lines break while paused or standing
+        series: {speed: speed.map((v, i) => (moving[i] ? v : null)), gap: gap.map((v, i) => (moving[i] ? v : null)), grade},
     };
 }
 
-// every full km, and the last part when 100 m or more
-function splitsOf(samples, {speed, gap, grade, moving}) {
+// every full km (or mile), and the last part when 100 m or more; pace stays in s/km
+function splitsOf(samples, {speed, gap, grade, moving}, SPLIT = KM) {
     const splits = [];
     let start = samples.findIndex(s => num(s.distance));
     if(start < 0) return splits;
@@ -292,6 +295,7 @@ function closeSplit(a, n, metres, end) {
         avgHr: round(mean(a.hr)), cadence: a.cad.length ? round(mean(a.cad) * 2) : null,
         avgPower: a.pow.length ? round(mean(a.pow)) : null,
         gain: Math.round(a.gain), loss: Math.round(a.loss),
+        grade: metres > 0 ? round((a.gain - a.loss) / metres * 100, 1) : null,   // % net, up positive
     };
 }
 

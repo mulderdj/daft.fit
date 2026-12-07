@@ -637,3 +637,19 @@ a.rm--sent:hover {
 .rm--log summary { min-height: var(--tap); align-content: center; cursor: pointer; }
 .rm--log li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; border-top: var(--line-w) solid var(--line); }
 .rm--log li small { flex: none; color: var(--muted); }
+
+/* Shoes tab (shoes-panel.js) */
+.sp-list { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
+.sp-row { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-bottom: var(--line-w) solid var(--line); }
+.sp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.sp-brand { color: var(--muted); }
+.sp-bar { height: 8px; border-radius: var(--radius-pill); background-color: var(--surface-2); overflow: hidden; }
+.sp-bar i { display: block; height: 100%; background-color: var(--accent); }
+.sp-row[data-warning="near"] .sp-bar i { background-color: var(--warn); }
+.sp-row[data-warning="retire"] .sp-bar i { background-color: var(--danger); }
+.sp-dist { margin: 0; font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.sp-warn { font-weight: var(--weight-medium); }
+.sp-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sp-actions .btn { min-height: 44px; }
+.sp-form { display: grid; gap: var(--space-2); margin: var(--space-2) 0; }
+.sp-check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }

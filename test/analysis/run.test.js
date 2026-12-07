@@ -205,6 +205,39 @@ describe('a run on the activity page', () => {
         expect(zooms[0].start).toBe(0);
     });
 
+    test('splits per mile with pace /mi and the gradient; the rider\'s unit first, a tap switches', () => {
+        const run = analyseRun(runAlong([[1609.344, 4], [1609.344, -4]], {speed: 1000 / 300}));
+        document.body.innerHTML = '<run-cards></run-cards>';
+        const el = document.querySelector('run-cards');
+        el.data = {run, unit: 'mile'};
+        const rows = [...el.querySelectorAll('.rs-table tbody tr')];
+        expect(rows).toHaveLength(2);
+        expect(rows[0].textContent).toMatch(/8:0\d/);                     // 5:00 /km is about 8:03 /mi
+        expect(el.querySelector('.rs-table thead').textContent).toMatch(/\/mi/);
+        const grades = rows.map(r => Number(r.querySelectorAll('td')[r.querySelectorAll('td').length - 2].textContent));
+        expect(grades[0]).toBeGreaterThan(2);
+        expect(grades[1]).toBeLessThan(-2);
+        el.querySelector('[data-unit="km"]').click();
+        expect(el.querySelector('.rs-table thead').textContent).toMatch(/\/km/);
+        expect(el.querySelectorAll('.rs-table tbody tr').length).toBe(4);
+    });
+
+    test('the run\'s shoe: the default of its day unless the rider chose one', async () => {
+        const run = analyseRun(runAlong([[2000, 0]]));
+        document.body.innerHTML = '<run-cards></run-cards>';
+        const el = document.querySelector('run-cards');
+        const chosen = [];
+        el.data = {run, shoes: {rideId: 'r1', load: async () => ({shoes: [{id: 'a', name: 'Daily'}, {id: 'b', name: 'Race'}], chosen: null, counts: 'a'}),
+            choose: async (id, shoe) => chosen.push([id, shoe])}};
+        await new Promise(r => setTimeout(r, 0));
+        const select = el.querySelector('[data-shoe]');
+        expect(select.options[0].textContent).toMatch(/Daily/);
+        select.value = 'b';
+        select.dispatchEvent(new Event('change'));
+        await new Promise(r => setTimeout(r, 0));
+        expect(chosen).toEqual([['r1', 'b']]);
+    });
+
     test('the chart shows pace (faster up) instead of speed, and steps per minute', () => {
         const made = [];
         RideChart.uPlot = class {

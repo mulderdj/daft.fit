@@ -8,6 +8,7 @@
 //
 
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { barStyleFor } from './bar-style.js';
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { xf } from '../../functions.js';
 import { fileHandler } from '../../file.js';
@@ -43,7 +44,7 @@ if(installNativeBluetooth()) {
 
     // Keep system status/navigation bar icons legible across dark and light themes
     const syncBarStyle = mode => {
-        const style = mode === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark;
+        const style = /** @type {SystemBarsStyle} */ (barStyleFor(mode, navigator.userAgent));
         SystemBars.setStyle({style}).catch(err => console.warn(':native :system-bars', err));
     };
     const isLight = document.body?.classList.contains('white-theme') ||

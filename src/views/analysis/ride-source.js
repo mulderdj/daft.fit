@@ -12,6 +12,7 @@
 
 import { db } from '../../db.js';
 import { history } from '../../training/history.js';
+import { shoeOf } from '../../training/shoes.js';
 import { readRide } from '../../training/fit-records.js';
 import { thresholds } from '../../training/rider-thresholds.js';
 import { session } from '../training-dashboard.js';
@@ -45,6 +46,16 @@ const rideSource = {
         return history.rideIntervals(id);
     },
     canEditIntervals() { return true; },
+    // the run's shoe: the shoes, the one it counts for and whether the rider chose it
+    async shoes(id) {
+        const [all, chosen, s] = await Promise.all([history.shoes(), history.chosenShoes(), history.summaries().then(l => l.find(x => x.id === id))]);
+        const ids = s ? [s.id, ...(s.mergedIds ?? [])] : [id];
+        const pick = ids.map(i => chosen.get(i)).find(Boolean) ?? null;
+        return {shoes: all, chosen: pick, counts: s ? shoeOf(s, all, chosen)?.id ?? null : null};
+    },
+    async setRunShoe(id, shoeId) {
+        await history.setRunShoe(id, shoeId);
+    },
     async setIntervalChoice(id, choice) {
         await history.setRideIntervals(id, choice);
     },
