@@ -1,6 +1,6 @@
 # Branding: logo, theme, type and icons
 
-Status: proposal, 2026-12-07. Audit and plan only; nothing is built until DJ approves.
+Status: proposal, 2026-12-07; placed after Phase 9. Audit and plan only; nothing is built until DJ approves.
 Source artwork: [daft-logos-2026-12-07.pdf](assets/branding/daft-logos-2026-12-07.pdf)
 (DJ's light and dark lockups and the `df` app icon; vector, no raster images inside).
 
@@ -133,8 +133,8 @@ Lexend's rounded geometric shapes.
 
 ## 7. Questions
 
-1. **Where in the order?** Proposed: next, after Phase 8 and before Phase 8b, so treadmill screens
-   (8b) and sharing (9) are built in the new look instead of restyled later.
+1. **Where in the order?** Decided 2026-12-07: after Phase 9. Batch 4 then also covers the screens
+   Phases 8b and 9 add.
 2. **Dark background:** neutral charcoal from the logo (proposed), or keep the blue-slate tint?
 3. **Numbers:** Barlow Condensed for dense numbers (proposed), or Lexend Deca everywhere and accept
    fewer numbers per tile on a phone?
