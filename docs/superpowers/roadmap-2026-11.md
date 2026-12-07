@@ -1,7 +1,30 @@
 DAFT.fit roadmap: from training log to training tool
 
-Date: 2026-11-23 (updated 2026-12-05)
+Date: 2026-11-23 (updated 2026-12-07)
 Status: proposal. Each subproject gets its own spec (brainstorm, written spec, plan) when it starts.
+
+Status at a glance (audit of main at 295a161, 2026-12-07)
+
+| Phase | Status | Where |
+| --- | --- | --- |
+| 1: local-first storage | Done | 5eab5f3, 06eefc7 |
+| 2: no server | Done | 602603e–d5a1cf7 (merge b77fdc4) |
+| 3: phone pairing v2 | Done | 4a4e3da–529bd83 (merge 8b560c1) |
+| 4: .fit files for paired computers | Done | 6ec4b97–54d2088 |
+| 5: Garmin and intervals.icu connectors | Done | PR #3 (ad42cea), [spec](spec-phase-5-connectors.md) |
+| 6: Bluetooth and trainer hardening | Done; live trainer session still to run | PR #3 (ad42cea), [spec](spec-phase-6-ble-hardening.md) |
+| 7: two-way sync with scoped permissions | Done; live checks still to run | PR #3 (ad42cea), [spec](spec-phase-7-local-relay-sync.md) |
+| daft-mcp: local AI coach | Done | PR #3 (ad42cea), [spec](spec-mcp-coach-local-first.md) |
+| 8: outdoor running, shoes, field polish | Done; Android 15 status bar not yet checked on a device | PR #2 (705ff76), PR #3, [spec](spec-phase-8-running-field.md) |
+| 9a: decentralized sharing | Done; live relay and Blossom check on DJ's machine still to run | PR #5 (589de93), [spec](spec-phase-9-sharing.md) |
+| 9b: clubs, challenges, Trophy Case | Done | PR #6 (12290a6), [spec](spec-phase-9-challenges-quests.md) |
+| Branding | In progress (spec merged in PR #4, f50f110; build on PR #7) | [spec](spec-branding.md) |
+
+Next up, in order (after Branding merges):
+
+1. Phase 8b: indoor running (treadmill FTMS, foot pods, Stryd, run workouts). Spec to write.
+2. Phase 8c: bike gear tracker. Spec: [spec-cycling-gear.md](spec-cycling-gear.md) (PR #8, 295a161).
+3. Phase 9c: Circle Live Beacon. Spec: [spec-live-beacon.md](spec-live-beacon.md) (PR #8, 295a161).
 
 Where we are (updated 2026-12-05): local-first
 

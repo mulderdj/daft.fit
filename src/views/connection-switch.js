@@ -113,7 +113,6 @@ class ProtocolSwitch extends ConnectionSwitch {
         };
     }
     async onEffect(e) {
-        console.log(this.status);
         if(equals(this.status, 'on') || equals(this.status, 'loading')) {
             const proceed = await confirmAction({
                 title: 'Stop ANT+ driver?',
@@ -209,7 +208,6 @@ class ANTDeviceRequest extends HTMLElement {
     }
     set status(value) {
         this._status = value;
-        console.log(this._status);
     }
     connectedCallback() {
         const self = this;
