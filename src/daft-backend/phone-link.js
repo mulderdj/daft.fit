@@ -173,6 +173,7 @@ async function openPinnedTransport(bridge, pin) {
  *   uri: string,
  *   deviceName?: string,
  *   stores: {deviceKeys: any, phones: any, replica: any},
+ *   profile?: string,
  *   onStatus?: (s: {state: string, [k: string]: any}) => void,
  *   bridge?: PairingBridge | null,
  *   now?: number,
@@ -180,7 +181,7 @@ async function openPinnedTransport(bridge, pin) {
  *   signal?: AbortSignal,
  * }} o
  */
-async function connectToPhone({ uri, deviceName = 'Computer', stores, onStatus = () => {}, bridge = desktopBridge(), now, approvalTimeoutMs, signal }) {
+async function connectToPhone({ uri, deviceName = 'Computer', stores, profile, onStatus = () => {}, bridge = desktopBridge(), now, approvalTimeoutMs, signal }) {
   /** @param {unknown} err @returns {never} */
   const failed = (err) => {
     onStatus({ state: 'failed', ...syncFailure(err) });
@@ -214,7 +215,7 @@ async function connectToPhone({ uri, deviceName = 'Computer', stores, onStatus =
   }
   return pairWithPhone({
     uri, deviceKeys: stores.deviceKeys, deviceName, transport,
-    phones: stores.phones, replica: stores.replica, onStatus, now, approvalTimeoutMs, signal,
+    phones: stores.phones, replica: stores.replica, profile, onStatus, now, approvalTimeoutMs, signal,
   });
 }
 

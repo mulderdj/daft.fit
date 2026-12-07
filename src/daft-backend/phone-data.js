@@ -7,7 +7,7 @@
 //   rides     history.summaries(): ride summaries and imported rides
 //   workouts  the 'workouts' store (the rider's own workouts)
 //   plan      the 'plan' store; entries marked deleted become tombstones
-//   ratings   the 'rideRatings' store (how a ride felt)
+//   ratings   the 'rideRatings' store (how a ride felt, and the rider's notes)
 //   profile   one record, "self": FTP, weight and threshold heart rate
 //             (lthr: {cycling, running}); power zones are fixed shares of
 //             FTP, so the computer works them out
@@ -34,6 +34,8 @@
 // fails has to throw.
 //
 
+import { stable } from './phone-records.js';
+
 /** @typedef {import('../daft-protocol/device-sync').CollectionName} CollectionName */
 /** @typedef {import('../daft-protocol/device-sync').PhoneData} PhoneData */
 /** @typedef {{get(k: string): Promise<any>, set(k: string, v: any): Promise<void>}} AsyncKeyValue */
@@ -42,18 +44,9 @@ const STAMPS_KEY = 'daftfit:phone-sync:stamps.v1';
 const EMPTY_KEY = 'daftfit:phone-sync:empty.v1';
 
 // fields that only matter on this device
-const LOCAL_ONLY = new Set(['dirty']);
+const LOCAL_ONLY = new Set(['dirty', 'from']);
 const DELETED = 'deleted';
 const RUN = `${Date.now()}-${Math.random()}`;
-
-/** JSON with sorted keys, so equal records print alike @param {unknown} v @returns {string} */
-function stable(v) {
-  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
-  if (v && typeof v === 'object') {
-    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(/** @type {any} */ (v)[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(v ?? null);
-}
 
 /** FNV-1a, 52 bits: a fingerprint, not a security measure @param {string} text */
 function fingerprint(text) {
@@ -116,7 +109,10 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
       case 'rides': return pairs(await read.rides(), clean);
       case 'workouts': return pairs(await read.workouts(), clean);
       case 'plan': return pairs(await read.plan(), (p) => (p.deleted ? null : clean(p)));
-      case 'ratings': return pairs(await read.ratings(), (r) => ({ rpe: Number.isInteger(r.rpe) ? r.rpe : null }));
+      case 'ratings': return pairs(await read.ratings(), (r) => ({
+        rpe: Number.isInteger(r.rpe) ? r.rpe : null,
+        ...(typeof r.notes === 'string' && r.notes ? { notes: r.notes } : {}),
+      }));
       case 'profile': {
         const p = (await read.profile()) ?? {};
         /** @type {Record<string, any>} */
@@ -192,6 +188,15 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
       await kv.set(key(r), stamps);
       await kv.set(`${EMPTY_KEY}:${r}`, empty);
       return { data, cursor: last };
+    },
+
+    /**
+     * Whether computers were told that this record is gone.
+     * @param {string} name @param {string} id
+     */
+    async isDeleted(name, id) {
+      const r = rider();
+      return !!r && (await kv.get(key(r)))?.[name]?.[id]?.[0] === DELETED;
     },
 
     /**

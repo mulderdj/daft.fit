@@ -147,7 +147,7 @@ test('read-only: the computer can\'t publish, edit or delete as the rider', asyn
     assert.throws(() => s.sync.send(msg), (e) => e.code === 'not-allowed', JSON.stringify(msg));
   }
   // reads only (ride files are written by the sync alone, through replica.putRideFile)
-  assert.deepEqual(Object.keys(s.replica.view).sort(), ['get', 'isDeleted', 'list', 'rideFile', 'rideFileStatus']);
+  assert.deepEqual(Object.keys(s.replica.view).sort(), ['deletedIds', 'get', 'isDeleted', 'list', 'rideFile', 'rideFileStatus']);
   assert.ok(Object.isFrozen(s.replica.view));
   assert.throws(() => s.phones.save({ ...s.phones.get(riderPubkey), scope: 'full' }), (e) => e.code === 'not-allowed');
   assert.throws(() => s.phones.update(riderPubkey, { secretKeyHex: bytesToHex(riderSecret) }), (e) => e.code === 'not-allowed');

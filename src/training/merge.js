@@ -36,8 +36,9 @@ function sameRide(a, b) {
 }
 
 // when one ride comes from several outside sources, the most complete wins
+// (one recorded on the rider's phone before all of them)
 const PRIORITY = {garmin: 0, fit: 1, intervals: 2};
-const rank = (s) => PRIORITY[s.source] ?? 3;
+const rank = (s) => (s.onPhone && !s.source ? -1 : PRIORITY[s.source] ?? 3);
 const bucket = (s) => Math.floor((Number(s.start) || 0) / 86400000);
 
 function mergeRides(own = [], external = []) {

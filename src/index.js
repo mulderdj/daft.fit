@@ -59,6 +59,11 @@ function start() {
         xf.sub('activity:restore', () => {
             import('./daft-backend/phone-service.js').then(m => m.startPhoneService()).catch(e => console.error(':phone-service', e));
         }, {once: true});
+    } else if(window.daftDesktop?.pairing) {
+        // the desktop app: the rider's phone, if this profile is connected to one
+        xf.sub('activity:restore', () => {
+            import('./daft-backend/phone-sync.js').then(m => m.startPhoneSync()).catch(e => console.error(':phone-sync', e));
+        }, {once: true});
     }
     xf.dispatch('app:start');
 }

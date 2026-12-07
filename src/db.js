@@ -376,6 +376,7 @@ xf.reg('ui:workout:upload', async (files, state) => {
             const { result, name } = await models.workout.readFromFile(file);
             const parsed = models.workout.parse(result, name);
             models.workouts.add(state.workouts, parsed);
+            xf.dispatch('workout:added', parsed);
             xf.dispatch('db:workouts', state);
         } catch (err) {
             const rawMsg = err?.message?.startsWith(file.name)
@@ -387,6 +388,16 @@ xf.reg('ui:workout:upload', async (files, state) => {
     if (failures.length > 0) {
         xf.dispatch('ui:modal:error:open', failures.join('<br>'));
     }
+});
+
+// a paired computer sent a ride or a workout to this phone
+xf.reg('activity:received', async (_, state) => {
+    state.activity = await models.activity.restore();
+});
+
+xf.reg('workouts:received', async (id, state) => {
+    const saved = await idb.get('workouts', id);
+    state.workouts = [...state.workouts.filter(w => w.id !== id), ...(saved?.id ? [saved] : [])];
 });
 
 // Activity & session persistence
