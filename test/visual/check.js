@@ -6,7 +6,7 @@
 // text overflowing its tile, and lost ride data when the phone is rotated.
 //
 //   npm start                      (dev server, other terminal)
-//   npm run check:visual -- [--pages ride,training,workouts,settings] [--url http://localhost:1234]
+//   npm run check:visual -- [--pages ride,training,workouts,settings] [--langs en,fr,nl] [--url http://localhost:1234]
 //
 // Browser: CHROME_PATH, else Playwright's default Chromium.
 // Screenshots: test/visual/out/<page>-<size>-<theme>.png
@@ -32,9 +32,11 @@ const PAGES = {
 };
 const SIZES = {
     'phone':           {width: 390,  height: 844, phone: true},
+    'phone-412':       {width: 412,  height: 915, phone: true},
     'small-phone':     {width: 360,  height: 740, phone: true},
     'phone-landscape': {width: 844,  height: 390, phone: true},
     'tablet':          {width: 820,  height: 1180},
+    'laptop':          {width: 1280, height: 800},
     'desktop':         {width: 1600, height: 900},
 };
 const THEMES = ['dark', 'light'];
@@ -47,6 +49,7 @@ function arg(name, fallback) {
 
 const url = arg('url', 'http://localhost:1234');
 const pages = arg('pages', Object.keys(PAGES).join(',')).split(',').map(s => s.trim()).filter(Boolean);
+const langs = arg('langs', 'en').split(',').map(s => s.trim()).filter(Boolean);
 const outDir = path.join(__dirname, 'out');
 
 // runs in the page: layout problems on the visible page
@@ -185,9 +188,10 @@ async function main() {
     const failures = [];
     const missing = new Set();
 
-    for(const [sizeName, size] of Object.entries(SIZES)) {
+    for(const lang of langs) for(const [sizeName, size] of Object.entries(SIZES)) {
         for(const theme of THEMES) {
             const context = await browser.newContext({viewport: {width: size.width, height: size.height}, hasTouch: !!size.phone});
+            await context.addInitScript(lang => { try { localStorage.setItem('daft:locale', lang); } catch(e) {} }, lang);
             // headless Chrome has no Web Bluetooth; a stub shows what a Chrome
             // user sees instead of the "browser not supported" banner
             await context.addInitScript(() => {
@@ -217,7 +221,7 @@ async function main() {
             await page.waitForTimeout(6000);
 
             for(const name of pages) {
-                const where = `${name} @ ${sizeName} ${theme}`;
+                const where = `${name} @ ${sizeName} ${theme} ${lang}`;
                 if(!PAGES[name]) { failures.push(`${where}: unknown page`); continue; }
                 if(typeof PAGES[name] === 'string' && PAGES[name].startsWith('ride:')) {
                     // the dev seed's ride files: open the one whose id starts this way
@@ -248,14 +252,14 @@ async function main() {
                 // rotate first: inspect() writes long test values into the tiles
                 if(name === 'ride' && size.phone && sizeName === 'phone') problems.push(...await rotateCheck(page));
                 problems.push(...await page.evaluate(inspect, {isPhone: !!size.phone, longValues: name === 'ride'}));
-                await page.screenshot({path: path.join(outDir, `${name}-${sizeName}-${theme}.png`)});
+                await page.screenshot({path: path.join(outDir, `${name}-${sizeName}-${theme}${lang === 'en' ? '' : `-${lang}`}.png`)});
                 for(const p of problems) failures.push(`${where}: ${p}`);
                 if(name === 'riders' || name === 'training-day') {
                     await page.keyboard.press('Escape');
                     await page.waitForTimeout(200);
                 }
             }
-            for(const e of new Set(errors)) failures.push(`${sizeName} ${theme}: console: ${e}`);
+            for(const e of new Set(errors)) failures.push(`${sizeName} ${theme} ${lang}: console: ${e}`);
             await context.close();
         }
     }

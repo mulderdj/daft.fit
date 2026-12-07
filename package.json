@@ -93,6 +93,9 @@
       "package.json",
       "!node_modules/**"
     ],
+    "mac": {
+      "icon": "src/images/logo/icon.icns"
+    },
     "linux": {
       "target": [
         "AppImage"
@@ -120,7 +123,7 @@
         "portable",
         "zip"
       ],
-      "icon": "src/images/logo/logo-512.png",
+      "icon": "src/images/logo/icon.ico",
       "executableName": "DAFT.fit",
       "artifactName": "daft-fit-${version}-windows-x64.${ext}"
     },

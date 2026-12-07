@@ -98,7 +98,7 @@ jobs:
             curl -sf http://localhost:1234/ > /dev/null && break
             sleep 0.5
           done
-          npm run check:visual
+          npm run check:visual -- --langs en,fr,nl
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

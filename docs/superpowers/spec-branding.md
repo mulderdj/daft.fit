@@ -1,8 +1,7 @@
 # Branding: logo, theme, type and icons
 
-Status: proposal, reworked 2026-12-07 to DJ's brief (four parts, four batches). Placed after Phase 8 and
-before Phase 8b. Docs only: nothing in `src/`, `android/`, `electron/` or `package.json` changes until
-DJ answers Part D.
+Status: approved by DJ 2026-12-07 with all four Part D picks; Batches 1 to 4 in progress. Placed after
+Phase 8 and before Phase 8b.
 
 Already decided by DJ (2026-12-07, first version of this spec): neutral charcoal instead of the blue
 slate, Barlow Condensed for dense numbers, and a flat app icon without the brushed texture below 64 px.
@@ -318,6 +317,12 @@ Gate: the safe-zone check renders the Android foreground inside circle, squircle
 masks and fails if a dot or letter is cut; favicons inspected at 16 and 32 px; Electron build and
 Android debug build pass in CI; `npm run check:visual` on the About card.
 
+Built 2026-12-07: `scripts/brand-icons.mjs` renders every PNG, `.ico` and `.icns` from the SVGs in
+`src/images/logo/` and checks the Android safe zone (the mark's box is 54 dp of 108). Two changes from the
+plan above: the Android adaptive layers are PNG mipmaps (as before) rather than vector drawables, and the
+splash keeps the `splash.png` set, redrawn, rather than moving to the splash-screen API. The visual check
+gained `--langs` and 412 px and 1280 px sizes; CI runs it in en, fr and nl.
+
 ### Batch 2 — Offline typography and logo palette tokens
 
 - Add Lexend Deca and JetBrains Mono woff2 to `packages/ui/fonts`; remove Barlow and Saira; set the
@@ -357,7 +362,11 @@ unit tests and `npm run check:visual` all pass.
 
 ---
 
-## Part D — Questions before Batch 1
+## Part D — Questions before Batch 1 (answered 2026-12-07)
+
+DJ took all four proposals: keep the other palettes with daft as default; offline SVG sprite;
+outdoor is a manual toggle, not sensor-driven; custom trainer and treadmill glyphs.
+
 
 1. **Presets:** keep Slate, Abricot Siena and Material You as choices next to the new daft palette
    (proposed), or make daft the only palette and remove the others?
