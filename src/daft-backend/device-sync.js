@@ -381,9 +381,10 @@ function knownHosts(now, before) {
 async function useScopes({ phones, replica, rider, scopes, features }) {
   const had = (phones.get(rider)?.scopes ?? []).includes('write:wellness');
   const has = scopes.includes('write:wellness');
-  // a phone that just learnt shoes (its app was updated): everything again, so older records come too
-  const newShoes = features !== undefined && features.includes('shoes') && !(phones.get(rider)?.features ?? []).includes('shoes');
-  phones.update(rider, { scopes, ...(features !== undefined ? { features } : {}), ...((has && !had) || newShoes ? { cursor: 0 } : {}) });
+  // a phone that just learnt shoes or bikes (its app was updated): everything again, so older records come too
+  const knew = phones.get(rider)?.features ?? [];
+  const learnt = features !== undefined && ['shoes', 'bikes'].some((f) => features.includes(f) && !knew.includes(f));
+  phones.update(rider, { scopes, ...(features !== undefined ? { features } : {}), ...((has && !had) || learnt ? { cursor: 0 } : {}) });
   if (had && !has) await replica.drop(rider, 'wellness');
 }
 
@@ -600,7 +601,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
   const api = Object.freeze({
     /** ask for everything since the last sync */
     request(collections = Object.keys(SYNC_COLLECTIONS).filter((c) => (c !== 'wellness' || (phones.get(rider)?.scopes ?? []).includes('write:wellness'))
-        && (c !== 'shoes' || (phones.get(rider)?.features ?? []).includes('shoes')))) {
+        && (!['shoes', 'bikes'].includes(c) || (phones.get(rider)?.features ?? []).includes(c)))) {
       const since = phones.get(rider)?.cursor ?? 0;
       send({ type: 'req', since, collections });
       onStatus({ state: 'syncing', since });

@@ -86,6 +86,7 @@ function createReadTools(source) {
             threshold_pace_running_s_per_km: th.runningPace > 0 ? r0(th.runningPace) : null,
             running_model: runningModel(list, t),
             shoes: shoesOf(await source.shoes?.()),
+            bikes: bikesOf(await source.bikes?.()),
             rider_model: {
                 fit: model.fit.ok ? {cp_w: model.fit.cp, wprime_j: model.fit.wprime, r2: model.fit.r2} : {missing: model.fit.missing},
                 in_use: {cp_w: r0(model.effective.cp), wprime_j: r0(model.effective.wprime), source: model.effective.source},
@@ -117,6 +118,13 @@ function createReadTools(source) {
     function shoesOf(report) {
         return (report ?? []).map(r => ({name: r.shoe.name, brand: r.shoe.brand ?? null, km: r1(r.metres / 1000), retire_km: r1(r.retireMeters / 1000),
             runs: r.runs, is_default: !!r.shoe.isDefault, retired: r.shoe.retiredAt ?? null, warning: r.warning}));
+    }
+
+    // bikes, how far and long they rode and when they are due a service (read only)
+    function bikesOf(report) {
+        return (report ?? []).map(r => ({name: r.bike.name, type: r.bike.type, km: r1(r.km), hours: r1(r.hours), rides: r.rides,
+            is_default: !!r.bike.isDefault, retired: r.bike.retiredAt ?? null, service_km: r.serviceKm ?? null,
+            since_service_km: r.serviceKm ? r1(r.sinceService) : null, warning: r.warning}));
     }
 
     async function listRides({from, to, sport} = {}) {

@@ -8,9 +8,10 @@
 //   workouts  the 'workouts' store (the rider's own workouts)
 //   plan      the 'plan' store; entries marked deleted become tombstones
 //   ratings   the 'rideRatings' store (how a ride felt, the rider's notes, and
-//             the shoe of a run)
+//             the shoe of a run, the bike of a ride)
 //   shoes     the 'shoes' store (running shoes; only asked for by a computer
 //             that knows them)
+//   bikes     the 'bikes' store (the same, for bikes)
 //   wellness  health data, one record a day with each value's source; only
 //             sent to a computer the rider allowed to have it
 //   profile   one record, "self": FTP, weight and threshold heart rate
@@ -81,6 +82,7 @@ function clean(r) {
  *     ratings: () => Promise<any[]>,
  *     wellness?: () => Promise<any[]>,
  *     shoes?: () => Promise<any[]>,
+ *     bikes?: () => Promise<any[]>,
  *     profile: () => Promise<Record<string, any>> | Record<string, any>,
  *     rideFile?: (id: string) => Promise<{view?: DataView, reason?: string}>,
  *   },
@@ -120,8 +122,10 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
         rpe: Number.isInteger(r.rpe) ? r.rpe : null,
         ...(typeof r.notes === 'string' && r.notes ? { notes: r.notes } : {}),
         ...(typeof r.shoeId === 'string' && r.shoeId ? { shoeId: r.shoeId } : {}),
+        ...(typeof r.bikeId === 'string' && r.bikeId ? { bikeId: r.bikeId } : {}),
       }));
       case 'shoes': return pairs((await read.shoes?.()) ?? [], (v) => contentOf('shoes', v));
+      case 'bikes': return pairs((await read.bikes?.()) ?? [], (v) => contentOf('bikes', v));
       case 'wellness':
         return ((await read.wellness?.()) ?? [])
           .map((d) => /** @type {[string, Record<string, any>]} */ ([String(d?.day), healthOf(d)]))

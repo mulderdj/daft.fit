@@ -26,6 +26,7 @@ const source = {
     thresholds: () => thresholds.effective(),
     summaries: () => history.summaries(),
     shoes: () => history.shoeReport(),
+    bikes: () => history.bikeReport(),
     planEntries: () => history.planEntries(),
     wellnessDays: () => history.wellnessDays(),
     rideFile: id => history.rideFile(id),

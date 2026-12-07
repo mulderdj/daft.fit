@@ -15,7 +15,7 @@ import { createBlobPut } from '../daft-protocol/device-relay.js';
 import { signInToPhone } from './device-sync.js';
 
 /** @type {Record<string, string>} */
-const SCOPE = { plan: 'write:plan', workouts: 'write:plan', rides: 'write:rides', ratings: 'write:rides', wellness: 'write:wellness', shoes: 'write:rides', 'share-requests': 'share', 'sign-requests': 'share' };
+const SCOPE = { plan: 'write:plan', workouts: 'write:plan', rides: 'write:rides', ratings: 'write:rides', wellness: 'write:wellness', shoes: 'write:rides', bikes: 'write:rides', 'share-requests': 'share', 'sign-requests': 'share' };
 
 /**
  * none: no phone for this profile. offline: not reachable now. busy: it is

@@ -46,6 +46,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
       rides: async () => mergeRides(await there.read('rideSummaries'), (await there.read('externalRides')).filter((r) => r.source === 'fit')),
       workouts: () => there.read('workouts'), plan: () => there.read('plan'), ratings: () => there.read('rideRatings'), wellness: () => getWellnessDays({ rider: 'default', idb: there }),
       shoes: () => there.read('shoes'),
+      bikes: () => there.read('bikes'),
       profile: () => ({ ftp: 260 }),
       rideFile: async (id) => { const b = await bytesOf(there, id); return b ? { view: new DataView(b.buffer, b.byteOffset, b.byteLength) } : {}; },
     },
@@ -75,6 +76,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
     const layer = createPhoneLayer({
       sharesHealth: () => (connection.linked()?.scopes ?? []).includes('write:wellness'),
       sharesShoes: () => (connection.linked()?.features ?? []).includes('shoes'),
+      sharesBikes: () => (connection.linked()?.features ?? []).includes('bikes'),
       sharesRequests: () => (connection.linked()?.features ?? []).includes('share') && (connection.linked()?.scopes ?? []).includes('share'),
       signsRequests: () => (connection.linked()?.features ?? []).includes('sign') && (connection.linked()?.scopes ?? []).includes('share'),
       rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
@@ -653,7 +655,7 @@ test('shoes go both ways; the shoe of a run is the phone\'s rating; the phone\'s
   await p.there.put('rideSummaries', runOn('run1', '2026-12-06', 6000));
   await p.there.put('shoes', { id: 's1', name: 'Daily', startMeters: 0, retireMeters: 700000, isDefault: true, defaults: [{ from: '2026-12-01', to: null }], addedAt: '2026-12-01' });
   await p.connection.sync();
-  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign']);
+  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign', 'bikes']);
   let report = await history.shoeReport();
   assert.deepEqual(report.map((r) => [r.shoe.id, r.metres, r.runs]), [['s1', 6000, 1]]);
 
@@ -703,6 +705,85 @@ test('next to an older phone that doesn\'t know shoes, the rest syncs and shoes 
   await p.connection.sync();
   assert.deepEqual((await p.there.get('rideRatings', 'run1')).rpe, 7);
   assert.equal((await p.there.get('rideRatings', 'run1')).shoeId, undefined);
+});
+
+// --- Phase 8c Batch 2: bikes ---
+
+const rideOn = (id, day, metres, o = {}) => ({ id, sport: 'cycling', subSport: 'road', source: 'garmin', start: Date.parse(`${day}T07:00:00Z`), duration: 3600, distance: metres, day, ...o });
+
+test('bikes go both ways; the bike of a ride is the phone\'s rating; Log service is a put; the phone\'s version wins', async () => {
+  const p = await peers();
+  await p.there.put('rideSummaries', rideOn('ride1', '2026-12-06', 40000, { source: undefined, subSport: 'road' }));
+  await p.there.put('bikes', { id: 'b1', name: 'Canyon', type: 'road', isDefault: true, startDate: '2026-01-01', initialKm: 100, serviceKm: 500, servicedAt: null,
+    defaults: [{ from: '2026-01-01', to: null }], retiredAt: null, addedAt: '2026-01-01' });
+  await p.connection.sync();
+  let report = await history.bikeReport();
+  assert.deepEqual(report.map((r) => [r.bike.id, r.km, r.rides]), [['b1', 140, 1]]);
+
+  const gravel = await history.addBike({ name: 'Gravel', type: 'gravel', startDate: '2026-06-01', initialKm: 0 });
+  assert.deepEqual(await p.waiting(), [`bikes:${gravel}:waiting`]);
+  await history.setRideBike('ride1', gravel);
+  report = await history.bikeReport();
+  assert.deepEqual(report.map((r) => [r.bike.name, r.km]).sort(), [['Canyon', 100], ['Gravel', 40]]);
+  await history.logService('b1');
+  await p.connection.sync();
+  assert.equal((await p.there.get('bikes', gravel)).name, 'Gravel');
+  assert.equal((await p.there.get('rideRatings', 'ride1')).bikeId, gravel);
+  assert.ok((await p.there.get('bikes', 'b1')).servicedAt > 0);
+  assert.deepEqual(await p.waiting(), []);
+
+  // changed on both: the phone's stays
+  await p.there.put('bikes', { ...(await p.there.get('bikes', 'b1')), name: 'Canyon (phone)', updatedAt: T0 + 1 });
+  await history.editBike('b1', { name: 'Canyon (computer)' });
+  await p.connection.sync();
+  await p.connection.sync();
+  assert.equal((await history.bikes()).find((b) => b.id === 'b1').name, 'Canyon (phone)');
+  assert.ok(p.notices.some((n) => n.kind === 'conflict' && n.collection === 'bikes'));
+});
+
+test('a bike can\'t be deleted from a computer, needs write:rides, and a bad one is refused', async () => {
+  const p = await peers({ scopes: ['read'] });
+  await p.connection.sync();
+  await history.addBike({ name: 'Trainer', type: 'indoor' });
+  await p.connection.sync();
+  assert.deepEqual((await p.waiting()).map((w) => w.split(':').at(-1)), ['restricted']);
+  assert.deepEqual(await p.there.getAll('bikes'), []);
+
+  const q = await peers();
+  await q.connection.sync();
+  await q.layer.change([{ collection: 'bikes', id: 'x', record: { name: 'Tandem', type: 'tandem' } }]);
+  await q.layer.change([{ collection: 'bikes', id: 'y', record: null }]);
+  await q.connection.sync();
+  assert.deepEqual(await q.there.getAll('bikes'), []);
+  assert.ok(q.notices.filter((n) => n.kind === 'invalid' && n.collection === 'bikes').length >= 1);
+});
+
+test('a bike named like a key never leaves the phone', async () => {
+  const p = await peers();
+  await p.there.put('bikes', { id: 'k', name: p.who.forms[3], type: 'road', defaults: [], addedAt: '2026-12-01' });
+  await p.connection.sync();
+  assert.deepEqual(await p.computer.replica.view.list(p.who.pubkey, 'bikes'), [], 'the phone skips it');
+  await history.addBike({ name: `My ${p.who.forms[3]}`.slice(0, 100), type: 'road' });
+  await p.connection.sync();
+  assert.deepEqual(await p.there.getAll('bikes').then((l) => l.filter((b) => b.id !== 'k')), [], 'the phone refuses it');
+  assert.ok(p.notices.some((n) => n.kind === 'invalid' && n.collection === 'bikes'));
+});
+
+test('next to an older phone that doesn\'t know bikes, bikes stay on the computer and the rest syncs', async () => {
+  const p = await peers({ features: ['shoes', 'share', 'sign'] });
+  await p.there.put('rideSummaries', rideOn('garmin-1', '2026-12-06', 30000, { source: undefined }));
+  await p.there.put('bikes', { id: 'x', name: 'Phone only', type: 'road', defaults: [], addedAt: '2026-12-01' });
+  await p.connection.sync();
+  assert.deepEqual(await p.computer.replica.view.list(p.who.pubkey, 'bikes'), []);
+  const id = await history.addBike({ name: 'Local', type: 'road', startDate: '2026-01-01', isDefault: true });
+  await history.setRideBike('garmin-1', id);
+  assert.deepEqual(await p.waiting(), []);
+  assert.equal((await idb.get('rideRatings', 'garmin-1')).bikeId, id);
+  const [r] = await history.bikeReport();
+  assert.deepEqual([r.bike.name, r.km], ['Local', 30]);
+  await history.rateRide('garmin-1', 6);
+  await p.connection.sync();
+  assert.equal((await p.there.get('rideRatings', 'garmin-1'))?.bikeId, undefined);
 });
 
 // --- Phase 9 Batch 4: a computer asks the phone to share one of its rides ---

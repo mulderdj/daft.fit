@@ -18,6 +18,7 @@ import './daft-panel.js';
 import './challenges-panel.js';
 import './ai-access.js';
 import './shoes-panel.js';
+import './bikes-panel.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 
 function esc(s) {
@@ -39,7 +40,7 @@ class RiderMenu extends HTMLElement {
     }
 
     set tab(v) {
-        this._tab = v === 'riders' ? 'users' : v;
+        this._tab = v === 'riders' ? 'users' : v === 'shoes' ? 'equipment' : v;
     }
 
     isOpen() {
@@ -153,7 +154,7 @@ class RiderMenu extends HTMLElement {
     }
 
     tabs() {
-        const list = [['profile', t('rider.tabProfile')], ['shoes', t('rider.tabShoes')], ['challenges', t('rider.tabChallenges')], ['account', t('rider.tabAccount')], ['users', t('rider.tabUsers')]];
+        const list = [['profile', t('rider.tabProfile')], ['equipment', t('equipment.title')], ['challenges', t('rider.tabChallenges')], ['account', t('rider.tabAccount')], ['users', t('rider.tabUsers')]];
         if(!list.some(([k]) => k === this.tab)) this.tab = 'profile';
         return list;
     }
@@ -221,8 +222,8 @@ class RiderMenu extends HTMLElement {
         this.$body.innerHTML = '<challenges-panel></challenges-panel>';
     }
 
-    render_shoes() {
-        this.$body.innerHTML = '<shoes-panel></shoes-panel>';
+    render_equipment() {
+        this.$body.innerHTML = '<shoes-panel></shoes-panel><bikes-panel></bikes-panel>';
     }
 
     render_account() {

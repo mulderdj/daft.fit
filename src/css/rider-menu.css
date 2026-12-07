@@ -638,7 +638,8 @@ a.rm--sent:hover {
 .rm--log li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; border-top: var(--line-w) solid var(--line); }
 .rm--log li small { flex: none; color: var(--muted); }
 
-/* Shoes tab (shoes-panel.js) */
+/* Equipment tab: shoes (shoes-panel.js) and bikes (bikes-panel.js) share these */
+bikes-panel { display: block; margin-top: var(--space-4); }
 .sp-list { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
 .sp-row { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-bottom: var(--line-w) solid var(--line); }
 .sp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }

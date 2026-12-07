@@ -130,6 +130,7 @@ const OUTPUT = Object.freeze({
             note: V,
         },
         shoes: [values('name brand km retire_km runs is_default retired warning')],
+        bikes: [values('name type km hours rides is_default retired service_km since_service_km warning')],
         rider_model: {
             fit: values('cp_w wprime_j r2 missing'), in_use: values('cp_w wprime_j source'), best_power_90_days_w: map(V),
         },

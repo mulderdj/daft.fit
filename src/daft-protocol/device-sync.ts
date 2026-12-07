@@ -62,6 +62,7 @@ export const SYNC_COLLECTIONS: Readonly<Record<string, CollectionRule>> = Object
   profile: { deletable: false, singleton: true },    // FTP, weight, zones
   wellness: { deletable: false, singleton: false },  // health data, by day; only with write:wellness
   shoes: { deletable: true, singleton: false },      // running shoes; only asked of a phone that names "shoes" in its features
+  bikes: { deletable: true, singleton: false },      // bikes; only asked of a phone that names "bikes" in its features
 });
 
 export type CollectionName = keyof typeof SYNC_COLLECTIONS & string;
