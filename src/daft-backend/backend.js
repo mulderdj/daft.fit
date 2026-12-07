@@ -14,10 +14,7 @@ import {
 } from 'nostr-tools/pure';
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils';
 import { encryptSecretKey, decryptSecretKey } from '../daft-protocol/nip49.js';
-import {
-  buildPilotInviteUrl,
-  parsePilotInviteHash,
-} from '../daft-protocol/invite.js';
+import { readShareEndpoints } from './sharing.js';
 import {
   createFollowerEpoch,
   createEpochKeyGrantEvent,
@@ -48,7 +45,6 @@ import {
 } from '../daft-protocol/types.js';
 
 const STORAGE_KEY_IDENTITY = 'daftfit:nostr:identity.v1';
-const STORAGE_KEY_ENDPOINTS = 'daftfit:nostr:endpoints.v1';
 const STORAGE_KEY_EPOCHS = 'daftfit:nostr:epochs.v1';
 const STORAGE_KEY_GRANTS = 'daftfit:nostr:grants.v1';
 const STORAGE_KEY_PUBLISHED = 'daftfit:nostr:published.v1';
@@ -56,11 +52,6 @@ const STORAGE_KEY_FOLLOWS = 'daftfit:nostr:follows.v1';
 
 const BLOSSOM_AUTH_KIND = 24242;
 
-export const DEFAULT_DAFT_ENDPOINTS = Object.freeze({
-  relays: ['wss://relay.rides.example.org'],
-  blossomUrl: 'https://blossom.rides.example.org',
-  useGiftWrapGrants: true,
-});
 
 function readJsonFrom(storage, key, fallback) {
   try {
@@ -557,7 +548,7 @@ export async function decodeActivityEvent({
     ? event.tags.find((t) => Array.isArray(t) && t[0] === 'r')?.[1]
     : undefined;
   const baseUrl = blossomUrl
-    || (rTagUrl ? new URL(rTagUrl).origin : DEFAULT_DAFT_ENDPOINTS.blossomUrl);
+    || (rTagUrl ? new URL(rTagUrl).origin : '');
 
   if (parsed?.type === ENCRYPTED_ACTIVITY_TYPE) {
     if (!viewerSecretKey) {
@@ -674,27 +665,11 @@ export function createDaftBackendController({
   const readStorageJson = (key, fallback) => readJsonFrom(storage, key, fallback);
   const writeStorageJson = (key, value) => writeJsonTo(storage, key, value);
 
+  // the rider's own relays and Blossom servers (sharing.js); key grants are
+  // always gift-wrapped (Phase 9 decision 2)
   function getEndpoints() {
-    const stored = readStorageJson(STORAGE_KEY_ENDPOINTS, null);
-    return {
-      ...DEFAULT_DAFT_ENDPOINTS,
-      ...(stored && typeof stored === 'object' ? stored : {}),
-      relays: Array.isArray(stored?.relays) && stored.relays.length > 0
-        ? stored.relays
-        : [...DEFAULT_DAFT_ENDPOINTS.relays],
-    };
-  }
-
-  function setEndpoints(next) {
-    const merged = {
-      ...getEndpoints(),
-      ...next,
-      relays: Array.isArray(next?.relays)
-        ? next.relays.map((r) => String(r).trim()).filter(Boolean)
-        : getEndpoints().relays,
-    };
-    writeStorageJson(STORAGE_KEY_ENDPOINTS, merged);
-    return merged;
+    const ep = readShareEndpoints(storage);
+    return { relays: ep.relays, blossomUrl: ep.blossom[0] ?? '', useGiftWrapGrants: true };
   }
 
   function getCurrentEpoch() {
@@ -760,37 +735,6 @@ export function createDaftBackendController({
     const updated = getFollows().filter((f) => f.pubkey !== clean);
     writeStorageJson(STORAGE_KEY_FOLLOWS, updated);
     return updated;
-  }
-
-  function createInviteUrl({ baseUrl, clubName }) {
-    const id = identityManager.ensureIdentity();
-    const ep = getEndpoints();
-    return buildPilotInviteUrl(baseUrl || 'https://rides.example.org/', {
-      v: 1,
-      name: clubName || 'daft.fit Riders',
-      relays: ep.relays,
-      blossomUrl: ep.blossomUrl,
-      follows: [{ pubkey: id.pubkey, alias: clubName || 'Pilot Host' }],
-    });
-  }
-
-  function acceptInviteUrl(hashOrUrl) {
-    const parsed = parsePilotInviteHash(hashOrUrl);
-    if (!parsed) return null;
-    setEndpoints({
-      relays: parsed.relays,
-      blossomUrl: parsed.blossomUrl,
-    });
-    for (const f of parsed.follows ?? []) {
-      if (f?.pubkey) {
-        try {
-          addFollow(f.pubkey, f.alias || parsed.name || 'Pilot Rider');
-        } catch {
-          // Ignore malformed entry
-        }
-      }
-    }
-    return parsed;
   }
 
   async function publishRide(ride, samples = [], { privacy = 'public' } = {}) {
@@ -902,15 +846,12 @@ export function createDaftBackendController({
   return {
     identity: identityManager,
     getEndpoints,
-    setEndpoints,
     getCurrentEpoch,
     rotateEpoch,
     ensureEpoch,
     getFollows,
     addFollow,
     removeFollow,
-    createInviteUrl,
-    acceptInviteUrl,
     publishRide,
     getPublishedRecords,
     grantAccessToFollower,

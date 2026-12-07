@@ -1,6 +1,6 @@
 # Phase 9: decentralized sharing
 
-Status: proposal, 2026-12-07. Waiting for DJ's answers to section 6 before any code.
+Status: approved 2026-12-07 with all seven proposals in section 6. Batch 1 built (section 7).
 Roadmap: Phase 9 in `roadmap-2026-11.md`. Builds on the sealed identity (Phase 1), pairing v2 (Phase 3) and
 scoped two-way sync (Phase 7).
 
@@ -103,3 +103,23 @@ computed on each device from signed results; withdrawal by NIP-09. Its own spec 
    `daft-adapters/`, `parseFit.ts`, `telemetry.ts` and the pilot invite. Proposal: yes.
 7. **Own relay:** connect to relays and Blossom servers the rider runs (home server or Tailscale), not a relay
    inside the app. Proposal: yes.
+
+## 7. Built
+
+**Batch 1 (2026-12-07).** `daft-protocol/share-endpoints.ts` (endpoint rules, `canContact`, kinds),
+`daft-backend/relay-client.js` (nostr-tools `AbstractRelay`, NIP-42 sign-in, retry once on auth-required),
+`blossom-client.js` (BUD-01/02, 24242 auth, SHA-256 checked both ways, no redirects), `share-outbox.js`,
+`sharing.js` (controller; reads the key only to sign). The settings panel takes relays, Blossom servers and
+"only these servers"; the gift-wrap toggle, epoch button and pilot invite are gone. Deleted `daft-adapters/`,
+`parseFit.ts` (and with it `@garmin/fitsdk`), `telemetry.ts`, `invite.ts`. Circle posts use kind 30078 with
+`d = daft.fit:circle:<circle>:<ride>`. Tests: `test/daft-sharing.spec.mjs` with an in-process relay and Blossom
+server (`test/share-fakes.mjs`).
+
+Found while building, for later batches:
+- Batch 2: `decodeActivityEvent` still fetches from the host in an event's `r` tag; the rewrite must go through
+  `canContact`. An unsent `.fit` needs a place in the outbox too (events only today).
+- Batch 3: epoch keys and received grants are stored unsealed (`daftfit:nostr:epochs.v1`, `grants.v1`): the key
+  vault only seals identity-shaped records. Seal them before circles ship.
+- Batch 4: a desktop has its own rider key, so "only the phone signs" must mean: rides from the phone's replica
+  are shared through the phone, never signed with the desktop's key.
+

@@ -125,7 +125,7 @@ test('encrypts followers-only ride and grants epoch key via NIP-59 gift wrap', a
   assert.equal(pulled.telemetry.points.length, 2);
 });
 
-test('NIP-49 ncryptsec backup/restore and #invite= URL round-trip', () => {
+test('NIP-49 ncryptsec backup/restore round-trip', () => {
   const backend = createDaftBackendController();
   const original = backend.identity.ensureIdentity();
   const backup = backend.identity.exportBackup('correct-horse-battery-staple', 16);
@@ -135,17 +135,6 @@ test('NIP-49 ncryptsec backup/restore and #invite= URL round-trip', () => {
   const restored = fresh.identity.importBackup(backup, 'correct-horse-battery-staple');
   assert.equal(restored.pubkey, original.pubkey);
   assert.equal(bytesToHex(restored.secretKey), original.secretKeyHex);
-
-  const inviteUrl = backend.createInviteUrl({
-    baseUrl: 'https://rides.example.org/',
-    clubName: 'Alpine Riders',
-  });
-  const receiver = createDaftBackendController();
-  const parsed = receiver.acceptInviteUrl(inviteUrl);
-  assert.ok(parsed);
-  assert.equal(parsed.name, 'Alpine Riders');
-  assert.equal(parsed.follows?.[0]?.pubkey, original.pubkey);
-  assert.equal(receiver.getEndpoints().blossomUrl, 'https://blossom.rides.example.org');
 });
 
 test('the retired v1 QR login is gone: no module left that could copy the rider key', async () => {

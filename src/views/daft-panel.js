@@ -1,13 +1,13 @@
 // @ts-check
 //
-// <daft-panel>: Sovereign Nostr + Blossom identity, NIP-49 ncryptsec
-// backup/restore, and #invite= links. Pairing another device is
+// <daft-panel>: Sovereign Nostr + Blossom identity, the rider's own relays
+// and Blossom servers (Phase 9), NIP-49 ncryptsec backup/restore. Pairing another device is
 // <phone-connect> / <computer-connect> (pairing v2: the rider's key never
 // leaves the phone); the old QR login that copied the key is gone.
 //
 
 import { xf } from '../functions.js';
-import { daftBackend } from '../daft-backend/index.js';
+import { daftBackend, sharing } from '../daft-backend/index.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 
 /** @param {unknown} s */
@@ -26,7 +26,6 @@ class DaftPanel extends HTMLElement {
     this.abortController = new AbortController();
     const signal = { signal: this.abortController.signal };
     this._backupOutput = '';
-    this._inviteOutput = '';
     this._flash = '';
 
     this.addEventListener('click', (e) => this.onClick(e), signal);
@@ -55,12 +54,6 @@ class DaftPanel extends HTMLElement {
       return;
     }
 
-    if (act === 'rotate-epoch') {
-      const ep = daftBackend.rotateEpoch();
-      this._flash = t('rider.rotatedEpoch', { epoch: ep.epochId });
-      this.render();
-      return;
-    }
   }
 
   /** @param {Event} e */
@@ -71,14 +64,18 @@ class DaftPanel extends HTMLElement {
     const fd = new FormData(form);
 
     if (kind === 'endpoints') {
-      const relayLines = String(fd.get('relays') || '')
-        .split(/[\n,]+/)
+      const lines = (/** @type {string} */ name) => String(fd.get(name) || '')
+        .split(/[\n,\s]+/)
         .map((s) => s.trim())
         .filter(Boolean);
-      const blossomUrl = String(fd.get('blossomUrl') || '').trim();
-      const useGiftWrapGrants = fd.get('useGiftWrapGrants') === 'on';
-      daftBackend.setEndpoints({ relays: relayLines, blossomUrl, useGiftWrapGrants });
-      this._flash = t('rider.savedEndpoints');
+      const { problems } = sharing.setEndpoints({
+        relays: lines('relays'),
+        blossom: lines('blossom'),
+        onlyMyHosts: fd.get('onlyMyHosts') === 'on',
+      });
+      this._flash = problems.length
+        ? t('rider.endpointsSkipped', { urls: problems.map((p) => p.url).join(', ') })
+        : t('rider.savedEndpoints');
       this.render();
       return;
     }
@@ -107,20 +104,11 @@ class DaftPanel extends HTMLElement {
       this.render();
       return;
     }
-
-    if (kind === 'invite') {
-      const clubName = String(fd.get('clubName') || '').trim() || 'daft.fit Riders';
-      const baseUrl = window.location.origin + window.location.pathname;
-      this._inviteOutput = daftBackend.createInviteUrl({ baseUrl, clubName });
-      this._flash = t('rider.inviteCreated');
-      this.render();
-    }
   }
 
   render() {
     const id = daftBackend.identity.ensureIdentity();
-    const ep = daftBackend.getEndpoints();
-    const epoch = daftBackend.getCurrentEpoch();
+    const ep = sharing.getEndpoints();
 
     this.innerHTML = `
       <div class="daft-box">
@@ -136,16 +124,15 @@ class DaftPanel extends HTMLElement {
           <label class="field">${esc(t('rider.nostrRelaysLabel'))}
             <textarea class="input" name="relays" rows="2">${esc(ep.relays.join('\n'))}</textarea>
           </label>
-          <label class="field">${esc(t('rider.blossomUrlLabel'))}
-            <input class="input" name="blossomUrl" type="url" value="${esc(ep.blossomUrl)}" required>
+          <label class="field">${esc(t('rider.blossomServersLabel'))}
+            <textarea class="input" name="blossom" rows="2">${esc(ep.blossom.join('\n'))}</textarea>
           </label>
           <label class="field" style="display:flex;align-items:center;gap:0.5rem;">
-            <input type="checkbox" name="useGiftWrapGrants" ${ep.useGiftWrapGrants ? 'checked' : ''}>
-            <span>${esc(t('rider.giftWrapLabel'))}</span>
+            <input type="checkbox" name="onlyMyHosts" ${ep.onlyMyHosts ? 'checked' : ''}>
+            <span>${esc(t('rider.onlyMyHosts'))}</span>
           </label>
           <div class="rm--buttons">
             <button type="submit" class="btn rm--btn">${esc(t('rider.saveEndpoints'))}</button>
-            <button type="button" class="btn rm--btn" data-daft-act="rotate-epoch">${esc(t('rider.rotateEpoch', { epoch: epoch ? epoch.epochId.slice(0, 10) : t('rider.none') }))}</button>
           </div>
         </form>
 
@@ -162,12 +149,6 @@ class DaftPanel extends HTMLElement {
           <button type="submit" class="btn rm--btn">${esc(t('rider.recoverAccount'))}</button>
         </form>
 
-        <h4 class="rm--h">Pilot Onboarding Invite</h4>
-        <form class="rm--form rm--inline" data-daft-form="invite">
-          <input class="input" name="clubName" placeholder="Club / Group name" value="daft.fit Riders">
-          <button type="submit" class="btn rm--btn">Create #invite= Link</button>
-        </form>
-        ${this._inviteOutput ? `<input class="input" readonly value="${esc(this._inviteOutput)}" style="margin-top:0.4rem;">` : ''}
       </div>
     `;
   }

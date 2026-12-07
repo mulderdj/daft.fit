@@ -1,0 +1,203 @@
+// Phase 9 Batch 1: the rider's own relays and Blossom servers, the outbox,
+// and no key or token ever leaving the app.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { bytesToHex } from 'nostr-tools/utils';
+import { nsecEncode } from 'nostr-tools/nip19';
+import {
+  normalizeShareEndpoints,
+  canContact,
+  hostOf,
+  WORKOUT_RECORD_KIND,
+} from '../src/daft-protocol/share-endpoints.js';
+import { createSharingController, readShareEndpoints } from '../src/daft-backend/sharing.js';
+import { createRelayClient } from '../src/daft-backend/relay-client.js';
+import { createDaftBackendController } from '../src/daft-backend/backend.js';
+import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
+
+const RELAY = 'wss://relay.mine.test';
+const RELAY2 = 'wss://relay2.mine.test';
+const BLOSSOM = 'https://blossom.mine.test';
+
+function setup({ relays = {}, blossom = {}, endpoints = { relays: [RELAY], blossom: [BLOSSOM] }, now } = {}) {
+  const sk = generateSecretKey();
+  const storage = memoryStorage();
+  const net = createFakeRelays(relays);
+  const store = createFakeBlossom(blossom);
+  const logs = [];
+  const sharing = createSharingController({
+    storage,
+    getSecretKey: () => sk,
+    WebSocketImpl: net.WebSocketImpl,
+    fetchImpl: store.fetchImpl,
+    now,
+    log: (l) => logs.push(l),
+  });
+  sharing.setEndpoints(endpoints);
+  return { sk, storage, net, store, logs, sharing };
+}
+
+const note = (content = 'ride shared') => ({ kind: WORKOUT_RECORD_KIND, created_at: Math.floor(Date.now() / 1000), tags: [], content });
+
+/** fails if the rider key, in any form, is anywhere in what the app stored, logged or sent */
+function assertNoKey(sk, ...places) {
+  const forms = [bytesToHex(sk), nsecEncode(sk)];
+  const text = JSON.stringify(places);
+  for (const f of forms) assert.ok(!text.includes(f), 'the rider key leaked');
+  assert.ok(!/nsec1[02-9ac-hj-np-z]{50,}/.test(text), 'an nsec leaked');
+}
+
+test('endpoints: own servers only, safe schemes, no credentials in URLs', () => {
+  const { endpoints, problems } = normalizeShareEndpoints({
+    relays: [RELAY, `${RELAY}/`, 'ws://relay.public.test', 'ws://192.168.1.20:7777', 'wss://user:pw@relay.test', 'nonsense', ''],
+    blossom: [`${BLOSSOM}/`, 'http://blossom.public.test', 'http://100.101.1.2:3000', 'https://b.test/?token=x'],
+  });
+  assert.deepEqual(endpoints.relays, [RELAY, 'ws://192.168.1.20:7777']);
+  assert.deepEqual(endpoints.blossom, [BLOSSOM, 'http://100.101.1.2:3000']);
+  assert.equal(endpoints.onlyMyHosts, true);
+  assert.deepEqual(problems.map((p) => p.reason).sort(), ['credentials', 'invalid', 'invalid', 'scheme', 'scheme']);
+  assert.ok(!JSON.stringify(problems).includes('pw@'), 'a password typed in a URL is not echoed back');
+
+  assert.equal(canContact(`${RELAY}`, endpoints), true);
+  assert.equal(canContact(`${BLOSSOM}/abc`, endpoints), true);
+  assert.equal(canContact('wss://relay.someone-else.test', endpoints), false);
+  assert.equal(canContact('wss://relay.someone-else.test', { ...endpoints, onlyMyHosts: false }), true);
+  assert.equal(canContact('ws://relay.someone-else.test', { ...endpoints, onlyMyHosts: false }), false);
+  assert.equal(hostOf('https://b.test/x/y?token=abc'), 'https://b.test');
+
+  const many = normalizeShareEndpoints({ relays: Array.from({ length: 10 }, (_, i) => `wss://r${i}.test`) });
+  assert.equal(many.endpoints.relays.length, 8);
+  assert.equal(many.problems.filter((p) => p.reason === 'too-many').length, 2);
+});
+
+test('endpoints: no placeholders carried over from older versions, nothing shipped by default', () => {
+  const storage = memoryStorage();
+  assert.deepEqual(readShareEndpoints(storage), { relays: [], blossom: [], onlyMyHosts: true });
+  storage.setItem('daftfit:nostr:endpoints.v1', JSON.stringify({
+    relays: ['wss://relay.rides.example.org', RELAY],
+    blossomUrl: 'https://blossom.rides.example.org',
+  }));
+  assert.deepEqual(readShareEndpoints(storage), { relays: [RELAY], blossom: [], onlyMyHosts: true });
+
+  const backend = createDaftBackendController({ storage: memoryStorage() });
+  assert.deepEqual(backend.getEndpoints(), { relays: [], blossomUrl: '', useGiftWrapGrants: true });
+  assert.equal(typeof backend.createInviteUrl, 'undefined', 'the pilot invite is gone');
+});
+
+test('relay: signs in when asked (NIP-42), publishes, reads back', async () => {
+  const { sk, sharing, net, logs, storage } = setup({ relays: { authRequired: true } });
+  const { event, sent, waiting } = await sharing.publish(note());
+  assert.equal(sent, 1);
+  assert.equal(waiting, 0);
+  assert.equal(net.authed.get(RELAY), getPublicKey(sk));
+  assert.equal(net.stored.get(RELAY).length, 1);
+
+  const back = await sharing.query([{ kinds: [WORKOUT_RECORD_KIND], authors: [getPublicKey(sk)] }], { timeoutMs: 500 });
+  assert.deepEqual(back.map((e) => e.id), [event.id]);
+  assert.deepEqual(sharing.outbox.list(), []);
+  assertNoKey(sk, logs, [...storage.map], net.wire);
+  await sharing.close();
+});
+
+test('relay client never opens a host the rider did not list', async () => {
+  const net = createFakeRelays();
+  const client = createRelayClient({
+    signer: async () => { throw new Error('no signing here'); },
+    canContact: (url) => url === RELAY,
+    WebSocketImpl: net.WebSocketImpl,
+  });
+  const sk = generateSecretKey();
+  const { finalizeEvent } = await import('nostr-tools/pure');
+  const ev = finalizeEvent(note(), sk);
+  const res = await client.publish([RELAY, 'wss://tracker.test'], ev);
+  assert.deepEqual(res.map((r) => r.ok), [true, false]);
+  assert.match(res[1].reason, /^blocked/);
+  await client.query(['wss://tracker.test'], [{ kinds: [1] }], { timeoutMs: 100 });
+  assert.deepEqual(net.connected, [RELAY]);
+  await client.close();
+});
+
+test('outbox: waits while a relay is down, sends when it is back, does not retry a final refusal', async () => {
+  let t = Date.now();
+  const down = new Set([RELAY]);
+  const { sharing, net, sk, storage, logs } = setup({ relays: { down }, now: () => t });
+  const first = await sharing.publish(note('offline'));
+  assert.equal(first.sent, 0);
+  assert.equal(first.waiting, 1);
+  assert.equal(sharing.outbox.list()[0].event.id, first.event.id);
+
+  down.clear();
+  t += 60_000;
+  const later = await sharing.flush();
+  assert.equal(later.sent, 1);
+  assert.deepEqual(sharing.outbox.list(), []);
+  assert.equal(net.stored.get(RELAY).length, 1);
+
+  // a refusal that won't change: kept once as failed, not sent again
+  const refusing = setup({ relays: { refuse: () => 'blocked: not on the allow list' } });
+  const r = await refusing.sharing.publish(note('refused'));
+  assert.equal(r.failed, 1);
+  const before = refusing.net.wire.length;
+  await refusing.sharing.flush();
+  assert.equal(refusing.net.wire.length, before);
+  assertNoKey(sk, logs, [...storage.map], net.wire);
+  await sharing.close();
+  await refusing.sharing.close();
+});
+
+test('outbox: an event both relays took leaves; one relay down keeps it for that relay only', async () => {
+  let t = Date.now();
+  const down = new Set([RELAY2]);
+  const { sharing, net } = setup({ relays: { down }, endpoints: { relays: [RELAY, RELAY2] }, now: () => t });
+  await sharing.publish(note());
+  assert.equal(sharing.outbox.list().length, 1);
+  assert.deepEqual(sharing.outbox.list()[0].done, [RELAY]);
+  down.clear();
+  t += 60_000;
+  await sharing.flush();
+  assert.deepEqual(sharing.outbox.list(), []);
+  assert.equal(net.stored.get(RELAY).length, 1, 'not sent twice to the relay that had it');
+  assert.equal(net.stored.get(RELAY2).length, 1);
+  await sharing.close();
+});
+
+test('blossom: upload, check, fetch and delete with kind 24242 authorization', async () => {
+  const { sharing, store, sk, logs, storage } = setup();
+  const bytes = new TextEncoder().encode('a .fit file, in spirit');
+  const [desc] = await sharing.uploadBlob(bytes);
+  assert.equal(desc.size, bytes.byteLength);
+  assert.ok(store.blobs.has(desc.sha256));
+  assert.deepEqual(await sharing.getBlob(desc.sha256), bytes);
+  assert.equal(await sharing.removeBlob(desc.sha256), true);
+  assert.equal(store.blobs.has(desc.sha256), false);
+  for (const req of store.wire) {
+    assert.equal(req.redirect, 'error', `${req.method} must not follow a redirect`);
+    assert.ok(req.url.startsWith(BLOSSOM));
+  }
+  assertNoKey(sk, logs, [...storage.map], store.wire);
+});
+
+test('blossom: a server that sends other bytes is caught; unlisted servers are never asked', async () => {
+  const { sharing } = setup({ blossom: { lie: true } });
+  const [desc] = await sharing.uploadBlob(new Uint8Array([1, 2, 3]));
+  await assert.rejects(sharing.getBlob(desc.sha256), /different blob/);
+
+  const empty = setup({ endpoints: { relays: [RELAY] } });
+  await assert.rejects(empty.sharing.uploadBlob(new Uint8Array([1])), /Blossom server first/);
+  assert.equal(empty.store.wire.length, 0);
+});
+
+test('a device without the rider key cannot sign or share', async () => {
+  const net = createFakeRelays();
+  const sharing = createSharingController({
+    storage: memoryStorage(),
+    getSecretKey: () => null,
+    WebSocketImpl: net.WebSocketImpl,
+    fetchImpl: createFakeBlossom().fetchImpl,
+  });
+  sharing.setEndpoints({ relays: [RELAY], blossom: [BLOSSOM] });
+  await assert.rejects(sharing.publish(note()), /no rider key/);
+  await assert.rejects(sharing.uploadBlob(new Uint8Array([1])), /no rider key/);
+  assert.equal(net.wire.length, 0);
+});

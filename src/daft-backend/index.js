@@ -4,10 +4,8 @@ import { riders } from '../riders.js';
 import { durable } from '../storage/durable.js';
 import { createKeyVault, platformSealers } from '../storage/key-vault.js';
 import { platform } from '../platform/index.js';
-import {
-  createDaftBackendController,
-  DEFAULT_DAFT_ENDPOINTS,
-} from './backend.js';
+import { createDaftBackendController } from './backend.js';
+import { createSharingController } from './sharing.js';
 import {
   DEVICE_KEY,
   createDeviceKeyStore,
@@ -47,6 +45,14 @@ async function unlockDaftIdentity() {
 }
 
 const daftBackend = createDaftBackendController({ storage: riderStorage });
+
+// Phase 9: the rider's own relays, Blossom servers and outbox. The key is
+// read from the opened identity at the moment of signing, never kept.
+const sharing = createSharingController({
+  storage: riderStorage,
+  getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
+  log: (line) => console.info(`[sharing] ${line}`),
+});
 let started = false;
 
 function dispatchDaftStatus(state, message = '') {
@@ -78,21 +84,19 @@ function startDaftBackend() {
   if (started) return daftBackend;
   started = true;
   daftBackend.identity.ensureIdentity();
-  if (typeof window !== 'undefined' && window.location?.hash?.includes('invite=')) {
-    const parsed = daftBackend.acceptInviteUrl(window.location.hash);
-    if (parsed) {
-      xf.dispatch('daft:invite:accepted', parsed);
-    }
-  }
 
   xf.sub('daft:publish-ride', data => {
     publishRideToDaft(data);
   });
 
   xf.sub('daft:endpoints:set', next => {
-    daftBackend.setEndpoints(next || {});
+    sharing.setEndpoints(next || {});
     dispatchDaftStatus('idle', 'Updated daft.fit endpoints');
   });
+
+  // send what waits in the outbox now, and whenever the device is back online
+  sharing.flush().catch(() => {});
+  globalThis.addEventListener?.('online', () => { sharing.flush().catch(() => {}); });
 
   xf.sub('daft:epoch:rotate', () => {
     const ep = daftBackend.rotateEpoch();
@@ -104,6 +108,7 @@ function startDaftBackend() {
 
 export {
   daftBackend,
+  sharing,
   keyVault,
   deviceKeys,
   pairedPhones,
@@ -111,5 +116,4 @@ export {
   unlockDaftIdentity,
   startDaftBackend,
   publishRideToDaft,
-  DEFAULT_DAFT_ENDPOINTS,
 };

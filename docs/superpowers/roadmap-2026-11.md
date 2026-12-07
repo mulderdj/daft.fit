@@ -83,7 +83,7 @@ Phase 8: outdoor running, shoes and field polish, plus the deferred Phase 3 chec
 
 Phase 8b: indoor running (subproject 13b), moved out of Phase 8 on 2026-12-07: treadmill FTMS control (speed and incline), Running Speed and Cadence (0x1814) foot pods, Stryd running power, and structured run workouts.
 
-Phase 9: decentralized sharing and bring-your-own storage. Bring back the public feed and private peer-to-peer / small-group sharing, plus connectors for the rider's own external Blossom and Nostr relays, built on the local-first encrypted identity and sync engine. (Spec, waiting for approval: [spec-phase-9-sharing.md](spec-phase-9-sharing.md); proposes 9a sharing first, 9b challenges after.)
+Phase 9: decentralized sharing and bring-your-own storage. Bring back the public feed and private peer-to-peer / small-group sharing, plus connectors for the rider's own external Blossom and Nostr relays, built on the local-first encrypted identity and sync engine. (Spec, approved 2026-12-07: [spec-phase-9-sharing.md](spec-phase-9-sharing.md); 9a sharing first, 9b challenges after.)
 
 Encrypted-by-default sharing primitives: Pairwise and circle sharing use NIP-44 / NIP-17 encrypted envelopes and symmetric content keys wrapped per approved recipient (or MLS epochs via NIP-EE for dynamic groups), with encrypted .fit blobs on Blossom and automatic key rotation when a peer is removed.
 
