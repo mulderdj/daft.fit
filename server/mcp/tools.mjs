@@ -16,6 +16,8 @@ const validDay = s => {
 };
 const DAY = z.string().refine(validDay, 'a real calendar day as YYYY-MM-DD');
 
+const UNITS = 'Units are in the key names: _s seconds, _w watts, _bpm beats per minute, _j joules, _kj kilojoules, _pct percent, _h hours, _s_per_km seconds per kilometre. Days are YYYY-MM-DD in the rider\'s time zone.';
+
 function registerTools(server, call) {
     const tool = (name, config) => server.registerTool(name, config, async args => {
         try {
@@ -28,15 +30,64 @@ function registerTools(server, call) {
 
     tool('get_athlete', {
         title: 'Athlete and readiness',
-        description: 'The rider now: FTP, weight, thresholds, rider model and readiness. Start here.',
+        description: `The rider now: FTP, weight, typed W′, threshold heart rates and running pace, the rider model (critical power and W′ fitted from the last 90 days, and the ones in use), the power profile (W/kg against reference tables) and readiness (ready, take-care or rest): readiness_today from last night's health data and the training load, only with a key that may read health data; else readiness_from_training_load. Start here. ${UNITS}`,
         inputSchema: z.object({}),
+        annotations: READ,
+    });
+
+    tool('list_rides', {
+        title: 'Rides',
+        description: `Rides and other workouts in a date range (default: the last 28 days), each counted once across DAFT.fit, Garmin, intervals.icu and imported files. Per ride: id (for get_ride_analysis), day, start time, name, sport, source, duration, distance, TSS and what it was worked out from (power, pace (rTSS, runs), hr, rpe or estimate), IF, NP, average power, kJ, average and max heart rate, the rider's RPE, the FTP it was ridden with, and the planned workout it fulfilled. Hidden rides (duplicates the rider hid) are marked hidden and don't count for form. ${UNITS}`,
+        inputSchema: z.object({
+            from: DAY.optional().describe('first day, YYYY-MM-DD (default 27 days before to)'),
+            to: DAY.optional().describe('last day, YYYY-MM-DD (default today)'),
+            sport: z.string().max(40).optional().describe('only this sport, e.g. cycling, run, swim, walk, hike'),
+        }),
+        annotations: READ,
+    });
+
+    tool('get_ride_analysis', {
+        title: 'Ride analysis',
+        description: `One ride analysed as the ride page shows it: the planned workout and its steps (power as % FTP; repeated blocks as {repeat, steps}), every interval (target, average and normalised power, % FTP, heart rate, cadence, time on target, power fade and heart-rate drift within the interval), planned against done per rep; for a run, a run block (pace, grade-adjusted pace, NGP, rTSS against the threshold pace, elevation, pace:HR decoupling, running dynamics and splits per km, paces in seconds per km); the climbs (found from altitude: at least 500 m, 25 m up and 3 % on average; length, height, average and maximum gradient, category, VAM, W/kg, power and heart rate), the efforts with heart-rate recovery 60 s after each, W′ balance (lowest, matches burnt), time in power and heart-rate zones, best efforts and records, this ride's best power against the 90 days before it, aerobic decoupling (steady rides of 45 min or more), efficiency factor (NP ÷ HR), and durability (best 5 and 20 min power after 1000, 2000, 3000 kJ). and the rider's own notes on it. ride_id: an id from list_rides, or "latest" (the last cycling ride). ${UNITS}`,
+        inputSchema: z.object({ride_id: z.string().min(1).max(200).describe('a ride id from list_rides, or "latest" (the last cycling ride)')}),
+        annotations: READ,
+    });
+
+    tool('get_form', {
+        title: 'Fitness, fatigue and form',
+        description: `Per day: TSS, fitness (CTL, 42-day load), fatigue (ATL, 7-day load) and form (TSB) with its label (Very fresh, Fresh, Neutral, Building, Overreaching); a forecast from the planned workouts; and race_forecast when an A or B goal event is within 90 days (projected race-day form, taper effect and taper guidance). Default range: the last 42 days, forecast 14 days. ${UNITS}`,
+        inputSchema: z.object({
+            from: DAY.optional().describe('first day, YYYY-MM-DD'), to: DAY.optional().describe('last day, YYYY-MM-DD (default today)'),
+            forecast_days: z.number().int().min(0).max(90).optional().describe('days of forecast after today (default 14)'),
+        }),
+        annotations: READ,
+    });
+
+    tool('get_progress', {
+        title: 'Progress',
+        description: `Trends over the last weeks (default 12): weekly volume (activities, hours and TSS of all sports with a split into cycling, running and other, and kJ of cycling), this week so far against the same days last week, intensity distribution per week in 3 zones (easy Z1–Z2, middle Z3–Z5, hard Z6–Z7), the power curve (last 42 days against all time), weekly FTP estimates from the best 20 or 60 minutes, aerobic efficiency of steady rides with its 28-day rolling mean, aerobic decoupling of long steady rides with its 28-day rolling mean, and weekly durability (best 5- and 20-minute power after 1,000 / 2,000 / 3,000 kJ as % of 90-day fresh best); and running: weekly VDOT with race predictions and marathon shape, critical speed, running efficiency, running fitness and fatigue, distance spikes and consistency. ${UNITS}`,
+        inputSchema: z.object({weeks: z.number().int().min(1).max(52).optional().describe('how many weeks (default 12)')}),
         annotations: READ,
     });
 
     tool('get_health', {
         title: 'Health data',
-        description: 'Health data per day. Needs a key that may read health data.',
-        inputSchema: z.object({from: DAY.optional(), to: DAY.optional()}),
+        description: `Needs a key that may read health data. Per day (nights under the morning's date): HRV in ms with the rider's normal range and whether it was below, in or above it, resting heart rate, sleep, sleep score, Body Battery, stress, SpO2, weight and VO2max where known, and where each came from (manual, garmin, intervals); and the resting heart-rate trend. Default: the last 14 days. This is training information, not a medical reading. ${UNITS}`,
+        inputSchema: z.object({from: DAY.optional().describe('first day, YYYY-MM-DD'), to: DAY.optional().describe('last day, YYYY-MM-DD (default today)')}),
+        annotations: READ,
+    });
+
+    tool('get_plan', {
+        title: 'Training plan',
+        description: `Planned workouts, goal events (A/B/C priority, event type, target duration/TSS and notes) and derived weekly training phases (base, build, peak, taper and mini_taper) in a date range (default: a week back to three weeks ahead; upcoming season goals after 'from' are always included). Per workout entry: id, day, name, status (planned, done or missed), the ride that fulfilled it, where it was planned (DAFT.fit, intervals.icu, AI), planned TSS at the current FTP, duration and steps (power as % FTP, ramps as from/to, free ride, slope for all-out test efforts; repeated blocks as {repeat, steps}). ${UNITS}`,
+        inputSchema: z.object({from: DAY.optional().describe('first day, YYYY-MM-DD'), to: DAY.optional().describe('last day, YYYY-MM-DD')}),
+        annotations: READ,
+    });
+
+    tool('list_workouts', {
+        title: 'Workout library',
+        description: `The workout library: built-in workouts, the built-in tests (FTP, ramp, 3/12, sprint) and the rider's own. Per workout: id, name, where it comes from, category, duration, planned TSS at the current FTP and a short description. query filters on name, category and description. ${UNITS}`,
+        inputSchema: z.object({query: z.string().max(100).optional().describe('words to look for, e.g. "vo2", "threshold", "test"')}),
         annotations: READ,
     });
 

@@ -13,7 +13,8 @@ import { createGrants } from '../electron/ai-grants.cjs';
 import { createGate, createSocketServer } from '../electron/ai-bridge.cjs';
 import endpoint from '../electron/ai-endpoint.cjs';
 import { createClient } from '../server/mcp/client.mjs';
-import { createAnswerer, CoachError } from '../src/coach/bridge.js';
+import { createAnswerer } from '../src/coach/bridge.js';
+import { CoachError } from '../src/coach/error.js';
 import { isSecretFree } from '../src/daft-protocol/device-sync.ts';
 
 const { V, map, health, allow, assertNoSecrets, TOOLS } = contract;

@@ -4,12 +4,33 @@
 //
 
 import { xf } from '../functions.js';
+import { db } from '../db.js';
 import { riders } from '../riders.js';
+import { idb } from '../storage/idb.js';
+import { history } from '../training/history.js';
+import { today } from '../training/dates.js';
+import { thresholds } from '../training/rider-thresholds.js';
+import { modelSettings } from '../training/rider-model-settings.js';
+import { loadWprime } from '../views/training-dashboard.js';
 import { createAnswerer } from './bridge.js';
+import { createReadTools } from './read.js';
+import { libraryOf } from './library.js';
 
 const bridge = globalThis.daftDesktop?.aiAccess;
 
-const tools = {};
+const source = {
+    today,
+    profile: () => ({ftp: db.ftp, weight: db.weight, wprime: loadWprime(), model: modelSettings.get()}),
+    thresholds: () => thresholds.effective(),
+    summaries: () => history.summaries(),
+    planEntries: () => history.planEntries(),
+    wellnessDays: () => history.wellnessDays(),
+    rideFile: id => history.rideFile(id),
+    intervalChoice: id => history.rideIntervals(id),
+    library: async () => libraryOf(db.workouts ?? [], new Set(((await idb.getAll('workouts')) ?? []).map(w => String(w.id)))),
+};
+
+const tools = createReadTools(source);
 
 if(bridge) {
     const tellRiders = () => bridge.riders(riders.list().map(r => r.id)).catch(() => {});

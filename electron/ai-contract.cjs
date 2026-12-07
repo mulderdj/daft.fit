@@ -102,7 +102,97 @@ function assertNoSecrets(value, depth = 0) {
     }
 }
 
-// filled in as the tools are built: a tool without a shape answers nothing
-const OUTPUT = Object.freeze({});
+// --- what each tool may answer -----------------------------------------------------
+
+/** 'a b c' -> {a: V, b: V, c: V} */
+const values = names => Object.fromEntries(names.trim().split(/\s+/).map(n => [n, V]));
+
+const RIDE = values(`id day start name sport source duration_s distance_km tss load_from if np_w avg_power_w kj avg_hr_bpm max_hr_bpm rpe ftp_w
+    planned_workout hidden unreadable`);
+const ONE_STEP = values('duration_s power_pct power_pct_from power_pct_to power_w slope_pct free_ride cadence_rpm all_out');
+const STEPS = [{...ONE_STEP, repeat: V, steps: [ONE_STEP]}];
+const FORM_DAY = values('day tss fitness fatigue form label');
+const VOLUME = {...values('activities hours tss cycling_kj'), by_sport: map(values('activities hours tss'))};
+const DURABILITY = [values('week_of watts fresh_90d_w retained_pct ride day')];
+const AFTER = {best_5min: DURABILITY, best_20min: DURABILITY};
+
+const OUTPUT = Object.freeze({
+    get_athlete: {
+        ...values('today ftp_w weight_kg wprime_typed_j threshold_pace_running_s_per_km note'),
+        threshold_hr_bpm: values('cycling running'),
+        rider_model: {
+            fit: values('cp_w wprime_j r2 missing'), in_use: values('cp_w wprime_j source'), best_power_90_days_w: map(V),
+        },
+        power_profile: {rows: [values('duration watts w_per_kg category')], ...values('summary table missing')},
+        readiness_from_training_load: values('verdict form yesterday_tss'),
+        readiness_today: health({verdict: V, reasons: [V], based_on: V}),
+    },
+    list_rides: {...values('from to count note'), rides: [RIDE]},
+    get_ride_analysis: {
+        ride: RIDE,
+        ...values(`rider_notes problem ftp_used_w threshold_hr_used_bpm moving_s paused_s laps np_w avg_hr_bpm intervals_from decoupling_pct efficiency_factor`),
+        run: {
+            ...values(`distance_m moving_s pace_s_per_km gap_s_per_km ngp_s_per_km threshold_pace_s_per_km rtss intensity elevation_gain_m elevation_loss_m
+                pace_hr_decoupling_pct avg_running_power_w`),
+            dynamics: values('cadence_spm step_length_m ground_contact_ms gct_balance_left_pct vertical_oscillation_cm vertical_ratio_pct'),
+            splits: [values('km distance_m time_s pace_s_per_km gap_s_per_km avg_hr_bpm cadence_spm gain_m loss_m')],
+        },
+        planned_workout: {name: V, duration_s: V, steps: STEPS},
+        intervals: [values(`kind rep lap start_s duration_s target_w avg_power_w np_w pct_ftp avg_hr_bpm max_hr_bpm avg_cadence_rpm on_target_pct fade_pct hr_drift_bpm`)],
+        climbs: [values(`climb category start_s duration_s length_m gain_m avg_grade_pct max_grade_pct at_km vam_m_per_h w_per_kg avg_power_w np_w avg_hr_bpm
+            avg_cadence_rpm fade_pct`)],
+        planned_vs_done: [values('rep target_w done_w diff_pct planned_s ridden_s status')],
+        efforts: [values('n start_s duration_s avg_power_w target_w avg_hr_bpm max_hr_bpm')],
+        hr_recovery_60s: [values('effort hr_at_end_bpm hr_60s_later_bpm drop_bpm')],
+        wbal: {...values('lowest_j wprime_j cp_w from'), matches_burnt: [values('start_s duration_s cost_j')]},
+        power_zones_s: [values('zone name seconds')],
+        hr_zones_s: [values('zone name seconds')],
+        best_efforts: [values('seconds watts record')],
+        ride_vs_last_90_days: [values('seconds ride_w best_90_days_w pct_of_best')],
+        durability: [values('after_kj best_5min_w_after best_20min_w_after best_5min_w_before best_20min_w_before')],
+    },
+    get_form: {
+        today: V, explain: V, days: [FORM_DAY], forecast: [FORM_DAY],
+        race_forecast: values(`goal_id day name priority days_to_goal projected_fitness projected_fatigue projected_form label taper_gain_form status guidance
+            assumed_unplanned_weeks`),
+    },
+    get_progress: {
+        today: V, zones: V,
+        weekly_volume: [{week_of: V, ...VOLUME}],
+        this_week_vs_last: {this_week_so_far: VOLUME, last_week_same_days: VOLUME},
+        intensity_3_zones: [values('week_of riding_s easy_pct middle_pct hard_pct')],
+        power_curve_w: [values('seconds last_42_days all_time all_time_day')],
+        ftp_estimate_w: [values('week_of ftp_w from')],
+        aerobic_efficiency: {explain: V, rides: [values('day ef rolling_28_days name')]},
+        aerobic_decoupling: {explain: V, rides: [values('day decoupling_pct rolling_28_days_pct name')]},
+        durability: {explain: V, after_1000_kj: AFTER, after_2000_kj: AFTER, after_3000_kj: AFTER},
+        running: {
+            vdot: {...values('explain max_hr_bpm correction'), weeks: [{week_of: V, vdot: V, best_effort: values('vdot metres time_s day')}]},
+            race_predictions: [values('race time_s trained_for_it_pct')],
+            marathon_shape: values('pct weekly_km_26w weekly_km_target long_runs_pct long_run_target_km explain'),
+            critical_speed: [values('week_of pace_s_per_km d_prime_m')],
+            efficiency: {explain: V, runs: [values('day name ef score_pct rolling_28_days_score_pct')]},
+            load: [values('day run_fitness run_fatigue')],
+            distance_spikes: {...values('explain longest_30d_km within_10_pct_km'), runs: [values('day name km longest_30d_km pct')]},
+            consistency: values('weeks weeks_with_a_run runs_per_week longest_break_days_90d days_since_last_run weeks_in_a_row'),
+        },
+    },
+    get_health: health({
+        note: V,
+        days: [{
+            ...values('day hrv_ms hrv_vs_range hrv_status resting_hr_bpm sleep_h sleep_score body_battery stress spo2_pct weight_kg vo2max'),
+            hrv_normal_range_ms: values('low high from'),
+            sources: values('hrv resting_hr sleep body_battery stress weight'),
+        }],
+        resting_hr_trend: values('last_bpm avg_30_days_bpm day'),
+    }),
+    get_plan: {
+        today: V,
+        entries: [{...values('id day name status ride_id from planned_tss duration_s replaced_by_readiness'), steps: STEPS}],
+        goal_events: [values('id day name priority event_type event_type_label target_duration_s target_tss notes days_from_today in_range from')],
+        phases: [{...values('week_of phase label mini_taper weeks_to_goal'), target_goal: values('id day name')}],
+    },
+    list_workouts: {workouts: [values('id name from category duration_s planned_tss description')]},
+});
 
 module.exports = { SCOPES, TOOLS, ERRORS, OUTPUT, V, map, health, allow, assertNoSecrets };

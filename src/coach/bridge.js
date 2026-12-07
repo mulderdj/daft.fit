@@ -9,9 +9,7 @@
 //
 
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
-
-/** a message the AI app may read, e.g. "No ride with id …" */
-class CoachError extends Error {}
+import { CoachError } from './error.js';
 
 /**
  * @param {{
@@ -36,4 +34,4 @@ function createAnswerer({tools, rider}) {
     };
 }
 
-export { createAnswerer, CoachError };
+export { createAnswerer };
