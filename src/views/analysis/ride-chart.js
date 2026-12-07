@@ -89,7 +89,7 @@ class RideChart extends HTMLElement {
                     <div class="rc-chips rc-menu" id="rc-menu-${syncSeq}" role="group" aria-label="Series to show" hidden></div>
                 </div>
                 <div class="rc-xaxis" role="group" aria-label="Along" hidden>
-                    <button type="button" class="rc-chip" data-x="time" aria-label="Along time" title="Along time">Time</button><button type="button" class="rc-chip" data-x="distance" aria-label="Along distance" title="Along distance">km</button></div>
+                    <button type="button" class="rc-chip" data-x="time" aria-label="Along time" title="Along time">Time</button><button type="button" class="rc-chip" data-x="distance" aria-label="Along distance" title="Along distance">Dist</button></div>
                 <span class="rc-head__gap"></span>
                 <button type="button" class="btn btn--icon rc-reset" aria-label="Reset zoom" title="Reset zoom" hidden><svg aria-hidden="true"><use href="#icon-zoom_out"></use></svg></button>
                 <button type="button" class="btn btn--icon rc-split" aria-label="Combine charts" title="Combine charts" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-splitscreen"></use></svg></button>
