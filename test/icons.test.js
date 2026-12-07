@@ -28,7 +28,8 @@ const named = text => [
 ];
 
 // drawings that are not icons: charts, the logo, QR codes
-const NOT_ICONS = /class="(about__logo|ri-arc__svg|rt-plot|graph--bar-group)|id="moxy-svg"/;
+// emblem: the generated challenge badge art, not an icon
+const NOT_ICONS = /class="(about__logo|ri-arc__svg|rt-plot|graph--bar-group|emblem)|id="moxy-svg"/;
 
 describe('icon sprite', () => {
     test('every listed Material icon exists in the bundled package', () => {

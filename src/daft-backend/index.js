@@ -8,6 +8,10 @@ import { createDaftBackendController } from './backend.js';
 import { createSharingController } from './sharing.js';
 import { createSharePosts, rideToShare } from './share-posts.js';
 import { createShareCircles } from './share-circles.js';
+import { createClubs } from './clubs.js';
+import { createChallenges } from './challenges.js';
+import { createWitnessing } from './witness.js';
+import { readRide } from '../training/fit-records.js';
 import {
   DEVICE_KEY,
   createDeviceKeyStore,
@@ -66,6 +70,29 @@ const shareCircles = createShareCircles({
   getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
   getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
   getSettings: () => sharePosts.getSettings(),
+  // Phase 9b: a circle partner witnessed one of the rider's awards
+  onWitness: (mark) => challenges.takeWitness(mark).then(() => xf.dispatch('challenges:changed', Date.now())),
+});
+// Phase 9b: clubs, challenges and witnessing. No built-in clubs or curators.
+const clubs = createClubs({
+  storage: riderStorage,
+  sharing,
+  getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
+  getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
+});
+const challenges = createChallenges({
+  storage: riderStorage,
+  sharing,
+  clubs,
+  getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
+  getKnownPeers: () => new Set([...shareCircles.peers(), ...daftBackend.getFollows().map((f) => f.pubkey)]),
+});
+const witnessing = createWitnessing({
+  circles: shareCircles,
+  challenges,
+  getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
+  getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
+  readRide,
 });
 let started = false;
 
@@ -120,6 +147,9 @@ export {
   sharing,
   sharePosts,
   shareCircles,
+  clubs,
+  challenges,
+  witnessing,
   keyVault,
   deviceKeys,
   pairedPhones,

@@ -16,6 +16,7 @@
 
 .rp-body {
     display: grid;
+    /* one column no wider than the page: a long header (French) wraps instead of widening it */
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
 }
@@ -612,3 +613,10 @@ ride-cards {
 
 .rp-problem { display: grid; gap: var(--space-3); justify-items: start; }
 .rp-problem p { margin: 0; }
+
+/* ---------- challenges completed by this ride (Phase 9b) ---------- */
+
+.ch-done { display: grid; gap: var(--space-2); }
+.ch-done__row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.ch-done__text { display: grid; flex: 1 1 10rem; min-width: 0; }
+.ch-done__text span { color: var(--muted); font-size: var(--text-s); overflow-wrap: anywhere; }

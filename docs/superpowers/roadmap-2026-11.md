@@ -1,7 +1,30 @@
 DAFT.fit roadmap: from training log to training tool
 
-Date: 2026-11-23 (updated 2026-12-05)
+Date: 2026-11-23 (updated 2026-12-07)
 Status: proposal. Each subproject gets its own spec (brainstorm, written spec, plan) when it starts.
+
+Status at a glance (audit of main at 295a161, 2026-12-07)
+
+| Phase | Status | Where |
+| --- | --- | --- |
+| 1: local-first storage | Done | 5eab5f3, 06eefc7 |
+| 2: no server | Done | 602603e–d5a1cf7 (merge b77fdc4) |
+| 3: phone pairing v2 | Done | 4a4e3da–529bd83 (merge 8b560c1) |
+| 4: .fit files for paired computers | Done | 6ec4b97–54d2088 |
+| 5: Garmin and intervals.icu connectors | Done | PR #3 (ad42cea), [spec](spec-phase-5-connectors.md) |
+| 6: Bluetooth and trainer hardening | Done; live trainer session still to run | PR #3 (ad42cea), [spec](spec-phase-6-ble-hardening.md) |
+| 7: two-way sync with scoped permissions | Done; live checks still to run | PR #3 (ad42cea), [spec](spec-phase-7-local-relay-sync.md) |
+| daft-mcp: local AI coach | Done | PR #3 (ad42cea), [spec](spec-mcp-coach-local-first.md) |
+| 8: outdoor running, shoes, field polish | Done; Android 15 status bar not yet checked on a device | PR #2 (705ff76), PR #3, [spec](spec-phase-8-running-field.md) |
+| 9a: decentralized sharing | Done; live relay and Blossom check on DJ's machine still to run | PR #5 (589de93), [spec](spec-phase-9-sharing.md) |
+| 9b: clubs, challenges, Trophy Case | Done | PR #6 (12290a6), [spec](spec-phase-9-challenges-quests.md) |
+| Branding | Done; launcher icon, themed icon and splash not yet checked on the Android emulator | PR #7, [spec](spec-branding.md) |
+
+Next up, in order:
+
+1. Phase 8b: indoor running (treadmill FTMS, foot pods, Stryd, run workouts). Spec to write.
+2. Phase 8c: bike gear tracker. Spec: [spec-cycling-gear.md](spec-cycling-gear.md) (PR #8, 295a161).
+3. Phase 9c: Circle Live Beacon. Spec: [spec-live-beacon.md](spec-live-beacon.md) (PR #8, 295a161).
 
 Where we are (updated 2026-12-05): local-first
 
@@ -81,15 +104,19 @@ daft-mcp (built 2026-12-07 for the desktop app's own data, and since Phase 7 a p
 
 Phase 8: outdoor running, shoes and field polish, plus the deferred Phase 3 checks. Spec: [spec-phase-8-running-field.md](spec-phase-8-running-field.md). GAP without altitude spikes, curves of pace, GAP and running power, critical speed and D′ on the upper envelope, running CP shown next to them (load stays on pace), shoe mileage synced with the phone, running splits per km or mile, and daylight contrast on the phone. Check ACCESS_LOCAL_NETWORK on an Android 17 (API 37+) device before declaring it in the release manifest (it is in the debug manifest only). Run the live airplane-mode hotspot pairing. Keep the sync position when the same phone pairs again.
 
-Branding (reworked 2026-12-07 to DJ's brief; after Phase 8, before Phase 8b): logo, theme, type and icons. Spec: [spec-branding.md](spec-branding.md), source art: [daft-logos-2026-12-07.pdf](assets/branding/daft-logos-2026-12-07.pdf). Four batches: (1) SVG lockups and `df` mark from the PDF, favicons, PWA, Electron `.ico`/`.icns` and Android adaptive, themed and splash icons; (2) Lexend Deca (black, bold, medium, regular, light), Barlow Condensed with tabular figures for live and dense numbers, JetBrains Mono for codes, all bundled offline, and a default palette from the logo (`#0099CC` accent, teal, orange and red dots as good, warn and danger, on charcoal) in dark, light and outdoor modes; (3) every icon moved to Material Symbols Rounded in one offline SVG sprite; (4) visual sweep in en, fr and nl at 1280 and 412 px, Android emulator check, full test run. Four questions for DJ before Batch 1.
+Branding (reworked 2026-12-07 to DJ's brief; after Phase 8, before Phase 8b): logo, theme, type and icons. Spec: [spec-branding.md](spec-branding.md), source art: [daft-logos-2026-12-07.pdf](assets/branding/daft-logos-2026-12-07.pdf). Four batches: (1) SVG lockups and `df` mark from the PDF, favicons, PWA, Electron `.ico`/`.icns` and Android adaptive, themed and splash icons; (2) Lexend Deca (black, bold, medium, regular, light), Barlow Condensed with tabular figures for live and dense numbers, JetBrains Mono for codes, all bundled offline, and a default palette from the logo (`#0099CC` accent, teal, orange and red dots as good, warn and danger, on charcoal) in dark, light and outdoor modes; (3) every icon moved to Material Symbols Rounded in one offline SVG sprite; (4) visual sweep in en, fr and nl at 1280 and 412 px, Android emulator check, full test run. Done 2026-12-07 (PR #7): all four batches built with DJ's picks (other palettes kept, offline SVG sprite, manual outdoor toggle, custom trainer and treadmill glyphs). Still open: emulator check of the launcher icon, themed icon and splash.
 
 Phase 8b: indoor running (subproject 13b), moved out of Phase 8 on 2026-12-07: treadmill FTMS control (speed and incline), Running Speed and Cadence (0x1814) foot pods, Stryd running power, and structured run workouts.
+
+Phase 8c: bike gear tracker (proposed 2026-12-07, after Phase 8b). Spec: [spec-cycling-gear.md](spec-cycling-gear.md). Phase 8's shoe tracker extended to bikes, still with no parts inventory: name, type (road, gravel, mountain bike, indoor), start date and km already ridden, one default for outdoor and one for indoor rides, distance and moving time from merged rides (each counted once), the rider's choice of bike on any ride, one optional service interval with a one-tap Log service, and Retire bike. Synced with the phone as a Phase 7 collection; read only for the AI coach.
 
 Phase 9: decentralized sharing and bring-your-own storage. Bring back the public feed and private peer-to-peer / small-group sharing, plus connectors for the rider's own external Blossom and Nostr relays, built on the local-first encrypted identity and sync engine. (Spec, approved 2026-12-07: [spec-phase-9-sharing.md](spec-phase-9-sharing.md); 9a sharing first, 9b challenges after.)
 
 Encrypted-by-default sharing primitives: Pairwise and circle sharing use NIP-44 / NIP-17 encrypted envelopes and symmetric content keys wrapped per approved recipient (or MLS epochs via NIP-EE for dynamic groups), with encrypted .fit blobs on Blossom and automatic key rotation when a peer is removed.
 
 User privacy & sharing controls: Settings toggles for default visibility (Private / Training Circle / Public Feed), a Require mutual approval gate (two-way invite handshake before adding a peer to the key-wrapping list), optional relay/Blossom allowlisting (NIP-42 / Blossom kind 24242 auth), and per-circle category switches (power/HR, GPS route, wellness/HRV, plan edits).
+
+Phase 9c: Circle Live Beacon (proposed 2026-12-07, after 9b). Spec: [spec-live-beacon.md](spec-live-beacon.md). Live tracking for one chosen training circle with no server: NIP-44 encrypted updates from the circle's current epoch key, published to the rider's own relays as replaceable kind 30078 events every 15 to 30 s (slower on low battery or in the background), never replaying a point older than 60 s, cleared with an ended update when the ride stops. Privacy zones, start trim and the circle's GPS and power switches apply live. Share Live Beacon toggle, Live with <Circle> pill, and a Live Now map and telemetry strip for members.
 
 Simple Challenges, Adaptive Workout Quests & Opt-In Leaderboards: Opt-in catalogue using NIP-58 badge chains (kind 30009 / kind 8 / kind 10008) where workout execution quality unlocks calibrated next-stage workouts, paired with double-opt-in circle/public leaderboards and NIP-09 withdrawal (design: [spec-phase-9-challenges-quests.md](spec-phase-9-challenges-quests.md); full spec after 9a).
 

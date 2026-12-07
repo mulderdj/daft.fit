@@ -70,6 +70,7 @@ function phoneHost() {
         if (collection === 'rides') xf.dispatch('activity:received');
         if (collection === 'workouts') xf.dispatch('workouts:received', id);
         if (collection === 'share-requests') { xf.dispatch('share:requested', id); return; }
+        if (collection === 'sign-requests') { xf.dispatch('sign:requested', id); return; }
         xf.dispatch('training:changed', Date.now());
       },
     }),
@@ -100,4 +101,8 @@ const shareRequests = () => { phoneHost(); return /** @type {NonNullable<typeof 
 /** @param {string} id */
 const dropShareRequest = (id) => { phoneHost(); return /** @type {NonNullable<typeof writes>} */ (writes).dropShareRequest(id); };
 
-export { phoneHost, phoneGrants, onPhoneHost, startPhoneService, riderPubkey, shareRequests, dropShareRequest };
+/** what paired computers asked the phone to sign (Phase 9b) */
+const signRequests = () => { phoneHost(); return /** @type {NonNullable<typeof writes>} */ (writes).signRequests(); };
+/** @param {string} id */
+const dropSignRequest = (id) => { phoneHost(); return /** @type {NonNullable<typeof writes>} */ (writes).dropSignRequest(id); };
+export { phoneHost, phoneGrants, onPhoneHost, startPhoneService, riderPubkey, shareRequests, dropShareRequest, signRequests, dropSignRequest };
