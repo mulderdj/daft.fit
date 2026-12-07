@@ -34,6 +34,8 @@ function matches(claimed, found) {
     && near(claimed.compliance_pct, found.compliance_pct, COMPLIANCE_SLACK)
     && near(claimed.cardiac_drift_pct, found.cardiac_drift_pct, DRIFT_SLACK)
     && Math.abs(Date.parse(claimed.completed_at) - Date.parse(found.completed_at)) <= END_SLACK_S * 1000
+    && (claimed.distance_m == null || (found.distance_m != null && Math.abs(claimed.distance_m - found.distance_m) <= Math.max(100, claimed.distance_m * 0.02)))
+    && (claimed.climb_m == null || (found.climb_m != null && Math.abs(claimed.climb_m - found.climb_m) <= Math.max(20, claimed.climb_m * 0.1)))
     && (claimed.sessions === undefined);
 }
 

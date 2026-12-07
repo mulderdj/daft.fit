@@ -52,15 +52,15 @@ function stageWorkout(stage, ftp) {
 function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = () => new Set(), now = Date.now }) {
   const nowS = () => Math.floor(now() / 1000);
 
-  /** @returns {{definitions: any[], awards: any[]}} */
+  /** @returns {{definitions: any[], awards: any[], rides: Record<string, string>}} rides: award id -> the ride it was claimed for */
   function load() {
     try {
       const s = JSON.parse(storage.getItem(STORE_KEY) ?? 'null');
-      if (s && Array.isArray(s.definitions) && Array.isArray(s.awards)) return s;
+      if (s && Array.isArray(s.definitions) && Array.isArray(s.awards)) return { ...s, rides: s.rides ?? {} };
     } catch { /* start again */ }
-    return { definitions: [], awards: [] };
+    return { definitions: [], awards: [], rides: {} };
   }
-  /** @param {{definitions: any[], awards: any[]}} s */
+  /** @param {{definitions: any[], awards: any[], rides: Record<string, string>}} s */
   function save(s) {
     assertNoSecrets(s);
     storage.setItem(STORE_KEY, JSON.stringify(s));
@@ -99,15 +99,17 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
 
   /**
    * Signs and publishes an award for a ride (or block) that passed.
-   * @param {{coordinate: string, graded: {pass: boolean, proof: any}}} input
+   * @param {{coordinate: string, graded: {pass: boolean, proof: any}, rideId?: string}} input
    */
-  async function claim({ coordinate, graded }) {
+  async function claim({ coordinate, graded, rideId }) {
     if (!graded?.pass) throw new Error('This ride does not meet the challenge');
     if (!definition(coordinate)) throw new Error('Unknown challenge');
     const template = buildAwardTemplate({ athlete: getPubkey(), coordinate, proof: graded.proof, createdAt: nowS() });
     assertNoSecrets(template);
     const { event } = await sharing.publish(template);
-    return keepAward(event);
+    const award = keepAward(event);
+    if (rideId) { const s = load(); s.rides[award.id] = String(rideId); save(s); }
+    return award;
   }
 
   /** Keeps a signed award (the rider's own, or one seen in a circle). @param {any} event */
@@ -126,8 +128,10 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   /** Awards with how they count right now. @param {{athlete?: string}} [filter] */
   function awards({ athlete } = {}) {
     const peers = getKnownPeers();
+    const { rides } = load();
     return load().awards.map(parseAward).filter((a) => a !== null && (!athlete || a.athlete === athlete))
-      .map((a) => ({ ...a, trust: clubs.trustOf(/** @type {Award} */ (a), peers), challenge: definition(/** @type {Award} */ (a).coordinate) }));
+      .map((a) => ({ ...a, trust: clubs.trustOf(/** @type {Award} */ (a), peers), challenge: definition(/** @type {Award} */ (a).coordinate),
+        rideId: rides[/** @type {Award} */ (a).id] ?? null }));
   }
 
   /** The rider's own awards that unlock a next stage, with that stage when known. */
@@ -180,6 +184,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const next = keepAward(event);
     const s = load();
     s.awards = s.awards.filter((e) => e.id !== mine.id);
+    if (s.rides[mine.id]) { s.rides[next.id] = s.rides[mine.id]; delete s.rides[mine.id]; }
     save(s);
     await sharing.publish({ kind: 5, created_at: nowS(), content: '', tags: [['e', mine.id], ['k', String(AWARD_KIND)]] });
     return next;

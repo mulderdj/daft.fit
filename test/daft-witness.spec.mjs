@@ -118,7 +118,7 @@ test('QR: invite links up to 520 bytes render and scan back exactly; longer is r
   // the longest challenge the builder allows fits, and scans back to the signed event
   const club = generateSecretKey();
   const big = finalizeEvent(buildChallengeTemplate({ id: '0123456789abcdef', title: 'é'.repeat(32), description: 'ü'.repeat(60), tier: 'signature',
-    sport: 'multisport', minDurationS: 86_400, minSessions: 60, windowDays: 365, minCompliancePct: 100, maxDriftTenths: 500,
+    sport: 'multisport', minDurationS: 86_400, minDistanceM: 1_000_000, minClimbM: 20_000, minSessions: 60, windowDays: 365, minCompliancePct: 100, maxDriftTenths: 500,
     unlocks: 'fedcba9876543210', emblem: { shape: 'chevron', color: '#123abc' }, steps: Array.from({ length: 16 }, () => ({ durationS: 7200, pct: 200 })) }, 1_796_000_000), club);
   const link = inviteLink(big);
   assert.ok(link.length <= 520, `${link.length} bytes`);

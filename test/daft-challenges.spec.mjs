@@ -32,7 +32,7 @@ test('definitions: built in one order, read back, and refused when off', () => {
   assert.deepEqual(parseChallenge(signed({ ...RULES, maxDriftTenths: 45 })).rules.maxDriftTenths, 45);
 
   for (const bad of [{ tier: 'platinum' }, { sport: 'swimming' }, { minCompliancePct: 120 }, { minDurationS: 10 }, { title: '' },
-    { title: 'x'.repeat(65) }, { minSessions: 3 }, { unlocks: RULES.id }, { emblem: { shape: 'heart', color: '#ffffff' } },
+    { title: 'x'.repeat(65) }, { title: 'x'.repeat(33) }, { minDistanceM: 500 }, { minSessions: 3 }, { unlocks: RULES.id }, { emblem: { shape: 'heart', color: '#ffffff' } },
     { steps: [{ durationS: 5, pct: 90 }] }]) {
     assert.throws(() => checkRules({ ...RULES, ...bad }), undefined, JSON.stringify(bad));
   }

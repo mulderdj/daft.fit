@@ -28,7 +28,7 @@ function createSignRequests({ challenges, circles, witnessing, loadRide, athlete
         if (!loaded) throw new Error('This phone does not have that ride');
         const graded = gradeRide({ ride: loaded.ride, fitBytes: loaded.bytes, rules: challenge.rules, athlete: athlete() });
         if (!graded.pass) return { type: 'claim', passed: false, reasons: graded.reasons };
-        return { type: 'claim', passed: true, award: await challenges.claim({ coordinate: req.coordinate, graded }) };
+        return { type: 'claim', passed: true, award: await challenges.claim({ coordinate: req.coordinate, graded, rideId: req.rideId }) };
       }
       case 'witness': {
         const post = (await circles.feed(req.circle)).find((/** @type {any} */ p) => p.post === req.post);

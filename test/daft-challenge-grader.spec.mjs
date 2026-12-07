@@ -117,3 +117,15 @@ test('blocks: enough qualifying sessions inside the window; the same file counts
   const short = gradeRide({ ride: steadyRide(() => 140, { seconds: 600 }), fitBytes: fit(9), rules, athlete: { ftp: FTP } });
   assert.equal(gradeBlock(rules, [day(0, 1), short, day(5, 3)]).pass, false, 'a session that misses the per-session goal');
 });
+
+test('distance and climb goals: from the file, only in the proof when the challenge asks', () => {
+  const samples = Array.from({ length: 3600 }, (_, t) => ({ t, power: 200, heartRate: 140, distance: t * 10, altitude: 200 + Math.floor(t / 10) * 2 - (t % 600 < 10 ? 0 : 0) }));
+  const ride = { start: START, sport: 'cycling', samples, laps: [], pauses: [] };
+  const g = gradeRide({ ride, fitBytes: fit(), rules: { ...RULES, minDistanceM: 30_000, minClimbM: 500 }, athlete: { ftp: FTP } });
+  assert.equal(g.proof.distance_m, 35_990);
+  assert.equal(g.proof.climb_m, 718);
+  assert.ok(g.pass);
+  assert.deepEqual(gradeRide({ ride, fitBytes: fit(), rules: { ...RULES, minDistanceM: 40_000, minClimbM: 800 }, athlete: { ftp: FTP } }).reasons, ['distance', 'climb']);
+  const plain = gradeRide({ ride, fitBytes: fit(), rules: { ...RULES, minDurationS: 600 }, athlete: { ftp: FTP } });
+  assert.ok(!('distance_m' in plain.proof) && !('climb_m' in plain.proof));
+});

@@ -198,3 +198,22 @@ Found while building:
   duration (±2 % or 60 s), compliance (±2), drift (±0.5) and end time (±2 min) match the claim.
 - A block of sessions can't be witnessed from one post.
 - Descriptions are capped at 120 bytes, so a challenge with every field at its limit still fits the Invite QR.
+
+### Batch 3: screens (en, fr, nl)
+
+- Rider menu gets a Challenges tab: join a club or add a challenge from an Invite QR (camera) or link, with
+  an offline preview and one Join Club button; your clubs, with an Invite QR for a club you run; challenges
+  with their Invite QR; Verify in Training Circles; the Trophy Case.
+- 3-step builder: goal template (Distance / Climb, Pacing Discipline, Multi-Week Block), patch designer
+  (rim, emblem, colour, sliders, live preview), then the Invite QR. Names are capped at 32 characters.
+- New goals: minimum distance (1–1000 km) and minimum climbing (50–20 000 m), carried in the proof only
+  when asked for, and matched by witnesses within ±2 % or 100 m and ±10 % or 20 m.
+- The ride page shows a completion card with Claim when a ride meets a challenge the rider holds.
+- Verify shows only when the circle post carries the ride file and the local re-grade passes; otherwise the
+  reason in plain words. Circle Verified shows once 2 known witnesses have signed.
+- Trophy Case: club awards (up to 4 shown on the profile), Circle Verified and Personal Milestones apart,
+  each with a Verification Details drawer. A challenge you made yourself counts as Personal unless you
+  follow its issuer as a club.
+- A computer that can ask its phone to sign sends challenge, claim and witness requests there.
+- French ride page at 412 px: `.rp-body` now uses `minmax(0, 1fr)` and the interval header wraps, so the
+  page no longer scrolls sideways.

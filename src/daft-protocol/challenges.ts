@@ -29,6 +29,7 @@ export const TIERS = ["bronze", "silver", "gold", "signature"] as const;
 export const SPORTS = ["cycling", "running", "multisport"] as const;
 export const EMBLEMS = ["circle", "hexagon", "shield", "diamond", "chevron", "triangle"] as const;
 export const TITLE_MAX_BYTES = 64;
+export const TITLE_MAX_CHARS = 32;
 export const DESCRIPTION_MAX_BYTES = 120;   // with every other field at its limit, the Invite QR link stays under 520 bytes
 export const MAX_STEPS = 16;
 
@@ -46,6 +47,8 @@ export interface ChallengeRules {
   tier: Tier;
   sport: Sport;
   minDurationS?: number;           // per session, active seconds
+  minDistanceM?: number;           // per session, metres
+  minClimbM?: number;              // per session, metres climbed
   minSessions?: number;            // with windowDays: a block of sessions
   windowDays?: number;
   minCompliancePct?: number;       // 1..100
@@ -65,6 +68,8 @@ export interface Proof {
   compliance_pct: number | null;
   cardiac_drift_pct: number | null;
   min_w_bal_pct: number | null;
+  distance_m?: number | null;      // only when the challenge sets a distance goal
+  climb_m?: number | null;         // only when the challenge sets a climb goal
   sessions?: number;               // only for a block
 }
 
@@ -96,11 +101,13 @@ function verified(e: Event): Event | null {
 /** Throws when rules are out of range; the builder, the parser and the QR form share it. */
 export function checkRules(r: ChallengeRules): ChallengeRules {
   if (!HEX16.test(r.id)) bad("Bad challenge id");
-  if (typeof r.title !== "string" || !r.title.trim() || r.title !== r.title.trim() || bytes(r.title) > TITLE_MAX_BYTES) bad("Bad title");
+  if (typeof r.title !== "string" || !r.title.trim() || r.title !== r.title.trim() || bytes(r.title) > TITLE_MAX_BYTES || [...r.title].length > TITLE_MAX_CHARS) bad("Bad title");
   if (r.description !== undefined && (typeof r.description !== "string" || !r.description || bytes(r.description) > DESCRIPTION_MAX_BYTES)) bad("Bad description");
   if (!TIERS.includes(r.tier)) bad("Bad tier");
   if (!SPORTS.includes(r.sport)) bad("Bad sport");
   if (r.minDurationS !== undefined && !intIn(r.minDurationS, 60, 86_400)) bad("Bad minimum duration");
+  if (r.minDistanceM !== undefined && !intIn(r.minDistanceM, 1000, 1_000_000)) bad("Bad minimum distance");
+  if (r.minClimbM !== undefined && !intIn(r.minClimbM, 50, 20_000)) bad("Bad minimum climb");
   if ((r.minSessions === undefined) !== (r.windowDays === undefined)) bad("Sessions need a window");
   if (r.minSessions !== undefined && !intIn(r.minSessions, 2, 60)) bad("Bad session count");
   if (r.windowDays !== undefined && !intIn(r.windowDays, 1, 365)) bad("Bad window");
@@ -110,7 +117,8 @@ export function checkRules(r: ChallengeRules): ChallengeRules {
   if (r.emblem !== undefined && (!EMBLEMS.includes(r.emblem.shape) || !COLOR.test(r.emblem.color))) bad("Bad emblem");
   if (r.steps !== undefined && (!Array.isArray(r.steps) || r.steps.length === 0 || r.steps.length > MAX_STEPS
     || r.steps.some((s) => !intIn(s.durationS, 10, 7200) || !intIn(s.pct, 30, 200)))) bad("Bad stage workout");
-  if (r.minDurationS === undefined && r.minSessions === undefined && r.minCompliancePct === undefined && r.maxDriftTenths === undefined) bad("A challenge needs at least one goal");
+  if (r.minDurationS === undefined && r.minDistanceM === undefined && r.minClimbM === undefined && r.minSessions === undefined
+    && r.minCompliancePct === undefined && r.maxDriftTenths === undefined) bad("A challenge needs at least one goal");
   return r;
 }
 
@@ -124,6 +132,8 @@ export function buildChallengeTemplate(rules: ChallengeRules, createdAt: number)
   if (r.description !== undefined) tags.push(["description", r.description]);
   tags.push(["tier", r.tier], ["sport", r.sport]);
   if (r.minDurationS !== undefined) tags.push(["min_duration_s", String(r.minDurationS)]);
+  if (r.minDistanceM !== undefined) tags.push(["min_distance_m", String(r.minDistanceM)]);
+  if (r.minClimbM !== undefined) tags.push(["min_climb_m", String(r.minClimbM)]);
   if (r.minSessions !== undefined) tags.push(["min_sessions", String(r.minSessions)], ["window_days", String(r.windowDays)]);
   if (r.minCompliancePct !== undefined) tags.push(["min_compliance_pct", String(r.minCompliancePct)]);
   if (r.maxDriftTenths !== undefined) tags.push(["max_drift_pct", driftText(r.maxDriftTenths)]);
@@ -154,6 +164,8 @@ export function parseChallenge(event: Event): Challenge | null {
       tier: one("tier")?.[1] as Tier,
       sport: one("sport")?.[1] as Sport,
       ...(num("min_duration_s") !== undefined ? { minDurationS: num("min_duration_s") } : {}),
+      ...(num("min_distance_m") !== undefined ? { minDistanceM: num("min_distance_m") } : {}),
+      ...(num("min_climb_m") !== undefined ? { minClimbM: num("min_climb_m") } : {}),
       ...(num("min_sessions") !== undefined ? { minSessions: num("min_sessions") } : {}),
       ...(num("window_days") !== undefined ? { windowDays: num("window_days") } : {}),
       ...(num("min_compliance_pct") !== undefined ? { minCompliancePct: num("min_compliance_pct") } : {}),
@@ -175,7 +187,7 @@ export function parseChallenge(event: Event): Challenge | null {
 
 // ---------- proofs ----------
 
-const PROOF_KEYS = ["v", "fit_sha256_prefix", "completed_at", "duration_s", "compliance_pct", "cardiac_drift_pct", "min_w_bal_pct", "sessions"] as const;
+const PROOF_KEYS = ["v", "fit_sha256_prefix", "completed_at", "duration_s", "compliance_pct", "cardiac_drift_pct", "min_w_bal_pct", "distance_m", "climb_m", "sessions"] as const;
 
 /** Checks a proof's fields; throws when one is off. */
 export function checkProof(p: Proof): Proof {
@@ -188,6 +200,8 @@ export function checkProof(p: Proof): Proof {
     && Math.abs(p.cardiac_drift_pct) <= 100 && Math.round(p.cardiac_drift_pct * 10) === p.cardiac_drift_pct * 10)) bad("Bad drift");
   if (p.min_w_bal_pct !== null && !intIn(p.min_w_bal_pct, 0, 100)) bad("Bad W'bal");
   if (p.sessions !== undefined && !intIn(p.sessions, 2, 60)) bad("Bad sessions");
+  if (p.distance_m !== undefined && p.distance_m !== null && !intIn(p.distance_m, 0, 60_000_000)) bad("Bad distance");
+  if (p.climb_m !== undefined && p.climb_m !== null && !intIn(p.climb_m, 0, 1_000_000)) bad("Bad climb");
   const extra = Object.keys(p).filter((k) => !(PROOF_KEYS as readonly string[]).includes(k));
   if (extra.length) bad("Unknown proof field");
   return p;
@@ -287,7 +301,7 @@ export function buildTrophyCaseTemplate(awards: Award[], createdAt: number): Eve
 // unlocks(8) emblem(1+3) steps(1+3n) description(1+n); title(rest).
 
 const COMPACT_VERSION = 1;
-const F = { duration: 1, sessions: 2, compliance: 4, drift: 8, unlocks: 16, emblem: 32, steps: 64, description: 128 };
+const F = { duration: 1, sessions: 2, compliance: 4, drift: 8, unlocks: 16, emblem: 32, steps: 64, description: 128, distance: 256, climb: 512 };
 
 export function encodeChallenge(event: Event): Uint8Array {
   const c = parseChallenge(event);
@@ -306,8 +320,12 @@ export function encodeChallenge(event: Event): Uint8Array {
   if (r.emblem !== undefined) flags |= F.emblem;
   if (r.steps !== undefined) flags |= F.steps;
   if (r.description !== undefined) flags |= F.description;
+  if (r.minDistanceM !== undefined) flags |= F.distance;
+  if (r.minClimbM !== undefined) flags |= F.climb;
   u(flags, 2);
   if (r.minDurationS !== undefined) u(r.minDurationS, 4);
+  if (r.minDistanceM !== undefined) u(r.minDistanceM, 4);
+  if (r.minClimbM !== undefined) u(r.minClimbM, 2);
   if (r.minSessions !== undefined) { u(r.minSessions, 1); u(r.windowDays!, 2); }
   if (r.minCompliancePct !== undefined) u(r.minCompliancePct, 1);
   if (r.maxDriftTenths !== undefined) u(r.maxDriftTenths, 2);
@@ -330,6 +348,8 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
     const rules: ChallengeRules = { id: bytesToHex(take(8)), tier: TIERS[u(1)], sport: SPORTS[u(1)], title: "" };
     const flags = u(2);
     if (flags & F.duration) rules.minDurationS = u(4);
+    if (flags & F.distance) rules.minDistanceM = u(4);
+    if (flags & F.climb) rules.minClimbM = u(2);
     if (flags & F.sessions) { rules.minSessions = u(1); rules.windowDays = u(2); }
     if (flags & F.compliance) rules.minCompliancePct = u(1);
     if (flags & F.drift) rules.maxDriftTenths = u(2);

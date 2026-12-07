@@ -66,6 +66,23 @@ function minWbalPct(active, cp, wprime) {
   return Math.max(0, Math.min(100, Math.round((low / wprime) * 100)));
 }
 
+/** Metres covered: the file's distance, else speed summed. @param {any[]} active */
+function distanceOf(active) {
+  const d = active.map((s) => s.distance).filter((x) => Number.isFinite(x));
+  if (d.length > 1) return Math.round(Math.max(...d) - Math.min(...d));
+  const sum = active.reduce((m, s) => m + (Number.isFinite(s.speed) && s.speed > 0 ? s.speed : 0), 0);
+  return sum > 0 ? Math.round(sum) : null;
+}
+
+/** Metres climbed: rises between 10 s altitude readings. @param {any[]} active */
+function climbOf(active) {
+  const alt = active.filter((_, i) => i % 10 === 0).map((s) => s.altitude).filter((x) => Number.isFinite(x));
+  if (alt.length < 2) return null;
+  let up = 0;
+  for (let i = 1; i < alt.length; i++) if (alt[i] > alt[i - 1]) up += alt[i] - alt[i - 1];
+  return Math.round(up);
+}
+
 /** @param {Uint8Array} bytes */
 const sha256Hex = (bytes) => bytesToHex(sha256(bytes));
 
@@ -96,11 +113,15 @@ function gradeRide({ ride, fitBytes, rules, athlete = {} }) {
     compliance_pct: onFoot ? null : complianceOf(ride, ftp),
     cardiac_drift_pct: typeof drift === 'number' && Number.isFinite(drift) ? Math.round(drift * 10) / 10 : null,
     min_w_bal_pct: onFoot ? null : minWbalPct(active, athlete.cp ?? ftp, athlete.wprime ?? 0),
+    ...(rules.minDistanceM !== undefined ? { distance_m: distanceOf(active) } : {}),
+    ...(rules.minClimbM !== undefined ? { climb_m: climbOf(active) } : {}),
   };
   canonicalProof(proof);
   const reasons = [];
   if (rules.sport !== 'multisport' && rules.sport !== sport) reasons.push('sport');
   if (rules.minDurationS !== undefined && proof.duration_s < rules.minDurationS) reasons.push('duration');
+  if (rules.minDistanceM !== undefined && !((proof.distance_m ?? 0) >= rules.minDistanceM)) reasons.push('distance');
+  if (rules.minClimbM !== undefined && !((proof.climb_m ?? 0) >= rules.minClimbM)) reasons.push('climb');
   if (rules.minCompliancePct !== undefined && (proof.compliance_pct === null || proof.compliance_pct < rules.minCompliancePct)) reasons.push('compliance');
   if (rules.maxDriftTenths !== undefined && (proof.cardiac_drift_pct === null || proof.cardiac_drift_pct * 10 > rules.maxDriftTenths)) reasons.push('drift');
   return { pass: reasons.length === 0, reasons, proof, fitSha256 };
@@ -132,6 +153,8 @@ function gradeBlock(rules, graded) {
     compliance_pct: comp && Math.min(...comp),
     cardiac_drift_pct: drift && Math.max(...drift),
     min_w_bal_pct: wbal && Math.min(...wbal),
+    ...(rules.minDistanceM !== undefined ? { distance_m: inWindow.reduce((m, g) => m + (g.proof.distance_m ?? 0), 0) } : {}),
+    ...(rules.minClimbM !== undefined ? { climb_m: inWindow.reduce((m, g) => m + (g.proof.climb_m ?? 0), 0) } : {}),
     sessions: n,
   };
   canonicalProof(proof);
