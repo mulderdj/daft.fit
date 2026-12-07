@@ -85,6 +85,7 @@ function createReadTools(source) {
             threshold_hr_bpm: {cycling: th.cycling ?? null, running: th.running ?? null},
             threshold_pace_running_s_per_km: th.runningPace > 0 ? r0(th.runningPace) : null,
             running_model: runningModel(list, t),
+            shoes: shoesOf(await source.shoes?.()),
             rider_model: {
                 fit: model.fit.ok ? {cp_w: model.fit.cp, wprime_j: model.fit.wprime, r2: model.fit.r2} : {missing: model.fit.missing},
                 in_use: {cp_w: r0(model.effective.cp), wprime_j: r0(model.effective.wprime), source: model.effective.source},
@@ -110,6 +111,12 @@ function createReadTools(source) {
             running_cp: num(cp.cp) ? {cp_w: cp.cp, wprime_j: cp.wprime, device: cp.device, runs: cp.runs} : {missing: cp.missing},
             note: 'Running load (rTSS) is from pace against the threshold pace, never from running power.',
         };
+    }
+
+    // running shoes and how far they ran (read only: AI apps never change them)
+    function shoesOf(report) {
+        return (report ?? []).map(r => ({name: r.shoe.name, brand: r.shoe.brand ?? null, km: r1(r.metres / 1000), retire_km: r1(r.retireMeters / 1000),
+            runs: r.runs, is_default: !!r.shoe.isDefault, retired: r.shoe.retiredAt ?? null, warning: r.warning}));
     }
 
     async function listRides({from, to, sport} = {}) {

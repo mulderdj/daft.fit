@@ -36,6 +36,8 @@ import { isGoalEvent, normalizeGoalEvent, goalEventsFromPlan } from './season.js
 import { mergeRides } from './merge.js';
 import { isRecordedHere } from './ride-files.js';
 import { effectiveLoad, restingHrOn } from './load-sources.js';
+import { shoeTotals, withDefault, retired, newShoe } from './shoes.js';
+import { today as todayDay } from './dates.js';
 
 const SUMMARIES = 'rideSummaries';
 const PLAN = 'plan';
@@ -45,6 +47,7 @@ const RATINGS = 'rideRatings';
 const INTERVALS = 'rideIntervals';
 const WELLNESS = 'wellness';
 const IGNORED_EXTERNAL = 'ignoredExternalIds';
+const SHOES = 'shoes';
 
 /** @type {Set<string>} fallback when a test opens idb without IGNORED_EXTERNAL */
 const memoryIgnoredExternal = new Set();
@@ -205,7 +208,11 @@ async function putRating(id, patch) {
     const existing = there ? (await ratingRecords()).find(r => r.id === id)
         : await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
     const record = {rpe: null, ...(existing ?? {}), id, ...patch, dirty: true};
-    if(there) await p.change([{collection: 'ratings', id, record}]);
+    if(there) {
+        // a phone that doesn't know shoes gets the rating without the shoe (it stays here)
+        const {shoeId, ...rest} = record;
+        await p.change([{collection: 'ratings', id, record: p.sharesShoes?.() ? record : rest}]);
+    }
     if(!there || await idb.get(SUMMARIES, id)) await idb.put(RATINGS, record);
     changed();
 }
@@ -230,6 +237,97 @@ async function rateRide(id, rpe) {
 async function setRideNotes(id, notes) {
     if(!id) return;
     await putRating(id, {notes: typeof notes === 'string' && notes.trim() ? notes.trim() : null});
+}
+
+// --- running shoes (training/shoes.js) ---------------------------------------------
+// On a computer paired with a phone that knows shoes, the phone's shoes are
+// the shoes: changes made here go to it (and show at once). Otherwise this
+// device's own 'shoes' store.
+
+const phoneShoes = () => { const p = phone(); return p?.sharesShoes?.() ? p : null; };
+
+async function shoes() {
+    let own = [];
+    try { own = (await idb.getAll(SHOES)) ?? []; } catch(e) {}
+    const p = phoneShoes();
+    if(!p) return own;
+    const there = await p.shoes();
+    const ids = new Set(there.map(s => s.id));
+    return [...there, ...own.filter(s => !ids.has(s.id))];
+}
+
+/** @param {Array<Record<string, any>>} list shoes to store as they are */
+async function putShoes(list) {
+    if(!list.length) return;
+    const at = Date.now();
+    const p = phoneShoes();
+    if(p) await p.change(list.map(s => ({collection: 'shoes', id: s.id, record: s})));
+    else for(const s of list) await idb.put(SHOES, {...s, updatedAt: at});
+    changed();
+}
+
+/** @param {{name: string, brand?: string, startMeters?: number, retireMeters?: number, isDefault?: boolean, olderRuns?: boolean}} o */
+async function addShoe(o) {
+    const today = todayDay();
+    const shoe = newShoe({...o, id: uuid(), isDefault: false, today});
+    const all = [...(await shoes()), shoe];
+    const defaults = o.isDefault ? withDefault(all, shoe.id, today) : [];
+    if(o.isDefault && o.olderRuns) {
+        // the new default also counts for the older runs no default covered
+        const i = defaults.findIndex(s => s.id === shoe.id);
+        if(i >= 0) defaults[i] = {...defaults[i], defaults: [{from: '0000-01-01', to: null}]};
+    }
+    await putShoes(defaults.some(s => s.id === shoe.id) ? defaults : [shoe, ...defaults]);
+    return shoe.id;
+}
+
+/** name, brand, start and retire distance @param {string} id @param {Record<string, any>} patch */
+async function editShoe(id, patch) {
+    const s = (await shoes()).find(x => x.id === id);
+    if(!s) return;
+    const allowed = ['name', 'brand', 'startMeters', 'retireMeters'];
+    await putShoes([{...s, ...Object.fromEntries(Object.entries(patch).filter(([k]) => allowed.includes(k)))}]);
+}
+
+/** the default from today on; null: no default @param {string | null} id */
+async function setDefaultShoe(id) {
+    await putShoes(withDefault(await shoes(), id, todayDay()));
+}
+
+/** @param {string} id */
+async function retireShoe(id) {
+    const s = (await shoes()).find(x => x.id === id);
+    if(s && !s.retiredAt) await putShoes([retired(s, todayDay())]);
+}
+
+/** the shoes the rider chose for runs: ride id -> shoe id or 'none' */
+async function chosenShoes() {
+    let own = [];
+    try { own = (await idb.getAll(RATINGS)) ?? []; } catch(e) {}
+    const out = new Map(own.filter(r => typeof r.shoeId === 'string' && r.shoeId).map(r => [r.id, r.shoeId]));
+    if(phoneShoes()) for(const r of (await phone().ratings()).values()) if(typeof r.shoeId === 'string' && r.shoeId) out.set(r.id, r.shoeId);
+    return out;
+}
+
+/**
+ * The shoe of a run: a shoe's id, 'none', or null for the default of its day.
+ * Next to a phone that doesn't know shoes, it stays on this computer.
+ * @param {string} id @param {string | null} shoeId
+ */
+async function setRunShoe(id, shoeId) {
+    const p = phone();
+    if(p && !p.sharesShoes?.()) {
+        const own = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
+        await idb.put(RATINGS, {rpe: null, ...(own ?? {}), id, shoeId: shoeId || null});
+        changed();
+        return;
+    }
+    await putRating(id, {shoeId: shoeId || null});
+}
+
+/** each shoe with its distance, runs and warning */
+async function shoeReport() {
+    return shoeTotals(await shoes(), await summaries(), await chosenShoes());
 }
 
 // --- the intervals a rider chose for a ride or run -------------------------------
@@ -700,6 +798,14 @@ const history = Object.freeze({
     rateRide,
     setRideNotes,
     ratings,
+    shoes,
+    addShoe,
+    editShoe,
+    setDefaultShoe,
+    retireShoe,
+    setRunShoe,
+    chosenShoes,
+    shoeReport,
     rideIntervals,
     setRideIntervals,
     rideWorkout,

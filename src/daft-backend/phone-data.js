@@ -7,7 +7,10 @@
 //   rides     history.summaries(): ride summaries and imported rides
 //   workouts  the 'workouts' store (the rider's own workouts)
 //   plan      the 'plan' store; entries marked deleted become tombstones
-//   ratings   the 'rideRatings' store (how a ride felt, and the rider's notes)
+//   ratings   the 'rideRatings' store (how a ride felt, the rider's notes, and
+//             the shoe of a run)
+//   shoes     the 'shoes' store (running shoes; only asked for by a computer
+//             that knows them)
 //   wellness  health data, one record a day with each value's source; only
 //             sent to a computer the rider allowed to have it
 //   profile   one record, "self": FTP, weight and threshold heart rate
@@ -36,7 +39,7 @@
 // fails has to throw.
 //
 
-import { healthOf, stable } from './phone-records.js';
+import { contentOf, healthOf, stable } from './phone-records.js';
 
 /** @typedef {import('../daft-protocol/device-sync').CollectionName} CollectionName */
 /** @typedef {import('../daft-protocol/device-sync').PhoneData} PhoneData */
@@ -77,6 +80,7 @@ function clean(r) {
  *     plan: () => Promise<any[]>,
  *     ratings: () => Promise<any[]>,
  *     wellness?: () => Promise<any[]>,
+ *     shoes?: () => Promise<any[]>,
  *     profile: () => Promise<Record<string, any>> | Record<string, any>,
  *     rideFile?: (id: string) => Promise<{view?: DataView, reason?: string}>,
  *   },
@@ -115,7 +119,9 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
       case 'ratings': return pairs(await read.ratings(), (r) => ({
         rpe: Number.isInteger(r.rpe) ? r.rpe : null,
         ...(typeof r.notes === 'string' && r.notes ? { notes: r.notes } : {}),
+        ...(typeof r.shoeId === 'string' && r.shoeId ? { shoeId: r.shoeId } : {}),
       }));
+      case 'shoes': return pairs((await read.shoes?.()) ?? [], (v) => contentOf('shoes', v));
       case 'wellness':
         return ((await read.wellness?.()) ?? [])
           .map((d) => /** @type {[string, Record<string, any>]} */ ([String(d?.day), healthOf(d)]))

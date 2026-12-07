@@ -129,6 +129,7 @@ const OUTPUT = Object.freeze({
             running_cp: values('cp_w wprime_j device runs missing'),
             note: V,
         },
+        shoes: [values('name brand km retire_km runs is_default retired warning')],
         rider_model: {
             fit: values('cp_w wprime_j r2 missing'), in_use: values('cp_w wprime_j source'), best_power_90_days_w: map(V),
         },

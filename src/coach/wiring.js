@@ -25,6 +25,7 @@ const source = {
     profile: () => ({ftp: db.ftp, weight: db.weight, wprime: loadWprime(), model: modelSettings.get()}),
     thresholds: () => thresholds.effective(),
     summaries: () => history.summaries(),
+    shoes: () => history.shoeReport(),
     planEntries: () => history.planEntries(),
     wellnessDays: () => history.wellnessDays(),
     rideFile: id => history.rideFile(id),

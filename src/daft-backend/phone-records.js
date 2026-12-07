@@ -14,7 +14,8 @@ import { METRIC_FIELDS, SOURCE_PRECEDENCE } from '../connectors/wellness-store.j
 /** @type {Record<string, string[]>} */
 const FIELDS = {
   plan: ['day', 'kind', 'event', 'name', 'workout', 'rideId', 'original'],
-  ratings: ['rpe', 'notes'],
+  ratings: ['rpe', 'notes', 'shoeId'],
+  shoes: ['name', 'brand', 'startMeters', 'retireMeters', 'isDefault', 'defaults', 'retiredAt', 'addedAt'],
   wellness: [...METRIC_FIELDS, 'sources'],
 };
 const NOTES = new Set(['id', 'dirty', 'updatedAt', 'from']);
