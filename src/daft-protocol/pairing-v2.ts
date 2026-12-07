@@ -153,12 +153,19 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 // ---------- the link ----------
 
+/** the rider's own network: Wi-Fi or hotspot (10/8, 172.16/12, 192.168/16), or Tailscale (100.64/10) */
 export function isPrivateIPv4(ip: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
   if (!m) return false;
   const o = m.slice(1).map(Number);
   if (o.some((n, i) => n > 255 || String(n) !== m[i + 1])) return false; // no leading zeros
-  return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168);
+  return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168) || isTailnet(ip);
+}
+
+/** Tailscale's range. The phone only serves on it when Android says the interface is a VPN. */
+export function isTailnet(ip: string): boolean {
+  const [a, b] = ip.split(".").map(Number);
+  return a === 100 && b >= 64 && b <= 127;
 }
 
 /** 1 or 2 for a daftfit://pair link, null for anything else (never throws). */

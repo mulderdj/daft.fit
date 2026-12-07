@@ -17,7 +17,7 @@ import { createPhoneQueue } from '../src/daft-backend/phone-queue.js';
 import { createPhoneLayer } from '../src/daft-backend/phone-layer.js';
 import { createPhoneConnection } from '../src/daft-backend/phone-connection.js';
 import { createReadTools } from '../src/coach/read.js';
-import { makeComputer, makePhone, pair, rider } from './phone-peers.mjs';
+import { makeComputer, makePhone, pair, rider, until } from './phone-peers.mjs';
 
 const T0 = Date.parse('2026-12-07T09:00:00Z');
 const DAY = 86_400_000;
@@ -564,4 +564,77 @@ test('no key crosses in either direction', async () => {
   assert.deepEqual(p.notices.map((n) => n.kind), ['invalid', 'invalid']);
   assert.equal(await p.there.get('rideRatings', 'r1'), undefined);
   for (const form of p.who.forms) assert.ok(!p.phone.native.wire.some((m) => m.includes(form)));
+});
+
+test('the whole chain: pair, allow, both ways, offline, revoked in the middle of a file, paired again, forgotten', async () => {
+  const p = await peers({ scopes: ['read'] });
+  // both have something; the computer may only read
+  const bytes = await p.addRide('r1', T0);
+  await p.record('c1', T0 - DAY);
+  await history.addPlanEntry('2026-12-10', workout('Tempo'));
+  await p.connection.sync();
+  assert.deepEqual((await history.summaries()).map((s) => s.id).sort(), ['c1', 'r1']);
+  assert.deepEqual([(await p.there.getAll('plan')).length, p.statuses.at(-1).restricted], [0, 2]);
+  // the rider allows it on the phone
+  await p.phone.host.setScopes(p.grant.id, ['read', 'write:rides', 'write:plan']);
+  await p.connection.sync();
+  assert.deepEqual([(await p.there.getAll('plan')).length, p.statuses.at(-1).waiting, p.statuses.at(-1).scopes.length], [1, 0, 3]);
+  assert.deepEqual(await bytesOf(p.there, 'c1'), await bytesOf(idb, 'c1'));
+  const f = await history.rideFile('r1');
+  assert.deepEqual(new Uint8Array(f.view.buffer, f.view.byteOffset, f.view.byteLength), bytes);
+  // two rides without the phone, then it is back
+  p.link.up = false;
+  await p.record('c2', T0 - 2 * DAY);
+  await p.record('c3', T0 - 3 * DAY);
+  await p.connection.sync();
+  assert.deepEqual([p.statuses.at(-1).state, p.statuses.at(-1).waiting], ['offline', 2]);
+  p.link.up = true;
+  await p.connection.sync();
+  assert.deepEqual((await p.there.getAll('rideSummaries')).map((s) => s.id).sort(), ['c1', 'c2', 'c3', 'r1']);
+  // revoked while a ride's file is on its way
+  await p.record('c4', T0 - 4 * DAY);
+  let revoked = null;
+  p.link.wrap = (t) => {
+    const send = t.send.bind(t);
+    let frames = 0;
+    t.send = (m) => { send(m); if (++frames === 4) revoked = p.phone.host.revoke(p.grant.id); };   // sign-in (2), the pull, the file
+    return t;
+  };
+  await p.connection.sync();
+  p.link.wrap = (t) => t;
+  assert.ok(revoked, 'it got that far');
+  await revoked;
+  assert.equal(p.statuses.at(-1).state, 'revoked');
+  assert.equal(await p.there.get('rideSummaries', 'c4'), undefined);
+  assert.deepEqual((await history.summaries()).map((s) => s.id).sort(), ['c1', 'c2', 'c3', 'c4'], 'the copy is gone, its own rides stay');
+  assert.deepEqual([await p.waiting(), await p.computer.replica.view.list(p.who.pubkey, 'rides')], [[], []]);
+  // paired again: a new grant, reading only
+  p.computer.statuses.length = 0;
+  const { grant } = await pair(p.phone, p.computer);
+  p.computer.phones.update(p.who.pubkey, { profile: 'me' });
+  assert.notEqual(grant.id, p.grant.id);
+  await p.connection.sync();
+  assert.deepEqual([p.statuses.at(-1).state, p.statuses.at(-1).scopes], ['synced', ['read']]);
+  assert.ok((await history.summaries()).some((s) => s.id === 'r1'));
+  // forgotten on the computer
+  await p.connection.forget(p.who.pubkey);
+  assert.deepEqual((await history.summaries()).map((s) => s.id).sort(), ['c1', 'c2', 'c3', 'c4']);
+  assert.equal((await p.there.getAll('rideSummaries')).length, 4);
+  for (const form of p.who.forms) assert.ok(!p.phone.native.wire.some((m) => m.includes(form)));
+});
+
+test('the computer remembers one address at home and one over Tailscale', async () => {
+  const p = await peers();
+  const hosts = () => p.computer.phones.get(p.who.pubkey).pin.hosts;
+  const at = async (...list) => { await until(() => !p.phone.host.connected, 'hung up'); p.phone.native.hosts = list; await p.phone.host.serve(); await p.connection.sync(); return hosts(); };
+  assert.deepEqual(await at('192.168.1.20', '100.64.0.9'), ['192.168.1.20', '100.64.0.9']);
+  assert.deepEqual(await at('192.168.1.33'), ['192.168.1.33', '100.64.0.9']);
+  assert.deepEqual(await at('100.64.0.9'), ['100.64.0.9', '192.168.1.33']);
+});
+
+test('forgetting another profile\'s phone leaves this one alone', async () => {
+  const p = await peers();
+  await p.connection.sync();
+  await p.connection.forget('b'.repeat(64));
+  assert.deepEqual([p.statuses.at(-1).state, p.statuses.at(-1).rider], ['synced', p.who.pubkey]);
 });

@@ -317,7 +317,8 @@ class PhoneConnect extends HTMLElement {
   }
 
   startScreen() {
-    const phones = this.stores.phones.list();
+    // the phone of this profile is in <your-phone>
+    const phones = this.stores.phones.list().filter((/** @type {any} */ p) => !this.bridge || p.profile !== riders.current().id);
     const list = phones.length ? `
       <h4 class="rm--h">${esc(COPY.phonesHeading)}</h4>
       <ul class="rm--list">

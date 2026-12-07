@@ -10,6 +10,8 @@
 
 import { xf } from '../functions.js';
 import { riders } from '../riders.js';
+import { t } from '../i18n/index.js';
+import { noticeText } from '../views/phone-sync-copy.js';
 import { idb } from '../storage/idb.js';
 import { fromBase64Url } from '../daft-protocol/pairing-v2.js';
 import { getWellnessDays, onWellnessSaved } from '../connectors/wellness-store.js';
@@ -30,11 +32,24 @@ async function rideBytes(id) {
   return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
 }
 
+/** @type {import('./phone-queue.js').Notice[]} */
+let untold = [];
+/** one message for all that came together; the list is in Account, Your phone @param {import('./phone-queue.js').Notice} n */
+function tell(n) {
+  untold.push(n);
+  if (untold.length > 1) return;
+  setTimeout(() => {
+    const text = untold.length === 1 ? noticeText(untold[0]) : t('phoneSync.notice.many', { n: untold.length });
+    untold = [];
+    xf.dispatch('ui:toast', { text, tone: 'warn', duration: 8000 });
+  }, 1000);
+}
+
 const phoneQueue = createPhoneQueue({
   kv: idbKeyValue('daftfit-phone-queue'),
   view: replica.view,
   onChange: () => phoneConnection.changed(),
-  onNotice: (n) => xf.dispatch('phone-sync:notice', n),
+  onNotice: (n) => { xf.dispatch('phone-sync:notice', n); tell(n); },
 });
 
 const phoneConnection = createPhoneConnection({

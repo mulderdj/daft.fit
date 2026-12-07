@@ -1,6 +1,6 @@
 # Phase 7: two-way sync with the phone
 
-Status (2026-12-07): the proposals in section 8 are approved. Batches 1 and 2 are built. [Roadmap](roadmap-2026-11.md).
+Status (2026-12-07): the proposals in section 8 are approved. All three batches are built. Not done: the live checks in section 7. [Roadmap](roadmap-2026-11.md).
 
 **Goal:** a paired computer can send rides, plan changes and health data to the rider's phone, as far as the rider allows it, and loses that the moment the rider revokes it. The phone's rides show up in the computer's own screens and in `daft-mcp`. The account key (`nsec`) and the Garmin and intervals.icu keys stay where they are.
 
@@ -217,7 +217,7 @@ The largest one. If it runs over, health data moves to its own commit.
 
 - Phone, **Connected computers**: name, connected or last seen, last sync, switches (Read is fixed on; Sync rides, Edit plan, Sync health data), **Revoke** with a question first, and the log.
 - Computer, **Your phone**: connected, offline with the number waiting, or up to date; last sync; what the phone allows (shown, not changed here); **Sync now**; **Forget phone**.
-- Tailscale: `100.64.0.0/10` in the three address checks. On the phone only for an interface Android reports as a VPN, because mobile networks use the same range.
+- Tailscale: `100.64.0.0/10` in the three address checks. On the phone only for an interface Android reports as a VPN, because mobile networks use the same range. The computer remembers one address of each kind.
 - Texts in en, fr and nl. User guide and roadmap.
 - A test with both sides, end to end.
 

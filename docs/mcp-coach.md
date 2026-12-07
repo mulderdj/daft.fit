@@ -112,4 +112,4 @@ Removing a workout is not checked against the training rules. These rules catch 
 | Another rider is open | Switch to the key's rider in the app |
 | The file of a ride is not on this computer | Only the summary is known here |
 
-Rides that are only on a paired phone are not included.
+With a phone connected to the app ([how](user-guide.md#your-phone-and-your-computer)), its rides, plan and ratings are included. Its health data is too, if you allowed that on the phone and the key may read health data. Plan changes go to the phone if it allows **Edit plan**; until then they wait.

@@ -23,6 +23,7 @@
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils';
 import {
+  isTailnet,
   PairingError,
   createComputerPairing,
   fromBase64Url,
@@ -359,6 +360,17 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
 }
 
 // --- sync -----------------------------------------------------------------------
+
+/**
+ * Where to look for the phone next time: where it is now, and the last address
+ * of the other kind (Wi-Fi or Tailscale), so a sync at home doesn't lose the
+ * way in from elsewhere. The certificate decides whether it is the phone.
+ * @param {string[]} now @param {string[]} before
+ */
+function knownHosts(now, before) {
+  const other = before.find((h) => !now.some((n) => isTailnet(n) === isTailnet(h)));
+  return other ? [...now.slice(0, 1), other] : now.slice(0, 2);
+}
 
 /**
  * What the phone allows from now on. Health data comes and goes with its
@@ -866,7 +878,7 @@ function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus
         const { welcome, channel } = signIn.open(msg);
         done = true;
         clearTimeout(timer);
-        phones.update(rider, { pin: { ...record.pin, hosts: welcome.hosts, port: welcome.port } });
+        phones.update(rider, { pin: { ...record.pin, hosts: knownHosts(welcome.hosts, record.pin.hosts), port: welcome.port } });
         /** @type {Transport} */
         const relay = {
           send: (m) => transport.send(m),

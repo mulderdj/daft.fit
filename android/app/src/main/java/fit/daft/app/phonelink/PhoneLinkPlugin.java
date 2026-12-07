@@ -2,6 +2,10 @@ package fit.daft.app.phonelink;
 
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.view.WindowManager;
 
@@ -19,6 +23,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * "Connect a computer" (Phase 3): the phone serves WSS on its Wi-Fi or
@@ -93,9 +98,25 @@ public class PhoneLinkPlugin extends Plugin {
         else call.reject("daft.fit isn't allowed to use the local network", "local-network-denied");
     }
 
+    /** What Android itself calls a VPN; empty when it can't say. */
+    private Set<String> vpnInterfaces() {
+        Set<String> out = new HashSet<>();
+        try {
+            ConnectivityManager cm = getContext().getSystemService(ConnectivityManager.class);
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities c = cm.getNetworkCapabilities(n);
+                LinkProperties p = cm.getLinkProperties(n);
+                if (c != null && p != null && p.getInterfaceName() != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) out.add(p.getInterfaceName());
+            }
+        } catch (RuntimeException e) {
+            // Wi-Fi and hotspot still work
+        }
+        return out;
+    }
+
     private synchronized void serve(PluginCall call) {
         stopServer();
-        List<String> hosts = PrivateNetwork.hosts();
+        List<String> hosts = PrivateNetwork.hosts(vpnInterfaces());
         if (hosts.isEmpty()) {
             call.reject("Join a Wi-Fi network or turn on the hotspot", "no-network");
             return;

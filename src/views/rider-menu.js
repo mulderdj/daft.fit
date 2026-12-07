@@ -12,6 +12,8 @@ import { models } from '../models/models.js';
 import { platform } from '../platform/index.js';
 import './phone-connect.js';
 import './computer-connect.js';
+import './connected-computers.js';
+import './your-phone.js';
 import './daft-panel.js';
 import './ai-access.js';
 import { t, onLocaleChange } from '../i18n/index.js';
@@ -216,7 +218,7 @@ class RiderMenu extends HTMLElement {
         const r = riders.current();
         this.$body.innerHTML = `
             <p class="rm--lead">${esc(t('rider.accountKeptLocal', {name: r.name}))}</p>
-            ${platform.android ? '<computer-connect></computer-connect>' : '<phone-connect></phone-connect>'}
+            ${platform.android ? '<connected-computers></connected-computers><computer-connect></computer-connect>' : '<your-phone></your-phone><phone-connect></phone-connect>'}
             <ai-access></ai-access>
             <daft-panel></daft-panel>
             <p class="rm--note"><button type="button" class="btn btn--quiet rm--btn" data-act="welcome">${esc(t('rider.showWelcome'))}</button></p>`;

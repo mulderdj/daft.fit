@@ -626,3 +626,14 @@ a.rm--sent:hover {
 /* the phone's code: dark on white whatever the theme, so any camera reads it */
 .cc--qr { background: #fff; border-radius: var(--radius-m); padding: var(--space-2); width: min(100%, 18rem); margin: var(--space-2) 0; }
 .cc--qr svg { display: block; width: 100%; height: auto; }
+
+/* Account > Connected computers, Your phone */
+.rm--computer { flex-wrap: wrap; }
+.rm--switches { flex: 1 0 100%; }
+.rm--switches .rm--check { margin-top: 0; }
+.rm--switches input { flex: none; }
+.rm--allowed { grid-template-columns: minmax(0, 1fr) auto; font-size: var(--text-s); }
+.rm--log { margin: var(--space-2) 0; font-size: var(--text-s); }
+.rm--log summary { min-height: var(--tap); align-content: center; cursor: pointer; }
+.rm--log li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; border-top: var(--line-w) solid var(--line); }
+.rm--log li small { flex: none; color: var(--muted); }

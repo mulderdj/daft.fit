@@ -58,12 +58,14 @@ public final class PhoneLinkServer {
         boolean allow(InetSocketAddress local, InetSocketAddress remote);
     }
 
-    /** Only from a private address, to one of the addresses in the link. */
+    /** Only to one of the addresses in the link, from the same kind of network: private, or Tailscale. */
     public static Policy privateLan(final Set<String> hosts) {
         return (local, remote) -> local != null && remote != null
             && local.getAddress() != null && remote.getAddress() != null
             && hosts.contains(local.getAddress().getHostAddress())
-            && PrivateNetwork.isPrivateIPv4(remote.getAddress().getHostAddress());
+            && (PrivateNetwork.isTailnetIPv4(local.getAddress().getHostAddress())
+                ? PrivateNetwork.isTailnetIPv4(remote.getAddress().getHostAddress())
+                : PrivateNetwork.isPrivateIPv4(remote.getAddress().getHostAddress()));
     }
 
     private static final SecureRandom RANDOM = new SecureRandom();

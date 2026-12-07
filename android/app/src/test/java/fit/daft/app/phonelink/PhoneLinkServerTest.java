@@ -207,6 +207,10 @@ public class PhoneLinkServerTest {
         assertFalse("CGNAT / VPN range", lan.allow(phone, new InetSocketAddress("100.64.1.1", 50000)));
         assertFalse("an address not in the link", lan.allow(new InetSocketAddress("10.2.0.2", 48731), new InetSocketAddress("192.168.1.116", 50000)));
         assertFalse(lan.allow(null, null));
+        PhoneLinkServer.Policy tail = PhoneLinkServer.privateLan(Collections.singleton("100.64.0.9"));
+        InetSocketAddress overTailscale = new InetSocketAddress("100.64.0.9", 48731);
+        assertTrue(tail.allow(overTailscale, new InetSocketAddress("100.101.1.1", 50000)));
+        assertFalse("not from outside Tailscale", tail.allow(overTailscale, new InetSocketAddress("192.168.1.116", 50000)));
 
         // over loopback, the real server refuses at the handshake
         Events ev = new Events();

@@ -55,9 +55,9 @@ Optional: keep the sync position when the same phone pairs again (today every co
 
 Not built from the original Phase 3 scope:
 
-the phone hosting a local Nostr relay (planned in Phase 7);
+the phone hosting a local Nostr relay (Phase 7 does this with signed changes, without a relay database);
 
-full delegation with permissions and revocation (planned in Phase 7).
+full delegation with permissions and revocation (built in Phase 7).
 
 Next: Phases 5–9 below.
 
@@ -75,9 +75,9 @@ Include the Personal API terms note on personal-use keys and handle token refres
 
 Phase 6: Bluetooth and Tacx trainer hardening (subproject 12b). Parser unit tests for FTMS, Cycling Power and Heart Rate; a connection log; a raw Bluetooth packet recorder for replaying sessions offline while debugging; and a live workout session on the rider's Tacx trainer.
 
-Phase 7: two-way sync with scoped write permission. (Audit and spec 2026-12-07, not built yet: [spec-phase-7-local-relay-sync.md](spec-phase-7-local-relay-sync.md).) The phone becomes a local Nostr relay for its paired devices (evaluating a standard event-store abstraction such as NStore / NCache if helpful for local NIP-01 queries). Each device gets explicit permissions that the rider can revoke. A paired computer can then send structured workouts, plan changes and ride ratings back to the phone. The rider's root key (nsec) never leaves the phone.
+Phase 7: two-way sync with scoped write permission. (Built 2026-12-07, live checks not done: [spec-phase-7-local-relay-sync.md](spec-phase-7-local-relay-sync.md).) The phone serves its paired computers itself, with Nostr sign-in and signed changes over the pinned connection, not a full relay database. Each device gets explicit permissions that the rider can revoke. A paired computer can then send structured workouts, plan changes and ride ratings back to the phone. The rider's root key (nsec) never leaves the phone.
 
-daft-mcp (built 2026-12-07 for the desktop app's own data; a paired phone's data waits for Phase 7): local-first AI coach MCP server. An AI app on the rider's computer reads rides, form, health and plan, and can plan workouts when the rider allows it, through a local connection to the desktop app. It shares Phase 7's scoped write permission: named grants the rider can revoke (read, with health and plan as separate options), which never reach the nsec or connector keys and can't delete rides or change FTP, settings or connections. DAFT.fit checks every plan before it is stored. Set up: [AI coach](../mcp-coach.md). Spec: [spec-mcp-coach-local-first.md](spec-mcp-coach-local-first.md).
+daft-mcp (built 2026-12-07 for the desktop app's own data, and since Phase 7 a paired phone's): local-first AI coach MCP server. An AI app on the rider's computer reads rides, form, health and plan, and can plan workouts when the rider allows it, through a local connection to the desktop app. It shares Phase 7's scoped write permission: named grants the rider can revoke (read, with health and plan as separate options), which never reach the nsec or connector keys and can't delete rides or change FTP, settings or connections. DAFT.fit checks every plan before it is stored. Set up: [AI coach](../mcp-coach.md). Spec: [spec-mcp-coach-local-first.md](spec-mcp-coach-local-first.md).
 
 Phase 8: running and field polish (subproject 13b, plus the deferred Phase 3 checks). Indoor running (13b). Check ACCESS_LOCAL_NETWORK on an Android 17 (API 37+) device before declaring it in the release manifest (it is in the debug manifest only). Run the live airplane-mode hotspot pairing. Keep the sync position when the same phone pairs again.
 

@@ -1,6 +1,6 @@
 # daft-mcp: the AI coach, local-first
 
-Status (2026-12-07): built for the desktop app with its own data, see [AI coach](../mcp-coach.md). Not built: reading a paired phone's copy, and planning on a paired phone (Phase 7 in the [roadmap](roadmap-2026-11.md)). Not tried yet: Windows and a real AI app. Replaces the server-era design ([2026-11-26](specs/2026-11-26-mcp-coach-design.md)).
+Status (2026-12-07): built for the desktop app with its own data and, since [Phase 7](spec-phase-7-local-relay-sync.md), a paired phone's, see [AI coach](../mcp-coach.md). Not tried yet: Windows and a real AI app. Replaces the server-era design ([2026-11-26](specs/2026-11-26-mcp-coach-design.md)).
 
 An AI app on the rider's computer (Claude Code, Gemini CLI, LM Studio) reads the rider's training and, when allowed, plans workouts. DAFT.fit does the calculating and the checking; the AI explains and proposes. No account server, no AI key in DAFT.fit.
 
@@ -50,7 +50,7 @@ AI app --stdio--> daft-mcp (Node) --local socket--> Electron main --IPC--> app p
 | Setup | Works |
 | --- | --- |
 | Desktop app with the rider's own data | All tools |
-| Desktop app paired with a phone (not built yet) | Read tools on the replica: it has rides, workouts, plan, ratings and profile, **no health data and no Garmin or intervals.icu rides**. `get_health` says so, and form and progress say that rides may be missing. Writing needs Phase 7 |
+| Desktop app paired with a phone | The phone's rides, plan and ratings count as the app's own, and its health data if the rider allowed it on the phone. Plan changes go to the phone with its `write:plan` |
 | Browser tab or phone alone | Not supported: no local socket |
 
 ## 3. Grants

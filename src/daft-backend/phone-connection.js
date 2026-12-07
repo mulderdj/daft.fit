@@ -204,14 +204,15 @@ function createPhoneConnection({ phones, replica, queue, deviceKeys, profile, co
     },
     /** the phone, its copy and what waits for it, gone from this computer @param {string} rider */
     async forget(rider) {
+      const mine = linked()?.rider === rider;   // another profile's phone: this one's connection stays
       phones.forget(rider);
-      open?.stop();
-      await running?.catch(() => {});
+      if (mine) { open?.stop(); await running?.catch(() => {}); }
       await queue.clear(rider);
       await replica.forget(rider);
       noFile.clear();
       onData();
-      await report('none');
+      if (mine) await report('none');
+      else onStatus(await status());
     },
   });
   return api;
