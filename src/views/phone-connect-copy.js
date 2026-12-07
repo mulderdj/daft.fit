@@ -39,6 +39,21 @@ const ERROR_COPY = Object.freeze({
     detail: 'If that was a mistake, show a new code on your phone and tap Allow this time.',
     retry: 'Try again',
   },
+  'revoked': {
+    title: 'Your phone took this computer\'s access away',
+    detail: 'To connect it again, show a new code on your phone.',
+    retry: 'Connect again',
+  },
+  'other-rider': {
+    title: 'Your phone is on another rider',
+    detail: 'Switch to your own name in DAFT.fit on your phone, then try again.',
+    retry: 'Try again',
+  },
+  'busy': {
+    title: 'Your phone is busy with another computer',
+    detail: 'Wait a minute, then try again.',
+    retry: 'Try again',
+  },
   'unsupported-version': {
     title: 'This code is from another version of daft.fit',
     detail: 'Update daft.fit on your phone and on this computer, then show a new code.',

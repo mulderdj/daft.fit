@@ -50,7 +50,9 @@ test('a computer enrolls with its own key, read-only, and both screens show the 
   assert.equal(shown.code, c.code);
   assert.equal(shown.deviceName, 'Laptop');
   assert.equal(p.state, 'enrolled');
+  assert.match(grant.id, /^[0-9a-f]{32}$/);
   assert.deepEqual(grant, {
+    id: grant.id, scopes: ['read'],
     device: getPublicKey(deviceSecretKey), name: 'Laptop', scope: 'read', rider: riderPubkey, issuedAt: NOW + 2,
   });
   assert.notEqual(grant.device, riderPubkey);

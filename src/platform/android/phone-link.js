@@ -13,7 +13,8 @@ const PhoneLink = registerPlugin('PhoneLink');
 /** @returns {import('../../daft-backend/phone-host.js').NativeLink} */
 function nativePhoneLink() {
     return {
-        start: () => PhoneLink.start(),
+        start: ({port = 0, awake = true} = {}) => PhoneLink.start({port, awake}),
+        awake: (on) => PhoneLink.awake({on}),
         send: async (id, data) => Boolean((await PhoneLink.send({id, data}))?.sent),
         disconnect: (id) => PhoneLink.disconnect({id}),
         stop: () => PhoneLink.stop(),

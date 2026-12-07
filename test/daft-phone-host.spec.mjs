@@ -357,8 +357,13 @@ test('phone data: its own timestamps; unchanged records keep theirs; removed rec
   assert.deepEqual(ask(second.cursor), [{ id: 'a', deletedAt: 900 }]);
   assert.deepEqual(ask(900), []);
   // the profile is never deleted; never-stamped ids never become tombstones
+  // everything gone at once: believed only when the next run of the app sees it too
   list = [];
-  const fifth = await src.collect(['rides', 'profile']);
+  const doubt = await src.collect(['rides', 'profile']);
+  assert.deepEqual(doubt.data.rides.tombstones.map((t) => t.id), ['a']);
+  const nextRun = createPhoneDataSource({ rider: () => riderPubkey, kv, now: () => clock, run: 'next',
+    read: { rides: async () => list, workouts: async () => [], plan: async () => [], ratings: async () => [], profile: async () => ({}) } });
+  const fifth = await nextRun.collect(['rides', 'profile']);
   assert.deepEqual(fifth.data.rides.tombstones.map((t) => t.id).sort(), ['a', 'b']);
   assert.deepEqual(fifth.data.profile.tombstones, []);
 });

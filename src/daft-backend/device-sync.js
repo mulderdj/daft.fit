@@ -25,8 +25,11 @@ import { bytesToHex, hexToBytes } from 'nostr-tools/utils';
 import {
   PairingError,
   createComputerPairing,
+  fromBase64Url,
+  normalizeScopes,
   toBase64Url,
 } from '../daft-protocol/pairing-v2.js';
+import { closedError, createComputerSignIn } from '../daft-protocol/device-relay.js';
 import {
   SYNC_COLLECTIONS,
   assertNoSecrets,
@@ -109,6 +112,7 @@ function createPairedPhoneStore(storage) {
   function save(record) {
     if (!HEX64.test(record?.rider ?? '') || !HEX64.test(record?.device ?? '')) throw new PairingError('bad-message', 'Bad phone record');
     if (record.scope !== 'read') throw new PairingError('not-allowed', 'Only read-only access is supported');
+    if (record.scopes !== undefined) record = { ...record, scopes: normalizeScopes(record.scopes) };
     assertNoSecrets(record);
     const next = all();
     next[record.rider] = record;
@@ -468,6 +472,13 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
       await handleFile(opened);
       return;
     }
+    // the rider changed what this computer may do
+    if (opened && typeof opened === 'object' && opened.type === 'welcome') {
+      const scopes = normalizeScopes(opened.grant?.scopes);
+      phones.update(rider, { scopes });
+      onStatus({ state: 'access', scopes });
+      return;
+    }
     const msg = validatePhoneMessage(opened, { rider });
     if (msg.type === 'error') throw new PairingError(msg.code, 'The phone stopped the sync');
     const changed = await replica.apply(rider, msg);
@@ -630,6 +641,8 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
           device: grant.device,
           name: grant.name,
           scope: grant.scope,
+          // a phone from before Phase 7 gives no id: this computer can't sign in there again
+          ...(grant.id ? { grantId: grant.id, scopes: grant.scopes } : {}),
           pin: { hosts: pairing.pin.hosts, port: pairing.pin.port, fingerprint: toBase64Url(pairing.pin.fingerprint) },
           pairedAt: grant.issuedAt,
           cursor: 0,
@@ -663,7 +676,94 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
   });
 }
 
+/**
+ * Connects again to a phone this computer is paired with, without a code:
+ * signs in with the device key and resolves with the sync. The phone's
+ * current addresses and what it allows are kept. Rejects with a PairingError:
+ * revoked, not-allowed, other-rider, busy, closed, ...
+ * @param {{
+ *   rider: string,
+ *   deviceKeys: ReturnType<typeof createDeviceKeyStore>,
+ *   transport: Transport,
+ *   phones: ReturnType<typeof createPairedPhoneStore>,
+ *   replica: ReturnType<typeof createReplicaStore>,
+ *   onStatus?: (s: SyncStatus) => void,
+ *   timeoutMs?: number,
+ * }} o
+ */
+function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus = () => {}, timeoutMs = 15_000 }) {
+  return new Promise((resolve, reject) => {
+    const record = phones.get(rider);
+    /** @type {ReturnType<typeof createComputerSignIn> | null} */
+    let signIn = null;
+    let done = false;
+    /** @type {((frame: any) => void) | null} */
+    let forward = null;
+    /** @type {((reason?: unknown) => void) | null} */
+    let closed = null;
+    /** @param {unknown} err */
+    const failed = (err) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signIn?.cancel();
+      try { transport.close(); } catch { /* already gone */ }
+      reject(err);
+    };
+    const timer = setTimeout(() => failed(new PairingError('closed', 'The phone didn\'t answer')), timeoutMs);
+
+    transport.onMessage((msg) => {
+      if (forward) return forward(msg);
+      if (done) return;
+      try {
+        const refused = closedError(msg);
+        if (refused) throw refused;
+        if (msg?.type === 'error') throw new PairingError('not-allowed', 'The phone refused this computer');
+        if (!signIn) {
+          const keys = deviceKeys.ensure();
+          try {
+            signIn = createComputerSignIn({
+              message: msg, fingerprint: fromBase64Url(record.pin.fingerprint, 32), grantId: record.grantId, rider, deviceSecretKey: keys.secretKey,
+            });
+          } finally {
+            keys.secretKey.fill(0);
+          }
+          transport.send(signIn.reply);
+          return;
+        }
+        const { welcome, channel } = signIn.open(msg);
+        done = true;
+        clearTimeout(timer);
+        phones.update(rider, {
+          scopes: welcome.grant.scopes,
+          pin: { ...record.pin, hosts: welcome.hosts, port: welcome.port },
+        });
+        /** @type {Transport} */
+        const relay = {
+          send: (m) => transport.send(m),
+          close: () => transport.close(),
+          onMessage: (cb) => { forward = cb; },
+          onClose: (cb) => { closed = cb; },
+        };
+        const sync = createDeviceSync({ channel, transport: relay, rider, phones, replica, onStatus });
+        onStatus({ state: 'connected', scopes: welcome.grant.scopes });
+        resolve({ sync, scopes: welcome.grant.scopes });
+      } catch (err) {
+        failed(err);
+      }
+    });
+    transport.onClose((reason) => (closed ? closed(reason) : failed(reason ?? new PairingError('closed', 'The phone disconnected'))));
+
+    if (!record?.grantId || deviceKeys.pubkey() !== record.device) {
+      failed(new PairingError('not-allowed', 'This computer has to be paired again'));
+      return;
+    }
+    try { transport.send(['AUTH']); } catch (err) { failed(err); }
+  });
+}
+
 export {
+  signInToPhone,
   DEVICE_KEY,
   PHONES_KEY,
   createDeviceKeyStore,

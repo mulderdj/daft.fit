@@ -49,7 +49,10 @@ export type PairingErrorCode =
   | "not-allowed"          // the device's access doesn't cover this
   | "unreachable"          // nothing answered at the phone's address
   | "pin-mismatch"         // something answered, but not with the phone's certificate
-  | "unavailable";         // this app can't connect to a phone (e.g. the web app)
+  | "unavailable"          // this app can't connect to a phone (e.g. the web app)
+  | "revoked"              // the rider took this computer's access away
+  | "other-rider"          // the phone is on another rider's profile now
+  | "busy";                // the phone is talking to another computer
 
 export class PairingError extends Error {
   readonly code: PairingErrorCode;
@@ -87,12 +90,25 @@ export interface PairingHello {
   sig: string;      // hex, Schnorr over the transcript hash
 }
 
+/** What a paired computer may do; only the phone changes it. `read` is always there. */
+export const GRANT_SCOPES = Object.freeze(["read", "write:rides", "write:plan", "write:wellness"] as const);
+export type GrantScope = (typeof GRANT_SCOPES)[number];
+
 export interface DeviceGrant {
+  id: string;       // hex, 16 random bytes, new at every pairing
   device: string;   // hex device pubkey
   name: string;
-  scope: DeviceScope;
+  scope: DeviceScope;       // "read" for computers from before scopes; see scopes
+  scopes: GrantScope[];
   rider: string;    // hex rider pubkey (public, never the secret)
   issuedAt: number;
+  revokedAt?: number | null;
+}
+
+/** Known scopes in a fixed order, always with read; anything else is dropped. */
+export function normalizeScopes(value: unknown): GrantScope[] {
+  const asked = new Set<unknown>(Array.isArray(value) ? value : []);
+  return GRANT_SCOPES.filter((s) => s === "read" || asked.has(s));
 }
 
 export interface SealedFrame {
@@ -469,7 +485,9 @@ export function createPhonePairing({
     approve(at = nowSeconds()) {
       if (state !== "awaiting-approval" || !pending) fail("used", "Nothing waiting for approval");
       const { keys, transcript, device, deviceName } = pending!;
-      const grant: DeviceGrant = { device, name: deviceName, scope: "read", rider: riderPubkey, issuedAt: at };
+      const grant: DeviceGrant = {
+        id: bytesToHex(randomBytes(16)), device, name: deviceName, scope: "read", scopes: ["read"], rider: riderPubkey, issuedAt: at,
+      };
       const channel = createSecureChannel(keys.phoneToComputer, keys.computerToPhone, transcript);
       const frame = channel.seal({ type: "approved", grant });
       state = "enrolled";
@@ -566,16 +584,38 @@ export function createComputerPairing({
 
 export type RelayVerb = "REQ" | "CLOSE" | "COUNT" | "EVENT" | "AUTH" | "BLOB_GET" | "BLOB_PUT" | "BLOB_DELETE";
 const READ_VERBS: ReadonlySet<string> = new Set(["REQ", "CLOSE", "COUNT", "BLOB_GET"]);
+/** the scope a collection needs: the computer never gets to name one */
+const WRITE_SCOPES: ReadonlyMap<string, GrantScope> = new Map<string, GrantScope>([
+  ["rides", "write:rides"], ["ratings", "write:rides"],
+  ["plan", "write:plan"], ["workouts", "write:plan"],
+  ["wellness", "write:wellness"],
+]);
+/** what a computer may delete on the phone; never a ride */
+const DELETABLE: ReadonlySet<string> = new Set(["plan", "workouts"]);
 
-/** Read-only grants may read; they never publish, upload or delete as the rider. */
+/**
+ * Every grant reads; a write needs the scope of what it writes. Health data
+ * needs its own scope for reading too. A revoked grant does nothing.
+ */
 export function authorizeDevice(
   grants: ReadonlyMap<string, DeviceGrant>,
   devicePubkeyHex: string,
   verb: RelayVerb | string,
+  { collection, op = "put" }: { collection?: string; op?: "put" | "delete" } = {},
 ): { ok: true } | { ok: false; code: PairingErrorCode; reason: string } {
   const g = grants.get(String(devicePubkeyHex));
   if (!g) return { ok: false, code: "not-allowed", reason: "auth-required: unknown device" };
+  if (g.revokedAt) return { ok: false, code: "revoked", reason: "revoked: this computer's access was taken away" };
+  const scopes = normalizeScopes(g.scopes);
+  const restricted = (why: string) => ({ ok: false as const, code: "not-allowed" as const, reason: `restricted: ${why}` });
   if (verb === "AUTH") return { ok: true };
-  if (g.scope === "read" && READ_VERBS.has(verb)) return { ok: true };
-  return { ok: false, code: "not-allowed", reason: "restricted: read-only device" };
+  if (READ_VERBS.has(verb)) {
+    return collection !== "wellness" || scopes.includes("write:wellness") ? { ok: true } : restricted("no access to health data");
+  }
+  if (verb === "EVENT" || verb === "BLOB_PUT") {
+    const needs = WRITE_SCOPES.get(verb === "BLOB_PUT" ? "rides" : String(collection));
+    if (needs && scopes.includes(needs) && (op === "put" || (verb === "EVENT" && DELETABLE.has(String(collection))))) return { ok: true };
+    return restricted(needs && scopes.includes(needs) ? "a computer can't delete this" : "not allowed on the phone");
+  }
+  return restricted("not possible from a computer");
 }

@@ -31,10 +31,13 @@ export type BlobErrorCode =
   | "not-allowed"     // looks like it carries a key, or the device may not ask for this
   | "tampered"        // the channel refused a frame
   | "out-of-order"    // a chunk missing, repeated or out of place
-  | "bad-message";    // malformed
+  | "bad-message"     // malformed
+  | "restricted"      // the rider doesn't let this computer send rides
+  | "error";          // the phone couldn't store it: try again
 
 const BLOB_ERROR_CODES: ReadonlySet<string> = new Set<BlobErrorCode>([
   "not-found", "hash-mismatch", "too-large", "not-allowed", "tampered", "out-of-order", "bad-message",
+  "restricted", "error",
 ]);
 
 export class BlobError extends Error {

@@ -28,16 +28,23 @@
 // computer can hold it. Tombstones are final: a ride imported again with the
 // same id stays deleted on computers that saw the deletion.
 //
+// Because they are final, a store that suddenly reads as empty is not
+// believed at once (a failed read, a database the system cleared): nothing is
+// sent as deleted until it was empty in two runs of the app. A read that
+// fails has to throw.
+//
 
 /** @typedef {import('../daft-protocol/device-sync').CollectionName} CollectionName */
 /** @typedef {import('../daft-protocol/device-sync').PhoneData} PhoneData */
 /** @typedef {{get(k: string): Promise<any>, set(k: string, v: any): Promise<void>}} AsyncKeyValue */
 
 const STAMPS_KEY = 'daftfit:phone-sync:stamps.v1';
+const EMPTY_KEY = 'daftfit:phone-sync:empty.v1';
 
 // fields that only matter on this device
 const LOCAL_ONLY = new Set(['dirty']);
 const DELETED = 'deleted';
+const RUN = `${Date.now()}-${Math.random()}`;
 
 /** JSON with sorted keys, so equal records print alike @param {unknown} v @returns {string} */
 function stable(v) {
@@ -79,9 +86,10 @@ function clean(r) {
  *   },
  *   kv: AsyncKeyValue,
  *   now?: () => number,
- * }} options
+ *   run?: string,
+ * }} options run: this run of the app (two runs have to agree that everything is gone)
  */
-function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
+function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
   /** @param {string} r */
   const key = (r) => `${STAMPS_KEY}:${r}`;
 
@@ -143,6 +151,9 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
       // strictly increasing: two changes never share a time
       const next = () => (last = Math.max(last + 1, now()));
 
+      /** @type {Record<string, string>} collections that read as empty, and the run that saw it first */
+      const empty = (await kv.get(`${EMPTY_KEY}:${r}`)) ?? {};
+
       /** @type {PhoneData} */
       const data = {};
       for (const name of collections) {
@@ -150,7 +161,16 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
         /** @type {Record<string, [string, number]>} */
         const after = {};
         const batch = { records: /** @type {any[]} */ ([]), tombstones: /** @type {any[]} */ ([]) };
-        for (const [id, value] of await entries(name)) {
+        const found = await entries(name);
+        const gone = !found.length && Object.values(before).some(([fp]) => fp !== DELETED);
+        if (!gone) delete empty[name];
+        else if (!empty[name] || empty[name] === run) {
+          empty[name] = run;
+          // only what was already deleted before
+          data[name] = { records: [], tombstones: Object.entries(before).filter(([, [fp]]) => fp === DELETED).map(([id, [, at]]) => ({ id, deletedAt: at })) };
+          continue;
+        }
+        for (const [id, value] of found) {
           const fp = value === null ? DELETED : fingerprint(stable(value));
           const at = before[id]?.[0] === fp ? before[id][1] : next();
           after[id] = [fp, at];
@@ -170,6 +190,7 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
         data[name] = batch;
       }
       await kv.set(key(r), stamps);
+      await kv.set(`${EMPTY_KEY}:${r}`, empty);
       return { data, cursor: last };
     },
 

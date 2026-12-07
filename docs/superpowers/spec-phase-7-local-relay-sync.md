@@ -1,6 +1,6 @@
 # Phase 7: two-way sync with the phone
 
-Status (2026-12-07): audit and spec; nothing built. Waiting for the decisions in section 8. [Roadmap](roadmap-2026-11.md).
+Status (2026-12-07): the proposals in section 8 are approved. Batch 1 is built. [Roadmap](roadmap-2026-11.md).
 
 **Goal:** a paired computer can send rides, plan changes and health data to the rider's phone, as far as the rider allows it, and loses that the moment the rider revokes it. The phone's rides show up in the computer's own screens and in `daft-mcp`. The account key (`nsec`) and the Garmin and intervals.icu keys stay where they are.
 
@@ -96,6 +96,7 @@ Everything goes over the pinned WSS. After sign-in it is sealed by the pairing v
 ### Signing in again, without a code
 
 ```
+computer -> ["AUTH"]
 phone    -> ["AUTH", <32 random bytes>, <phone's one-time X25519 key>]
 computer -> ["AUTH", <kind 22242, signed by the device key:
                       challenge, relay = daftfit:<certificate fingerprint>,
@@ -103,9 +104,10 @@ computer -> ["AUTH", <kind 22242, signed by the device key:
 phone    -> sealed {type: "welcome", grant}      or ["CLOSED", "restricted: ..."]
 ```
 
+- The computer speaks first: one from before Phase 7 starts with its pairing hello and would trip over a challenge it didn't ask for.
 - The certificate pin proves the phone; the signature proves the computer. Both one-time keys, the challenge, the fingerprint and the grant id go into the key derivation (HKDF-SHA256).
 - The challenge works once. The event's time is not used, so wrong clocks don't matter.
-- An unknown, revoked or different grant id gets the same answer.
+- An unknown grant id, or another computer's, gets `restricted`. Only a computer that proved the grant is its own hears `revoked`, or `other-rider` when the phone is on another rider's profile. Only `revoked` makes it remove its copy.
 - The phone keeps one port, chosen at the first pairing, and serves while the app is open. During a connection it tells the computer its current addresses. If the address changed in between, scanning a new code finds the phone again.
 
 ### Writing
@@ -236,7 +238,7 @@ The largest one. If it runs over, health data moves to its own commit.
 | End to end | 3 | Two peers: rides and files, scopes, offline queue, revoke mid-session, forget phone |
 | Live, by the rider | 3 | Android phone and Linux desktop: Wi-Fi, hotspot, Tailscale; screen off during a sync; Windows |
 
-## 8. To decide
+## 8. Decided (2026-12-07, all as proposed)
 
 | | Proposed | Instead |
 | --- | --- | --- |

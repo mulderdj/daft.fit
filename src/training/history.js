@@ -118,10 +118,12 @@ async function summaries() {
 
 // Local rides eligible for phone -> desktop replica sync (excludes external
 // Garmin / intervals.icu connector pulls so deleting external rides locally
-// never pollutes daftfit-replica sync tombstones).
+// never pollutes daftfit-replica sync tombstones). Throws when a store can't
+// be read: a ride missing here counts as deleted on the computer.
 async function replicaSyncRides() {
-    const own = await ownSummaries();
-    const importedFits = (await externalRides()).filter(r => r.source === 'fit');
+    const own = await idb.read(SUMMARIES);
+    const ignored = await ignoredExternalIds();
+    const importedFits = (await idb.read(EXTERNAL)).filter(r => r.source === 'fit' && !r.deleted && !ignored.has(String(r.id)));
     return mergeRides(own, importedFits);
 }
 

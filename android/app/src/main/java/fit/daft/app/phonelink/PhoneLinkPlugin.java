@@ -26,11 +26,12 @@ import java.util.List;
  * untouched, between the computer and the page (src/daft-backend/phone-host.js,
  * which runs pairing v2 and the read-only sync). See PhoneLinkServer.
  *
- *   start() -> {hosts, port, fingerprint}    rejects: no-network,
+ *   start({port?, awake?}) -> {hosts, port, fingerprint}
+ *                                            port 0: any free one; rejects: no-network,
  *                                            local-network-denied,
  *                                            local-network-undeclared, failed
  *   send({id, data}) -> {sent}
- *   disconnect({id}), stop()
+ *   disconnect({id}), stop(), awake({on})
  *   events: open {id, remote}, message {id, data}, close {id, code, reason}
  *
  * Android 17 (API 37): LAN sockets need ACCESS_LOCAL_NETWORK when the app
@@ -125,7 +126,7 @@ public class PhoneLinkPlugin extends Plugin {
                 });
             int port = s.start();
             server = s;
-            keepScreenOn(true);
+            keepScreenOn(call.getBoolean("awake", true));
             JSObject res = new JSObject();
             res.put("hosts", new JSArray(hosts));
             res.put("port", port);
@@ -160,6 +161,13 @@ public class PhoneLinkPlugin extends Plugin {
         call.resolve();
     }
 
+    /** keeps the screen on while a computer is copying, not while merely serving */
+    @PluginMethod
+    public void awake(PluginCall call) {
+        keepScreenOn(server != null && Boolean.TRUE.equals(call.getBoolean("on", false)));
+        call.resolve();
+    }
+
     @PluginMethod
     public void status(PluginCall call) {
         PhoneLinkServer s = server;
@@ -179,7 +187,7 @@ public class PhoneLinkPlugin extends Plugin {
     }
 
     /**
-     * While the code is showing, the screen stays on: once the phone dozes,
+     * While a code is showing or a computer copies, the screen stays on: once the phone dozes,
      * Android cuts the app's network and the computer's connection just hangs
      * (seen on the OnePlus test phone).
      */

@@ -28,7 +28,7 @@
     "desktop:dist": "vite build && node electron/write-config.cjs && electron-builder --linux AppImage --publish never",
     "desktop:win": "vite build && node electron/write-config.cjs && electron-builder --win --x64 --publish never",
     "release": "node scripts/release.mjs",
-    "test:daft": "tsx --test test/daft-blob-sync.spec.mjs test/daft-ride-files.spec.mjs test/daft-backend.spec.mjs test/daft-pairing-v2.spec.mjs test/daft-device-sync.spec.mjs test/daft-phone-link.spec.mjs test/daft-phone-host.spec.mjs test/daft-connectors.spec.mjs test/daft-ble-hardening.spec.mjs test/daft-ai-access.spec.mjs test/daft-ai-read.spec.mjs test/daft-ai-plan.spec.mjs",
+    "test:daft": "tsx --test test/daft-blob-sync.spec.mjs test/daft-ride-files.spec.mjs test/daft-backend.spec.mjs test/daft-pairing-v2.spec.mjs test/daft-device-sync.spec.mjs test/daft-phone-link.spec.mjs test/daft-phone-host.spec.mjs test/daft-phone-grants.spec.mjs test/daft-connectors.spec.mjs test/daft-ble-hardening.spec.mjs test/daft-ai-access.spec.mjs test/daft-ai-read.spec.mjs test/daft-ai-plan.spec.mjs",
     "test:electron": "electron test/electron/pairing-transport.check.cjs && electron test/electron/ai-access.check.cjs",
     "mcp": "node server/mcp/index.mjs"
   },

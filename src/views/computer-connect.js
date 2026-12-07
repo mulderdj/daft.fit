@@ -17,42 +17,18 @@ import {
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
+/** @type {(() => void) | null} this screen's ear on the phone's server */
+let stopListening = null;
+
 /**
- * The app's phone host: the native link, the rider's public key, the rider's data.
+ * The phone's one server (phone-service.js), reporting to this screen.
  * @param {(s: {state: string, [k: string]: any}) => void} onStatus
  */
 async function appHost(onStatus) {
-  const [{ nativePhoneLink }, { createPhoneHost }, { createPhoneDataSource }, { idbKeyValue }, { daftBackend }, { history }, { idb }, { db }, { thresholds }] = await Promise.all([
-    import('../platform/android/phone-link.js'),
-    import('../daft-backend/phone-host.js'),
-    import('../daft-backend/phone-data.js'),
-    import('../daft-backend/device-sync.js'),
-    import('../daft-backend/index.js'),
-    import('../training/history.js'),
-    import('../storage/idb.js'),
-    import('../db.js'),
-    import('../training/rider-thresholds.js'),
-  ]);
-  /** @param {string} store */
-  const all = async (store) => { try { return (await idb.getAll(store)) ?? []; } catch { return []; } };
-  const riderPubkey = () => daftBackend.identity.publicKey();   // the public key only, never the secret
-  return createPhoneHost({
-    link: nativePhoneLink(),
-    riderPubkey,
-    source: createPhoneDataSource({
-      rider: riderPubkey,
-      kv: idbKeyValue('daftfit-phone-sync'),
-      read: {
-        rides: () => history.replicaSyncRides(),
-        workouts: () => all('workouts'),
-        plan: () => all('plan'),
-        ratings: () => all('rideRatings'),
-        profile: () => ({ ftp: /** @type {any} */ (db).ftp, weight: /** @type {any} */ (db).weight, lthr: thresholds.effective() }),
-        rideFile: (id) => history.rideFile(id),
-      },
-    }),
-    onStatus,
-  });
+  const { phoneHost, onPhoneHost } = await import('../daft-backend/phone-service.js');
+  stopListening?.();
+  stopListening = onPhoneHost(onStatus);
+  return phoneHost();
 }
 
 class ComputerConnect extends HTMLElement {

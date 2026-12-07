@@ -13,12 +13,24 @@
 // {type: "blob-req", ride, sha256?}; the phone answers in chunks (see
 // blob-sync.ts) and the connection stays open for more requests.
 //
-// The computer only ever asks; it never publishes, edits or deletes as the
-// rider. Merging is per collection and deletions are final: a tombstone
+// A computer whose grant is on the phone can also send signed changes and
+// ride files (device-relay.ts), as far as the rider allows it: WriteGate.
+// Without a gate it only ever asks. Merging is per collection and deletions are final: a tombstone
 // removes the record for good, whatever timestamps arrive later.
 
-import { PairingError, PAIRING_V2_MAX_FRAME_BYTES, type PairingErrorCode, type SealedFrame, type SecureChannel } from "./pairing-v2";
 import {
+  authorizeDevice,
+  PairingError,
+  PAIRING_V2_MAX_FRAME_BYTES,
+  type DeviceGrant,
+  type PairingErrorCode,
+  type RelayVerb,
+  type SealedFrame,
+  type SecureChannel,
+} from "./pairing-v2";
+import { okMessage, readBlobPut, readWriteEvent, type DeviceWrite, type WriteCode } from "./device-relay";
+import {
+  createBlobAssembler,
   BLOB_MAX_BYTES,
   BlobError,
   blobErrorMessage,
@@ -136,7 +148,7 @@ export function assertNoSecrets(value: unknown, depth = 0): void {
 
 const ERROR_CODES: ReadonlySet<string> = new Set<PairingErrorCode>([
   "not-a-pairing-link", "unsupported-version", "bad-link", "expired", "used", "proof-rejected",
-  "bad-message", "out-of-order", "tampered", "closed", "not-allowed",
+  "bad-message", "out-of-order", "tampered", "closed", "not-allowed", "revoked",
 ]);
 
 /** Checks a message from the phone; throws bad-message or not-allowed. */
@@ -345,10 +357,35 @@ export interface PhoneDataSource {
   rideFile?(ride: string): Promise<Uint8Array | null>;
 }
 
+/** One decision at the gate, for the phone's log: never contents, ids or keys. */
+export interface GateDecision {
+  action: "change" | "file" | "access";
+  collection: string;
+  op: string;
+  code: string;            // "ok" or why not
+}
+
+/** What the rider lets this computer do, and where its changes go. */
+export interface WriteGate {
+  /** the grant as it is stored now; null once revoked or gone. Read for every message. */
+  grant(): DeviceGrant | null;
+  /**
+   * Stores a change that passed the gate. `allowed` says whether it still
+   * may: call it right before writing, the rider may have revoked meanwhile.
+   */
+  apply?(write: DeviceWrite, allowed: () => boolean): Promise<{ ok: true } | { ok: false; code: WriteCode; reason?: string }>;
+  /** before a file is sent: wanted, already here, or why not */
+  wantsFile?(file: { ride: string; sha256: string; size: number }): Promise<"send" | "have" | BlobErrorCode>;
+  /** a whole, checked file */
+  storeFile?(file: { ride: string; sha256: string; bytes: Uint8Array }, allowed: () => boolean): Promise<void>;
+  log?(decision: GateDecision): void;
+}
+
 /**
- * The phone side of the sync, after the rider tapped Allow. It accepts only
- * the read-only requests computerRequest allows; anything else ends the
- * connection with not-allowed. Returns the sealed frames to send.
+ * The phone side of the sync, after the rider tapped Allow or the computer
+ * signed in. It accepts the read requests computerRequest allows and, with a
+ * gate, changes the grant covers; anything else ends the connection with
+ * not-allowed. Returns the sealed frames to send.
  */
 export function createPhoneSyncResponder({
   channel,
@@ -358,6 +395,7 @@ export function createPhoneSyncResponder({
   maxBytes,
   fileChunkBytes,
   fileMaxBytes = BLOB_MAX_BYTES,
+  gate,
 }: {
   channel: SecureChannel;
   rider: string;
@@ -366,10 +404,15 @@ export function createPhoneSyncResponder({
   maxBytes?: number;
   fileChunkBytes?: number;
   fileMaxBytes?: number;
+  gate?: WriteGate;
 }) {
   let done = false;
   let sent = 0;
   let filesSent = 0;
+  /** the file the computer is sending */
+  let upload: { ride: string; sha256: string; asm: ReturnType<typeof createBlobAssembler> } | null = null;
+  /** a refused file whose remaining parts may still arrive */
+  let draining: string | null = null;
 
   /** one ride's file, sealed a chunk at a time as the caller sends it */
   function* sealFile(ride: string, bytes: Uint8Array): Generator<SealedFrame, void, void> {
@@ -396,6 +439,7 @@ export function createPhoneSyncResponder({
     } catch {
       bytes = null;   // unreadable here is the same as not here, for the computer
     }
+    if (channel.closed) return { frames: [], file: { ride: req.ride, bytes: 0, code: "not-allowed" } };
     if (!(bytes instanceof Uint8Array)) return refuse("not-found");
     if (bytes.length > fileMaxBytes) return refuse("too-large");
     // asked for a particular file, and this ride's file is another one now
@@ -414,6 +458,98 @@ export function createPhoneSyncResponder({
       channel.close();
     }
   };
+
+  // --- what the computer sends (only with a gate) ---
+
+  const note = (action: GateDecision["action"], collection: string, op: string, code: string) => {
+    try { gate?.log?.({ action, collection, op, code }); } catch { /* the log never decides */ }
+  };
+  const may = (g: DeviceGrant | null, verb: RelayVerb, target?: { collection?: string; op?: "put" | "delete" }) =>
+    authorizeDevice(new Map(g ? [[g.device, g]] : []), g?.device ?? "", verb, target);
+  const answer = (msg: unknown) => ({ frames: channel.closed ? [] : [channel.seal(msg)], close: channel.closed });
+  const end = (code: PairingErrorCode) => {
+    done = true;
+    return { frames: refusal(code), close: true };
+  };
+
+  async function change(value: unknown, g: DeviceGrant) {
+    const id = isPlainObject(value) && typeof value.id === "string" && /^[0-9a-f]{64}$/.test(value.id) ? value.id : null;
+    if (!id) return end("bad-message");
+    const write = readWriteEvent(value);
+    const refuse = (code: WriteCode, reason: string) => {
+      note("change", write?.collection ?? "?", write?.op ?? "?", code);
+      return answer(okMessage(id, code, reason));
+    };
+    if (!write || write.device !== g.device) return refuse("invalid", "not a change by this computer");
+    if (write.grant !== g.id) return refuse("revoked", "from an earlier pairing");
+    const target = { collection: write.collection, op: write.op };
+    if (!may(g, "EVENT", target).ok) return refuse("restricted", "not allowed on the phone");
+    if (!isSecretFree(write.data) || !isSecretFree(write.id)) return refuse("invalid", "looks like it carries a key");
+    if (!gate?.apply) return refuse("error", "this phone can't store changes yet");
+    const allowed = () => !channel.closed && may(gate.grant(), "EVENT", target).ok;
+    let r: Awaited<ReturnType<NonNullable<WriteGate["apply"]>>>;
+    try {
+      r = await gate.apply(write, allowed);
+    } catch {
+      r = { ok: false, code: "error", reason: "couldn't be stored" };
+    }
+    if (r.ok === false) return refuse(r.code, r.reason ?? "");
+    note("change", write.collection, write.op, "ok");
+    return answer(okMessage(id));
+  }
+
+  async function fileIn(msg: Record<string, unknown>, g: DeviceGrant) {
+    const ride = typeof msg.ride === "string" ? msg.ride : "?";
+    const refuse = (code: BlobErrorCode) => {
+      upload = null;
+      draining = ride;
+      note("file", "rides", "put", code);
+      return answer(blobErrorMessage(ride, code));
+    };
+    const allowed = () => !channel.closed && may(gate!.grant(), "BLOB_PUT").ok;
+    if (msg.type === "blob-put") {
+      if (upload) return refuse("bad-message");   // one at a time
+      const put = readBlobPut(msg);
+      if (!put || put.device !== g.device || put.grant !== g.id) return refuse("not-allowed");
+      if (!may(g, "BLOB_PUT").ok) return refuse("restricted");
+      if (!isSecretFree(put.ride)) return refuse("not-allowed");
+      if (put.size > fileMaxBytes) return refuse("too-large");
+      if (!gate?.storeFile) return refuse("error");
+      let wanted: "send" | "have" | BlobErrorCode;
+      try {
+        wanted = gate.wantsFile ? await gate.wantsFile({ ride: put.ride, sha256: put.sha256, size: put.size }) : "send";
+      } catch {
+        wanted = "error";
+      }
+      if (wanted === "have") return answer({ type: "blob-stored", ride: put.ride, sha256: put.sha256 });
+      if (wanted !== "send") return refuse(wanted);
+      draining = null;
+      upload = { ride: put.ride, sha256: put.sha256, asm: createBlobAssembler({ ride: put.ride, sha256: put.sha256, maxBytes: Math.min(put.size, fileMaxBytes) }) };
+      return answer({ type: "blob-ready", ride: put.ride, sha256: put.sha256 });
+    }
+    // a part, or the end
+    if (!upload) {
+      if (draining === null || draining !== ride) return end("bad-message");
+      if (msg.type === "blob-end") draining = null;
+      return { frames: [], close: false };
+    }
+    if (!allowed()) return refuse("restricted");
+    try {
+      const step = upload.asm.accept(msg);
+      if (!step.done) return { frames: [], close: false };
+      const file = { ride: step.ride, sha256: step.sha256, bytes: step.bytes };
+      upload = null;
+      await gate!.storeFile!(file, allowed);
+      note("file", "rides", "put", "ok");
+      return answer({ type: "blob-stored", ride: file.ride, sha256: file.sha256 });
+    } catch (err) {
+      const ended = msg.type === "blob-end";
+      const r = refuse(err instanceof BlobError ? err.code : "error");
+      if (ended) draining = null;
+      return r;
+    }
+  }
+
   return {
     get done() { return done; },
     get recordsSent() { return sent; },
@@ -432,8 +568,18 @@ export function createPhoneSyncResponder({
     }> {
       if (done) return { frames: [], close: true };
       let req: ComputerMessage | BlobRequest;
+      let granted: DeviceGrant | null = null;
       try {
         const msg = channel.open(frame as SealedFrame);
+        if (gate) {
+          granted = gate.grant();
+          if (!granted) {
+            note("access", "", "", "revoked");
+            return end("revoked");
+          }
+          if (Array.isArray(msg) && msg.length === 2 && msg[0] === "EVENT") return await change(msg[1], granted);
+          if (isPlainObject(msg) && ["blob-put", "blob-chunk", "blob-end"].includes(String(msg.type))) return await fileIn(msg, granted);
+        }
         req = isPlainObject(msg) && msg.type === "blob-req" ? blobRequest(msg) : computerRequest(msg);
       } catch (err) {
         done = true;
@@ -447,9 +593,16 @@ export function createPhoneSyncResponder({
         channel.close();
         return { frames: [], close: true };
       }
-      if (req.type === "blob-req") return { ...(await fileAnswer(req)), close: false };
-      const { data, cursor } = await source.collect(req.collections);
-      const { messages, skipped } = buildPhoneMessages({ rider, since: req.since, collections: req.collections, data, cursor, maxRecords, maxBytes });
+      if (req.type === "blob-req") {
+        const file = await fileAnswer(req);
+        return { ...file, close: channel.closed };
+      }
+      const collections = gate ? req.collections.filter((collection) => may(granted, "REQ", { collection }).ok) : req.collections;
+      const { data, cursor } = await source.collect(collections);
+      // reading takes a moment: the rider may have revoked meanwhile
+      if (channel.closed) { done = true; return { frames: [], close: true }; }
+      if (gate && !gate.grant()) return end("revoked");
+      const { messages, skipped } = buildPhoneMessages({ rider, since: req.since, collections, data, cursor, maxRecords, maxBytes });
       const summary: Record<string, number> = {};
       for (const m of messages) {
         for (const [name, b] of Object.entries(m.collections)) {

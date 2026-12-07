@@ -54,6 +54,12 @@ function start() {
     startServiceWorker();
     startRiderPill();
     startDaftBackend();
+    if(platform.android) {
+        // the computers the rider allowed, once the rider's database is open
+        xf.sub('activity:restore', () => {
+            import('./daft-backend/phone-service.js').then(m => m.startPhoneService()).catch(e => console.error(':phone-service', e));
+        }, {once: true});
+    }
     xf.dispatch('app:start');
 }
 

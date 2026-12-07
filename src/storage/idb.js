@@ -125,6 +125,17 @@ function createIdbManager() {
         return runStoreOp(storeName, 'getAll', undefined, 'readonly');
     }
 
+    /**
+     * Like getAll, but a store that can't be read is an error, never an empty
+     * list: for callers that would take "nothing there" for "all deleted".
+     * @param {string} storeName
+     * @returns {Promise<any[]>}
+     */
+    async function read(storeName) {
+        if (!database) throw new Error('The database is not open');
+        return wrapRequest(database.transaction(storeName, 'readonly').objectStore(storeName).getAll());
+    }
+
     function remove(storeName, key) {
         return runStoreOp(storeName, 'delete', key, 'readwrite');
     }
@@ -181,6 +192,7 @@ function createIdbManager() {
         put,
         get,
         getAll,
+        read,
         remove,
         change,
         clear,
