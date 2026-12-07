@@ -1,7 +1,6 @@
 # Phase 9b: challenges, quests and opt-in leaderboards
 
 Status: design input from DJ, 2026-12-07; audit and batch plan added 2026-12-07 (sections 4 to 7), awaiting DJ's OK. Parent: `spec-phase-9-sharing.md`, section 5.
-holds the agreed direction so 9a doesn't build against it. Parent: `spec-phase-9-sharing.md`, section 5.
 
 ## Community badge value, zero-authority curation and consumer UX
 
