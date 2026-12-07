@@ -430,7 +430,6 @@ async function seedRideFiles(summaries, { ftp, weight, idb }) {
     await storeActivity(outdoorSummary, outdoorRecords);
 }
 
-/** @param {{ ftp?: number, weight?: number }} [opts] */
 // two bikes, one per slot; the trainer bike nearly due a service, so the Ride header shows its pill
 async function seedBikes(history, summaries) {
     const first = summaries.map(x => x.day).filter(Boolean).sort()[0];
@@ -440,6 +439,7 @@ async function seedBikes(history, summaries) {
     if (row) await history.editBike(indoor, { initialKm: Math.max(0, Math.round((465 - (row.sinceService - (row.bike.initialKm ?? 0))) * 10) / 10) });
 }
 
+/** @param {{ ftp?: number, weight?: number }} [opts] */
 async function seedHistory({ ftp = 250, weight = 75 } = {}) {
     const { history } = await import('../training/history.js');
     const { idb } = await import('../storage/idb.js');
