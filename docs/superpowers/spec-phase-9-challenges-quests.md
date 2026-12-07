@@ -1,6 +1,6 @@
 # Phase 9b: challenges, quests and opt-in leaderboards
 
-Status: design input from DJ, 2026-12-07; audit and batch plan added 2026-12-07 (sections 4 to 7), awaiting DJ's OK. Parent: `spec-phase-9-sharing.md`, section 5.
+Status: design input from DJ, 2026-12-07; audit and batch plan added 2026-12-07 (sections 4 to 7), approved 2026-12-07, Batch 1 built (section 8). Parent: `spec-phase-9-sharing.md`, section 5.
 
 ## Community badge value, zero-authority curation and consumer UX
 
@@ -150,3 +150,26 @@ child's min-content. The interval table header ("Intervalles · Afficher les ré
 | Phone signing | `test/daft-phone-sync.spec.mjs` | each new request type, offline queue, scope refused |
 | Secrets | every spec above | `assertNoSecrets` on each outbound event and stored record |
 | Screens | `test/views/*.test.js`, visual check | render, no emoji or listed words, 412 px |
+
+## 8. Built
+
+Approved by DJ 2026-12-07 with all seven proposals. Witness note from DJ: offer Verify only when the circle post
+carries the encrypted `.fit` and it passes the witness's own re-grade (Batch 2).
+
+**Batch 1 (2026-12-07).** `daft-protocol/challenges.ts` (definitions in one fixed tag order, awards with
+`proof` and `witness` tags, canonical proof JSON, witness digest and signatures, Trophy Case, compact binary
+form), `daft-backend/challenge-grader.js` (compliance, drift, W'bal floor, blocks), `daft-backend/clubs.js`
+(list, three trust levels, encrypted sync off by default), `daft-backend/challenges.js` (keep, create, claim,
+awards with their trust worked out live, quest stages, Trophy Case, fetch a club's challenges). `sharing.js` now
+checks every outbound event for secrets. Tests: `test/daft-challenges.spec.mjs`,
+`test/daft-challenge-grader.spec.mjs`, `test/daft-clubs.spec.mjs`.
+
+Found while building:
+- Definition tags beyond section 2, so a QR code can carry a whole challenge: `name`, `description`,
+  `window_days` (the window for `min_sessions`), `emblem` (shape, colour) and `step` (a stage workout, %FTP).
+  A definition with any other tag isn't read, because the compact form must rebuild the exact event.
+- Runs have no compliance yet: the app's workouts carry power targets only. A running challenge can use
+  duration, sessions and drift.
+- `verifyEvent` (nostr-tools) remembers its answer on the object it checked, so a copy changed afterwards still
+  passed. Challenge and award parsing now checks a fresh copy. 9a's parsers read events fresh from relays.
+- Pulling the clubs list from another device adds clubs; it doesn't remove ones dropped elsewhere.
