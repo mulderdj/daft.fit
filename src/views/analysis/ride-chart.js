@@ -91,9 +91,9 @@ class RideChart extends HTMLElement {
                 <div class="rc-xaxis" role="group" aria-label="Along" hidden>
                     <button type="button" class="rc-chip" data-x="time" aria-label="Along time" title="Along time">Time</button><button type="button" class="rc-chip" data-x="distance" aria-label="Along distance" title="Along distance">km</button></div>
                 <span class="rc-head__gap"></span>
-                <button type="button" class="btn btn--icon rc-reset" aria-label="Reset zoom" title="Reset zoom" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M7.5 10.5h6M15.3 15.3 20 20"/></svg></button>
-                <button type="button" class="btn btn--icon rc-split" aria-label="Combine charts" title="Combine charts" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg></button>
-                <button type="button" class="btn btn--icon rc-full" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+                <button type="button" class="btn btn--icon rc-reset" aria-label="Reset zoom" title="Reset zoom" hidden><svg aria-hidden="true"><use href="#icon-zoom_out"></use></svg></button>
+                <button type="button" class="btn btn--icon rc-split" aria-label="Combine charts" title="Combine charts" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-splitscreen"></use></svg></button>
+                <button type="button" class="btn btn--icon rc-full" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg></button></div>
                 <div class="rc-plot"></div><div class="rc-tip" hidden></div>`;
             this.$chips = this.querySelector('.rc-chips');
             this.$reset = this.querySelector('.rc-reset');
@@ -244,7 +244,7 @@ class RideChart extends HTMLElement {
     setFullButton() {
         this.$full.setAttribute('aria-label', this.full ? 'Close full screen' : 'Full screen');
         this.$full.title = this.full ? 'Close' : 'Full screen';
-        this.$full.innerHTML = this.full ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+        this.$full.innerHTML = this.full ? '<svg aria-hidden="true"><use href="#icon-close"></use></svg>' : '<svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>';
     }
 
     setSplitButton(canSplit) {

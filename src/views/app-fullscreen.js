@@ -8,8 +8,8 @@
 // Android app hides its system bars on it (src/platform/android/index.js).
 //
 
-const ICON_ENTER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
-const ICON_EXIT  = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+const ICON_ENTER = '<svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>';
+const ICON_EXIT  = '<svg aria-hidden="true"><use href="#icon-fullscreen_exit"></use></svg>';
 
 function initAppFullscreen(root = document) {
     /** @type {HTMLButtonElement | null} */

@@ -72,12 +72,12 @@ class ActivityList extends HTMLElement {
                 <button type="button" class="btn btn--secondary" data-analyse="${id}" data-i18n="workouts.analyse" aria-label="${escapeHtml(t('workouts.analyseAria', {name: rawName}))}">${escapeHtml(t('workouts.analyse'))}</button>
                 <view-action on="click" action=":download" topic=":activity:${id}">
                     <button type="button" class="btn btn--icon" aria-label="${escapeHtml(t('workouts.downloadFitAria', {name: rawName}))}">
-                        <svg width="24" height="24"><use href="#icon--save-btn" /></svg>
+                        <svg width="24" height="24"><use href="#icon-save" /></svg>
                     </button>
                 </view-action>
                 <view-action on="click" action=":remove" topic=":activity:${id}">
                     <button type="button" class="btn btn--icon btn--danger" aria-label="${escapeHtml(t('workouts.deleteWorkout', {name: rawName}))}">
-                        <svg width="24" height="24"><use href="#icon--delete" /></svg>
+                        <svg width="24" height="24"><use href="#icon-delete" /></svg>
                     </button>
                 </view-action>
             </activity-item>

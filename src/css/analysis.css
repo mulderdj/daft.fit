@@ -200,11 +200,7 @@ ride-chart {
 .rc-full svg {
     width: 20px;
     height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    fill: currentColor;
 }
 
 .rc-split[aria-pressed="true"] {
@@ -251,11 +247,7 @@ ride-chart {
 .rc-full svg {
     width: 20px;
     height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    fill: currentColor;
 }
 
 /* full screen (or, where that isn't allowed, the whole window) */

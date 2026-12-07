@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { buildSprite, SPRITE_MARKER } from './scripts/icon-sprite.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(ROOT, 'src');
@@ -51,6 +52,16 @@ function daftPwaPlugin() {
     };
 }
 
+// Writes the icon sprite (src/icons) into index.html, in dev and in the build.
+function daftIconsPlugin() {
+    return {
+        name: 'daft-icons',
+        transformIndexHtml(html) {
+            return SPRITE_MARKER.test(html) ? html.replace(SPRITE_MARKER, buildSprite(ROOT)) : html;
+        },
+    };
+}
+
 function httpsConfig() {
     if(process.env.VITE_HTTPS !== '1') return undefined;
     return {
@@ -62,7 +73,7 @@ function httpsConfig() {
 export default defineConfig({
     root: SRC,
     base: '/',
-    plugins: [daftPwaPlugin()],
+    plugins: [daftIconsPlugin(), daftPwaPlugin()],
     resolve: {
         alias: {
             '@daft/ui': path.join(ROOT, 'packages/ui'),

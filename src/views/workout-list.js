@@ -22,17 +22,17 @@ const sharedResizeObserver = typeof ResizeObserver === 'function'
 
 const radioOff = `
         <svg class="radio radio-off">
-            <use href="#icon--radio-off">
+            <use href="#icon-radio_button_unchecked">
         </svg>`;
 
 const radioOn = `
         <svg class="radio radio-on">
-            <use href="#icon--radio-on">
+            <use href="#icon-radio_button_checked">
         </svg>`;
 
 const options = `
         <svg class="workout--options-btn control--btn--icon">
-            <use href="#icon--options">
+            <use href="#icon-more_vert">
         </svg>`;
 
 function workoutTemplate(workout) {

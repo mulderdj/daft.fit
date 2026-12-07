@@ -223,7 +223,7 @@ class ModeLockToggle extends HTMLElement {
         this.setAttribute('aria-label', label);
         this.title = label;
         if(this.$use) {
-            this.$use.setAttribute('href', this.isOn ? '#icon--lock--close' : '#icon--lock--open');
+            this.$use.setAttribute('href', this.isOn ? '#icon-lock' : '#icon-lock_open');
         }
     }
 }

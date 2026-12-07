@@ -140,7 +140,7 @@ class ActivityFeed extends HTMLElement {
                     <span class="af-head cluster" data-slot="header">
                         <span class="af-avatar" aria-hidden="true">${who.avatar}</span>
                         <span class="af-who">${esc(who.name)}</span>
-                        ${n ? `<span class="af-notes" aria-label="${n} ${n === 1 ? 'note' : 'notes'}">💬 ${n}</span>` : ''}
+                        ${n ? `<span class="af-notes" aria-label="${n} ${n === 1 ? 'note' : 'notes'}"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${n}</span>` : ''}
                     </span>
                     ${footer}
                     <ride-thumb class="af-thumb" data-slot="aside" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="Analyse activity"></ride-thumb>

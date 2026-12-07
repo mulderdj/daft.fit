@@ -270,14 +270,15 @@ Migration table (every glyph found in A5):
 | `icon--image` | sprite, unused | removed |
 | `icon--toggle--on` / `--off` | sprite, 18 uses each | `toggle_on-fill` / `toggle_off` |
 | `icon--sound--mute`, `--down`, `--up` (+ copies at `index.html` 539–557) | sprite + inline | `volume_off`, `volume_down`, `volume_up` |
-| add / remove | inline `index.html` | `add`, `remove` |
+| add / remove / save / download (workout editor) | inline `index.html` | `add`, `remove`, `save`, `download` |
+| ANT+ stick, GPS (device cards) | inline `index.html` | `memory`, `my_location` |
 | `icon--lock--close` / `--open` | sprite | `lock` / `lock_open` |
 | `icon--strava`, `icon--intervals` | sprite, unused | move to `brand/`, keep |
 | device-card chevron ×7 | inline `index.html` | `keyboard_arrow_down` |
 | fullscreen enter / exit | `app-fullscreen.js`, `route-map.js`, `ride-chart.js` | `fullscreen` / `fullscreen_exit` |
 | close | `route-map.js`, `ride-chart.js` | `close` |
-| reset zoom | `ride-chart.js` | `zoom_out_map` |
-| combine charts | `ride-chart.js` | `stacked_line_chart` |
+| reset zoom | `ride-chart.js` | `zoom_out` |
+| combine charts | `ride-chart.js` | `splitscreen` |
 | back | `ride-page.js` ×2 | `arrow_back` |
 | share | `ride-page.js` | `share` |
 | import .fit | `training-page.js` | `upload_file` |
@@ -353,6 +354,12 @@ and fails when live numbers change width. Chart axes use Barlow Condensed.
 
 Gate: a test fails on any `<svg>` with a `<path>` in `index.html` or `src/views` outside the sprite,
 charts and QR codes; a test fails on emoji in markup; `npm run check:visual`.
+
+Built 2026-12-07: `scripts/icon-sprite.mjs` builds the sprite from `src/icons/icons.json` (50 Material
+Symbols Rounded names, from the `@material-symbols/svg-400` dev dependency) and `src/icons/brand/`
+(trainer, treadmill, df, rise, Strava, intervals.icu); `vite.config.mjs` writes it into `index.html` in
+dev and build. Symbols are `icon-NAME`. The stroked header and chart icons now fill. `test/icons.test.js`
+fails on a missing or unused icon, an inline icon outside the sprite, or an emoji.
 
 ### Batch 4 — Cross-platform visual sweep, theme polish, full regression
 

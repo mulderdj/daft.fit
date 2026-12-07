@@ -831,11 +831,7 @@ div.graph--bar-group {
     .rm-full-btn svg {
         width: 16px;
         height: 16px;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 2;
-        stroke-linecap: round;
-        stroke-linejoin: round;
+        fill: currentColor;
     }
 
     .rm-zoom-controls {
@@ -1004,4 +1000,15 @@ div.graph--bar-group {
 dialog.dialog {
     max-width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - var(--space-4));
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--space-4));
+}
+
+@layer components {
+/* a small icon inline with text (note counts on the calendar and feed) */
+.notes-icon {
+    width: 1em;
+    height: 1em;
+    fill: currentColor;
+    vertical-align: -0.125em;
+    margin-right: 0.25em;
+}
 }

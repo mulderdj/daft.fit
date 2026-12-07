@@ -237,12 +237,12 @@ class RidePage extends HTMLElement {
         const kind = activityNoun(s);
         const deleteBtn = this.canDelete() ? `
                 <button type="button" class="btn btn--icon btn--quiet rp-delete" data-rp-delete aria-label="Delete ${kind}" title="Delete ${kind}">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" fill="currentColor" stroke="none"/></svg>
+                    <svg aria-hidden="true"><use href="#icon-delete"></use></svg>
                 </button>` : '';
         return `
             <div class="rp-head cluster">
                 <button type="button" class="btn btn--icon rp-back" data-rp-back data-i18n-aria="analysis.back" aria-label="${esc(t('analysis.back'))}">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg>
+                    <svg aria-hidden="true"><use href="#icon-arrow_back"></use></svg>
                 </button>
                 <div class="rp-titles">
                     <h1 class="rp-title">${esc(s.name ?? cap(kind))}</h1>
@@ -251,7 +251,7 @@ class RidePage extends HTMLElement {
                 </div>
                 <span class="page-head__rider" data-rider-slot></span>
                 <button type="button" class="btn btn--icon btn--quiet rp-share" data-rp-share data-i18n-aria="share.title" aria-label="${esc(t('share.title'))}" title="${esc(t('share.title'))}">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16.1c-.8 0-1.4.3-2 .8l-7.1-4.2c.1-.2.1-.5.1-.7s0-.5-.1-.7L16 7.2c.5.5 1.2.8 2 .8 1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3c0 .2 0 .5.1.7L8 9.8C7.5 9.3 6.8 9 6 9c-1.7 0-3 1.3-3 3s1.3 3 3 3c.8 0 1.5-.3 2-.8l7.1 4.2c-.1.2-.1.4-.1.6 0 1.6 1.3 2.9 2.9 2.9s2.9-1.3 2.9-2.9-1.2-2.9-2.8-2.9z" fill="currentColor" stroke="none"/></svg>
+                    <svg aria-hidden="true"><use href="#icon-share"></use></svg>
                 </button>${deleteBtn}
             </div>
             ${this.facts(s)}`;
@@ -260,7 +260,7 @@ class RidePage extends HTMLElement {
     renderNotFound() {
         this.innerHTML = `<div class="rp">
             <div class="rp-head cluster"><button type="button" class="btn btn--icon rp-back" data-rp-back data-i18n-aria="analysis.back" aria-label="${esc(t('analysis.back'))}">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button>
+                <svg aria-hidden="true"><use href="#icon-arrow_back"></use></svg></button>
                 <h1 class="rp-title" data-i18n="analysis.notFoundTitle">${esc(t('analysis.notFoundTitle'))}</h1>
                 <span class="page-head__rider" data-rider-slot></span></div>
             <p class="card__note" data-i18n="analysis.notFoundNote">${esc(t('analysis.notFoundNote'))}</p>

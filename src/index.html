@@ -48,12 +48,12 @@
                     <header class="ride__header connections-header">
                         <rider-menu id="rider-menu"></rider-menu>
                         <connection-switch for="ble:controllable" id="switch-controllable" class="connection-switch hdr-icon" data-panel role="button" tabindex="0" aria-haspopup="dialog" aria-label="Trainer: status and mode" title="Trainer">
-                            <svg class="hdr-icon__svg hdr-icon__svg--trainer" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M2.6 20.6 8.3 4.6c.5-1.4 2-1.8 3-1 .7.5.9 1.3.7 2.1L8.2 20.6z"/><circle class="fill" cx="5.6" cy="16.4" r="3.9"/><circle class="cut" cx="5.6" cy="16.4" r="3.9"/><circle class="hole" cx="10.2" cy="5.2" r=".75"/><path class="leg" d="M9.6 11.4 20 19.4M18.4 20.4h3.6"/></svg>
+                            <svg class="hdr-icon__svg hdr-icon__svg--trainer" aria-hidden="true"><use href="#icon-trainer"></use></svg>
                             <span class="connection-switch--indicator dot off hdr-icon__dot"></span>
                             <span class="connection-switch--label sr-only" data-i18n="ride.trainer">Trainer</span>
                         </connection-switch>
                         <connection-switch for="ble:heartRateMonitor" id="switch-hrm" class="connection-switch hdr-icon" data-panel role="button" tabindex="0" aria-haspopup="dialog" aria-label="Heart rate: status" title="Heart rate">
-                            <svg class="hdr-icon__svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6A5 5 0 0 1 12 6.3a5 5 0 0 1 9.2 5.1C19 15.6 12 20 12 20z"/><path d="M3.5 12.5h4l1.5-2.5 2.5 5 1.5-2.5h7.5"/></svg>
+                            <svg class="hdr-icon__svg" aria-hidden="true"><use href="#icon-ecg_heart"></use></svg>
                             <span class="connection-switch--indicator dot off hdr-icon__dot"></span>
                             <span class="connection-switch--label sr-only" data-i18n="ride.hrShort">HR</span>
                         </connection-switch>
@@ -62,13 +62,13 @@
                         <!-- the screen indicator: the screen's name and the dots, shown for a moment on a change -->
                         <div class="ride__hint" data-rs-dots-slot aria-live="polite"><span class="ride__hint-name" data-rs-hint-name></span></div>
                         <button type="button" class="btn btn--icon ride__layout" data-ride-layout data-i18n-aria="layout.editLayout" aria-label="Edit layout" title="Edit layout">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm2 2v4h4V5zm8-2h8v5h-8zm2 2v1h4V5zm-2 5h8v11h-8zm2 2v7h4v-7zM3 13h8v8H3zm2 2v4h4v-4z"/></svg>
+                            <svg aria-hidden="true"><use href="#icon-dashboard"></use></svg>
                         </button>
                         <button type="button" class="btn btn--icon ride__fullscreen" data-app-fullscreen data-i18n-aria="layout.fullScreen" aria-label="Full screen" title="Full screen" aria-pressed="false">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+                            <svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>
                         </button>
                         <page-btn class="btn btn--icon ride__settings" prop="page" effect="page-set" param="settings" data-i18n-aria="nav.settings" aria-label="Settings" title="Settings">
-                            <svg width="22" height="22" aria-hidden="true"><use href="#icon--settings"></use></svg>
+                            <svg width="22" height="22" aria-hidden="true"><use href="#icon-settings"></use></svg>
                         </page-btn>
                     </header>
                     <!-- the panel under the trainer and heart-rate buttons; the trainer's mode control lives in it -->
@@ -93,7 +93,7 @@
                                              param="sim" data-i18n="ride.slope">Slope</tab-btn>
                                     <mode-lock-toggle>
                                         <svg class="mode-lock--toggle--icon" width="24" height="24">
-                                            <use href="#icon--lock--open"/>
+                                            <use href="#icon-lock_open"/>
                                         </svg>
                                     </mode-lock-toggle>
                                 </div> <!-- end mode selector -->
@@ -454,7 +454,7 @@
                         <button type="button" class="segmented__opt" aria-pressed="true" data-i18n="workouts.library">Library</button>
                     </div>
                     <page-btn class="btn btn--icon page-head__gear" prop="page" effect="page-set" param="settings" data-i18n-aria="nav.settings" aria-label="Settings" title="Settings">
-                        <svg width="22" height="22" aria-hidden="true"><use href="#icon--settings"></use></svg>
+                        <svg width="22" height="22" aria-hidden="true"><use href="#icon-settings"></use></svg>
                     </page-btn>
                 </header>
                 <div class="workouts__toolbar page-content">
@@ -537,28 +537,16 @@
                                     <h3 class="editor--header" data-i18n="workouts.intervals">Intervals</h3>
                                     <div class="editor--controls cluster cluster--wrap">
                                         <button type="button" class="btn btn--icon editor--add editor--icon" data-i18n-aria="workouts.addInterval" aria-label="Add interval" title="Add interval">
-                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24" width="24" aria-hidden="true">
-                                                <path d="M0 0h24v24H0V0z" fill="none"/>
-                                                <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
-                                            </svg>
+                                            <svg aria-hidden="true"><use href="#icon-add"></use></svg>
                                         </button>
                                         <button type="button" class="btn btn--icon editor--remove editor--icon" data-i18n-aria="workouts.removeLastInterval" aria-label="Remove last interval" title="Remove last interval">
-                                            <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path d="M0 0h24v24H0V0z" fill="none"/>
-                                                <path d="M19 13H5v-2h14v2z"/>
-                                            </svg>
+                                            <svg aria-hidden="true"><use href="#icon-remove"></use></svg>
                                         </button>
                                         <button type="button" class="btn btn--icon editor--save editor--icon" data-i18n-aria="workouts.saveWorkout" aria-label="Save workout" title="Save workout">
-                                            <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path d="M0 0h24v24H0V0z" fill="none"/>
-                                                <path d="M17 3H3v18h18V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/>
-                                            </svg>
+                                            <svg aria-hidden="true"><use href="#icon-save"></use></svg>
                                         </button>
                                         <button type="button" class="btn btn--icon editor--download editor--icon" data-i18n-aria="workouts.downloadWorkout" aria-label="Download workout (.zwo)" title="Download workout (.zwo)">
-                                            <svg xmlns="http://www.w3.org/2000/svg" height="24" width="24" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path d="M0 0h24v24H0V0z" fill="none"/>
-                                                <path d="M19 12v7H5v-7H3v9h18v-9h-2zm-6 .67l2.59-2.58L17 11.5l-5 5-5-5 1.41-1.41L11 12.67V3h2v9.67z"/>
-                                            </svg>
+                                            <svg aria-hidden="true"><use href="#icon-download"></use></svg>
                                         </button>
                                     </div>
                                 </div>
@@ -668,7 +656,7 @@
                                             tabindex="0"
                                             data-i18n-aria="ride.connectSmartTrainer" aria-label="Connect Smart Trainer">
                                 <svg class="connection-icon-switch--icon icon" aria-hidden="true">
-                                    <use href="#icon--bluetooth"></use>
+                                    <use href="#icon-bluetooth"></use>
                                 </svg>
                                 <div class="connection-icon-switch--indicator off"></div>
                             </connection-switch>
@@ -677,9 +665,7 @@
                                 <data-view class="device-card--name" prop="ble:controllable:name">--</data-view>
                             </div>
                             <div class="device-card--meta">
-                                <svg class="device-card--chevron" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/>
-                                </svg>
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
                             </div>
                         </summary>
                         <div class="device-card--body">
@@ -692,8 +678,8 @@
                                         <power-value class="data-view source-switch--value" prop="db:power1s">--</power-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -704,8 +690,8 @@
                                         <cadence-value class="data-view source-switch--value">--</cadence-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -716,8 +702,8 @@
                                         <speed-value class="data-view source-switch--value">--</speed-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -728,8 +714,8 @@
                                         <heart-rate-value class="data-view source-switch--value">--</heart-rate-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                             </div>
@@ -748,7 +734,7 @@
                                             tabindex="0"
                                             data-i18n-aria="ride.connectPowerMeter" aria-label="Connect Power Meter">
                                 <svg class="connection-icon-switch--icon icon" aria-hidden="true">
-                                    <use href="#icon--bluetooth"></use>
+                                    <use href="#icon-bluetooth"></use>
                                 </svg>
                                 <div class="connection-icon-switch--indicator off"></div>
                             </connection-switch>
@@ -760,9 +746,7 @@
                                 <battery-level for="ble:powerMeter">
                                     <div class="battery--level"></div>
                                 </battery-level>
-                                <svg class="device-card--chevron" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/>
-                                </svg>
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
                             </div>
                         </summary>
                         <div class="device-card--body">
@@ -775,8 +759,8 @@
                                         <power-value class="data-view source-switch--value" prop="db:power1s">--</power-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -787,8 +771,8 @@
                                         <cadence-value class="data-view source-switch--value">--</cadence-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -799,8 +783,8 @@
                                         <speed-value class="data-view source-switch--value">--</speed-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                             </div>
@@ -817,7 +801,7 @@
                                             tabindex="0"
                                             data-i18n-aria="ride.connectSpeedCadence" aria-label="Connect Speed and Cadence">
                                 <svg class="connection-icon-switch--icon icon" aria-hidden="true">
-                                    <use href="#icon--bluetooth"></use>
+                                    <use href="#icon-bluetooth"></use>
                                 </svg>
                                 <div class="connection-icon-switch--indicator off"></div>
                             </connection-switch>
@@ -829,9 +813,7 @@
                                 <battery-level for="ble:speedCadenceSensor">
                                     <div class="battery--level"></div>
                                 </battery-level>
-                                <svg class="device-card--chevron" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/>
-                                </svg>
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
                             </div>
                         </summary>
                         <div class="device-card--body">
@@ -844,8 +826,8 @@
                                         <cadence-value class="data-view source-switch--value">--</cadence-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -856,8 +838,8 @@
                                         <speed-value class="data-view source-switch--value">--</speed-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                             </div>
@@ -875,7 +857,7 @@
                                             tabindex="0"
                                             data-i18n-aria="ride.connectHrm" aria-label="Connect HRM">
                                 <svg class="connection-icon-switch--icon icon" aria-hidden="true">
-                                    <use href="#icon--bluetooth"></use>
+                                    <use href="#icon-bluetooth"></use>
                                 </svg>
                                 <div class="connection-icon-switch--indicator off"></div>
                             </connection-switch>
@@ -887,9 +869,7 @@
                                 <battery-level for="ble:heartRateMonitor">
                                     <div class="battery--level"></div>
                                 </battery-level>
-                                <svg class="device-card--chevron" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/>
-                                </svg>
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
                             </div>
                         </summary>
                         <div class="device-card--body">
@@ -902,8 +882,8 @@
                                         <cadence-value class="data-view source-switch--value">--</cadence-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -915,8 +895,8 @@
                                                         class="data-view source-switch--value">--</heart-rate-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                             </div>
@@ -932,14 +912,7 @@
                                                     role="button"
                                                     tabindex="0"
                                                     data-i18n-aria="ride.connectAntHrm" aria-label="Connect ANT+ HRM">
-                                        <svg class="connection-icon-switch--icon icon" xmlns="http://www.w3.org/2000/svg"
-                                            height="24"
-                                            viewBox="0 0 24 24"
-                                            width="24"
-                                            aria-hidden="true">
-                                            <path d="M22 9V7h-2V5c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2v-2h-2V9h2zm-4 10H4V5h14v14zM6 13h5v4H6zm6-6h4v3h-4zM6 7h5v5H6zm6 4h4v6h-4z"/>
-                                            <path d="M0 0h24v24H0zm0 0h24v24H0z" fill="none"/>
-                                        </svg>
+                                        <svg class="connection-icon-switch--icon icon" aria-hidden="true"><use href="#icon-memory"></use></svg>
                                         <div class="connection-icon-switch--indicator off"></div>
                                     </connection-switch>
                                     <div class="device-card--info">
@@ -957,8 +930,8 @@
                                                             class="data-view source-switch--value">--</heart-rate-value>
                                         </div>
                                         <svg class="toggle--button" aria-hidden="true">
-                                            <use class="on" href="#icon--toggle--on"></use>
-                                            <use class="off" href="#icon--toggle--off"></use>
+                                            <use class="on" href="#icon-toggle_on-fill"></use>
+                                            <use class="off" href="#icon-toggle_off"></use>
                                         </svg>
                                     </source-switch>
                                 </div>
@@ -976,7 +949,7 @@
                                             tabindex="0"
                                             data-i18n-aria="ride.connectMoxy" aria-label="Connect Moxy">
                                 <svg class="connection-icon-switch--icon icon" aria-hidden="true">
-                                    <use href="#icon--bluetooth"></use>
+                                    <use href="#icon-bluetooth"></use>
                                 </svg>
                                 <div class="connection-icon-switch--indicator off"></div>
                             </connection-switch>
@@ -988,9 +961,7 @@
                                 <battery-level for="ble:smo2">
                                     <div class="battery--level"></div>
                                 </battery-level>
-                                <svg class="device-card--chevron" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/>
-                                </svg>
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
                             </div>
                         </summary>
                         <div class="device-card--body">
@@ -1003,8 +974,8 @@
                                         <smo2-value class="data-view source-switch--value">--</smo2-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -1015,8 +986,8 @@
                                         <thb-value class="data-view source-switch--value">--</thb-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                             </div>
@@ -1033,7 +1004,7 @@
                                             tabindex="0"
                                             data-i18n-aria="ride.connectCore" aria-label="Connect CORE">
                                 <svg class="connection-icon-switch--icon icon" aria-hidden="true">
-                                    <use href="#icon--bluetooth"></use>
+                                    <use href="#icon-bluetooth"></use>
                                 </svg>
                                 <div class="connection-icon-switch--indicator off"></div>
                             </connection-switch>
@@ -1045,9 +1016,7 @@
                                 <battery-level for="ble:coreTemp">
                                     <div class="battery--level"></div>
                                 </battery-level>
-                                <svg class="device-card--chevron" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/>
-                                </svg>
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
                             </div>
                         </summary>
                         <div class="device-card--body">
@@ -1060,8 +1029,8 @@
                                         <core-body-temperature-value class="data-view source-switch--value">--</core-body-temperature-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -1072,8 +1041,8 @@
                                         <skin-temperature-value class="data-view source-switch--value">--</skin-temperature-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <source-switch class="source-switch"
@@ -1084,8 +1053,8 @@
                                         <heart-rate-value class="data-view source-switch--value">--</heart-rate-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                             </div>
@@ -1102,7 +1071,7 @@
                                             tabindex="0"
                                             data-i18n-aria="ride.connectOpenBikeControl" aria-label="Connect OpenBikeControl">
                                 <svg class="connection-icon-switch--icon icon" aria-hidden="true">
-                                    <use href="#icon--bluetooth"></use>
+                                    <use href="#icon-bluetooth"></use>
                                 </svg>
                                 <div class="connection-icon-switch--indicator off"></div>
                             </connection-switch>
@@ -1127,9 +1096,7 @@
                                             role="button"
                                             tabindex="0"
                                             data-i18n-aria="ride.connectGps" aria-label="Connect GPS">
-                                <svg class="connection-icon-switch--icon icon" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/>
-                                </svg>
+                                <svg class="connection-icon-switch--icon icon" aria-hidden="true"><use href="#icon-my_location"></use></svg>
                                 <div class="connection-icon-switch--indicator off"></div>
                             </connection-switch>
                             <div class="device-card--info">
@@ -1137,9 +1104,7 @@
                                 <data-view class="data-view device-card--name" prop="gps:name">--</data-view>
                             </div>
                             <div class="device-card--meta">
-                                <svg class="device-card--chevron" viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/>
-                                </svg>
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
                             </div>
                         </summary>
                         <div class="device-card--body">
@@ -1152,8 +1117,8 @@
                                         <speed-value class="data-view source-switch--value">--</speed-value>
                                     </div>
                                     <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon--toggle--on"></use>
-                                        <use class="off" href="#icon--toggle--off"></use>
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
                                     </svg>
                                 </source-switch>
                                 <div class="source-switch">
@@ -1186,17 +1151,17 @@
                                 <sound-control class="option--value sound--row">
                                     <button type="button" id="sound--mute" class="btn btn--icon sound--item" data-i18n-aria="settings.muteSound" data-i18n-title="settings.muteSound" aria-label="Mute sound" title="Mute sound">
                                         <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                            <use href="#icon--sound--mute"></use>
+                                            <use href="#icon-volume_off"></use>
                                         </svg>
                                     </button>
                                     <button type="button" id="sound--down" class="btn btn--icon sound--item" data-i18n-aria="settings.decreaseVolume" data-i18n-title="settings.decreaseVolume" aria-label="Decrease volume" title="Decrease volume">
                                         <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                            <use href="#icon--sound--down"></use>
+                                            <use href="#icon-volume_down"></use>
                                         </svg>
                                     </button>
                                     <button type="button" id="sound--up" class="btn btn--icon sound--item" data-i18n-aria="settings.increaseVolume" data-i18n-title="settings.increaseVolume" aria-label="Increase volume" title="Increase volume">
                                         <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                            <use href="#icon--sound--up"></use>
+                                            <use href="#icon-volume_up"></use>
                                         </svg>
                                     </button>
                                     <div id="sound--volume" class="sound--volume sound--item" aria-live="polite">
@@ -1429,50 +1394,50 @@
                     <watch-control id="watch" class="watch app-bar__controls">
                         <div id="watch-start" class="control--btn" role="button" tabindex="0" data-i18n-aria="ride.startRide" data-i18n-title="ride.startRide" aria-label="Start ride" title="Start ride">
                             <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                <use href="#icon--play-btn" />
+                                <use href="#icon-play_arrow" />
                             </svg>
                         </div>
 
                         <div id="watch-pause" class="control--btn" role="button" tabindex="0" data-i18n-aria="ride.pauseRide" data-i18n-title="ride.pauseRide" aria-label="Pause ride" title="Pause ride">
                             <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                <use href="#icon--pause-btn" />
+                                <use href="#icon-pause" />
                             </svg>
                         </div>
 
                         <div id="watch-back" class="control--btn" role="button" tabindex="0" data-i18n-aria="ride.prevInterval" data-i18n-title="ride.prevInterval" aria-label="Previous interval" title="Previous interval">
                             <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                <use href="#icon--skip-previous-btn"></use>
+                                <use href="#icon-skip_previous"></use>
                             </svg>
                         </div>
 
                         <div id="watch-lap" class="control--btn" role="button" tabindex="0" data-i18n-aria="ride.lapNext" data-i18n-title="ride.lapNext" aria-label="Lap / next interval" title="Lap / next interval">
                             <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                <use href="#icon--watch-btn"></use>
+                                <use href="#icon-timer"></use>
                             </svg>
                         </div>
 
                         <div id="watch-stop" class="control--btn" role="button" tabindex="0" data-i18n-aria="ride.endRide" data-i18n-title="ride.endRide" aria-label="End ride" title="End ride">
                             <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                <use href="#icon--stop-btn"></use>
+                                <use href="#icon-stop"></use>
                             </svg>
                         </div>
 
                         <div id="activity-save" class="control--btn" role="button" tabindex="0" data-i18n-aria="ride.saveRide" data-i18n-title="ride.saveRide" aria-label="Save ride" title="Save ride">
                             <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                <use href="#icon--file"></use>
+                                <use href="#icon-description"></use>
                             </svg>
                         </div>
 
                         <div id="activity-discard" class="control--btn" role="button" tabindex="0" data-i18n-aria="ride.discardRide" data-i18n-title="ride.discardRide" aria-label="Discard ride" title="Discard ride">
                             <svg class="control--btn--icon" width="24" height="24" aria-hidden="true">
-                                <use href="#icon--delete"></use>
+                                <use href="#icon-delete"></use>
                             </svg>
                         </div>
                     </watch-control>
                     <button type="button" class="btn btn--secondary app-bar__return" data-bar-return data-i18n="nav.rideView" hidden>Ride view</button>
                 </div>
                 <button type="button" class="app-bar__menu btn btn--icon" aria-label="Pages" data-i18n-aria="nav.pages" aria-expanded="false">
-                    <svg width="24" height="24"><use href="#icon--menu"></use></svg>
+                    <svg width="24" height="24"><use href="#icon-menu"></use></svg>
                 </button>
                 <nav id="menu" class="app-bar__tabs" aria-label="Pages" data-i18n-aria="nav.pages">
                     <page-btn id="home-tab-btn"
@@ -1481,7 +1446,7 @@
                               effect="page-set"
                               param="home">
                         <svg class="app-bar__tab-icon" width="24" height="24">
-                            <use href="#icon--home"></use>
+                            <use href="#icon-home"></use>
                         </svg>
                         <span class="app-bar__tab-label" data-i18n="nav.ride">Ride</span>
                     </page-btn>
@@ -1491,7 +1456,7 @@
                               effect="page-set"
                               param="training">
                         <svg class="app-bar__tab-icon" width="24" height="24">
-                            <use href="#icon--list"></use>
+                            <use href="#icon-list"></use>
                         </svg>
                         <span class="app-bar__tab-label" data-i18n="nav.feed">Feed</span>
                     </page-btn>
@@ -1502,7 +1467,7 @@
                               param="plan"
                               also="workouts">
                         <svg class="app-bar__tab-icon" width="24" height="24">
-                            <use href="#icon--calendar"></use>
+                            <use href="#icon-calendar_month"></use>
                         </svg>
                         <span class="app-bar__tab-label" data-i18n="nav.plan">Plan</span>
                     </page-btn>
@@ -1512,7 +1477,7 @@
                               effect="page-set"
                               param="progress">
                         <svg class="app-bar__tab-icon" width="24" height="24">
-                            <use href="#icon--trend"></use>
+                            <use href="#icon-trending_up"></use>
                         </svg>
                         <span class="app-bar__tab-label" data-i18n="nav.progress">Progress</span>
                     </page-btn>
@@ -1522,158 +1487,14 @@
                               effect="page-set"
                               param="settings">
                         <svg class="app-bar__tab-icon" width="24" height="24">
-                            <use href="#icon--settings"></use>
+                            <use href="#icon-settings"></use>
                         </svg>
                         <span class="app-bar__tab-label" data-i18n="nav.settings">Settings</span>
                     </page-btn>
                 </nav>
             </app-bar>
         </div> <!-- end wrapper -->
-        <svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
-
-            <symbol id="icon--settings" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M19.44 12.99l-.01.02c.04-.33.08-.67.08-1.01
-                            0-.34-.03-.66-.07-.99l.01.02 2.44-1.92-2.43-4.22-2.87
-                            1.16.01.01c-.52-.4-1.09-.74-1.71-1h.01L14.44 2H9.57l-.44
-                            3.07h.01c-.62.26-1.19.6-1.71 1l.01-.01-2.88-1.17-2.44 4.22 2.44
-                            1.92.01-.02c-.04.33-.07.65-.07.99 0 .34.03.68.08 1.01l-.01-.02-2.1
-                            1.65-.33.26 2.43 4.2 2.88-1.15-.02-.04c.53.41 1.1.75 1.73 1.01h-.03L9.58
-                            22h4.85s.03-.18.06-.42l.38-2.65h-.01c.62-.26 1.2-.6 1.73-1.01l-.02.04
-                            2.88 1.15 2.43-4.2s-.14-.12-.33-.26l-2.11-1.66zM12 15.5c-1.93
-                            0-3.5-1.57-3.5-3.5s1.57-3.5 3.5-3.5 3.5 1.57 3.5 3.5-1.57 3.5-3.5 3.5z"/>
-            </symbol>
-            <symbol id="icon--home" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none" />
-                <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8h5z" />
-            </symbol>
-            <symbol id="icon--trend" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/>
-            </symbol>
-            <symbol id="icon--calendar" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2zM7 12h5v5H7z"/>
-            </symbol>
-            <symbol id="icon--menu" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>
-            </symbol>
-            <symbol id="icon--list" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M4 10h12v2H4zm0-4h12v2H4zm0 8h8v2H4zm10 0v6l5-3z"/>
-            </symbol>
-
-            <symbol id="icon--play-btn" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M8 5v14l11-7L8 5z"/>
-            </symbol>
-            <symbol id="icon--pause-btn" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
-            </symbol>
-            <symbol id="icon--watch-btn" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M15 1H9v2h6V1zm-4
-                            13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42
-                            1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03
-                            9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7
-                            7-7 7 3.13 7 7-3.13 7-7 7z"/>
-            </symbol>
-            <symbol id="icon--skip-previous-btn" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M6 6h2v12H6V6zm3.5 6l8.5 6V6l-8.5 6z"/>
-            </symbol>
-            <symbol id="icon--stop-btn" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M6 6h12v12H6V6z"/>
-            </symbol>
-            <symbol id="icon--delete" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M16 9v10H8V9h8m-1.5-6h-5l-1 1H5v2h14V4h-3.5l-1-1zM18 7H6v12c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7z"/>
-            </symbol>
-            <symbol id="icon--save-btn"
-                    viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M19 12v7H5v-7H3v9h18v-9h-2zm-6 .67l2.59-2.58L17
-                            11.5l-5 5-5-5 1.41-1.41L11 12.67V3h2v9.67z"/>
-            </symbol>
-
-            <symbol id="icon--radio-off" class="radio radio-off" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path class="path" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12
-                             2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/>
-            </symbol>
-            <symbol id="icon--radio-on" class="radio radio-on" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path class="path" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0
-                             18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/>
-                <circle class="circle" cx="12" cy="12" r="5"/>
-            </symbol>
-            <symbol id="icon--options" class="workout--options-btn control--btn--icon" viewBox="0 -960 960 960">
-                <path d="M480-160q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm0-240q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm0-240q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Z"/>
-            </symbol>
-
-
-            <symbol id="icon--bluetooth" viewBox="0 0 24 24">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z"/>
-            </symbol>
-
-            <symbol id="icon--strava" viewBox="0 0 64 64">
-                <path d="M41.03 47.852l-5.572-10.976h-8.172L41.03 64l13.736-27.124h-8.18" fill="#f9b797"/>
-                <path d="M27.898 21.944l7.564 14.928h11.124L27.898 0 9.234 36.876H20.35" fill="#f05222"/>
-            </symbol>
-            <symbol id="icon--intervals" viewBox="0 0 163.28571 163.28572" >
-                <g transform="translate(-22.678572,-31.75)">
-                    <rect
-                        style="fill:#dd0447;stroke-width:0.264583"
-                        id="rect844"
-                        width="163.28571"
-                        height="163.28572"
-                        x="22.678572"
-                        y="31.75" />
-                    <g transform="matrix(1.504571,0,0,1.504571,29.141305,37.164828)"
-                        fill="currentColor">
-                        <path
-                        d="M 98.569,57.02 77.278,54.093 69.022,17.449 69.01,17.389 C 68.621,15.678 67.296,14.25 65.473,13.817 62.921,13.212 60.361,14.79 59.756,17.342 L 48.048,66.696 37.007,32.288 36.992,32.24 c -0.437,-1.327 -1.514,-2.415 -2.965,-2.803 -2.286,-0.612 -4.636,0.746 -5.247,3.032 L 22.842,54.662 1.464,57.02 c -0.633,0.07 -1.156,0.57 -1.229,1.229 -0.084,0.763 0.466,1.449 1.229,1.534 l 24.618,2.715 c 1.702,0.189 3.342,-0.871 3.825,-2.573 l 0.123,-0.434 3.177,-11.179 11.488,35.134 c 0.433,1.292 1.5,2.371 2.918,2.735 2.224,0.571 4.491,-0.769 5.062,-2.993 l 0.007,-0.026 11.338,-44.156 4.502,20.453 0.132,0.603 c 0.465,2.084 2.459,3.497 4.611,3.201 l 25.302,-3.479 c 0.604,-0.083 1.104,-0.558 1.191,-1.191 0.108,-0.765 -0.426,-1.468 -1.189,-1.573 z"
-                        id="path847" />
-                    </g>
-                </g>
-            </symbol>
-            <symbol id="icon--image" viewBox="0 -960 960 960">
-                <path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm40-80h480L570-480 450-320l-90-120-120 160Zm-40 80v-560 560Z"/>
-            </symbol>
-            <symbol id="icon--file" viewBox="0 -960 960 960">
-                <path d="M320-240h320v-80H320v80Zm0-160h320v-80H320v80ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM240-800v200-200 640-640Z"/>
-            </symbol>
-            <symbol id="icon--toggle--on" viewBox="0 0 33 20" fill="none">
-                <rect x="1.5" y="1.5" width="30" height="17" rx="8.5" stroke="currentColor" stroke-width="3"/>
-                <circle cx="23" cy="10" r="5" fill="currentColor"/>
-            </symbol>
-            <symbol id="icon--toggle--off" viewBox="0 0 33 20" fill="none">
-                <rect x="1.5" y="1.5" width="30" height="17" rx="8.5" stroke="currentColor" stroke-width="3"/>
-                <circle cx="10" cy="10" r="5" fill="currentColor"/>
-            </symbol>
-            <symbol id="icon--sound--mute" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M7 9v6h4l5 5V4l-5 5H7z"/>
-            </symbol>
-            <symbol id="icon--sound--down" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z"/>
-            </symbol>
-            <symbol id="icon--sound--up" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M0 0h24v24H0V0z" fill="none"/>
-                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
-            </symbol>
-            <symbol id="icon--lock--close" height="24px" viewBox="0 -960 960 960" width="24px" fill="currentColor">
-                <path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z"/>
-            </symbol>
-            <symbol id="icon--lock--open" height="24px" viewBox="0 -960 960 960" width="24px" fill="currentColor">
-                <path d="M240-160h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM240-160v-400 400Zm0 80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h280v-80q0-83 58.5-141.5T720-920q83 0 141.5 58.5T920-720h-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80h120q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Z"/>
-            </symbol>
-        </svg>
+        <!-- daft:icon-sprite (Material Symbols Rounded + brand glyphs, written by vite.config.mjs from src/icons) -->
         <script type="module" src="index.js"></script>
         <welcome-screen></welcome-screen>
     </body>

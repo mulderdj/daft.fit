@@ -821,8 +821,8 @@ class RouteMap extends HTMLElement {
         this.$fullBtn.setAttribute('aria-label', this.full ? 'Close full screen' : 'Full screen');
         this.$fullBtn.title = this.full ? 'Close full screen' : 'Full screen';
         this.$fullBtn.innerHTML = this.full
-            ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
-            : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+            ? '<svg aria-hidden="true"><use href="#icon-close"></use></svg>'
+            : '<svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>';
     }
 
     /** @returns {string} */

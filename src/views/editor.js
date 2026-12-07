@@ -520,20 +520,8 @@ function RowView(args = {}) {
     function template(data) {
         return `<div class="editor--row">
             <button type="button" class="editor--td select" aria-label="Select interval" aria-pressed="false">
-                <svg class="editor--radio editor--radio-off selected"
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M0 0h24v24H0V0z" fill="none"/>
-                    <path fill="currentColor" class="path" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/>
-                </svg>
-                <svg class="editor--radio editor--radio-on"
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M0 0h24v24H0V0z" fill="none"/>
-                    <path class="path" fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0
-                            18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/>
-                    <circle class="circle" cx="12" cy="12" r="5" fill="currentColor"/>
-                </svg>
+                <svg class="editor--radio editor--radio-off selected" aria-hidden="true"><use href="#icon-radio_button_unchecked"></use></svg>
+                <svg class="editor--radio editor--radio-on" aria-hidden="true"><use href="#icon-radio_button_checked"></use></svg>
             </button>
             <div class="editor--td editor--static time">${data.time}</div>
             <input class="editor--td duration" type="text" aria-label="Duration" value="${data.duration}" />
