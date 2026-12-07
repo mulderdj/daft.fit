@@ -30,6 +30,7 @@ import './sensor-panel.js';
 import './sensor-tray.js';
 import '../training/wiring.js';
 import '../training/rider-model-wiring.js';
+import '../coach/wiring.js';
 import '../tests/wiring.js';
 import './test-result.js';
 import './training/hr-thresholds.js';

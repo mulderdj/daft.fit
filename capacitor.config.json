@@ -2,6 +2,7 @@
   "appId": "fit.daft.app",
   "appName": "DAFT.fit",
   "webDir": "dist",
+  "loggingBehavior": "none",
   "android": {
     "allowMixedContent": false
   },

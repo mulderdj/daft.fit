@@ -376,6 +376,7 @@ xf.reg('ui:workout:upload', async (files, state) => {
             const { result, name } = await models.workout.readFromFile(file);
             const parsed = models.workout.parse(result, name);
             models.workouts.add(state.workouts, parsed);
+            xf.dispatch('workout:added', parsed);
             xf.dispatch('db:workouts', state);
         } catch (err) {
             const rawMsg = err?.message?.startsWith(file.name)
@@ -387,6 +388,16 @@ xf.reg('ui:workout:upload', async (files, state) => {
     if (failures.length > 0) {
         xf.dispatch('ui:modal:error:open', failures.join('<br>'));
     }
+});
+
+// a paired computer sent a ride or a workout to this phone
+xf.reg('activity:received', async (_, state) => {
+    state.activity = await models.activity.restore();
+});
+
+xf.reg('workouts:received', async (id, state) => {
+    const saved = await idb.get('workouts', id);
+    state.workouts = [...state.workouts.filter(w => w.id !== id), ...(saved?.id ? [saved] : [])];
 });
 
 // Activity & session persistence
@@ -500,7 +511,7 @@ xf.reg('app:start', async (_, state) => {
     state.sources = models.sources.set(models.sources.restore());
 
     // 8: ignoredExternalIds (local deletion isolation for Phase 5 connectors)
-    await idb.start(riders.dbName('store'), 8, DEFAULT_STORES);
+    await idb.start(riders.dbName('store'), 9, DEFAULT_STORES);   // 9: shoes
     state.workouts = await models.workouts.restore();
     state.activity = await models.activity.restore();
     state.workout = models.workout.restore(state);

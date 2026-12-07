@@ -42,6 +42,7 @@ Click the **rider pill** (top left) to open the rider menu. It has three tabs:
 - **Account.** Your daft.fit account. It is a key made on this device the first time you open the app; there is no password and nothing to sign up for. Here you find:
   - **Backup.** Choose a passphrase, and DAFT.fit gives you your key protected by it: a text that starts with `ncryptsec1`. Keep the text and the passphrase somewhere safe, apart from each other. Nobody can recover them for you.
   - **Recover Account.** On a new device (or after clearing the browser), paste the backup and type its passphrase to get your account back. The welcome screen offers this too. A key that was already on the device is kept aside, not lost.
+  - **Connected computers** (Android app) and **Your phone** (desktop app): see [Your phone and your computer](#your-phone-and-your-computer).
   - **Relays and Blossom servers** (optional): where your account publishes, if you want it to.
 - **Users.** You can keep several riders on one device. Each has their own FTP, weight, W′, workouts, rides, saved sensors and account. Switching riders reloads the app with that rider's data.
 
@@ -356,6 +357,31 @@ The app uses one layout that adapts to the screen.
 - **Phone, portrait.** The statistics panels are swiped one at a time. During a ride, the bottom bar shows only the ride controls; the pages are behind the menu button.
 - **Phone, landscape** (on the handlebars). The tiles that fit, plus the ERG, resistance and slope controls. Swipe for the next screen.
 - **Tablet, desktop and TV.** More columns and statistics side by side, scaled up on large screens.
+
+### Your phone and your computer
+
+The Android app and the desktop app (Windows, Linux) can keep each other up to date, directly, without a server in between.
+
+**Connect.** On the phone, open **Account**, **Connect a computer**, **Show code**. On the computer, open **Account**, **Connect to your phone**, and scan the code or paste its link. Check that both show the same numbers and tap **Allow**. You do this once. The phone belongs to the rider that is open on the computer at that moment.
+
+**What the computer may do.** A new computer can only read. On the phone, under **Connected computers**, you turn on the rest for each computer:
+
+| Switch | The computer may |
+|---|---|
+| Read (always on) | See your rides with their files, workouts, plan and ratings |
+| Sync rides | Add rides recorded on it, and set ratings and notes |
+| Edit plan | Add, change and remove planned workouts, events and its own workouts. Not what you already rode, or what came from intervals.icu |
+| Sync health data | Read and add HRV, sleep, weight and so on. Your own entries go before Garmin, and Garmin before intervals.icu |
+
+A computer can never delete a ride on the phone, change your FTP or settings, or get your account key.
+
+**When it syncs.** While DAFT.fit is open on both, on the same Wi-Fi, on the phone's hotspot, or with [Tailscale](https://tailscale.com) on both. For Tailscale, sync once with it turned on, so the computer learns that address. What you do on the computer without the phone waits, and is sent when the phone is back. **Your phone** on the computer shows how many changes wait.
+
+**Changed on both?** The phone's version stays, and the computer tells you.
+
+**What isn't sent.** Rides and planned workouts the computer had before you connected it, and rides you imported there from a file.
+
+**Stop.** On the phone, **Revoke** cuts a computer off at once. Its app removes the copy the next time it reaches the phone; a computer that never does keeps what it copied. On the computer, **Forget phone** removes the phone's data from that computer.
 
 ---
 

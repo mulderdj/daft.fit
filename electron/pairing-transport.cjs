@@ -31,12 +31,14 @@ class PinError extends Error {
     constructor(code, message) { super(message); this.code = code; }
 }
 
+/** Wi-Fi or hotspot, or Tailscale (100.64/10): the same rule as pairing-v2.ts */
 function isPrivateIPv4(ip) {
     const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(ip));
     if(!m) return false;
     const o = m.slice(1).map(Number);
     if(o.some((n, i) => n > 255 || String(n) !== m[i + 1])) return false;
-    return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168);
+    return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168)
+        || (o[0] === 100 && o[1] >= 64 && o[1] <= 127);
 }
 
 /** A pin from the page: {hosts: [private IPv4, ≤2], port, fingerprint: base64url SHA-256}. */

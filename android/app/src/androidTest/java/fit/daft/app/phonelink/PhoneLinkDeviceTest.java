@@ -80,7 +80,7 @@ public class PhoneLinkDeviceTest {
             InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(
                 InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName(), LocalNetworkAccess.PERMISSION);
         }
-        List<String> hosts = PrivateNetwork.hosts();
+        List<String> hosts = PrivateNetwork.hosts(java.util.Collections.emptySet());
         assertFalse("join Wi-Fi or turn on the hotspot", hosts.isEmpty());
 
         KeystoreIdentity id = KeystoreIdentity.load();

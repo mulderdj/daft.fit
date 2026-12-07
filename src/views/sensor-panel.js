@@ -7,7 +7,8 @@
 // A <connection-switch data-panel> or a <sensor-tray> button asks for it with
 // 'ui:sensor-panel' {for, anchor}; "+N" asks with {for: 'more', ids}: a list
 // of those sensors, each opening its own panel. "Log" shows the sensor's
-// connection log (src/ble/ble-log.js) with packet recording for test fixtures.
+// connection log (src/ble/ble-log.js) with packet recording for test fixtures;
+// "Packets" shows the last raw packets in its place, received (<) and sent (>).
 // The trainer's mode control is markup inside the element
 // ([data-sp-trainer]); it is moved into the panel, so it keeps working as is.
 //
@@ -19,9 +20,11 @@ import { esc } from './training/format.js';
 import { t } from '../i18n/index.js';
 import { SENSORS, icon } from './sensor-icons.js';
 import { bleLog } from '../ble/ble-log.js';
+import { uuidToName } from '../ble/uuids.js';
 import { fileHandler } from '../file.js';
 
 const LOG_SHOWN = 30;
+const PACKETS_EVERY_MS = 500;
 
 function clock(t) {
     const d = new Date(t);
@@ -71,6 +74,7 @@ class SensorPanel extends HTMLElement {
 
     disconnectedCallback() {
         this.abort?.abort();
+        clearTimeout(this.packetTimer);
     }
 
     set(id, change) {
@@ -123,12 +127,13 @@ class SensorPanel extends HTMLElement {
         if(b.dataset.sp === 'switch') xf.dispatch(`ui:${this.for}:switch`);
         if(b.dataset.sp === 'close') this.close();
         if(b.dataset.sp === 'log') { this.showLog = !this.showLog; this.render(); }
+        if(b.dataset.sp === 'packets') { this.showPackets = !this.showPackets; this.renderLog(); }
         if(b.dataset.sp === 'record') {
             if(bleLog.isRecording()) saveJson(bleLog.stopRecording(), `daft-ble-${stamp()}.json`);
             else bleLog.startRecording();
             this.renderLog();
         }
-        if(b.dataset.sp === 'save-log') saveJson({log: bleLog.list()}, `daft-ble-log-${stamp()}.json`);
+        if(b.dataset.sp === 'save-log') saveJson({log: bleLog.list(), packets: bleLog.recent()}, `daft-ble-log-${stamp()}.json`);
         if(b.dataset.sp === 'all') {
             this.close();
             xf.dispatch('ui:page-set', 'settings');
@@ -151,6 +156,7 @@ class SensorPanel extends HTMLElement {
             <div class="sp-log" data-k="log" hidden>
                 <ol class="sp-log__list" data-k="log-list" aria-label="${esc(t('ride.connectionLog'))}" data-i18n-aria="ride.connectionLog"></ol>
                 <div class="sp-log__actions">
+                    <button type="button" class="btn btn--quiet" data-sp="packets" aria-pressed="false" data-i18n="ride.packets">${esc(t('ride.packets'))}</button>
                     <button type="button" class="btn btn--quiet" data-sp="record"></button>
                     <button type="button" class="btn btn--quiet" data-sp="save-log" data-i18n="ride.saveLog">${esc(t('ride.saveLog'))}</button>
                 </div>
@@ -166,6 +172,7 @@ class SensorPanel extends HTMLElement {
         this.$log = k('log'); this.$logList = k('log-list');
         this.$logButton = this.$dialog.querySelector('[data-sp="log"]');
         this.$record = this.$dialog.querySelector('[data-sp="record"]');
+        this.$packets = this.$dialog.querySelector('[data-sp="packets"]');
         if(this.$trainer) this.$slot.append(this.$trainer);
     }
 
@@ -196,10 +203,17 @@ class SensorPanel extends HTMLElement {
 
     // newest first; the recorder keeps every sensor's packets, saved as one file
     renderLog() {
-        const entries = bleLog.list(this.for).slice(-LOG_SHOWN).reverse();
-        this.$logList.innerHTML = entries.length
-            ? entries.map(e => `<li class="sp-log__entry" data-kind="${esc(e.kind)}"><time>${clock(e.t)}</time> ${esc(e.text)}</li>`).join('')
-            : '<li class="sp-log__empty">Nothing yet</li>';
+        const entries = (this.showPackets ? bleLog.recent(this.for) : bleLog.list(this.for)).slice(-LOG_SHOWN).reverse();
+        const row = this.showPackets
+            ? p => `<li class="sp-log__entry"><time>${clock(p.t)}</time> ${p.dir === 'out' ? '&gt;' : '&lt;'} ${esc(uuidToName(p.char))} <code>${esc(p.hex)}</code></li>`
+            : e => `<li class="sp-log__entry" data-kind="${esc(e.kind)}"><time>${clock(e.t)}</time> ${esc(e.text)}</li>`;
+        this.$logList.innerHTML = entries.length ? entries.map(row).join('') : '<li class="sp-log__empty">Nothing yet</li>';
+        this.$packets.setAttribute('aria-pressed', String(!!this.showPackets));
+        // packets come several times a second and aren't announced: look again while they show
+        clearTimeout(this.packetTimer);
+        if(this.showPackets) this.packetTimer = setTimeout(() => {
+            if(this.showLog && this.$dialog.open && this.for !== 'more') this.renderLog();
+        }, PACKETS_EVERY_MS);
         const recording = bleLog.isRecording();
         this.$record.textContent = recording ? `Stop and save (${bleLog.packetCount()} packets)` : 'Record packets';
         this.$record.setAttribute('aria-pressed', String(recording));

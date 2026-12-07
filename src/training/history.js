@@ -4,8 +4,8 @@
 // source of truth: nothing here talks to a server.
 //
 // Stores (in the rider's database, see src/db.js):
-//   rideSummaries  one summary per ride; never trimmed, unlike the
-//                  'activity' store that keeps only the last 7 .fit files
+//   rideSummaries  one summary per ride; never trimmed, unlike the .fit
+//                  files in 'activity' (recorded here, and Garmin's: ride-files.js)
 //   plan           PlanEntry {id, day, workout, rideId, updatedAt, deleted, dirty}
 //   externalRides  ride summaries from outside: imported .fit files (and those
 //                  an earlier version brought in from intervals.icu or Garmin);
@@ -14,20 +14,30 @@
 //                  the day dialog, marked hidden: true; see countable())
 //
 // The app's own helpers are injected with connect({thresholds, parseWorkout,
-// toZwo}) so this module stays free of the app's start-up code.
+// toZwo, phone}) so this module stays free of the app's start-up code.
+//
+// On a computer paired with the rider's phone (`phone`, daft-backend/
+// phone-layer.js) there are two more layers: the phone's copy and the changes
+// it hasn't confirmed. They are read along with this computer's own stores and
+// never written into them. New plan entries then belong to the phone; those
+// this computer had before stay here.
 //
 
 import { xf } from '../functions.js';
 import { idb } from '../storage/idb.js';
 import { uuid } from '../storage/uuid.js';
 import { riders } from '../riders.js';
-import { upsertWellnessDay, getWellnessDays } from '../connectors/wellness-store.js';
+import { upsertWellnessDay, getWellnessDays, wellnessRecordId } from '../connectors/wellness-store.js';
+import { healthOver, withHealth } from '../daft-backend/phone-records.js';
 import { rideSummary, SUMMARY_VERSION } from './summary.js';
 import { fitToSamples } from './fit-records.js';
 import { matchRide } from './plan.js';
 import { isGoalEvent, normalizeGoalEvent, goalEventsFromPlan } from './season.js';
 import { mergeRides } from './merge.js';
+import { isRecordedHere } from './ride-files.js';
 import { effectiveLoad, restingHrOn } from './load-sources.js';
+import { shoeTotals, withDefault, retired, newShoe } from './shoes.js';
+import { today as todayDay } from './dates.js';
 
 const SUMMARIES = 'rideSummaries';
 const PLAN = 'plan';
@@ -37,6 +47,7 @@ const RATINGS = 'rideRatings';
 const INTERVALS = 'rideIntervals';
 const WELLNESS = 'wellness';
 const IGNORED_EXTERNAL = 'ignoredExternalIds';
+const SHOES = 'shoes';
 
 /** @type {Set<string>} fallback when a test opens idb without IGNORED_EXTERNAL */
 const memoryIgnoredExternal = new Set();
@@ -45,7 +56,10 @@ let remote = {
     parseWorkout: null, // .zwo text -> workout (models.workout.parse)
     toZwo: null,        // workout -> .zwo text, for intervals.icu
     thresholds: () => ({cycling: null, running: null}), // threshold heart rate per sport
+    phone: null,        // the rider's phone, on a computer paired with it
 };
+
+const phone = () => (remote.phone?.active() ? remote.phone : null);
 
 function connect(options = {}) {
     remote = {...remote, ...options};
@@ -81,6 +95,18 @@ async function externalRides() {
     } catch(e) { return []; }
 }
 
+// this device's rides and the phone's, each once
+async function mergedRides() {
+    const own = await ownSummaries();
+    const external = await externalRides();
+    const p = phone();
+    if(!p) return mergeRides(own, external);
+    const ids = new Set(own.map(s => s.id));
+    const there = (await p.rides()).filter(r => !ids.has(r.id));
+    for(const r of there) ids.add(r.id);
+    return mergeRides(own, [...there, ...external.filter(r => !ids.has(r.id))]);
+}
+
 // every workout: DAFT.fit's own and the external ones, each counted once.
 // Each carries its effective load (tss), where it came from (loadSource:
 // power, hr, rpe or estimate) and the original (rawTss); hidden rides are
@@ -93,7 +119,7 @@ async function summaries() {
     const days = await wellnessMap();
     let thresholds = {};
     try { thresholds = remote.thresholds?.() ?? {}; } catch(e) { thresholds = {}; }
-    return mergeRides(await ownSummaries(), await externalRides()).map(s => {
+    return (await mergedRides()).map(s => {
         const candidateIds = [s.id, ...(Array.isArray(s.mergedIds) ? s.mergedIds : [])];
         let rpeVal = null;
         for(const cid of candidateIds) {
@@ -117,10 +143,12 @@ async function summaries() {
 
 // Local rides eligible for phone -> desktop replica sync (excludes external
 // Garmin / intervals.icu connector pulls so deleting external rides locally
-// never pollutes daftfit-replica sync tombstones).
+// never pollutes daftfit-replica sync tombstones). Throws when a store can't
+// be read: a ride missing here counts as deleted on the computer.
 async function replicaSyncRides() {
-    const own = await ownSummaries();
-    const importedFits = (await externalRides()).filter(r => r.source === 'fit');
+    const own = await idb.read(SUMMARIES);
+    const ignored = await ignoredExternalIds();
+    const importedFits = (await idb.read(EXTERNAL)).filter(r => r.source === 'fit' && !r.deleted && !ignored.has(String(r.id)));
     return mergeRides(own, importedFits);
 }
 
@@ -128,8 +156,20 @@ async function replicaSyncRides() {
 
 async function wellnessDays(riderId = undefined) {
     try {
-        const r = riderId ?? riders.current?.()?.id ?? 'default';
-        return await getWellnessDays({rider: r, idb});
+        const current = riders.current?.()?.id ?? 'default';
+        const r = riderId ?? current;
+        const own = await getWellnessDays({rider: r, idb});
+        const p = phone();
+        if(!p || r !== current) return own;
+        // value by value the best source; of the same source, the phone's
+        const byDay = new Map(own.map(d => [d.day, d]));
+        for(const [day, there] of await p.wellness()) {
+            const mine = byDay.get(day);
+            const values = withHealth(there, healthOver(there, mine));
+            byDay.set(day, {...(mine ?? {id: wellnessRecordId(r, day), rider: r, day}), ...values,
+                ...(values.restingHr != null ? {restingHR: values.restingHr} : {}), ...(values.sleepSeconds != null ? {sleep: values.sleepSeconds} : {})});
+        }
+        return [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     } catch(e) { return []; }
 }
 
@@ -153,7 +193,28 @@ async function wellnessMap() {
 // --- how hard a workout felt ---------------------------------------------------
 
 async function ratingRecords() {
-    try { return (await idb.getAll(RATINGS)) ?? []; } catch(e) { return []; }
+    let own = [];
+    try { own = (await idb.getAll(RATINGS)) ?? []; } catch(e) {}
+    const p = phone();
+    if(!p) return own;
+    const there = await p.ratings();
+    return [...own.filter(r => !there.has(r.id)), ...there.values()];
+}
+
+// a ride on the phone has its rating there; one recorded here keeps it here too
+async function putRating(id, patch) {
+    const p = phone();
+    const there = p ? await p.hasRide(id) : false;
+    const existing = there ? (await ratingRecords()).find(r => r.id === id)
+        : await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
+    const record = {rpe: null, ...(existing ?? {}), id, ...patch, dirty: true};
+    if(there) {
+        // a phone that doesn't know shoes gets the rating without the shoe (it stays here)
+        const {shoeId, ...rest} = record;
+        await p.change([{collection: 'ratings', id, record: p.sharesShoes?.() ? record : rest}]);
+    }
+    if(!there || await idb.get(SUMMARIES, id)) await idb.put(RATINGS, record);
+    changed();
 }
 
 async function ratings() {
@@ -170,18 +231,103 @@ async function notesByRide() {
 
 // rpe 1–10, or null to take the rating away (preserving any user notes on the record)
 async function rateRide(id, rpe) {
-    const existing = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
-    const value = Number.isInteger(rpe) && rpe >= 1 && rpe <= 10 ? rpe : null;
-    await idb.put(RATINGS, {...(existing ?? {}), id, rpe: value, dirty: true});
-    changed();
+    await putRating(id, {rpe: Number.isInteger(rpe) && rpe >= 1 && rpe <= 10 ? rpe : null});
 }
 
 async function setRideNotes(id, notes) {
     if(!id) return;
-    const existing = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
-    const clean = typeof notes === 'string' && notes.trim() ? notes.trim() : null;
-    await idb.put(RATINGS, {...(existing ?? {rpe: null}), id, notes: clean, dirty: true});
+    await putRating(id, {notes: typeof notes === 'string' && notes.trim() ? notes.trim() : null});
+}
+
+// --- running shoes (training/shoes.js) ---------------------------------------------
+// On a computer paired with a phone that knows shoes, the phone's shoes are
+// the shoes: changes made here go to it (and show at once). Otherwise this
+// device's own 'shoes' store.
+
+const phoneShoes = () => { const p = phone(); return p?.sharesShoes?.() ? p : null; };
+
+async function shoes() {
+    let own = [];
+    try { own = (await idb.getAll(SHOES)) ?? []; } catch(e) {}
+    const p = phoneShoes();
+    if(!p) return own;
+    const there = await p.shoes();
+    const ids = new Set(there.map(s => s.id));
+    return [...there, ...own.filter(s => !ids.has(s.id))];
+}
+
+/** @param {Array<Record<string, any>>} list shoes to store as they are */
+async function putShoes(list) {
+    if(!list.length) return;
+    const at = Date.now();
+    const p = phoneShoes();
+    if(p) await p.change(list.map(s => ({collection: 'shoes', id: s.id, record: s})));
+    else for(const s of list) await idb.put(SHOES, {...s, updatedAt: at});
     changed();
+}
+
+/** @param {{name: string, brand?: string, startMeters?: number, retireMeters?: number, isDefault?: boolean, olderRuns?: boolean}} o */
+async function addShoe(o) {
+    const today = todayDay();
+    const shoe = newShoe({...o, id: uuid(), isDefault: false, today});
+    const all = [...(await shoes()), shoe];
+    const defaults = o.isDefault ? withDefault(all, shoe.id, today) : [];
+    if(o.isDefault && o.olderRuns) {
+        // the new default also counts for the older runs no default covered
+        const i = defaults.findIndex(s => s.id === shoe.id);
+        if(i >= 0) defaults[i] = {...defaults[i], defaults: [{from: '0000-01-01', to: null}]};
+    }
+    await putShoes(defaults.some(s => s.id === shoe.id) ? defaults : [shoe, ...defaults]);
+    return shoe.id;
+}
+
+/** name, brand, start and retire distance @param {string} id @param {Record<string, any>} patch */
+async function editShoe(id, patch) {
+    const s = (await shoes()).find(x => x.id === id);
+    if(!s) return;
+    const allowed = ['name', 'brand', 'startMeters', 'retireMeters'];
+    await putShoes([{...s, ...Object.fromEntries(Object.entries(patch).filter(([k]) => allowed.includes(k)))}]);
+}
+
+/** the default from today on; null: no default @param {string | null} id */
+async function setDefaultShoe(id) {
+    await putShoes(withDefault(await shoes(), id, todayDay()));
+}
+
+/** @param {string} id */
+async function retireShoe(id) {
+    const s = (await shoes()).find(x => x.id === id);
+    if(s && !s.retiredAt) await putShoes([retired(s, todayDay())]);
+}
+
+/** the shoes the rider chose for runs: ride id -> shoe id or 'none' */
+async function chosenShoes() {
+    let own = [];
+    try { own = (await idb.getAll(RATINGS)) ?? []; } catch(e) {}
+    const out = new Map(own.filter(r => typeof r.shoeId === 'string' && r.shoeId).map(r => [r.id, r.shoeId]));
+    if(phoneShoes()) for(const r of (await phone().ratings()).values()) if(typeof r.shoeId === 'string' && r.shoeId) out.set(r.id, r.shoeId);
+    return out;
+}
+
+/**
+ * The shoe of a run: a shoe's id, 'none', or null for the default of its day.
+ * Next to a phone that doesn't know shoes, it stays on this computer.
+ * @param {string} id @param {string | null} shoeId
+ */
+async function setRunShoe(id, shoeId) {
+    const p = phone();
+    if(p && !p.sharesShoes?.()) {
+        const own = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
+        await idb.put(RATINGS, {rpe: null, ...(own ?? {}), id, shoeId: shoeId || null});
+        changed();
+        return;
+    }
+    await putRating(id, {shoeId: shoeId || null});
+}
+
+/** each shoe with its distance, runs and warning */
+async function shoeReport() {
+    return shoeTotals(await shoes(), await summaries(), await chosenShoes());
 }
 
 // --- the intervals a rider chose for a ride or run -------------------------------
@@ -208,7 +354,15 @@ async function hiddenRecords() {
 }
 
 async function hiddenIds() {
-    return new Set((await hiddenRecords()).filter(r => r.hidden).map(r => r.id));
+    const records = await hiddenRecords();
+    const hidden = new Set(records.filter(r => r.hidden).map(r => r.id));
+    const p = phone();
+    if(p) {
+        // deleted on the phone: one recorded here is hidden, unless the rider shows it again
+        const shown = new Set(records.filter(r => !r.hidden).map(r => r.id));
+        for(const id of await p.goneRides()) if(!shown.has(id)) hidden.add(id);
+    }
+    return hidden;
 }
 
 async function setHidden(id, hidden) {
@@ -232,19 +386,28 @@ async function rememberIgnoredExternal(strId) {
     })).catch(() => {});
 }
 
-// deletes a ride and everything kept with it from this device; external IDs
-// are recorded in ignoredExternalIds without touching daftfit-replica.
+// deletes a ride and everything kept with it from this device, also the
+// copies of it merged into the one the rider sees (Garmin's, intervals.icu's);
+// external IDs are recorded in ignoredExternalIds without touching daftfit-replica.
+// A ride on the rider's phone stays there: here it is hidden
 async function deleteRide(id) {
     if(!id) return;
-    const strId = String(id);
-    await rememberIgnoredExternal(strId);
-    await Promise.all([
-        Promise.resolve(idb.remove('activity', strId)).catch(() => {}),
-        Promise.resolve(idb.remove(SUMMARIES, strId)).catch(() => {}),
-        Promise.resolve(idb.remove(EXTERNAL, strId)).catch(() => {}),
-        Promise.resolve(idb.remove(HIDDEN, strId)).catch(() => {}),
-        Promise.resolve(idb.remove(RATINGS, strId)).catch(() => {}),
-    ]);
+    const p = phone();
+    const shown = (await mergedRides()).find(s => s.id === id);
+    for(const strId of new Set([id, ...(shown?.mergedIds ?? [])].map(String))) {
+        await rememberIgnoredExternal(strId);
+        await Promise.all([
+            Promise.resolve(idb.remove('activity', strId)).catch(() => {}),
+            Promise.resolve(idb.remove(SUMMARIES, strId)).catch(() => {}),
+            Promise.resolve(idb.remove(EXTERNAL, strId)).catch(() => {}),
+            Promise.resolve(idb.remove(HIDDEN, strId)).catch(() => {}),
+            Promise.resolve(idb.remove(RATINGS, strId)).catch(() => {}),
+        ]);
+        if(p) {
+            await p.dropRide(strId);
+            if(await p.hasRide(strId)) await idb.put(HIDDEN, {id: strId, hidden: true, dirty: true});
+        }
+    }
     changed();
 }
 
@@ -316,7 +479,7 @@ function durationOnly(meta, {ftp, weight}) {
 async function backfill({ftp, weight, onProgress = () => {}} = {}) {
     const have = new Map((await ownSummaries()).map(s => [s.id, s]));
     const isCurrent = id => have.get(id)?.version === SUMMARY_VERSION;
-    const local = ((await idb.getAll('activity')) ?? []).filter(r => r?.id && !isCurrent(r.id));
+    const local = ((await idb.getAll('activity')) ?? []).filter(r => r?.id && isRecordedHere(r) && !isCurrent(r.id));
 
     const total = local.length;
     let done = 0, added = 0;
@@ -363,7 +526,7 @@ async function backfill({ftp, weight, onProgress = () => {}} = {}) {
 async function recordRide(meta, samples) {
     const s = rideSummary(samples, meta);
     await idb.put(SUMMARIES, s);
-    const chosen = meta.planEntryId ? await idb.get(PLAN, meta.planEntryId) : null;
+    const chosen = meta.planEntryId ? await planEntry(meta.planEntryId) : null;
     if(chosen && !chosen.deleted && !isGoalEvent(chosen) && !chosen.rideId) {
         await putEntry({...chosen, rideId: s.id, day: s.day});
     } else {
@@ -371,6 +534,7 @@ async function recordRide(meta, samples) {
         const entryId = matchRide(s, entries);
         if(entryId) await linkRide(entryId, s.id);
     }
+    await phone()?.sendRide(s).catch(e => console.warn(':training :phone', e));
     changed();
     return s;
 }
@@ -378,7 +542,7 @@ async function recordRide(meta, samples) {
 // "Ride this workout": announce the planned entry; the wiring loads its
 // workout on the Ride page
 async function rideWorkout(entryId) {
-    const stored = await idb.get(PLAN, entryId);
+    const stored = await planEntry(entryId);
     const e = stored && needsSteps(stored) ? readWorkout(stored) : stored;
     if(!e || e.deleted || !e.workout) return false;
     xf.dispatch('training:ride-entry', e);
@@ -387,8 +551,27 @@ async function rideWorkout(entryId) {
 
 // --- plan --------------------------------------------------------------------
 
+// with a phone: its entries, and this computer's own. An intervals.icu event
+// both devices know is one entry, the phone's
 async function allPlanEntries() {
-    return (await idb.getAll(PLAN)) ?? [];
+    const own = (await idb.getAll(PLAN)) ?? [];
+    const p = phone();
+    if(!p) return own;
+    const {records, gone} = await p.plan();
+    const events = new Set([...records.values()].map(e => e.intervalsEventId).filter(Boolean).map(String));
+    const there = id => records.has(id) || gone.has(id);
+    return [...records.values(), ...own.filter(e => !there(e.id) && !(e.intervalsEventId && events.has(String(e.intervalsEventId))) &&
+        !there(String(e.externalId ?? '').replace(/^daftfit:/, '')))];
+}
+
+async function planEntry(id) {
+    return phone() ? (await allPlanEntries()).find(e => e.id === id) : idb.get(PLAN, id);
+}
+
+// whether an entry is the phone's: it has it, or it is new
+async function isPhoneEntry(p, id) {
+    const {records, gone} = await p.plan();
+    return records.has(id) || gone.has(id) || !(await idb.get(PLAN, id));
 }
 
 // an intervals.icu entry whose steps weren't read yet (stored before the
@@ -399,12 +582,19 @@ const needsSteps = (e) => e.origin === 'intervals' && e.zwo && e.workout && !(e.
 // then merged Garmin / imported .fit fallback. Never throws: {view, source?}
 // or {reason, message}
 async function rideFile(id) {
+    const p = phone();
+    const fromPhone = async cid => {
+        const view = p ? await p.rideFile(cid) : null;
+        return view ? {view, source: 'phone-fit'} : null;
+    };
     try {
         const direct = await idb.get('activity', id);
         if(direct?.blob) {
             return {view: await toDataView(direct.blob), source: direct.source ?? 'local-fit'};
         }
-        const canonical = mergeRides(await ownSummaries(), await externalRides())
+        const there = await fromPhone(id);
+        if(there) return there;
+        const canonical = (await mergedRides())
             .find(s => s.id === id || s.mergedIds?.includes?.(id));
         if(canonical) {
             const candidates = [canonical.id, ...(canonical.mergedIds ?? [])];
@@ -414,6 +604,8 @@ async function rideFile(id) {
                 if(alt?.blob) {
                     return {view: await toDataView(alt.blob), source: alt.source ?? (cid.startsWith('garmin-') ? 'garmin-fit' : 'local-fit')};
                 }
+                const altThere = await fromPhone(cid);
+                if(altThere) return altThere;
             }
         }
     } catch(e) { /* not on this device */ }
@@ -421,7 +613,7 @@ async function rideFile(id) {
 }
 
 async function planEntries() {
-    const merged = mergeRides(await ownSummaries(), await externalRides());
+    const merged = await mergedRides();
     const canonicalRideId = new Map();
     for(const s of merged) {
         canonicalRideId.set(s.id, s.id);
@@ -441,7 +633,9 @@ async function planEntries() {
 
 async function putEntry(entry) {
     const e = {...entry, updatedAt: Math.max(Date.now(), (entry.updatedAt ?? 0) + 1), dirty: true};
-    await idb.put(PLAN, e);
+    const p = phone();
+    if(p && await isPhoneEntry(p, e.id)) await p.change([{collection: 'plan', id: e.id, record: e.deleted ? null : e}]);
+    else await idb.put(PLAN, e);
     changed();
     return e;
 }
@@ -456,6 +650,59 @@ function zwoOf(workout) {
 async function addPlanEntry(day, workout) {
     return putEntry({id: uuid(), day, workout: structuredCloneSafe(workout), rideId: null, deleted: false,
                      origin: 'auuki', zwo: zwoOf(workout), name: workout?.meta?.name ?? null});
+}
+
+// what the plan says, as text: the same plan gives the same text, whatever a
+// sync noted on its entries. Deleted ones count: putting one back is a change
+const revisionOf = entries => entries.map(e => JSON.stringify([String(e.id), e.day, !!e.deleted, e.rideId ?? null, e.name ?? null, e.event ?? null,
+    e.deleted ? null : (e.workout?.intervals ?? null)])).sort().join('\n');
+
+async function planRevision() {
+    return revisionOf(await allPlanEntries());
+}
+
+// several changes to the plan at once, for the AI tools (src/coach): all of
+// them, or none (false) when the plan isn't at `revision` any more
+async function changePlan({revision, add = [], move = [], remove = []}) {
+    const made = add.map(({id, day, workout}) => ({id, day, workout: structuredCloneSafe(workout), rideId: null, deleted: false,
+                                                   origin: 'ai', zwo: zwoOf(workout), name: workout?.meta?.name ?? null}));
+    const p = phone();
+    if(p) return changePlanWithPhone(p, {revision, made, move, remove});
+    const written = await idb.change(PLAN, all => {
+        if(revisionOf(all) !== revision) return null;
+        const byId = new Map(all.map(e => [e.id, e]));
+        const edit = (id, patch) => {
+            if(!byId.has(id)) throw new Error(`No plan entry ${id}`);
+            return {...byId.get(id), ...patch};
+        };
+        return [...made, ...move.map(m => edit(m.id, {day: m.day})), ...remove.map(id => edit(id, {deleted: true}))]
+            .map(e => ({...e, updatedAt: Math.max(Date.now(), (e.updatedAt ?? 0) + 1), dirty: true}));
+    });
+    if(written) changed();
+    return written;
+}
+
+// the same with a phone: its entries through the queue, this computer's own here
+async function changePlanWithPhone(p, {revision, made, move, remove}) {
+    const all = await allPlanEntries();
+    if(revisionOf(all) !== revision) return false;
+    const byId = new Map(all.map(e => [e.id, e]));
+    const edit = (id, patch) => {
+        if(!byId.has(id)) throw new Error(`No plan entry ${id}`);
+        return {...byId.get(id), ...patch};
+    };
+    const entries = [...made, ...move.map(m => edit(m.id, {day: m.day})), ...remove.map(id => edit(id, {deleted: true}))]
+        .map(e => ({...e, updatedAt: Math.max(Date.now(), (e.updatedAt ?? 0) + 1), dirty: true}));
+    const there = [], here = [];
+    for(const e of entries) (await isPhoneEntry(p, e.id) ? there : here).push(e);
+    if(here.length) {
+        // this computer's own, as they were a moment ago
+        const before = new Map(all.map(e => [e.id, revisionOf([e])]));
+        if(!await idb.change(PLAN, own => (here.every(h => own.some(e => e.id === h.id && revisionOf([e]) === before.get(e.id))) ? here : null))) return false;
+    }
+    if(there.length) await p.change(there.map(e => ({collection: 'plan', id: e.id, record: e.deleted ? null : e})));
+    changed();
+    return true;
 }
 
 async function goalEvents() {
@@ -474,7 +721,7 @@ async function addGoalEvent(day, event) {
 }
 
 async function updateGoalEvent(id, patch = {}) {
-    const e = await idb.get(PLAN, id);
+    const e = await planEntry(id);
     if(!e || e.deleted) return null;
     const nextDay = typeof patch.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(patch.day) ? patch.day : e.day;
     const norm = normalizeGoalEvent({...e.event, ...patch});
@@ -501,7 +748,7 @@ function readWorkout(entry) {
 }
 
 async function movePlanEntry(id, day) {
-    const e = await idb.get(PLAN, id);
+    const e = await planEntry(id);
     if(e) await putEntry({...e, day});
 }
 
@@ -509,26 +756,26 @@ async function movePlanEntry(id, day) {
 // the original is kept once, so it can come back (and syncs back to
 // intervals.icu through its .zwo)
 async function replacePlanWorkout(id, workout) {
-    const e = await idb.get(PLAN, id);
+    const e = await planEntry(id);
     if(!e) return null;
     const original = e.original ?? {workout: e.workout, zwo: e.zwo ?? null, name: e.name ?? null};
     return putEntry({...e, workout: structuredCloneSafe(workout), zwo: zwoOf(workout), name: workout?.meta?.name ?? null, original});
 }
 
 async function restorePlanWorkout(id) {
-    const e = await idb.get(PLAN, id);
+    const e = await planEntry(id);
     if(!e?.original) return e ?? null;
     const {original, ...rest} = e;
     return putEntry({...rest, workout: original.workout, zwo: original.zwo, name: original.name, original: null});
 }
 
 async function removePlanEntry(id) {
-    const e = await idb.get(PLAN, id);
+    const e = await planEntry(id);
     if(e) await putEntry({...e, deleted: true});
 }
 
 async function linkRide(entryId, rideId) {
-    const e = await idb.get(PLAN, entryId);
+    const e = await planEntry(entryId);
     if(e) await putEntry({...e, rideId});
 }
 
@@ -551,6 +798,14 @@ const history = Object.freeze({
     rateRide,
     setRideNotes,
     ratings,
+    shoes,
+    addShoe,
+    editShoe,
+    setDefaultShoe,
+    retireShoe,
+    setRunShoe,
+    chosenShoes,
+    shoeReport,
     rideIntervals,
     setRideIntervals,
     rideWorkout,
@@ -566,6 +821,8 @@ const history = Object.freeze({
     backfill,
     recordRide,
     planEntries,
+    planRevision,
+    changePlan,
     goalEvents,
     rideFile,
     addPlanEntry,
@@ -577,4 +834,4 @@ const history = Object.freeze({
     linkRide,
 });
 
-export { history, toDataView };
+export { history, summaryFromFit, toDataView };

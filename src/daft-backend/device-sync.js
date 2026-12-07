@@ -23,10 +23,14 @@
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils';
 import {
+  isTailnet,
   PairingError,
   createComputerPairing,
+  fromBase64Url,
+  normalizeScopes,
   toBase64Url,
 } from '../daft-protocol/pairing-v2.js';
+import { closedError, createComputerSignIn, featuresOf, readOk } from '../daft-protocol/device-relay.js';
 import {
   SYNC_COLLECTIONS,
   assertNoSecrets,
@@ -40,9 +44,11 @@ import {
   BLOB_MAX_BYTES,
   BlobError,
   blobFailure,
+  blobMessages,
   blobRequest,
   createBlobAssembler,
   sha256Hex,
+  validateBlobMessage,
 } from '../daft-protocol/blob-sync.js';
 
 const DEVICE_KEY = 'daftfit:device:identity.v1';
@@ -109,6 +115,7 @@ function createPairedPhoneStore(storage) {
   function save(record) {
     if (!HEX64.test(record?.rider ?? '') || !HEX64.test(record?.device ?? '')) throw new PairingError('bad-message', 'Bad phone record');
     if (record.scope !== 'read') throw new PairingError('not-allowed', 'Only read-only access is supported');
+    if (record.scopes !== undefined) record = { ...record, scopes: normalizeScopes(record.scopes) };
     assertNoSecrets(record);
     const next = all();
     next[record.rider] = record;
@@ -300,6 +307,11 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
       checkName(name);
       return (await load(rider, name)).tombstones.has(id);
     },
+    /** ids deleted on the phone @param {string} rider @param {string} name @returns {Promise<string[]>} */
+    async deletedIds(rider, name) {
+      checkName(name);
+      return [...(await load(rider, name)).tombstones.keys()];
+    },
     /**
      * A ride's file as fetched from the phone, checked again on the way out;
      * null if there is none, the ride was deleted, or the stored copy is damaged.
@@ -327,6 +339,12 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
     view,
     apply,
     putRideFile,
+    /** drop one collection, e.g. once the phone doesn't share it any more @param {string} rider @param {string} name */
+    async drop(rider, name) {
+      checkName(name);
+      cache.delete(slot(rider, name));
+      await kv.delete(slot(rider, name));
+    },
     /** drop a rider's copy and files (e.g. after unpairing) @param {string} rider */
     async forget(rider) {
       for (const name of Object.keys(SYNC_COLLECTIONS)) {
@@ -344,8 +362,36 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
 // --- sync -----------------------------------------------------------------------
 
 /**
- * Reads the rider's data over an open channel. Sends only `req` and `close`
- * (computerRequest refuses anything else); every incoming frame is
+ * Where to look for the phone next time: where it is now, and the last address
+ * of the other kind (Wi-Fi or Tailscale), so a sync at home doesn't lose the
+ * way in from elsewhere. The certificate decides whether it is the phone.
+ * @param {string[]} now @param {string[]} before
+ */
+function knownHosts(now, before) {
+  const other = before.find((h) => !now.some((n) => isTailnet(n) === isTailnet(h)));
+  return other ? [...now.slice(0, 1), other] : now.slice(0, 2);
+}
+
+/**
+ * What the phone allows from now on. Health data comes and goes with its
+ * permission: newly allowed, the next sync starts from the beginning (the
+ * days from before are older than the last position); taken away, it goes.
+ * @param {{phones: ReturnType<typeof createPairedPhoneStore>, replica: ReturnType<typeof createReplicaStore>, rider: string, scopes: string[], features?: string[]}} o features: what the phone's app can sync (undefined: unchanged)
+ */
+async function useScopes({ phones, replica, rider, scopes, features }) {
+  const had = (phones.get(rider)?.scopes ?? []).includes('write:wellness');
+  const has = scopes.includes('write:wellness');
+  // a phone that just learnt shoes (its app was updated): everything again, so older records come too
+  const newShoes = features !== undefined && features.includes('shoes') && !(phones.get(rider)?.features ?? []).includes('shoes');
+  phones.update(rider, { scopes, ...(features !== undefined ? { features } : {}), ...((has && !had) || newShoes ? { cursor: 0 } : {}) });
+  if (had && !has) await replica.drop(rider, 'wellness');
+}
+
+/**
+ * Reads the rider's data over an open channel. `send` takes only `req`,
+ * `blob-req` and `close`; changes and ride files the rider made here go
+ * through sendChange and sendFile, signed (device-relay.ts), and the phone
+ * decides. Every incoming frame is
  * authenticated, checked and screened for secrets before it is merged.
  * Any failure closes the channel and reports {state: 'failed', code}.
  * @param {{
@@ -361,12 +407,12 @@ function createReplicaStore({ kv = memoryKeyValue() } = {}) {
 function createDeviceSync({ channel, transport, rider, phones, replica, onStatus = () => {}, fileIdleMs = 60_000 }) {
   let stopped = false;
   let queue = Promise.resolve();
-  /** @type {ReturnType<typeof setTimeout> | undefined} a file asked for, and the phone has gone quiet */
+  /** @type {ReturnType<typeof setTimeout> | undefined} waiting for an answer, and the phone has gone quiet */
   let idle;
   const disarm = () => { clearTimeout(idle); idle = undefined; };
   const arm = () => {
     disarm();
-    idle = setTimeout(() => fail(new PairingError('closed', 'The phone stopped sending the ride file')), fileIdleMs);
+    idle = setTimeout(() => fail(new PairingError('closed', 'The phone stopped answering')), fileIdleMs);
     /** @type {any} */ (idle)?.unref?.();   // node (tests): don't hold the process open
   };
 
@@ -380,6 +426,27 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
   let fetching = null;
   /** @type {string | null} a refused file whose remaining chunks are still arriving */
   let draining = null;
+  /** @type {Array<{resolve: () => void, reject: (e: unknown) => void}>} waiting for the end of an answer */
+  let pulls = [];
+  /** @type {Map<string, {resolve: (v: {ok: boolean, code: any}) => void, reject: (e: unknown) => void}>} changes sent, by event */
+  const changes = new Map();
+  /** @type {{put: any, bytes: Uint8Array, sending: boolean, resolve: () => void, reject: (e: unknown) => void} | null} */
+  let upload = null;
+
+  /** nothing more will come @param {unknown} err */
+  function dropWaiting(err) {
+    const all = [...pulls, ...changes.values(), ...(upload ? [upload] : [])];
+    pulls = [];
+    changes.clear();
+    upload = null;
+    for (const w of all) w.reject(err);
+  }
+
+  /** @param {unknown} msg */
+  const seal = (msg) => {
+    if (stopped) throw new PairingError('closed', 'The connection was closed');
+    transport.send(channel.seal(msg));
+  };
 
   /** @param {unknown} err */
   function fail(err) {
@@ -388,15 +455,15 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     channel.close();
     try { transport.close(); } catch { /* already gone */ }
     dropFiles(err);
+    dropWaiting(err);
     onStatus({ state: 'failed', ...syncFailure(err) });
   }
 
-  /** the one way out: refuses anything but a read request @param {unknown} msg */
+  /** refuses anything but a read request @param {unknown} msg */
   function send(msg) {
     const m = /** @type {any} */ (msg);
     const out = m && typeof m === 'object' && m.type === 'blob-req' ? blobRequest(m) : computerRequest(m);
-    if (stopped) throw new PairingError('closed', 'The connection was closed');
-    transport.send(channel.seal(out));
+    seal(out);
   }
 
   // --- ride files ---
@@ -433,8 +500,36 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     })().catch((err) => finish(job, err));
   }
 
+  /** the phone's answer to a file sent from here @param {NonNullable<typeof upload>} u @param {any} msg */
+  async function handleUpload(u, msg) {
+    if (msg.type === 'blob-error') {
+      const refused = /** @type {import('../daft-protocol/blob-sync').BlobErrorMessage} */ (validateBlobMessage(msg));
+      upload = null;
+      disarm();
+      u.reject(new BlobError(refused.code, 'The phone didn\'t take the ride file'));
+    } else if (msg.sha256 !== u.put.sha256) {
+      throw new PairingError('bad-message', 'An answer about another file');
+    } else if (msg.type === 'blob-stored') {
+      upload = null;
+      disarm();
+      u.resolve();
+    } else if (!u.sending) {
+      u.sending = true;
+      for (const part of blobMessages({ ride: u.put.ride, bytes: u.bytes })) {
+        if (upload !== u || stopped) return;
+        seal(part);
+        arm();
+        await null;
+      }
+    }
+  }
+
   /** one message of a file transfer @param {any} msg */
   async function handleFile(msg) {
+    if (upload && msg.ride === upload.put.ride && ['blob-ready', 'blob-stored', 'blob-error'].includes(msg.type)) {
+      await handleUpload(upload, msg);
+      return;
+    }
     const terminal = msg.type !== 'blob-chunk';
     if (draining) {
       if (msg.ride !== draining) throw new PairingError('bad-message', 'A file nobody asked for');
@@ -468,12 +563,32 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
       await handleFile(opened);
       return;
     }
+    const ok = readOk(opened);
+    if (ok) {
+      const waits = changes.get(ok.eventId);
+      if (!waits) throw new PairingError('bad-message', 'An answer to a change nobody sent');
+      changes.delete(ok.eventId);
+      disarm();
+      waits.resolve({ ok: ok.ok, code: ok.code });
+      return;
+    }
+    // the rider changed what this computer may do
+    if (opened && typeof opened === 'object' && opened.type === 'welcome') {
+      const scopes = normalizeScopes(opened.grant?.scopes);
+      await useScopes({ phones, replica, rider, scopes, features: featuresOf(opened.features) });
+      onStatus({ state: 'access', scopes });
+      return;
+    }
     const msg = validatePhoneMessage(opened, { rider });
     if (msg.type === 'error') throw new PairingError(msg.code, 'The phone stopped the sync');
     const changed = await replica.apply(rider, msg);
     phones.update(rider, { cursor: msg.cursor, lastSyncAt: Date.now() });
     // more: true while a large answer is still arriving
     onStatus({ state: 'synced', cursor: msg.cursor, changed, more: msg.more === true });
+    if (!pulls.length) return;
+    if (msg.more === true) { arm(); return; }
+    disarm();
+    pulls.shift()?.resolve();
   }
 
   transport.onMessage((frame) => {
@@ -484,12 +599,50 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
 
   const api = Object.freeze({
     /** ask for everything since the last sync */
-    request(collections = Object.keys(SYNC_COLLECTIONS)) {
+    request(collections = Object.keys(SYNC_COLLECTIONS).filter((c) => (c !== 'wellness' || (phones.get(rider)?.scopes ?? []).includes('write:wellness'))
+        && (c !== 'shoes' || (phones.get(rider)?.features ?? []).includes('shoes')))) {
       const since = phones.get(rider)?.cursor ?? 0;
       send({ type: 'req', since, collections });
       onStatus({ state: 'syncing', since });
     },
+    /** request(), and wait until all of it is in the copy @returns {Promise<void>} */
+    pull() {
+      return new Promise((resolve, reject) => {
+        try { api.request(); } catch (err) { reject(err); return; }
+        pulls.push({ resolve, reject });
+        arm();
+      });
+    },
     send,
+    /**
+     * A signed change (createWriteEvent). Resolves with the phone's answer;
+     * rejects only when the connection ends.
+     * @param {{id: string}} event
+     * @returns {Promise<{ok: boolean, code: import('../daft-protocol/device-relay').WriteCode | null}>}
+     */
+    sendChange(event) {
+      return new Promise((resolve, reject) => {
+        assertNoSecrets(event);
+        seal(['EVENT', event]);
+        changes.set(event.id, { resolve, reject });
+        arm();
+      });
+    },
+    /**
+     * A ride's file, one at a time (createBlobPut). Resolves once the phone
+     * has it; rejects with a BlobError when it doesn't take it.
+     * @param {import('../daft-protocol/device-relay').BlobPut} put @param {Uint8Array} bytes
+     * @returns {Promise<void>}
+     */
+    sendFile(put, bytes) {
+      return new Promise((resolve, reject) => {
+        if (upload || fetching || draining) throw new BlobError('bad-message', 'Another file is on its way');
+        if (put.size !== bytes.length || put.sha256 !== sha256Hex(bytes)) throw new BlobError('hash-mismatch', 'The file isn\'t the one that was signed');
+        seal(put);
+        upload = { put, bytes, sending: false, resolve, reject };
+        arm();
+      });
+    },
     /**
      * One ride's file from the phone, checked and kept read-only in the
      * replica. Resolves {ride, sha256, size}; rejects with a BlobError
@@ -517,13 +670,13 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
      * at a time. Reports {state: 'file-progress', done, total} as it goes and
      * {state: 'files', fetched, failed} when done (also when the connection
      * ends half-way: what arrived is kept). Never rejects for a file.
-     * @param {{limit?: number}} [options]
+     * @param {{limit?: number, skip?: (ride: string) => Promise<boolean>}} [options]
      */
-    async fetchMissingFiles({ limit = Infinity } = {}) {
+    async fetchMissingFiles({ limit = Infinity, skip = async () => false } = {}) {
       /** @type {string[]} */ const missing = [];
       for (const r of await replica.view.list(rider, 'rides')) {
         if (missing.length >= limit) break;
-        if ((await replica.view.rideFileStatus(rider, r.id)) === 'missing') missing.push(r.id);
+        if ((await replica.view.rideFileStatus(rider, r.id)) === 'missing' && !(await skip(r.id))) missing.push(r.id);
       }
       /** @type {string[]} */ const fetched = [];
       /** @type {Array<{ride: string, code: string}>} */ const failed = [];
@@ -552,6 +705,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
       channel.close();
       try { transport.close(); } catch { /* already gone */ }
       dropFiles(new PairingError('closed', 'The connection was closed'));
+      dropWaiting(new PairingError('closed', 'The connection was closed'));
       onStatus({ state: 'stopped' });
     },
     /** resolves when every frame received so far is handled */
@@ -573,13 +727,14 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
  *   transport: Transport,
  *   phones: ReturnType<typeof createPairedPhoneStore>,
  *   replica: ReturnType<typeof createReplicaStore>,
+ *   profile?: string,
  *   onStatus?: (s: SyncStatus) => void,
  *   now?: number,
  *   approvalTimeoutMs?: number,
  *   signal?: AbortSignal,
- * }} o
+ * }} o profile: the profile on this computer the phone's data belongs to
  */
-function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica, onStatus = () => {}, now, approvalTimeoutMs = 180_000, signal }) {
+function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica, profile, onStatus = () => {}, now, approvalTimeoutMs = 180_000, signal }) {
   return new Promise((resolve, reject) => {
     let done = false;
     /** @type {ReturnType<typeof createComputerPairing> | null} */
@@ -622,7 +777,7 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
           const refused = validatePhoneMessage(msg, { rider: '' });
           throw new PairingError(refused.type === 'error' ? refused.code : 'bad-message', 'The phone refused this computer');
         }
-        const { grant, channel } = pairing.acceptApproval(msg);
+        const { grant, channel, features } = pairing.acceptApproval(msg);
         done = true;
         clearTimeout(timer);
         phones.save({
@@ -630,10 +785,16 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
           device: grant.device,
           name: grant.name,
           scope: grant.scope,
+          // a phone from before Phase 7 gives no id: this computer can't sign in there again
+          ...(grant.id ? { grantId: grant.id, scopes: grant.scopes } : {}),
           pin: { hosts: pairing.pin.hosts, port: pairing.pin.port, fingerprint: toBase64Url(pairing.pin.fingerprint) },
           pairedAt: grant.issuedAt,
           cursor: 0,
+          features,
+          ...(profile ? { profile } : {}),
         });
+        // a profile has one phone
+        if (profile) for (const p of phones.list()) if (p.profile === profile && p.rider !== grant.rider) phones.update(p.rider, { profile: null });
         onStatus({ state: 'paired', grant });
         /** @type {Transport} */
         const relay = {
@@ -663,7 +824,93 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
   });
 }
 
+/**
+ * Connects again to a phone this computer is paired with, without a code:
+ * signs in with the device key and resolves with the sync. The phone's
+ * current addresses and what it allows are kept. Rejects with a PairingError:
+ * revoked, not-allowed, other-rider, busy, closed, ...
+ * @param {{
+ *   rider: string,
+ *   deviceKeys: ReturnType<typeof createDeviceKeyStore>,
+ *   transport: Transport,
+ *   phones: ReturnType<typeof createPairedPhoneStore>,
+ *   replica: ReturnType<typeof createReplicaStore>,
+ *   onStatus?: (s: SyncStatus) => void,
+ *   timeoutMs?: number,
+ * }} o
+ */
+function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus = () => {}, timeoutMs = 15_000 }) {
+  return new Promise((resolve, reject) => {
+    const record = phones.get(rider);
+    /** @type {ReturnType<typeof createComputerSignIn> | null} */
+    let signIn = null;
+    let done = false;
+    /** @type {((frame: any) => void) | null} */
+    let forward = null;
+    /** @type {((reason?: unknown) => void) | null} */
+    let closed = null;
+    /** @param {unknown} err */
+    const failed = (err) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signIn?.cancel();
+      try { transport.close(); } catch { /* already gone */ }
+      reject(err);
+    };
+    const timer = setTimeout(() => failed(new PairingError('closed', 'The phone didn\'t answer')), timeoutMs);
+
+    transport.onMessage((msg) => {
+      if (forward) return forward(msg);
+      if (done) return;
+      try {
+        const refused = closedError(msg);
+        if (refused) throw refused;
+        if (msg?.type === 'error') throw new PairingError('not-allowed', 'The phone refused this computer');
+        if (!signIn) {
+          const keys = deviceKeys.ensure();
+          try {
+            signIn = createComputerSignIn({
+              message: msg, fingerprint: fromBase64Url(record.pin.fingerprint, 32), grantId: record.grantId, rider, deviceSecretKey: keys.secretKey,
+            });
+          } finally {
+            keys.secretKey.fill(0);
+          }
+          transport.send(signIn.reply);
+          return;
+        }
+        const { welcome, channel } = signIn.open(msg);
+        done = true;
+        clearTimeout(timer);
+        phones.update(rider, { pin: { ...record.pin, hosts: knownHosts(welcome.hosts, record.pin.hosts), port: welcome.port } });
+        /** @type {Transport} */
+        const relay = {
+          send: (m) => transport.send(m),
+          close: () => transport.close(),
+          onMessage: (cb) => { forward = cb; },
+          onClose: (cb) => { closed = cb; },
+        };
+        const sync = createDeviceSync({ channel, transport: relay, rider, phones, replica, onStatus });
+        useScopes({ phones, replica, rider, scopes: welcome.grant.scopes, features: welcome.features }).then(() => {
+          onStatus({ state: 'connected', scopes: welcome.grant.scopes });
+          resolve({ sync, scopes: welcome.grant.scopes });
+        }).catch((err) => { sync.stop(); reject(err); });
+      } catch (err) {
+        failed(err);
+      }
+    });
+    transport.onClose((reason) => (closed ? closed(reason) : failed(reason ?? new PairingError('closed', 'The phone disconnected'))));
+
+    if (!record?.grantId || deviceKeys.pubkey() !== record.device) {
+      failed(new PairingError('not-allowed', 'This computer has to be paired again'));
+      return;
+    }
+    try { transport.send(['AUTH']); } catch (err) { failed(err); }
+  });
+}
+
 export {
+  signInToPhone,
   DEVICE_KEY,
   PHONES_KEY,
   createDeviceKeyStore,

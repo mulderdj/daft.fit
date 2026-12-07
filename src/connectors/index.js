@@ -15,10 +15,10 @@ import { riders as defaultRiders } from '../riders.js';
 import { history as defaultHistory } from '../training/history.js';
 import { thresholds as defaultThresholds } from '../training/rider-thresholds.js';
 import { sameRide } from '../training/merge.js';
-import { fitToSamples } from '../training/fit-records.js';
-import { rideSummary } from '../training/summary.js';
 import { createConnectorVault } from './vault.js';
 import { upsertWellnessBatch } from './wellness-store.js';
+import { connectorFetch } from './transport.js';
+import { createGarminFiles } from './garmin-files.js';
 import {
     PERSONAL_USE_NOTICE,
     REVOKED_MESSAGE,
@@ -52,7 +52,12 @@ const GARMIN_ACTIVITY_FIRST_DAYS = 365;
 const GARMIN_ACTIVITY_OVERLAP_DAYS = 7;
 const INTERVALS_FIRST_DAYS = 365;
 const INTERVALS_OVERLAP_DAYS = 7;
+const FAILED_PAUSE_MS = 60_000;        // before a background sync tries again after one that failed
 const GARMIN_PAGE_SIZE = 100;
+const GARMIN_FILES_BACKGROUND = 25;   // .fit files per sync the rider didn't ask for; Sync Now gets them all
+const GARMIN_FILES_NOTIFY = 25;       // the screens follow after this many files
+const GARMIN_FILE_PAUSE_MS = 250;
+const GARMIN_FILE_FAILURES = 3;       // in a row: leave the rest for the next sync
 
 /** @param {number} ms */
 function isoDay(ms) {
@@ -83,6 +88,7 @@ function isoDay(ms) {
  *   maxRetries?: number,
  *   parseWorkout?: (text: string) => any,
  *   toZwo?: (workout: any) => string | null,
+ *   profile?: () => { ftp?: number, weight?: number },
  * }} [options]
  */
 function createConnectorSync(options = {}) {
@@ -97,14 +103,19 @@ function createConnectorSync(options = {}) {
     const maxCooldownMs = options.maxCooldownMs ?? DEFAULT_MAX_COOLDOWN_MS;
     let parseWorkout = options.parseWorkout ?? parseZwoLite;
     let toZwo = options.toZwo ?? writeZwoLite;
+    let profile = options.profile ?? (() => ({}));
+    const fetchImpl = options.fetch ?? connectorFetch;
+    const sleep = options.sleep ?? ((ms) => new Promise((r) => { setTimeout(r, ms); }));
+    const files = createGarminFiles({ idb, profile: () => profile() });
 
     /**
-     * Allows the browser app shell to wire full DOM ZWO codecs at startup.
-     * @param {{ parseWorkout?: (text: string) => any, toZwo?: (workout: any) => string | null }} codecs
+     * Allows the browser app shell to wire full DOM ZWO codecs and the rider's FTP and weight at startup.
+     * @param {{ parseWorkout?: (text: string) => any, toZwo?: (workout: any) => string | null, profile?: () => { ftp?: number, weight?: number } }} codecs
      */
     function connect(codecs = {}) {
         if (typeof codecs.parseWorkout === 'function') parseWorkout = codecs.parseWorkout;
         if (typeof codecs.toZwo === 'function') toZwo = codecs.toZwo;
+        if (typeof codecs.profile === 'function') profile = codecs.profile;
     }
 
     const vault = options.vault ?? createConnectorVault({
@@ -114,7 +125,7 @@ function createConnectorSync(options = {}) {
     });
 
     const garminClient = createGarminClient({
-        fetch: options.fetch,
+        fetch: fetchImpl,
         baseUrl: options.garminBaseUrl,
         now,
         sleep: options.sleep,
@@ -124,7 +135,7 @@ function createConnectorSync(options = {}) {
     });
 
     const intervalsClient = createIntervalsClient({
-        fetch: options.fetch,
+        fetch: fetchImpl,
         baseUrl: options.intervalsBaseUrl,
         now,
         sleep: options.sleep,
@@ -149,7 +160,17 @@ function createConnectorSync(options = {}) {
      */
     function computeRateLimitCooldownMs(strikes, retryAfterMs = 0) {
         const expMs = cooldownBaseMs * (2 ** Math.max(0, strikes - 1));
-        return Math.min(maxCooldownMs, Math.max(retryAfterMs || 0, expMs));
+        return Math.max(retryAfterMs || 0, Math.min(maxCooldownMs, expMs));
+    }
+
+    /**
+     * Whether a sync nobody asked for should wait: one worked or was tried a moment ago.
+     * @param {Record<string, any>} meta
+     * @param {number} t
+     */
+    function tooSoon(meta, t) {
+        return t - (meta.lastSyncAt ?? -Infinity) < minSyncIntervalMs
+            || t - (meta.lastAttemptAt ?? -Infinity) < Math.min(minSyncIntervalMs, FAILED_PAUSE_MS);
     }
 
     function emitStatus() {
@@ -258,7 +279,7 @@ function createConnectorSync(options = {}) {
         );
         emitStatus();
         if (syncOnConnect) {
-            await syncGarmin({ manual: true });
+            await syncGarmin({ manual: true, maxFiles: GARMIN_FILES_BACKGROUND });
         }
         return getStatus().garmin;
     }
@@ -272,11 +293,159 @@ function createConnectorSync(options = {}) {
         return emitStatus().garmin;
     }
 
+    /** @param {Record<string, any>} creds */
+    function garminSession(creds) {
+        return garminClient.session({
+            apiKey: creds.apiKey,
+            token: creds.token ?? null,
+            tokenExp: creds.tokenExp ?? null,
+            onToken: async ({ token, tokenExp }) => {
+                await vault.saveCredentials('garmin', { apiKey: creds.apiKey, token, tokenExp }, {}, { ifKey: creds.apiKey });
+            },
+        });
+    }
+
     /**
-     * Pulls Garmin LTHR zones, 28-day wellness windows, and activities.
-     * @param {{ manual?: boolean, downloadFitIds?: string[] }} [opts]
+     * Records why Garmin stopped answering: the key wiped when revoked, a
+     * longer wait after each 429, else the message. Nothing when the key it
+     * happened with was wiped or replaced meanwhile.
+     * @param {any} e
+     * @param {string} apiKey
+     * @returns {{ error?: string, skipped?: string, revoked?: boolean, rateLimited?: boolean, cooldownMs?: number, strikes?: number, status: ReturnType<typeof computeGarminStatus> }}
      */
-    async function syncGarmin({ manual = false, downloadFitIds = [] } = {}) {
+    function garminFailure(e, apiKey) {
+        if (!vault.holds('garmin', apiKey)) return { skipped: 'disconnected', status: getStatus().garmin };
+        const meta = vault.getMeta('garmin') ?? {};
+        if (e?.revoked) {
+            vault.wipeCredentials('garmin', {
+                keepMeta: {
+                    expiresOn: meta.expiresOn ?? null,
+                    lastSyncAt: now(),
+                    revoked: true,
+                    lastError: REVOKED_MESSAGE,
+                },
+            });
+            emitStatus();
+            return { error: REVOKED_MESSAGE, revoked: true, status: getStatus().garmin };
+        }
+        if (e?.rateLimited || e?.status === 429) {
+            const strikes = Number(meta.rateLimitStrikes ?? 0) + 1;
+            const waitMs = computeRateLimitCooldownMs(strikes, e.retryAfterMs);
+            vault.updateMeta('garmin', {
+                rateLimitStrikes: strikes,
+                rateLimitedUntil: now() + waitMs,
+                lastError: e.message || 'Garmin rate limit reached.',
+            });
+            emitStatus();
+            return { error: e.message, rateLimited: true, cooldownMs: waitMs, strikes, status: getStatus().garmin };
+        }
+        const message = String(e?.message ?? e).slice(0, 300);
+        vault.updateMeta('garmin', { lastError: message });
+        emitStatus();
+        return { error: message, status: getStatus().garmin };
+    }
+
+    /**
+     * Downloads one activity's original file and keeps it. False when Garmin
+     * has no readable .fit for it; throws when Garmin refuses or can't be reached.
+     * @param {ReturnType<typeof garminSession>} session
+     * @param {string} id garmin-<activityId>
+     */
+    async function downloadFit(session, id) {
+        const activityId = id.replace(/^garmin-/, '');
+        let archive = null;
+        try {
+            archive = await session.get(
+                `/download-service/files/activity/${encodeURIComponent(activityId)}`,
+                { raw: true, accept: 'application/zip, application/x-zip-compressed, application/octet-stream' },
+            );
+        } catch (err) {
+            if (/** @type {any} */ (err)?.status !== 404) throw err;
+        }
+        const bytes = archive ? await extractFitPayload(archive) : null;
+        if (!bytes) {
+            await files.markNone(id);
+            return false;
+        }
+        return files.keep(id, bytes);
+    }
+
+    /**
+     * Gets the .fit of every Garmin activity that misses it, newest first.
+     * What is stored stays stored when Garmin stops answering halfway.
+     * @param {ReturnType<typeof garminSession>} session
+     * @param {Set<string>} ignored
+     * @param {number} max
+     * @param {() => boolean} connected
+     */
+    async function downloadMissingFits(session, ignored, max, connected) {
+        const ids = (await files.missing((row) => isIgnoredSummary(row, ignored))).slice(0, max);
+        let stored = 0;
+        let failures = 0;
+        /** @type {string | null} */
+        let problem = null;
+        let asked = false;
+        try {
+            for (const id of ids) {
+                if (!connected()) break;
+                if (await files.relink(id)) { stored += 1; continue; }
+                if (asked) await sleep(GARMIN_FILE_PAUSE_MS);
+                asked = true;
+                try {
+                    if (await downloadFit(session, id)) stored += 1;
+                    failures = 0;
+                } catch (err) {
+                    const e = /** @type {any} */ (err);
+                    if (e?.revoked || e?.rateLimited || e?.name === 'QuotaExceededError') throw e;
+                    problem = `Some activity files could not be downloaded. ${String(e?.message ?? e)}`.slice(0, 300);
+                    failures += 1;
+                    if (failures >= GARMIN_FILE_FAILURES) break;
+                }
+                if (stored > 0 && stored % GARMIN_FILES_NOTIFY === 0) notifyTrainingChanged();
+            }
+        } finally {
+            if (stored > 0) notifyTrainingChanged();
+        }
+        return { stored, problem };
+    }
+
+    /**
+     * The file of a Garmin activity the rider opened, downloaded when it isn't here.
+     * @param {string} id the ride's id (or that of the ride Garmin's copy was merged into)
+     * @returns {Promise<{ stored?: boolean, reason?: 'not-garmin' | 'garmin-not-connected' | 'garmin-rate-limited' | 'garmin-no-file' | 'garmin-failed' }>}
+     */
+    async function ensureRideFile(id) {
+        const isGarmin = (/** @type {any} */ x) => String(x).startsWith('garmin-');
+        const garminId = isGarmin(id)
+            ? id
+            : (await history.summaries()).find((s) => s.id === id)?.mergedIds?.find(isGarmin);
+        if (!garminId || !(await idb.get('externalRides', garminId))?.id) return { reason: 'not-garmin' };
+        return singleFlight(`file:${garminId}`, async () => {
+            if (await files.relink(garminId)) return { stored: true };
+            const meta = vault.getMeta('garmin');
+            if (!meta?.hasSecret) return { reason: 'garmin-not-connected' };
+            if (meta.rateLimitedUntil > now()) return { reason: 'garmin-rate-limited' };
+            const creds = await vault.openCredentials('garmin').catch(() => null);
+            if (!creds?.apiKey) return { reason: 'garmin-not-connected' };
+            try {
+                if (!await downloadFit(garminSession(creds), garminId)) return { reason: 'garmin-no-file' };
+                notifyTrainingChanged();
+                return { stored: true };
+            } catch (err) {
+                const failed = garminFailure(err, creds.apiKey);
+                if (failed.revoked || failed.skipped) return { reason: 'garmin-not-connected' };
+                return { reason: failed.rateLimited ? 'garmin-rate-limited' : 'garmin-failed' };
+            }
+        });
+    }
+
+    /**
+     * Pulls Garmin LTHR zones, 28-day wellness windows, activities, and the
+     * .fit files still missing (all of them on Sync Now).
+     * @param {{ manual?: boolean, maxFiles?: number }} [opts]
+     * @returns {Promise<Record<string, any>>}
+     */
+    async function syncGarmin({ manual = false, maxFiles = manual ? Infinity : GARMIN_FILES_BACKGROUND } = {}) {
         return singleFlight('garmin', async () => {
             const t = now();
             const meta = vault.getMeta('garmin');
@@ -287,7 +456,7 @@ function createConnectorSync(options = {}) {
                 emitStatus();
                 return { skipped: 'rate-limited', status: getStatus().garmin };
             }
-            if (!manual && typeof meta.lastSyncAt === 'number' && t - meta.lastSyncAt < minSyncIntervalMs) {
+            if (!manual && tooSoon(meta, t)) {
                 return { skipped: 'throttled', status: getStatus().garmin };
             }
 
@@ -296,14 +465,9 @@ function createConnectorSync(options = {}) {
                 return { skipped: 'locked', status: getStatus().garmin };
             }
 
-            const session = garminClient.session({
-                apiKey: creds.apiKey,
-                token: creds.token ?? null,
-                tokenExp: creds.tokenExp ?? null,
-                onToken: async ({ token, tokenExp }) => {
-                    await vault.saveCredentials('garmin', { apiKey: creds.apiKey, token, tokenExp });
-                },
-            });
+            const session = garminSession(creds);
+            const connected = () => vault.holds('garmin', creds.apiKey);
+            vault.updateMeta('garmin', { lastAttemptAt: t });
 
             try {
                 // 1. Heart rate threshold zones
@@ -373,8 +537,10 @@ function createConnectorSync(options = {}) {
                             continue;
                         }
                         const prev = await idb.get('externalRides', summary.id);
-                        const merged = {
+                        // figures read from the activity's own file stay; its name may change at Garmin
+                        const merged = prev?.hasFit ? { ...summary, ...prev, name: summary.name, notes: prev.notes ?? summary.notes ?? null } : {
                             ...summary,
+                            fitStatus: prev?.fitStatus ?? null,
                             notes: prev?.notes ?? summary.notes ?? null,
                             workoutId: prev?.workoutId ?? summary.workoutId ?? null,
                             decoupling: prev?.decoupling ?? summary.decoupling ?? null,
@@ -386,73 +552,23 @@ function createConnectorSync(options = {}) {
                     if (list.length < GARMIN_PAGE_SIZE) break;
                 }
 
-                // 4. Optional .fit file downloads for requested Garmin activity IDs
-                let fitFilesStored = 0;
-                for (const rawId of downloadFitIds) {
-                    const cleanActId = String(rawId).replace(/^garmin-/, '');
-                    const summaryId = `garmin-${cleanActId}`;
-                    if (ignored.has(summaryId)) continue;
-                    // Never overwrite a local trainer .fit
-                    const existingActivity = await idb.get('activity', summaryId);
-                    if (existingActivity?.source === 'local') continue;
-                    const archive = await session.get(
-                        `/download-service/files/activity/${encodeURIComponent(cleanActId)}`,
-                        { raw: true, accept: 'application/zip, application/octet-stream', optional: true },
-                    );
-                    if (archive instanceof Uint8Array) {
-                        const fitBytes = await extractFitPayload(archive);
-                        if (fitBytes) {
-                            await idb.put('activity', {
-                                id: summaryId,
-                                source: 'garmin-fit',
-                                blob: new Blob([new Uint8Array(fitBytes)]),
-                                summary: { id: summaryId },
-                            });
-                            // Enrich the Garmin summary in externalRides directly from raw .fit samples
-                            try {
-                                const prev = await idb.get('externalRides', summaryId);
-                                const parsedFit = fitToSamples(new DataView(fitBytes.buffer, fitBytes.byteOffset, fitBytes.byteLength));
-                                if (parsedFit?.samples?.length > 0) {
-                                    const enriched = rideSummary(parsedFit.samples, {
-                                        id: summaryId,
-                                        start: parsedFit.start ?? prev?.start ?? now(),
-                                        name: prev?.name ?? 'Garmin Activity',
-                                        workoutId: prev?.workoutId ?? null,
-                                        ftp: parsedFit.ftp ?? prev?.ftp ?? 250,
-                                        weight: prev?.weight ?? 75,
-                                        distance: parsedFit.distance ?? prev?.distance ?? null,
-                                    });
-                                    await idb.put('externalRides', {
-                                        ...(prev ?? {}),
-                                        ...enriched,
-                                        id: summaryId,
-                                        source: 'garmin',
-                                        hasFit: true,
-                                        telemetrySource: 'garmin-fit',
-                                        sport: prev?.sport ?? parsedFit.sport ?? 'cycling',
-                                        notes: prev?.notes ?? null,
-                                        remote: prev?.remote ?? { source: 'garmin', externalId: cleanActId },
-                                    });
-                                }
-                            } catch { /* keep activity summary if fit samples cannot be parsed */ }
-                            fitFilesStored += 1;
-                        }
-                    }
-                }
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().garmin };
+                // what came in so far counts, whatever happens to the files
+                vault.updateMeta('garmin', { lastHealthDay: newestHealthDay, activitiesBackfilled: true });
+                if (wellnessUpdated > 0 || activitiesImported > 0) notifyTrainingChanged();
+
+                // 4. The .fit files still missing, also of activities imported earlier
+                const { stored: fitFilesStored, problem } = await downloadMissingFits(session, ignored, maxFiles, connected);
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().garmin };
 
                 vault.updateMeta('garmin', {
                     lastSyncAt: now(),
-                    lastError: null,
+                    lastError: problem,
                     rateLimitedUntil: null,
                     rateLimitStrikes: 0,
                     revoked: false,
-                    lastHealthDay: newestHealthDay,
-                    activitiesBackfilled: true,
                 });
                 emitStatus();
-                if (wellnessUpdated > 0 || activitiesImported > 0 || fitFilesStored > 0) {
-                    notifyTrainingChanged();
-                }
                 return {
                     activitiesImported,
                     activitiesIgnored,
@@ -461,34 +577,7 @@ function createConnectorSync(options = {}) {
                     status: getStatus().garmin,
                 };
             } catch (err) {
-                const e = /** @type {any} */ (err);
-                if (e?.revoked) {
-                    vault.wipeCredentials('garmin', {
-                        keepMeta: {
-                            expiresOn: meta.expiresOn ?? null,
-                            lastSyncAt: now(),
-                            revoked: true,
-                            lastError: REVOKED_MESSAGE,
-                        },
-                    });
-                    emitStatus();
-                    return { error: REVOKED_MESSAGE, revoked: true, status: getStatus().garmin };
-                }
-                if (e?.rateLimited || e?.status === 429) {
-                    const strikes = Number(meta.rateLimitStrikes ?? 0) + 1;
-                    const waitMs = computeRateLimitCooldownMs(strikes, e.retryAfterMs);
-                    vault.updateMeta('garmin', {
-                        rateLimitStrikes: strikes,
-                        rateLimitedUntil: now() + waitMs,
-                        lastError: e.message || 'Garmin rate limit reached.',
-                    });
-                    emitStatus();
-                    return { error: e.message, rateLimited: true, cooldownMs: waitMs, strikes, status: getStatus().garmin };
-                }
-                const message = String(e?.message ?? e).slice(0, 300);
-                vault.updateMeta('garmin', { lastError: message });
-                emitStatus();
-                return { error: message, status: getStatus().garmin };
+                return garminFailure(err, creds.apiKey);
             }
         });
     }
@@ -550,7 +639,7 @@ function createConnectorSync(options = {}) {
                 emitStatus();
                 return { skipped: 'rate-limited', status: getStatus().intervals };
             }
-            if (!manual && typeof meta.lastSyncAt === 'number' && t - meta.lastSyncAt < minSyncIntervalMs) {
+            if (!manual && tooSoon(meta, t)) {
                 return { skipped: 'throttled', status: getStatus().intervals };
             }
 
@@ -561,6 +650,8 @@ function createConnectorSync(options = {}) {
 
             const aid = normalizeAthleteId(meta.athleteId);
             const session = intervalsClient.session({ apiKey: creds.apiKey, athleteId: aid });
+            const connected = () => vault.holds('intervals', creds.apiKey);
+            vault.updateMeta('intervals', { lastAttemptAt: t });
 
             try {
                 const riderId = currentRiderId();
@@ -684,6 +775,7 @@ function createConnectorSync(options = {}) {
                     now,
                 });
 
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().intervals };
                 vault.updateMeta('intervals', {
                     lastSyncAt: now(),
                     lastError: null,
@@ -708,6 +800,7 @@ function createConnectorSync(options = {}) {
                 };
             } catch (err) {
                 const e = /** @type {any} */ (err);
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().intervals };
                 if (e?.revoked) {
                     vault.wipeCredentials('intervals', {
                         keepMeta: {
@@ -803,6 +896,7 @@ function createConnectorSync(options = {}) {
         connectGarmin,
         disconnectGarmin,
         syncGarmin,
+        ensureRideFile,
         connectIntervals,
         disconnectIntervals,
         syncIntervals,

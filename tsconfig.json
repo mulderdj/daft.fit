@@ -25,6 +25,7 @@
     "src/power-match.js",
     "src/fuelling.js",
     "src/connectors/**/*.js",
+    "src/coach/**/*.js",
     "src/training/**/*.js",
     "src/analysis/**/*.js",
     "src/views/charts/tooltip.js",

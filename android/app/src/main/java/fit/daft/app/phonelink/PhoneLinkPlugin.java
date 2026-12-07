@@ -2,6 +2,10 @@ package fit.daft.app.phonelink;
 
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.view.WindowManager;
 
@@ -19,6 +23,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * "Connect a computer" (Phase 3): the phone serves WSS on its Wi-Fi or
@@ -26,11 +31,12 @@ import java.util.List;
  * untouched, between the computer and the page (src/daft-backend/phone-host.js,
  * which runs pairing v2 and the read-only sync). See PhoneLinkServer.
  *
- *   start() -> {hosts, port, fingerprint}    rejects: no-network,
+ *   start({port?, awake?}) -> {hosts, port, fingerprint}
+ *                                            port 0: any free one; rejects: no-network,
  *                                            local-network-denied,
  *                                            local-network-undeclared, failed
  *   send({id, data}) -> {sent}
- *   disconnect({id}), stop()
+ *   disconnect({id}), stop(), awake({on})
  *   events: open {id, remote}, message {id, data}, close {id, code, reason}
  *
  * Android 17 (API 37): LAN sockets need ACCESS_LOCAL_NETWORK when the app
@@ -92,9 +98,25 @@ public class PhoneLinkPlugin extends Plugin {
         else call.reject("daft.fit isn't allowed to use the local network", "local-network-denied");
     }
 
+    /** What Android itself calls a VPN; empty when it can't say. */
+    private Set<String> vpnInterfaces() {
+        Set<String> out = new HashSet<>();
+        try {
+            ConnectivityManager cm = getContext().getSystemService(ConnectivityManager.class);
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities c = cm.getNetworkCapabilities(n);
+                LinkProperties p = cm.getLinkProperties(n);
+                if (c != null && p != null && p.getInterfaceName() != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) out.add(p.getInterfaceName());
+            }
+        } catch (RuntimeException e) {
+            // Wi-Fi and hotspot still work
+        }
+        return out;
+    }
+
     private synchronized void serve(PluginCall call) {
         stopServer();
-        List<String> hosts = PrivateNetwork.hosts();
+        List<String> hosts = PrivateNetwork.hosts(vpnInterfaces());
         if (hosts.isEmpty()) {
             call.reject("Join a Wi-Fi network or turn on the hotspot", "no-network");
             return;
@@ -125,7 +147,7 @@ public class PhoneLinkPlugin extends Plugin {
                 });
             int port = s.start();
             server = s;
-            keepScreenOn(true);
+            keepScreenOn(call.getBoolean("awake", true));
             JSObject res = new JSObject();
             res.put("hosts", new JSArray(hosts));
             res.put("port", port);
@@ -160,6 +182,13 @@ public class PhoneLinkPlugin extends Plugin {
         call.resolve();
     }
 
+    /** keeps the screen on while a computer is copying, not while merely serving */
+    @PluginMethod
+    public void awake(PluginCall call) {
+        keepScreenOn(server != null && Boolean.TRUE.equals(call.getBoolean("on", false)));
+        call.resolve();
+    }
+
     @PluginMethod
     public void status(PluginCall call) {
         PhoneLinkServer s = server;
@@ -179,7 +208,7 @@ public class PhoneLinkPlugin extends Plugin {
     }
 
     /**
-     * While the code is showing, the screen stays on: once the phone dozes,
+     * While a code is showing or a computer copies, the screen stays on: once the phone dozes,
      * Android cuts the app's network and the computer's connection just hangs
      * (seen on the OnePlus test phone).
      */

@@ -3,6 +3,8 @@
  */
 import { xf } from '../../src/functions.js';
 import '../../src/views/sensor-panel.js';
+import { bleLog } from '../../src/ble/ble-log.js';
+import { CharacteristicUUIDs } from '../../src/ble/uuids.js';
 
 HTMLDialogElement.prototype.showModal ??= function() { this.setAttribute('open', ''); };
 HTMLDialogElement.prototype.close ??= function() { this.removeAttribute('open'); };
@@ -69,6 +71,23 @@ describe('<sensor-panel>', () => {
         open('ble:controllable');
         open('ble:heartRateMonitor');
         expect(q(el, '[data-k="title"]').textContent).toBe('Heart rate');
+    });
+
+    test('the log, and the raw packets in its place', () => {
+        const el = mount();
+        bleLog.add('ble:controllable', 'connect', 'Connected to Tacx Neo 2T');
+        bleLog.packet('ble:controllable', CharacteristicUUIDs.indoorBikeData, Uint8Array.of(0x44, 0));
+        bleLog.packet('ble:controllable', CharacteristicUUIDs.fitnessMachineControlPoint, Uint8Array.of(5, 200, 0), 'out');
+        open('ble:controllable');
+        q(el, '[data-sp="log"]').click();
+        const rows = () => [...el.querySelectorAll('.sp-log__entry')].map(li => li.textContent);
+        expect(rows()[0]).toContain('Connected to Tacx Neo 2T');
+        q(el, '[data-sp="packets"]').click();
+        expect(rows()[0]).toMatch(/> .+ 05c800$/);
+        expect(rows()[1]).toMatch(/< .+ 4400$/);
+        q(el, '[data-sp="packets"]').click();
+        expect(rows()[0]).toContain('Connected');
+        el.remove();
     });
 
     test('"All sensors" closes the panel and navigates to Settings', () => {

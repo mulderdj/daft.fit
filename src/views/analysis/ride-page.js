@@ -17,6 +17,7 @@ import { confirmAction } from '../confirm.js';
 import { history as rideHistory } from '../../training/history.js';
 import { placeRiderMenu } from '../rider-pill.js';
 import { t } from '../../i18n/index.js';
+import { LocalStorageItem } from '../../storage/local-storage.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
 import './ride-insights.js';
@@ -44,8 +45,15 @@ function problemText(reason, summary) {
         'not-on-device': `This ${kind}'s file is not on this device${from !== 'DAFT.fit' ? ` (it came from ${from})` : ''}.`,
         'phone-missing': `This ${kind}'s file isn't on this computer yet. Connect to your phone again to copy it.`,
         'phone-deleted': `This ${kind} was deleted on your phone, so its file isn't kept on this computer.`,
+        'garmin-not-connected': `This ${kind}'s file is still at Garmin. Connect Garmin in Settings to download it.`,
+        'garmin-no-file': `Garmin has no .fit file for this ${kind}.`,
+        'garmin-rate-limited': 'Garmin asks to wait before the next download. Try again in a while.',
+        'garmin-failed': `This ${kind}'s file couldn't be downloaded from Garmin.`,
     })[reason] ?? `The ${kind} couldn't be loaded.`;
 }
+
+// may work a moment later
+const RETRY = new Set(['', 'garmin-rate-limited', 'garmin-failed']);
 
 let lastFrom = 'training';
 
@@ -129,14 +137,22 @@ class RidePage extends HTMLElement {
         this.rideId = id;
         this.showing = true;
         const token = this.token = Symbol();
-        const summary = src ? await src.summary(id) : null;
+        let summary = src ? await src.summary(id) : null;
         if(token !== this.token) return;
         if(!summary) { this.renderNotFound(); return; }
         this.summary = summary;
         this.renderShell(summary);
         try {
-            const [got, context] = await Promise.all([src.ride(id), src.context(summary)]);
+            let [got, context] = await Promise.all([src.ride(id, {download: true}), src.context(summary)]);
             if(token !== this.token) return;
+            // its file just came from Garmin: the summary now has the file's figures
+            if(got.downloaded) {
+                summary = await src.summary(id) ?? summary;
+                context = await src.context(summary);
+                if(token !== this.token) return;
+                this.summary = summary;
+                this.renderShell(summary);
+            }
             if(!got.ride) { this.renderProblem(problemText(got.reason, summary), got.reason); return; }
             const ride = got.ride;
             // the FTP the ride was ridden with (kept in its summary), else today's
@@ -253,7 +269,7 @@ class RidePage extends HTMLElement {
 
     // what the rider can do about it: try again, when it may work then
     renderProblem(text, reason = '') {
-        const action = !reason ? `<button type="button" class="btn btn--secondary" data-rp-retry data-i18n="analysis.tryAgain">${esc(t('analysis.tryAgain'))}</button>` : '';
+        const action = RETRY.has(reason) ? `<button type="button" class="btn btn--secondary" data-rp-retry data-i18n="analysis.tryAgain">${esc(t('analysis.tryAgain'))}</button>` : '';
         this.querySelector('.rp-body').innerHTML = `<div class="rp-problem card"><p>${esc(text)}</p>${action}</div>`;
     }
 
@@ -282,7 +298,8 @@ class RidePage extends HTMLElement {
             ${this.run ? '<run-insights class="rp-insights"></run-insights>' : ''}
             <section class="rp-cards"></section>`;
         this.$chart = this.querySelector('ride-chart');
-        this.$chart.data = {samples: this.ride.samples, analysis: a, ftp: this.context.ftp, run: this.run};
+        const unit = LocalStorageItem({key: 'measurement', fallback: 'metric'}).get() === 'imperial' ? 'mile' : 'km';
+        this.$chart.data = {samples: this.ride.samples, analysis: a, ftp: this.context.ftp, run: this.run, unit};
         if(this.run) this.querySelector('.rp-facts')?.replaceWith(Object.assign(document.createElement('div'), {innerHTML: this.facts(this.summary, this.run)}).firstElementChild);
         this.$map = hasRoute ? this.querySelector('route-map') : null;
         if(this.$map) {
@@ -312,7 +329,7 @@ class RidePage extends HTMLElement {
             const runCards = document.createElement('run-cards');
             runCards.className = 'rp-run-cards';
             this.querySelector('.rp-cards').append(runCards);
-            runCards.data = {run: this.run};
+            runCards.data = {run: this.run, unit, shoes: RidePage.source?.shoes ? {rideId: this.rideId, load: RidePage.source.shoes, choose: RidePage.source.setRunShoe} : null};
             runCards.addEventListener('interval-zoom', e => this.$chart.zoomTo(e.detail.start, e.detail.end));
         }
         const cards = document.createElement('ride-cards');

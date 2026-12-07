@@ -35,6 +35,7 @@ function paint() {
 function markLost(identifier) {
     const entry = SENSORS[identifier];
     if(!entry || !riding) return;
+    if(lost.get(entry[1][0])?.has(identifier)) return;          // already said
     for(const m of entry[1]) {
         if(!lost.has(m)) lost.set(m, new Set());
         lost.get(m)?.add(identifier);
@@ -57,6 +58,7 @@ function clearAll() {
 
 for(const identifier of Object.keys(SENSORS)) {
     xf.sub(`${identifier}:disconnected`, () => markLost(identifier));
+    xf.sub(`${identifier}:lost`, () => markLost(identifier));          // gone for seconds, still reconnecting
     xf.sub(`${identifier}:connected`, () => markBack(identifier));
 }
 xf.sub('sensor:connected', info => { if(info?.identifier) markBack(info.identifier); });

@@ -177,8 +177,11 @@ describe('<phone-connect>', () => {
 
         click(el, 'done');
         expect(screen(el)).toBe('start');
-        const row = el.querySelector('.rm--row');
-        expect(row.textContent).toMatch(/^\s*Phone [0-9A-F]{4} [0-9A-F]{4}, copied just now/);
+        expect(el.querySelector('.rm--row')).toBeNull();   // this profile's phone is in <your-phone>
+        const [p] = s.phones.list();
+        s.phones.update(p.rider, {profile: 'someone-else'});
+        el.render();
+        expect(el.querySelector('.rm--row').textContent).toMatch(/^\s*Phone [0-9A-F]{4} [0-9A-F]{4}, copied just now/);
         el.querySelector('[data-pc-act="forget"]').click();
         expect(el.querySelector('.rm--row')).toBeNull();
         expect(s.phones.list()).toEqual([]);

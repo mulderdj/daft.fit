@@ -8,6 +8,7 @@ import { createDeviceKeyStore, createPairedPhoneStore, createReplicaStore, memor
 import { connectToPhone, onPairingLinks, readPairingLink } from '../src/daft-backend/phone-link.js';
 
 const require = createRequire(import.meta.url);
+import { isPrivateIPv4 as isPrivateInLink } from '../src/daft-protocol/pairing-v2.js';
 const { checkPin, isPrivateIPv4, pairingLinkFromArgv } = require('../electron/pairing-transport.cjs');
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -188,6 +189,9 @@ test('desktop: pins and links are checked in main before anything is dialled', (
   for (const pin of bad) assert.throws(() => checkPin(pin), (e) => e.code === 'bad-link', JSON.stringify(pin));
   assert.equal(isPrivateIPv4('172.31.255.255'), true);
   assert.equal(isPrivateIPv4('172.32.0.1'), false);
+  for (const check of [isPrivateIPv4, isPrivateInLink]) {   // Tailscale
+    assert.deepEqual(['100.63.255.255', '100.64.0.1', '100.127.255.255', '100.128.0.1', '100.064.0.1', '100.64.0'].map(check), [false, true, true, false, false, false]);
+  }
 
   const link = newPhone().uri;
   assert.equal(pairingLinkFromArgv(['/opt/daft', '--no-sandbox', link]), link);

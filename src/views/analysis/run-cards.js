@@ -3,10 +3,12 @@
 // grade-adjusted pace (GAP), NGP and the run's load (rTSS) when a threshold
 // pace is set, climbing, pace:HR decoupling; running dynamics (cadence,
 // step length, ground contact, vertical oscillation and ratio, balance)
-// where the watch or strap recorded them; and splits per km. A split zooms
-// the chart to it ('interval-zoom', bubbles).
+// where the watch or strap recorded them; splits per km or mile with their
+// gradient and climb; and the run's shoe. A split zooms the chart to it
+// ('interval-zoom', bubbles).
 //
-//   el.data = {run}      run: analyseRun's
+//   el.data = {run, unit, shoes}   run: analyseRun's; unit: 'km' | 'mile';
+//                                  shoes: {rideId, load(id), choose(id, shoeId)}
 //
 
 import { esc } from '../training/format.js';
@@ -19,12 +21,15 @@ const clock = s => {
     return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 };
 const pace = s => (num(s) ? `${fmtPace(s)}<small> /km</small>` : '–');
+const MILE = 1.609344;
 
 class RunCards extends HTMLElement {
     connectedCallback() {
         if(!this.listening) {
             this.listening = true;
             this.addEventListener('click', e => {
+                const u = e.target.closest('[data-unit]');
+                if(u) { this.unit = u.dataset.unit; this.render(); return; }
                 const b = e.target.closest('[data-zoom]');
                 if(!b) return;
                 const [start, end] = b.dataset.zoom.split(',').map(Number);
@@ -40,7 +45,33 @@ class RunCards extends HTMLElement {
         this._offLocale = null;
     }
 
-    set data(d) { this._data = d; this.render(); }
+    set data(d) {
+        this._data = d;
+        this.unit = d?.unit === 'mile' ? 'mile' : 'km';
+        this.shoeState = null;
+        this.render();
+        this.loadShoes();
+    }
+
+    async loadShoes() {
+        const s = this._data?.shoes;
+        if(!s) return;
+        try { this.shoeState = await s.load(s.rideId); } catch(e) { this.shoeState = null; }
+        this.render();
+    }
+
+    shoeCard() {
+        const st = this.shoeState;
+        if(!st || !st.shoes.length) return '';
+        const auto = st.shoes.find(x => x.id === st.counts);
+        const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
+        const options = [
+            opt('', auto && !st.chosen ? t('shoes.auto', {name: auto.name}) : t('shoes.autoNone'), !st.chosen),
+            ...st.shoes.filter(x => !x.retiredAt || x.id === st.chosen).map(x => opt(x.id, x.name, st.chosen === x.id)),
+            opt('none', t('shoes.none'), st.chosen === 'none'),
+        ].join('');
+        return this.card('run-shoe', esc(t('shoes.title')), `<select class="rc-shoe" data-shoe aria-label="${esc(t('shoes.title'))}">${options}</select>`);
+    }
 
     card(name, title, body, note = '') {
         return `<section class="card rc-card" data-card="${name}"><h2 class="card__title">${title}</h2>${body}${note ? `<p class="card__note">${note}</p>` : ''}</section>`;
@@ -79,26 +110,38 @@ class RunCards extends HTMLElement {
     }
 
     splitsCard(r) {
-        if(!r.splits.length) return '';
-        const hr = r.splits.some(s => num(s.avgHr)), cad = r.splits.some(s => num(s.cadence)), elev = r.splits.some(s => s.gain || s.loss);
-        const rows = r.splits.map(s => `<tr>
-            <th scope="row"><button type="button" class="rs-km" data-zoom="${s.start},${s.end}" aria-label="Zoom the chart to km ${s.n}">${s.distance >= 1000 ? s.n : `${(s.distance / 1000).toFixed(2)}`}</button></th>
-            <td>${num(s.pace) ? fmtPace(s.pace) : '–'}</td>
-            <td>${num(s.gapPace) ? fmtPace(s.gapPace) : '–'}</td>
+        const mile = this.unit === 'mile';
+        const splits = (mile ? r.mileSplits : r.splits) ?? [];
+        if(!splits.length) return '';
+        const full = mile ? 1609 : 1000, u = mile ? 'mi' : 'km', f = mile ? MILE : 1;
+        const p = s => (num(s) ? fmtPace(s * f) : '–');
+        const hr = splits.some(s => num(s.avgHr)), cad = splits.some(s => num(s.cadence)), elev = splits.some(s => s.gain || s.loss);
+        const rows = splits.map(s => `<tr>
+            <th scope="row"><button type="button" class="rs-km" data-zoom="${s.start},${s.end}" aria-label="Zoom the chart to ${u} ${s.n}">${s.distance >= full ? s.n : `${(s.distance / (full === 1000 ? 1000 : 1609.344)).toFixed(2)}`}</button></th>
+            <td>${p(s.pace)}</td>
+            <td>${p(s.gapPace)}</td>
             ${hr ? `<td>${num(s.avgHr) ? s.avgHr : '–'}</td>` : ''}
             ${cad ? `<td>${num(s.cadence) ? s.cadence : '–'}</td>` : ''}
-            ${elev ? `<td>+${s.gain} <small>−${s.loss}</small></td>` : ''}
+            ${elev ? `<td>${num(s.grade) ? `${s.grade > 0 ? '+' : ''}${s.grade.toFixed(1)}` : '–'}</td><td>+${s.gain} <small>−${s.loss}</small></td>` : ''}
         </tr>`).join('');
-        return this.card('run-splits', esc(t('analysis.splits')), `<div class="rs-scroll"><table class="rc-table rs-table">
-            <thead><tr><th scope="col">km</th><th scope="col">${esc(t('analysis.pace'))}</th><th scope="col">${esc(t('analysis.gap'))}</th>${hr ? `<th scope="col">${esc(t('analysis.hr'))}</th>` : ''}${cad ? '<th scope="col">spm</th>' : ''}${elev ? '<th scope="col">m</th>' : ''}</tr></thead>
-            <tbody>${rows}</tbody></table></div>`, 'Tap a km to zoom the chart to it.');
+        const toggle = `<div class="rs-unit" role="group" aria-label="${esc(t('analysis.splitUnit'))}">${[['km', 'km'], ['mile', 'mi']].map(([v, l]) =>
+            `<button type="button" class="rs-unit__btn" data-unit="${v}" aria-pressed="${this.unit === v}">${l}</button>`).join('')}</div>`;
+        return this.card('run-splits', esc(t('analysis.splits')), `${toggle}<div class="rs-scroll"><table class="rc-table rs-table">
+            <thead><tr><th scope="col">${u}</th><th scope="col">${esc(t('analysis.pace'))} /${u}</th><th scope="col">${esc(t('analysis.gap'))} /${u}</th>${hr ? `<th scope="col">${esc(t('analysis.hr'))}</th>` : ''}${cad ? '<th scope="col">spm</th>' : ''}${elev ? `<th scope="col">${esc(t('analysis.gradePct'))}</th><th scope="col">m</th>` : ''}</tr></thead>
+            <tbody>${rows}</tbody></table></div>`, mile ? t('analysis.splitsTapMile') : t('analysis.splitsTapKm'));
     }
 
     render() {
         if(!this.isConnected) return;
         const r = this._data?.run;
         if(!r) { this.innerHTML = ''; return; }
-        this.innerHTML = this.paceCard(r) + this.dynamicsCard(r) + this.splitsCard(r);
+        this.innerHTML = this.paceCard(r) + this.dynamicsCard(r) + this.splitsCard(r) + this.shoeCard();
+        this.querySelector('[data-shoe]')?.addEventListener('change', async e => {
+            const s = this._data?.shoes;
+            if(!s) return;
+            await s.choose(s.rideId, /** @type {HTMLSelectElement} */ (e.target).value || null);
+            this.loadShoes();
+        });
     }
 }
 

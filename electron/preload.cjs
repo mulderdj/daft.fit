@@ -1,6 +1,6 @@
 // The desktop app's bridge for the page: the theme, the Bluetooth device
-// chooser, the OS keychain for the rider's key and the pinned connection to
-// the rider's phone.
+// chooser, the OS keychain for the rider's key, the pinned connection to the
+// rider's phone and access for AI apps.
 
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -18,6 +18,24 @@ contextBridge.exposeInMainWorld('daftDesktop', {
         available: () => ipcRenderer.invoke('keyvault:available'),
         seal: text => ipcRenderer.invoke('keyvault:seal', text),
         open: data => ipcRenderer.invoke('keyvault:open', data),
+    },
+    // Garmin and intervals.icu, fetched by the main process (electron/connector-http.cjs)
+    connectorFetch: req => ipcRenderer.invoke('connectors:fetch', req),
+    // access for AI apps (electron/ai-bridge.cjs): the rider's keys, and the
+    // calls the main process has checked and wants answered (src/coach/bridge.js)
+    aiAccess: {
+        list: rider => ipcRenderer.invoke('ai:list', rider),
+        create: grant => ipcRenderer.invoke('ai:create', grant),
+        revoke: (id, rider) => ipcRenderer.invoke('ai:revoke', id, rider),
+        riders: ids => ipcRenderer.invoke('ai:riders', ids),
+        answer: fn => {
+            ipcRenderer.on('ai:call', async (_e, {id, ...call}) => {
+                let got;
+                try { got = await fn(call); } catch(_) { got = {code: 'failed'}; }
+                ipcRenderer.invoke('ai:reply', id, got).catch(() => ipcRenderer.invoke('ai:reply', id, {code: 'failed'}));
+            });
+            return ipcRenderer.invoke('ai:ready');
+        },
     },
     // phone pairing (electron/pairing-transport.cjs): a pin in, a connection id
     // out; frames as text; daftfit://pair links the OS hands the app

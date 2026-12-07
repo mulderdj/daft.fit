@@ -6,6 +6,7 @@
 //
 
 import { DURATIONS } from '../training/summary.js';
+import { askedWaitMs } from './backoff.js';
 
 const GARMIN_BASE_URL = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
@@ -311,7 +312,10 @@ function garminThresholdsFrom(zones) {
 /** @param {Uint8Array} bytes */
 function isFitBytes(bytes) {
     if (!(bytes instanceof Uint8Array) || bytes.length < 14) return false;
-    return bytes[8] === 0x2e && bytes[9] === 0x46 && bytes[10] === 0x49 && bytes[11] === 0x54; // '.FIT'
+    if (bytes[8] !== 0x2e || bytes[9] !== 0x46 || bytes[10] !== 0x49 || bytes[11] !== 0x54) return false; // '.FIT'
+    // all of it: the header, the data it announces and the checksum
+    const dataSize = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true);
+    return bytes[0] >= 12 && bytes[0] + dataSize + 2 <= bytes.length;
 }
 
 /**
@@ -353,12 +357,11 @@ async function extractFitPayload(bytes) {
         const body = bytes.subarray(dataStart, dataStart + compSize);
         if (method === 0) return isFitBytes(body) ? body.slice() : null;
         if (method === 8 && typeof DecompressionStream === 'function') {
-            const ds = new DecompressionStream('deflate-raw');
-            const writer = ds.writable.getWriter();
-            writer.write(new Uint8Array(body));
-            writer.close();
-            const out = new Uint8Array(await new Response(ds.readable).arrayBuffer());
-            if (out.length <= MAX_FIT_BYTES && isFitBytes(out)) return out;
+            try {
+                const stream = new Blob([new Uint8Array(body)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+                const out = new Uint8Array(await new Response(stream).arrayBuffer());
+                if (out.length <= MAX_FIT_BYTES && isFitBytes(out)) return out;
+            } catch { /* a damaged archive */ }
         }
         return null;
     }
@@ -511,12 +514,7 @@ function createGarminClient(options = {}) {
      * @param {number} attempt
      */
     function computeRetryDelayMs(res, attempt) {
-        const header = res.headers?.get?.('retry-after');
-        const parsedSec = header != null && header.trim() !== '' ? Number(header) : NaN;
-        if (Number.isFinite(parsedSec) && parsedSec > 0) {
-            return Math.min(parsedSec * 1000, maxBackoffMs);
-        }
-        return Math.min(baseBackoffMs * (2 ** Math.max(0, attempt - 1)), maxBackoffMs);
+        return askedWaitMs(res, now()) || Math.min(baseBackoffMs * (2 ** Math.max(0, attempt - 1)), maxBackoffMs);
     }
 
     /**
@@ -544,7 +542,7 @@ function createGarminClient(options = {}) {
             if (res.status === 429) {
                 attempts += 1;
                 const retryAfterMs = computeRetryDelayMs(res, attempts);
-                if (attempts >= maxRetries) {
+                if (attempts >= maxRetries || retryAfterMs > maxBackoffMs) {
                     throw new GarminConnectorError('Garmin Personal API rate limit reached.', {
                         code: 'rate-limited',
                         status: 429,
@@ -625,7 +623,7 @@ function createGarminClient(options = {}) {
                 if (res.status === 429) {
                     attempts += 1;
                     const retryAfterMs = computeRetryDelayMs(res, attempts);
-                    if (attempts >= maxRetries) {
+                    if (attempts >= maxRetries || retryAfterMs > maxBackoffMs) {
                         throw new GarminConnectorError('Garmin Personal API rate limit reached.', {
                             code: 'rate-limited',
                             status: 429,

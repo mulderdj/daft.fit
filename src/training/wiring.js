@@ -23,6 +23,7 @@ history.connect({
 });
 
 connectors.connect({
+    profile: () => ({ftp: db.ftp, weight: db.weight}),
     parseWorkout: text => models.workout.parse(text),
     toZwo: workout => zwo.write(zwo.fromInterval(workout)),
 });

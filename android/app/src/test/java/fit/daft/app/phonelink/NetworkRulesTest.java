@@ -6,6 +6,10 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
 /** PrivateNetwork and LocalNetworkAccess: the same rules as pairing-v2.ts, and the API 37 guard. */
 public class NetworkRulesTest {
 
@@ -18,6 +22,24 @@ public class NetworkRulesTest {
                 "169.254.1.1", "010.0.0.1", "10.0.0", "10.0.0.1.2", "10.0.0.256", "", "a.b.c.d", "10.0.0.-1", null, "::1"}) {
             assertFalse(String.valueOf(no), PrivateNetwork.isPrivateIPv4(no));
         }
+    }
+
+    @Test
+    public void tailscaleHasItsOwnRange() {
+        for (String ok : new String[]{"100.64.0.1", "100.99.1.2", "100.101.102.103", "100.127.255.255"}) assertTrue(ok, PrivateNetwork.isTailnetIPv4(ok));
+        for (String no : new String[]{"100.63.0.1", "100.128.0.1", "100.64.0.256", "100.64.01.1", "100.64.0", "10.0.0.1", "192.168.1.2", "", null}) {
+            assertFalse(String.valueOf(no), PrivateNetwork.isTailnetIPv4(no));
+        }
+    }
+
+    @Test
+    public void theLinkHoldsTwoAddressesOneOfThemTailscale() {
+        List<String> lan = Arrays.asList("192.168.1.20", "192.168.43.1", "10.0.0.2");
+        List<String> none = Collections.emptyList();
+        assertEquals(Arrays.asList("192.168.1.20", "192.168.43.1"), PrivateNetwork.choose(lan, none));
+        assertEquals(Arrays.asList("192.168.1.20", "100.64.0.1"), PrivateNetwork.choose(lan, Collections.singletonList("100.64.0.1")));
+        assertEquals(Collections.singletonList("100.64.0.1"), PrivateNetwork.choose(none, Collections.singletonList("100.64.0.1")));
+        assertEquals(none, PrivateNetwork.choose(none, none));
     }
 
     @Test

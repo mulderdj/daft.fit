@@ -16,6 +16,7 @@ import { Model as CyclingPhysics } from '../physics.js';
 import { fit } from '../fit/fit.js';
 import { Device, Status, ControlMode } from '../ble/enums.js';
 import { TimerStatus, EventType } from '../activity/enums.js';
+import { isRecordedHere } from '../training/ride-files.js';
 
 class BaseModel {
     constructor(options = {}) {
@@ -563,7 +564,7 @@ class Activity extends BaseModel {
 
     // the rides on this device and the space their files take
     async usage() {
-        const records = (await idb.getAll('activity')) ?? [];
+        const records = ((await idb.getAll('activity')) ?? []).filter(isRecordedHere);
         const bytes = records.reduce((sum, r) => sum + (r?.blob?.size ?? 0), 0);
         return { count: records.length, bytes };
     }
@@ -626,7 +627,7 @@ class Activity extends BaseModel {
     }
 
     async restore() {
-        const records = (await idb.getAll('activity')) ?? [];
+        const records = ((await idb.getAll('activity')) ?? []).filter(isRecordedHere);
 
         for (const record of records) {
             if (typeof record?.summary?.status === 'string') {

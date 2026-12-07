@@ -91,18 +91,11 @@ function decodeFecFrame(raw) {
     let channel = FEC_DEFAULT_CHANNEL;
     let msgId = FEC_MSG_BROADCAST;
 
-    if (view.byteLength >= 12 && view.getUint8(0) === FEC_SYNC) {
-        const msgLength = view.getUint8(1);
+    if (view.byteLength >= 13 && view.getUint8(0) === FEC_SYNC) {
+        if (view.getUint8(1) !== FEC_PAYLOAD_LENGTH) return null;
         msgId = view.getUint8(2);
         channel = view.getUint8(3);
-        const totalExpected = msgLength + 4; // sync + len + msgId + payload + checksum
-        if (view.byteLength >= totalExpected) {
-            const expectedChecksum = computeFecChecksum(view, totalExpected - 1);
-            const actualChecksum = view.getUint8(totalExpected - 1);
-            if (expectedChecksum !== actualChecksum) {
-                return null;
-            }
-        }
+        if (computeFecChecksum(view, 12) !== view.getUint8(12)) return null;
         pageOffset = 4;
     } else if (view.byteLength === 8) {
         pageOffset = 0;

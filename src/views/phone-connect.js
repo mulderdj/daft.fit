@@ -18,6 +18,8 @@
 //
 
 import jsQR from 'jsqr';
+import { xf } from '../functions.js';
+import { riders } from '../riders.js';
 import { deviceKeys, pairedPhones, replica } from '../daft-backend/index.js';
 import { connectToPhone, desktopBridge, onPairingLinks, readPairingLink } from '../daft-backend/phone-link.js';
 import { COPY, ago, copiedSummary, errorCopy, filesProgress, filesSummary, mergeChanged, spacedCode, timeLeft } from './phone-connect-copy.js';
@@ -118,6 +120,7 @@ class PhoneConnect extends HTMLElement {
       const rider = String(btn.dataset.rider ?? '');
       this.stores.phones.forget(rider);
       this.stores.replica.forget(rider).catch(() => {});
+      xf.dispatch('phone-sync:forget', rider);
       this.render();
     }
   }
@@ -140,6 +143,7 @@ class PhoneConnect extends HTMLElement {
       uri,
       deviceName: deviceName(),
       stores: this.stores,
+      profile: riders.current().id,
       bridge: this.bridge,
       signal: ctl.signal,
       onStatus: (s) => { if (this.pairing === ctl) this.onStatus(s); },
@@ -167,6 +171,7 @@ class PhoneConnect extends HTMLElement {
     }
     sync?.stop();   // one copy per code: the phone stops serving anyway
     this.pairing = null;
+    xf.dispatch('phone-sync:paired');
     if (this.view.screen !== 'copying') return;   // the rider left meanwhile
     this.go({ screen: 'done', summary, files: filesSummary(files) });
   }
@@ -312,7 +317,8 @@ class PhoneConnect extends HTMLElement {
   }
 
   startScreen() {
-    const phones = this.stores.phones.list();
+    // the phone of this profile is in <your-phone>
+    const phones = this.stores.phones.list().filter((/** @type {any} */ p) => !this.bridge || p.profile !== riders.current().id);
     const list = phones.length ? `
       <h4 class="rm--h">${esc(COPY.phonesHeading)}</h4>
       <ul class="rm--list">

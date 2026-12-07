@@ -7,7 +7,12 @@
 //   rides     history.summaries(): ride summaries and imported rides
 //   workouts  the 'workouts' store (the rider's own workouts)
 //   plan      the 'plan' store; entries marked deleted become tombstones
-//   ratings   the 'rideRatings' store (how a ride felt)
+//   ratings   the 'rideRatings' store (how a ride felt, the rider's notes, and
+//             the shoe of a run)
+//   shoes     the 'shoes' store (running shoes; only asked for by a computer
+//             that knows them)
+//   wellness  health data, one record a day with each value's source; only
+//             sent to a computer the rider allowed to have it
 //   profile   one record, "self": FTP, weight and threshold heart rate
 //             (lthr: {cycling, running}); power zones are fixed shares of
 //             FTP, so the computer works them out
@@ -28,25 +33,25 @@
 // computer can hold it. Tombstones are final: a ride imported again with the
 // same id stays deleted on computers that saw the deletion.
 //
+// Because they are final, a store that suddenly reads as empty is not
+// believed at once (a failed read, a database the system cleared): nothing is
+// sent as deleted until it was empty in two runs of the app. A read that
+// fails has to throw.
+//
+
+import { contentOf, healthOf, stable } from './phone-records.js';
 
 /** @typedef {import('../daft-protocol/device-sync').CollectionName} CollectionName */
 /** @typedef {import('../daft-protocol/device-sync').PhoneData} PhoneData */
 /** @typedef {{get(k: string): Promise<any>, set(k: string, v: any): Promise<void>}} AsyncKeyValue */
 
 const STAMPS_KEY = 'daftfit:phone-sync:stamps.v1';
+const EMPTY_KEY = 'daftfit:phone-sync:empty.v1';
 
 // fields that only matter on this device
-const LOCAL_ONLY = new Set(['dirty']);
+const LOCAL_ONLY = new Set(['dirty', 'from']);
 const DELETED = 'deleted';
-
-/** JSON with sorted keys, so equal records print alike @param {unknown} v @returns {string} */
-function stable(v) {
-  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
-  if (v && typeof v === 'object') {
-    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(/** @type {any} */ (v)[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(v ?? null);
-}
+const RUN = `${Date.now()}-${Math.random()}`;
 
 /** FNV-1a, 52 bits: a fingerprint, not a security measure @param {string} text */
 function fingerprint(text) {
@@ -74,14 +79,17 @@ function clean(r) {
  *     workouts: () => Promise<any[]>,
  *     plan: () => Promise<any[]>,
  *     ratings: () => Promise<any[]>,
+ *     wellness?: () => Promise<any[]>,
+ *     shoes?: () => Promise<any[]>,
  *     profile: () => Promise<Record<string, any>> | Record<string, any>,
  *     rideFile?: (id: string) => Promise<{view?: DataView, reason?: string}>,
  *   },
  *   kv: AsyncKeyValue,
  *   now?: () => number,
- * }} options
+ *   run?: string,
+ * }} options run: this run of the app (two runs have to agree that everything is gone)
  */
-function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
+function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
   /** @param {string} r */
   const key = (r) => `${STAMPS_KEY}:${r}`;
 
@@ -108,7 +116,16 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
       case 'rides': return pairs(await read.rides(), clean);
       case 'workouts': return pairs(await read.workouts(), clean);
       case 'plan': return pairs(await read.plan(), (p) => (p.deleted ? null : clean(p)));
-      case 'ratings': return pairs(await read.ratings(), (r) => ({ rpe: Number.isInteger(r.rpe) ? r.rpe : null }));
+      case 'ratings': return pairs(await read.ratings(), (r) => ({
+        rpe: Number.isInteger(r.rpe) ? r.rpe : null,
+        ...(typeof r.notes === 'string' && r.notes ? { notes: r.notes } : {}),
+        ...(typeof r.shoeId === 'string' && r.shoeId ? { shoeId: r.shoeId } : {}),
+      }));
+      case 'shoes': return pairs((await read.shoes?.()) ?? [], (v) => contentOf('shoes', v));
+      case 'wellness':
+        return ((await read.wellness?.()) ?? [])
+          .map((d) => /** @type {[string, Record<string, any>]} */ ([String(d?.day), healthOf(d)]))
+          .filter(([day, values]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Object.keys(values).length > 0);
       case 'profile': {
         const p = (await read.profile()) ?? {};
         /** @type {Record<string, any>} */
@@ -143,6 +160,9 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
       // strictly increasing: two changes never share a time
       const next = () => (last = Math.max(last + 1, now()));
 
+      /** @type {Record<string, string>} collections that read as empty, and the run that saw it first */
+      const empty = (await kv.get(`${EMPTY_KEY}:${r}`)) ?? {};
+
       /** @type {PhoneData} */
       const data = {};
       for (const name of collections) {
@@ -150,7 +170,16 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
         /** @type {Record<string, [string, number]>} */
         const after = {};
         const batch = { records: /** @type {any[]} */ ([]), tombstones: /** @type {any[]} */ ([]) };
-        for (const [id, value] of await entries(name)) {
+        const found = await entries(name);
+        const gone = !found.length && Object.values(before).some(([fp]) => fp !== DELETED);
+        if (!gone) delete empty[name];
+        else if (!empty[name] || empty[name] === run) {
+          empty[name] = run;
+          // only what was already deleted before
+          data[name] = { records: [], tombstones: Object.entries(before).filter(([, [fp]]) => fp === DELETED).map(([id, [, at]]) => ({ id, deletedAt: at })) };
+          continue;
+        }
+        for (const [id, value] of found) {
           const fp = value === null ? DELETED : fingerprint(stable(value));
           const at = before[id]?.[0] === fp ? before[id][1] : next();
           after[id] = [fp, at];
@@ -170,7 +199,17 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now }) {
         data[name] = batch;
       }
       await kv.set(key(r), stamps);
+      await kv.set(`${EMPTY_KEY}:${r}`, empty);
       return { data, cursor: last };
+    },
+
+    /**
+     * Whether computers were told that this record is gone.
+     * @param {string} name @param {string} id
+     */
+    async isDeleted(name, id) {
+      const r = rider();
+      return !!r && (await kv.get(key(r)))?.[name]?.[id]?.[0] === DELETED;
     },
 
     /**

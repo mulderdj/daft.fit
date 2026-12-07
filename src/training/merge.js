@@ -10,6 +10,8 @@
 //
 
 const OVERLAP = 0.8;
+// a run's fields from its file (see connectors/garmin-files.js)
+const RUN_FIELDS = ['gapSpeed', 'ngp', 'bestGap', 'bestPace', 'bestRunPower', 'runPowerDevice', 'bestEfforts', 'runDecoupling', 'movingSeconds', 'runVersion'];
 
 function span(s) {
     const start = Number(s.start) || 0;
@@ -36,8 +38,9 @@ function sameRide(a, b) {
 }
 
 // when one ride comes from several outside sources, the most complete wins
+// (one recorded on the rider's phone before all of them)
 const PRIORITY = {garmin: 0, fit: 1, intervals: 2};
-const rank = (s) => PRIORITY[s.source] ?? 3;
+const rank = (s) => (s.onPhone && !s.source ? -1 : PRIORITY[s.source] ?? 3);
 const bucket = (s) => Math.floor((Number(s.start) || 0) / 86400000);
 
 function mergeRides(own = [], external = []) {
@@ -81,6 +84,10 @@ function mergeRides(own = [], external = []) {
                 if(!Number.isFinite(mergedBest[k]) && Number.isFinite(v) && v > 0) { mergedBest[k] = v; changed = true; }
             }
             if(changed) kept.best = mergedBest;
+        }
+        // a run's own fields from its file, when the kept copy has none (e.g. intervals.icu kept, Garmin's file dropped)
+        if(!kept.bestGap && x.bestGap) {
+            for(const k of RUN_FIELDS) if(kept[k] == null && x[k] != null) kept[k] = x[k];
         }
         const noteText = x.notes ?? x.note ?? null;
         if(!kept.notes && typeof noteText === 'string' && noteText.trim()) kept.notes = noteText.trim();

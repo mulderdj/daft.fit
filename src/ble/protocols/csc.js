@@ -46,7 +46,8 @@ function decodeCscMeasurement(raw) {
      * }} */
     const out = { flags };
 
-    if ((flags & 0x01) !== 0 && offset + 6 <= view.byteLength) {
+    if ((flags & 0x01) !== 0) {
+        if (offset + 6 > view.byteLength) return out;       // cut short: no crank data after it either
         out.wheelRevolutions = view.getUint32(offset, true);
         out.lastWheelEventTime = view.getUint16(offset + 4, true);
         offset += 6;

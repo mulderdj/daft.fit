@@ -5,7 +5,10 @@
 // runDecoupling; see history.js). Pure.
 //
 //   paceCurve       best grade-adjusted speed per duration, recent and ever
-//   criticalSpeed   CS and D′ from best efforts of 3–20 min: d = CS·t + D′
+//                   (field 'bestPace': plain pace, 'bestRunPower': power)
+//   criticalSpeed   CS and D′ from best efforts of 3–20 min: d = CS·t + D′,
+//                   on the upper envelope; csMissing says why there is none
+//   runningCp       running CP and W′ from one device's running power
 //   csTrend         CS per week, over the 8 weeks before
 //   vdot, raceTime  Jack Daniels' VDOT (Daniels & Gilbert, 1979) and back
 //   vdotTrend       effective VDOT per week: each run's pace against its heart
@@ -65,12 +68,14 @@ function rolling(list, value, days = ROLLING_DAYS) {
 
 // --- pace curve and critical speed ---------------------------------------
 
-function bestsOf(list) {
+// field: 'bestGap' (m/s), 'bestPace' (m/s) or 'bestRunPower' (W, kept as `speed` too)
+function bestsOf(list, field = 'bestGap') {
     const out = RUN_DURATIONS.map(() => null);
+    const max = field === 'bestRunPower' ? 2000 : 10;
     for(const s of list) {
         RUN_DURATIONS.forEach((d, i) => {
-            const v = s.bestGap?.[d];
-            if(num(v) && v > 0 && v < 10 && (!out[i] || v > out[i].speed)) out[i] = {speed: v, id: s.id, day: s.day, name: s.name ?? null};
+            const v = s[field]?.[d];
+            if(num(v) && v > 0 && v < max && (!out[i] || v > out[i].speed)) out[i] = {speed: v, id: s.id, day: s.day, name: s.name ?? null};
         });
     }
     // a best over a longer time is one over every shorter time too
@@ -82,10 +87,10 @@ function bestsOf(list) {
     return out;
 }
 
-function paceCurve(summaries = [], today, {recentDays = RECENT_DAYS} = {}) {
+function paceCurve(summaries = [], today, {recentDays = RECENT_DAYS, field = 'bestGap'} = {}) {
     const list = runs(summaries).filter(s => groundPace(s) && s.day <= today);
     const from = addDays(today, -(recentDays - 1));
-    return {durations: RUN_DURATIONS, recent: bestsOf(list.filter(s => s.day >= from)), allTime: bestsOf(list)};
+    return {durations: RUN_DURATIONS, recent: bestsOf(list.filter(s => s.day >= from), field), allTime: bestsOf(list, field)};
 }
 
 const CS_FROM = 180, CS_TO = 1200;
@@ -98,10 +103,13 @@ const CS_FROM = 180, CS_TO = 1200;
  * @param {Array<{seconds: number, speed: number}>} points
  */
 function criticalSpeed(points = []) {
-    const pts = points.filter(p => num(p.speed) && p.speed > 0 && p.seconds >= CS_FROM && p.seconds <= CS_TO);
-    if(pts.length < 3) return null;
+    if(csMissing(points)) return null;
+    const all = csPoints(points);
+    // the upper envelope: easy runs' bests under the line of the hard ones are left out
+    const env = envelopeEdge(all.map(p => ({seconds: p.seconds, work: p.speed * p.seconds})), 300, 600, 30, 600);
+    const near = env ? all.filter(p => p.speed >= (env.slope + env.intercept / p.seconds) * 0.95) : all;
+    const pts = near.length >= 3 ? near : all;
     const ts = pts.map(p => p.seconds);
-    if(Math.min(...ts) > 300 || Math.max(...ts) < 600) return null;
     const n = pts.length;
     const mx = ts.reduce((a, b) => a + b, 0) / n;
     const ds = pts.map(p => p.speed * p.seconds);
@@ -113,6 +121,79 @@ function criticalSpeed(points = []) {
     const dprime = my - cs * mx;
     if(!(cs >= 1.5 && cs <= 7) || !(dprime >= 30 && dprime <= 600)) return null;
     return {cs: round(cs, 3), dprime: Math.round(dprime), pace: Math.round(1000 / cs)};
+}
+
+const csPoints = points => points.filter(p => num(p.speed) && p.speed > 0 && p.seconds >= CS_FROM && p.seconds <= CS_TO);
+
+/**
+ * Why there is no critical speed from these points, or null when there may be one.
+ * @param {Array<{seconds: number, speed: number}>} points
+ */
+function csMissing(points = []) {
+    const pts = csPoints(points);
+    if(!pts.length) return 'No hard runs between 3 and 20 minutes yet.';
+    if(!pts.some(p => p.seconds <= 300)) return 'A hard effort of 3 to 5 minutes.';
+    if(!pts.some(p => p.seconds >= 600)) return 'A hard effort of 10 to 20 minutes.';
+    if(pts.length < 3) return 'Hard efforts at three durations between 3 and 20 minutes at least.';
+    return null;
+}
+
+// the edge of the upper convex hull of (t, work) that spans short to long
+// (else the widest) with a plausible intercept: work = slope·t + intercept
+function envelopeEdge(points, shortMax, longMin, lo, hi) {
+    const hull = [];
+    for(const p of [...points].sort((a, b) => a.seconds - b.seconds)) {
+        while(hull.length >= 2) {
+            const a = hull[hull.length - 2], b = hull[hull.length - 1];
+            if((b.seconds - a.seconds) * (p.work - a.work) - (b.work - a.work) * (p.seconds - a.seconds) >= 0) hull.pop(); else break;
+        }
+        hull.push(p);
+    }
+    let best = null;
+    for(let i = 0; i < hull.length - 1; i++) {
+        const a = hull[i], b = hull[i + 1];
+        const slope = (b.work - a.work) / (b.seconds - a.seconds);
+        const intercept = a.work - slope * a.seconds;
+        if(!(slope > 0) || intercept < lo || intercept > hi) continue;
+        const spans = a.seconds <= shortMax && b.seconds >= longMin, span = b.seconds - a.seconds;
+        if(!best || (spans && !best.spans) || (spans === best.spans && span > best.span)) best = {slope, intercept, spans, span};
+    }
+    return best;
+}
+
+const CP_FROM = 120, CP_TO = 1200;
+
+/**
+ * Running CP (W) and W′ (J) from the best running power of one device's runs
+ * (power from different devices doesn't compare): the device with the most
+ * runs in the window. P = CP + W′/t over 2–20 min, on the upper envelope.
+ * Shown only: load stays on pace.
+ */
+function runningCp(summaries = [], today, {days = 90} = {}) {
+    const from = addDays(today, -(days - 1));
+    const list = runs(summaries).filter(s => s.day <= today && s.day >= from && s.bestRunPower && Object.keys(s.bestRunPower).length);
+    if(!list.length) return {missing: 'No runs with power in the last 90 days.'};
+    const count = new Map();
+    for(const s of list) count.set(s.runPowerDevice ?? null, (count.get(s.runPowerDevice ?? null) ?? 0) + 1);
+    const device = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const b = bestsOf(list.filter(s => (s.runPowerDevice ?? null) === device), 'bestRunPower');
+    const pts = RUN_DURATIONS.map((seconds, i) => ({seconds, watts: b[i]?.speed ?? null}))
+        .filter(p => p.watts !== null && p.seconds >= CP_FROM && p.seconds <= CP_TO);
+    if(!pts.some(p => p.seconds <= 300)) return {device, missing: 'A hard run with power of 2 to 5 minutes.'};
+    if(!pts.some(p => p.seconds >= 600)) return {device, missing: 'A hard run with power of 10 to 20 minutes.'};
+    if(pts.length < 3) return {device, missing: 'Hard runs with power at three durations between 2 and 20 minutes at least.'};
+    const env = envelopeEdge(pts.map(p => ({seconds: p.seconds, work: p.watts * p.seconds})), 300, 600, 1000, 60000);
+    const near = env ? pts.filter(p => p.watts >= (env.slope + env.intercept / p.seconds) * 0.95) : pts;
+    const use = near.length >= 2 ? near : pts;
+    // P = CP + W′·(1/t)
+    const xs = use.map(p => 1 / p.seconds), ys = use.map(p => p.watts);
+    const n = xs.length, mx = xs.reduce((a, c) => a + c, 0) / n, my = ys.reduce((a, c) => a + c, 0) / n;
+    let sxx = 0, sxy = 0;
+    xs.forEach((x, i) => { sxx += (x - mx) ** 2; sxy += (x - mx) * (ys[i] - my); });
+    const wprime = sxx > 0 ? sxy / sxx : 0;
+    const cp = my - wprime * mx;
+    if(!(cp > 50 && cp < 800) || !(wprime >= 1000 && wprime <= 60000)) return {device, missing: 'The efforts with power give no plausible CP yet.'};
+    return {device, cp: Math.round(cp), wprime: Math.round(wprime), runs: list.length};
 }
 
 function csOf(list) {
@@ -440,7 +521,7 @@ function formTrend(summaries = [], metric = 'cadence', today, {days = 365} = {})
 }
 
 export {
-    runs, runSpeed, paceCurve, criticalSpeed, csTrend, vdot, raceTime, vdotTrend, effectiveVdot, effortVdot,
+    runs, runSpeed, paceCurve, criticalSpeed, csMissing, runningCp, csTrend, vdot, raceTime, vdotTrend, effectiveVdot, effortVdot,
     marathonShape, predictions, efficiencyTrend, decouplingTrend, runLoad, spikes, consistency,
     formTrend, formBand, FORM_METRICS,
     RACES, SHAPE_NEEDED, SPIKE,

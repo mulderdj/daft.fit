@@ -1,5 +1,7 @@
 import 'fake-indexeddb/auto';
 import test from 'node:test';
+import { createRequire } from 'node:module';
+import { crc32, deflateRawSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { idb as sharedIdb, createIdbManager, DEFAULT_STORES } from '../src/storage/idb.js';
 import { webCryptoSealer } from '../src/storage/key-vault.js';
@@ -12,6 +14,10 @@ import { fit } from '../src/fit/fit.js';
 import { rideSummary } from '../src/training/summary.js';
 import { createReplicaStore, memoryKeyValue } from '../src/daft-backend/device-sync.js';
 import { createPhoneDataSource } from '../src/daft-backend/phone-data.js';
+import { extractFitPayload } from '../src/connectors/garmin.js';
+import { connectorFetch } from '../src/connectors/transport.js';
+
+const require = createRequire(import.meta.url);
 
 function createMemoryStorage() {
     const map = new Map();
@@ -502,7 +508,7 @@ test('>=80% overlap deduplication enforces raw telemetry priority (local trainer
 
     // Pull Garmin + Garmin .fit -> Garmin .fit (255W) must beat intervals.icu (235W) while keeping notes, RPE 8, and plan link!
     await sync.connectGarmin({ apiKey: 'mock-garmin-overlap-key', syncOnConnect: false });
-    await sync.syncGarmin({ manual: true, downloadFitIds: ['8801'] });
+    await sync.syncGarmin({ manual: true });
 
     let list = await history.summaries();
     assert.equal(list.length, 1, 'Garmin + intervals.icu deduplicated into 1 ride');
@@ -642,4 +648,501 @@ test('throttling, exponential 429 backoff, expiring-soon warning, and 401/403 ke
     sync.disconnectGarmin();
     assert.equal(sync.getStatus().garmin.state, 'disconnected');
     assert.equal((await history.wellnessDays())[0]?.hrv, 64);
+});
+
+// --- Garmin .fit files: download, unzip, store, backfill ---------------------
+
+/** A one-file .zip as Garmin sends it (sizes in the central directory). */
+function zipOf(name, bytes, { method = 8 } = {}) {
+    const body = method === 8 ? deflateRawSync(bytes) : Buffer.from(bytes);
+    const nameBytes = Buffer.from(name);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc32(bytes), 14);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(bytes.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(crc32(bytes), 16);
+    central.writeUInt32LE(body.length, 20);
+    central.writeUInt32LE(bytes.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    const offset = local.length + nameBytes.length + body.length;
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(1, 8);
+    end.writeUInt16LE(1, 10);
+    end.writeUInt32LE(central.length + nameBytes.length, 12);
+    end.writeUInt32LE(offset, 16);
+    return new Uint8Array(Buffer.concat([local, nameBytes, body, central, nameBytes, end]));
+}
+
+const T0 = Date.parse('2026-12-06T16:00:00Z');
+
+function garminItem(id, startMs, { type = 'road_biking', duration = 600, ...extra } = {}) {
+    return {
+        activityId: id,
+        activityName: `Garmin ${id}`,
+        activityType: { typeKey: type },
+        startTimeGMT: new Date(startMs).toISOString(),
+        startTimeLocal: new Date(startMs).toISOString().slice(0, 19).replace('T', ' '),
+        movingDuration: duration,
+        ...extra,
+    };
+}
+
+/** A connector on the shared history database with a fake Garmin behind it. */
+async function garminSetup({ items = [], files = {}, seed = [] } = {}) {
+    const idb = await resetSharedHistoryDb();
+    for (const row of seed) await idb.put('externalRides', row);
+    const state = { items, files, clock: T0, downloads: [], events: [] };
+    const jwt = makeFakeJwt(Math.floor(T0 / 1000) + 24 * 3600);
+    const sync = createConnectorSync({
+        storage: createMemoryStorage(),
+        sealers: [webCryptoSealer()],
+        idb,
+        history,
+        riders: /** @type {any} */ ({ current: () => ({ id: 'default' }), key: (k) => k }),
+        xf: /** @type {any} */ ({ dispatch: (topic) => state.events.push(topic) }),
+        profile: () => ({ ftp: 240, weight: 70 }),
+        fetch: async (url, init) => {
+            const u = new URL(String(url));
+            if (u.pathname.endsWith('/token')) return new Response(jwt, { status: 200 });
+            if (u.pathname.includes('/activities/search/activities')) return new Response(JSON.stringify(state.items), { status: 200 });
+            const m = /\/download-service\/files\/activity\/(\d+)$/.exec(u.pathname);
+            if (m) {
+                assert.match(init.headers.Authorization, /^Bearer /);
+                state.downloads.push(m[1]);
+                const file = state.files[m[1]];
+                if (typeof file === 'number') return new Response('', { status: file });
+                return file ? new Response(file, { status: 200 }) : new Response('', { status: 404 });
+            }
+            return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        },
+        now: () => state.clock,
+        sleep: async () => {},
+        minSyncIntervalMs: 0,
+        maxRetries: 1,
+        cooldownBaseMs: 1000,
+    });
+    await sync.connectGarmin({ apiKey: 'mock-garmin-files-key-0001', syncOnConnect: false });
+    return { idb, sync, state };
+}
+
+test('extractFitPayload: raw .fit, stored and deflated .zip; refuses anything else', async () => {
+    const fitBytes = encodeTestFitBytes({ startMs: T0, durationSec: 120, watts: 200 });
+    assert.deepEqual(await extractFitPayload(fitBytes), fitBytes);
+    assert.deepEqual(await extractFitPayload(zipOf('1_ACTIVITY.fit', fitBytes)), fitBytes);
+    assert.deepEqual(await extractFitPayload(zipOf('1_ACTIVITY.FIT', fitBytes, { method: 0 })), fitBytes);
+
+    assert.equal(await extractFitPayload(new TextEncoder().encode('<html>Sign in to Garmin Connect</html>')), null);
+    assert.equal(await extractFitPayload(zipOf('1.gpx', new TextEncoder().encode('<gpx></gpx>'))), null);
+    assert.equal(await extractFitPayload(fitBytes.slice(0, fitBytes.length - 200)), null, 'a cut-off .fit is refused');
+    // bytes read as UTF-8 text on the way are refused, not stored
+    const mangled = new TextEncoder().encode(new TextDecoder().decode(fitBytes));
+    assert.equal(await extractFitPayload(mangled), null);
+    const corrupt = zipOf('1.fit', fitBytes);
+    corrupt.fill(0xff, 40, 80);
+    assert.equal(await extractFitPayload(corrupt), null, 'a damaged archive is refused without an unhandled error');
+});
+
+test('a sync downloads, unzips and links the .fit of every new Garmin activity', async () => {
+    const start = T0 - 5 * 3600_000;
+    const raw = encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 255, ftp: 260 });
+    const zipped = encodeTestFitBytes({ startMs: start - 86_400_000, durationSec: 900, watts: 210, ftp: 260 });
+    const { idb, sync, state } = await garminSetup({
+        items: [garminItem(101, start), garminItem(102, start - 86_400_000, { duration: 900 })],
+        files: { 101: raw, 102: zipOf('102_ACTIVITY.fit', zipped) },
+    });
+
+    const res = await sync.syncGarmin({ manual: true });
+    assert.equal(res.error, undefined);
+    assert.equal(res.fitFilesStored, 2);
+    assert.deepEqual(state.downloads, ['101', '102'], 'newest first');
+
+    // the very bytes, in the store the ride page reads
+    const got = await history.rideFile('garmin-102');
+    assert.equal(got.source, 'garmin-fit');
+    assert.deepEqual(new Uint8Array(got.view.buffer, got.view.byteOffset, got.view.byteLength), zipped);
+
+    const list = await history.summaries();
+    assert.deepEqual(list.map((s) => [s.id, s.avgPower, s.best[300], s.telemetrySource]), [
+        ['garmin-102', 210, 210, 'garmin-fit'],
+        ['garmin-101', 255, 255, 'garmin-fit'],
+    ]);
+
+    // the next sync keeps what came from the file and downloads nothing again
+    await sync.syncGarmin({ manual: true });
+    assert.equal(state.downloads.length, 2);
+    assert.equal((await history.summaries())[1].best[300], 255);
+
+    // a Garmin file is not a ride recorded here: no second summary for it
+    assert.deepEqual(await history.backfill({ ftp: 240, weight: 70 }), { added: 0, skipped: [] });
+    assert.deepEqual(await idb.getAll('rideSummaries'), []);
+});
+
+test('Sync Now fills in activities imported without their file, without a second entry', async () => {
+    const start = T0 - 20 * 86_400_000;
+    const { sync, state } = await garminSetup({
+        // imported by an earlier version; older than the sync window, so not in Garmin's answer
+        seed: [{
+            version: 1, id: 'garmin-201', source: 'garmin', sport: 'cycling', start, day: '2026-11-16', name: 'Old loop',
+            notes: 'kept', duration: 600, zoneSeconds: Array(7).fill(0), best: {}, remote: { source: 'garmin', externalId: '201' },
+        }],
+        files: { 201: zipOf('201.fit', encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 230 })) },
+    });
+    assert.equal((await history.rideFile('garmin-201')).reason, 'not-on-device');
+    const res = await sync.syncGarmin({ manual: true });
+    assert.equal(res.fitFilesStored, 1);
+    assert.ok((await history.rideFile('garmin-201')).view);
+    const list = await history.summaries();
+    assert.equal(list.length, 1);
+    assert.deepEqual([list[0].name, list[0].notes, list[0].day, list[0].avgPower], ['Old loop', 'kept', '2026-11-16', 230]);
+    assert.deepEqual(state.downloads, ['201']);
+});
+
+test('opening an activity downloads its missing file once, and says why when it cannot', async () => {
+    const start = T0 - 3600_000;
+    const row = (n) => ({ version: 1, id: `garmin-${n}`, source: 'garmin', sport: 'cycling', start: start - n * 86_400_000, day: '2026-12-01', name: 'Loop', duration: 600, best: {}, zoneSeconds: Array(7).fill(0) });
+    const { sync, state } = await garminSetup({
+        seed: [row(1), row(2), row(3), row(4)],
+        files: { 1: encodeTestFitBytes({ startMs: start - 86_400_000, durationSec: 600, watts: 222 }), 3: 429, 4: 500 },
+    });
+    const [a, b] = await Promise.all([sync.ensureRideFile('garmin-1'), sync.ensureRideFile('garmin-1')]);
+    assert.deepEqual([a, b], [{ stored: true }, { stored: true }]);
+    assert.deepEqual(state.downloads, ['1']);
+    assert.ok((await history.rideFile('garmin-1')).view);
+
+    assert.deepEqual(await sync.ensureRideFile('garmin-2'), { reason: 'garmin-no-file' });
+    assert.deepEqual(await sync.ensureRideFile('garmin-4'), { reason: 'garmin-failed' });
+    assert.deepEqual(await sync.ensureRideFile('icu-9'), { reason: 'not-garmin' });
+    assert.deepEqual(await sync.ensureRideFile('garmin-3'), { reason: 'garmin-rate-limited' });
+    const before = state.downloads.length;
+    assert.deepEqual(await sync.ensureRideFile('garmin-4'), { reason: 'garmin-rate-limited' }, 'no request while Garmin asked to wait');
+    assert.equal(state.downloads.length, before);
+    sync.disconnectGarmin();
+    assert.deepEqual(await sync.ensureRideFile('garmin-4'), { reason: 'garmin-not-connected' });
+});
+
+test('a 429 halfway keeps the files already stored; the next sync goes on from there', async () => {
+    const start = T0 - 3600_000;
+    const file = (n) => encodeTestFitBytes({ startMs: start - n * 86_400_000, durationSec: 600, watts: 200 + n });
+    const { sync, state } = await garminSetup({
+        items: [1, 2, 3].map((n) => garminItem(n, start - n * 86_400_000)),
+        files: { 1: file(1), 2: 429, 3: file(3) },
+    });
+    const first = await sync.syncGarmin({ manual: true });
+    assert.equal(first.rateLimited, true);
+    assert.equal((await history.summaries()).length, 3);
+    assert.ok((await history.rideFile('garmin-1')).view);
+    state.files[2] = file(2);
+    state.clock += 60_000;
+    const second = await sync.syncGarmin({ manual: true });
+    assert.equal(second.fitFilesStored, 2);
+    assert.deepEqual(state.downloads, ['1', '2', '2', '3']);
+});
+
+test('a ride recorded here keeps its own .fit; Garmin\'s copy of it is not downloaded', async () => {
+    const start = T0 - 3600_000;
+    const { idb, sync, state } = await garminSetup({ items: [garminItem(301, start)], files: { 301: encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 180 }) } });
+    const own = encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 265 });
+    await history.saveSummary(rideSummary(Array.from({ length: 600 }, () => ({ power: 265, heartRate: 150, cadence: 90 })), { id: 'own-1', start, name: 'ERG', ftp: 260, weight: 70 }));
+    await idb.put('activity', { id: 'own-1', blob: new Blob([own]), summary: { id: 'own-1' } });
+    await sync.syncGarmin({ manual: true });
+    assert.deepEqual(state.downloads, []);
+    const got = await history.rideFile('own-1');
+    assert.deepEqual(new Uint8Array(got.view.buffer), own);
+    assert.deepEqual((await history.summaries()).map((s) => [s.id, s.avgPower]), [['own-1', 265]]);
+});
+
+test('a run gets its pace figures from the file, never a load from running power and the cycling FTP', async () => {
+    const start = T0 - 3600_000;
+    const { sync } = await garminSetup({
+        items: [garminItem(401, start, { type: 'running', averageHR: 151 })],
+        files: { 401: encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 310 }) },
+    });
+    await sync.syncGarmin({ manual: true });
+    const [run] = await history.summaries();
+    assert.equal(run.sport, 'run');
+    assert.equal(run.rawTss, null);
+    assert.equal(run.avgPower, null);
+    assert.equal(run.best[300], null);
+    assert.ok(run.ngp > 0 && run.gapSpeed > 0 && run.bestGap[300] > 0);
+    assert.ok(run.bestEfforts[1000] > 0);
+});
+
+test('a run read with older maths is read again from its file, without downloading it again', async () => {
+    const start = T0 - 3600_000;
+    const { sync, idb, state } = await garminSetup({
+        items: [garminItem(402, start, { type: 'running', averageHR: 150 })],
+        files: { 402: encodeTestFitBytes({ startMs: start, durationSec: 900, watts: 280 }) },
+    });
+    await sync.syncGarmin({ manual: true });
+    const row = await idb.get('externalRides', 'garmin-402');
+    assert.equal(row.runVersion, 2);
+    assert.ok(row.bestPace[300] > 0);
+    await idb.put('externalRides', { ...row, runVersion: 1, bestPace: undefined });
+    await sync.syncGarmin({ manual: true });
+    const again = await idb.get('externalRides', 'garmin-402');
+    assert.equal(again.runVersion, 2);
+    assert.ok(again.bestPace[300] > 0);
+    assert.deepEqual(state.downloads, ['402']);
+});
+
+test('an activity without a .fit at Garmin is asked for once, not at every sync', async () => {
+    const { sync, state } = await garminSetup({ items: [garminItem(501, T0 - 3600_000)] });
+    const first = await sync.syncGarmin({ manual: true });
+    assert.equal(first.error, undefined);
+    await sync.syncGarmin({ manual: true });
+    assert.deepEqual(state.downloads, ['501']);
+    assert.equal((await history.summaries()).length, 1);
+});
+
+// --- edge cases ----------------------------------------------------------------
+
+/** A connector whose answers each test decides. */
+async function connectorWith(fetch, options = {}) {
+    const idb = await resetSharedHistoryDb();
+    const storage = createMemoryStorage();
+    const clock = { now: T0 };
+    const slept = [];
+    const sync = createConnectorSync({
+        storage,
+        sealers: [webCryptoSealer()],
+        idb,
+        history,
+        riders: /** @type {any} */ ({ current: () => ({ id: 'default' }), key: (k) => k }),
+        xf: /** @type {any} */ ({ dispatch: () => {} }),
+        fetch,
+        now: () => clock.now,
+        sleep: async (ms) => { slept.push(ms); },
+        ...options,
+    });
+    return { idb, storage, clock, slept, sync };
+}
+
+const json = (data, init = {}) => new Response(JSON.stringify(data), { status: 200, ...init });
+
+test('a wait Garmin asks for is kept in full: no early retry, seconds or a date', async () => {
+    let header = '7200';
+    let limited = false;
+    let requests = 0;
+    const jwt = makeFakeJwt(Math.floor(T0 / 1000) + 24 * 3600);
+    const { sync, clock, slept } = await connectorWith(async (url) => {
+        if (String(url).endsWith('/token')) return new Response(jwt);
+        requests += 1;
+        return limited ? new Response('', { status: 429, headers: { 'Retry-After': header } }) : json({ data: [] });
+    });
+    await sync.connectGarmin({ apiKey: 'mock-garmin-retry-after-key', syncOnConnect: false });
+    limited = true;
+    const res = await sync.syncGarmin({ manual: true });
+    assert.equal(res.cooldownMs, 7_200_000);
+    assert.equal(requests, 1);
+    assert.deepEqual(slept, []);
+
+    clock.now += 7_200_000;
+    header = new Date(clock.now + 600_000).toUTCString();
+    assert.equal((await sync.syncGarmin({ manual: true })).cooldownMs, 600_000);
+
+    // a short wait is sat out
+    clock.now += 600_000;
+    header = '2';
+    await sync.syncGarmin({ manual: true });
+    assert.deepEqual(slept, [2000, 2000]);
+});
+
+test('a background sync that failed is throttled like one that worked; Sync Now is not', async () => {
+    let requests = 0;
+    const jwt = makeFakeJwt(Math.floor(T0 / 1000) + 24 * 3600);
+    const { sync, clock } = await connectorWith(async (url) => {
+        if (String(url).endsWith('/token')) return new Response(jwt);
+        requests += 1;
+        throw new TypeError('Failed to fetch');
+    }, { minSyncIntervalMs: 60_000 });
+    await sync.connectGarmin({ apiKey: 'mock-garmin-offline-key-01', syncOnConnect: false });
+    assert.match((await sync.syncGarmin()).error, /Failed to fetch/);
+    clock.now += 5_000;
+    assert.equal((await sync.syncGarmin()).skipped, 'throttled');
+    assert.equal(requests, 1);
+    assert.match((await sync.syncGarmin({ manual: true })).error, /Failed to fetch/);
+    clock.now += 61_000;
+    assert.match((await sync.syncGarmin()).error, /Failed to fetch/);
+});
+
+test('a key wiped or replaced during a sync stays wiped or replaced', async () => {
+    let hold = null;
+    let tokenStatus = 200;
+    const { sync, storage, clock } = await connectorWith(async (url) => {
+        if (String(url).endsWith('/token')) {
+            if (hold) await hold;
+            return new Response(tokenStatus === 200 ? makeFakeJwt(Math.floor(clock.now / 1000) + 24 * 3600) : '', { status: tokenStatus });
+        }
+        return json({ data: [] });
+    });
+    const renewDuring = async (act) => {
+        clock.now += 24 * 3600_000;                // the token ran out: the sync asks for a new one
+        let release;
+        hold = new Promise((r) => { release = r; });
+        const running = sync.syncGarmin({ manual: true });
+        await new Promise((r) => setTimeout(r, 10));
+        const gate = hold;
+        hold = null;
+        await act();
+        release();
+        await gate;
+        return running;
+    };
+
+    await sync.connectGarmin({ apiKey: 'mock-garmin-old-key-0001', syncOnConnect: false });
+    await renewDuring(() => sync.disconnectGarmin());
+    assert.equal(sync.getStatus().garmin.state, 'disconnected');
+    assert.equal(await sync.vault.openCredentials('garmin'), null);
+    assert.equal(storage.map.size, 0, 'nothing written after Disconnect / Wipe');
+
+    await sync.connectGarmin({ apiKey: 'mock-garmin-old-key-0001', syncOnConnect: false });
+    await renewDuring(async () => {
+        await sync.connectGarmin({ apiKey: 'mock-garmin-new-key-0002', syncOnConnect: false });
+        tokenStatus = 401;                         // the old key no longer works
+    });
+    assert.equal((await sync.vault.openCredentials('garmin')).apiKey, 'mock-garmin-new-key-0002');
+    assert.equal(sync.getStatus().garmin.state, 'active');
+});
+
+test('intervals.icu: a 403 on one activity keeps the key; a refused key is wiped, the data stays', async () => {
+    let refused = false;
+    let limited = false;
+    const { sync, storage, clock } = await connectorWith(async (url) => {
+        const path = new URL(String(url)).pathname;
+        if (refused) return new Response('', { status: 401 });
+        if (limited) return new Response('', { status: 429, headers: { 'Retry-After': '900' } });
+        if (path.endsWith('/power-curve')) return new Response('', { status: 403 });
+        if (path.endsWith('/activities')) {
+            return json([{ id: 'i1', type: 'Ride', name: 'Loop', start_date: '2026-12-05T08:00:00Z', start_date_local: '2026-12-05T09:00:00', moving_time: 3600, icu_average_watts: 200, icu_weighted_avg_watts: 210, icu_training_load: 60 }]);
+        }
+        return json([]);
+    });
+    await sync.connectIntervals({ apiKey: 'mock-icu-key-403-0001' });
+    assert.equal(sync.getStatus().intervals.state, 'active');
+    assert.equal((await history.summaries()).length, 1);
+    limited = true;
+    const waiting = await sync.syncIntervals({ manual: true });
+    assert.equal(waiting.cooldownMs, 900_000);
+    assert.equal(sync.getStatus().intervals.state, 'rate-limited');
+    limited = false;
+    clock.now += 900_000;
+    refused = true;
+    assert.equal((await sync.syncIntervals({ manual: true })).revoked, true);
+    assert.equal(sync.getStatus().intervals.state, 'revoked');
+    assert.equal(await sync.vault.openCredentials('intervals'), null);
+    assert.equal([...storage.map.values()].some((v) => v.includes('mock-icu-key-403-0001')), false);
+    assert.equal((await history.summaries()).length, 1);
+});
+
+test('deleting a ride kept from several sources deletes every copy, and none comes back', async () => {
+    const start = T0 - 3600_000;
+    const { idb, sync, state } = await garminSetup({
+        items: [garminItem(601, start)],
+        files: { 601: encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 200 }) },
+    });
+    await sync.syncGarmin({ manual: true });
+    await idb.put('externalRides', { id: 'icu-i601', source: 'intervals', sport: 'cycling', start: start + 5000, day: '2026-12-06', duration: 600, best: {}, remote: { source: 'intervals', externalId: 'i601' } });
+    await history.saveSummary(rideSummary(Array.from({ length: 600 }, () => ({ power: 260 })), { id: 'own-601', start, name: 'ERG', ftp: 260, weight: 70 }));
+    assert.deepEqual((await history.summaries()).map((s) => s.id), ['own-601']);
+
+    await history.deleteRide('own-601');
+    assert.deepEqual(await history.summaries(), []);
+    assert.equal(await idb.get('activity', 'garmin-601'), undefined);
+    const ignored = await history.ignoredExternalIds();
+    assert.deepEqual([ignored.has('garmin-601'), ignored.has('icu-i601'), ignored.has('own-601')], [true, true, false]);
+
+    const again = await sync.syncGarmin({ manual: true });
+    assert.equal(again.activitiesIgnored, 1);
+    assert.deepEqual(state.downloads, ['601']);
+    assert.deepEqual(await history.summaries(), []);
+});
+
+test('a manual wellness entry made while connectors write the same day is never lost', async () => {
+    const idb = await openIsolatedDb();
+    const at = (source, metrics) => upsertWellnessDay({ rider: 'r', day: '2026-12-05', source, metrics, idb });
+    await Promise.all([
+        at('intervals', { hrv: 50, weight: 72 }),
+        at('manual', { hrv: 66 }),
+        at('garmin', { hrv: 61, restingHr: 48 }),
+        at('intervals', { hrv: 44, restingHr: 55, spo2: 97 }),
+    ]);
+    const [rec] = await getWellnessDays({ rider: 'r', idb });
+    assert.deepEqual([rec.hrv, rec.restingHr, rec.weight, rec.spo2], [66, 48, 72, 97]);
+    assert.deepEqual(rec.sources, { hrv: 'manual', restingHr: 'garmin', weight: 'intervals', spo2: 'intervals' });
+});
+
+test('a workout changed on both sides: the later change wins, on both sides', async () => {
+    const events = new Map();
+    const puts = [];
+    const { sync, idb, clock } = await connectorWith(async (url, init = {}) => {
+        const path = new URL(String(url)).pathname;
+        if (path.endsWith('/events') && (init.method ?? 'GET') === 'GET') return json([...events.values()]);
+        if (path.includes('/events/') && init.method === 'PUT') {
+            const id = path.split('/events/')[1];
+            puts.push(id);
+            events.set(id, { ...events.get(id), ...JSON.parse(init.body), updated: new Date(clock.now).toISOString() });
+            return json(events.get(id));
+        }
+        return json([]);
+    });
+    const event = (id) => ({
+        id: Number(id), name: 'Sweet Spot', category: 'WORKOUT', type: 'Ride', start_date_local: '2026-12-08T00:00:00',
+        updated: new Date(T0 - 60_000).toISOString(), workout_file_base64: encodeBase64Utf8(SAMPLE_ZWO),
+    });
+    events.set('1', event('1'));
+    events.set('2', event('2'));
+    await sync.connectIntervals({ apiKey: 'mock-icu-conflict-key-01' });
+
+    const edit = async (id, { local, remote }) => {
+        const row = await idb.get('plan', `icu-ev-${id}`);
+        await idb.put('plan', { ...row, day: '2026-12-10', dirty: true, updatedAt: T0 + local });
+        events.set(id, { ...events.get(id), start_date_local: '2026-12-11T00:00:00', updated: new Date(T0 + remote).toISOString() });
+    };
+    await edit('1', { local: 20_000, remote: 10_000 });
+    await edit('2', { local: 10_000, remote: 20_000 });
+    clock.now += 60_000;
+    await sync.syncIntervals({ manual: true });
+    const day = async (id) => (await idb.get('plan', `icu-ev-${id}`)).day;
+    assert.deepEqual([await day('1'), await day('2')], ['2026-12-10', '2026-12-11']);
+    assert.deepEqual(puts, ['1']);
+    assert.equal(events.get('1').start_date_local, '2026-12-10T00:00:00');
+
+    // and then it is quiet
+    clock.now += 60_000;
+    const { plan } = await sync.syncIntervals({ manual: true });
+    assert.deepEqual([plan.pulled, plan.pushed, plan.deleted], [0, 0, 0]);
+});
+
+test('desktop HTTP bridge: exact bytes both ways, only the connectors\' hosts, only from the app', async () => {
+    const { createConnectorHttp } = require('../electron/connector-http.cjs');
+    const every = Uint8Array.from({ length: 256 }, (_, i) => i);
+    const calls = [];
+    const http = createConnectorHttp({
+        net: { fetch: async (url, init) => { calls.push([url, init]); return new Response(every, { status: 200, headers: { 'retry-after': '7', 'set-cookie': 'a=b' } }); } },
+        isTrusted: (e) => e.ok,
+    });
+    const url = 'https://personal.connectapi.garmin.com/download-service/files/activity/1';
+    globalThis.daftDesktop = { connectorFetch: (req) => http.request({ ok: true }, structuredClone(req)).then(structuredClone) };
+    try {
+        const res = await connectorFetch(url, { headers: { Authorization: 'Bearer mock', Cookie: 'x=y' } });
+        assert.deepEqual(new Uint8Array(await res.arrayBuffer()), every);
+        assert.equal(res.headers.get('retry-after'), '7');
+        assert.deepEqual(calls[0][1].headers, { authorization: 'Bearer mock' });
+        assert.equal(calls[0][1].credentials, 'omit');
+        for (const bad of ['https://example.com/', 'http://intervals.icu/', 'https://intervals.icu.example.com/', 'https://intervals.icu:8443/', 'file:///etc/passwd']) {
+            await assert.rejects(connectorFetch(bad), /Not allowed/);
+        }
+        await assert.rejects(http.request({ ok: false }, { url }), /Not allowed/);
+        assert.equal(calls.length, 1);
+    } finally {
+        delete globalThis.daftDesktop;
+    }
 });

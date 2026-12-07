@@ -137,20 +137,23 @@ function createConnectorVault({ storage, sealers = [], riderKey = (k) => k }) {
      * @param {'garmin' | 'intervals'} service
      * @param {Record<string, any>} secrets
      * @param {Record<string, any>} [meta]
+     * @param {{ ifKey?: string }} [options] ifKey: only while this API key is still the stored one
+     *   (a renewed token must not bring back a key wiped or replaced meanwhile)
      */
-    async function saveCredentials(service, secrets, meta = {}) {
+    async function saveCredentials(service, secrets, meta = {}, { ifKey = undefined } = {}) {
         const primary = ensureDefaultSealers()[0];
         if (!primary) {
             throw new ConnectorVaultError('no-sealer', 'Secure credential storage is unavailable on this device.');
         }
         const key = slot(service);
-        const existing = parseJson(storage.getItem(key));
         const plain = JSON.stringify(secrets);
         const cipher = await primary.seal(plain);
         const roundTrip = await primary.open(cipher);
         if (roundTrip !== plain) {
             throw new ConnectorVaultError('seal-verify-failed', 'Sealed credential verification failed.');
         }
+        if (ifKey !== undefined && !holds(service, ifKey)) return getMeta(service);
+        const existing = parseJson(storage.getItem(key));
         const cleanMeta = {
             ...(existing?.meta && typeof existing.meta === 'object' ? existing.meta : {}),
             ...meta,
@@ -166,6 +169,15 @@ function createConnectorVault({ storage, sealers = [], riderKey = (k) => k }) {
         storage.setItem(key, JSON.stringify(envelope));
         openedSecrets.set(key, { ...secrets });
         return getMeta(service);
+    }
+
+    /**
+     * Whether this API key, opened before, is still the stored one.
+     * @param {'garmin' | 'intervals'} service
+     * @param {string} apiKey
+     */
+    function holds(service, apiKey) {
+        return openedSecrets.get(slot(service))?.apiKey === apiKey;
     }
 
     /**
@@ -220,6 +232,7 @@ function createConnectorVault({ storage, sealers = [], riderKey = (k) => k }) {
         updateMeta,
         saveCredentials,
         openCredentials,
+        holds,
         wipeCredentials,
         /** @param {Sealer[]} next */
         useSealers(next) { activeSealers = next.slice(); },

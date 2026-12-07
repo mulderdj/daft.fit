@@ -39,6 +39,21 @@ const ERROR_COPY = Object.freeze({
     detail: 'If that was a mistake, show a new code on your phone and tap Allow this time.',
     retry: 'Try again',
   },
+  'revoked': {
+    title: 'Your phone took this computer\'s access away',
+    detail: 'To connect it again, show a new code on your phone.',
+    retry: 'Connect again',
+  },
+  'other-rider': {
+    title: 'Your phone is on another rider',
+    detail: 'Switch to your own name in DAFT.fit on your phone, then try again.',
+    retry: 'Try again',
+  },
+  'busy': {
+    title: 'Your phone is busy with another computer',
+    detail: 'Wait a minute, then try again.',
+    retry: 'Try again',
+  },
   'unsupported-version': {
     title: 'This code is from another version of daft.fit',
     detail: 'Update daft.fit on your phone and on this computer, then show a new code.',
@@ -93,7 +108,7 @@ function errorCopy(code) {
 
 const COPY = Object.freeze({
   heading: 'Connect to your phone',
-  intro: 'See the rides and workouts from your phone on this computer. This computer can only look at them; it can\'t change or delete anything.',
+  intro: 'See the rides and workouts from your phone on this computer. At first it can only look at them. On your phone you choose what else it may do.',
   scan: 'Scan the code',
   paste: 'Paste link',
   pastePlaceholder: 'daftfit://pair?…',
@@ -106,7 +121,7 @@ const COPY = Object.freeze({
   confirmHeading: 'Connect to this phone?',
   phoneId: 'Phone ID',
   address: 'Address',
-  access: 'This computer will be able to see your rides and workouts. It won\'t be able to change them.',
+  access: 'This computer will be able to see your rides and workouts. It can\'t change them unless you turn that on later, on your phone.',
   connect: 'Connect',
   connecting: 'Connecting to your phone…',
   codeHeading: 'Check the numbers',
@@ -117,9 +132,9 @@ const COPY = Object.freeze({
   stopFiles: 'Stop copying files',
   doneHeading: 'Connected',
   close: 'Done',
-  phonesHeading: 'Phones connected to this computer',
+  phonesHeading: 'Other phones on this computer',
   forget: 'Forget',
-  refreshHelp: 'To copy newer rides, connect again with a new code.',
+  refreshHelp: 'To use one of these here, connect it again with a new code.',
 });
 
 // --- the phone's side: "Connect a computer" (computer-connect.js) ---
@@ -180,7 +195,7 @@ function hostErrorCopy(code) {
 
 const HOST_COPY = Object.freeze({
   heading: 'Connect a computer',
-  intro: 'Let a computer see your rides and workouts. It can only look at them; it can\'t change or delete anything.',
+  intro: 'Let a computer see your rides and workouts. At first it can only look at them. Under Connected computers you choose what else it may do.',
   show: 'Show code',
   starting: 'Getting ready…',
   scanHelp: 'On the computer, open daft.fit, choose Connect to your phone, and scan this code.',

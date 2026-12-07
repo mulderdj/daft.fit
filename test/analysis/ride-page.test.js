@@ -101,6 +101,38 @@ describe('opening a ride', () => {
         expect(el.querySelector('ride-chart')).toBeNull();
     });
 
+    test('a Garmin ride without its file: asks for the download, then shows the file\'s figures', async () => {
+        const asked = [];
+        const src = source({rides: {'garmin-7': {samples: steady({withPower: false}), pauses: [], laps: []}}});
+        const summary = SUMMARIES['garmin-7'];
+        const ride = src.ride;
+        src.ride = async (id, opts) => {
+            asked.push(opts);
+            SUMMARIES['garmin-7'] = {...summary, avgHr: 141};
+            return {...await ride(id), downloaded: true};
+        };
+        const el = page(src);
+        await el.open('garmin-7'); await flush();
+        SUMMARIES['garmin-7'] = summary;
+        expect(asked).toEqual([{download: true}]);
+        expect(el.querySelector('.rp-facts').textContent).toMatch(/141/);
+        expect(el.querySelector('ride-chart')).not.toBeNull();
+    });
+
+    test('a Garmin file that can\'t be downloaded: why, and a retry when that may help', async () => {
+        for(const [reason, text, retry] of [
+            ['garmin-not-connected', /Connect Garmin in Settings/, false],
+            ['garmin-no-file', /Garmin has no \.fit file for this ride/, false],
+            ['garmin-rate-limited', /asks to wait/, true],
+            ['garmin-failed', /couldn't be downloaded from Garmin/, true],
+        ]) {
+            const el = page(source({reasons: {'garmin-7': reason}}));
+            await el.open('garmin-7'); await flush();
+            expect(el.querySelector('.rp-problem').textContent).toMatch(text);
+            expect(!!el.querySelector('[data-rp-retry]')).toBe(retry);
+        }
+    });
+
     test('a ride copied from the phone: its file not copied yet, or the ride deleted on the phone', async () => {
         const el = page(source({reasons: {'r1': 'phone-missing', 'garmin-7': 'phone-deleted'}}));
         await el.open('r1'); await flush(); await flush();

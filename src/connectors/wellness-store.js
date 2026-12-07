@@ -192,6 +192,25 @@ function mergeWellnessRecord(existing, { rider = DEFAULT_RIDER, day, source, met
     return next;
 }
 
+/** @type {Promise<any>} one write after the other: each reads what the one before it left */
+let writing = Promise.resolve();
+
+/** @template T @param {() => Promise<T>} fn @returns {Promise<T>} a write of health data from elsewhere, in the same line */
+function inWellnessTurn(fn) {
+    const done = writing.then(fn);
+    writing = done.catch(() => {});
+    return done;
+}
+
+/** @type {Set<(before: Record<string, any> | null, after: Record<string, any>) => void>} */
+const savedListeners = new Set();
+
+/** hears of each day saved on this device @param {(before: Record<string, any> | null, after: Record<string, any>) => void} fn @returns {() => void} */
+function onWellnessSaved(fn) {
+    savedListeners.add(fn);
+    return () => { savedListeners.delete(fn); };
+}
+
 /**
  * Upserts one `(rider, day)` wellness record into IndexedDB `wellness`.
  * @param {{
@@ -203,7 +222,12 @@ function mergeWellnessRecord(existing, { rider = DEFAULT_RIDER, day, source, met
  *   now?: number,
  * }} options
  */
-async function upsertWellnessDay({ rider = DEFAULT_RIDER, day, source, metrics, idb = defaultIdb, now = Date.now() }) {
+function upsertWellnessDay(options) {
+    return inWellnessTurn(() => writeWellnessDay(options));
+}
+
+/** @param {Parameters<typeof upsertWellnessDay>[0]} options */
+async function writeWellnessDay({ rider = DEFAULT_RIDER, day, source, metrics, idb = defaultIdb, now = Date.now() }) {
     const r = typeof rider === 'string' && rider.trim() ? rider.trim() : DEFAULT_RIDER;
     const id = wellnessRecordId(r, day);
     let existing = await idb.get(WELLNESS_STORE, id);
@@ -220,6 +244,7 @@ async function upsertWellnessDay({ rider = DEFAULT_RIDER, day, source, metrics, 
     if (migrateLegacyKey && id !== day) {
         await idb.remove(WELLNESS_STORE, day).catch(() => {});
     }
+    for (const fn of savedListeners) { try { fn(existing ?? null, merged); } catch (e) { console.error(':wellness', e); } }
     return merged;
 }
 
@@ -275,4 +300,6 @@ export {
     upsertWellnessDay,
     upsertWellnessBatch,
     getWellnessDays,
+    inWellnessTurn,
+    onWellnessSaved,
 };

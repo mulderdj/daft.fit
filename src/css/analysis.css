@@ -516,6 +516,19 @@ ride-cards {
 
 /* a run's splits: the km number zooms the chart to it */
 .rs-scroll { overflow-x: auto; }
+.rs-unit { display: inline-flex; gap: var(--space-1); margin-bottom: var(--space-2); }
+.rs-unit__btn {
+    min-width: 48px;
+    min-height: 40px;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+.rs-unit__btn[aria-pressed="true"] { border-color: var(--ink); font-weight: var(--weight-medium); }
+.rc-shoe { width: 100%; min-height: 44px; font: inherit; color: var(--ink); background: var(--surface); border: var(--line-w) solid var(--line); border-radius: var(--radius-s); padding: 0 var(--space-2); }
 .rs-km {
     min-width: 36px;
     min-height: 32px;

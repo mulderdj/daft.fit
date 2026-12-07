@@ -5,6 +5,7 @@
 //
 
 import { DURATIONS } from '../training/summary.js';
+import { askedWaitMs } from './backoff.js';
 
 const INTERVALS_BASE_URL = 'https://intervals.icu';
 const SWEET_SPOT_ZONE = 3;
@@ -589,12 +590,7 @@ function createIntervalsClient(options = {}) {
      * @param {number} attempt
      */
     function computeRetryDelayMs(res, attempt) {
-        const header = res.headers?.get?.('retry-after');
-        const parsedSec = header != null && header.trim() !== '' ? Number(header) : NaN;
-        if (Number.isFinite(parsedSec) && parsedSec > 0) {
-            return Math.min(parsedSec * 1000, maxBackoffMs);
-        }
-        return Math.min(baseBackoffMs * (2 ** Math.max(0, attempt - 1)), maxBackoffMs);
+        return askedWaitMs(res, now()) || Math.min(baseBackoffMs * (2 ** Math.max(0, attempt - 1)), maxBackoffMs);
     }
 
     /**
@@ -630,6 +626,8 @@ function createIntervalsClient(options = {}) {
                     },
                     body: body !== undefined ? JSON.stringify(body) : undefined,
                 });
+                // one thing this key may not read says nothing about the key
+                if (res.status === 403 && optional) return null;
                 if (res.status === 401 || res.status === 403) {
                     throw new IntervalsConnectorError('intervals.icu rejected the API key. Check your key and Athlete ID.', {
                         code: 'revoked',
@@ -640,7 +638,7 @@ function createIntervalsClient(options = {}) {
                 if (res.status === 429) {
                     attempts += 1;
                     const retryAfterMs = computeRetryDelayMs(res, attempts);
-                    if (attempts >= maxRetries) {
+                    if (attempts >= maxRetries || retryAfterMs > maxBackoffMs) {
                         throw new IntervalsConnectorError('intervals.icu rate limit reached.', {
                             code: 'rate-limited',
                             status: 429,

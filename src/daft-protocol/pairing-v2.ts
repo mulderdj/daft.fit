@@ -49,7 +49,10 @@ export type PairingErrorCode =
   | "not-allowed"          // the device's access doesn't cover this
   | "unreachable"          // nothing answered at the phone's address
   | "pin-mismatch"         // something answered, but not with the phone's certificate
-  | "unavailable";         // this app can't connect to a phone (e.g. the web app)
+  | "unavailable"          // this app can't connect to a phone (e.g. the web app)
+  | "revoked"              // the rider took this computer's access away
+  | "other-rider"          // the phone is on another rider's profile now
+  | "busy";                // the phone is talking to another computer
 
 export class PairingError extends Error {
   readonly code: PairingErrorCode;
@@ -87,12 +90,31 @@ export interface PairingHello {
   sig: string;      // hex, Schnorr over the transcript hash
 }
 
+/** What a paired computer may do; only the phone changes it. `read` is always there. */
+/** what this phone's app can sync beyond Phase 7's collections, named when pairing and signing in; an older phone names none */
+export const PHONE_FEATURES = Object.freeze(["shoes"] as const);
+/** the features a phone named, as far as this app knows them */
+export const featuresOf = (v: unknown): string[] =>
+  Array.isArray(v) ? [...new Set(v.filter((f): f is string => (PHONE_FEATURES as readonly string[]).includes(f)))] : [];
+
+export const GRANT_SCOPES = Object.freeze(["read", "write:rides", "write:plan", "write:wellness"] as const);
+export type GrantScope = (typeof GRANT_SCOPES)[number];
+
 export interface DeviceGrant {
+  id: string;       // hex, 16 random bytes, new at every pairing
   device: string;   // hex device pubkey
   name: string;
-  scope: DeviceScope;
+  scope: DeviceScope;       // "read" for computers from before scopes; see scopes
+  scopes: GrantScope[];
   rider: string;    // hex rider pubkey (public, never the secret)
   issuedAt: number;
+  revokedAt?: number | null;
+}
+
+/** Known scopes in a fixed order, always with read; anything else is dropped. */
+export function normalizeScopes(value: unknown): GrantScope[] {
+  const asked = new Set<unknown>(Array.isArray(value) ? value : []);
+  return GRANT_SCOPES.filter((s) => s === "read" || asked.has(s));
 }
 
 export interface SealedFrame {
@@ -137,12 +159,19 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 // ---------- the link ----------
 
+/** the rider's own network: Wi-Fi or hotspot (10/8, 172.16/12, 192.168/16), or Tailscale (100.64/10) */
 export function isPrivateIPv4(ip: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
   if (!m) return false;
   const o = m.slice(1).map(Number);
   if (o.some((n, i) => n > 255 || String(n) !== m[i + 1])) return false; // no leading zeros
-  return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168);
+  return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168) || isTailnet(ip);
+}
+
+/** Tailscale's range. The phone only serves on it when Android says the interface is a VPN. */
+export function isTailnet(ip: string): boolean {
+  const [a, b] = ip.split(".").map(Number);
+  return a === 100 && b >= 64 && b <= 127;
 }
 
 /** 1 or 2 for a daftfit://pair link, null for anything else (never throws). */
@@ -355,7 +384,7 @@ export interface PhonePairing {
   /** The computer's hello. Returns what to show next to "Allow …?". */
   receiveHello(hello: unknown, now?: number): { code: string; deviceName: string; device: string };
   /** The rider tapped Allow: a read-only grant, sent as the channel's first frame. */
-  approve(now?: number): { grant: DeviceGrant; channel: SecureChannel; frame: SealedFrame };
+  approve(now?: number, features?: readonly string[]): { grant: DeviceGrant; channel: SecureChannel; frame: SealedFrame };
   deny(): void;
 }
 
@@ -466,12 +495,14 @@ export function createPhonePairing({
       return { code: keys.code, deviceName, device: pending.device };
     },
 
-    approve(at = nowSeconds()) {
+    approve(at = nowSeconds(), features: readonly string[] = PHONE_FEATURES) {
       if (state !== "awaiting-approval" || !pending) fail("used", "Nothing waiting for approval");
       const { keys, transcript, device, deviceName } = pending!;
-      const grant: DeviceGrant = { device, name: deviceName, scope: "read", rider: riderPubkey, issuedAt: at };
+      const grant: DeviceGrant = {
+        id: bytesToHex(randomBytes(16)), device, name: deviceName, scope: "read", scopes: ["read"], rider: riderPubkey, issuedAt: at,
+      };
       const channel = createSecureChannel(keys.phoneToComputer, keys.computerToPhone, transcript);
-      const frame = channel.seal({ type: "approved", grant });
+      const frame = channel.seal({ type: "approved", grant, features: [...features] });
       state = "enrolled";
       wipe();
       pending = null;
@@ -494,7 +525,7 @@ export interface ComputerPairing {
   readonly code: string;
   readonly hello: PairingHello;
   /** Reads the phone's first frame; returns the grant and the open channel. */
-  acceptApproval(frame: SealedFrame, devicePubkeyHex?: string): { grant: DeviceGrant; channel: SecureChannel };
+  acceptApproval(frame: SealedFrame, devicePubkeyHex?: string): { grant: DeviceGrant; channel: SecureChannel; features: string[] };
   cancel(): void;
 }
 
@@ -553,7 +584,7 @@ export function createComputerPairing({
         channel.close();
         fail("bad-message", "Unexpected approval");
       }
-      return { grant: g as DeviceGrant, channel };
+      return { grant: g as DeviceGrant, channel, features: featuresOf(msg.features) };
     },
     cancel() {
       used = true;
@@ -566,16 +597,39 @@ export function createComputerPairing({
 
 export type RelayVerb = "REQ" | "CLOSE" | "COUNT" | "EVENT" | "AUTH" | "BLOB_GET" | "BLOB_PUT" | "BLOB_DELETE";
 const READ_VERBS: ReadonlySet<string> = new Set(["REQ", "CLOSE", "COUNT", "BLOB_GET"]);
+/** the scope a collection needs: the computer never gets to name one */
+const WRITE_SCOPES: ReadonlyMap<string, GrantScope> = new Map<string, GrantScope>([
+  ["rides", "write:rides"], ["ratings", "write:rides"],
+  ["plan", "write:plan"], ["workouts", "write:plan"],
+  ["wellness", "write:wellness"],
+  ["shoes", "write:rides"],
+]);
+/** what a computer may delete on the phone; never a ride */
+const DELETABLE: ReadonlySet<string> = new Set(["plan", "workouts"]);
 
-/** Read-only grants may read; they never publish, upload or delete as the rider. */
+/**
+ * Every grant reads; a write needs the scope of what it writes. Health data
+ * needs its own scope for reading too. A revoked grant does nothing.
+ */
 export function authorizeDevice(
   grants: ReadonlyMap<string, DeviceGrant>,
   devicePubkeyHex: string,
   verb: RelayVerb | string,
+  { collection, op = "put" }: { collection?: string; op?: "put" | "delete" } = {},
 ): { ok: true } | { ok: false; code: PairingErrorCode; reason: string } {
   const g = grants.get(String(devicePubkeyHex));
   if (!g) return { ok: false, code: "not-allowed", reason: "auth-required: unknown device" };
+  if (g.revokedAt) return { ok: false, code: "revoked", reason: "revoked: this computer's access was taken away" };
+  const scopes = normalizeScopes(g.scopes);
+  const restricted = (why: string) => ({ ok: false as const, code: "not-allowed" as const, reason: `restricted: ${why}` });
   if (verb === "AUTH") return { ok: true };
-  if (g.scope === "read" && READ_VERBS.has(verb)) return { ok: true };
-  return { ok: false, code: "not-allowed", reason: "restricted: read-only device" };
+  if (READ_VERBS.has(verb)) {
+    return collection !== "wellness" || scopes.includes("write:wellness") ? { ok: true } : restricted("no access to health data");
+  }
+  if (verb === "EVENT" || verb === "BLOB_PUT") {
+    const needs = WRITE_SCOPES.get(verb === "BLOB_PUT" ? "rides" : String(collection));
+    if (needs && scopes.includes(needs) && (op === "put" || (verb === "EVENT" && DELETABLE.has(String(collection))))) return { ok: true };
+    return restricted(needs && scopes.includes(needs) ? "a computer can't delete this" : "not allowed on the phone");
+  }
+  return restricted("not possible from a computer");
 }

@@ -126,7 +126,7 @@ test('pairs, then copies the rider\'s data read-only; the rider\'s secret is now
   assert.equal(rec.cursor, 10);
   assert.deepEqual(rec.pin.hosts, ['192.168.1.20']);
   assert.equal(rec.pin.fingerprint, toBase64Url(s.phone.pairing.link.fingerprint));
-  assert.deepEqual(s.phone.requests, [{ type: 'req', since: 0, collections: Object.keys(SYNC_COLLECTIONS) }]);
+  assert.deepEqual(s.phone.requests, [{ type: 'req', since: 0, collections: Object.keys(SYNC_COLLECTIONS).filter((c) => c !== 'wellness') }]);
 
   const everything = JSON.stringify([s.wire, s.storage.dump(), await s.kv.get(`${riderPubkey}:rides`), s.statuses]);
   for (const form of SECRET_FORMS) assert.ok(!everything.includes(form), 'rider secret found');
@@ -147,7 +147,7 @@ test('read-only: the computer can\'t publish, edit or delete as the rider', asyn
     assert.throws(() => s.sync.send(msg), (e) => e.code === 'not-allowed', JSON.stringify(msg));
   }
   // reads only (ride files are written by the sync alone, through replica.putRideFile)
-  assert.deepEqual(Object.keys(s.replica.view).sort(), ['get', 'isDeleted', 'list', 'rideFile', 'rideFileStatus']);
+  assert.deepEqual(Object.keys(s.replica.view).sort(), ['deletedIds', 'get', 'isDeleted', 'list', 'rideFile', 'rideFileStatus']);
   assert.ok(Object.isFrozen(s.replica.view));
   assert.throws(() => s.phones.save({ ...s.phones.get(riderPubkey), scope: 'full' }), (e) => e.code === 'not-allowed');
   assert.throws(() => s.phones.update(riderPubkey, { secretKeyHex: bytesToHex(riderSecret) }), (e) => e.code === 'not-allowed');

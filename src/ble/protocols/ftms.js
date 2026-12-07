@@ -98,9 +98,19 @@ function decodeIndoorBikeData(raw) {
      * }} */
     const result = { flags };
 
+    // a field that doesn't fit ends the packet: what is left are its bytes, not the next field's
+    let cut = false;
+    const fits = (/** @type {number} */ bit, /** @type {number} */ size) => {
+        if (cut || (flags & (1 << bit)) === 0) return false;
+        cut = offset + size > view.byteLength;
+        return !cut;
+    };
+
     // Bit 0: More Data (0 = Instantaneous Speed present, 1 = absent)
     const moreData = (flags & (1 << 0)) !== 0;
-    if (!moreData && offset + 2 <= view.byteLength) {
+    if (!moreData && offset + 2 > view.byteLength) {
+        cut = true;
+    } else if (!moreData) {
         const speedKmh = view.getUint16(offset, true) * 0.01;
         result.speedKmh = speedKmh;
         result.speed = speedKmh / 3.6;
@@ -108,25 +118,25 @@ function decodeIndoorBikeData(raw) {
     }
 
     // Bit 1: Average Speed present (uint16, 0.01 km/h)
-    if ((flags & (1 << 1)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(1, 2)) {
         result.averageSpeedKmh = view.getUint16(offset, true) * 0.01;
         offset += 2;
     }
 
     // Bit 2: Instantaneous Cadence present (uint16, 0.5 rpm)
-    if ((flags & (1 << 2)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(2, 2)) {
         result.cadence = view.getUint16(offset, true) * 0.5;
         offset += 2;
     }
 
     // Bit 3: Average Cadence present (uint16, 0.5 rpm)
-    if ((flags & (1 << 3)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(3, 2)) {
         result.averageCadence = view.getUint16(offset, true) * 0.5;
         offset += 2;
     }
 
     // Bit 4: Total Distance present (uint24, 1 m)
-    if ((flags & (1 << 4)) !== 0 && offset + 3 <= view.byteLength) {
+    if (fits(4, 3)) {
         result.totalDistance =
             view.getUint8(offset) |
             (view.getUint8(offset + 1) << 8) |
@@ -135,25 +145,25 @@ function decodeIndoorBikeData(raw) {
     }
 
     // Bit 5: Resistance Level present (sint16, 1 unitless)
-    if ((flags & (1 << 5)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(5, 2)) {
         result.resistanceLevel = view.getInt16(offset, true);
         offset += 2;
     }
 
     // Bit 6: Instantaneous Power present (sint16, 1 W)
-    if ((flags & (1 << 6)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(6, 2)) {
         result.power = view.getInt16(offset, true);
         offset += 2;
     }
 
     // Bit 7: Average Power present (sint16, 1 W)
-    if ((flags & (1 << 7)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(7, 2)) {
         result.averagePower = view.getInt16(offset, true);
         offset += 2;
     }
 
     // Bit 8: Expended Energy present (uint16 + uint16 + uint8 = 5 bytes)
-    if ((flags & (1 << 8)) !== 0 && offset + 5 <= view.byteLength) {
+    if (fits(8, 5)) {
         const totalEnergy = view.getUint16(offset, true);
         const energyPerHour = view.getUint16(offset + 2, true);
         const energyPerMinute = view.getUint8(offset + 4);
@@ -164,25 +174,25 @@ function decodeIndoorBikeData(raw) {
     }
 
     // Bit 9: Heart Rate present (uint8, 1 bpm)
-    if ((flags & (1 << 9)) !== 0 && offset + 1 <= view.byteLength) {
+    if (fits(9, 1)) {
         result.heartRate = view.getUint8(offset);
         offset += 1;
     }
 
     // Bit 10: Metabolic Equivalent present (uint8, 0.1 MET)
-    if ((flags & (1 << 10)) !== 0 && offset + 1 <= view.byteLength) {
+    if (fits(10, 1)) {
         result.metabolicEquivalent = view.getUint8(offset) * 0.1;
         offset += 1;
     }
 
     // Bit 11: Elapsed Time present (uint16, 1 s)
-    if ((flags & (1 << 11)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(11, 2)) {
         result.elapsedTime = view.getUint16(offset, true);
         offset += 2;
     }
 
     // Bit 12: Remaining Time present (uint16, 1 s)
-    if ((flags & (1 << 12)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(12, 2)) {
         result.remainingTime = view.getUint16(offset, true);
         offset += 2;
     }
