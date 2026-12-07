@@ -1,6 +1,7 @@
 # Branding: logo, theme, type and icons
 
-Status: proposal, 2026-12-07; placed after Phase 9. Audit and plan only; nothing is built until DJ approves.
+Status: approved by DJ 2026-12-07 with the picks in section 7 (charcoal background, Barlow Condensed for dense
+numbers, flat icon below 64 px). Placed after Phase 9; building starts then.
 Source artwork: [daft-logos-2026-12-07.pdf](assets/branding/daft-logos-2026-12-07.pdf)
 (DJ's light and dark lockups and the `df` app icon; vector, no raster images inside).
 
