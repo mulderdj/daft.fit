@@ -79,7 +79,9 @@ Phase 7: two-way sync with scoped write permission. (Built 2026-12-07, live chec
 
 daft-mcp (built 2026-12-07 for the desktop app's own data, and since Phase 7 a paired phone's): local-first AI coach MCP server. An AI app on the rider's computer reads rides, form, health and plan, and can plan workouts when the rider allows it, through a local connection to the desktop app. It shares Phase 7's scoped write permission: named grants the rider can revoke (read, with health and plan as separate options), which never reach the nsec or connector keys and can't delete rides or change FTP, settings or connections. DAFT.fit checks every plan before it is stored. Set up: [AI coach](../mcp-coach.md). Spec: [spec-mcp-coach-local-first.md](spec-mcp-coach-local-first.md).
 
-Phase 8: running and field polish (subproject 13b, plus the deferred Phase 3 checks). Indoor running (13b). Check ACCESS_LOCAL_NETWORK on an Android 17 (API 37+) device before declaring it in the release manifest (it is in the debug manifest only). Run the live airplane-mode hotspot pairing. Keep the sync position when the same phone pairs again.
+Phase 8: outdoor running, shoes and field polish, plus the deferred Phase 3 checks. Spec: [spec-phase-8-running-field.md](spec-phase-8-running-field.md). GAP without altitude spikes, curves of pace, GAP and running power, critical speed and D′ on the upper envelope, running CP shown next to them (load stays on pace), shoe mileage synced with the phone, running splits per km or mile, and daylight contrast on the phone. Check ACCESS_LOCAL_NETWORK on an Android 17 (API 37+) device before declaring it in the release manifest (it is in the debug manifest only). Run the live airplane-mode hotspot pairing. Keep the sync position when the same phone pairs again.
+
+Phase 8b: indoor running (subproject 13b), moved out of Phase 8 on 2026-12-07: treadmill FTMS control (speed and incline), Running Speed and Cadence (0x1814) foot pods, Stryd running power, and structured run workouts.
 
 Phase 9: decentralized sharing and bring-your-own storage. Bring back the public feed and private peer-to-peer / small-group sharing, plus connectors for the rider's own external Blossom and Nostr relays, built on the local-first encrypted identity and sync engine:
 
@@ -203,7 +205,7 @@ Technical notes on engine & FIT (from subprojects 12–13)
 
 12d ANT+: stays as-is as a backup for the rider's USB stick, with no active feature development.
 
-13b (Phase 8) indoor running: treadmill FTMS control (speed and incline), Running Speed and Cadence (0x1814), Stryd running power, and structured run workouts.
+13b (Phase 8b) indoor running: treadmill FTMS control (speed and incline), Running Speed and Cadence (0x1814), Stryd running power, and structured run workouts.
 
 Open questions for the rider
 

@@ -226,3 +226,63 @@ describe('a run on the activity page', () => {
         expect(other).toBeTruthy();
     });
 });
+
+describe('Phase 8: altitude spikes, stops and curves', () => {
+    test('a barometer spike on a flat run changes neither GAP nor the climb', () => {
+        const clean = runAlong([[5000, 0]]);
+        const noisy = clean.map((s, i) => (i % 400 === 200 ? {...s, altitude: s.altitude + 40} : s));
+        const a = analyseRun(clean), b = analyseRun(noisy);
+        expect(b.gapSpeed).toBeCloseTo(a.gapSpeed, 3);
+        expect(b.gain).toBeLessThanOrEqual(a.gain + 1);
+    });
+
+    test('a gradient beyond 45 % counts as unknown, not as a huge correction', () => {
+        const s = runAlong([[2000, 0]]);
+        // a step of 60 m up and down over 100 m: GPS altitude, not a hill a runner ran
+        const step = s.map(x => (x.distance > 1000 && x.distance < 1100 ? {...x, altitude: x.altitude + 60} : x));
+        const r = analyseRun(step);
+        expect(r.gapSpeed / r.avgSpeed).toBeLessThan(1.05);
+    });
+
+    test('hilly GAP is faster than the pace on the climb', () => {
+        const r = analyseRun(runAlong([[1000, 0], [2000, 6], [1000, 0]]));
+        expect(r.gapSpeed).toBeGreaterThan(r.avgSpeed);
+    });
+
+    test('best efforts never join seconds across a stop of more than 10 s', () => {
+        // 6 × 2 min fast, 60 s standing between: no 5-min best at the fast speed
+        const samples = [];
+        let t = 0, d = 0;
+        for(let rep = 0; rep < 6; rep++) {
+            for(let k = 0; k < 120; k++) { samples.push({t, distance: d, altitude: 50, speed: 5, heartRate: 160}); t++; d += 5; }
+            for(let k = 0; k < 60; k++) { samples.push({t, distance: d, altitude: 50, speed: 0, heartRate: 120}); t++; }
+        }
+        const r = analyseRun(samples);
+        expect(r.bestGap[120]).toBeCloseTo(5, 1);
+        expect(r.bestGap[300]).toBeUndefined();
+        expect(r.bestPace[120]).toBeCloseTo(5, 1);
+    });
+
+    test('a short stop (traffic light) keeps the effort whole', () => {
+        const samples = [];
+        let t = 0, d = 0;
+        for(let k = 0; k < 400; k++) {
+            const stop = k >= 200 && k < 205;
+            samples.push({t, distance: d, altitude: 50, speed: stop ? 0 : 4, heartRate: 150});
+            t++; if(!stop) d += 4;
+        }
+        expect(analyseRun(samples).bestGap[300]).toBeCloseTo(4, 1);
+    });
+
+    test('running power gets its own curve; none without power', () => {
+        const withPower = runAlong([[4000, 0]]).map(s => ({...s, power: 280}));
+        expect(analyseRun(withPower).bestRunPower[600]).toBe(280);
+        expect(analyseRun(runAlong([[4000, 0]])).bestRunPower).toEqual({});
+    });
+
+    test('rTSS: an hour at threshold pace is 100', () => {
+        const r = analyseRun(runAlong([[3.33 * 3600, 0]]), {thresholdSpeed: 3.33});
+        expect(r.rtss).toBeGreaterThan(97);
+        expect(r.rtss).toBeLessThan(103);
+    });
+});

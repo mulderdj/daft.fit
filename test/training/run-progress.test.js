@@ -1,8 +1,9 @@
 import {
-    paceCurve, criticalSpeed, csTrend, vdot, raceTime, vdotTrend, effectiveVdot, effortVdot,
+    paceCurve, criticalSpeed, csMissing, runningCp, csTrend, vdot, raceTime, vdotTrend, effectiveVdot, effortVdot,
     marathonShape, predictions, efficiencyTrend, decouplingTrend, runLoad, spikes, consistency, runSpeed, formTrend, formBand,
 } from '../../src/training/run-progress.js';
-import { bestMeans } from '../../src/analysis/run.js';
+import { bestMeans, RUN_DURATIONS } from '../../src/analysis/run.js';
+const RUN_DURATIONS_600 = () => RUN_DURATIONS.indexOf(600);
 import { addDays } from '../../src/training/dates.js';
 
 const TODAY = '2026-12-01';
@@ -170,5 +171,49 @@ describe('running form', () => {
         expect(t.runs.at(-1).value - flat[0]).toBeGreaterThan(2);           // the real change stays
         expect(t.pace).toBeGreaterThan(250);
         expect(formTrend([], 'cadence', TODAY).runs).toEqual([]);
+    });
+});
+
+describe('Phase 8: critical speed envelope and running CP', () => {
+    const CS = 4, DP = 200;
+    const hard = s => ({seconds: s, speed: CS + DP / s});
+
+    test('known CS and D′ come back from hard efforts', () => {
+        const fit = criticalSpeed([180, 300, 420, 600, 900, 1200].map(hard));
+        expect(fit.cs).toBeCloseTo(CS, 2);
+        expect(fit.dprime).toBeCloseTo(DP, -1);
+    });
+
+    test('easy bests under the envelope do not pull CS down', () => {
+        const pts = [180, 300, 600, 1200].map(hard).concat([{seconds: 420, speed: 3.2}, {seconds: 720, speed: 3.1}]);
+        const fit = criticalSpeed(pts);
+        expect(fit.cs).toBeCloseTo(CS, 1);
+    });
+
+    test('says what is missing', () => {
+        expect(csMissing([])).toMatch(/No hard runs/);
+        expect(csMissing([600, 900, 1200].map(hard))).toMatch(/3 to 5 minutes/);
+        expect(csMissing([180, 240, 300].map(hard))).toMatch(/10 to 20 minutes/);
+        expect(csMissing([180, 300, 600].map(hard))).toBeNull();
+    });
+
+    test('running CP from one device only, the one with most runs', () => {
+        const power = (cp, wp) => Object.fromEntries([120, 180, 300, 420, 600, 900, 1200].map(d => [d, cp + wp / d]));
+        const list = [
+            run('2026-11-20', {bestRunPower: power(300, 15000), runPowerDevice: 'garmin:1'}),
+            run('2026-11-22', {bestRunPower: power(300, 15000), runPowerDevice: 'garmin:1'}),
+            run('2026-11-25', {bestRunPower: power(380, 15000), runPowerDevice: 'stryd:2'}),
+        ];
+        const r = runningCp(list, TODAY);
+        expect(r.device).toBe('garmin:1');
+        expect(r.cp).toBeCloseTo(300, -1);
+        expect(r.wprime).toBeCloseTo(15000, -3);
+        expect(runningCp([run('2026-11-20')], TODAY).missing).toMatch(/No runs with power/);
+    });
+
+    test('the curve can show plain pace and power', () => {
+        const list = [run('2026-11-20', {bestGap: {600: 4.2}, bestPace: {600: 4.0}, bestRunPower: {600: 290}})];
+        expect(paceCurve(list, TODAY, {field: 'bestPace'}).recent[RUN_DURATIONS_600()].speed).toBe(4.0);
+        expect(paceCurve(list, TODAY, {field: 'bestRunPower'}).recent[RUN_DURATIONS_600()].speed).toBe(290);
     });
 });

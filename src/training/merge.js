@@ -10,6 +10,8 @@
 //
 
 const OVERLAP = 0.8;
+// a run's fields from its file (see connectors/garmin-files.js)
+const RUN_FIELDS = ['gapSpeed', 'ngp', 'bestGap', 'bestPace', 'bestRunPower', 'runPowerDevice', 'bestEfforts', 'runDecoupling', 'movingSeconds', 'runVersion'];
 
 function span(s) {
     const start = Number(s.start) || 0;
@@ -82,6 +84,10 @@ function mergeRides(own = [], external = []) {
                 if(!Number.isFinite(mergedBest[k]) && Number.isFinite(v) && v > 0) { mergedBest[k] = v; changed = true; }
             }
             if(changed) kept.best = mergedBest;
+        }
+        // a run's own fields from its file, when the kept copy has none (e.g. intervals.icu kept, Garmin's file dropped)
+        if(!kept.bestGap && x.bestGap) {
+            for(const k of RUN_FIELDS) if(kept[k] == null && x[k] != null) kept[k] = x[k];
         }
         const noteText = x.notes ?? x.note ?? null;
         if(!kept.notes && typeof noteText === 'string' && noteText.trim()) kept.notes = noteText.trim();

@@ -10,7 +10,11 @@
 // et al. 2002, J Appl Physiol 93:1039), C(i) = 155.4i⁵ − 30.4i⁴ − 43.3i³ +
 // 46.3i² + 19.5i + 3.6 J/kg/m, 3.6 on the flat. Uphill this holds well;
 // downhill it promises more than runners get (braking, footing), so the
-// gradient is clamped to −25 … +45 % and the downhill gain to at most 20 %.
+// gradient is held to −25 … +15 % and the downhill gain to at most 20 %.
+// Altitude spikes (barometer or GPS) are taken out before the gradient is
+// worked out: an altitude more than 8 m from the median of the 15 s around
+// it becomes that median. A gradient beyond 45 % over 50 m is unknown (no
+// correction): no runner runs that.
 //
 // NGP: a 30 s rolling GAP speed, averaged as the fourth-power mean (the way
 // NP treats power), so surges and hills count for what they cost.
@@ -29,6 +33,13 @@ const DECOUPLING_MIN = 30 * 60;
 const RUN_DURATIONS = [60, 120, 180, 300, 420, 600, 720, 900, 1200, 1800, 2700, 3600, 5400, 7200];
 // distances (m) for best efforts kept with a run
 const EFFORT_DISTANCES = [400, 1000, 1609, 3000, 5000, 10000, 21097, 42195];
+// a run's fields (bestGap, bestPace, bestRunPower, ...) worked out again when stored with an older version
+// 2: altitude spikes removed, best efforts never across a stop, best pace and running power
+const RUN_VERSION = 2;
+const SPIKE_WINDOW = 15;   // s
+const SPIKE_M = 8;         // m from the window's median
+const GRADE_UNKNOWN = 0.45;
+const STOP_BREAK = 10;     // s: a longer stop or a pause ends a best-effort window
 
 const num = x => typeof x === 'number' && Number.isFinite(x);
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -93,6 +104,47 @@ function steadySpeeds(samples, speed, pauses = []) {
     });
 }
 
+// altitude with spikes replaced by the median of the 15 s around them
+function despiked(samples) {
+    const half = Math.floor(SPIKE_WINDOW / 2);
+    let changed = false;
+    const out = samples.map((s, i) => {
+        if(!num(s?.altitude)) return s;
+        const xs = [];
+        for(let k = Math.max(0, i - half); k <= Math.min(samples.length - 1, i + half); k++) if(num(samples[k]?.altitude)) xs.push(samples[k].altitude);
+        if(xs.length < 3) return s;
+        xs.sort((x, y) => x - y);
+        const m = xs[Math.floor(xs.length / 2)];
+        if(Math.abs(s.altitude - m) <= SPIKE_M) return s;
+        changed = true;
+        return {...s, altitude: m};
+    });
+    return changed ? out : samples;
+}
+
+// the moving seconds cut where the runner paused or stood for more than 10 s
+function segmentsOf(samples, moving, paused) {
+    const segments = [];
+    let cur = [], still = 0;
+    samples.forEach((s, i) => {
+        if(paused(s.t ?? i)) { if(cur.length) segments.push(cur); cur = []; still = 0; return; }
+        if(!moving[i]) { if(++still > STOP_BREAK && cur.length) { segments.push(cur); cur = []; } return; }
+        still = 0;
+        cur.push(i);
+    });
+    if(cur.length) segments.push(cur);
+    return segments;
+}
+
+// the best of bestMeans over each segment
+function bestOverSegments(segments, valueOf, durations = RUN_DURATIONS) {
+    const out = {};
+    for(const seg of segments) {
+        for(const [d, v] of Object.entries(bestMeans(seg.map(valueOf), durations))) if(!(out[d] >= v)) out[d] = v;
+    }
+    return out;
+}
+
 function fourthPowerMean(values, window) {
     const rolled = [];
     let sum = 0;
@@ -113,7 +165,7 @@ function fourthPowerMean(values, window) {
 function analyseRun(samples = [], {pauses = [], thresholdSpeed = null} = {}) {
     const paused = t => pauses.some(p => t >= p.start && t < p.end);
     const speed = speedsOf(samples);
-    const grade = gradeAlong(samples);
+    const grade = gradeAlong(despiked(samples)).map(g => (num(g) && Math.abs(g) > GRADE_UNKNOWN ? null : g));
     // GAP from the watch's speed steadied over 11 s, not second by second: a
     // GPS blip on a steep climb, times the gradient, isn't a pace
     const steady = steadySpeeds(samples, speed, pauses);
@@ -142,6 +194,8 @@ function analyseRun(samples = [], {pauses = [], thresholdSpeed = null} = {}) {
     const hrs = pick('heartRate');
     const cadences = pick('cadence');
     const powers = pick('power');
+    const segments = segmentsOf(samples, moving, paused);
+    const hasPower = powers.length >= movingSeconds * 0.5;
     const dynamics = {
         cadence: cadences.length ? round(mean(cadences) * 2) : null,               // steps per minute
         stepLength: pick('stepLength').length ? round(mean(pick('stepLength')) / 1000, 2) : null,   // mm → m
@@ -173,7 +227,9 @@ function analyseRun(samples = [], {pauses = [], thresholdSpeed = null} = {}) {
         avgHr: round(mean(hrs)), maxHr: hrs.length ? hrs.reduce((m, x) => (x > m ? x : m), hrs[0]) : null,
         avgPower: powers.length ? round(mean(powers)) : null,
         dynamics, decoupling,
-        bestGap: bestMeans(gapSpeeds),
+        bestGap: bestOverSegments(segments, i => gap[i]),
+        bestPace: bestOverSegments(segments, i => steady[i]),
+        bestRunPower: hasPower ? bestOverSegments(segments, i => (num(samples[i].power) && samples[i].power > 0 ? samples[i].power : 0)) : {},
         splits: splitsOf(samples, {speed, gap, grade, moving}),
         series: {speed, gap, grade},
     };
@@ -271,4 +327,4 @@ function bestEfforts(samples = [], distances = [1000, 5000, 10000, 21097]) {
     return out;
 }
 
-export { analyseRun, bestEfforts, bestMeans, gapFactor, paceOf, fmtPace, isRunSport, isOnFoot, RUN_DURATIONS, EFFORT_DISTANCES };
+export { analyseRun, bestEfforts, bestMeans, gapFactor, paceOf, fmtPace, isRunSport, isOnFoot, RUN_DURATIONS, EFFORT_DISTANCES, RUN_VERSION };

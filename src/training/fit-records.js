@@ -357,7 +357,10 @@ function readRide(view) {
     const of = name => data.filter(r => r.name === name).map(r => r.fields);
     const out = samplesFromRecords(of('record'), of('lap'), of('event'));
     const sport = of('session')[0]?.sport ?? of('sport')[0]?.sport ?? null;
-    return {...out, sport: typeof sport === 'string' ? sport : null, ftp: ftpOf(decoded), workout: workoutOf(of('workout'), of('workout_step'))};
+    // the recording device, so power from different devices isn't compared
+    const id = of('file_id')[0];
+    const device = id && (id.manufacturer != null || id.product != null) ? `${id.manufacturer ?? '?'}:${id.product ?? '?'}` : null;
+    return {...out, sport: typeof sport === 'string' ? sport : null, device, ftp: ftpOf(decoded), workout: workoutOf(of('workout'), of('workout_step'))};
 }
 
 export { fitToSamples, readRide, samplesFromRecords, workoutOf, HOLD_S };

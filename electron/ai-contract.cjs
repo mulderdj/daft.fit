@@ -124,6 +124,11 @@ const OUTPUT = Object.freeze({
     get_athlete: {
         ...values('today ftp_w weight_kg wprime_typed_j threshold_pace_running_s_per_km note'),
         threshold_hr_bpm: values('cycling running'),
+        running_model: {
+            critical_speed: values('pace_s_per_km speed_m_s d_prime_m missing'),
+            running_cp: values('cp_w wprime_j device runs missing'),
+            note: V,
+        },
         rider_model: {
             fit: values('cp_w wprime_j r2 missing'), in_use: values('cp_w wprime_j source'), best_power_90_days_w: map(V),
         },
@@ -175,6 +180,7 @@ const OUTPUT = Object.freeze({
             race_predictions: [values('race time_s trained_for_it_pct')],
             marathon_shape: values('pct weekly_km_26w weekly_km_target long_runs_pct long_run_target_km explain'),
             critical_speed: [values('week_of pace_s_per_km d_prime_m')],
+            best_efforts_42_days: [values('duration_s gap_s_per_km pace_s_per_km power_w')],
             efficiency: {explain: V, runs: [values('day name ef score_pct rolling_28_days_score_pct')]},
             load: [values('day run_fitness run_fatigue')],
             distance_spikes: {...values('explain longest_30d_km within_10_pct_km'), runs: [values('day name km longest_30d_km pct')]},
