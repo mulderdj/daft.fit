@@ -60,11 +60,7 @@
 .ride__header .ride__fullscreen svg {
     width: 20px;
     height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    fill: currentColor;
 }
 
 .ride__header .ride__layout[aria-pressed="true"],
@@ -116,11 +112,7 @@
 .hdr-icon__svg {
     width: 22px;
     height: 22px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    fill: currentColor;
 }
 
 /* the screen indicator: the screen's name and the dots in the middle of the
@@ -269,11 +261,6 @@
 .ride__header .ride__layout { flex: none; }
 
 /* filled parts of the sensor icons; the trainer is drawn filled */
-.hdr-icon__svg .fill, .sp-pick__icon .fill { fill: currentColor; stroke: none; }
-.hdr-icon__svg .hole, .sp-pick__icon .hole { fill: var(--surface); stroke: none; }
-.hdr-icon__svg .leg, .sp-pick__icon .leg  { stroke-width: 2.4; }
-.hdr-icon__svg .gap, .sp-pick__icon .gap  { fill: none; stroke: var(--surface); stroke-width: 0.9; }
-.hdr-icon__svg .gap--lever, .sp-pick__icon .gap--lever { stroke-width: 1.2; }
 .hdr-icon__svg--trainer { width: 26px; height: 26px; }
 
 /* ---------- hero: power and target ---------- */
@@ -310,7 +297,9 @@ thb-value.tile__value {
 }
 
 body.white-theme .ride .tile--hero .tile__value,
-body.white-theme power-value.tile__value {
+body.outdoor-theme .ride .tile--hero .tile__value,
+body.white-theme power-value.tile__value,
+body.outdoor-theme power-value.tile__value {
     color: var(--ink);
 }
 
@@ -339,7 +328,8 @@ body.white-theme power-value.tile__value {
     filter: none;
 }
 
-body.white-theme .hero-meta--zone {
+body.white-theme .hero-meta--zone,
+body.outdoor-theme .hero-meta--zone {
     color: var(--ink);
     filter: none;
 }
@@ -408,6 +398,11 @@ body.white-theme .hero-meta--zone {
     align-items: center;
     gap: 3px;
     pointer-events: none;
+}
+
+/* keep the tile's label clear of the dots (Lexend Deca runs wider than Barlow did) */
+.ride :has(> .z-stack__dots) .tile__label {
+    padding-right: calc(10px + var(--space-1) * 6);
 }
 
 .ride .z-stack__dot {

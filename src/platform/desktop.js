@@ -6,7 +6,7 @@
 
 function readThemeState() {
     const body = document.body;
-    const isLight = body?.classList.contains('white-theme') ||
+    const isLight = body?.classList.contains('white-theme') || body?.classList.contains('outdoor-theme') ||
         (body?.classList.contains('auto-theme') &&
             typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
     const bg = body ? getComputedStyle(body).getPropertyValue('--bg').trim() : '';

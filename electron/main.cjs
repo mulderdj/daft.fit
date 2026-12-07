@@ -110,7 +110,7 @@ function applyDesktopTheme(win, payload) {
     }
     try {
         const prev = readJson(THEME_STATE()) ?? {};
-        const next = {mode: mode ?? prev.mode ?? 'dark', bg: bg ?? prev.bg ?? '#151B23'};
+        const next = {mode: mode ?? prev.mode ?? 'dark', bg: bg ?? prev.bg ?? '#101112'};
         fs.writeFileSync(THEME_STATE(), JSON.stringify(next, null, 2) + '\n');
     } catch(_) {}
 }
@@ -232,7 +232,7 @@ function createWindow() {
     if(savedTheme.mode === 'light' || savedTheme.mode === 'dark') {
         if(nativeTheme) nativeTheme.themeSource = savedTheme.mode;
     }
-    const bg = typeof savedTheme.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(savedTheme.bg) ? savedTheme.bg : '#151B23';
+    const bg = typeof savedTheme.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(savedTheme.bg) ? savedTheme.bg : '#101112';
     const displays = screen?.getAllDisplays?.() ?? [];
     const bounds = clampWindowBounds(saved, displays);
     const win = new BrowserWindow({

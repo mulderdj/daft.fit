@@ -10,52 +10,22 @@
 @layer tokens, base, components, layout, pages, overlays;
 
 @layer tokens {
+/* Fonts, bundled: Lexend Deca (text, variable 100-900), Barlow Condensed (numbers, tabular),
+   JetBrains Mono (codes and keys). Licences: ../fonts/OFL-*.txt */
 @font-face {
-    font-family: 'Barlow';
+    font-family: 'Lexend Deca';
     font-style: normal;
-    font-weight: 400;
+    font-weight: 100 900;
     font-display: swap;
-    src: url('../fonts/barlow-400-latin-ext.woff2') format('woff2');
+    src: url('../fonts/lexend-deca-wght-latin-ext.woff2') format('woff2');
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-    font-family: 'Barlow';
+    font-family: 'Lexend Deca';
     font-style: normal;
-    font-weight: 400;
+    font-weight: 100 900;
     font-display: swap;
-    src: url('../fonts/barlow-400-latin.woff2') format('woff2');
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-    font-family: 'Barlow';
-    font-style: normal;
-    font-weight: 500;
-    font-display: swap;
-    src: url('../fonts/barlow-500-latin-ext.woff2') format('woff2');
-    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-    font-family: 'Barlow';
-    font-style: normal;
-    font-weight: 500;
-    font-display: swap;
-    src: url('../fonts/barlow-500-latin.woff2') format('woff2');
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-    font-family: 'Barlow';
-    font-style: normal;
-    font-weight: 600;
-    font-display: swap;
-    src: url('../fonts/barlow-600-latin-ext.woff2') format('woff2');
-    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-    font-family: 'Barlow';
-    font-style: normal;
-    font-weight: 600;
-    font-display: swap;
-    src: url('../fonts/barlow-600-latin.woff2') format('woff2');
+    src: url('../fonts/lexend-deca-wght-latin.woff2') format('woff2');
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -107,27 +77,133 @@
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-    font-family: 'Saira';
-    font-style: italic;
-    font-weight: 700;
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 400;
     font-display: swap;
-    src: url('../fonts/saira-700i-latin-ext.woff2') format('woff2');
+    src: url('../fonts/jetbrains-mono-400-latin-ext.woff2') format('woff2');
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-    font-family: 'Saira';
-    font-style: italic;
-    font-weight: 700;
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 400;
     font-display: swap;
-    src: url('../fonts/saira-700i-latin.woff2') format('woff2');
+    src: url('../fonts/jetbrains-mono-400-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('../fonts/jetbrains-mono-500-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('../fonts/jetbrains-mono-500-latin.woff2') format('woff2');
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* ---------- Core colour roles: dark (default) ---------- */
-
+/* ---------- Core colour roles: daft (default), from the logo ---------- */
+/* fit blue #0099CC; dots #B80000 #FF0000 #FF9900 #00CC99; charcoal tile. Contrast: docs/superpowers/spec-branding.md B2 */
 :root,
 body,
 body.dark-theme {
+    --bg:             #101112;
+    --surface:        #1A1B1D;
+    --surface-2:      #242628;
+    --line:           #3A3D41;
+    --border-control: #7C8288;
+    --ink:            #F2F3F4;
+    --muted:          #A3A7AD;
+    --accent:         #0099CC;
+    --on-accent:      #000000;
+    --link:           #33B5E5;
+    --band:           rgba(0, 153, 204, 0.16);
+    --good:           #00CC99;
+    --warn:           #FF9900;
+    --on-warn:        #000000;
+    --danger:         #FF4D4D;
+    --on-danger:      #000000;
+    --overlay:        rgba(4, 4, 5, 0.74);
+    color-scheme: dark;
+}
+
+body.white-theme {
+    --bg:             #F4F5F6;
+    --surface:        #FFFFFF;
+    --surface-2:      #ECEEF0;
+    --line:           #C9CDD2;
+    --border-control: #6E737A;
+    --ink:            #111213;
+    --muted:          #5A5F66;
+    --accent:         #00739A;
+    --on-accent:      #FFFFFF;
+    --link:           #00739A;
+    --band:           rgba(0, 115, 154, 0.12);
+    --good:           #007A5A;
+    --warn:           #A35600;
+    --on-warn:        #FFFFFF;
+    --danger:         #B80000;
+    --on-danger:      #FFFFFF;
+    --overlay:        rgba(16, 17, 18, 0.60);
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+    body.auto-theme {
+        --bg:             #F4F5F6;
+        --surface:        #FFFFFF;
+        --surface-2:      #ECEEF0;
+        --line:           #C9CDD2;
+        --border-control: #6E737A;
+        --ink:            #111213;
+        --muted:          #5A5F66;
+        --accent:         #00739A;
+        --on-accent:      #FFFFFF;
+        --link:           #00739A;
+        --band:           rgba(0, 115, 154, 0.12);
+        --good:           #007A5A;
+        --warn:           #A35600;
+        --on-warn:        #FFFFFF;
+        --danger:         #B80000;
+        --on-danger:      #FFFFFF;
+        --overlay:        rgba(16, 17, 18, 0.60);
+        color-scheme: light;
+    }
+}
+
+/* Outdoor: high-contrast light for sunlight, chosen by hand; wins over every palette */
+body.outdoor-theme,
+body[data-palette].outdoor-theme {
+    --bg:             #E9EBED;
+    --surface:        #FFFFFF;
+    --surface-2:      #F4F5F6;
+    --line:           #8A8F96;
+    --border-control: #4A4F55;
+    --ink:            #000000;
+    --muted:          #3D4146;
+    --accent:         #004D69;
+    --on-accent:      #FFFFFF;
+    --link:           #004D69;
+    --band:           rgba(0, 77, 105, 0.14);
+    --good:           #004F3C;
+    --warn:           #6B3900;
+    --on-warn:        #FFFFFF;
+    --danger:         #8A0000;
+    --on-danger:      #FFFFFF;
+    --overlay:        rgba(0, 0, 0, 0.60);
+    color-scheme: light;
+}
+
+/* ---------- Optional palette: Slate (the default before Branding) ---------- */
+body[data-palette="slate"],
+body[data-palette="slate"].dark-theme {
     --bg:             #151B23;
     --surface:        #1C242F;
     --surface-2:      #232D3A;
@@ -148,9 +224,7 @@ body.dark-theme {
     color-scheme: dark;
 }
 
-/* ---------- Core colour roles: light ---------- */
-
-body.white-theme {
+body[data-palette="slate"].white-theme {
     --bg:             #ECEFF3;
     --surface:        #FFFFFF;
     --surface-2:      #F3F5F8;
@@ -172,7 +246,7 @@ body.white-theme {
 }
 
 @media (prefers-color-scheme: light) {
-    body.auto-theme {
+    body[data-palette="slate"].auto-theme {
         --bg:             #ECEFF3;
         --surface:        #FFFFFF;
         --surface-2:      #F3F5F8;
@@ -272,6 +346,9 @@ body[data-palette="abricot"].white-theme {
 
 :root,
 body {
+    /* the logo's rising dots: logo, splash and progress accents only, never text */
+    --brand-rise: linear-gradient(90deg, #B80000, #FF0000, #FF9900, #00CC99);
+
     /* spacing scale */
     --space-half: 2px;
     --space-1:    4px;
@@ -291,11 +368,15 @@ body {
     --text-2xl: 32px;
     --text-3xl: 48px;
 
-    --font-text:      'Barlow', 'Roboto', system-ui, sans-serif;
+    --font-text:      'Lexend Deca', system-ui, sans-serif;
     --font-num:       'Barlow Condensed', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
+    --font-mono:      'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* Lexend Deca carries the hierarchy by weight: black titles, light secondary text */
+    --weight-light:   300;
     --weight-regular: 400;
     --weight-medium:  500;
-    --weight-bold:    600;
+    --weight-bold:    700;
+    --weight-black:   900;
 
     /* radii */
     --radius-s:    8px;

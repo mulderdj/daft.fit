@@ -231,7 +231,7 @@ class UPlotCard extends HTMLElement {
         this._pendingPlot = false;
         const U = UPlotCard.uPlot;
         const muted = token(this, '--muted'), line = token(this, '--line');
-        const font = `11px ${token(this, '--font-text', 'system-ui')}`;
+        const font = `11px ${token(this, '--font-num', 'system-ui')}`;
         const axis = {stroke: muted, font, grid: {stroke: line, width: 1}, ticks: {show: false}};
         const bars = U.paths?.bars ? U.paths.bars({size: [0.7, 48], align: 0}) : null;
         const spline = U.paths?.spline ? U.paths.spline() : null;

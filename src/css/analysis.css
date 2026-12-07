@@ -9,6 +9,7 @@
 
 .rp {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     text-align: left;
 }
@@ -202,11 +203,7 @@ ride-chart {
 .rc-full svg {
     width: 20px;
     height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    fill: currentColor;
 }
 
 .rc-split[aria-pressed="true"] {
@@ -253,11 +250,7 @@ ride-chart {
 .rc-full svg {
     width: 20px;
     height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    fill: currentColor;
 }
 
 /* full screen (or, where that isn't allowed, the whole window) */
@@ -318,13 +311,13 @@ ride-chart:fullscreen { background-color: var(--surface); }
 .rc-plot { min-width: 0; }
 
 .rc-tip { max-width: min(300px, calc(100vw - 16px)); }
-.rc-tip__title { font-weight: 700; margin-bottom: var(--space-1); font-family: var(--font-num); }
+.rc-tip__title { font-weight: var(--weight-bold); margin-bottom: var(--space-1); font-family: var(--font-num); }
 .rc-tip dl { display: grid; gap: 2px; margin: 0; }
 .rc-tip dl div { display: flex; justify-content: space-between; gap: var(--space-3); }
 .rc-tip dt { color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .rc-tip dt i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
-.rc-tip dd { margin: 0; font-family: var(--font-num); font-weight: 700; text-align: right; }
-.rc-tip dd small { color: var(--muted); font-weight: 400; font-family: var(--font-text); }
+.rc-tip dd { margin: 0; font-family: var(--font-num); font-weight: var(--weight-bold); text-align: right; }
+.rc-tip dd small { color: var(--muted); font-weight: var(--weight-regular); font-family: var(--font-text); }
 
 @media (min-width: 600px) {
     .rp,

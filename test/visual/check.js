@@ -6,7 +6,7 @@
 // text overflowing its tile, and lost ride data when the phone is rotated.
 //
 //   npm start                      (dev server, other terminal)
-//   npm run check:visual -- [--pages ride,training,workouts,settings] [--url http://localhost:1234]
+//   npm run check:visual -- [--pages ride,training,workouts,settings] [--langs en,fr,nl] [--url http://localhost:1234]
 //
 // Browser: CHROME_PATH, else Playwright's default Chromium.
 // Screenshots: test/visual/out/<page>-<size>-<theme>.png
@@ -32,12 +32,14 @@ const PAGES = {
 };
 const SIZES = {
     'phone':           {width: 390,  height: 844, phone: true},
+    'phone-412':       {width: 412,  height: 915, phone: true},
     'small-phone':     {width: 360,  height: 740, phone: true},
     'phone-landscape': {width: 844,  height: 390, phone: true},
     'tablet':          {width: 820,  height: 1180},
+    'laptop':          {width: 1280, height: 800},
     'desktop':         {width: 1600, height: 900},
 };
-const THEMES = ['dark', 'light'];
+const THEMES = ['dark', 'light', 'outdoor'];
 const IGNORED_ERRORS = /api\.auuki\.com|ERR_FAILED|\/api\/.*50[24]|status of 50[24]/;
 
 function arg(name, fallback) {
@@ -47,6 +49,7 @@ function arg(name, fallback) {
 
 const url = arg('url', 'http://localhost:1234');
 const pages = arg('pages', Object.keys(PAGES).join(',')).split(',').map(s => s.trim()).filter(Boolean);
+const langs = arg('langs', 'en').split(',').map(s => s.trim()).filter(Boolean);
 const outDir = path.join(__dirname, 'out');
 
 // runs in the page: layout problems on the visible page
@@ -56,6 +59,15 @@ function inspect({isPhone, longValues}) {
         // the longest values a ride shows, written just before measuring
         // (live updates would overwrite them within a second)
         const put = (sel, text) => document.querySelectorAll(sel).forEach(el => { el.textContent = text; });
+        // live numbers must not shift sideways as digits change (tabular figures)
+        for(const sel of ['#data-tile--power .tile__value', '#data-tile--heart-rate .tile__value', '#elapsed-time']) {
+            const el = document.querySelector(sel);
+            if(!el || !el.getClientRects().length) continue;
+            const width = text => { el.textContent = text; const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+            const narrow = width(sel === '#elapsed-time' ? '1:11:11' : '111');
+            const wide = width(sel === '#elapsed-time' ? '8:88:88' : '888');
+            if(Math.abs(wide - narrow) > 0.5) problems.push(`${sel}: digits change width (${narrow.toFixed(1)} vs ${wide.toFixed(1)} px), not tabular`);
+        }
         put('#data-tile--power .tile__value', '1234');
         put('#data-tile--target .tile__value', '1234');
         put('#elapsed-time', '1:23:45');
@@ -185,9 +197,10 @@ async function main() {
     const failures = [];
     const missing = new Set();
 
-    for(const [sizeName, size] of Object.entries(SIZES)) {
+    for(const lang of langs) for(const [sizeName, size] of Object.entries(SIZES)) {
         for(const theme of THEMES) {
             const context = await browser.newContext({viewport: {width: size.width, height: size.height}, hasTouch: !!size.phone});
+            await context.addInitScript(lang => { try { localStorage.setItem('daft:locale', lang); } catch(e) {} }, lang);
             // headless Chrome has no Web Bluetooth; a stub shows what a Chrome
             // user sees instead of the "browser not supported" banner
             await context.addInitScript(() => {
@@ -207,8 +220,8 @@ async function main() {
 
             await page.goto(`${url}/?simulate&history`, {waitUntil: 'networkidle'});
             await page.waitForTimeout(800);
-            if(theme === 'light') {
-                // the theme switch in Settings cycles DARK → WHITE → AUTO
+            // the theme switch in Settings cycles DARK → WHITE → OUTDOOR → AUTO
+            for(let i = THEMES.indexOf(theme); i > 0; i--) {
                 await page.evaluate(() => document.querySelector('theme-layout')?.dispatchEvent(new PointerEvent('pointerup')));
                 await page.waitForTimeout(200);
             }
@@ -217,7 +230,7 @@ async function main() {
             await page.waitForTimeout(6000);
 
             for(const name of pages) {
-                const where = `${name} @ ${sizeName} ${theme}`;
+                const where = `${name} @ ${sizeName} ${theme} ${lang}`;
                 if(!PAGES[name]) { failures.push(`${where}: unknown page`); continue; }
                 if(typeof PAGES[name] === 'string' && PAGES[name].startsWith('ride:')) {
                     // the dev seed's ride files: open the one whose id starts this way
@@ -248,14 +261,14 @@ async function main() {
                 // rotate first: inspect() writes long test values into the tiles
                 if(name === 'ride' && size.phone && sizeName === 'phone') problems.push(...await rotateCheck(page));
                 problems.push(...await page.evaluate(inspect, {isPhone: !!size.phone, longValues: name === 'ride'}));
-                await page.screenshot({path: path.join(outDir, `${name}-${sizeName}-${theme}.png`)});
+                await page.screenshot({path: path.join(outDir, `${name}-${sizeName}-${theme}${lang === 'en' ? '' : `-${lang}`}.png`)});
                 for(const p of problems) failures.push(`${where}: ${p}`);
                 if(name === 'riders' || name === 'training-day') {
                     await page.keyboard.press('Escape');
                     await page.waitForTimeout(200);
                 }
             }
-            for(const e of new Set(errors)) failures.push(`${sizeName} ${theme}: console: ${e}`);
+            for(const e of new Set(errors)) failures.push(`${sizeName} ${theme} ${lang}: console: ${e}`);
             await context.close();
         }
     }

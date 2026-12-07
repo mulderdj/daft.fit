@@ -7,6 +7,7 @@
 
 .page-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
     margin-bottom: var(--space-2);
@@ -15,8 +16,17 @@
 .page-head__title {
     margin: 0;
     margin-right: auto;
+    min-width: 0;
     font-size: var(--text-l);
+    font-weight: var(--weight-black);
 }
+
+@media (min-width: 600px) {
+    .page-head__title { font-size: var(--text-xl); }
+}
+
+.page-head__gear,
+.page-head__layout { flex: none; }
 
 .page-head__gear svg,
 .page-head__layout svg {
@@ -29,11 +39,7 @@
 }
 
 .page-head__import svg {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    fill: currentColor;
 }
 .page-head__import[hidden] { display: none; }
 

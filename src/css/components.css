@@ -72,7 +72,8 @@
 .card__title {
     margin: 0 0 var(--space-2);
     color: var(--ink);
-    font-size: var(--text-m);
+    font-size: var(--text-l);
+    font-weight: var(--weight-bold);
     letter-spacing: 0;
     text-align: left;
     text-transform: none;
@@ -156,7 +157,7 @@
     color: var(--muted);
     font-family: var(--font-text);
     font-size: var(--text-s);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-light);
 }
 
 /* ---------- list row ---------- */
@@ -209,7 +210,8 @@
     background: none;
     color: var(--muted);
     font-size: var(--text-s);
-    font-weight: var(--weight-bold);
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.02em;
     white-space: nowrap;
     cursor: pointer;
 }
@@ -831,11 +833,7 @@ div.graph--bar-group {
     .rm-full-btn svg {
         width: 16px;
         height: 16px;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 2;
-        stroke-linecap: round;
-        stroke-linejoin: round;
+        fill: currentColor;
     }
 
     .rm-zoom-controls {
@@ -1004,4 +1002,15 @@ div.graph--bar-group {
 dialog.dialog {
     max-width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - var(--space-4));
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--space-4));
+}
+
+@layer components {
+/* a small icon inline with text (note counts on the calendar and feed) */
+.notes-icon {
+    width: 1em;
+    height: 1em;
+    fill: currentColor;
+    vertical-align: -0.125em;
+    margin-right: 0.25em;
+}
 }

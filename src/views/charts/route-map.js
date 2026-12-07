@@ -349,7 +349,7 @@ function tileRange(view, maxZoom = 18) {
 
 function isLightTheme() {
     const cls = document.body?.classList;
-    if(cls?.contains('white-theme')) return true;
+    if(cls?.contains('white-theme') || cls?.contains('outdoor-theme')) return true;
     if(cls?.contains('dark-theme')) return false;
     if(cls?.contains('auto-theme')) {
         return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches;
@@ -821,8 +821,8 @@ class RouteMap extends HTMLElement {
         this.$fullBtn.setAttribute('aria-label', this.full ? 'Close full screen' : 'Full screen');
         this.$fullBtn.title = this.full ? 'Close full screen' : 'Full screen';
         this.$fullBtn.innerHTML = this.full
-            ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
-            : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+            ? '<svg aria-hidden="true"><use href="#icon-close"></use></svg>'
+            : '<svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>';
     }
 
     /** @returns {string} */
@@ -1007,7 +1007,7 @@ class RouteMap extends HTMLElement {
 
     _colors() {
         return {
-            bg:     token(this, '--bg', '#151B23'),
+            bg:     token(this, '--bg', '#101112'),
             line:   token(this, '--line', '#364354'),
             ink:    token(this, '--ink', '#E9EEF4'),
             muted:  token(this, '--muted', '#8C98A8'),
