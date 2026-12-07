@@ -47,7 +47,7 @@ if(installNativeBluetooth()) {
         const style = /** @type {SystemBarsStyle} */ (barStyleFor(mode, navigator.userAgent));
         SystemBars.setStyle({style}).catch(err => console.warn(':native :system-bars', err));
     };
-    const isLight = document.body?.classList.contains('white-theme') ||
+    const isLight = document.body?.classList.contains('white-theme') || document.body?.classList.contains('outdoor-theme') ||
         (document.body?.classList.contains('auto-theme') &&
             typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches);
     syncBarStyle(isLight ? 'light' : 'dark');

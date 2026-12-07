@@ -176,22 +176,22 @@ New default palette **daft**, built from the logo colours. Contrast is checked a
 
 | Role | Dark | Light | Outdoor (high contrast) | Source |
 |---|---|---|---|---|
-| `--bg` | `#101112` | `#F4F5F6` | `#FFFFFF` | Black tile, decided charcoal |
+| `--bg` | `#101112` | `#F4F5F6` | `#E9EBED` | Black tile, decided charcoal |
 | `--surface` | `#1A1B1D` | `#FFFFFF` | `#FFFFFF` | |
-| `--surface-2` | `#242628` | `#ECEEF0` | `#F0F1F2` | Brushed greys |
+| `--surface-2` | `#242628` | `#ECEEF0` | `#F4F5F6` | Brushed greys |
 | `--line` | `#3A3D41` | `#C9CDD2` | `#8A8F96` | |
-| `--border-control` | `#7C8288` (4.9 / 4.4) | `#6E737A` (4.4 / 4.8) | `#4A4F55` (8.3) | 3:1 needed |
-| `--ink` | `#F2F3F4` (17.0 / 15.5) | `#111213` (17.2 / 18.8) | `#000000` (21) | |
-| `--muted` | `#A3A7AD` (7.8 / 7.1) | `#5A5F66` (5.9 / 6.4) | `#3D4146` (10.3) | |
-| `--accent` | `#0099CC` (5.8 / 5.3) | `#00739A` (4.9 / 5.4) | `#005F80` (7.1) | Fit blue; `#0099CC` itself is 3.3:1 on white |
-| `--on-accent` | `#000000` (6.4) | `#FFFFFF` (5.4) | `#FFFFFF` (7.1) | |
-| `--good` | `#00CC99` (9.1 / 8.3) | `#007A5A` (4.9 / 5.3) | `#00664C` (7.0) | Teal dot |
-| `--warn` | `#FF9900` (8.8 / 8.1) | `#A35600` (4.9 / 5.4) | `#8A4A00` (6.9) | Orange dot |
-| `--danger` | `#FF4D4D` (5.8 / 5.3) | `#B80000` (6.3 / 6.9) | `#9A0000` (8.8) | Red and dark-red dots |
+| `--border-control` | `#7C8288` (4.9 / 4.4) | `#6E737A` (4.4 / 4.8) | `#4A4F55` (6.9) | 3:1 needed |
+| `--ink` | `#F2F3F4` (17.0 / 15.5) | `#111213` (17.2 / 18.8) | `#000000` (17.6) | |
+| `--muted` | `#A3A7AD` (7.8 / 7.1) | `#5A5F66` (5.9 / 6.4) | `#3D4146` (8.6) | |
+| `--accent` | `#0099CC` (5.8 / 5.3) | `#00739A` (4.9 / 5.4) | `#004D69` (7.8) | Fit blue; `#0099CC` itself is 3.3:1 on white |
+| `--on-accent` | `#000000` (6.4) | `#FFFFFF` (5.4) | `#FFFFFF` (9.3) | |
+| `--good` | `#00CC99` (9.1 / 8.3) | `#007A5A` (4.9 / 5.3) | `#004F3C` (8.1) | Teal dot |
+| `--warn` | `#FF9900` (8.8 / 8.1) | `#A35600` (4.9 / 5.4) | `#6B3900` (8.0) | Orange dot |
+| `--danger` | `#FF4D4D` (5.8 / 5.3) | `#B80000` (6.3 / 6.9) | `#8A0000` (8.4) | Red and dark-red dots |
 | `--brand-rise` (new) | gradient `#B80000 → #FF0000 → #FF9900 → #00CC99` | same | same | Dot line; logo, splash, progress accents only, never text |
 
 All text roles pass AA (4.5:1) in dark and light, and AAA (7:1) in outdoor. Outdoor is a light variant
-for sunlight on the phone, with pure black ink and darker colours; it is offered as a third theme mode
+for sunlight on the phone: light grey background with white cards, pure black ink and darker colours; it is offered as a third theme mode
 next to dark and light (Part D, question 3).
 
 Zones 1–7, series and connector brand colours stay as they are (A3). Chart colours hard-coded in JS
@@ -336,6 +336,13 @@ Gate: contrast script passes; no `fonts.googleapis.com` or other font request in
 the web build (offline Electron start loads all faces); live ride tiles keep their width while a
 simulated ride changes digits (a visual check step measures tile text width over 30 s of simulated
 power and fails on any change); `npm run check:visual` on all pages.
+
+Built 2026-12-07: Lexend Deca (variable) and JetBrains Mono in `packages/ui/fonts` with their OFL
+licences; Barlow, Saira and the unused `src/fonts` copy removed. The daft palette is the default
+(`data-palette` unset), Slate is the old default under `data-palette="slate"`, and outdoor is a fourth
+theme mode (DARK → WHITE → OUTDOOR → AUTO), with a light grey background so white cards stand out.
+`test/brand-tokens.test.js` checks contrast and the bundled fonts; the visual check now runs outdoor too
+and fails when live numbers change width. Chart axes use Barlow Condensed.
 
 ### Batch 3 — Icon migration to Material Symbols Rounded
 

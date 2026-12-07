@@ -346,7 +346,7 @@ class LiveChart extends HTMLElement {
             hr:    cssVar(this, '--hr', '#FF5C7A'),
             cadence: cssVar(this, '--cadence', '#B38CFF'),
             wbal:  cssVar(this, '--wbal', '#39D0E8'),
-            font:  `12px ${cssVar(this, '--font-text', '"Barlow", system-ui, sans-serif')}`,
+            font:  `12px ${cssVar(this, '--font-num', '"Barlow Condensed", system-ui, sans-serif')}`,
             zones: ['--zone-1', '--zone-2', '--zone-3', '--zone-4',
                     '--zone-5', '--zone-6', '--zone-7']
                 .map(v => cssVar(document.body, v, '#888')),

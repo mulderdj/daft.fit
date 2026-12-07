@@ -23,14 +23,17 @@ describe('Palette model and theme application', () => {
     test('validates, labels, switches, and persists palette in localStorage', () => {
         expect(models.palette.default).toBe('default');
         expect(models.palette.isValid('default')).toBe(true);
+        expect(models.palette.isValid('slate')).toBe(true);
         expect(models.palette.isValid('abricot')).toBe(true);
         expect(models.palette.isValid('unknown')).toBe(false);
 
-        expect(models.palette.label('default')).toBe('Default');
+        expect(models.palette.label('default')).toBe('DAFT.fit');
+        expect(models.palette.label('slate')).toBe('Slate');
         expect(models.palette.label('abricot')).toBe('Abricot Siena');
-        expect(models.palette.label('other')).toBe('Default');
+        expect(models.palette.label('other')).toBe('DAFT.fit');
 
-        expect(models.palette.switch('default')).toBe('abricot');
+        expect(models.palette.switch('default')).toBe('slate');
+        expect(models.palette.switch('slate')).toBe('abricot');
         expect(models.palette.switch('abricot')).toBe('material');
         expect(models.palette.switch('material')).toBe('default');
         expect(models.palette.switch('bad')).toBe('default');
@@ -53,10 +56,21 @@ describe('Palette model and theme application', () => {
 
         applyPalette('default');
         expect(document.body.dataset.palette).toBeUndefined();
-        expect(meta.getAttribute('content')).toBe('#ECEFF3');
+        expect(meta.getAttribute('content')).toBe('#F4F5F6');
 
         applyThemeMode('DARK');
         expect(document.body.className).toBe('dark-theme');
+        expect(meta.getAttribute('content')).toBe('#101112');
+
+        applyPalette('slate');
+        expect(document.body.dataset.palette).toBe('slate');
         expect(meta.getAttribute('content')).toBe('#151B23');
+
+        // outdoor: its own high-contrast colours, whatever the palette
+        applyThemeMode('OUTDOOR');
+        expect(document.body.className).toBe('outdoor-theme');
+        expect(meta.getAttribute('content')).toBe('#E9EBED');
+        applyThemeMode('DARK');
+        applyPalette('default');
     });
 });

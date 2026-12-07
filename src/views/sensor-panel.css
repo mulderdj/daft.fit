@@ -162,7 +162,7 @@
 }
 
 .sp-log__entry code {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
 }
 
 .sp-log__actions {

@@ -382,9 +382,10 @@ class Theme extends BaseModel {
 
 class Palette extends BaseModel {
     postInit(options = {}) {
-        this.values = ['default', 'abricot', 'material'];
+        this.values = ['default', 'slate', 'abricot', 'material'];
         this.labels = {
-            default: 'Default',
+            default: 'DAFT.fit',
+            slate: 'Slate',
             abricot: 'Abricot Siena',
             material: 'Material You',
         };

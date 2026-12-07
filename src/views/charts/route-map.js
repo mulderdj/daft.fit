@@ -349,7 +349,7 @@ function tileRange(view, maxZoom = 18) {
 
 function isLightTheme() {
     const cls = document.body?.classList;
-    if(cls?.contains('white-theme')) return true;
+    if(cls?.contains('white-theme') || cls?.contains('outdoor-theme')) return true;
     if(cls?.contains('dark-theme')) return false;
     if(cls?.contains('auto-theme')) {
         return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches;
@@ -1007,7 +1007,7 @@ class RouteMap extends HTMLElement {
 
     _colors() {
         return {
-            bg:     token(this, '--bg', '#151B23'),
+            bg:     token(this, '--bg', '#101112'),
             line:   token(this, '--line', '#364354'),
             ink:    token(this, '--ink', '#E9EEF4'),
             muted:  token(this, '--muted', '#8C98A8'),

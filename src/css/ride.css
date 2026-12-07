@@ -310,7 +310,9 @@ thb-value.tile__value {
 }
 
 body.white-theme .ride .tile--hero .tile__value,
-body.white-theme power-value.tile__value {
+body.outdoor-theme .ride .tile--hero .tile__value,
+body.white-theme power-value.tile__value,
+body.outdoor-theme power-value.tile__value {
     color: var(--ink);
 }
 
@@ -339,7 +341,8 @@ body.white-theme power-value.tile__value {
     filter: none;
 }
 
-body.white-theme .hero-meta--zone {
+body.white-theme .hero-meta--zone,
+body.outdoor-theme .hero-meta--zone {
     color: var(--ink);
     filter: none;
 }
@@ -408,6 +411,11 @@ body.white-theme .hero-meta--zone {
     align-items: center;
     gap: 3px;
     pointer-events: none;
+}
+
+/* keep the tile's label clear of the dots (Lexend Deca runs wider than Barlow did) */
+.ride :has(> .z-stack__dots) .tile__label {
+    padding-right: calc(10px + var(--space-1) * 6);
 }
 
 .ride .z-stack__dot {

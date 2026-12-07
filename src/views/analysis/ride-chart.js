@@ -360,7 +360,7 @@ class RideChart extends HTMLElement {
 
         const U = RideChart.uPlot;
         const touchDevice = this._touchDevice = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-        const font = `${narrow ? 10 : 11}px ${token(this, '--font-text', 'system-ui')}`;
+        const font = `${narrow ? 10 : 11}px ${token(this, '--font-num', 'system-ui')}`;
         const axis = {stroke: c.muted, font, gap: narrow ? 2 : 4, grid: {stroke: c.line, width: 1}, ticks: {show: false}};
         const zoneStroke = (u) => {
             const ctx = u.ctx, y = w => u.valToPos(w, 'w', true);

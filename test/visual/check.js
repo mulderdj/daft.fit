@@ -39,7 +39,7 @@ const SIZES = {
     'laptop':          {width: 1280, height: 800},
     'desktop':         {width: 1600, height: 900},
 };
-const THEMES = ['dark', 'light'];
+const THEMES = ['dark', 'light', 'outdoor'];
 const IGNORED_ERRORS = /api\.auuki\.com|ERR_FAILED|\/api\/.*50[24]|status of 50[24]/;
 
 function arg(name, fallback) {
@@ -59,6 +59,15 @@ function inspect({isPhone, longValues}) {
         // the longest values a ride shows, written just before measuring
         // (live updates would overwrite them within a second)
         const put = (sel, text) => document.querySelectorAll(sel).forEach(el => { el.textContent = text; });
+        // live numbers must not shift sideways as digits change (tabular figures)
+        for(const sel of ['#data-tile--power .tile__value', '#data-tile--heart-rate .tile__value', '#elapsed-time']) {
+            const el = document.querySelector(sel);
+            if(!el || !el.getClientRects().length) continue;
+            const width = text => { el.textContent = text; const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+            const narrow = width(sel === '#elapsed-time' ? '1:11:11' : '111');
+            const wide = width(sel === '#elapsed-time' ? '8:88:88' : '888');
+            if(Math.abs(wide - narrow) > 0.5) problems.push(`${sel}: digits change width (${narrow.toFixed(1)} vs ${wide.toFixed(1)} px), not tabular`);
+        }
         put('#data-tile--power .tile__value', '1234');
         put('#data-tile--target .tile__value', '1234');
         put('#elapsed-time', '1:23:45');
@@ -211,8 +220,8 @@ async function main() {
 
             await page.goto(`${url}/?simulate&history`, {waitUntil: 'networkidle'});
             await page.waitForTimeout(800);
-            if(theme === 'light') {
-                // the theme switch in Settings cycles DARK → WHITE → AUTO
+            // the theme switch in Settings cycles DARK → WHITE → OUTDOOR → AUTO
+            for(let i = THEMES.indexOf(theme); i > 0; i--) {
                 await page.evaluate(() => document.querySelector('theme-layout')?.dispatchEvent(new PointerEvent('pointerup')));
                 await page.waitForTimeout(200);
             }

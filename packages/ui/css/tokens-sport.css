@@ -31,7 +31,9 @@ body.dark-theme {
 }
 
 body.white-theme,
-body[data-palette="abricot"].white-theme {
+body[data-palette="abricot"].white-theme,
+body.outdoor-theme,
+body[data-palette].outdoor-theme {
     --hr:      #C81E42;
     --cadence: #6C3FD6;
     --wbal:    #0B7D92;

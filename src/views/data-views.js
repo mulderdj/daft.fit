@@ -1627,12 +1627,15 @@ class AutoStart extends AutoPause {
 customElements.define('auto-start', AutoStart);
 
 const THEME_COLORS = {
-    default: {dark: '#151B23', light: '#ECEFF3'},
+    default: {dark: '#101112', light: '#F4F5F6'},
+    slate:   {dark: '#151B23', light: '#ECEFF3'},
     abricot: {dark: '#17120F', light: '#FAF7F2'},
 };
+const OUTDOOR_BG = '#E9EBED';
+const PALETTES = ['slate', 'abricot', 'material'];
 
 function effectiveColorMode(themeMode) {
-    if(equals(themeMode, 'WHITE')) return 'light';
+    if(equals(themeMode, 'WHITE') || equals(themeMode, 'OUTDOOR')) return 'light';
     if(equals(themeMode, 'AUTO')) {
         const prefersLight = typeof window !== 'undefined' &&
             typeof window.matchMedia === 'function' &&
@@ -1645,6 +1648,7 @@ function effectiveColorMode(themeMode) {
 function currentThemeMode() {
     if(typeof document === 'undefined' || !document.body) return 'DARK';
     if(document.body.classList.contains('white-theme')) return 'WHITE';
+    if(document.body.classList.contains('outdoor-theme')) return 'OUTDOOR';
     if(document.body.classList.contains('auto-theme')) return 'AUTO';
     return 'DARK';
 }
@@ -1652,11 +1656,15 @@ function currentThemeMode() {
 function syncThemeSurface(themeMode = currentThemeMode(), palette = undefined, seed = undefined) {
     if(typeof document === 'undefined' || !document.body) return;
     const rawPalette = palette ?? document.body.dataset.palette ?? 'default';
-    const activePalette = rawPalette === 'abricot' || rawPalette === 'material' ? rawPalette : 'default';
+    const activePalette = PALETTES.includes(rawPalette) ? rawPalette : 'default';
     const mode = effectiveColorMode(themeMode);
     let color = THEME_COLORS.default[mode];
 
-    if(activePalette === 'material') {
+    if(equals(themeMode, 'OUTDOOR')) {
+        // outdoor's own high-contrast colours win over every palette
+        clearMaterialTheme(document.body);
+        color = OUTDOOR_BG;
+    } else if(activePalette === 'material') {
         const activeSeed = normalizeSeed(seed ?? models.materialSeed.state ?? models.materialSeed.default);
         const tokens = applyMaterialTheme(activeSeed, mode === 'dark', document.body);
         document.body.setAttribute('data-palette', 'material');
@@ -1682,14 +1690,14 @@ function updateThemeColor(themeMode = currentThemeMode(), palette = undefined) {
 
 function applyThemeMode(themeMode) {
     if(typeof document === 'undefined' || !document.body) return;
-    document.body.classList.remove('dark-theme', 'white-theme', 'auto-theme');
-    document.body.classList.add(equals(themeMode, 'DARK') ? 'dark-theme' : equals(themeMode, 'WHITE') ? 'white-theme' : 'auto-theme');
+    document.body.classList.remove('dark-theme', 'white-theme', 'outdoor-theme', 'auto-theme');
+    document.body.classList.add(equals(themeMode, 'DARK') ? 'dark-theme' : equals(themeMode, 'WHITE') ? 'white-theme' : equals(themeMode, 'OUTDOOR') ? 'outdoor-theme' : 'auto-theme');
     syncThemeSurface(themeMode);
 }
 
 function applyPalette(palette) {
     if(typeof document === 'undefined' || !document.body) return;
-    if(palette === 'abricot' || palette === 'material') {
+    if(PALETTES.includes(palette)) {
         document.body.dataset.palette = palette;
     } else {
         delete document.body.dataset.palette;
@@ -1758,13 +1766,15 @@ class Theme extends DataView {
         if(equals(this.state, 'DARK')) {
             xf.dispatch(`${this.effect}`, {theme: 'WHITE'});
         }else if (equals(this.state, 'WHITE')) {
+            xf.dispatch(`${this.effect}`, {theme: 'OUTDOOR'});
+        }else if (equals(this.state, 'OUTDOOR')) {
             xf.dispatch(`${this.effect}`, {theme: 'AUTO'});
         } else {
             xf.dispatch(`${this.effect}`, {theme: 'DARK'});
         }
     }
     render() {
-        this.textContent = equals(this.state, 'DARK') ? 'DARK' : equals(this.state, 'WHITE') ? 'WHITE' : 'AUTO';
+        this.textContent = equals(this.state, 'DARK') ? 'DARK' : equals(this.state, 'WHITE') ? 'WHITE' : equals(this.state, 'OUTDOOR') ? 'OUTDOOR' : 'AUTO';
         applyThemeMode(this.state);
     }
 }
