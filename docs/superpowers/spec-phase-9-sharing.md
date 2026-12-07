@@ -84,10 +84,15 @@ key, API keys and tokens and fails on any hit; nothing leaves the device while t
 
 ## 5. 9b outline: challenges, quests, leaderboards
 
-Opt-in catalogue of challenges and adaptive workout quests as NIP-58 badges (definition 30009, award 8, profile
-badges 10008), where execution quality (from the existing workout compliance numbers) unlocks the next stage.
-Leaderboards are double opt-in (join the board, then submit each result), per circle first, public later,
-computed on each device from signed results; withdrawal by NIP-09. Its own spec after 9a ships.
+Challenges and adaptive workout quests as NIP-58 badges (definition 30009, award 8, Trophy Case 10008), where
+execution quality (the existing workout compliance numbers) unlocks the next stage. No platform catalogue or
+curator: clubs, organizers, coaches and circles are the authorities, and each device sorts awards into
+`curated`, `peer_witnessed` or `personal` (DJ's design, 2026-12-07: `spec-phase-9-challenges-quests.md`, with
+open points). Leaderboards are double opt-in, per circle first, public later, computed on each device from
+signed results; withdrawal by NIP-09. Its own spec after 9a ships.
+
+What 9a keeps ready for it: proofs and awards go through the same redact step and `assertNoSecrets`; circles
+(Batch 3) are the witness pool; the endpoint rules decide which relays a club's events are read from.
 
 ## 6. Decisions for DJ
 
