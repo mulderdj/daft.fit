@@ -42,6 +42,7 @@ function phoneHost() {
       workouts: () => idb.read('workouts'),
       plan: () => idb.read('plan'),
       ratings: () => idb.read('rideRatings'),
+      shoes: () => idb.read('shoes'),
       wellness: () => history.wellnessDays(),
       profile: () => ({ ftp: /** @type {any} */ (db).ftp, weight: /** @type {any} */ (db).weight, lthr: thresholds.effective() }),
       rideFile: (id) => history.rideFile(id),

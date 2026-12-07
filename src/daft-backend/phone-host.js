@@ -27,7 +27,7 @@ import {
   fromBase64Url,
 } from '../daft-protocol/pairing-v2.js';
 import { createPhoneSyncResponder } from '../daft-protocol/device-sync.js';
-import { closedMessage, createPhoneSignIn, welcomeMessage } from '../daft-protocol/device-relay.js';
+import { PHONE_FEATURES, closedMessage, createPhoneSignIn, welcomeMessage } from '../daft-protocol/device-relay.js';
 
 /**
  * The native side, as phone-link.js (platform/android) wraps PhoneLinkPlugin.
@@ -68,11 +68,12 @@ function startFailure(err) {
  *   fileMaxBytes?: number,
  *   signInMs?: number,
  *   idleMs?: number,
- * }} options
+ *   features?: readonly string[],
+ * }} options features: what this app syncs beyond Phase 7 (tests: [] plays an older phone)
  */
 function createPhoneHost({
   link, riderPubkey, source, grants = null, writes = {}, port, onStatus = () => {}, now = () => Math.floor(Date.now() / 1000),
-  ttlSeconds, maxRecords, maxBytes, fileChunkBytes, fileMaxBytes, signInMs = 10_000, idleMs = 120_000,
+  ttlSeconds, maxRecords, maxBytes, fileChunkBytes, fileMaxBytes, signInMs = 10_000, idleMs = 120_000, features = PHONE_FEATURES,
 }) {
   /** @type {ReturnType<typeof createPhonePairing> | null} */
   let pairing = null;
@@ -205,7 +206,7 @@ function createPhoneHost({
       grants.log({ grant: grant.id, name: grant.name, action: 'access', code: 'ok' });
       try { await link.awake?.(true); } catch { /* only the screen */ }
       if (channel.closed) return;   // revoked in that moment
-      await link.send(id, JSON.stringify(channel.seal(welcomeMessage(grant, served))));
+      await link.send(id, JSON.stringify(channel.seal(welcomeMessage(grant, served, features))));
       status({ state: 'connected', grant: grant.id, deviceName: grant.name });
     } catch (err) {
       const code = err instanceof PairingError ? err.code : 'bad-message';
@@ -388,7 +389,7 @@ function createPhoneHost({
     async allow() {
       if (!running || !pairing || !peer || pairing.state !== 'awaiting-approval') return false;
       const id = peer;
-      const { channel, frame, grant } = pairing.approve(now());
+      const { channel, frame, grant } = pairing.approve(now(), features);
       clearTimeout(expiry);
       try {
         grants?.add(grant);   // first: a computer the phone can't remember gets nothing
@@ -420,7 +421,7 @@ function createPhoneHost({
       const grant = grants?.setScopes(id, scopes) ?? null;
       const s = session;
       if (grant && served && s && s.grantId === id && !s.byCode && !s.channel.closed) {
-        await link.send(s.id, JSON.stringify(s.channel.seal(welcomeMessage(grant, served))));
+        await link.send(s.id, JSON.stringify(s.channel.seal(welcomeMessage(grant, served, features))));
       }
       return grant;
     },

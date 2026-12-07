@@ -16,6 +16,7 @@ import './connected-computers.js';
 import './your-phone.js';
 import './daft-panel.js';
 import './ai-access.js';
+import './shoes-panel.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 
 function esc(s) {
@@ -151,7 +152,7 @@ class RiderMenu extends HTMLElement {
     }
 
     tabs() {
-        const list = [['profile', t('rider.tabProfile')], ['account', t('rider.tabAccount')], ['users', t('rider.tabUsers')]];
+        const list = [['profile', t('rider.tabProfile')], ['shoes', t('rider.tabShoes')], ['account', t('rider.tabAccount')], ['users', t('rider.tabUsers')]];
         if(!list.some(([k]) => k === this.tab)) this.tab = 'profile';
         return list;
     }
@@ -214,6 +215,10 @@ class RiderMenu extends HTMLElement {
 
     // the rider's daft.fit account: kept on this device, with Backup and
     // Recover Account to move it, and optional relays for availability
+    render_shoes() {
+        this.$body.innerHTML = '<shoes-panel></shoes-panel>';
+    }
+
     render_account() {
         const r = riders.current();
         this.$body.innerHTML = `

@@ -32,7 +32,7 @@ const workout = (name, seconds = 600) => ({ id: `w-${name}`, meta: { name }, int
 const samples = (n = 600) => Array.from({ length: n }, () => ({ power: 200, heartRate: 140, cadence: 90 }));
 const bytesOf = async (store, id) => { const r = await store.get('activity', id); return r?.blob ? new Uint8Array(await r.blob.arrayBuffer()) : null; };
 
-async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: more = {} } = {}) {
+async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: more = {}, features } = {}) {
   const n = ++seq;
   const there = createIdbManager();
   await there.start(`phone-${n}`, 8, DEFAULT_STORES);
@@ -45,13 +45,14 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
     read: {
       rides: async () => mergeRides(await there.read('rideSummaries'), (await there.read('externalRides')).filter((r) => r.source === 'fit')),
       workouts: () => there.read('workouts'), plan: () => there.read('plan'), ratings: () => there.read('rideRatings'), wellness: () => getWellnessDays({ rider: 'default', idb: there }),
+      shoes: () => there.read('shoes'),
       profile: () => ({ ftp: 260 }),
       rideFile: async (id) => { const b = await bytesOf(there, id); return b ? { view: new DataView(b.buffer, b.byteOffset, b.byteLength) } : {}; },
     },
   });
   const writesKv = memoryKeyValue();
   const writes = { ...createPhoneWrites({ idb: there, kv: writesKv, summaryFromFit, toZwo: (w) => `<zwo ${w.meta.name}>`, isDeleted: source.isDeleted, now: () => clock.now, ...more }) };
-  const phone = makePhone({ who, source, writes });
+  const phone = makePhone({ who, source, writes, ...(features ? { features } : {}) });
   const computer = makeComputer();
   const { grant } = await pair(phone, computer, { scopes });
   computer.phones.update(who.pubkey, { profile: 'me' });
@@ -73,6 +74,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
     });
     const layer = createPhoneLayer({
       sharesHealth: () => (connection.linked()?.scopes ?? []).includes('write:wellness'),
+      sharesShoes: () => (connection.linked()?.features ?? []).includes('shoes'),
       rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
     history.connect({ phone: layer, toZwo: null });
     return { queue, connection, layer };
@@ -638,4 +640,65 @@ test('forgetting another profile\'s phone leaves this one alone', async () => {
   await p.connection.sync();
   await p.connection.forget('b'.repeat(64));
   assert.deepEqual([p.statuses.at(-1).state, p.statuses.at(-1).rider], ['synced', p.who.pubkey]);
+});
+
+// --- Phase 8 Batch 2: shoes ---
+
+const runOn = (id, day, metres) => ({ id, sport: 'run', start: Date.parse(`${day}T07:00:00Z`), duration: 1800, distance: metres, day });
+
+test('shoes go both ways; the shoe of a run is the phone\'s rating; the phone\'s version wins', async () => {
+  const p = await peers();
+  await p.there.put('rideSummaries', runOn('run1', '2026-12-06', 6000));
+  await p.there.put('shoes', { id: 's1', name: 'Daily', startMeters: 0, retireMeters: 700000, isDefault: true, defaults: [{ from: '2026-12-01', to: null }], addedAt: '2026-12-01' });
+  await p.connection.sync();
+  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes']);
+  let report = await history.shoeReport();
+  assert.deepEqual(report.map((r) => [r.shoe.id, r.metres, r.runs]), [['s1', 6000, 1]]);
+
+  const race = await history.addShoe({ name: 'Race', startMeters: 50000 });
+  assert.deepEqual(await p.waiting(), [`shoes:${race}:waiting`]);
+  await history.setRunShoe('run1', race);
+  report = await history.shoeReport();
+  assert.deepEqual(report.map((r) => [r.shoe.name, r.metres]).sort(), [['Daily', 0], ['Race', 56000]]);
+  await p.connection.sync();
+  assert.equal((await p.there.get('shoes', race)).name, 'Race');
+  assert.equal((await p.there.get('rideRatings', 'run1')).shoeId, race);
+  assert.deepEqual(await p.waiting(), []);
+
+  // changed on both: the phone's stays, and the computer says so
+  await p.there.put('shoes', { ...(await p.there.get('shoes', 's1')), name: 'Daily (phone)', updatedAt: T0 + 1 });
+  await history.editShoe('s1', { name: 'Daily (computer)' });
+  await p.connection.sync();
+  await p.connection.sync();
+  assert.equal((await p.there.get('shoes', 's1')).name, 'Daily (phone)');
+  assert.equal((await history.shoes()).find((s) => s.id === 's1').name, 'Daily (phone)');
+  assert.ok(p.notices.some((n) => n.kind === 'conflict'));
+});
+
+test('a shoe can\'t be deleted from a computer, and needs write:rides', async () => {
+  const p = await peers({ scopes: ['read'] });
+  await p.connection.sync();
+  await history.addShoe({ name: 'Trail' });
+  await p.connection.sync();
+  assert.deepEqual((await p.waiting()).map((w) => w.split(':').at(-1)), ['restricted']);
+  assert.deepEqual(await p.there.getAll('shoes'), []);
+});
+
+test('next to an older phone that doesn\'t know shoes, the rest syncs and shoes stay on the computer', async () => {
+  const p = await peers({ features: [] });
+  await p.there.put('rideSummaries', runOn('run1', '2026-12-06', 8000));
+  await p.there.put('shoes', { id: 'x', name: 'Phone only', defaults: [], addedAt: '2026-12-01' });
+  await p.connection.sync();
+  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, []);
+  assert.deepEqual(await p.computer.replica.view.list(p.who.pubkey, 'shoes'), []);
+  const id = await history.addShoe({ name: 'Local', isDefault: true, olderRuns: true });
+  await history.setRunShoe('run1', id);
+  assert.deepEqual(await p.waiting(), []);
+  assert.equal((await idb.get('rideRatings', 'run1')).shoeId, id);
+  const [r] = await history.shoeReport();
+  assert.deepEqual([r.shoe.name, r.metres], ['Local', 8000]);
+  await history.rateRide('run1', 7);
+  await p.connection.sync();
+  assert.deepEqual((await p.there.get('rideRatings', 'run1')).rpe, 7);
+  assert.equal((await p.there.get('rideRatings', 'run1')).shoeId, undefined);
 });

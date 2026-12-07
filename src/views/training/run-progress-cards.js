@@ -13,7 +13,7 @@ import { ToggleCard } from './progress-cards.js';
 import { token } from './uplot-chart.js';
 import { daySec, shortDay, durationLabel } from './chart-models.js';
 import {
-    paceCurve, criticalSpeed, csTrend, vdotTrend, marathonShape, predictions,
+    paceCurve, criticalSpeed, csMissing, runningCp, csTrend, vdotTrend, marathonShape, predictions,
     efficiencyTrend, decouplingTrend, runLoad, spikes, consistency, formTrend, formBand, FORM_METRICS,
 } from '../../training/run-progress.js';
 import { fmtPace } from '../../analysis/run.js';
@@ -40,12 +40,19 @@ function paceCurveChart(data, c = {}) {
     const xs = keep.map(i => curve.durations[i]);
     const recent = keep.map(i => curve.recent[i]?.speed ?? null);
     const ever = keep.map(i => curve.allTime[i]?.speed ?? null);
-    const cs = criticalSpeed(keep.map(i => ({seconds: curve.durations[i], speed: curve.recent[i]?.speed ?? null})).filter(p => p.speed !== null));
+    const points = keep.map(i => ({seconds: curve.durations[i], speed: curve.recent[i]?.speed ?? null})).filter(p => p.speed !== null);
+    const cs = criticalSpeed(points);
+    const missing = cs ? null : csMissing(points);
+    const cp = runningCp(data.summaries ?? [], data.today);
+    // plain pace next to GAP: the gap between them is what the hills cost
+    const plain = paceCurve(data.summaries ?? [], data.today, {field: 'bestPace'});
+    const plainRecent = keep.map(i => plain.recent[i]?.speed ?? null);
     const model = {
         x: xs, time: false, log: true,
         series: [
             {label: 'Last 6 weeks', color: c.accent, width: 2.5, points: true, spanGaps: true, values: recent},
             {label: 'All time', color: c.muted, width: 1.5, points: true, spanGaps: true, values: ever},
+            ...(plainRecent.some(v => v !== null) ? [{label: 'Pace, last 6 weeks', color: c.accent, width: 1, dash: [2, 3], spanGaps: true, values: plainRecent}] : []),
         ],
         xTicks: TICKS.filter(t => t >= xs[0] && t <= xs.at(-1)),
         xFormat: v => (Number.isFinite(v) ? durationLabel(v) : ''),
@@ -61,13 +68,14 @@ function paceCurveChart(data, c = {}) {
             rows: [
                 {label: 'Last 6 weeks', color: c.accent, value: paceText(recent[i]), note: note(curve.recent[k])},
                 {label: 'All time', color: c.muted, value: paceText(ever[i]), note: note(curve.allTime[k])},
+                ...(plainRecent[i] ? [{label: 'Pace (not graded)', color: c.accent, value: paceText(plainRecent[i]), note: note(plain.recent[k])}] : []),
                 ...(fitted?.[i] ? [{label: 'Model', color: c.good, value: paceText(fitted[i]), note: 'CS + D′ / time'}] : []),
             ],
             more: [],
             day: curve.recent[k]?.day ?? curve.allTime[k]?.day,
         };
     };
-    return {model, readout, cs};
+    return {model, readout, cs, missing, cp};
 }
 
 class PaceCurveCard extends ToggleCard {
@@ -79,8 +87,11 @@ class PaceCurveCard extends ToggleCard {
             (cs ? ' <span class="pc-key pc-key--good"></span> Model' : '') + '</p>';
         const what = cs ?
             `<p class="card__note" data-k="cs"><span data-term="criticalSpeed">Critical speed</span> ${fmtPace(cs.pace)} /km, D′ ${cs.dprime} m: about the pace you can hold for 30–60 minutes, and how far you can run faster than that.</p>` :
-            '<p class="card__note" data-k="cs">Critical speed needs hard efforts of about 3, 5–10 and 20 minutes in the last 6 weeks.</p>';
-        return legend + what + '<p class="card__note">Grade-adjusted pace, so hills don\'t hide fitness. Treadmill and virtual runs are left out.</p>';
+            `<p class="card__note" data-k="cs">Critical speed needs hard efforts of about 3, 5–10 and 20 minutes in the last 6 weeks.${this.result?.missing ? ` Missing: ${esc(this.result.missing)}` : ''}</p>`;
+        const cp = this.result?.cp;
+        const power = Number.isFinite(cp?.cp) ?
+            `<p class="card__note" data-k="run-cp">Running CP ${cp.cp} W, W′ ${(cp.wprime / 1000).toFixed(1)} kJ, from ${cp.runs} runs with one device's power. Shown only: running load (rTSS) stays on pace.</p>` : '';
+        return legend + what + power + '<p class="card__note">Grade-adjusted pace, so hills don\'t hide fitness. Treadmill and virtual runs are left out.</p>';
     }
     chart() {
         this.result = paceCurveChart(this.data, colors(this));

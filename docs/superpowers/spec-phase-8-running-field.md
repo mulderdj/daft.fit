@@ -1,6 +1,8 @@
 # Phase 8: running and field polish
 
-Status: proposal of 2026-12-07, waiting for approval. No Phase 8 code is written.
+Status: approved 2026-12-07 with the five proposals in section 5 (indoor running moved to Phase 8b; GAP on screen;
+running CP shown, load on pace; a default shoe counts from its start day, older runs only when asked; shoes only).
+Batches 1 to 3 built (Android emulator check not done: no emulator in the cloud session). A phone names the collections it knows beyond Phase 7 (`features: ["shoes"]`) when pairing and signing in; a computer asks an older phone for none of them.
 The research behind the running numbers is in `research/2026-11-24-running-metrics.md`.
 
 ## 1. Audit

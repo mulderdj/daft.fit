@@ -100,3 +100,13 @@ describe('isCycling', () => {
         expect(isCycling({sport: 'run'})).toBe(false);
     });
 });
+
+describe('run fields through merging (Phase 8)', () => {
+    test('a kept run without its file\'s fields takes the dropped copy\'s', () => {
+        const kept = {...own('r1', T, 50), sport: 'run'};
+        const garmin = ext('garmin-1', T, 50, {source: 'garmin', sport: 'run', gapSpeed: 3.4, bestGap: {600: 3.6}, bestPace: {600: 3.5}, runVersion: 2});
+        const [out] = mergeRides([kept], [garmin]);
+        expect([out.id, out.gapSpeed, out.bestGap[600], out.bestPace[600], out.runVersion]).toEqual(['r1', 3.4, 3.6, 3.5, 2]);
+        expect(kept.bestGap).toBeUndefined();
+    });
+});

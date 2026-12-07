@@ -10,7 +10,7 @@ import { fitToSamples, readRide } from '../training/fit-records.js';
 import { rideSummary } from '../training/summary.js';
 import { GARMIN_FIT } from '../training/ride-files.js';
 import { isCycling, sameRide } from '../training/merge.js';
-import { analyseRun, bestEfforts, isRunSport } from '../analysis/run.js';
+import { analyseRun, bestEfforts, isRunSport, RUN_VERSION } from '../analysis/run.js';
 
 /** @param {any} x */
 const positive = (x) => (Number.isFinite(x) && x > 0 ? x : undefined);
@@ -62,6 +62,10 @@ function summaryWithFit(row, bytes, profile = {}) {
                 gapSpeed: run.gapSpeed,
                 ngp: run.ngp,
                 bestGap: run.bestGap,
+                bestPace: run.bestPace,
+                bestRunPower: run.bestRunPower,
+                runPowerDevice: Object.keys(run.bestRunPower).length ? ride.device : null,
+                runVersion: RUN_VERSION,
                 bestEfforts: bestEfforts(ride.samples),
                 runDecoupling: run.decoupling,
                 movingSeconds: run.movingSeconds,
@@ -121,7 +125,8 @@ function createGarminFiles({ idb, profile }) {
     /**
      * The Garmin activities without their file here, newest first. Not the
      * ones the rider deleted, those Garmin has no file for, and those also
-     * recorded on this device with their own .fit.
+     * recorded on this device with their own .fit. Runs whose file is here
+     * but was read with older maths come back too, to be read again.
      * @param {(row: Record<string, any>) => boolean} isIgnored
      * @returns {Promise<string[]>}
      */
@@ -133,7 +138,8 @@ function createGarminFiles({ idb, profile }) {
         const out = [];
         for (const row of rows) {
             const here = await fileOf(row.id);
-            if (here && row.hasFit) continue;
+            // a run read with older maths is read again from the file it has
+            if (here && row.hasFit && !(isRunSport(row.sport) && row.runVersion !== RUN_VERSION)) continue;
             if (!here) {
                 let recorded = false;
                 for (const s of own) {

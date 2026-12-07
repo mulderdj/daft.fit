@@ -268,10 +268,12 @@ class RideChart extends HTMLElement {
         if(hr) list.push({key: 'hr', pane: 'other', label: 'Heart rate', scale: 'bpm', unit: 'bpm', raw: samples.map(s => s.heartRate), show: true, width: 1.5});
         const run = this._data.run;
         if(run) {
-            // a run: pace (min/km, faster up), grade-adjusted pace, steps per minute, the running dynamics
-            const pace = v => paceOf(v);
-            list.push({key: 'pace', pane: 'power', label: 'Pace', scale: 'pace', unit: '/km', raw: run.series.speed.map(pace), smooth: true, show: true, width: 1.5, fmt: fmtPace});
-            list.push({key: 'gap', pane: 'power', label: 'GAP', scale: 'pace', unit: '/km', raw: run.series.gap.map(pace), smooth: true, show: false, width: 1, dash: [4, 3], fmt: fmtPace});
+            // a run: pace (min/km or min/mi, faster up) against grade-adjusted pace, steps per minute, the running dynamics
+            const mile = this._data.unit === 'mile';
+            const pace = v => { const p = paceOf(v); return p === null ? null : mile ? p * 1.609344 : p; };
+            const unit = mile ? '/mi' : '/km';
+            list.push({key: 'pace', pane: 'power', label: 'Pace', scale: 'pace', unit, raw: run.series.speed.map(pace), smooth: true, show: true, width: 1.5, fmt: fmtPace});
+            list.push({key: 'gap', pane: 'power', label: 'GAP', scale: 'pace', unit, raw: run.series.gap.map(pace), smooth: true, show: run.gain > 0 || run.loss > 0, width: 1, dash: [4, 3], fmt: fmtPace});
             if(has('cadence')) list.push({key: 'cadence', pane: 'other', label: 'Cadence', scale: 'spm', unit: 'spm', raw: samples.map(s => (num(s.cadence) && s.cadence > 0 ? s.cadence * 2 : null)), smooth: true, show: false, width: 1});
             if(has('stanceTime')) list.push({key: 'gct', pane: 'other', label: 'Ground contact', scale: 'ms', unit: 'ms', raw: samples.map(s => s.stanceTime ?? null), smooth: true, show: false, width: 1});
             if(has('verticalOscillation')) list.push({key: 'vo', pane: 'other', label: 'Vertical oscillation', scale: 'cm', unit: 'cm', raw: samples.map(s => (num(s.verticalOscillation) ? s.verticalOscillation / 10 : null)), smooth: true, show: false, width: 1, digits: 1});

@@ -14,6 +14,7 @@ const DEFAULT_STORES = [
     'rideRatings',
     'rideIntervals',
     'ignoredExternalIds',
+    'shoes',
 ];
 
 function wrapRequest(request) {

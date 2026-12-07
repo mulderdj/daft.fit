@@ -30,7 +30,7 @@ import {
   normalizeScopes,
   toBase64Url,
 } from '../daft-protocol/pairing-v2.js';
-import { closedError, createComputerSignIn, readOk } from '../daft-protocol/device-relay.js';
+import { closedError, createComputerSignIn, featuresOf, readOk } from '../daft-protocol/device-relay.js';
 import {
   SYNC_COLLECTIONS,
   assertNoSecrets,
@@ -376,12 +376,14 @@ function knownHosts(now, before) {
  * What the phone allows from now on. Health data comes and goes with its
  * permission: newly allowed, the next sync starts from the beginning (the
  * days from before are older than the last position); taken away, it goes.
- * @param {{phones: ReturnType<typeof createPairedPhoneStore>, replica: ReturnType<typeof createReplicaStore>, rider: string, scopes: string[]}} o
+ * @param {{phones: ReturnType<typeof createPairedPhoneStore>, replica: ReturnType<typeof createReplicaStore>, rider: string, scopes: string[], features?: string[]}} o features: what the phone's app can sync (undefined: unchanged)
  */
-async function useScopes({ phones, replica, rider, scopes }) {
+async function useScopes({ phones, replica, rider, scopes, features }) {
   const had = (phones.get(rider)?.scopes ?? []).includes('write:wellness');
   const has = scopes.includes('write:wellness');
-  phones.update(rider, { scopes, ...(has && !had ? { cursor: 0 } : {}) });
+  // a phone that just learnt shoes (its app was updated): everything again, so older records come too
+  const newShoes = features !== undefined && features.includes('shoes') && !(phones.get(rider)?.features ?? []).includes('shoes');
+  phones.update(rider, { scopes, ...(features !== undefined ? { features } : {}), ...((has && !had) || newShoes ? { cursor: 0 } : {}) });
   if (had && !has) await replica.drop(rider, 'wellness');
 }
 
@@ -573,7 +575,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     // the rider changed what this computer may do
     if (opened && typeof opened === 'object' && opened.type === 'welcome') {
       const scopes = normalizeScopes(opened.grant?.scopes);
-      await useScopes({ phones, replica, rider, scopes });
+      await useScopes({ phones, replica, rider, scopes, features: featuresOf(opened.features) });
       onStatus({ state: 'access', scopes });
       return;
     }
@@ -597,7 +599,8 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
 
   const api = Object.freeze({
     /** ask for everything since the last sync */
-    request(collections = Object.keys(SYNC_COLLECTIONS).filter((c) => c !== 'wellness' || (phones.get(rider)?.scopes ?? []).includes('write:wellness'))) {
+    request(collections = Object.keys(SYNC_COLLECTIONS).filter((c) => (c !== 'wellness' || (phones.get(rider)?.scopes ?? []).includes('write:wellness'))
+        && (c !== 'shoes' || (phones.get(rider)?.features ?? []).includes('shoes')))) {
       const since = phones.get(rider)?.cursor ?? 0;
       send({ type: 'req', since, collections });
       onStatus({ state: 'syncing', since });
@@ -774,7 +777,7 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
           const refused = validatePhoneMessage(msg, { rider: '' });
           throw new PairingError(refused.type === 'error' ? refused.code : 'bad-message', 'The phone refused this computer');
         }
-        const { grant, channel } = pairing.acceptApproval(msg);
+        const { grant, channel, features } = pairing.acceptApproval(msg);
         done = true;
         clearTimeout(timer);
         phones.save({
@@ -787,6 +790,7 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
           pin: { hosts: pairing.pin.hosts, port: pairing.pin.port, fingerprint: toBase64Url(pairing.pin.fingerprint) },
           pairedAt: grant.issuedAt,
           cursor: 0,
+          features,
           ...(profile ? { profile } : {}),
         });
         // a profile has one phone
@@ -887,7 +891,7 @@ function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus
           onClose: (cb) => { closed = cb; },
         };
         const sync = createDeviceSync({ channel, transport: relay, rider, phones, replica, onStatus });
-        useScopes({ phones, replica, rider, scopes: welcome.grant.scopes }).then(() => {
+        useScopes({ phones, replica, rider, scopes: welcome.grant.scopes, features: welcome.features }).then(() => {
           onStatus({ state: 'connected', scopes: welcome.grant.scopes });
           resolve({ sync, scopes: welcome.grant.scopes });
         }).catch((err) => { sync.stop(); reject(err); });

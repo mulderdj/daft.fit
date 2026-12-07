@@ -71,6 +71,7 @@ const layer = createPhoneLayer({
   queue: phoneQueue,
   rideBytes,
   sharesHealth: () => (phoneConnection.linked()?.scopes ?? []).includes('write:wellness'),
+  sharesShoes: () => (phoneConnection.linked()?.features ?? []).includes('shoes'),
 });
 
 let started = false;

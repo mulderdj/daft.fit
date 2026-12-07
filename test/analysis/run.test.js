@@ -205,6 +205,39 @@ describe('a run on the activity page', () => {
         expect(zooms[0].start).toBe(0);
     });
 
+    test('splits per mile with pace /mi and the gradient; the rider\'s unit first, a tap switches', () => {
+        const run = analyseRun(runAlong([[1609.344, 4], [1609.344, -4]], {speed: 1000 / 300}));
+        document.body.innerHTML = '<run-cards></run-cards>';
+        const el = document.querySelector('run-cards');
+        el.data = {run, unit: 'mile'};
+        const rows = [...el.querySelectorAll('.rs-table tbody tr')];
+        expect(rows).toHaveLength(2);
+        expect(rows[0].textContent).toMatch(/8:0\d/);                     // 5:00 /km is about 8:03 /mi
+        expect(el.querySelector('.rs-table thead').textContent).toMatch(/\/mi/);
+        const grades = rows.map(r => Number(r.querySelectorAll('td')[r.querySelectorAll('td').length - 2].textContent));
+        expect(grades[0]).toBeGreaterThan(2);
+        expect(grades[1]).toBeLessThan(-2);
+        el.querySelector('[data-unit="km"]').click();
+        expect(el.querySelector('.rs-table thead').textContent).toMatch(/\/km/);
+        expect(el.querySelectorAll('.rs-table tbody tr').length).toBe(4);
+    });
+
+    test('the run\'s shoe: the default of its day unless the rider chose one', async () => {
+        const run = analyseRun(runAlong([[2000, 0]]));
+        document.body.innerHTML = '<run-cards></run-cards>';
+        const el = document.querySelector('run-cards');
+        const chosen = [];
+        el.data = {run, shoes: {rideId: 'r1', load: async () => ({shoes: [{id: 'a', name: 'Daily'}, {id: 'b', name: 'Race'}], chosen: null, counts: 'a'}),
+            choose: async (id, shoe) => chosen.push([id, shoe])}};
+        await new Promise(r => setTimeout(r, 0));
+        const select = el.querySelector('[data-shoe]');
+        expect(select.options[0].textContent).toMatch(/Daily/);
+        select.value = 'b';
+        select.dispatchEvent(new Event('change'));
+        await new Promise(r => setTimeout(r, 0));
+        expect(chosen).toEqual([['r1', 'b']]);
+    });
+
     test('the chart shows pace (faster up) instead of speed, and steps per minute', () => {
         const made = [];
         RideChart.uPlot = class {
@@ -224,5 +257,65 @@ describe('a run on the activity page', () => {
         expect(top.opts.axes[1].values(top, [300, 330])).toEqual(['5:00', '5:30']);
         const other = made.find(p => p.opts.scales.spm);
         expect(other).toBeTruthy();
+    });
+});
+
+describe('Phase 8: altitude spikes, stops and curves', () => {
+    test('a barometer spike on a flat run changes neither GAP nor the climb', () => {
+        const clean = runAlong([[5000, 0]]);
+        const noisy = clean.map((s, i) => (i % 400 === 200 ? {...s, altitude: s.altitude + 40} : s));
+        const a = analyseRun(clean), b = analyseRun(noisy);
+        expect(b.gapSpeed).toBeCloseTo(a.gapSpeed, 3);
+        expect(b.gain).toBeLessThanOrEqual(a.gain + 1);
+    });
+
+    test('a gradient beyond 45 % counts as unknown, not as a huge correction', () => {
+        const s = runAlong([[2000, 0]]);
+        // a step of 60 m up and down over 100 m: GPS altitude, not a hill a runner ran
+        const step = s.map(x => (x.distance > 1000 && x.distance < 1100 ? {...x, altitude: x.altitude + 60} : x));
+        const r = analyseRun(step);
+        expect(r.gapSpeed / r.avgSpeed).toBeLessThan(1.05);
+    });
+
+    test('hilly GAP is faster than the pace on the climb', () => {
+        const r = analyseRun(runAlong([[1000, 0], [2000, 6], [1000, 0]]));
+        expect(r.gapSpeed).toBeGreaterThan(r.avgSpeed);
+    });
+
+    test('best efforts never join seconds across a stop of more than 10 s', () => {
+        // 6 × 2 min fast, 60 s standing between: no 5-min best at the fast speed
+        const samples = [];
+        let t = 0, d = 0;
+        for(let rep = 0; rep < 6; rep++) {
+            for(let k = 0; k < 120; k++) { samples.push({t, distance: d, altitude: 50, speed: 5, heartRate: 160}); t++; d += 5; }
+            for(let k = 0; k < 60; k++) { samples.push({t, distance: d, altitude: 50, speed: 0, heartRate: 120}); t++; }
+        }
+        const r = analyseRun(samples);
+        expect(r.bestGap[120]).toBeCloseTo(5, 1);
+        expect(r.bestGap[300]).toBeUndefined();
+        expect(r.bestPace[120]).toBeCloseTo(5, 1);
+    });
+
+    test('a short stop (traffic light) keeps the effort whole', () => {
+        const samples = [];
+        let t = 0, d = 0;
+        for(let k = 0; k < 400; k++) {
+            const stop = k >= 200 && k < 205;
+            samples.push({t, distance: d, altitude: 50, speed: stop ? 0 : 4, heartRate: 150});
+            t++; if(!stop) d += 4;
+        }
+        expect(analyseRun(samples).bestGap[300]).toBeCloseTo(4, 1);
+    });
+
+    test('running power gets its own curve; none without power', () => {
+        const withPower = runAlong([[4000, 0]]).map(s => ({...s, power: 280}));
+        expect(analyseRun(withPower).bestRunPower[600]).toBe(280);
+        expect(analyseRun(runAlong([[4000, 0]])).bestRunPower).toEqual({});
+    });
+
+    test('rTSS: an hour at threshold pace is 100', () => {
+        const r = analyseRun(runAlong([[3.33 * 3600, 0]]), {thresholdSpeed: 3.33});
+        expect(r.rtss).toBeGreaterThan(97);
+        expect(r.rtss).toBeLessThan(103);
     });
 });

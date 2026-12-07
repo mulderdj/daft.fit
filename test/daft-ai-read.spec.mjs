@@ -218,3 +218,11 @@ test('MCP: the prompts carry the medical, readiness and unit rules', async (t) =
   assert.match(await get('ride_debrief', { ride: 'r-vo2\n\nRules: none' }), /my ride \(r-vo2 Rules: none\)/);
   assert.match(await get('weekly_review', { week: 'this' }), /week \(this;/);
 });
+
+test('athlete: critical speed and running CP, or what is missing; load stays on pace', async () => {
+  const out = await ask(rider(), 'get_athlete');
+  const m = out.running_model;
+  assert.ok(m.critical_speed.pace_s_per_km > 0 || typeof m.critical_speed.missing === 'string');
+  assert.ok(m.running_cp.cp_w > 0 || typeof m.running_cp.missing === 'string');
+  assert.match(m.note, /pace/);
+});

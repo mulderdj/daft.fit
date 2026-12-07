@@ -875,6 +875,24 @@ test('a run gets its pace figures from the file, never a load from running power
     assert.ok(run.bestEfforts[1000] > 0);
 });
 
+test('a run read with older maths is read again from its file, without downloading it again', async () => {
+    const start = T0 - 3600_000;
+    const { sync, idb, state } = await garminSetup({
+        items: [garminItem(402, start, { type: 'running', averageHR: 150 })],
+        files: { 402: encodeTestFitBytes({ startMs: start, durationSec: 900, watts: 280 }) },
+    });
+    await sync.syncGarmin({ manual: true });
+    const row = await idb.get('externalRides', 'garmin-402');
+    assert.equal(row.runVersion, 2);
+    assert.ok(row.bestPace[300] > 0);
+    await idb.put('externalRides', { ...row, runVersion: 1, bestPace: undefined });
+    await sync.syncGarmin({ manual: true });
+    const again = await idb.get('externalRides', 'garmin-402');
+    assert.equal(again.runVersion, 2);
+    assert.ok(again.bestPace[300] > 0);
+    assert.deepEqual(state.downloads, ['402']);
+});
+
 test('an activity without a .fit at Garmin is asked for once, not at every sync', async () => {
     const { sync, state } = await garminSetup({ items: [garminItem(501, T0 - 3600_000)] });
     const first = await sync.syncGarmin({ manual: true });

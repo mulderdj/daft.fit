@@ -84,6 +84,8 @@ function createReadTools(source) {
             ftp_w: ftp, weight_kg: p.weight > 0 ? p.weight : null, wprime_typed_j: p.wprime > 0 ? p.wprime : null,
             threshold_hr_bpm: {cycling: th.cycling ?? null, running: th.running ?? null},
             threshold_pace_running_s_per_km: th.runningPace > 0 ? r0(th.runningPace) : null,
+            running_model: runningModel(list, t),
+            shoes: shoesOf(await source.shoes?.()),
             rider_model: {
                 fit: model.fit.ok ? {cp_w: model.fit.cp, wprime_j: model.fit.wprime, r2: model.fit.r2} : {missing: model.fit.missing},
                 in_use: {cp_w: r0(model.effective.cp), wprime_j: r0(model.effective.wprime), source: model.effective.source},
@@ -95,6 +97,26 @@ function createReadTools(source) {
             ...(full ? {readiness_today: {verdict: full.state, reasons: full.reasons, based_on: full.basis === 'health' ? 'health data and training load' : 'training load only: no health data from last night'}} :
                 {note: 'This key may not read health data: readiness is from the training load alone.'}),
         };
+    }
+
+    // critical speed and D′ from the 6 weeks' best grade-adjusted efforts, and
+    // running CP from one device's running power (shown only: load is on pace)
+    function runningModel(list, t) {
+        const curve = runProgress.paceCurve(list, t);
+        const points = curve.durations.map((seconds, i) => ({seconds, speed: curve.recent[i]?.speed ?? null})).filter(p => p.speed !== null);
+        const cs = runProgress.criticalSpeed(points);
+        const cp = runProgress.runningCp(list, t);
+        return {
+            critical_speed: cs ? {pace_s_per_km: cs.pace, speed_m_s: cs.cs, d_prime_m: cs.dprime} : {missing: runProgress.csMissing(points) ?? 'The efforts give no plausible critical speed yet.'},
+            running_cp: num(cp.cp) ? {cp_w: cp.cp, wprime_j: cp.wprime, device: cp.device, runs: cp.runs} : {missing: cp.missing},
+            note: 'Running load (rTSS) is from pace against the threshold pace, never from running power.',
+        };
+    }
+
+    // running shoes and how far they ran (read only: AI apps never change them)
+    function shoesOf(report) {
+        return (report ?? []).map(r => ({name: r.shoe.name, brand: r.shoe.brand ?? null, km: r1(r.metres / 1000), retire_km: r1(r.retireMeters / 1000),
+            runs: r.runs, is_default: !!r.shoe.isDefault, retired: r.shoe.retiredAt ?? null, warning: r.warning}));
     }
 
     async function listRides({from, to, sport} = {}) {
@@ -295,6 +317,14 @@ function createReadTools(source) {
 
     // running progress from run summaries (pace-curve fields only where the
     // app has read the run's file; here mostly pace, heart rate and load)
+    // best GAP, plain pace and running power per duration, the 42 days before
+    function curveOf(list, t) {
+        const gap = runProgress.paceCurve(list, t), pace = runProgress.paceCurve(list, t, {field: 'bestPace'}), power = runProgress.paceCurve(list, t, {field: 'bestRunPower'});
+        const sec = v => (v?.speed > 0 ? Math.round(1000 / v.speed) : null);
+        return gap.durations.map((d, i) => ({duration_s: d, gap_s_per_km: sec(gap.recent[i]), pace_s_per_km: sec(pace.recent[i]), power_w: power.recent[i] ? Math.round(power.recent[i].speed) : null}))
+            .filter(r => r.gap_s_per_km !== null || r.pace_s_per_km !== null || r.power_w !== null);
+    }
+
     function runningProgress(list, t, weeks) {
         const since = addDays(t, -7 * weeks);
         const vd = runProgress.vdotTrend(list, t, {weeks});
@@ -315,6 +345,7 @@ function createReadTools(source) {
             marathon_shape: shape ? {pct: Math.round(shape.shape * 100), weekly_km_26w: shape.weeklyKm, weekly_km_target: shape.weeklyTarget, long_runs_pct: Math.round(shape.long * 100), long_run_target_km: shape.longTarget,
                 explain: 'After Runalyze: 2/3 weekly km over 26 weeks against VDOT^1.135, 1/3 long runs (> 13 km, last 70 days); 100 % = trained for a marathon, 42.5 % half, 17 % 10 km.'} : null,
             critical_speed: cs.map(w => ({week_of: w.week, pace_s_per_km: w.pace, d_prime_m: w.dprime})),
+            best_efforts_42_days: curveOf(list, t),
             efficiency: {
                 explain: 'ef = grade-adjusted speed (m/min) ÷ average heart rate; score_pct = heart rate the runs of the 42 days before predict for this pace ÷ actual (> 100 = easier than usual).',
                 runs: eff.map(p => ({day: p.day, name: p.name, ef: p.ef, score_pct: p.score, rolling_28_days_score_pct: p.scoreRolling})),

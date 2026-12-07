@@ -29,6 +29,8 @@ import {
   derivePairingKeys,
   normalizeScopes,
   PairingError,
+  PHONE_FEATURES,
+  featuresOf,
   toBase64Url,
   type DeviceGrant,
   type GrantScope,
@@ -43,7 +45,8 @@ export const WRITE_KIND = 30078 as const;     // NIP-78, app data
 export const UPLOAD_KIND = 24242 as const;    // Blossom authorization
 export const WRITE_MAX_CONTENT = 512 * 1024;
 
-export const WRITE_COLLECTIONS = Object.freeze(["plan", "workouts", "rides", "ratings", "wellness"] as const);
+export const WRITE_COLLECTIONS = Object.freeze(["plan", "workouts", "rides", "ratings", "wellness", "shoes"] as const);
+export { PHONE_FEATURES, featuresOf };
 export type WriteCollection = (typeof WRITE_COLLECTIONS)[number];
 
 const HEX32 = /^[0-9a-f]{32}$/;
@@ -87,6 +90,8 @@ export interface Welcome {
   grant: { id: string; device: string; name: string; rider: string; scopes: GrantScope[] };
   hosts: string[];
   port: number;
+  /** PHONE_FEATURES of the phone's app; [] from an older phone */
+  features: string[];
 }
 
 const field = (b: Uint8Array) => {
@@ -151,12 +156,13 @@ export function createPhoneSignIn({ fingerprint }: { fingerprint: Uint8Array }) 
 }
 
 /** what the computer gets to see of its grant */
-export function welcomeMessage(grant: DeviceGrant, { hosts, port }: { hosts: string[]; port: number }): Welcome {
+export function welcomeMessage(grant: DeviceGrant, { hosts, port }: { hosts: string[]; port: number }, features: readonly string[] = PHONE_FEATURES): Welcome {
   const out: Welcome = {
     type: "welcome",
     grant: { id: grant.id, device: grant.device, name: grant.name, rider: grant.rider, scopes: normalizeScopes(grant.scopes) },
     hosts: [...hosts],
     port,
+    features: [...features],
   };
   assertNoSecrets(out);
   return out;
@@ -206,6 +212,7 @@ export function createComputerSignIn({ message, fingerprint, grantId, rider, dev
           grant: { id: g.id, device: g.device, name: String(g.name ?? ""), rider: g.rider, scopes: normalizeScopes(g.scopes) },
           hosts: msg.hosts.map(String),
           port: msg.port,
+          features: featuresOf(msg.features),
         },
         channel,
       };

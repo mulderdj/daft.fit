@@ -18,12 +18,13 @@ const HEALTH_DAYS = 90;
  *   queue: ReturnType<typeof import('./phone-queue.js').createPhoneQueue>,
  *   rideBytes: (id: string) => Promise<Uint8Array | null>,
  *   sharesHealth?: () => boolean,
- * }} o sharesHealth: the phone allows it; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
+ *   sharesShoes?: () => boolean,
+ * }} o sharesHealth: the phone allows it; sharesShoes: the phone's app knows shoes; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
  */
-function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false }) {
+function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false }) {
   const who = () => /** @type {string} */ (rider());
 
-  /** the copy with the unconfirmed changes on top @param {'plan' | 'ratings'} name @returns {Promise<{records: Map<string, any>, gone: Set<string>}>} */
+  /** the copy with the unconfirmed changes on top @param {'plan' | 'ratings' | 'shoes'} name @returns {Promise<{records: Map<string, any>, gone: Set<string>}>} */
   async function merged(name) {
     const r = who();
     const items = (await queue.items(r)).filter((i) => i.collection === name);   // first: a confirmed change must be in one of the two
@@ -96,8 +97,11 @@ function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => 
     },
     plan: () => merged('plan'),
     ratings: async () => (await merged('ratings')).records,
+    sharesShoes: () => rider() !== null && sharesShoes(),
+    /** the phone's shoes, with the changes made here on top; none from a phone that doesn't know shoes */
+    shoes: async () => (sharesShoes() ? [...(await merged('shoes')).records.values()] : []),
 
-    /** @param {Array<{collection: 'plan' | 'ratings' | 'workouts', id: string, record: Record<string, any> | null}>} changes record null: delete */
+    /** @param {Array<{collection: 'plan' | 'ratings' | 'workouts' | 'shoes', id: string, record: Record<string, any> | null}>} changes record null: delete */
     change: (changes) => queue.put(who(), changes),
     /** a ride just recorded here, with its file @param {Record<string, any>} s its summary */
     async sendRide(s) {

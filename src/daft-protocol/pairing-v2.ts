@@ -91,6 +91,12 @@ export interface PairingHello {
 }
 
 /** What a paired computer may do; only the phone changes it. `read` is always there. */
+/** what this phone's app can sync beyond Phase 7's collections, named when pairing and signing in; an older phone names none */
+export const PHONE_FEATURES = Object.freeze(["shoes"] as const);
+/** the features a phone named, as far as this app knows them */
+export const featuresOf = (v: unknown): string[] =>
+  Array.isArray(v) ? [...new Set(v.filter((f): f is string => (PHONE_FEATURES as readonly string[]).includes(f)))] : [];
+
 export const GRANT_SCOPES = Object.freeze(["read", "write:rides", "write:plan", "write:wellness"] as const);
 export type GrantScope = (typeof GRANT_SCOPES)[number];
 
@@ -378,7 +384,7 @@ export interface PhonePairing {
   /** The computer's hello. Returns what to show next to "Allow …?". */
   receiveHello(hello: unknown, now?: number): { code: string; deviceName: string; device: string };
   /** The rider tapped Allow: a read-only grant, sent as the channel's first frame. */
-  approve(now?: number): { grant: DeviceGrant; channel: SecureChannel; frame: SealedFrame };
+  approve(now?: number, features?: readonly string[]): { grant: DeviceGrant; channel: SecureChannel; frame: SealedFrame };
   deny(): void;
 }
 
@@ -489,14 +495,14 @@ export function createPhonePairing({
       return { code: keys.code, deviceName, device: pending.device };
     },
 
-    approve(at = nowSeconds()) {
+    approve(at = nowSeconds(), features: readonly string[] = PHONE_FEATURES) {
       if (state !== "awaiting-approval" || !pending) fail("used", "Nothing waiting for approval");
       const { keys, transcript, device, deviceName } = pending!;
       const grant: DeviceGrant = {
         id: bytesToHex(randomBytes(16)), device, name: deviceName, scope: "read", scopes: ["read"], rider: riderPubkey, issuedAt: at,
       };
       const channel = createSecureChannel(keys.phoneToComputer, keys.computerToPhone, transcript);
-      const frame = channel.seal({ type: "approved", grant });
+      const frame = channel.seal({ type: "approved", grant, features: [...features] });
       state = "enrolled";
       wipe();
       pending = null;
@@ -519,7 +525,7 @@ export interface ComputerPairing {
   readonly code: string;
   readonly hello: PairingHello;
   /** Reads the phone's first frame; returns the grant and the open channel. */
-  acceptApproval(frame: SealedFrame, devicePubkeyHex?: string): { grant: DeviceGrant; channel: SecureChannel };
+  acceptApproval(frame: SealedFrame, devicePubkeyHex?: string): { grant: DeviceGrant; channel: SecureChannel; features: string[] };
   cancel(): void;
 }
 
@@ -578,7 +584,7 @@ export function createComputerPairing({
         channel.close();
         fail("bad-message", "Unexpected approval");
       }
-      return { grant: g as DeviceGrant, channel };
+      return { grant: g as DeviceGrant, channel, features: featuresOf(msg.features) };
     },
     cancel() {
       used = true;
@@ -596,6 +602,7 @@ const WRITE_SCOPES: ReadonlyMap<string, GrantScope> = new Map<string, GrantScope
   ["rides", "write:rides"], ["ratings", "write:rides"],
   ["plan", "write:plan"], ["workouts", "write:plan"],
   ["wellness", "write:wellness"],
+  ["shoes", "write:rides"],
 ]);
 /** what a computer may delete on the phone; never a ride */
 const DELETABLE: ReadonlySet<string> = new Set(["plan", "workouts"]);
