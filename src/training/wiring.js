@@ -52,7 +52,12 @@ xf.sub('activity:add', (saved) => {
         weight: db.weight,
         distance: Number.isFinite(db.distance) ? db.distance : null,
     };
-    history.recordRide(meta, samples).catch(e => console.warn(':training :record', e));
+    // the bike picked in the Ride header, once: else the ride counts for the indoor default
+    const bike = history.nextRideBike();
+    history.setNextRideBike(null);
+    history.recordRide(meta, samples)
+        .then(() => (bike ? history.setRideBike(meta.id, bike) : undefined))
+        .catch(e => console.warn(':training :record', e));
 });
 
 // today's planned workout: selected on start and when the day changes,

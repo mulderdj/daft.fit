@@ -434,6 +434,22 @@ async function setRideBike(id, bikeId) {
     await putRating(id, {bikeId: bikeId || null});
 }
 
+// the bike picked before a ride (Ride header): kept until the ride is recorded
+const nextBikeKey = () => riders.key('training:nextBike');
+
+/** the bike the next ride counts for: a bike's id, 'none', or null for the default */
+function nextRideBike() {
+    try { return globalThis.localStorage?.getItem(nextBikeKey()) || null; } catch(e) { return null; }
+}
+
+/** @param {string | null} bikeId */
+function setNextRideBike(bikeId) {
+    try {
+        if(bikeId) globalThis.localStorage?.setItem(nextBikeKey(), bikeId);
+        else globalThis.localStorage?.removeItem(nextBikeKey());
+    } catch(e) {}
+}
+
 /** each bike with its km, hours, rides and service warning */
 async function bikeReport() {
     return bikeTotals(await bikes(), await summaries(), await chosenBikes());
@@ -925,6 +941,8 @@ const history = Object.freeze({
     setRideBike,
     chosenBikes,
     bikeReport,
+    nextRideBike,
+    setNextRideBike,
     rideIntervals,
     setRideIntervals,
     rideWorkout,
