@@ -648,6 +648,8 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .sp-bar i { display: block; height: 100%; background-color: var(--accent); }
 .sp-row[data-warning="near"] .sp-bar i { background-color: var(--warn); }
 .sp-row[data-warning="retire"] .sp-bar i { background-color: var(--danger); }
+.sp-row[data-warning="serviceSoon"] .sp-bar i { background-color: var(--warn); }
+.sp-row[data-warning="service"] .sp-bar i { background-color: var(--danger); }
 .sp-dist { margin: 0; font-size: var(--text-s); font-variant-numeric: tabular-nums; }
 .sp-warn { font-weight: var(--weight-medium); }
 .sp-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

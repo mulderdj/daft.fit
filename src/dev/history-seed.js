@@ -431,6 +431,15 @@ async function seedRideFiles(summaries, { ftp, weight, idb }) {
 }
 
 /** @param {{ ftp?: number, weight?: number }} [opts] */
+// two bikes, one per slot; the trainer bike nearly due a service, so the Ride header shows its pill
+async function seedBikes(history, summaries) {
+    const first = summaries.map(x => x.day).filter(Boolean).sort()[0];
+    const indoor = await history.addBike({ name: 'Trainer bike', type: 'indoor', startDate: first, serviceKm: 500, isDefault: true, olderRides: true });
+    await history.addBike({ name: 'Canyon Endurace', type: 'road', startDate: first, initialKm: 2400, serviceKm: 3000, isDefault: true, olderRides: true });
+    const row = (await history.bikeReport()).find(r => r.bike.id === indoor);
+    if (row) await history.editBike(indoor, { initialKm: Math.max(0, Math.round((465 - (row.sinceService - (row.bike.initialKm ?? 0))) * 10) / 10) });
+}
+
 async function seedHistory({ ftp = 250, weight = 75 } = {}) {
     const { history } = await import('../training/history.js');
     const { idb } = await import('../storage/idb.js');
@@ -453,6 +462,7 @@ async function seedHistory({ ftp = 250, weight = 75 } = {}) {
 
     await seedRideFiles(generated.summaries, { ftp: riderFtp, weight: riderWeight, idb });
     await history.saveSummary(generated.summaries.at(-1));
+    await seedBikes(history, generated.summaries);
     return true;
 }
 
