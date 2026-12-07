@@ -1,6 +1,6 @@
 # Phase 8c: bike gear tracker
 
-Status: proposal (2026-12-07), docs only. Nothing in `src/`, `android/` or `electron/` changes until DJ approves.
+Status: approved by DJ 2026-12-07 with the decisions in section 8. Docs only so far: nothing in `src/`, `android/` or `electron/` has changed.
 Phase 8 kept running shoes only ("shoes only, no bike parts"). This is the deliberate extension to bikes, still
 with no component inventory: a bike, its distance and hours, one service interval, and retiring it.
 
@@ -14,11 +14,11 @@ with no component inventory: a bike, its distance and hours, one service interva
 | Store (`src/storage/idb.js`, `src/db.js`) | `shoes` store, added in store version 9 | `bikes` store, store version 10 |
 | Wiring (`src/training/history.js`) | `shoes`, `putShoes`, `addShoe`, `editShoe`, `setDefaultShoe`, `retireShoe`, `chosenShoes`, `setRunShoe`, `shoeReport`; on a computer paired with a phone that knows shoes, the phone's shoes are the shoes | `bikes`, `putBikes`, `addBike`, `editBike`, `setDefaultBike`, `retireBike`, `logService`, `chosenBikes`, `setRideBike`, `bikeReport`, with the same phone rule |
 | Phase 7 sync | Collection `shoes` (`device-sync.ts`, `deletable: true`), fields in `phone-records.js`, checked by `shoeProblem` in `phone-writes.js` (put only: retired, never deleted). Asked only of a phone that names `shoes` in `features` | Collection `bikes`, feature `bikes`, same write rules. `ratings` gains `bikeId` |
-| UI | `<shoes-panel>` in the rider menu's Shoes tab: bar to the retire distance, Add, Edit, Make default, Retire; retired ones folded away. Run page: shoe picker in `run-cards.js` | `<bikes-panel>` in a new **Bikes** tab next to Shoes, same layout. Ride page: a bike picker in the same place as the shoe picker |
+| UI | `<shoes-panel>` in the rider menu's Shoes tab: bar to the retire distance, Add, Edit, Make default, Retire; retired ones folded away. Run page: shoe picker in `run-cards.js` | The Shoes tab becomes **Equipment**: `<shoes-panel>` and a new `<bikes-panel>` (same layout) as two sections. Ride page: a bike picker in the same place as the shoe picker |
 | AI coach (`coach/read.js`) | `shoes` list, read only | `bikes` list, read only |
 | Tests | `test/training/shoes.test.js` (7 cases), `test/views/shoes-panel.test.js`, sync specs | The same cases for bikes, plus indoor/outdoor, hours and service |
 
-"Gear" already means the trainer's virtual gears in the app, so the tab and strings say **Bikes**, not Gear.
+"Gear" already means the trainer's virtual gears in the app, so the shared tab is called **Equipment** and the bike strings say **Bikes**.
 
 ## 2. Data model
 
@@ -75,7 +75,7 @@ No retire distance and no wear bar: bikes don't wear out at a distance. The bar 
 
 ## 5. UI (same layout as `<shoes-panel>`)
 
-Bikes tab, one row per bike: name, type, `Default` / `Retired` badges, `1,234 km · 56 h · 78 rides`, and when an
+Equipment tab, with a **Shoes** section (unchanged) and a **Bikes** section below it. One row per bike: name, type, `Default` / `Retired` badges, `1,234 km · 56 h · 78 rides`, and when an
 interval is set a bar `Service in 120 km` (or `Service due`). Actions: **Edit**, **Make default**,
 **Log service** (one tap, no dialog, then a toast with Undo), **Retire bike** (confirm, as shoes).
 Add / Edit form: Name, Type, Start date, Already ridden (km or mi), Service every (km or mi, optional),
@@ -86,6 +86,7 @@ Distances show in km or mi as the rider measures, as shoes do.
 
 | Key | en | fr | nl |
 |---|---|---|---|
+| `equipment.title` | Equipment | Équipement | Uitrusting |
 | `bikes.title` | Bikes | Vélos | Fietsen |
 | `bikes.lead` | How far and how long each bike has ridden, each ride counted once. | Distance et temps de chaque vélo, chaque sortie comptée une fois. | Hoe ver en hoe lang elke fiets reed, elke rit één keer geteld. |
 | `bikes.empty` | No bikes yet. Add one to count its distance. | Aucun vélo. Ajoutez-en un pour compter sa distance. | Nog geen fietsen. Voeg er een toe om de afstand te tellen. |
@@ -131,11 +132,11 @@ French strings keep the non-breaking space before `:` and `?`. All three are che
 
 1. `bikes.js` and its tests (slots, backfill flag, hours, service), store version 10, `history.js` wiring, ride-page picker.
 2. Phase 7 collection and feature, `phone-writes.js`, Android phone service, sync specs, daft-mcp read.
-3. `<bikes-panel>`, Bikes tab, en/fr/nl strings, 412 px screenshots in all three languages.
+3. `<bikes-panel>`, Shoes tab renamed Equipment with both sections, en/fr/nl strings, 412 px screenshots in all three languages.
 
-## 8. Open questions for DJ
+## 8. Decisions (DJ, 2026-12-07)
 
-1. One default per slot (one outdoor, one indoor) is my reading of "`isDefault` for outdoor vs. indoor". Should a
-   gravel bike instead be default only for rides tagged gravel (a default per type)?
-2. Bikes get their own tab beside Shoes. Or one **Equipment** tab holding both lists?
-3. Should a service warning also show on the ride-start screen, or only in the Bikes tab?
+1. **Defaults:** one default for outdoor rides and one for indoor rides, with a manual bike choice on any ride (section 3).
+2. **Navigation:** Shoes and Bikes share one tab, labelled **Equipment** (section 5). Not "Gear", which already means the trainer's virtual gears.
+
+Still open: should a service warning also show on the ride-start screen, or only in the Equipment tab?

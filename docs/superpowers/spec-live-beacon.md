@@ -1,6 +1,6 @@
 # Phase 9c: Circle Live Beacon (zero-server live tracking)
 
-Status: proposal (2026-12-07), docs only. Nothing in `src/`, `android/` or `electron/` changes until DJ approves.
+Status: approved by DJ 2026-12-07 with the decisions in section 8. Docs only so far: nothing in `src/`, `android/` or `electron/` has changed.
 Builds on Phase 9a circles, epoch keys, privacy zones and relays, all on main. No DAFT.fit server: points go
 to the rider's own relays, encrypted so only the chosen circle's current members can read them.
 
@@ -85,7 +85,7 @@ with `status: "ended"`, `pos: null`, telemetry null, and `expiration` now + 10 m
 - **Zones:** a point inside any of the rider's privacy zones is sent as `status: "hidden"`, `pos: null`. Telemetry still
   goes if the circle allows it, so members see the ride is on without the place.
 - **Start trim:** no position until the rider is `trimM` along the route from the start (the share setting, 300 m by default).
-  The finish isn't known live; a zone around home covers it. If the rider has no zone set, the toggle says so once and links to the setting.
+  The finish isn't known live; a zone around home covers it. If the rider has no zone set, the beacon still starts: a non-blocking tip beside the toggle suggests adding one and links to the setting. Zones are read at each publish, so one added mid-ride applies from the next update.
 - **Circle switches:** `gps` off for that circle means `pos` is always null; `powerHr` off means power, HR and cadence are null.
   The beacon follows the switches at the moment of each publish.
 - Indoor rides have no position: the beacon sends telemetry only.
@@ -120,9 +120,10 @@ Checked at 412 px in all three languages, the pill on the ride screen in particu
 3. UI: toggle and picker, pill, Live Now card on the circle page with `<route-map>` and the strip; en/fr/nl; 412 px screenshots.
 4. Live check on DJ's machine: two devices, one circle, rider's relay. The cloud session can't reach public relays.
 
-## 8. Open questions for DJ
+## 8. Decisions (DJ, 2026-12-07)
 
-1. The binding plus throwaway session key keeps the rider's public key off the stream and avoids a phone round trip
-   every 15 s from a computer. Fine, or should every point be signed by the rider's own key?
-2. The finish of a ride is only protected by a privacy zone. Should the beacon refuse to start until the rider has at least one zone?
-3. Members get no notification when someone goes live; they see it when they open the circle. Want a notification later?
+1. **Session key:** approved. A throwaway session key per beacon, vouched for once by the phone at the start (section 3).
+2. **Privacy zone:** the beacon never refuses to start without a zone. With none set, a non-blocking tip (`beacon.noZone`) shows next to
+   the toggle; any zone the rider adds, also mid-ride, applies from the next update (section 5).
+
+Still open: members get no notification when someone goes live; they see it when they open the circle. Want a notification later?
