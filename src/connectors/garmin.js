@@ -311,7 +311,10 @@ function garminThresholdsFrom(zones) {
 /** @param {Uint8Array} bytes */
 function isFitBytes(bytes) {
     if (!(bytes instanceof Uint8Array) || bytes.length < 14) return false;
-    return bytes[8] === 0x2e && bytes[9] === 0x46 && bytes[10] === 0x49 && bytes[11] === 0x54; // '.FIT'
+    if (bytes[8] !== 0x2e || bytes[9] !== 0x46 || bytes[10] !== 0x49 || bytes[11] !== 0x54) return false; // '.FIT'
+    // all of it: the header, the data it announces and the checksum
+    const dataSize = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true);
+    return bytes[0] >= 12 && bytes[0] + dataSize + 2 <= bytes.length;
 }
 
 /**
@@ -353,12 +356,11 @@ async function extractFitPayload(bytes) {
         const body = bytes.subarray(dataStart, dataStart + compSize);
         if (method === 0) return isFitBytes(body) ? body.slice() : null;
         if (method === 8 && typeof DecompressionStream === 'function') {
-            const ds = new DecompressionStream('deflate-raw');
-            const writer = ds.writable.getWriter();
-            writer.write(new Uint8Array(body));
-            writer.close();
-            const out = new Uint8Array(await new Response(ds.readable).arrayBuffer());
-            if (out.length <= MAX_FIT_BYTES && isFitBytes(out)) return out;
+            try {
+                const stream = new Blob([new Uint8Array(body)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+                const out = new Uint8Array(await new Response(stream).arrayBuffer());
+                if (out.length <= MAX_FIT_BYTES && isFitBytes(out)) return out;
+            } catch { /* a damaged archive */ }
         }
         return null;
     }

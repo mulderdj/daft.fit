@@ -11,7 +11,7 @@ import { rideSource } from '../analysis/ride-source.js';
 import { ridePreview } from '../../training/ride-preview.js';
 import '../charts/route-map.js';
 
-const cache = new Map();          // `${athlete ?? ''}:${id}` -> preview | null
+const cache = new Map();          // `${athlete ?? ''}:${id}` -> preview
 const waiting = [];
 let running = 0;
 const MAX_RUNNING = 2;
@@ -28,7 +28,7 @@ function next() {
         const {id, athlete, key, done} = waiting.shift();
         running++;
         load(id, athlete)
-            .then(p => { cache.set(key, p); done(p); })
+            .then(p => { if(p) cache.set(key, p); done(p); })   // no file yet: it may come with a sync
             .catch(() => { done(null); })
             .finally(() => { running--; next(); });
     }

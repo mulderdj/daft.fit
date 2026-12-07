@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('daftDesktop', {
         seal: text => ipcRenderer.invoke('keyvault:seal', text),
         open: data => ipcRenderer.invoke('keyvault:open', data),
     },
+    // Garmin and intervals.icu, fetched by the main process (electron/connector-http.cjs)
+    connectorFetch: req => ipcRenderer.invoke('connectors:fetch', req),
     // phone pairing (electron/pairing-transport.cjs): a pin in, a connection id
     // out; frames as text; daftfit://pair links the OS hands the app
     pairing: {

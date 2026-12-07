@@ -44,8 +44,15 @@ function problemText(reason, summary) {
         'not-on-device': `This ${kind}'s file is not on this device${from !== 'DAFT.fit' ? ` (it came from ${from})` : ''}.`,
         'phone-missing': `This ${kind}'s file isn't on this computer yet. Connect to your phone again to copy it.`,
         'phone-deleted': `This ${kind} was deleted on your phone, so its file isn't kept on this computer.`,
+        'garmin-not-connected': `This ${kind}'s file is still at Garmin. Connect Garmin in Settings to download it.`,
+        'garmin-no-file': `Garmin has no .fit file for this ${kind}.`,
+        'garmin-rate-limited': 'Garmin asks to wait before the next download. Try again in a while.',
+        'garmin-failed': `This ${kind}'s file couldn't be downloaded from Garmin.`,
     })[reason] ?? `The ${kind} couldn't be loaded.`;
 }
+
+// may work a moment later
+const RETRY = new Set(['', 'garmin-rate-limited', 'garmin-failed']);
 
 let lastFrom = 'training';
 
@@ -129,14 +136,22 @@ class RidePage extends HTMLElement {
         this.rideId = id;
         this.showing = true;
         const token = this.token = Symbol();
-        const summary = src ? await src.summary(id) : null;
+        let summary = src ? await src.summary(id) : null;
         if(token !== this.token) return;
         if(!summary) { this.renderNotFound(); return; }
         this.summary = summary;
         this.renderShell(summary);
         try {
-            const [got, context] = await Promise.all([src.ride(id), src.context(summary)]);
+            let [got, context] = await Promise.all([src.ride(id, {download: true}), src.context(summary)]);
             if(token !== this.token) return;
+            // its file just came from Garmin: the summary now has the file's figures
+            if(got.downloaded) {
+                summary = await src.summary(id) ?? summary;
+                context = await src.context(summary);
+                if(token !== this.token) return;
+                this.summary = summary;
+                this.renderShell(summary);
+            }
             if(!got.ride) { this.renderProblem(problemText(got.reason, summary), got.reason); return; }
             const ride = got.ride;
             // the FTP the ride was ridden with (kept in its summary), else today's
@@ -253,7 +268,7 @@ class RidePage extends HTMLElement {
 
     // what the rider can do about it: try again, when it may work then
     renderProblem(text, reason = '') {
-        const action = !reason ? `<button type="button" class="btn btn--secondary" data-rp-retry data-i18n="analysis.tryAgain">${esc(t('analysis.tryAgain'))}</button>` : '';
+        const action = RETRY.has(reason) ? `<button type="button" class="btn btn--secondary" data-rp-retry data-i18n="analysis.tryAgain">${esc(t('analysis.tryAgain'))}</button>` : '';
         this.querySelector('.rp-body').innerHTML = `<div class="rp-problem card"><p>${esc(text)}</p>${action}</div>`;
     }
 

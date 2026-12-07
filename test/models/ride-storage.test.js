@@ -71,6 +71,17 @@ describe('rides kept on this device', () => {
         await expect(models.activity.usage()).resolves.toEqual({count: 2, bytes: 3500});
     });
 
+    test('files downloaded from Garmin are no recorded rides: not listed, not counted, never trimmed', async () => {
+        const records = [
+            {id: 'r1', blob: {size: 1000}, summary: {id: 'r1', timestamp: 5}},
+            {id: 'garmin-1', source: 'garmin-fit', blob: {size: 9000}, summary: {id: 'garmin-1', timestamp: 9}},
+        ];
+        idb.getAll.mockResolvedValueOnce(records);
+        await expect(models.activity.usage()).resolves.toEqual({count: 1, bytes: 1000});
+        idb.getAll.mockResolvedValueOnce(records);
+        await expect(models.activity.restore()).resolves.toEqual([{id: 'r1', timestamp: 5}]);
+    });
+
     test('watch:stopped preserves session records and dispatches activity:save:fail on QuotaExceededError', async () => {
         const quotaErr = Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' });
         idb.put.mockRejectedValueOnce(quotaErr);

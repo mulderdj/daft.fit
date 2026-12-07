@@ -4,8 +4,8 @@
 // source of truth: nothing here talks to a server.
 //
 // Stores (in the rider's database, see src/db.js):
-//   rideSummaries  one summary per ride; never trimmed, unlike the
-//                  'activity' store that keeps only the last 7 .fit files
+//   rideSummaries  one summary per ride; never trimmed, unlike the .fit
+//                  files in 'activity' (recorded here, and Garmin's: ride-files.js)
 //   plan           PlanEntry {id, day, workout, rideId, updatedAt, deleted, dirty}
 //   externalRides  ride summaries from outside: imported .fit files (and those
 //                  an earlier version brought in from intervals.icu or Garmin);
@@ -27,6 +27,7 @@ import { fitToSamples } from './fit-records.js';
 import { matchRide } from './plan.js';
 import { isGoalEvent, normalizeGoalEvent, goalEventsFromPlan } from './season.js';
 import { mergeRides } from './merge.js';
+import { isRecordedHere } from './ride-files.js';
 import { effectiveLoad, restingHrOn } from './load-sources.js';
 
 const SUMMARIES = 'rideSummaries';
@@ -316,7 +317,7 @@ function durationOnly(meta, {ftp, weight}) {
 async function backfill({ftp, weight, onProgress = () => {}} = {}) {
     const have = new Map((await ownSummaries()).map(s => [s.id, s]));
     const isCurrent = id => have.get(id)?.version === SUMMARY_VERSION;
-    const local = ((await idb.getAll('activity')) ?? []).filter(r => r?.id && !isCurrent(r.id));
+    const local = ((await idb.getAll('activity')) ?? []).filter(r => r?.id && isRecordedHere(r) && !isCurrent(r.id));
 
     const total = local.length;
     let done = 0, added = 0;

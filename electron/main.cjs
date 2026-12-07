@@ -15,6 +15,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { createPairingTransport, pairingLinkFromArgv } = require('./pairing-transport.cjs');
+const { createConnectorHttp } = require('./connector-http.cjs');
 
 const SCHEME = 'app';
 const HOST = 'daft';
@@ -303,6 +304,7 @@ if(!IN_ELECTRON) {
     app.whenReady().then(() => {
         keyVault();
         phonePairing();
+        createConnectorHttp({net, isTrusted: fromApp}).register(ipcMain);
         serve();
         const win = createWindow();
         // DAFT_SMOKE=1: load, print what the page has, quit (a build check)
