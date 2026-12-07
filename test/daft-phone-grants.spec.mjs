@@ -169,7 +169,9 @@ test('no computer has access: the phone doesn\'t serve', async () => {
   assert.equal(phone.native.running, false);
   const { grant } = await pair(phone, computer);
   await phone.host.revoke(grant.id);
-  assert.equal(phone.native.running, false, 'the last one is gone');
+  assert.equal(phone.native.running, true, 'the last one is gone, but doesn\'t know it yet');
+  await assert.rejects(signIn(phone, computer), (e) => e.code === 'revoked');
+  await until(() => !phone.native.running, 'told: the phone stops serving');
 });
 
 test('signing in: wrong key, challenge, certificate or grant, and a used challenge', () => {

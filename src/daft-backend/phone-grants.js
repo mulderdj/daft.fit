@@ -15,10 +15,11 @@ import { assertNoSecrets } from '../daft-protocol/device-sync.js';
 const GRANTS_KEY = 'daftfit:phone-grants.v1';
 const GRANTS_LOG_KEY = 'daftfit:phone-grants-log.v1';
 const LOG_MAX = 200;
+const TELL_MS = 30 * 86_400_000;
 const HEX32 = /^[0-9a-f]{32}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 
-/** @typedef {import('../daft-protocol/pairing-v2').DeviceGrant & {lastSeenAt?: number, lastSyncAt?: number}} StoredGrant */
+/** @typedef {import('../daft-protocol/pairing-v2').DeviceGrant & {lastSeenAt?: number, lastSyncAt?: number, toldAt?: number}} StoredGrant */
 /** @typedef {{at: number, grant: string, name: string, action: string, collection: string, op: string, code: string, count: number}} LogEntry */
 
 /**
@@ -64,11 +65,21 @@ function createPhoneGrantStore(storage, { now = Date.now } = {}) {
     active: (id) => all().find((g) => g.id === id && !g.revokedAt) ?? null,
     /** @param {string | null} rider */
     hasActive: (rider) => all().some((g) => g.rider === rider && !g.revokedAt),
+    /** a computer that lost its access and hasn't heard so yet: only then it removes its copy @param {string | null} rider */
+    hasUntold: (rider) => all().some((g) => g.rider === rider && g.revokedAt && !g.toldAt && now() - g.revokedAt < TELL_MS),
+    /** it came back and was refused @param {string} id */
+    told(id) {
+      const grants = all();
+      const g = grants.find((v) => v.id === id && v.revokedAt && !v.toldAt);
+      if (!g) return;
+      g.toldAt = now();
+      write(grants);
+    },
 
     /** a computer the rider just allowed; its earlier pairing ends here @param {import('../daft-protocol/pairing-v2').DeviceGrant} grant */
     add(grant) {
       const at = now();
-      const rest = all().map((g) => (g.device === grant.device && g.rider === grant.rider && !g.revokedAt ? { ...g, revokedAt: at } : g));
+      const rest = all().map((g) => (g.device === grant.device && g.rider === grant.rider && !g.revokedAt ? { ...g, revokedAt: at, toldAt: at } : g));
       write([...rest, { ...grant, scopes: normalizeScopes(grant.scopes), revokedAt: null, lastSeenAt: at }]);
     },
     /** @param {string} id @param {unknown} scopes */

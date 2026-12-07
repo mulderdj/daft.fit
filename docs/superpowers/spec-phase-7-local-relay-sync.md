@@ -186,7 +186,7 @@ New plan entries made on a paired computer belong to the phone. What the compute
 
 **No shared keys to change.** Every connection has its own keys and they are never stored, so a revoked computer holds nothing that opens later traffic.
 
-**What it can't do:** take back what was copied. The app on the computer removes its copy and its queue when it hears it was revoked; a stolen computer that never connects keeps them. The screen says so.
+**What it can't do:** take back what was copied. The app on the computer removes its copy and its queue when it hears it was revoked (the phone keeps answering for that, up to 30 days); a stolen computer that never connects keeps them. The screen says so.
 
 **A lost phone** is the other way around. On the computer, **Forget phone** drops the pin, the queue and the copy, and ignores the phone from then on. The account key was on the phone and can't be revoked by a computer; Android's own lock and remote erase protect it.
 

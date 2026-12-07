@@ -533,12 +533,13 @@ test('revoked: the copy and the queue go; unreachable or another rider: they sta
   assert.equal((await p.waiting()).length, 1);
   p.phone.current.pubkey = p.who.pubkey;
   await p.phone.host.revoke(p.grant.id);
-  await p.phone.host.start();   // still reachable
+  assert.equal(p.phone.native.running, true, 'the last computer, and it still has to hear it');
   await p.connection.sync();
   assert.equal(p.statuses.at(-1).state, 'revoked');
   assert.deepEqual((await history.summaries()).map((s) => s.id), ['c1'], 'the computer keeps its own');
   assert.deepEqual(await p.waiting(), []);
   assert.equal(await p.there.get('rideSummaries', 'c1'), undefined);
+  await until(() => !p.phone.native.running, 'nobody left to tell: the phone stops serving');
 });
 
 test('forgetting the phone removes its data from the computer, and nothing else', async () => {

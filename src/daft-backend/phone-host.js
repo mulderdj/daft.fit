@@ -18,7 +18,7 @@
 // Only the rider's public key is ever used here: never the secret key.
 // One computer at a time. Without `grants` it is one copy per code and the
 // server stops after it; with them it keeps serving, on the same port, as
-// long as a computer has access.
+// long as a computer has access, or has yet to hear that it lost it.
 //
 
 import {
@@ -113,7 +113,7 @@ function createPhoneHost({
     clearTimeout(quiet);
     quiet = later(() => { hangUp(id); }, ms);
   };
-  const keepServing = () => !!grants?.hasActive(riderPubkey());
+  const keepServing = () => !!grants && (grants.hasActive(riderPubkey()) || grants.hasUntold(riderPubkey()));
 
   function endSession() {
     clearTimeout(quiet);
@@ -196,9 +196,10 @@ function createPhoneHost({
     }
     const pending = signingIn?.id === id ? signingIn.signIn : null;
     signingIn = null;
+    let asked = '';
     try {
       if (!pending) throw new PairingError('proof-rejected', 'No sign-in was started');
-      const { grant, channel } = pending.accept(msg, { grant: (g) => grants.get(g), rider: riderPubkey() });
+      const { grant, channel } = pending.accept(msg, { grant: (g) => { asked = g; return grants.get(g); }, rider: riderPubkey() });
       openSession(id, grant, channel, false);
       grants.touch(grant.id, { lastSeenAt: Date.now() });
       grants.log({ grant: grant.id, name: grant.name, action: 'access', code: 'ok' });
@@ -209,8 +210,13 @@ function createPhoneHost({
     } catch (err) {
       const code = err instanceof PairingError ? err.code : 'bad-message';
       grants.log({ grant: '', name: '', action: 'access', code });
-      try { await link.send(id, JSON.stringify(closedMessage(err))); } catch { /* gone */ }
+      let sent = false;
+      try { sent = await link.send(id, JSON.stringify(closedMessage(err))); } catch { /* gone */ }
       await hangUp(id);
+      if (code === 'revoked' && sent) {
+        try { grants.told(asked); } catch { /* told again next time */ }
+        if (!pairing && !session && !keepServing()) await stop();   // that was the last one
+      }
     }
   }
 
