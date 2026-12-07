@@ -1,6 +1,6 @@
 # Phase 9: decentralized sharing
 
-Status: approved 2026-12-07 with all seven proposals in section 6. Batch 1 built (section 7).
+Status: approved 2026-12-07 with all seven proposals in section 6. Batches 1 and 2 built (section 7).
 Roadmap: Phase 9 in `roadmap-2026-11.md`. Builds on the sealed identity (Phase 1), pairing v2 (Phase 3) and
 scoped two-way sync (Phase 7).
 
@@ -120,9 +120,18 @@ What 9a keeps ready for it: proofs and awards go through the same redact step an
 `d = daft.fit:circle:<circle>:<ride>`. Tests: `test/daft-sharing.spec.mjs` with an in-process relay and Blossom
 server (`test/share-fakes.mjs`).
 
+**Batch 2 (2026-12-07).** `daft-protocol/share-privacy.ts` (settings with the section 2 defaults, `redactForShare`:
+the one way out; GPS trim along the route and privacy zones; altitude goes with position; extra channels such as
+SmO2 and temperature never leave), `workout-record.ts` (NIP-101e kind 1301 build and parse; reads RUNSTR-style
+posts too; a `.fit` is an `imeta` tag), `daft-backend/share-posts.js` (settings, preview, share publicly with a
+fresh `.fit` from our codec, share again replaces, unshare by NIP-09 plus Blossom delete, feed of followed riders
+without deleted posts). The posted `d` tag is random, never the app's ride id. `decodeActivityEvent` no longer
+fetches from a host named in the event. `daft-fit/` (broken imports, replaced by `share-privacy.ts`) is deleted.
+Tests: `test/daft-share-posts.spec.mjs`. The settings screen and Share button are Batch 4.
+
 Found while building, for later batches:
-- Batch 2: `decodeActivityEvent` still fetches from the host in an event's `r` tag; the rewrite must go through
-  `canContact`. An unsent `.fit` needs a place in the outbox too (events only today).
+- Batch 4: a `.fit` upload needs the Blossom server online at share time; only the signed event waits in the
+  outbox. The Share button should say so when no server answers.
 - Batch 3: epoch keys and received grants are stored unsealed (`daftfit:nostr:epochs.v1`, `grants.v1`): the key
   vault only seals identity-shaped records. Seal them before circles ship.
 - Batch 4: a desktop has its own rider key, so "only the phone signs" must mean: rides from the phone's replica

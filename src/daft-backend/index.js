@@ -6,6 +6,7 @@ import { createKeyVault, platformSealers } from '../storage/key-vault.js';
 import { platform } from '../platform/index.js';
 import { createDaftBackendController } from './backend.js';
 import { createSharingController } from './sharing.js';
+import { createSharePosts, rideToShare } from './share-posts.js';
 import {
   DEVICE_KEY,
   createDeviceKeyStore,
@@ -53,25 +54,30 @@ const sharing = createSharingController({
   getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
   log: (line) => console.info(`[sharing] ${line}`),
 });
+const sharePosts = createSharePosts({
+  sharing,
+  storage: riderStorage,
+  getFollows: () => daftBackend.getFollows().map((f) => f.pubkey),
+});
 let started = false;
 
 function dispatchDaftStatus(state, message = '') {
   xf.dispatch('daft:sync', { state, message, endpoints: daftBackend.getEndpoints() });
 }
 
+// Public posts only until circles land (Phase 9 Batch 3). Everything goes
+// through share-posts.js, which redacts first; Private shares nothing.
 async function publishRideToDaft(payload = {}) {
   const ride = payload?.ride ?? payload;
   if (!ride || !ride.id) return null;
+  if (payload?.privacy !== 'public') return null;
   const samples = Array.isArray(payload?.samples) ? payload.samples : [];
-  const privacy = payload?.privacy === 'followers' ? 'followers' : 'public';
-  const ep = daftBackend.getEndpoints();
-  if (!ep.blossomUrl) return null;
 
-  dispatchDaftStatus('syncing', `Publishing ${ride.name || ride.id} to Blossom & Nostr...`);
+  dispatchDaftStatus('syncing', `Sharing ${ride.name || 'ride'}...`);
   try {
-    const res = await daftBackend.publishRide(ride, samples, { privacy });
-    dispatchDaftStatus('ok', `Published ${ride.name || ride.id} (${res.blobHash.slice(0, 8)})`);
-    xf.dispatch('daft:ride:published', { rideId: ride.id, ...res });
+    const res = await sharePosts.sharePublic({ rideId: String(ride.id), ride: rideToShare(ride), samples, withFile: Boolean(payload?.withFile) });
+    dispatchDaftStatus(res.waiting ? 'idle' : 'ok', res.waiting ? 'Shared; waiting for your relays' : 'Shared');
+    xf.dispatch('daft:ride:published', { rideId: ride.id, eventId: res.event.id });
     return res;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -109,6 +115,7 @@ function startDaftBackend() {
 export {
   daftBackend,
   sharing,
+  sharePosts,
   keyVault,
   deviceKeys,
   pairedPhones,

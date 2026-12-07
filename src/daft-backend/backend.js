@@ -544,11 +544,8 @@ export async function decodeActivityEvent({
     throw new Error('Malformed activity manifest JSON');
   }
 
-  const rTagUrl = Array.isArray(event.tags)
-    ? event.tags.find((t) => Array.isArray(t) && t[0] === 'r')?.[1]
-    : undefined;
-  const baseUrl = blossomUrl
-    || (rTagUrl ? new URL(rTagUrl).origin : '');
+  // only the rider's own Blossom server: never a host the event names (Phase 9)
+  const baseUrl = blossomUrl;
 
   if (parsed?.type === ENCRYPTED_ACTIVITY_TYPE) {
     if (!viewerSecretKey) {

@@ -1,0 +1,203 @@
+// @ts-check
+//
+// Public posts and the feed (Phase 9 Batch 2), on top of the sharing
+// controller (sharing.js).
+//
+// Every post starts with redactForShare: Private shares nothing, and only
+// what the audience's switches allow goes into the post or its .fit. The .fit
+// is written fresh by our own FIT codec from the redacted samples, never the
+// original file. A post keeps a random id of its own; the app's ride id
+// stays on the device.
+//
+
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { normalizeShareSettings, redactForShare } from '../daft-protocol/share-privacy.js';
+import { buildWorkoutRecord, parseWorkoutRecord } from '../daft-protocol/workout-record.js';
+import { WORKOUT_RECORD_KIND } from '../daft-protocol/share-endpoints.js';
+import { assertNoSecrets } from '../daft-protocol/device-sync.js';
+import { localActivity } from '../fit/local-activity.js';
+
+/** @typedef {import('../daft-protocol/share-privacy.js').ShareSettings} ShareSettings */
+/** @typedef {import('../daft-protocol/share-privacy.js').RideToShare} RideToShare */
+/** @typedef {import('../daft-protocol/share-privacy.js').SampleToShare} SampleToShare */
+/** @typedef {import('../daft-protocol/share-privacy.js').RedactedRide} RedactedRide */
+/** @typedef {import('../daft-protocol/workout-record.js').WorkoutPost} WorkoutPost */
+/** @typedef {{rideId: string, eventId: string, dTag: string, fileSha256: string | null, at: number}} PublishedPost */
+/** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void}} KV */
+
+const SETTINGS_KEY = 'daftfit:share:settings.v1';
+const POSTS_KEY = 'daftfit:share:posts.v1';
+const DELETION_KIND = 5;
+
+/**
+ * The app's ride summary (training/summary.js) as a ride to share.
+ * @param {Record<string, any>} s
+ * @returns {RideToShare}
+ */
+export function rideToShare(s) {
+  return {
+    sport: s.sport ?? 'cycling',
+    name: s.name ?? '',
+    startMs: Number(s.start),
+    durationS: Number(s.duration) || 0,
+    distanceM: s.distance ?? null,
+    elevationGainM: s.ascent ?? s.elevationGain ?? null,
+    avgPowerW: s.avgPower ?? null,
+    normalizedPowerW: s.np ?? null,
+    avgHrBpm: s.avgHr ?? null,
+    maxHrBpm: s.maxHr ?? null,
+    tss: s.tss ?? null,
+  };
+}
+
+/**
+ * The redacted samples as a .fit: our codec, timestamps from the ride's
+ * start, only the fields redaction kept.
+ * @param {RedactedRide} ride
+ * @returns {Uint8Array}
+ */
+export function redactedFit(ride) {
+  const start = ride.summary.startMs;
+  const records = ride.samples.map((s) => ({
+    timestamp: start + s.t * 1000,
+    power: s.power ?? undefined,
+    heartRate: s.heartRate ?? undefined,
+    cadence: s.cadence ?? undefined,
+    speed: s.speed ?? undefined,
+    distance: s.distance ?? undefined,
+    altitude: s.altitude ?? undefined,
+    lat: s.lat ?? undefined,
+    lon: s.lon ?? undefined,
+  }));
+  const view = localActivity.encode({ records, sport: ride.summary.sport });
+  return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+}
+
+/**
+ * @param {{
+ *   sharing: ReturnType<typeof import('./sharing.js').createSharingController>,
+ *   storage: KV,
+ *   getFollows?: () => string[],
+ *   now?: () => number,
+ *   randomId?: () => string,
+ * }} options
+ */
+export function createSharePosts({ sharing, storage, getFollows = () => [], now = Date.now, randomId }) {
+  const newId = randomId ?? (() => bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16))));
+
+  /** @returns {ShareSettings} */
+  function getSettings() {
+    try { return normalizeShareSettings(JSON.parse(storage.getItem(SETTINGS_KEY) ?? 'null')); } catch { return normalizeShareSettings(null); }
+  }
+
+  /** @param {unknown} value */
+  function setSettings(value) {
+    const s = normalizeShareSettings(value);
+    storage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    return s;
+  }
+
+  /** @returns {PublishedPost[]} */
+  function posts() {
+    try {
+      const v = JSON.parse(storage.getItem(POSTS_KEY) ?? '[]');
+      return Array.isArray(v) ? v : [];
+    } catch { return []; }
+  }
+
+  /** @param {PublishedPost[]} list */
+  function savePosts(list) {
+    assertNoSecrets(list);
+    storage.setItem(POSTS_KEY, JSON.stringify(list));
+  }
+
+  /**
+   * What the rider would share, without sharing it: for the preview.
+   * @param {RideToShare} ride @param {SampleToShare[]} samples @param {'private' | 'circle' | 'public'} audience
+   */
+  function preview(ride, samples, audience) {
+    return redactForShare(ride, samples, audience, getSettings());
+  }
+
+  /**
+   * Shares a ride publicly: redacts, optionally uploads a fresh .fit, signs a
+   * kind 1301 and puts it in the outbox. Sharing the same ride again replaces
+   * the post (the old one is deleted).
+   * @param {{rideId: string, ride: RideToShare, samples?: SampleToShare[], withFile?: boolean}} args
+   */
+  async function sharePublic({ rideId, ride, samples = [], withFile = false }) {
+    const redacted = redactForShare(ride, samples, 'public', getSettings());
+    if (!redacted) throw new Error('Nothing to share');
+    let file = null;
+    if (withFile && redacted.samples.length > 0) {
+      const [stored] = await sharing.uploadBlob(redactedFit(redacted));
+      file = stored;
+    }
+    const before = posts().find((p) => p.rideId === rideId);
+    const dTag = before?.dTag ?? newId();
+    const template = buildWorkoutRecord(redacted, { dTag, file, nowS: Math.floor(now() / 1000) });
+    const result = await sharing.publish(template);
+    const entry = { rideId, eventId: result.event.id, dTag, fileSha256: file?.sha256 ?? null, at: now() };
+    savePosts([...posts().filter((p) => p.rideId !== rideId), entry]);
+    if (before) await removeFromRelays(before, entry.fileSha256);
+    return { ...result, redacted, file };
+  }
+
+  /** @param {PublishedPost} post @param {string | null} [keepFile] */
+  async function removeFromRelays(post, keepFile = null) {
+    sharing.outbox.drop(post.eventId);   // never sent: nothing to take back from relays but the copy in the outbox
+    await sharing.publish({
+      kind: DELETION_KIND,
+      created_at: Math.floor(now() / 1000),
+      tags: [['e', post.eventId], ['k', String(WORKOUT_RECORD_KIND)]],
+      content: 'Deleted by the rider',
+    });
+    if (post.fileSha256 && post.fileSha256 !== keepFile) await sharing.removeBlob(post.fileSha256).catch(() => false);
+  }
+
+  /**
+   * Takes a shared ride back: a NIP-09 deletion to the rider's relays and
+   * the .fit deleted on their Blossom servers. Relays and others may keep
+   * copies; the screen says so.
+   * @param {string} rideId
+   */
+  async function unshare(rideId) {
+    const post = posts().find((p) => p.rideId === rideId);
+    if (!post) return false;
+    await removeFromRelays(post);
+    savePosts(posts().filter((p) => p.rideId !== rideId));
+    return true;
+  }
+
+  /**
+   * Public posts from the riders this rider follows (and their own), newest
+   * first, without those their author deleted.
+   * @param {{limit?: number, until?: number, includeOwn?: string}} [options] includeOwn: the rider's pubkey
+   * @returns {Promise<WorkoutPost[]>}
+   */
+  async function feed({ limit = 50, until, includeOwn } = {}) {
+    const authors = [...new Set([...getFollows(), ...(includeOwn ? [includeOwn] : [])])].filter((p) => /^[0-9a-f]{64}$/.test(p));
+    if (authors.length === 0) return [];
+    /** @type {import('nostr-tools/filter').Filter} */
+    const filter = { kinds: [WORKOUT_RECORD_KIND], authors, limit };
+    if (until) filter.until = until;
+    const events = await sharing.query([filter]);
+    const ids = events.map((e) => e.id);
+    const deletions = ids.length ? await sharing.query([{ kinds: [DELETION_KIND], authors, '#e': ids }]) : [];
+    const gone = new Set();
+    for (const d of deletions) {
+      for (const t of d.tags) {
+        const target = events.find((e) => e.id === t[1]);
+        if (t[0] === 'e' && target && target.pubkey === d.pubkey) gone.add(t[1]);
+      }
+    }
+    return events
+      .filter((e) => !gone.has(e.id))
+      .map(parseWorkoutRecord)
+      .filter((p) => p !== null)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+  }
+
+  return { getSettings, setSettings, preview, sharePublic, unshare, feed, posts };
+}
