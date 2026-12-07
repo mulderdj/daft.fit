@@ -139,4 +139,4 @@ French strings keep the non-breaking space before `:` and `?`. All three are che
 1. **Defaults:** one default for outdoor rides and one for indoor rides, with a manual bike choice on any ride (section 3).
 2. **Navigation:** Shoes and Bikes share one tab, labelled **Equipment** (section 5). Not "Gear", which already means the trainer's virtual gears.
 
-Still open: should a service warning also show on the ride-start screen, or only in the Equipment tab?
+3. **Service due at ride start:** the pre-ride bike selector shows a compact, non-blocking pill (`Service due` or `Service in {d}` from 90 %) next to the chosen bike. It never blocks starting the workout.

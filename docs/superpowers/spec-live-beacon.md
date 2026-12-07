@@ -108,6 +108,9 @@ with `status: "ended"`, `pos: null`, telemetry null, and `expiration` now + 10 m
 | `beacon.finished` | Ride finished | Sortie terminée | Rit afgelopen |
 | `beacon.hiddenHere` | Location hidden | Position masquée | Locatie verborgen |
 | `beacon.indoor` | Riding indoors | Sur home trainer | Binnen aan het fietsen |
+| `beacon.banner` | {name} is live in {circle} | {name} est en direct dans {circle} | {name} is live in {circle} |
+| `beacon.notifyToggle` | Notify me when someone goes live | Me prévenir quand quelqu'un passe en direct | Laat het me weten als iemand live gaat |
+| `circles.pin` | Pin circle | Épingler le cercle | Kring vastzetten |
 
 Checked at 412 px in all three languages, the pill on the ride screen in particular.
 
@@ -117,7 +120,7 @@ Checked at 412 px in all three languages, the pill on the ride screen in particu
    (wrong epoch, wrong binding, expired binding, replayed `seq`, point over 60 s, zone hit, switches off, `assertNoSecrets`).
 2. Sender: `daft-backend/live-beacon.js` on `gps:fix` and the live metrics, throttle, publish to the rider's relays,
    stop on `watch:stopped`; phone signing of the binding and the `share`-scope request from a computer.
-3. UI: toggle and picker, pill, Live Now card on the circle page with `<route-map>` and the strip; en/fr/nl; 412 px screenshots.
+3. UI: toggle and picker, pill, Live Now card on the circle page with `<route-map>` and the strip, the Live Now banner, per-circle pin and notification toggle (Android local notification; desktop `Notification`); en/fr/nl; 412 px screenshots.
 4. Live check on DJ's machine: two devices, one circle, rider's relay. The cloud session can't reach public relays.
 
 ## 8. Decisions (DJ, 2026-12-07)
@@ -126,4 +129,7 @@ Checked at 412 px in all three languages, the pill on the ride screen in particu
 2. **Privacy zone:** the beacon never refuses to start without a zone. With none set, a non-blocking tip (`beacon.noZone`) shows next to
    the toggle; any zone the rider adds, also mid-ride, applies from the next update (section 5).
 
-Still open: members get no notification when someone goes live; they see it when they open the circle. Want a notification later?
+3. **Notifications:** an in-app **Live Now** banner shows automatically when a circle member goes live (tap opens the circle's Live Now card).
+   Each circle also gets a **Notify me when someone goes live** toggle for system notifications: on by default for pinned (close) circles,
+   off for the others. Circles have no pinned flag on main yet, so Batch 3 adds a local-only `pinned` setting per circle
+   (never synced to members). A system notification names only the member and circle, never a place.
