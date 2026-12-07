@@ -1,0 +1,397 @@
+// @ts-check
+//
+// Training circles (Phase 9 Batch 3): create one, invite, approve, share
+// encrypted rides, remove or leave, read the circle's posts.
+//
+// The owner runs the circle: only they invite, approve, remove and hand out
+// keys. With "Require mutual approval" on (the default) someone who accepts
+// an invite waits until the owner approves; off, accepting is enough. Every
+// change of members makes a new epoch key.
+//
+// Circle records (names, members, status) carry no keys. Epoch keys and
+// invite codes are kept per circle, encrypted to the rider themselves
+// (circles.ts sealForSelf), and never logged or synced.
+//
+
+import { bytesToHex } from '@noble/hashes/utils.js';
+import {
+  CIRCLE_MAX_MEMBERS,
+  GIFT_WRAP_KIND,
+  buildCirclePost,
+  circlePostDTag,
+  decryptFile,
+  encryptFile,
+  newCircleId,
+  newEpochId,
+  newEpochKey,
+  openCirclePost,
+  openForSelf,
+  sealForSelf,
+  unwrapCircleMessage,
+  wrapCircleMessage,
+} from '../daft-protocol/circles.js';
+import { CIRCLE_POST_KIND } from '../daft-protocol/share-endpoints.js';
+import { normalizeShareSettings, redactForShare } from '../daft-protocol/share-privacy.js';
+import { assertNoSecrets } from '../daft-protocol/device-sync.js';
+import { redactedFit } from './share-posts.js';
+
+/** @typedef {import('../daft-protocol/circles.js').CircleMessage} CircleMessage */
+/** @typedef {import('../daft-protocol/share-privacy.js').CategorySwitches} CategorySwitches */
+/** @typedef {'pending' | 'member' | 'removed' | 'left'} MemberStatus */
+/** @typedef {{pubkey: string, status: MemberStatus, at: number}} Member */
+/**
+ * @typedef {{
+ *   id: string, name: string, owner: string, role: 'owner' | 'member',
+ *   status: 'joining' | 'active' | 'removed' | 'left',
+ *   mutual: boolean, members: Member[], epoch: string | null,
+ *   categories: CategorySwitches | null, createdAt: number,
+ * }} Circle
+ */
+/** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
+/** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
+/** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
+
+const CIRCLES_KEY = 'daftfit:share:circles.v1';
+const INVITES_KEY = 'daftfit:share:circle-invites.v1';
+const POSTS_KEY = 'daftfit:share:circle-posts.v1';
+const INBOX_KEY = 'daftfit:share:circle-inbox.v1';
+const KEYS_PREFIX = 'daftfit:share:circle-keys.v1:';
+const OLD_PLAIN_KEYS = ['daftfit:nostr:epochs.v1', 'daftfit:nostr:grants.v1'];
+const MAX_EPOCHS = 300;
+const SEEN_MAX = 1000;
+// gift wraps carry a created_at up to two days in the past (NIP-59)
+const WRAP_SKEW_S = 2 * 86_400 + 600;
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/**
+ * @param {{
+ *   sharing: ReturnType<typeof import('./sharing.js').createSharingController>,
+ *   storage: KV,
+ *   getSecretKey: () => Uint8Array | null,
+ *   getPubkey: () => string,
+ *   getSettings: () => import('../daft-protocol/share-privacy.js').ShareSettings,
+ *   now?: () => number,
+ * }} options
+ */
+export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, getSettings, now = Date.now }) {
+  const nowS = () => Math.floor(now() / 1000);
+  // keys from the old followers code were stored unsealed: gone (Phase 9 decision 6)
+  for (const k of OLD_PLAIN_KEYS) storage.removeItem?.(k);
+
+  function sk() {
+    const key = getSecretKey();
+    if (!key) throw new Error('This device has no rider key: use circles from your phone');
+    return key;
+  }
+
+  /** @param {string} key @param {any} fallback */
+  function read(key, fallback) {
+    try { return JSON.parse(storage.getItem(key) ?? 'null') ?? fallback; } catch { return fallback; }
+  }
+  /** @param {string} key @param {unknown} value */
+  function write(key, value) {
+    assertNoSecrets(value);
+    storage.setItem(key, JSON.stringify(value));
+  }
+
+  /** @returns {Circle[]} */
+  const list = () => (Array.isArray(read(CIRCLES_KEY, [])) ? read(CIRCLES_KEY, []) : []);
+  /** @param {string} id */
+  const get = (id) => list().find((c) => c.id === id) ?? null;
+  /** @param {Circle} circle */
+  function save(circle) {
+    write(CIRCLES_KEY, [...list().filter((c) => c.id !== circle.id), circle]);
+    return circle;
+  }
+
+  /** @param {string} id @returns {CircleKeys} */
+  function keysOf(id) {
+    const raw = storage.getItem(KEYS_PREFIX + id);
+    if (!raw) return { epochs: {}, order: [], code: null };
+    try { return openForSelf(raw, sk()); } catch { return { epochs: {}, order: [], code: null }; }
+  }
+  /** @param {string} id @param {CircleKeys} keys */
+  function saveKeys(id, keys) {
+    while (keys.order.length > MAX_EPOCHS) delete keys.epochs[/** @type {string} */ (keys.order.shift())];
+    storage.setItem(KEYS_PREFIX + id, sealForSelf(keys, sk()));
+  }
+  /** @param {string} circle @param {string} epoch */
+  const keyFor = (circle, epoch) => keysOf(circle).epochs[epoch] ?? null;
+
+  /** @param {CircleMessage} msg @param {string} to */
+  async function send(msg, to) {
+    if (to === getPubkey()) return;
+    await sharing.publishSigned(wrapCircleMessage(msg, sk(), to, nowS()));
+  }
+
+  /** @param {Circle} c */
+  const activeMembers = (c) => c.members.filter((m) => m.status === 'member').map((m) => m.pubkey);
+
+  /** New epoch key, sent to every member (owner only). @param {Circle} circle */
+  async function rotate(circle) {
+    const epoch = newEpochId();
+    const key = newEpochKey();
+    const keys = keysOf(circle.id);
+    keys.epochs[epoch] = key;
+    keys.order.push(epoch);
+    saveKeys(circle.id, keys);
+    save({ ...circle, epoch });
+    const members = activeMembers(circle);
+    for (const m of members) await send({ t: 'key', circle: circle.id, name: circle.name, epoch, key, members }, m);
+    return epoch;
+  }
+
+  /**
+   * @param {{name: string, mutual?: boolean}} args
+   */
+  async function create({ name, mutual = true }) {
+    const me = getPubkey();
+    const circle = save({
+      id: newCircleId(), name: String(name).trim().slice(0, 60) || 'Training circle', owner: me, role: 'owner',
+      status: 'active', mutual, members: [{ pubkey: me, status: 'member', at: now() }], epoch: null,
+      categories: null, createdAt: now(),
+    });
+    const keys = keysOf(circle.id);
+    keys.code = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+    saveKeys(circle.id, keys);
+    await rotate(circle);
+    return /** @type {Circle} */ (get(circle.id));
+  }
+
+  /** What an invite link or QR carries (Batch 4 draws it). Owner only. @param {string} id @returns {CircleInvite} */
+  function inviteLink(id) {
+    const c = get(id);
+    if (!c || c.role !== 'owner') throw new Error('Only the circle owner can invite');
+    const code = keysOf(id).code;
+    if (!code) throw new Error('Circle has no invite code');
+    return { circle: c.id, owner: c.owner, name: c.name, code, mutual: c.mutual };
+  }
+
+  /** Sends an invite straight to one rider. @param {string} id @param {string} pubkey */
+  async function invite(id, pubkey) {
+    if (!HEX64.test(pubkey)) throw new Error('Not a rider key');
+    const link = inviteLink(id);
+    await send({ t: 'invite', circle: link.circle, name: link.name, code: link.code, mutual: link.mutual }, pubkey);
+  }
+
+  /** @returns {CircleInvite[]} invites received and not yet answered */
+  const invites = () => read(INVITES_KEY, []);
+
+  /** Accepts an invite (from a link or one received). @param {CircleInvite} inv */
+  async function accept(inv) {
+    if (!HEX64.test(inv?.owner) || !/^[0-9a-f]{32}$/.test(inv?.circle) || !/^[0-9a-f]{32}$/.test(inv?.code)) throw new Error('Not a circle invite');
+    if (get(inv.circle)?.status === 'active') return get(inv.circle);
+    const circle = save({
+      id: inv.circle, name: String(inv.name ?? '').slice(0, 60), owner: inv.owner, role: 'member', status: 'joining',
+      mutual: Boolean(inv.mutual), members: [], epoch: null, categories: null, createdAt: now(),
+    });
+    write(INVITES_KEY, invites().filter((i) => i.circle !== inv.circle));
+    await send({ t: 'accept', circle: inv.circle, code: inv.code }, inv.owner);
+    return circle;
+  }
+
+  /** @param {string} circle */
+  function decline(circle) {
+    write(INVITES_KEY, invites().filter((i) => i.circle !== circle));
+  }
+
+  /** Owner: lets a pending rider in. @param {string} id @param {string} pubkey */
+  async function approve(id, pubkey) {
+    const c = get(id);
+    if (!c || c.role !== 'owner') throw new Error('Only the circle owner can approve');
+    const m = c.members.find((x) => x.pubkey === pubkey && x.status === 'pending');
+    if (!m) throw new Error('Nobody waiting with that key');
+    if (activeMembers(c).length >= CIRCLE_MAX_MEMBERS) throw new Error('The circle is full');
+    m.status = 'member';
+    m.at = now();
+    await rotate(save(c));
+  }
+
+  /** Owner: takes a rider out; the next key leaves them out. @param {string} id @param {string} pubkey */
+  async function remove(id, pubkey) {
+    const c = get(id);
+    if (!c || c.role !== 'owner') throw new Error('Only the circle owner can remove');
+    const m = c.members.find((x) => x.pubkey === pubkey && x.status !== 'removed');
+    if (!m || pubkey === c.owner) return;
+    const was = m.status;
+    m.status = 'removed';
+    m.at = now();
+    save(c);
+    if (was === 'member') {
+      await send({ t: 'removed', circle: id }, pubkey);
+      await rotate(c);
+    }
+  }
+
+  /** Member: leaves; the owner makes a new key without them. @param {string} id */
+  async function leave(id) {
+    const c = get(id);
+    if (!c || c.role !== 'member') throw new Error('Only a member can leave');
+    save({ ...c, status: 'left' });
+    await send({ t: 'leave', circle: id }, c.owner);
+  }
+
+  /** Per-circle category switches; null goes back to the share settings. @param {string} id @param {Partial<CategorySwitches> | null} cats */
+  function setCategories(id, cats) {
+    const c = get(id);
+    if (!c) throw new Error('No such circle');
+    const base = getSettings().categories.circle;
+    const next = cats ? normalizeShareSettings({ categories: { circle: { ...base, ...cats } } }).categories.circle : null;
+    return save({ ...c, categories: next });
+  }
+
+  /** @param {string} wrapId */
+  function seen(wrapId) {
+    const inbox = read(INBOX_KEY, { seen: [], since: 0 });
+    return inbox.seen.includes(wrapId);
+  }
+
+  /** @param {{from: string, msg: CircleMessage}} m */
+  async function handle({ from, msg }) {
+    const c = get(msg.circle);
+    switch (msg.t) {
+      case 'invite':
+        if (c?.status === 'active') return;
+        write(INVITES_KEY, [...invites().filter((i) => i.circle !== msg.circle),
+          { circle: msg.circle, owner: from, name: msg.name, code: msg.code, mutual: msg.mutual }]);
+        return;
+      case 'accept': {
+        if (!c || c.role !== 'owner' || keysOf(c.id).code !== msg.code) return;
+        const known = c.members.find((m) => m.pubkey === from);
+        if (known && known.status !== 'left') return;   // removed stays out; pending or member: nothing new
+        c.members = [...c.members.filter((m) => m.pubkey !== from), { pubkey: from, status: 'pending', at: now() }];
+        save(c);
+        if (!c.mutual) await approve(c.id, from);
+        return;
+      }
+      case 'key': {
+        if (!c || c.role !== 'member' || from !== c.owner || c.status === 'left') return;
+        if (!msg.members.includes(getPubkey())) return;
+        const keys = keysOf(c.id);
+        if (!keys.epochs[msg.epoch]) { keys.epochs[msg.epoch] = msg.key; keys.order.push(msg.epoch); saveKeys(c.id, keys); }
+        save({ ...c, name: msg.name || c.name, status: 'active', epoch: msg.epoch,
+          members: msg.members.map((p) => ({ pubkey: p, status: /** @type {MemberStatus} */ ('member'), at: now() })) });
+        return;
+      }
+      case 'leave': {
+        if (!c || c.role !== 'owner') return;
+        const m = c.members.find((x) => x.pubkey === from && x.status !== 'removed');
+        if (!m) return;
+        const was = m.status;
+        m.status = 'left';
+        m.at = now();
+        save(c);
+        if (was === 'member') await rotate(c);
+        return;
+      }
+      case 'removed':
+        if (c && c.role === 'member' && from === c.owner) save({ ...c, status: 'removed' });
+        return;
+    }
+  }
+
+  /**
+   * Reads new gift wraps addressed to the rider and acts on them: invites,
+   * accepts, keys, leaving, removal.
+   * @returns {Promise<number>} how many were new
+   */
+  async function sync() {
+    const me = getPubkey();
+    const inbox = read(INBOX_KEY, { seen: [], since: 0 });
+    const since = Math.max(0, inbox.since - WRAP_SKEW_S);
+    const wraps = await sharing.query([{ kinds: [GIFT_WRAP_KIND], '#p': [me], since }]);
+    let fresh = 0;
+    for (const w of wraps.sort((a, b) => a.created_at - b.created_at)) {
+      if (seen(w.id)) continue;
+      const opened = unwrapCircleMessage(w, sk());
+      const box = read(INBOX_KEY, { seen: [], since: 0 });
+      box.seen = [...box.seen, w.id].slice(-SEEN_MAX);
+      write(INBOX_KEY, box);
+      if (!opened) continue;
+      fresh += 1;
+      await handle(opened);
+    }
+    const box = read(INBOX_KEY, { seen: [], since: 0 });
+    write(INBOX_KEY, { ...box, since: nowS() });
+    return fresh;
+  }
+
+  /** @returns {{rideId: string, circle: string, post: string, eventId: string, fileSha256: string | null}[]} */
+  const posts = () => read(POSTS_KEY, []);
+
+  /**
+   * Shares a ride with a circle: redacted with the circle's switches,
+   * encrypted with the current epoch key, the .fit encrypted once.
+   * @param {{circle: string, rideId: string, ride: import('../daft-protocol/share-privacy.js').RideToShare, samples?: import('../daft-protocol/share-privacy.js').SampleToShare[], withFile?: boolean}} args
+   */
+  async function share({ circle, rideId, ride, samples = [], withFile = false }) {
+    const c = get(circle);
+    if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
+    const settings = getSettings();
+    const cats = c.categories ?? settings.categories.circle;
+    const redacted = redactForShare(ride, samples, 'circle', { ...settings, categories: { ...settings.categories, circle: cats } });
+    if (!redacted) throw new Error('Nothing to share');
+    const key = keyFor(c.id, c.epoch);
+    if (!key) throw new Error('No key for this circle yet');
+    let file = null;
+    if (withFile && redacted.samples.length > 0) {
+      const sealed = await encryptFile(redactedFit(redacted));
+      const [stored] = await sharing.uploadBlob(sealed.data);
+      file = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key };
+    }
+    const before = posts().find((p) => p.circle === circle && p.rideId === rideId);
+    const post = before?.post ?? bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+    const template = await buildCirclePost({ circle, post, epoch: c.epoch, key, payload: { v: 1, summary: redacted.summary, file }, nowS: nowS() });
+    const result = await sharing.publish(template);
+    const entry = { rideId, circle, post, eventId: result.event.id, fileSha256: file?.sha256 ?? null };
+    write(POSTS_KEY, [...posts().filter((p) => !(p.circle === circle && p.rideId === rideId)), entry]);
+    if (before?.fileSha256 && before.fileSha256 !== entry.fileSha256) await sharing.removeBlob(before.fileSha256).catch(() => false);
+    return { ...result, redacted };
+  }
+
+  /** Takes a ride back from a circle. @param {string} circle @param {string} rideId */
+  async function unshare(circle, rideId) {
+    const p = posts().find((x) => x.circle === circle && x.rideId === rideId);
+    if (!p) return false;
+    sharing.outbox.drop(p.eventId);
+    await sharing.publish({
+      kind: 5, created_at: nowS(), content: 'Deleted by the rider',
+      tags: [['e', p.eventId], ['a', `${CIRCLE_POST_KIND}:${getPubkey()}:${circlePostDTag(circle, p.post)}`], ['k', String(CIRCLE_POST_KIND)]],
+    });
+    if (p.fileSha256) await sharing.removeBlob(p.fileSha256).catch(() => false);
+    write(POSTS_KEY, posts().filter((x) => x !== p && !(x.circle === circle && x.rideId === rideId)));
+    return true;
+  }
+
+  /**
+   * The circle's posts this rider can open, newest first. A removed rider
+   * still opens what they had keys for; nothing newer.
+   * @param {string} id @param {{limit?: number}} [options]
+   */
+  async function feed(id, { limit = 50 } = {}) {
+    const c = get(id);
+    if (!c) return [];
+    const authors = c.members.map((m) => m.pubkey).filter((p) => HEX64.test(p));
+    if (authors.length === 0) return [];
+    const events = await sharing.query([{ kinds: [CIRCLE_POST_KIND], authors, limit: limit * 2 }]);
+    const deleted = new Set((await sharing.query([{ kinds: [5], authors, '#e': events.map((e) => e.id) }]))
+      .flatMap((d) => d.tags.filter((t) => t[0] === 'e' && events.find((e) => e.id === t[1])?.pubkey === d.pubkey).map((t) => t[1])));
+    const opened = [];
+    for (const ev of events) {
+      if (deleted.has(ev.id)) continue;
+      const o = await openCirclePost(/** @type {any} */ (ev), keyFor);
+      if (o && o.circle === id) opened.push({ ...o, eventId: ev.id });
+    }
+    return opened.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
+  }
+
+  /** Fetches and decrypts a circle post's .fit from the rider's Blossom servers. @param {{sha256: string, key: string}} file */
+  async function fetchFile(file) {
+    return decryptFile(await sharing.getBlob(file.sha256), file.key);
+  }
+
+  return {
+    list, get, create, inviteLink, invite, invites, accept, decline, approve, remove, leave,
+    setCategories, sync, share, unshare, feed, fetchFile, posts,
+  };
+}

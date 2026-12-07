@@ -45,7 +45,7 @@ export const WRITE_KIND = 30078 as const;     // NIP-78, app data
 export const UPLOAD_KIND = 24242 as const;    // Blossom authorization
 export const WRITE_MAX_CONTENT = 512 * 1024;
 
-export const WRITE_COLLECTIONS = Object.freeze(["plan", "workouts", "rides", "ratings", "wellness", "shoes"] as const);
+export const WRITE_COLLECTIONS = Object.freeze(["plan", "workouts", "rides", "ratings", "wellness", "shoes", "share-requests"] as const);
 export { PHONE_FEATURES, featuresOf };
 export type WriteCollection = (typeof WRITE_COLLECTIONS)[number];
 
@@ -283,7 +283,7 @@ export function readWriteEvent(value: unknown): DeviceWrite | null {
   const event = checkedEvent(value, WRITE_KIND);
   const tags = event && tagsOf(event, ["d", "grant", "op", "base", "-"], ["x"]);
   if (!event || !tags) return null;
-  const [, collection, id] = /^daftfit:([a-z]+):([^]+)$/.exec(tags.get("d")!) ?? [];
+  const [, collection, id] = /^daftfit:([a-z-]+):([^]+)$/.exec(tags.get("d")!) ?? [];
   const op = tags.get("op")!;
   const base = tags.get("base")!;
   const file = tags.get("x") ?? null;

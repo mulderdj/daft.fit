@@ -75,6 +75,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
     const layer = createPhoneLayer({
       sharesHealth: () => (connection.linked()?.scopes ?? []).includes('write:wellness'),
       sharesShoes: () => (connection.linked()?.features ?? []).includes('shoes'),
+      sharesRequests: () => (connection.linked()?.features ?? []).includes('share') && (connection.linked()?.scopes ?? []).includes('share'),
       rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
     history.connect({ phone: layer, toZwo: null });
     return { queue, connection, layer };
@@ -651,7 +652,7 @@ test('shoes go both ways; the shoe of a run is the phone\'s rating; the phone\'s
   await p.there.put('rideSummaries', runOn('run1', '2026-12-06', 6000));
   await p.there.put('shoes', { id: 's1', name: 'Daily', startMeters: 0, retireMeters: 700000, isDefault: true, defaults: [{ from: '2026-12-01', to: null }], addedAt: '2026-12-01' });
   await p.connection.sync();
-  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes']);
+  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share']);
   let report = await history.shoeReport();
   assert.deepEqual(report.map((r) => [r.shoe.id, r.metres, r.runs]), [['s1', 6000, 1]]);
 
@@ -702,3 +703,45 @@ test('next to an older phone that doesn\'t know shoes, the rest syncs and shoes 
   assert.deepEqual((await p.there.get('rideRatings', 'run1')).rpe, 7);
   assert.equal((await p.there.get('rideRatings', 'run1')).shoeId, undefined);
 });
+
+// --- Phase 9 Batch 4: a computer asks the phone to share one of its rides ---
+
+test('share requests: the computer asks, the phone keeps it for the rider to confirm; nothing is signed on the computer', async () => {
+  const p = await peers({ scopes: ['read', 'share'] });
+  await p.addRide('r1', T0, 'Climb');
+  await p.connection.sync();
+  assert.equal(p.layer.canAskToShare(), true);
+  await p.layer.askToShare({ rideId: 'r1', audience: 'public', withFile: true });
+  await p.layer.askToShare({ rideId: 'r1', audience: 'circle', circle: 'c'.repeat(32), withFile: false });
+  await p.connection.sync();
+  const asked = await p.writesKv.get('share-requests');
+  assert.deepEqual(asked.map((r) => [r.rideId, r.audience, r.circle ?? null, r.withFile]), [['r1', 'public', null, true], ['r1', 'circle', 'c'.repeat(32), false]]);
+  assert.equal(asked[0].device, p.computer.deviceKeys.ensure().pubkey);
+  assert.deepEqual(await p.waiting(), [], 'the queue is empty once the phone took them');
+
+  // the same ride and audience again: one request, the newest
+  await p.layer.askToShare({ rideId: 'r1', audience: 'public', withFile: false });
+  await p.connection.sync();
+  const again = await p.writesKv.get('share-requests');
+  assert.equal(again.length, 2);
+  assert.equal(again.find((r) => r.audience === 'public').withFile, false);
+
+  // a ride the phone doesn't have is refused, with a notice
+  await p.layer.askToShare({ rideId: 'nowhere', audience: 'public', withFile: false });
+  await p.connection.sync();
+  assert.equal((await p.writesKv.get('share-requests')).length, 2);
+  assert.ok(p.notices.some((n) => n.kind === 'deleted' && n.collection === 'share-requests'));
+});
+
+test('share requests need the share permission, and an older phone is never asked', async () => {
+  const p = await peers({ scopes: ['read', 'write:rides'] });
+  await p.addRide('r1', T0);
+  await p.connection.sync();
+  assert.equal(p.layer.canAskToShare(), false);
+  await assert.rejects(p.layer.askToShare({ rideId: 'r1', audience: 'public', withFile: false }), /does not take share requests/);
+
+  const old = await peers({ scopes: ['read', 'share'], features: ['shoes'] });
+  await old.connection.sync();
+  assert.equal(old.layer.canAskToShare(), false);
+});
+

@@ -83,13 +83,13 @@ Phase 8: outdoor running, shoes and field polish, plus the deferred Phase 3 chec
 
 Phase 8b: indoor running (subproject 13b), moved out of Phase 8 on 2026-12-07: treadmill FTMS control (speed and incline), Running Speed and Cadence (0x1814) foot pods, Stryd running power, and structured run workouts.
 
-Phase 9: decentralized sharing and bring-your-own storage. Bring back the public feed and private peer-to-peer / small-group sharing, plus connectors for the rider's own external Blossom and Nostr relays, built on the local-first encrypted identity and sync engine:
+Phase 9: decentralized sharing and bring-your-own storage. Bring back the public feed and private peer-to-peer / small-group sharing, plus connectors for the rider's own external Blossom and Nostr relays, built on the local-first encrypted identity and sync engine. (Spec, approved 2026-12-07: [spec-phase-9-sharing.md](spec-phase-9-sharing.md); 9a sharing first, 9b challenges after.)
 
 Encrypted-by-default sharing primitives: Pairwise and circle sharing use NIP-44 / NIP-17 encrypted envelopes and symmetric content keys wrapped per approved recipient (or MLS epochs via NIP-EE for dynamic groups), with encrypted .fit blobs on Blossom and automatic key rotation when a peer is removed.
 
 User privacy & sharing controls: Settings toggles for default visibility (Private / Training Circle / Public Feed), a Require mutual approval gate (two-way invite handshake before adding a peer to the key-wrapping list), optional relay/Blossom allowlisting (NIP-42 / Blossom kind 24242 auth), and per-circle category switches (power/HR, GPS route, wellness/HRV, plan edits).
 
-Simple Challenges, Adaptive Workout Quests & Opt-In Leaderboards: Opt-in catalogue using NIP-58 badge chains (kind 30009 / kind 8 / kind 10008) where workout execution quality unlocks calibrated next-stage workouts, paired with double-opt-in circle/public leaderboards and NIP-09 withdrawal (see docs/superpowers/spec-phase-9-challenges-quests.md).
+Simple Challenges, Adaptive Workout Quests & Opt-In Leaderboards: Opt-in catalogue using NIP-58 badge chains (kind 30009 / kind 8 / kind 10008) where workout execution quality unlocks calibrated next-stage workouts, paired with double-opt-in circle/public leaderboards and NIP-09 withdrawal (design: [spec-phase-9-challenges-quests.md](spec-phase-9-challenges-quests.md); full spec after 9a).
 
 Garmin: what's possible now (researched 2026-11-23, adapted for local-first)
 

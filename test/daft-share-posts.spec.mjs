@@ -1,0 +1,181 @@
+// Phase 9 Batch 2: share settings, the one redact step, public NIP-101e
+// posts with an optional fresh .fit, the feed, and taking a post back.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateSecretKey, getPublicKey, finalizeEvent } from 'nostr-tools/pure';
+import { bytesToHex } from 'nostr-tools/utils';
+import {
+  defaultShareSettings,
+  normalizeShareSettings,
+  redactForShare,
+  haversineM,
+} from '../src/daft-protocol/share-privacy.js';
+import { buildWorkoutRecord, parseWorkoutRecord, hms } from '../src/daft-protocol/workout-record.js';
+import { createSharingController } from '../src/daft-backend/sharing.js';
+import { createSharePosts, rideToShare } from '../src/daft-backend/share-posts.js';
+import { readRide } from '../src/training/fit-records.js';
+import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
+
+const RELAY = 'wss://relay.mine.test';
+const BLOSSOM = 'https://blossom.mine.test';
+const START = Date.UTC(2026, 11, 7, 9, 0, 0);
+
+// 30 min eastwards from home at ~8.3 m/s (≈15 km), one fix a second
+function track({ seconds = 1800, lat = 45.0, lon = 5.0 } = {}) {
+  const dLon = 8.3 / (111_320 * Math.cos(lat * Math.PI / 180));
+  return Array.from({ length: seconds }, (_, t) => ({
+    t, power: 200 + (t % 7), heartRate: 140, cadence: 90, speed: 8.3, distance: t * 8.3,
+    altitude: 300 + t / 100, lat, lon: lon + t * dLon, smo2: 60, temperature: 18,
+  }));
+}
+const RIDE = {
+  id: 'fit-1796634000000', start: START, name: 'Morning loop', sport: 'cycling', duration: 1800,
+  distance: 14940, ascent: 18, avgPower: 203, np: 210, avgHr: 140, maxHr: 151, tss: 38,
+};
+
+function setup({ follows = [] } = {}) {
+  const sk = generateSecretKey();
+  const storage = memoryStorage();
+  const net = createFakeRelays();
+  const store = createFakeBlossom();
+  const sharing = createSharingController({ storage, getSecretKey: () => sk, WebSocketImpl: net.WebSocketImpl, fetchImpl: store.fetchImpl });
+  sharing.setEndpoints({ relays: [RELAY], blossom: [BLOSSOM] });
+  const posts = createSharePosts({ sharing, storage, getFollows: () => follows });
+  return { sk, storage, net, store, sharing, posts };
+}
+
+test('settings: private by default; circles get power and heart rate, public the summary; GPS off', () => {
+  const d = defaultShareSettings();
+  assert.equal(d.defaultAudience, 'private');
+  assert.deepEqual(d.categories.circle, { powerHr: true, gps: false, wellness: false, plan: false });
+  assert.deepEqual(d.categories.public, { powerHr: false, gps: false, wellness: false, plan: false });
+  assert.equal(d.trimM, 300);
+  assert.deepEqual(normalizeShareSettings({ defaultAudience: 'everyone', trimM: 99999, categories: { public: { gps: 'yes' } } }), { ...d, trimM: 2000 });
+  const z = normalizeShareSettings({ zones: [{ lat: 45, lon: 5, radiusM: 10 }, { lat: 200, lon: 5, radiusM: 500 }] }).zones;
+  assert.deepEqual(z, [{ lat: 45, lon: 5, radiusM: 100 }], 'tiny zones grow to 100 m, impossible ones are dropped');
+});
+
+test('redact: Private shares nothing; Public by default has no power, heart rate, position or altitude', () => {
+  const ride = rideToShare(RIDE);
+  assert.equal(redactForShare(ride, track(), 'private', defaultShareSettings()), null);
+  const r = redactForShare(ride, track(), 'public', defaultShareSettings());
+  assert.equal(r.hasRoute, false);
+  assert.deepEqual(Object.keys(r.summary).sort(), ['distanceM', 'durationS', 'elevationGainM', 'name', 'sport', 'startMs']);
+  for (const s of r.samples) assert.deepEqual(Object.keys(s).sort(), ['cadence', 'distance', 'speed', 't']);
+
+  const c = redactForShare(ride, track(), 'circle', defaultShareSettings());
+  assert.equal(c.summary.avgPowerW, 203);
+  assert.ok('power' in c.samples[0] && 'heartRate' in c.samples[0]);
+  assert.ok(!('lat' in c.samples[0]) && !('smo2' in c.samples[0]) && !('temperature' in c.samples[0]));
+});
+
+test('redact: with GPS on, the first and last 300 m and privacy zones are cut', () => {
+  const samples = track();
+  const settings = normalizeShareSettings({
+    categories: { public: { gps: true } },
+    zones: [{ lat: samples[900].lat, lon: samples[900].lon, radiusM: 200 }],
+  });
+  const r = redactForShare(rideToShare(RIDE), samples, 'public', settings);
+  assert.equal(r.hasRoute, true);
+  const kept = r.samples.map((s, i) => ('lat' in s ? i : -1)).filter((i) => i >= 0);
+  const first = kept[0], last = kept[kept.length - 1];
+  const fromStart = haversineM(samples[0].lat, samples[0].lon, samples[first].lat, samples[first].lon);
+  const fromEnd = haversineM(samples[1799].lat, samples[1799].lon, samples[last].lat, samples[last].lon);
+  assert.ok(fromStart >= 300 && fromStart < 320, `start trimmed at ${fromStart} m`);
+  assert.ok(fromEnd >= 300 && fromEnd < 320, `finish trimmed at ${fromEnd} m`);
+  for (const i of kept) {
+    assert.ok(haversineM(samples[900].lat, samples[900].lon, samples[i].lat, samples[i].lon) > 200, 'a point inside the zone kept');
+  }
+  assert.ok(!('altitude' in r.samples[0]), 'altitude goes with the hidden position');
+  assert.ok('altitude' in r.samples[first]);
+
+  const short = redactForShare(rideToShare(RIDE), track({ seconds: 60 }), 'public', settings);
+  assert.equal(short.hasRoute, false, 'a ride shorter than the trim shows no route at all');
+});
+
+test('workout record: NIP-101e tags from a public redaction, read back by us and from another app', () => {
+  const r = redactForShare(rideToShare(RIDE), [], 'public', defaultShareSettings());
+  const sha = 'a'.repeat(64);
+  const tpl = buildWorkoutRecord(r, { dTag: 'x1', nowS: 1, file: { url: `${BLOSSOM}/${sha}`, sha256: sha, size: 10 } });
+  const tag = (n) => tpl.tags.find((t) => t[0] === n);
+  assert.equal(tpl.kind, 1301);
+  assert.deepEqual(tag('exercise'), ['exercise', 'cycling']);
+  assert.deepEqual(tag('distance'), ['distance', '14.94', 'km']);
+  assert.deepEqual(tag('duration'), ['duration', '00:30:00']);
+  assert.equal(tag('avg_power'), undefined, 'no power on a default public post');
+  assert.ok(!JSON.stringify(tpl).includes(RIDE.id), 'the app ride id stays on the device');
+
+  const sk = generateSecretKey();
+  const back = parseWorkoutRecord(finalizeEvent(tpl, sk));
+  assert.equal(back.distanceM, 14940);
+  assert.equal(back.durationS, 1800);
+  assert.deepEqual(back.file, { url: `${BLOSSOM}/${sha}`, sha256: sha, size: 10 });
+
+  const runstr = parseWorkoutRecord(finalizeEvent({ kind: 1301, created_at: 1, content: '5k', tags: [
+    ['exercise', 'running'], ['distance', '5.2', 'km'], ['duration', '00:30:45'], ['avg_pace', '05:39', 'min/km'], ['team', 'hrf'],
+  ] }, sk));
+  assert.equal(runstr.exercise, 'running');
+  assert.equal(runstr.distanceM, 5200);
+  assert.equal(runstr.durationS, 1845);
+
+  const circle = redactForShare(rideToShare(RIDE), [], 'circle', defaultShareSettings());
+  assert.throws(() => buildWorkoutRecord(circle, { dTag: 'x', nowS: 1 }), /Public/);
+  assert.equal(hms(3725), '01:02:05');
+});
+
+test('share publicly with a fresh .fit, share again to replace, take it back', async () => {
+  const { sk, storage, net, store, posts } = setup();
+  const res = await posts.sharePublic({ rideId: RIDE.id, ride: rideToShare(RIDE), samples: track(), withFile: true });
+  assert.equal(res.sent, 1);
+  const onRelay = net.stored.get(RELAY);
+  assert.equal(onRelay.length, 1);
+  assert.equal(onRelay[0].kind, 1301);
+
+  // the .fit holds only what Public may see: no power, heart rate or position
+  const file = parseWorkoutRecord(onRelay[0]).file;
+  assert.ok(store.blobs.has(file.sha256));
+  const blob = store.blobs.get(file.sha256);
+  const read = readRide(new DataView(blob.buffer, blob.byteOffset, blob.byteLength));
+  assert.equal(read.samples.length, 1800);
+  assert.ok(read.samples.every((s) => s.power === null && s.heartRate === null && s.lat === null));
+  assert.ok(read.samples.some((s) => s.speed > 8));
+
+  // again, with power on: one new post, the old one deleted
+  posts.setSettings({ categories: { public: { powerHr: true } } });
+  const again = await posts.sharePublic({ rideId: RIDE.id, ride: rideToShare(RIDE), samples: track(), withFile: false });
+  const kinds = net.stored.get(RELAY).map((e) => e.kind);
+  assert.deepEqual(kinds, [1301, 1301, 5]);
+  assert.deepEqual(net.stored.get(RELAY)[2].tags[0], ['e', res.event.id]);
+  assert.equal(again.event.tags.find((t) => t[0] === 'avg_power')[1], '203');
+  assert.equal(again.event.tags.find((t) => t[0] === 'd')[1], res.event.tags.find((t) => t[0] === 'd')[1]);
+  assert.equal(store.blobs.size, 0, 'the old .fit is deleted with its post');
+
+  assert.equal(await posts.unshare(RIDE.id), true);
+  assert.deepEqual(net.stored.get(RELAY).at(-1).tags[0], ['e', again.event.id]);
+  assert.deepEqual(posts.posts(), []);
+
+  const text = JSON.stringify([[...storage.map], net.wire, store.wire]);
+  assert.ok(!text.includes(bytesToHex(sk)), 'the rider key leaked');
+});
+
+test('feed: followed riders and self, newest first, deleted posts left out', async () => {
+  const alice = setup();
+  const alicePk = getPublicKey(alice.sk);
+  await alice.posts.sharePublic({ rideId: 'a1', ride: rideToShare({ ...RIDE, name: 'First' }), samples: [] });
+  await alice.posts.sharePublic({ rideId: 'a2', ride: rideToShare({ ...RIDE, start: START + 86_400_000, name: 'Second' }), samples: [] });
+  await alice.posts.unshare('a1');
+
+  // the reader uses the same relay (shared fake network)
+  const bobSk = generateSecretKey();
+  const bob = createSharingController({ storage: memoryStorage(), getSecretKey: () => bobSk, WebSocketImpl: alice.net.WebSocketImpl, fetchImpl: alice.store.fetchImpl });
+  bob.setEndpoints({ relays: [RELAY] });
+  const bobPosts = createSharePosts({ sharing: bob, storage: memoryStorage(), getFollows: () => [alicePk] });
+  const feed = await bobPosts.feed();
+  assert.deepEqual(feed.map((p) => p.title), ['Second']);
+  assert.equal(feed[0].pubkey, alicePk);
+
+  const nobody = createSharePosts({ sharing: bob, storage: memoryStorage(), getFollows: () => [] });
+  assert.deepEqual(await nobody.feed(), []);
+  await bob.close();
+  await alice.sharing.close();
+});

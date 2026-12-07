@@ -38,6 +38,9 @@ const DAY = 'day';                  // files per computer today
 const MAX_RECEIPTS = 2000;
 const WAIT_MS = 60 * 60 * 1000;
 const FILES_PER_DAY = 200;
+const SHARE_REQUESTS = 'share-requests';   // [{id, device, rideId, audience, circle, withFile, at}], newest last
+const MAX_SHARE_REQUESTS = 50;
+const HEX32 = /^[0-9a-f]{32}$/;
 
 /** @type {Answer} */
 const OK = { ok: true };
@@ -78,7 +81,7 @@ function planProblem(d) {
  *   now?: () => number,
  *   filesPerDay?: number,
  * }} o isDeleted: the phone told computers that this record is gone; profile: whose health data
- * @returns {Required<import('./phone-host.js').Writes>}
+ * @returns {Required<import('./phone-host.js').Writes> & {shareRequests: () => Promise<any[]>, dropShareRequest: (id: string) => Promise<void>}}
  */
 function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDeleted = async () => false, profile = () => 'default', onChange = () => {}, now = Date.now, filesPerDay = FILES_PER_DAY }) {
   /** @type {Promise<unknown>} one after the other */
@@ -304,6 +307,30 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
     return answer === OK && kept ? no('conflict', 'changed on the phone') : answer;
   }
 
+  /**
+   * A computer asks the phone to share a ride (Phase 9). Nothing is shared
+   * here: the request waits until the rider says yes on the phone, which
+   * redacts, signs and publishes. Asking for a ride the phone doesn't have,
+   * or again for the same ride and audience, is answered without a copy.
+   * @param {DeviceWrite} w @param {() => boolean} allowed
+   */
+  async function shareRequest(w, allowed) {
+    const d = w.data ?? {};
+    const keys = Object.keys(d).sort().join(',');
+    if (w.op !== 'put' || !HEX32.test(w.id) || !['audience,rideId,withFile', 'audience,circle,rideId,withFile'].includes(keys)
+      || typeof d.rideId !== 'string' || !d.rideId || d.rideId.length > SYNC_MAX_ID_LENGTH || typeof d.withFile !== 'boolean'
+      || !((d.audience === 'public' && d.circle === undefined) || (d.audience === 'circle' && HEX32.test(String(d.circle))))) return no('invalid', 'not a share request');
+    if ((await rideState(d.rideId)) !== 'here') return no('deleted', 'no such ride on the phone');
+    if (!allowed()) return no('revoked', 'access was taken away');
+    /** @type {any[]} */
+    const list = (await kv.get(SHARE_REQUESTS)) ?? [];
+    const same = (/** @type {any} */ r) => r.rideId === d.rideId && r.audience === d.audience && r.circle === d.circle;
+    const entry = { id: w.id, device: w.device, rideId: d.rideId, audience: d.audience, ...(d.circle ? { circle: d.circle } : {}), withFile: d.withFile, at: now() };
+    await kv.set(SHARE_REQUESTS, [...list.filter((r) => !same(r)), entry].slice(-MAX_SHARE_REQUESTS));
+    onChange('share-requests', w.id);
+    return OK;
+  }
+
   /** @param {DeviceWrite} w @param {() => boolean} allowed @returns {Promise<Answer>} */
   async function store(w, allowed) {
     switch (w.collection) {
@@ -313,11 +340,19 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
       case 'rides': return rides(w, allowed);
       case 'wellness': return wellness(w, allowed);
       case 'shoes': return shoes(w, allowed);
+      case 'share-requests': return shareRequest(w, allowed);
       default: return no('invalid', 'not supported');
     }
   }
 
   return {
+    /** what computers asked the phone to share, waiting for the rider */
+    shareRequests: () => inTurn(async () => /** @type {any[]} */ ((await kv.get(SHARE_REQUESTS)) ?? [])),
+    /** answered (shared or declined) @param {string} id */
+    dropShareRequest: (id) => inTurn(async () => {
+      await kv.set(SHARE_REQUESTS, (/** @type {any[]} */ ((await kv.get(SHARE_REQUESTS)) ?? [])).filter((r) => r.id !== id));
+    }),
+
     apply: (w, allowed) => inTurn(async () => {
       /** @type {Array<[string, WriteCode | null]>} */
       const receipts = (await kv.get(RECEIPTS)) ?? [];

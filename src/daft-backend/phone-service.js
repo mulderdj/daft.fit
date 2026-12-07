@@ -30,6 +30,8 @@ const phoneGrants = createPhoneGrantStore(durable);
 const listeners = new Set();
 /** @type {ReturnType<typeof createPhoneHost> | null} */
 let host = null;
+/** @type {ReturnType<typeof createPhoneWrites> | null} */
+let writes = null;
 
 function phoneHost() {
   if (host) return host;
@@ -57,7 +59,7 @@ function phoneHost() {
       set: (p) => durable.setItem(PORT_KEY, String(p)),
     },
     source,
-    writes: createPhoneWrites({
+    writes: writes = createPhoneWrites({
       idb,
       kv: idbKeyValue('daftfit-phone-writes'),
       summaryFromFit,
@@ -67,6 +69,7 @@ function phoneHost() {
       onChange: (collection, id) => {
         if (collection === 'rides') xf.dispatch('activity:received');
         if (collection === 'workouts') xf.dispatch('workouts:received', id);
+        if (collection === 'share-requests') { xf.dispatch('share:requested', id); return; }
         xf.dispatch('training:changed', Date.now());
       },
     }),
@@ -92,4 +95,9 @@ function startPhoneService() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') serve(); });
 }
 
-export { phoneHost, phoneGrants, onPhoneHost, startPhoneService, riderPubkey };
+/** what paired computers asked this phone to share (Phase 9), waiting for the rider */
+const shareRequests = () => { phoneHost(); return /** @type {NonNullable<typeof writes>} */ (writes).shareRequests(); };
+/** @param {string} id */
+const dropShareRequest = (id) => { phoneHost(); return /** @type {NonNullable<typeof writes>} */ (writes).dropShareRequest(id); };
+
+export { phoneHost, phoneGrants, onPhoneHost, startPhoneService, riderPubkey, shareRequests, dropShareRequest };

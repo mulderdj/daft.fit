@@ -27,6 +27,7 @@ import { contentOf, healthOver, stable, versionOf } from './phone-records.js';
 /** @typedef {{at: number, kind: 'conflict' | 'deleted' | 'invalid', collection: string, id: string, name: string | null, day: string | null}} Notice */
 
 const MAX_NOTICES = 20;
+const ASK = 'share-requests';   // Phase 9: asks the phone to share; not a record of the copy
 
 /**
  * @param {{
@@ -57,7 +58,7 @@ function createPhoneQueue({ kv, view, onChange = () => {}, onNotice = () => {}, 
 
   /** @param {string} rider @param {QueueItem} item @param {Notice['kind']} kind */
   async function notice(rider, item, kind) {
-    const copy = (await view.get(rider, item.collection, item.id))?.data ?? {};
+    const copy = item.collection === ASK ? {} : (await view.get(rider, item.collection, item.id))?.data ?? {};
     const d = { ...copy, ...(item.data ?? {}) };
     /** @type {Notice} */
     const n = {
@@ -80,7 +81,7 @@ function createPhoneQueue({ kv, view, onChange = () => {}, onNotice = () => {}, 
       : { ...contentOf(collection, record), ...(collection === 'plan' && record.origin === 'ai' ? { origin: 'ai' } : {}) };
     const base = before?.state === 'accepted' ? result(before)
       : before ? before.base
-        : collection === 'rides' ? 'none' : versionOf(collection, (await view.get(rider, collection, id))?.data);
+        : collection === 'rides' || collection === ASK ? 'none' : versionOf(collection, (await view.get(rider, collection, id))?.data);
     /** @type {QueueItem} */
     const item = {
       collection, id, op: record ? 'put' : 'delete', data, base, sha256, start, at: now(),
@@ -167,6 +168,7 @@ function createPhoneQueue({ kv, view, onChange = () => {}, onNotice = () => {}, 
       const items = await load(rider);
       for (const i of items) {
         if (i.state === 'accepted') continue;
+        if (i.collection === ASK) { left.push(i); continue; }   // the copy never holds requests: waits for the phone's answer
         const copy = await view.get(rider, i.collection, i.id);
         const deleted = await view.isDeleted(rider, i.collection, i.id);
         if (i.collection === 'rides') { if (!copy && !deleted) left.push(i); continue; }

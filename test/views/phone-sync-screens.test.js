@@ -167,7 +167,7 @@ describe('<your-phone>', () => {
 
     test('what the phone allows is shown, not changed', async () => {
         const {el} = await mount(status());
-        expect([...el.querySelectorAll('[data-yp-scopes] dd')].map(d => d.textContent)).toEqual(['On', 'On', 'Off', 'Off']);
+        expect([...el.querySelectorAll('[data-yp-scopes] dd')].map(d => d.textContent)).toEqual(['On', 'On', 'Off', 'Off', 'Off']);
         expect(el.querySelector('input, select')).toBeNull();
     });
 

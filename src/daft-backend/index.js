@@ -4,10 +4,10 @@ import { riders } from '../riders.js';
 import { durable } from '../storage/durable.js';
 import { createKeyVault, platformSealers } from '../storage/key-vault.js';
 import { platform } from '../platform/index.js';
-import {
-  createDaftBackendController,
-  DEFAULT_DAFT_ENDPOINTS,
-} from './backend.js';
+import { createDaftBackendController } from './backend.js';
+import { createSharingController } from './sharing.js';
+import { createSharePosts, rideToShare } from './share-posts.js';
+import { createShareCircles } from './share-circles.js';
 import {
   DEVICE_KEY,
   createDeviceKeyStore,
@@ -47,25 +47,45 @@ async function unlockDaftIdentity() {
 }
 
 const daftBackend = createDaftBackendController({ storage: riderStorage });
+
+// Phase 9: the rider's own relays, Blossom servers and outbox. The key is
+// read from the opened identity at the moment of signing, never kept.
+const sharing = createSharingController({
+  storage: riderStorage,
+  getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
+  log: (line) => console.info(`[sharing] ${line}`),
+});
+const sharePosts = createSharePosts({
+  sharing,
+  storage: riderStorage,
+  getFollows: () => daftBackend.getFollows().map((f) => f.pubkey),
+});
+const shareCircles = createShareCircles({
+  sharing,
+  storage: riderStorage,
+  getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
+  getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
+  getSettings: () => sharePosts.getSettings(),
+});
 let started = false;
 
 function dispatchDaftStatus(state, message = '') {
   xf.dispatch('daft:sync', { state, message, endpoints: daftBackend.getEndpoints() });
 }
 
+// Public posts only until circles land (Phase 9 Batch 3). Everything goes
+// through share-posts.js, which redacts first; Private shares nothing.
 async function publishRideToDaft(payload = {}) {
   const ride = payload?.ride ?? payload;
   if (!ride || !ride.id) return null;
+  if (payload?.privacy !== 'public') return null;
   const samples = Array.isArray(payload?.samples) ? payload.samples : [];
-  const privacy = payload?.privacy === 'followers' ? 'followers' : 'public';
-  const ep = daftBackend.getEndpoints();
-  if (!ep.blossomUrl) return null;
 
-  dispatchDaftStatus('syncing', `Publishing ${ride.name || ride.id} to Blossom & Nostr...`);
+  dispatchDaftStatus('syncing', `Sharing ${ride.name || 'ride'}...`);
   try {
-    const res = await daftBackend.publishRide(ride, samples, { privacy });
-    dispatchDaftStatus('ok', `Published ${ride.name || ride.id} (${res.blobHash.slice(0, 8)})`);
-    xf.dispatch('daft:ride:published', { rideId: ride.id, ...res });
+    const res = await sharePosts.sharePublic({ rideId: String(ride.id), ride: rideToShare(ride), samples, withFile: Boolean(payload?.withFile) });
+    dispatchDaftStatus(res.waiting ? 'idle' : 'ok', res.waiting ? 'Shared; waiting for your relays' : 'Shared');
+    xf.dispatch('daft:ride:published', { rideId: ride.id, eventId: res.event.id });
     return res;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -78,32 +98,28 @@ function startDaftBackend() {
   if (started) return daftBackend;
   started = true;
   daftBackend.identity.ensureIdentity();
-  if (typeof window !== 'undefined' && window.location?.hash?.includes('invite=')) {
-    const parsed = daftBackend.acceptInviteUrl(window.location.hash);
-    if (parsed) {
-      xf.dispatch('daft:invite:accepted', parsed);
-    }
-  }
 
   xf.sub('daft:publish-ride', data => {
     publishRideToDaft(data);
   });
 
   xf.sub('daft:endpoints:set', next => {
-    daftBackend.setEndpoints(next || {});
+    sharing.setEndpoints(next || {});
     dispatchDaftStatus('idle', 'Updated daft.fit endpoints');
   });
 
-  xf.sub('daft:epoch:rotate', () => {
-    const ep = daftBackend.rotateEpoch();
-    xf.dispatch('daft:epoch:rotated', { epochId: ep.epochId });
-  });
+  // send what waits in the outbox now, and whenever the device is back online
+  sharing.flush().catch(() => {});
+  globalThis.addEventListener?.('online', () => { sharing.flush().catch(() => {}); });
 
   return daftBackend;
 }
 
 export {
   daftBackend,
+  sharing,
+  sharePosts,
+  shareCircles,
   keyVault,
   deviceKeys,
   pairedPhones,
@@ -111,5 +127,4 @@ export {
   unlockDaftIdentity,
   startDaftBackend,
   publishRideToDaft,
-  DEFAULT_DAFT_ENDPOINTS,
 };
