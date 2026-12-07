@@ -40,6 +40,7 @@ export const fr = Object.freeze({
     'ride.connectionLog': 'Journal de connexion',
     'ride.saveLog': 'Enregistrer le journal',
     'ride.log': 'Journal',
+    'ride.packets': 'Paquets',
     'ride.allSensors': 'Tous les capteurs',
     'ride.easier': 'Alléger la séance',
     'ride.recoverySpin': 'Sortie de récupération',

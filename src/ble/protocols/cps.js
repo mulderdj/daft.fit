@@ -59,27 +59,35 @@ function decodeCyclingPowerMeasurement(raw) {
      * }} */
     const out = { flags, power };
 
+    // a field that doesn't fit ends the packet: what is left are its bytes, not the next field's
+    let cut = false;
+    const fits = (/** @type {number} */ bit, /** @type {number} */ size) => {
+        if (cut || (flags & (1 << bit)) === 0) return false;
+        cut = offset + size > view.byteLength;
+        return !cut;
+    };
+
     // Bit 0: Pedal Power Balance Present (uint8, 0.5%)
-    if ((flags & (1 << 0)) !== 0 && offset + 1 <= view.byteLength) {
+    if (fits(0, 1)) {
         out.pedalPowerBalance = view.getUint8(offset) * 0.5;
         offset += 1;
     }
 
     // Bit 2: Accumulated Torque Present (uint16, 1/32 Nm)
-    if ((flags & (1 << 2)) !== 0 && offset + 2 <= view.byteLength) {
+    if (fits(2, 2)) {
         out.accumulatedTorque = view.getUint16(offset, true) / 32;
         offset += 2;
     }
 
     // Bit 4: Wheel Revolution Data Present (uint32 revs + uint16 1/2048 s event time)
-    if ((flags & (1 << 4)) !== 0 && offset + 6 <= view.byteLength) {
+    if (fits(4, 6)) {
         out.wheelRevolutions = view.getUint32(offset, true);
         out.lastWheelEventTime = view.getUint16(offset + 4, true);
         offset += 6;
     }
 
     // Bit 5: Crank Revolution Data Present (uint16 revs + uint16 1/1024 s event time)
-    if ((flags & (1 << 5)) !== 0 && offset + 4 <= view.byteLength) {
+    if (fits(5, 4)) {
         out.crankRevolutions = view.getUint16(offset, true);
         out.lastCrankEventTime = view.getUint16(offset + 2, true);
         offset += 4;

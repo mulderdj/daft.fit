@@ -40,6 +40,7 @@ export const nl = Object.freeze({
     'ride.connectionLog': 'Verbindingslog',
     'ride.saveLog': 'Log opslaan',
     'ride.log': 'Log',
+    'ride.packets': 'Pakketten',
     'ride.allSensors': 'Alle sensoren',
     'ride.easier': 'Lichter rijden',
     'ride.recoverySpin': 'Herstelrit in plaats daarvan',

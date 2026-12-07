@@ -6,8 +6,10 @@
 // services found, drops, reconnect attempts, control commands and the
 // trainer's answers) and announces each one on the bus as 'ble:log'.
 //
-// The recorder is off until asked; while on it keeps every notification's raw
-// bytes (up to PACKET_LIMIT), so a ride on real devices can be saved as a
+// The raw bytes of the last RECENT_LIMIT packets of each sensor are always
+// kept, so there is something to look at after a problem. The recorder is off
+// until asked; while on it keeps every packet, received and sent (dir: 'out'),
+// the newest PACKET_LIMIT of them, so a ride on real devices can be saved as a
 // recording and replayed through the decoders in tests.
 //
 
@@ -15,13 +17,36 @@ import { xf as defaultXf } from '../functions.js';
 
 const LOG_LIMIT = 500;
 const PACKET_LIMIT = 50000;
+const RECENT_LIMIT = 200;
 const RECORDING_FORMAT = 'daft-ble-recording';
 const RECORDING_VERSION = 1;
 
 /**
  * @typedef {{ t: number, id: string, kind: string, text: string }} LogEntry
- * @typedef {{ t: number, id: string, char: string, hex: string }} Packet
+ * @typedef {{ t: number, id: string, char: string, hex: string, dir?: 'out' }} Packet
  */
+
+/**
+ * The newest `limit` items, oldest first.
+ * @param {number} limit
+ */
+function createRing(limit) {
+    /** @type {Packet[]} */
+    let items = [];
+    let start = 0;
+    return {
+        /** @param {Packet} item @returns {boolean} whether an older one had to go */
+        push(item) {
+            if (items.length < limit) { items.push(item); return false; }
+            items[start] = item;
+            start = (start + 1) % limit;
+            return true;
+        },
+        list: () => [...items.slice(start), ...items.slice(0, start)],
+        clear() { items = []; start = 0; },
+        size: () => items.length,
+    };
+}
 
 /** @param {DataView | ArrayBuffer | ArrayBufferView} raw */
 function toHex(raw) {
@@ -42,18 +67,19 @@ function fromHex(hex) {
 }
 
 /**
- * @param {{ xf?: typeof defaultXf, now?: () => number, logLimit?: number, packetLimit?: number }} [options]
+ * @param {{ xf?: typeof defaultXf, now?: () => number, logLimit?: number, packetLimit?: number, recentLimit?: number }} [options]
  */
 function createBleLog(options = {}) {
     const bus = options.xf ?? defaultXf;
     const now = options.now ?? (() => Date.now());
     const logLimit = options.logLimit ?? LOG_LIMIT;
-    const packetLimit = options.packetLimit ?? PACKET_LIMIT;
+    const recentLimit = options.recentLimit ?? RECENT_LIMIT;
 
     /** @type {LogEntry[]} */
     let entries = [];
-    /** @type {Packet[]} */
-    let packets = [];
+    const packets = createRing(options.packetLimit ?? PACKET_LIMIT);
+    /** @type {Map<string, ReturnType<typeof createRing>>} */
+    const lately = new Map();
     let recording = false;
     let recordingStartedAt = 0;
     let dropped = 0;
@@ -88,7 +114,7 @@ function createBleLog(options = {}) {
     }
 
     function startRecording() {
-        packets = [];
+        packets.clear();
         dropped = 0;
         recording = true;
         recordingStartedAt = now();
@@ -105,11 +131,22 @@ function createBleLog(options = {}) {
      * @param {string} id
      * @param {string} char characteristic UUID
      * @param {DataView | ArrayBuffer | ArrayBufferView} raw
+     * @param {'in' | 'out'} [dir] received from the sensor, or sent to it
      */
-    function packet(id, char, raw) {
-        if (!recording) return;
-        if (packets.length >= packetLimit) { dropped += 1; return; }
-        packets.push({ t: now() - recordingStartedAt, id, char, hex: toHex(raw) });
+    function packet(id, char, raw, dir = 'in') {
+        const t = now();
+        /** @type {Packet} */
+        const p = { t, id, char, hex: toHex(raw), ...(dir === 'out' ? { dir } : {}) };
+        let ring = lately.get(id);
+        if (!ring) lately.set(id, ring = createRing(recentLimit));
+        ring.push(p);
+        if (recording && packets.push({ ...p, t: t - recordingStartedAt })) dropped += 1;
+    }
+
+    /** The last packets, recorded or not; t is the time of day. @param {string} [id] only this sensor's */
+    function recent(id) {
+        if (id) return lately.get(id)?.list() ?? [];
+        return [...lately.values()].flatMap(r => r.list()).sort((a, b) => a.t - b.t);
     }
 
     function recordingData() {
@@ -119,7 +156,7 @@ function createBleLog(options = {}) {
             startedAt: new Date(recordingStartedAt || now()).toISOString(),
             devices: { ...names },
             dropped,
-            packets: packets.slice(),
+            packets: packets.list(),
             log: entries.filter(e => e.t >= recordingStartedAt),
         };
     }
@@ -130,11 +167,12 @@ function createBleLog(options = {}) {
         clear,
         setName,
         packet,
+        recent,
         startRecording,
         stopRecording,
         recordingData,
         isRecording: () => recording,
-        packetCount: () => packets.length,
+        packetCount: () => packets.size(),
     });
 }
 

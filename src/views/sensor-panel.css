@@ -161,6 +161,10 @@
     color: var(--danger);
 }
 
+.sp-log__entry code {
+    font-family: ui-monospace, monospace;
+}
+
 .sp-log__actions {
     display: flex;
     flex-wrap: wrap;

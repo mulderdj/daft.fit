@@ -46,12 +46,14 @@ function fakeTrainer({refuse = []} = {}) {
     };
     const server = {
         getPrimaryService: async uuid => {
+            if (dropInSetup > 0) { dropInSetup -= 1; device.drop(); }
+            if (!device.gatt.connected) throw new Error('GATT Server is disconnected');
             if (!services[uuid]) throw new Error('no service');
             return {getCharacteristic: async c => { if (!services[uuid][c]) throw new Error('no characteristic'); return services[uuid][c]; }};
         },
     };
     const deviceListeners = new Set();
-    let connects = 0, failNext = 0;
+    let connects = 0, failNext = 0, dropInSetup = 0;
     const device = {
         id: 'tacx-1',
         name: 'Tacx Neo 2T',
@@ -65,8 +67,9 @@ function fakeTrainer({refuse = []} = {}) {
                 device.gatt.connected = true;
                 return server;
             },
-            disconnect() { device.gatt.connected = false; },
+            disconnect() { device.gatt.connected = false; device.writesAtHangUp = controlPoint.writes.length; },
         },
+        dropInSetup(times) { dropInSetup = times; },
         drop({failures = 0} = {}) {
             failNext = failures;
             device.gatt.connected = false;
@@ -79,8 +82,11 @@ function fakeTrainer({refuse = []} = {}) {
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function makeSession(trainer, log) {
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function makeSession(trainer, log, options = {}) {
     return createBleSession({
+        controlTimeoutMs: 30,
         identifier: 'ble:controllable',
         filter: {},
         controllable: true,
@@ -89,6 +95,7 @@ function makeSession(trainer, log) {
         reconnectDelaysMs: [0, 0, 0],
         log,
         xf,
+        ...options,
     });
 }
 
@@ -190,6 +197,123 @@ describe('Bluetooth session: connection log and recorder', () => {
         for (let i = 0; i < 5; i++) log.add('ble:hrm', 'connect', `entry ${i}`);
         expect(log.list().map(e => e.text)).toEqual(['entry 2', 'entry 3', 'entry 4']);
         expect(toHex(fromHex('00ff7a'))).toBe('00ff7a');
+    });
+});
+
+describe('Bluetooth session: the trainer lets go, and the link comes back', () => {
+    const RELEASE = [0x04, 0];
+    let session;
+    afterEach(() => session?.stop());
+
+    async function riding(options, trainerOptions) {
+        const trainer = fakeTrainer(trainerOptions);
+        const log = createBleLog({xf});
+        session = makeSession(trainer, log, options);
+        await session.toggleSwitch();
+        xf.dispatch('db:powerTarget', {powerTarget: 200});
+        await pause(10);
+        return {trainer, log, writes: trainer.controlPoint.writes};
+    }
+
+    test('the same target twice is one command', async () => {
+        const {writes} = await riding();
+        const n = writes.length;
+        xf.dispatch('db:powerTarget', {powerTarget: 200});
+        xf.dispatch('db:mode', {mode: 'erg'});
+        await pause(10);
+        expect(writes.length).toBe(n);
+    });
+
+    test('stopping the ride releases the resistance, whatever the stop itself sets; a new target or ride takes it up', async () => {
+        const {writes, trainer} = await riding();
+        const stop = () => {
+            xf.dispatch('watch:stopped');
+            xf.dispatch('db:powerTarget', {powerTarget: 150});       // the workout back at its first step
+        };
+        stop();
+        await pause(10);
+        expect(writes.at(-1)).toEqual(RELEASE);
+        expect(writes).not.toContainEqual([0x05, 150, 0]);
+        xf.dispatch('db:powerTarget', {powerTarget: 0});             // the ride is saved
+        trainer.device.drop();                                       // and a reconnect keeps it released
+        await pause(20);
+        expect(session.getStatus()).toBe('connected');
+        expect(writes.at(-1)).toEqual(RELEASE);
+
+        xf.dispatch('db:powerTarget', {powerTarget: 180});
+        await pause(10);
+        expect(writes.at(-1)).toEqual([0x05, 180, 0]);
+        stop();
+        await pause(10);
+        expect(writes.at(-1)).toEqual(RELEASE);
+        xf.dispatch('watch:started');
+        await pause(10);
+        expect(writes.at(-1)).toEqual([0x05, 150, 0]);
+    });
+
+    test('Disconnect releases first and then hangs up; connecting again at once waits for that', async () => {
+        const {writes, trainer} = await riding();
+        session.disconnect();
+        expect(session.getStatus()).toBe('disconnected');
+        expect(trainer.device.gatt.connected).toBe(true);
+        await session.toggleSwitch();
+        expect(writes[trainer.device.writesAtHangUp - 1]).toEqual(RELEASE);
+        await pause(10);
+        expect(session.getStatus()).toBe('connected');
+        expect(trainer.device.gatt.connected).toBe(true);
+        expect(writes.at(-1)).toEqual([0x05, 200, 0]);
+    });
+
+    test('a drop while setting up is not a connection', async () => {
+        const {trainer, log, writes} = await riding();
+        trainer.device.dropInSetup(1);
+        trainer.device.drop();
+        await pause(40);
+        expect(log.list().map(e => e.text)).toContain('Attempt 1 failed: Connection lost while setting up');
+        expect(session.getStatus()).toBe('connected');
+        expect(writes.at(-1)).toEqual([0x05, 200, 0]);
+
+        session.disconnect();
+        trainer.device.dropInSetup(1);
+        expect(await session.toggleSwitch()).toBe(false);
+        await pause(20);
+        expect(session.getStatus()).toBe('disconnected');
+    });
+
+    test('an old recovery leaves a newer connection alone', async () => {
+        const {trainer} = await riding({reconnectDelaysMs: [30]});
+        trainer.device.drop();
+        session.disconnect();
+        await session.toggleSwitch();
+        const seen = [];
+        const ac = new AbortController();
+        xf.sub('ble:controllable:disconnected', () => seen.push('disconnected'), {signal: ac.signal});
+        await pause(60);
+        ac.abort();
+        expect(seen).toEqual([]);
+        expect(session.getStatus()).toBe('connected');
+        expect(trainer.device.connects).toBe(2);
+    });
+
+    test('a drop that lasts is told while it still reconnects; a short one is not', async () => {
+        const {trainer} = await riding({reconnectDelaysMs: [5, 60], lostAfterMs: 30});
+        const seen = [];
+        const ac = new AbortController();
+        xf.sub('ble:controllable:lost', () => seen.push(session.getStatus()), {signal: ac.signal});
+        trainer.device.drop();
+        await pause(50);
+        expect(seen).toEqual([]);
+        trainer.device.drop({failures: 1});
+        await pause(120);
+        ac.abort();
+        expect(seen).toEqual(['connecting']);
+        expect(session.getStatus()).toBe('connected');
+    });
+
+    test('commands are in the packet log, marked as sent', async () => {
+        const {log} = await riding();
+        expect(log.recent('ble:controllable').filter(p => p.dir === 'out').at(-1))
+            .toMatchObject({char: CharacteristicUUIDs.fitnessMachineControlPoint, hex: '05c800'});
     });
 });
 
