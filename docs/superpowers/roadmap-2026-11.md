@@ -19,12 +19,12 @@ Status at a glance (audit of main at 295a161, 2026-12-07)
 | 9a: decentralized sharing | Done; live relay and Blossom check on DJ's machine still to run | PR #5 (589de93), [spec](spec-phase-9-sharing.md) |
 | 9b: clubs, challenges, Trophy Case | Done | PR #6 (12290a6), [spec](spec-phase-9-challenges-quests.md) |
 | Branding | Done; launcher icon, themed icon and splash not yet checked on the Android emulator | PR #7, [spec](spec-branding.md) |
+| 8c: bike gear tracker | Built, in review | PR #11, [spec](spec-cycling-gear.md) |
 
 Next up, in order:
 
 1. Phase 8b: indoor running (treadmill FTMS, foot pods, Stryd, run workouts). Spec to write.
-2. Phase 8c: bike gear tracker. Spec: [spec-cycling-gear.md](spec-cycling-gear.md) (PR #8, 295a161).
-3. Phase 9c: Circle Live Beacon. Spec: [spec-live-beacon.md](spec-live-beacon.md) (PR #8, 295a161).
+2. Phase 9c: Circle Live Beacon. Spec: [spec-live-beacon.md](spec-live-beacon.md) (PR #8, 295a161).
 
 Where we are (updated 2026-12-05): local-first
 
