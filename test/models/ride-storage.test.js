@@ -68,16 +68,16 @@ describe('rides kept on this device', () => {
 
     test('usage counts rides and their file sizes', async () => {
         idb.getAll.mockResolvedValueOnce([{blob: {size: 1000}}, {blob: {size: 2500}}]);
-        await expect(models.activity.usage()).resolves.toEqual({count: 2, bytes: 3500});
+        await expect(models.activity.usage()).resolves.toEqual({count: 2, bytes: 3500, garmin: {count: 0, bytes: 0}});
     });
 
-    test('files downloaded from Garmin are no recorded rides: not listed, not counted, never trimmed', async () => {
+    test('files downloaded from Garmin are no recorded rides: not listed, not kept rides, never trimmed, but their space shows', async () => {
         const records = [
             {id: 'r1', blob: {size: 1000}, summary: {id: 'r1', timestamp: 5}},
             {id: 'garmin-1', source: 'garmin-fit', blob: {size: 9000}, summary: {id: 'garmin-1', timestamp: 9}},
         ];
         idb.getAll.mockResolvedValueOnce(records);
-        await expect(models.activity.usage()).resolves.toEqual({count: 1, bytes: 1000});
+        await expect(models.activity.usage()).resolves.toEqual({count: 1, bytes: 1000, garmin: {count: 1, bytes: 9000}});
         idb.getAll.mockResolvedValueOnce(records);
         await expect(models.activity.restore()).resolves.toEqual([{id: 'r1', timestamp: 5}]);
     });

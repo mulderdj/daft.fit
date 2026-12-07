@@ -404,6 +404,7 @@ export const en = Object.freeze({
     'settings.activitySingular': 'activity',
     'settings.activityPlural': 'activities',
     'settings.activitiesUsage': '{count}/{cap} activities · {bytes}',
+    'settings.garminFilesUsage': ' · plus {count} Garmin files · {bytes}',
     'settings.storageManyWarn': 'Keeping many activities uses storage.{each} If the device runs short of space, the browser or system may clear local files.',
     'settings.storageEachNote': ' Your activities take about {bytes} each.',
     'settings.storageLowWarn': 'Only {bytes} of storage left for DAFT.fit.',
