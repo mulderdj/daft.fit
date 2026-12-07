@@ -1014,3 +1014,56 @@ dialog.dialog {
     margin-right: 0.25em;
 }
 }
+
+/* ---------- slim controls (DJ's redesign, 2026-12-07) ----------
+   Selectors and switches inside cards and charts look 22 px tall (with the
+   type scale) but keep a finger-sized target: a 12 px transparent border all
+   round, cancelled by a -12 px margin, so the layout sees only the pill. Unlayered, like the controls it slims. */
+:root {
+    --slim-h: calc(var(--text-xs) + 10px);
+    --slim-hit: 12px;
+}
+
+.chip-select__select,
+route-map .rm-ctrl,
+.it-modes .segmented__opt {
+    box-sizing: border-box;
+    height: calc(var(--slim-h) + 2 * var(--slim-hit));
+    min-height: 0;
+    min-width: 0;
+    margin: calc(-1 * var(--slim-hit));
+    padding: 0 10px;
+    border: var(--slim-hit) solid transparent;
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 var(--line-w) var(--line);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    line-height: 1;
+}
+
+/* the range selector ("3 months"): the lighter outline from the design */
+.chip-select__select {
+    padding-right: 24px;
+    background-color: var(--surface-2);
+    box-shadow: inset 0 0 0 var(--line-w) var(--muted);
+    font-weight: var(--weight-regular);
+}
+.chip-select::after { right: 10px; width: 5px; height: 5px; border-width: 1.5px; }
+
+/* route map: square icon buttons stay square */
+route-map .rm-zoom-btn,
+route-map .rm-full-btn { min-width: calc(var(--slim-h) + 2 * var(--slim-hit)); padding: 0 4px; }
+route-map .rm-metric-select,
+route-map .rm-style-select { padding-right: 10px; }
+
+/* a switch inside a card: one joined pill */
+.segmented.it-modes {
+    gap: 0;
+    padding: 0;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-pill);
+    background: none;
+}
+.it-modes .segmented__opt { min-width: 48px; box-shadow: none; border-left-width: 0; border-right-width: 0; margin: calc(-1 * var(--slim-hit)) 0; }
+.it-modes .segmented__opt[aria-pressed="true"],
+.it-modes .segmented__opt.active { background-color: var(--surface-2); }
