@@ -52,11 +52,14 @@ export function rideToShare(s) {
 
 /**
  * The redacted samples as a .fit: our codec, timestamps from the ride's
- * start, only the fields redaction kept.
+ * start, only the fields redaction kept. A circle copy may also carry the
+ * workout's steps and the FTP they were set from, so members can re-grade
+ * a challenge (Phase 9b); never without power, which they describe.
  * @param {RedactedRide} ride
+ * @param {{workout?: any, ftp?: number}} [extra]
  * @returns {Uint8Array}
  */
-export function redactedFit(ride) {
+export function redactedFit(ride, extra = {}) {
   const start = ride.summary.startMs;
   const records = ride.samples.map((s) => ({
     timestamp: start + s.t * 1000,
@@ -69,7 +72,9 @@ export function redactedFit(ride) {
     lat: s.lat ?? undefined,
     lon: s.lon ?? undefined,
   }));
-  const view = localActivity.encode({ records, sport: ride.summary.sport });
+  const withPower = ride.samples.some((s) => s.power != null);
+  const view = localActivity.encode({ records, sport: ride.summary.sport,
+    ...(withPower && extra.workout ? { workout: extra.workout } : {}), ...(withPower && extra.ftp > 0 ? { ftp: extra.ftp } : {}) });
   return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
 }
 

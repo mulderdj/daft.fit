@@ -26,6 +26,7 @@ import { sameRide } from '../training/merge.js';
 import { inWellnessTurn, mergeWellnessRecord, normalizeWellnessMetrics, SOURCE_PRECEDENCE, wellnessRecordId } from '../connectors/wellness-store.js';
 import { contentOf, fieldsOf, healthOf, healthOver, stable, versionOf } from './phone-records.js';
 import { shoeProblem } from '../training/shoes.js';
+import { checkRules, readCoordinate } from '../daft-protocol/challenges.js';
 
 /** @typedef {import('../daft-protocol/device-relay').DeviceWrite} DeviceWrite */
 /** @typedef {import('../daft-protocol/device-relay').WriteCode} WriteCode */
@@ -40,6 +41,7 @@ const WAIT_MS = 60 * 60 * 1000;
 const FILES_PER_DAY = 200;
 const SHARE_REQUESTS = 'share-requests';   // [{id, device, rideId, audience, circle, withFile, at}], newest last
 const MAX_SHARE_REQUESTS = 50;
+const SIGN_REQUESTS = 'sign-requests';     // [{id, device, type, ..., at}], newest last
 const HEX32 = /^[0-9a-f]{32}$/;
 
 /** @type {Answer} */
@@ -81,7 +83,7 @@ function planProblem(d) {
  *   now?: () => number,
  *   filesPerDay?: number,
  * }} o isDeleted: the phone told computers that this record is gone; profile: whose health data
- * @returns {Required<import('./phone-host.js').Writes> & {shareRequests: () => Promise<any[]>, dropShareRequest: (id: string) => Promise<void>}}
+ * @returns {Required<import('./phone-host.js').Writes> & {shareRequests: () => Promise<any[]>, dropShareRequest: (id: string) => Promise<void>, signRequests: () => Promise<any[]>, dropSignRequest: (id: string) => Promise<void>}}
  */
 function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDeleted = async () => false, profile = () => 'default', onChange = () => {}, now = Date.now, filesPerDay = FILES_PER_DAY }) {
   /** @type {Promise<unknown>} one after the other */
@@ -331,6 +333,37 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
     return OK;
   }
 
+  /**
+   * A computer asks the phone to sign something for the rider (Phase 9b):
+   * publish a challenge, claim an award for one of the phone's rides, or
+   * witness a circle partner's award. Nothing is signed here: the request
+   * waits until the rider says yes on the phone, which grades or re-grades
+   * the ride itself rather than trusting the computer's numbers.
+   * @param {DeviceWrite} w @param {() => boolean} allowed
+   */
+  async function signRequest(w, allowed) {
+    const d = w.data ?? {};
+    const keys = Object.keys(d).sort().join(',');
+    let ok = false;
+    try {
+      ok = w.op === 'put' && HEX32.test(w.id) && (
+        (d.type === 'challenge' && keys === 'rules,type' && !!checkRules(/** @type {any} */ (d.rules)))
+        || (d.type === 'claim' && keys === 'coordinate,rideId,type' && !!readCoordinate(String(d.coordinate))
+          && typeof d.rideId === 'string' && !!d.rideId && d.rideId.length <= SYNC_MAX_ID_LENGTH)
+        || (d.type === 'witness' && keys === 'circle,post,type' && HEX32.test(String(d.circle)) && HEX32.test(String(d.post))));
+    } catch { ok = false; }
+    if (!ok) return no('invalid', 'not a sign request');
+    if (d.type === 'claim' && (await rideState(String(d.rideId))) !== 'here') return no('deleted', 'no such ride on the phone');
+    if (!allowed()) return no('revoked', 'access was taken away');
+    /** @type {any[]} */
+    const list = (await kv.get(SIGN_REQUESTS)) ?? [];
+    const key = (/** @type {any} */ r) => (r.type === 'challenge' ? `c:${r.rules.id}` : r.type === 'claim' ? `a:${r.coordinate}:${r.rideId}` : `w:${r.circle}:${r.post}`);
+    const entry = { id: w.id, device: w.device, ...d, at: now() };
+    await kv.set(SIGN_REQUESTS, [...list.filter((r) => key(r) !== key(entry)), entry].slice(-MAX_SHARE_REQUESTS));
+    onChange('sign-requests', w.id);
+    return OK;
+  }
+
   /** @param {DeviceWrite} w @param {() => boolean} allowed @returns {Promise<Answer>} */
   async function store(w, allowed) {
     switch (w.collection) {
@@ -341,6 +374,7 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
       case 'wellness': return wellness(w, allowed);
       case 'shoes': return shoes(w, allowed);
       case 'share-requests': return shareRequest(w, allowed);
+      case 'sign-requests': return signRequest(w, allowed);
       default: return no('invalid', 'not supported');
     }
   }
@@ -351,6 +385,13 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
     /** answered (shared or declined) @param {string} id */
     dropShareRequest: (id) => inTurn(async () => {
       await kv.set(SHARE_REQUESTS, (/** @type {any[]} */ ((await kv.get(SHARE_REQUESTS)) ?? [])).filter((r) => r.id !== id));
+    }),
+
+    /** what computers asked the phone to sign, waiting for the rider */
+    signRequests: () => inTurn(async () => /** @type {any[]} */ ((await kv.get(SIGN_REQUESTS)) ?? [])),
+    /** answered (signed or declined) @param {string} id */
+    dropSignRequest: (id) => inTurn(async () => {
+      await kv.set(SIGN_REQUESTS, (/** @type {any[]} */ ((await kv.get(SIGN_REQUESTS)) ?? [])).filter((r) => r.id !== id));
     }),
 
     apply: (w, allowed) => inTurn(async () => {

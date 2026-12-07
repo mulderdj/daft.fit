@@ -33,10 +33,14 @@ export type CircleMessage =
   | { t: "accept"; circle: string; code: string }
   | { t: "key"; circle: string; name: string; epoch: string; key: string; members: string[] }
   | { t: "leave"; circle: string }
-  | { t: "removed"; circle: string };
+  | { t: "removed"; circle: string }
+  // Phase 9b: a member witnessed the athlete's award after re-grading the circle's .fit
+  | { t: "witness"; circle: string; coordinate: string; proof: string; sig: string };
 
 export interface CirclePostFile { url: string; sha256: string; size: number; key: string }
-export interface CirclePostPayload { v: number; summary: SharedSummary; file: CirclePostFile | null }
+/** Phase 9b: the athlete's claim for this ride, so circle members can witness it */
+export interface CirclePostClaim { coordinate: string; proof: string }
+export interface CirclePostPayload { v: number; summary: SharedSummary; file: CirclePostFile | null; claim?: CirclePostClaim }
 
 export interface Template { kind: number; created_at: number; tags: string[][]; content: string }
 interface SignedEvent extends Template { id: string; pubkey: string; sig: string }
@@ -65,6 +69,10 @@ export function readCircleMessage(value: unknown): CircleMessage | null {
     case "leave":
     case "removed":
       return { t: v.t, circle: v.circle };
+    case "witness":
+      return typeof v.coordinate === "string" && /^30009:[0-9a-f]{64}:daft\.fit:challenge:[0-9a-f]{16}$/.test(v.coordinate)
+        && typeof v.proof === "string" && v.proof.length <= 1000 && typeof v.sig === "string" && /^[0-9a-f]{128}$/.test(v.sig)
+        ? { t: "witness", circle: v.circle, coordinate: v.coordinate, proof: v.proof, sig: v.sig } : null;
     default:
       return null;
   }

@@ -29,7 +29,7 @@ export const TIERS = ["bronze", "silver", "gold", "signature"] as const;
 export const SPORTS = ["cycling", "running", "multisport"] as const;
 export const EMBLEMS = ["circle", "hexagon", "shield", "diamond", "chevron", "triangle"] as const;
 export const TITLE_MAX_BYTES = 64;
-export const DESCRIPTION_MAX_BYTES = 140;
+export const DESCRIPTION_MAX_BYTES = 120;   // with every other field at its limit, the Invite QR link stays under 520 bytes
 export const MAX_STEPS = 16;
 
 export type Tier = (typeof TIERS)[number];
@@ -341,6 +341,128 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
     const t = buildChallengeTemplate(rules, createdAt);
     const id = bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, pubkey, t.created_at, t.kind, t.tags, t.content]))));
     return parseChallenge({ ...t, pubkey, id, sig } as Event);
+  } catch {
+    return null;
+  }
+}
+
+// ---------- club cards and invite links ----------
+//
+// A club card is the organizer's signed name and emblem for one club (NIP-78
+// app data, kind 30078). Scanning a club's Invite QR shows the card and Join
+// Club; a challenge's Invite QR carries the whole signed challenge. Both work
+// offline: the link holds the signed event, checked on a fresh copy.
+
+export const CLUB_CARD_KIND = 30078;
+export const CLUB_CARD_D_PREFIX = "daft.fit:club:";
+export const CHALLENGE_LINK = "daftfit://challenge?";
+export const CLUB_LINK = "daftfit://club?";
+export const INVITE_LINK_MAX = 520;
+const CLUB_COMPACT_VERSION = 1;
+
+export interface ClubCardFields { id: string; name: string; emblem?: { shape: EmblemShape; color: string } }
+export interface ClubCard { issuer: string; d: string; card: ClubCardFields; event: Event }
+
+function checkClubCard(c: ClubCardFields): ClubCardFields {
+  if (!HEX16.test(c.id)) bad("Bad club id");
+  if (typeof c.name !== "string" || !c.name.trim() || c.name !== c.name.trim() || bytes(c.name) > TITLE_MAX_BYTES) bad("Bad club name");
+  if (c.emblem !== undefined && (!EMBLEMS.includes(c.emblem.shape) || !COLOR.test(c.emblem.color))) bad("Bad emblem");
+  return c;
+}
+
+export function buildClubCardTemplate(card: ClubCardFields, createdAt: number): EventTemplate {
+  const c = checkClubCard(card);
+  if (!intIn(createdAt, 0, 0xffffffff)) bad("Bad time");
+  const tags: string[][] = [["d", CLUB_CARD_D_PREFIX + c.id], ["name", c.name]];
+  if (c.emblem) tags.push(["emblem", c.emblem.shape, c.emblem.color]);
+  return { kind: CLUB_CARD_KIND, created_at: createdAt, tags, content: "" };
+}
+
+export function parseClubCard(event: Event): ClubCard | null {
+  try {
+    if (event?.kind !== CLUB_CARD_KIND || event.content !== "") return null;
+    const checked = verified(event);
+    if (!checked) return null;
+    const d = checked.tags.find((t) => t[0] === "d")?.[1] ?? "";
+    if (!d.startsWith(CLUB_CARD_D_PREFIX)) return null;
+    const emblem = checked.tags.find((t) => t[0] === "emblem");
+    const card: ClubCardFields = { id: d.slice(CLUB_CARD_D_PREFIX.length), name: checked.tags.find((t) => t[0] === "name")?.[1] ?? "",
+      ...(emblem ? { emblem: { shape: emblem[1] as EmblemShape, color: emblem[2] } } : {}) };
+    if (JSON.stringify(buildClubCardTemplate(card, checked.created_at).tags) !== JSON.stringify(checked.tags)) return null;
+    return { issuer: checked.pubkey, d, card, event: checked };
+  } catch (err) {
+    if (err instanceof ChallengeError) return null;
+    throw err;
+  }
+}
+
+/** version(1) pubkey(32) sig(64) created_at(4) id(8) hasEmblem(1) [shape(1) color(3)] name(rest) */
+export function encodeClubCard(event: Event): Uint8Array {
+  const c = parseClubCard(event);
+  if (!c) bad("Not a club card");
+  const out: number[] = [CLUB_COMPACT_VERSION, ...hexToBytes(event.pubkey), ...hexToBytes(event.sig)];
+  for (let i = 3; i >= 0; i--) out.push((event.created_at >>> (8 * i)) & 0xff);
+  out.push(...hexToBytes(c!.card.id), c!.card.emblem ? 1 : 0);
+  if (c!.card.emblem) out.push(EMBLEMS.indexOf(c!.card.emblem.shape), ...hexToBytes(c!.card.emblem.color.slice(1)));
+  out.push(...utf8ToBytes(c!.card.name));
+  return Uint8Array.from(out);
+}
+
+export function decodeClubCard(data: Uint8Array): ClubCard | null {
+  try {
+    let i = 0;
+    const take = (n: number) => { if (i + n > data.length) bad("Short"); const b = data.subarray(i, i + n); i += n; return b; };
+    if (take(1)[0] !== CLUB_COMPACT_VERSION) return null;
+    const pubkey = bytesToHex(take(32)), sig = bytesToHex(take(64));
+    const createdAt = take(4).reduce((v, b) => v * 256 + b, 0);
+    const card: ClubCardFields = { id: bytesToHex(take(8)), name: "" };
+    const hasEmblem = take(1)[0];
+    if (hasEmblem > 1) return null;
+    if (hasEmblem) card.emblem = { shape: EMBLEMS[take(1)[0]], color: "#" + bytesToHex(take(3)) };
+    card.name = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(i));
+    const t = buildClubCardTemplate(card, createdAt);
+    const id = bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, pubkey, t.created_at, t.kind, t.tags, t.content]))));
+    return parseClubCard({ ...t, pubkey, id, sig } as Event);
+  } catch {
+    return null;
+  }
+}
+
+const toBase64Url = (b: Uint8Array) => {
+  let s = "";
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const fromBase64Url = (s: string) => {
+  if (!/^[A-Za-z0-9_-]+$/.test(s)) bad("Bad link");
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+};
+
+/** The Invite QR link for a signed challenge or club card; throws past the QR limit. */
+export function inviteLink(event: Event): string {
+  const link = event?.kind === CHALLENGE_KIND ? CHALLENGE_LINK + toBase64Url(encodeChallenge(event))
+    : event?.kind === CLUB_CARD_KIND ? CLUB_LINK + toBase64Url(encodeClubCard(event)) : bad("Nothing to invite to");
+  if (link.length > INVITE_LINK_MAX) bad("Too long for an Invite QR");
+  return link;
+}
+
+export type Invite = { type: "challenge"; challenge: Challenge } | { type: "club"; club: ClubCard };
+
+/** Reads a scanned or pasted invite link; null when it isn't one or doesn't check out. */
+export function readInviteLink(link: string): Invite | null {
+  try {
+    const s = String(link ?? "").trim();
+    if (s.length > INVITE_LINK_MAX) return null;
+    if (s.startsWith(CHALLENGE_LINK)) {
+      const challenge = decodeChallenge(fromBase64Url(s.slice(CHALLENGE_LINK.length)));
+      return challenge ? { type: "challenge", challenge } : null;
+    }
+    if (s.startsWith(CLUB_LINK)) {
+      const club = decodeClubCard(fromBase64Url(s.slice(CLUB_LINK.length)));
+      return club ? { type: "club", club } : null;
+    }
+    return null;
   } catch {
     return null;
   }

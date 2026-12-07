@@ -10,7 +10,8 @@
 // peers this device knows, so removing a club takes effect at once.
 
 import {
-  AWARD_KIND, CHALLENGE_KIND, buildAwardTemplate, buildChallengeTemplate, buildTrophyCaseTemplate, parseAward, parseChallenge,
+  AWARD_KIND, CHALLENGE_KIND, buildAwardTemplate, buildChallengeTemplate, buildClubCardTemplate, buildTrophyCaseTemplate,
+  inviteLink, parseAward, parseChallenge, readInviteLink, verifyWitness,
 } from '../daft-protocol/challenges.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
 
@@ -160,7 +161,60 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     return events.map((/** @type {any} */ e) => { try { return keepDefinition(e); } catch { return null; } }).filter(Boolean);
   }
 
-  return { definitions, definition, keepDefinition, create, claim, keepAward, awards, unlockedStages, publishTrophyCase, fetchFrom, AWARD_KIND };
+  /**
+   * A circle partner witnessed one of the rider's awards: add the mark,
+   * publish the award again with every witness, and delete the older copy.
+   * Marks that don't check out, or for an award the rider doesn't have, are
+   * ignored.
+   * @param {{from: string, coordinate: string, proof: string, sig: string}} mark
+   */
+  async function takeWitness({ from, coordinate, proof, sig }) {
+    const me = getPubkey();
+    const mine = awards({ athlete: me }).filter((a) => a.coordinate === coordinate && a.proofJson === proof)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (!mine || !verifyWitness({ pubkey: from, sig }, me, coordinate, proof)) return null;
+    if (mine.witnesses.some((w) => w.pubkey === from)) return mine;
+    const template = buildAwardTemplate({ athlete: me, coordinate, proof: mine.proof, witnesses: [...mine.witnesses, { pubkey: from, sig }],
+      createdAt: Math.max(nowS(), mine.createdAt + 1) });
+    const { event } = await sharing.publish(template);
+    const next = keepAward(event);
+    const s = load();
+    s.awards = s.awards.filter((e) => e.id !== mine.id);
+    save(s);
+    await sharing.publish({ kind: 5, created_at: nowS(), content: '', tags: [['e', mine.id], ['k', String(AWARD_KIND)]] });
+    return next;
+  }
+
+  /** Makes and publishes a club card (name and emblem) for the rider's club. @param {{name: string, emblem?: any, id?: string}} card */
+  async function createClub({ name, emblem, id }) {
+    const template = buildClubCardTemplate({ id: id ?? newChallengeId(), name, ...(emblem ? { emblem } : {}) }, nowS());
+    const { event } = await sharing.publish(template);
+    return { event, link: inviteLink(event) };
+  }
+
+  /** What an Invite QR or link holds, without acting on it. @param {string} link */
+  const openInvite = (link) => readInviteLink(link);
+
+  /**
+   * Acts on an invite: a challenge is kept; a club is added to the rider's
+   * clubs and its challenges are fetched when the rider's servers answer.
+   * Works offline: the link carries the signed event.
+   * @param {string} link
+   */
+  async function acceptInvite(link) {
+    const invite = readInviteLink(link);
+    if (!invite) throw new Error('This invite is not valid');
+    if (invite.type === 'challenge') return { ...invite, challenge: keepDefinition(invite.challenge.event) };
+    clubs.subscribe({ pubkey: invite.club.issuer, name: invite.club.card.name });
+    let fetched = [];
+    try { fetched = await fetchFrom(invite.club.issuer); } catch { /* offline: fetched later */ }
+    return { ...invite, challenges: fetched };
+  }
+
+  return {
+    definitions, definition, keepDefinition, create, claim, keepAward, awards, unlockedStages, publishTrophyCase, fetchFrom,
+    takeWitness, createClub, openInvite, acceptInvite, AWARD_KIND,
+  };
 }
 
 export { createChallenges, stageWorkout, newChallengeId };

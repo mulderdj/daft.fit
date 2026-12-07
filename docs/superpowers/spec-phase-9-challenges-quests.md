@@ -1,6 +1,6 @@
 # Phase 9b: challenges, quests and opt-in leaderboards
 
-Status: design input from DJ, 2026-12-07; audit and batch plan added 2026-12-07 (sections 4 to 7), approved 2026-12-07, Batch 1 built (section 8). Parent: `spec-phase-9-sharing.md`, section 5.
+Status: design input from DJ, 2026-12-07; audit and batch plan added 2026-12-07 (sections 4 to 7), approved 2026-12-07, Batches 1 and 2 built (section 8). Parent: `spec-phase-9-sharing.md`, section 5.
 
 ## Community badge value, zero-authority curation and consumer UX
 
@@ -173,3 +173,28 @@ Found while building:
 - `verifyEvent` (nostr-tools) remembers its answer on the object it checked, so a copy changed afterwards still
   passed. Challenge and award parsing now checks a fresh copy. 9a's parsers read events fresh from relays.
 - Pulling the clubs list from another device adds clubs; it doesn't remove ones dropped elsewhere.
+
+**Batch 2 (2026-12-07).**
+- **QR codes:** `qr-code.js` now goes up to version 15 (520 bytes); every length up to 520 bytes scans back
+  exactly (jsQR) at 3 and 6 px per module.
+- **Invites:** `challenges.ts` adds club cards (kind 30078, name and emblem) and invite links
+  (`daftfit://challenge?`, `daftfit://club?`) holding the signed event, checked on a fresh copy. Joining works
+  offline; a club's challenges are fetched once the rider's servers answer.
+- **Witnessing:**
+  - `share-circles.js` lets a circle post carry the athlete's claim, and puts the workout steps and FTP into the
+    circle's `.fit` when it has power.
+  - The new `witness` circle message is taken only from a current member of that circle.
+  - `witness.js` offers Verify only after this device decrypts the circle's `.fit`, re-grades it and gets a pass
+    that matches the claim. It answers `no-file` without the file.
+  - The athlete's phone adds each witness, publishes the award again and deletes the older copy.
+- **Sign requests:** a new `sign-requests` collection under the `share` scope, with phone feature `sign`, carries
+  `challenge`, `claim` and `witness` requests. `sign-requests.js` carries them out on the phone after the rider
+  confirms, grading its own copy.
+- **Tests:** `test/daft-witness.spec.mjs`, sign requests in `test/daft-phone-sync.spec.mjs`.
+
+Found while building:
+- The circle copy is the redacted file, so a witness can't match the 48-bit fingerprint or recompute the W'bal
+  floor (it needs the athlete's CP and W'). A witness checks that the challenge passes on the copy, and that
+  duration (±2 % or 60 s), compliance (±2), drift (±0.5) and end time (±2 min) match the claim.
+- A block of sessions can't be witnessed from one post.
+- Descriptions are capped at 120 bytes, so a challenge with every field at its limit still fits the Invite QR.
