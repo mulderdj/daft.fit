@@ -1,6 +1,6 @@
 // @ts-check
 //
-// <shoes-panel>: the rider menu's Shoes tab. Each shoe with how far it ran
+// <shoes-panel>: shoes on You > Equipment. Each shoe with how far it ran
 // against its retire distance (a bar, a warning from 80 %), and Add, Edit,
 // Default and Retire. Distances in km or mi as the rider measures. The work
 // is in training/history.js and training/shoes.js; on a computer paired

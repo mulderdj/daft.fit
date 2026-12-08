@@ -5,8 +5,7 @@
 // a daft.fit account recovers it here from their backup (the text Backup
 // gave them, and its passphrase).
 //
-// Not once dismissed on this device (Account in the rider menu shows it
-// again), and not while riding.
+// Not once dismissed on this device (Settings > About shows it again), and not while riding.
 //
 
 import { xf } from '../functions.js';
@@ -61,7 +60,7 @@ class WelcomeScreen extends HTMLElement {
         this.show(welcomeMode({skipped: skipped && !force, riding: this.riding}));
     }
 
-    /** the rider menu's "Show the welcome screen" */
+    /** Settings > About: "Show the welcome screen" */
     reopen() {
         try { localStorage.removeItem(SKIPPED); } catch(e) {}
         return this.start({force: true});

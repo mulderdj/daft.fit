@@ -1,9 +1,9 @@
 // @ts-check
 //
-// <daft-panel>: Training circles (Phase 9), next to the challenges they
-// verify: invites, the circles with their members, new circle, join by link,
-// and the rider's DAFT.fit ID to give to a circle's owner. What is shared,
-// the servers and the backup are in Settings (<sharing-settings>,
+// <circles-panel>: Training circles (Phase 9), on You > Circles & clubs:
+// invites, the circles with their members, new circle, join by link, and the
+// rider's DAFT.fit ID to give to a circle's owner. What is shared, the
+// servers and the backup are in Settings (<sharing-settings>,
 // <account-backup>); requests from a computer in <phone-requests>.
 //
 
@@ -24,7 +24,7 @@ function esc(s) {
 
 const short = (/** @type {string} */ pk) => `${pk.slice(0, 8)}…${pk.slice(-4)}`;
 
-class DaftPanel extends HTMLElement {
+class CirclesPanel extends HTMLElement {
   connectedCallback() {
     this.abortController = new AbortController();
     const signal = { signal: this.abortController.signal };
@@ -172,8 +172,8 @@ class DaftPanel extends HTMLElement {
   }
 }
 
-if (!customElements.get('daft-panel')) {
-  customElements.define('daft-panel', DaftPanel);
+if (!customElements.get('circles-panel')) {
+  customElements.define('circles-panel', CirclesPanel);
 }
 
-export { DaftPanel };
+export { CirclesPanel };

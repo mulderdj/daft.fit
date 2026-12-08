@@ -3,6 +3,11 @@
 // <challenges-panel>: Clubs, Challenges, the builder, Verify in Training
 // Circles and the Trophy Case (Phase 9b Batch 3).
 //
+//   section="challenges"   You > Challenges & Trophy Case: join or add,
+//                          challenges, the builder, the Trophy Case
+//   section="clubs"        You > Circles & clubs: your clubs and Verify
+//   (no section)           all of it
+//
 // Plain words on every line: clubs, challenges, Invite QR, DAFT.fit ID. No
 // keys, event kinds or server names. A club counts only because the rider
 // added it; removing it never deletes a ride.
@@ -113,12 +118,14 @@ class ChallengesPanel extends HTMLElement {
 
   render() {
     if (this._builder) { this.innerHTML = this.flashHtml() + this.builderHtml(); return; }
+    const section = this.getAttribute('section');
+    const challengesPart = section !== 'clubs';
+    const clubsPart = section !== 'challenges';
     this.innerHTML = `${this.flashHtml()}
-      ${this.joinHtml()}
-      ${this.clubsHtml()}
-      ${this.challengesHtml()}
-      ${this.trophyHtml()}
-      ${this.circlesHtml()}`;
+      ${challengesPart ? this.joinHtml() : ''}
+      ${clubsPart ? this.clubsHtml() : ''}
+      ${challengesPart ? this.challengesHtml() + this.trophyHtml() : ''}
+      ${clubsPart ? this.circlesHtml() : ''}`;
   }
 
   flashHtml() {

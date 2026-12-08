@@ -1,7 +1,7 @@
 // @ts-check
 //
-// The Settings page's moving parts, now that what used to sit in the athlete
-// dialog's Account tab lives here:
+// The Settings page's moving parts, now that what used to sit in the old
+// athlete dialog's Account tab lives here:
 //
 //   <page-mount page="settings">   stamps its <template> while its page is on
 //                                  screen and clears it when the rider leaves,

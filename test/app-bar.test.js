@@ -62,17 +62,4 @@ describe('<app-bar> adaptive shell & active session mini-bar', () => {
         expect(pages).toContain('home');
         ac.abort();
     });
-
-    test('[data-open-rider-tab] opens <rider-menu> on requested tab', () => {
-        let openedTab = null;
-        document.body.innerHTML = `
-            <button type="button" data-open-rider-tab="account">Open</button>
-            <app-bar class="app-bar"></app-bar>`;
-        const fakeMenu = document.createElement('rider-menu');
-        fakeMenu.open = () => { openedTab = fakeMenu.tab; };
-        document.body.append(fakeMenu);
-
-        document.querySelector('[data-open-rider-tab="account"]').click();
-        expect(openedTab).toBe('account');
-    });
 });

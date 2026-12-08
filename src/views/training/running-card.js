@@ -77,7 +77,7 @@ class RunningCard extends ToggleCard {
         const th = offer ?
             `<p class="card__note pc-nudge" data-k="threshold">Your runs suggest a <span data-term="thresholdPace">threshold pace</span> of ${fmtPace(offer.pace)} /km (${pace ? `set: ${fmtPace(pace)}` : 'none set'}; from ${offer.runs} runs).
                 <button type="button" class="btn btn--secondary" data-use-pace="${offer.pace}">${esc(t('common.use'))} ${fmtPace(offer.pace)}</button></p>` :
-            `<p class="card__note" data-k="threshold">${pace ? `<span data-term="thresholdPace">Threshold pace</span>: ${fmtPace(pace)} /km.` : `Set your running threshold pace in <button type="button" class="btn btn--quiet" data-open-rider-tab="profile">${esc(t('settings.profileThresholds'))}</button> for the load of runs (rTSS).`}</p>`;
+            `<p class="card__note" data-k="threshold">${pace ? `<span data-term="thresholdPace">Threshold pace</span>: ${fmtPace(pace)} /km.` : `Set your running threshold pace in <a class="btn btn--quiet" href="#you/profile">${esc(t('settings.profileThresholds'))}</a> for the load of runs (rTSS).`}</p>`;
         return table + th;
     }
     onHeadClick(e) {

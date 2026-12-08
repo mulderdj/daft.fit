@@ -131,7 +131,7 @@ describe('the power profile card', () => {
         const el = mount('profile-card', {weight: null});
         changed(model());
         expect(el.textContent).toMatch(/Profile & Thresholds/);
-        expect(el.querySelector('[data-open-rider-tab="profile"]')).not.toBeNull();
+        expect(el.querySelector('a[href="#you/profile"]')).not.toBeNull();
         expect(el.textContent).not.toMatch(/NaN|Infinity/);
     });
 });

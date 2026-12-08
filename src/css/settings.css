@@ -599,7 +599,6 @@ battery-level.critical::before { background-color: var(--danger); }
         grid-row: 2 / span 8;
     }
 
-    .settings__athlete,
     .settings__connectors,
     .settings__ride,
     .settings__sharing,

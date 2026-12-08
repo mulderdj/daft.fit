@@ -1,0 +1,156 @@
+/*
+ * You page (#you): the athlete header, the request line, and one row per
+ * section; a row opens its section as its own view. One column on phones,
+ * the rows as a two-column grid from 900 px.
+ */
+
+@layer pages {
+you-page {
+    display: block;
+}
+
+/* the page heads here do not wait for the Feed's styles */
+.you__head,
+.you__view-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+}
+
+.you__head .page-head__title,
+.you__view-head .page-head__title {
+    margin: 0 auto 0 0;
+    min-width: 0;
+    font-size: var(--text-l);
+    font-weight: var(--weight-black);
+}
+
+.you__head .page-head__gear {
+    flex: none;
+}
+
+.you__head .page-head__gear svg,
+.you__back svg {
+    fill: currentColor;
+}
+
+.you__who {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-2);
+}
+
+.you__who-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.you__name {
+    margin: 0;
+    font-size: var(--text-l);
+    font-weight: var(--weight-black);
+    overflow-wrap: anywhere;
+}
+
+.you__where {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.you__id {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.you__id code {
+    color: var(--ink);
+}
+
+.you__flash {
+    margin: 0 0 var(--space-2);
+}
+
+.you__flash[hidden] {
+    display: none;
+}
+
+.you__requests {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    border-color: var(--accent);
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.you__requests-go {
+    flex: none;
+    color: var(--accent);
+    font-weight: var(--weight-medium);
+}
+
+.you__rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+}
+
+.you__row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--tap);
+    color: var(--ink);
+    text-decoration: none;
+    transition: background-color var(--ease);
+}
+
+.you__row:hover {
+    background-color: var(--surface-2);
+}
+
+.you__row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+.you__row-title {
+    font-weight: var(--weight-medium);
+}
+
+.you__row-hint {
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+
+.you__row-chevron {
+    flex: none;
+    fill: var(--muted);
+}
+
+@media (min-width: 600px) {
+    .you__head .page-head__title,
+    .you__view-head .page-head__title {
+        font-size: var(--text-xl);
+    }
+}
+
+@media (min-width: 900px) {
+    .you__rows {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+}

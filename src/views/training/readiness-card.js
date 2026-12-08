@@ -51,7 +51,7 @@ class ReadinessCard extends HTMLElement {
                 <ul class="rd-reasons list-reset">${r.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
                 ${plan}
                 ${noGarmin ? (d.viewing ? `<p class="card__note">${d.viewing.health ? 'No health data from Garmin yet.' : 'Health data isn\'t shared with you.'}</p>` :
-                    '<p class="card__note">Connect Garmin in the rider menu for HRV, resting heart rate and sleep.</p>') : ''}
+                    '<p class="card__note">Connect Garmin in Settings, Connectors for HRV, resting heart rate and sleep.</p>') : ''}
             </div>`;
     }
 }

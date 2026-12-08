@@ -116,9 +116,10 @@ describe('Alt+number page shortcuts', () => {
     };
     beforeEach(() => { document.body.innerHTML = ''; });
 
-    test('Alt+2 opens Feed, Alt+4 Progress', () => {
+    test('Alt+2 opens Feed, Alt+4 Progress, Alt+5 You', () => {
         expect(pageFor({key: '2', altKey: true})).toEqual(['training']);
         expect(pageFor({key: '4', altKey: true})).toEqual(['progress']);
+        expect(pageFor({key: '5', altKey: true})).toEqual(['you']);
     });
     test('other combinations leave the page alone', () => {
         expect(pageFor({key: '2', altKey: true, shiftKey: true})).toEqual([]);

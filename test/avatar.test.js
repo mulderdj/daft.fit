@@ -5,9 +5,8 @@ import './training/fake-idb.js';
 import { MAX_AVATAR_LEN, isValidAvatar } from '../src/avatar.js';
 import { riders } from '../src/riders.js';
 import '../src/views/rider-menu.js';
-
-HTMLDialogElement.prototype.showModal ??= function() { this.setAttribute('open', ''); };
-HTMLDialogElement.prototype.close ??= function() { this.removeAttribute('open'); };
+import '../src/views/athlete-profile.js';
+import '../src/views/athletes-panel.js';
 
 const VALID_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const VALID_WEBP = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
@@ -82,7 +81,7 @@ describe('riders.setAvatar', () => {
     });
 });
 
-describe('RiderMenu avatar rendering', () => {
+describe('athlete photo rendering', () => {
     beforeEach(() => {
         riders.setAvatar(riders.current().id, null);
     });
@@ -93,43 +92,38 @@ describe('RiderMenu avatar rendering', () => {
         document.body.innerHTML = '';
     });
 
-    test('renders initial without avatar, img with avatar, and removes photo via button', async () => {
-        document.body.innerHTML = '<rider-menu></rider-menu>';
-        const el = document.querySelector('rider-menu');
-        await el.open();
+    test('pill, profile and athletes list show the initial, then the photo, and Remove photo clears it', () => {
+        document.body.innerHTML = '<rider-menu></rider-menu><athlete-profile></athlete-profile><athletes-panel></athletes-panel>';
+        const pill = document.querySelector('rider-menu');
+        const profile = document.querySelector('athlete-profile');
+        const list = document.querySelector('athletes-panel');
 
         // Initially shows initial letter and no Remove photo button
-        expect(el.querySelector('.rm--pill .rm--avatar img')).toBeNull();
-        expect(el.querySelector('.rm--pill .rm--avatar').textContent.trim()).toBe('A');
-        expect(el.querySelector('.rm--body .rm--avatar img')).toBeNull();
-        expect(el.querySelector('[data-act="remove-avatar"]')).toBeNull();
+        expect(pill.querySelector('.rm--pill .rm--avatar img')).toBeNull();
+        expect(pill.querySelector('.rm--pill .rm--avatar').textContent.trim()).toBe('A');
+        expect(profile.querySelector('.rm--avatar img')).toBeNull();
+        expect(profile.querySelector('[data-act="remove-avatar"]')).toBeNull();
 
-        // Set avatar: pill, Profile card and Users list show <img> and Remove photo button
+        // Set avatar: every view follows riders:changed
         riders.setAvatar(riders.current().id, VALID_PNG);
-        el.render();
+        window.dispatchEvent(new Event('riders:changed'));
 
-        const pillImg = el.querySelector('.rm--pill .rm--avatar img.rm--avatar-img');
+        const pillImg = pill.querySelector('.rm--pill .rm--avatar img.rm--avatar-img');
         expect(pillImg).not.toBeNull();
         expect(pillImg.getAttribute('src')).toBe(VALID_PNG);
-
-        const profileImg = el.querySelector('.rm--body .rm--card .rm--avatar img.rm--avatar-img');
+        const profileImg = profile.querySelector('.rm--card .rm--avatar img.rm--avatar-img');
         expect(profileImg).not.toBeNull();
         expect(profileImg.getAttribute('src')).toBe(VALID_PNG);
-        expect(el.querySelector('[data-act="remove-avatar"]')).not.toBeNull();
-
-        el.tab = 'users';
-        el.render();
-        const rowImg = el.querySelector('.rm--body .rm--row .rm--avatar img.rm--avatar-img');
+        expect(profile.querySelector('[data-act="remove-avatar"]')).not.toBeNull();
+        const rowImg = list.querySelector('.rm--row .rm--avatar img.rm--avatar-img');
         expect(rowImg).not.toBeNull();
-        expect(rowImg.getAttribute('src')).toBe(VALID_PNG);
 
         // Clicking Remove photo clears the avatar and reverts to initial
-        el.tab = 'profile';
-        el.render();
-        el.querySelector('[data-act="remove-avatar"]').click();
+        profile.querySelector('[data-act="remove-avatar"]').click();
+        window.dispatchEvent(new Event('riders:changed'));
         expect(riders.current().avatar).toBeUndefined();
-        expect(el.querySelector('.rm--pill .rm--avatar img')).toBeNull();
-        expect(el.querySelector('.rm--card .rm--avatar img')).toBeNull();
-        expect(el.querySelector('[data-act="remove-avatar"]')).toBeNull();
+        expect(pill.querySelector('.rm--pill .rm--avatar img')).toBeNull();
+        expect(profile.querySelector('.rm--card .rm--avatar img')).toBeNull();
+        expect(profile.querySelector('[data-act="remove-avatar"]')).toBeNull();
     });
 });

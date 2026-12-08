@@ -25,6 +25,7 @@
         <link href="css/workouts.css" rel="stylesheet"/>
         <link href="css/settings.css" rel="stylesheet"/>
         <link href="css/rider-menu.css" rel="stylesheet"/>
+        <link href="css/you.css" rel="stylesheet"/>
         <link rel="manifest" href="/manifest.webmanifest">
     </head>
 
@@ -591,6 +592,10 @@
                 </div> <!-- workout-list -->
             </div>
 
+            <div id="you-page" class="page" page="you">
+                <you-page class="page-content"></you-page>
+            </div>
+
             <div id="settings-page" class="page" page="settings">
                 <header class="page-head page-content">
                     <span class="page-head__rider" data-rider-slot></span>
@@ -626,19 +631,6 @@
                         <a class="settings__index-link" href="#settings/storage" data-i18n="settings.storage">Storage</a>
                         <a class="settings__index-link" href="#settings/about" data-i18n="settings.about">About</a>
                     </nav>
-                    <section class="card list--sub-section settings__options settings__athlete" aria-labelledby="settings-athlete-title">
-                        <div class="list--row--outer">
-                            <div class="list--row--inner list--heading--cont">
-                                <h2 id="settings-athlete-title" class="list--sub-heading card__title" data-i18n="settings.athlete">Athlete</h2>
-                            </div>
-                        </div>
-                        <div class="list--row--outer settings__athlete-only">
-                            <div class="list--row--inner option list-row">
-                                <div class="option--name"><span data-i18n="settings.profileThresholds">Profile &amp; Thresholds</span> <small class="option--hint" data-i18n="settings.profileThresholdsHint">FTP, weight, heart rate and pace zones</small></div>
-                                <button type="button" class="option--value btn btn--secondary" data-open-rider-tab="profile" data-i18n="common.edit">Edit</button>
-                            </div>
-                        </div>
-                    </section>
 
                     <section class="card list--sub-section settings__options settings__connectors" data-settings-section="connectors" aria-labelledby="settings-connectors-title">
                         <div class="list--row--outer">
@@ -1521,8 +1513,21 @@
                         </svg>
                         <span class="app-bar__tab-label" data-i18n="nav.progress">Progress</span>
                     </page-btn>
-                    <page-btn id="settings-tab-btn"
+                    <page-btn id="you-tab-btn"
                               class="app-bar__tab"
+                              prop="page"
+                              effect="page-set"
+                              param="you"
+                              also="settings">
+                        <svg class="app-bar__tab-icon" width="24" height="24">
+                            <use href="#icon-person"></use>
+                        </svg>
+                        <span class="app-bar__tab-label" data-i18n="nav.you">You</span>
+                        <span class="app-bar__badge" data-you-badge hidden></span>
+                    </page-btn>
+                    <!-- desktop rail only: Settings pinned at the bottom -->
+                    <page-btn id="settings-tab-btn"
+                              class="app-bar__tab app-bar__tab--pinned"
                               prop="page"
                               effect="page-set"
                               param="settings">

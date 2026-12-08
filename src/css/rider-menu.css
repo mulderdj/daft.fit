@@ -1,7 +1,7 @@
 /*
- * Rider menu: the rider pill (Ride page header) and its dialog with
- * Profile, Account, Ride history and Users. Built from the shared
- * components; this file only arranges them. Full screen on phones.
+ * Rider pill (page headers, opens You) and the panels You shows: profile,
+ * equipment, challenges, circles and athletes (the rm-- classes). Built from
+ * the shared components; this file only arranges them.
  */
 
 @layer pages {
@@ -108,78 +108,12 @@ rider-menu {
 .rm--pill[data-sync="offline"] .rm--dot { background-color: var(--warn); }
 .rm--pill[data-sync="error"] .rm--dot   { background-color: var(--danger); }
 
-/* ---------- dialog ---------- */
-
-.rm--dialog {
-    width: min(720px, calc(100vw - 2 * var(--space-4)));
-    max-height: min(86dvh, 900px);
-    padding: 0;
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-m);
-    background-color: var(--surface);
-    color: var(--ink);
-    text-align: left;
-    overflow: hidden;
-}
-
-.rm--dialog[open] {
-    display: flex;
-    flex-direction: column;
-}
-
-.rm--dialog::backdrop {
-    background-color: var(--overlay);
-}
-
-.rm--head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-2) 0 var(--space-3);
-    border-bottom: var(--line-w) solid var(--line);
-}
-
-.rm--tabs.tabs {
-    flex: 1;
-    border-bottom: 0;
-}
-
-.rm--close {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: var(--tap);
-    height: var(--tap);
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--text-xl);
-    cursor: pointer;
-}
-
-.rm--close:hover {
-    background-color: var(--surface-2);
-    color: var(--ink);
-}
-
 .rm--flash {
     margin: var(--space-3) var(--space-4) 0;
 }
 
 .rm--flash[hidden] {
     display: none;
-}
-
-.rm--body {
-    padding: var(--space-3);
-    overflow-y: auto;
-}
-
-@media (max-width: 599px) {
-    .rm--body {
-        padding: var(--space-2) var(--space-3);
-    }
 }
 
 .rm--lead {
@@ -282,7 +216,7 @@ rider-menu {
     font-weight: var(--weight-medium);
 }
 
-.rm--body hr-thresholds {
+athlete-profile hr-thresholds {
     margin-top: var(--space-1);
 }
 
@@ -540,24 +474,9 @@ a.rm--sent:hover {
     color: var(--warn);
 }
 
-/* ---------- phones: full-screen dialog ---------- */
+/* ---------- phones ---------- */
 
 @media (max-width: 599px) {
-    .rm--dialog {
-        width: 100vw;
-        max-width: 100vw;
-        height: 100dvh;
-        max-height: 100dvh;
-        margin: 0;
-        border: 0;
-        border-radius: 0;
-        /* the app runs edge to edge: keep the tabs below the status bar and
-           the last field above the navigation bar */
-        box-sizing: border-box;
-        padding-top: env(safe-area-inset-top, 0px);
-        padding-bottom: env(safe-area-inset-bottom, 0px);
-    }
-
     .rm--row.list-row {
         flex-wrap: wrap;
     }

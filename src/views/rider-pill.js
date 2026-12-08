@@ -1,7 +1,8 @@
 // @ts-check
 //
 // Where the athlete pill (<rider-menu>) sits: in .ride__header on the Ride
-// page, and in the active page's [data-rider-slot] everywhere else.
+// page, and in the active page's [data-rider-slot] everywhere else. You shows
+// the photo itself, so there the pill waits in the Feed header, out of sight.
 //
 //   startRiderPill()    once at start: follows the page on screen
 //   placeRiderMenu()    after a page draws a new slot

@@ -164,7 +164,7 @@ class ProfileCard extends ModelCardBase {
         if(!m) { this.innerHTML = `${head}<p class="card__note">Working out your profile…</p>`; return; }
         const p = powerProfile({meanMax: m.meanMax, ftp: d.ftp, weight: d.weight, table});
         if(p.needsWeight) {
-            this.innerHTML = `${head}<p class="mc-missing">Set your weight in <button type="button" class="btn btn--quiet" data-open-rider-tab="profile">Profile &amp; Thresholds</button> to see your power profile in W/kg.</p>`;
+            this.innerHTML = `${head}<p class="mc-missing">Set your weight in <a class="btn btn--quiet" href="#you/profile">Profile &amp; Thresholds</a> to see your power profile in W/kg.</p>`;
             return;
         }
         const top = CATEGORIES.length;

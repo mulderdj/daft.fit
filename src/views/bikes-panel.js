@@ -1,6 +1,6 @@
 // @ts-check
 //
-// <bikes-panel>: the Bikes section of the rider menu's Equipment tab, laid
+// <bikes-panel>: the Bikes section of You > Equipment, laid
 // out as <shoes-panel>. Each bike with its distance, hours and rides, and,
 // when it has a service interval, a bar to the next service. Add, Edit, Make
 // default (of its slot: indoor or outdoor), Log service (with Undo) and
