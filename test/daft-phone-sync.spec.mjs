@@ -77,6 +77,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
       sharesHealth: () => (connection.linked()?.scopes ?? []).includes('write:wellness'),
       sharesShoes: () => (connection.linked()?.features ?? []).includes('shoes'),
       sharesBikes: () => (connection.linked()?.features ?? []).includes('bikes'),
+      sharesNotes: () => (connection.linked()?.features ?? []).includes('notes'),
       sharesRequests: () => (connection.linked()?.features ?? []).includes('share') && (connection.linked()?.scopes ?? []).includes('share'),
       signsRequests: () => (connection.linked()?.features ?? []).includes('sign') && (connection.linked()?.scopes ?? []).includes('share'),
       rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
@@ -412,6 +413,57 @@ test('ratings and notes go both ways', async () => {
   assert.deepEqual(await p.waiting(), []);
 });
 
+test('notes go to the phone for a Garmin ride too, AI notes next to the rider\'s own; deleted on the phone is deleted here', async () => {
+  const p = await peers();
+  await p.connection.sync();
+  await idb.put('externalRides', { id: 'garmin-1', source: 'garmin', start: T0, duration: 600, day: '2026-12-07' });
+  await history.rateRide('garmin-1', 4);
+  await history.setRideNotes('garmin-1', 'legs fine');
+  const note = await history.addAiNote('garmin-1', 'Steady pacing.');
+  assert.equal((await history.addAiNote('garmin-1', 'Steady pacing.')).id, note.id);   // the same again is the same note
+  await p.connection.sync();
+  let there = await p.there.get('rideRatings', 'garmin-1');
+  assert.deepEqual([there.rpe, there.notes, there.aiNotes], [4, 'legs fine', [note]]);
+  // rated again here: the phone has this ride's rating now, so it goes there
+  await history.rateRide('garmin-1', 6);
+  await p.connection.sync();
+  there = await p.there.get('rideRatings', 'garmin-1');
+  assert.deepEqual([there.rpe, there.aiNotes.length, (await history.summaries())[0].rating], [6, 1, 6]);
+  await p.there.put('rideRatings', { ...there, aiNotes: null });
+  await p.connection.sync();
+  const [s] = await history.summaries();
+  assert.deepEqual([s.notes, s.aiNotes], ['legs fine', undefined]);
+  // not a note: refused
+  await p.layer.change([{ collection: 'ratings', id: 'garmin-1', record: { ...there, aiNotes: [{ id: 'x', at: 1, text: 'y'.repeat(2001) }] } }]);
+  await p.connection.sync();
+  assert.ok(p.notices.some((n) => n.kind === 'invalid' && n.collection === 'ratings'));
+});
+
+test('next to an older phone AI notes stay on the computer; the rider\'s own notes and rating still sync', async () => {
+  const p = await peers({ features: ['shoes', 'share', 'sign', 'bikes'] });
+  await p.addRide('r1', T0);
+  await p.connection.sync();
+  const note = await history.addAiNote('r1', 'Good.');
+  assert.deepEqual(await p.waiting(), []);
+  await history.setRideNotes('r1', 'mine');
+  await p.connection.sync();
+  const there = await p.there.get('rideRatings', 'r1');
+  assert.deepEqual([there.notes, there.aiNotes], ['mine', undefined]);
+  let [s] = await history.summaries();
+  assert.deepEqual([s.notes, s.aiNotes], ['mine', [note]]);
+  await history.removeAiNote('r1', note.id);
+  [s] = await history.summaries();
+  assert.equal(s.aiNotes, undefined);
+});
+
+test('notes taken away stay away, also the description from intervals.icu', async () => {
+  await peers();
+  await idb.put('externalRides', { id: 'icu-1', source: 'intervals', start: T0, duration: 600, day: '2026-12-07', notes: 'from icu' });
+  assert.equal((await history.summaries())[0].notes, 'from icu');
+  await history.setRideNotes('icu-1', '');
+  assert.equal((await history.summaries())[0].notes, null);
+});
+
 test('not allowed: it waits and says so, and goes once the rider allows it', async () => {
   const p = await peers({ scopes: ['read'] });
   await p.record('c1', T0);
@@ -655,7 +707,7 @@ test('shoes go both ways; the shoe of a run is the phone\'s rating; the phone\'s
   await p.there.put('rideSummaries', runOn('run1', '2026-12-06', 6000));
   await p.there.put('shoes', { id: 's1', name: 'Daily', startMeters: 0, retireMeters: 700000, isDefault: true, defaults: [{ from: '2026-12-01', to: null }], addedAt: '2026-12-01' });
   await p.connection.sync();
-  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign', 'bikes']);
+  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign', 'bikes', 'notes']);
   let report = await history.shoeReport();
   assert.deepEqual(report.map((r) => [r.shoe.id, r.metres, r.runs]), [['s1', 6000, 1]]);
 

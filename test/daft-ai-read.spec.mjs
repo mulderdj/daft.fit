@@ -71,7 +71,7 @@ test('empty ranges and a rider without data answer, they don\'t fail', async () 
   assert.deepEqual((await ask(r, 'get_health', { from: '2025-01-01', to: '2025-01-31' })).days, []);
   assert.deepEqual((await ask(r, 'get_plan', { from: '2025-01-01', to: '2025-01-31' })).entries, []);
   Object.assign(r, { rides: [], wellness: [], plan: [], workouts: [], files: new Map(), profile_: { ...r.profile_, ftp: 0, weight: 0 } });
-  for (const tool of Object.keys(TOOLS).filter((t) => TOOLS[t] !== 'plan' && t !== 'get_ride_analysis')) await ask(r, tool);
+  for (const tool of Object.keys(TOOLS).filter((t) => !['plan', 'notes'].includes(TOOLS[t]) && t !== 'get_ride_analysis')) await ask(r, tool);
   await assert.rejects(ask(r, 'get_ride_analysis', { ride_id: 'latest' }), /no cycling rides/);
 });
 
@@ -187,7 +187,7 @@ test('MCP: every read tool is there, says its units, and checks its input', asyn
   const asked = [];
   const client = await connect(t, async (tool, args) => { asked.push([tool, args]); return { ok: 1 }; });
   const { tools } = await client.listTools();
-  const reads = Object.keys(TOOLS).filter((n) => TOOLS[n] !== 'plan');
+  const reads = Object.keys(TOOLS).filter((n) => !['plan', 'notes'].includes(TOOLS[n]));
   for (const name of reads) {
     const tool = tools.find((x) => x.name === name);
     assert.ok(tool, name);

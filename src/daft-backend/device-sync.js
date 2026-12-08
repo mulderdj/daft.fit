@@ -383,7 +383,7 @@ async function useScopes({ phones, replica, rider, scopes, features }) {
   const has = scopes.includes('write:wellness');
   // a phone that just learnt shoes or bikes (its app was updated): everything again, so older records come too
   const knew = phones.get(rider)?.features ?? [];
-  const learnt = features !== undefined && ['shoes', 'bikes'].some((f) => features.includes(f) && !knew.includes(f));
+  const learnt = features !== undefined && ['shoes', 'bikes', 'notes'].some((f) => features.includes(f) && !knew.includes(f));
   phones.update(rider, { scopes, ...(features !== undefined ? { features } : {}), ...((has && !had) || learnt ? { cursor: 0 } : {}) });
   if (had && !has) await replica.drop(rider, 'wellness');
 }

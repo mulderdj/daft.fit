@@ -92,7 +92,7 @@ export interface PairingHello {
 
 /** What a paired computer may do; only the phone changes it. `read` is always there. */
 /** what this phone's app can sync beyond Phase 7's collections, named when pairing and signing in; an older phone names none */
-export const PHONE_FEATURES = Object.freeze(["shoes", "share", "sign", "bikes"] as const);
+export const PHONE_FEATURES = Object.freeze(["shoes", "share", "sign", "bikes", "notes"] as const);
 /** the features a phone named, as far as this app knows them */
 export const featuresOf = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((f): f is string => (PHONE_FEATURES as readonly string[]).includes(f)))] : [];

@@ -3,7 +3,8 @@
 // desktop app's main process (ai-bridge.cjs, which enforces it) and the MCP
 // server (server/mcp), so both know the same tools.
 //
-//   SCOPES   read: training; health: health data; plan: change the plan
+//   SCOPES   read: training; health: health data; plan: change the plan;
+//            notes: write notes on rides
 //   TOOLS    the scope each tool needs; a tool that isn't here doesn't exist
 //   OUTPUT   per tool, the fields that may leave the app. Everything else is
 //            dropped (allow), however it got into the answer
@@ -13,7 +14,7 @@
 // keeps the two equal).
 //
 
-const SCOPES = Object.freeze(['read', 'health', 'plan']);
+const SCOPES = Object.freeze(['read', 'health', 'plan', 'notes']);
 
 const TOOLS = Object.freeze({
     get_athlete: 'read',
@@ -29,6 +30,7 @@ const TOOLS = Object.freeze({
     remove_planned: 'plan',
     propose_plan: 'plan',
     apply_plan: 'plan',
+    add_ride_note: 'notes',
 });
 
 const ERRORS = Object.freeze({
@@ -36,6 +38,7 @@ const ERRORS = Object.freeze({
     'bad-key': 'This AI access key is not valid (any more). Create one in DAFT.fit: Account, AI access.',
     'no-health': 'This key may not read health data. The rider can create a key with health data allowed in DAFT.fit: Account, AI access.',
     'no-plan': 'This key may not plan or change workouts. The rider can create a key that may change the plan in DAFT.fit: Account, AI access.',
+    'no-notes': 'This key may not write notes on rides. The rider can create a key that may in DAFT.fit: Account, AI access.',
     'no-read': 'This key may not read training. The rider can create another key in DAFT.fit: Account, AI access.',
     'not-ready': 'DAFT.fit is still starting. Try again in a few seconds.',
     'other-rider': 'This key belongs to another athlete than the one open in DAFT.fit. Open that athlete in the app first.',
@@ -141,6 +144,7 @@ const OUTPUT = Object.freeze({
     list_rides: {...values('from to count note'), rides: [RIDE]},
     get_ride_analysis: {
         ride: RIDE,
+        ai_notes: [values('written text')],
         ...values(`rider_notes problem ftp_used_w threshold_hr_used_bpm moving_s paused_s laps np_w avg_hr_bpm intervals_from decoupling_pct efficiency_factor`),
         run: {
             ...values(`distance_m moving_s pace_s_per_km gap_s_per_km ngp_s_per_km threshold_pace_s_per_km rtss intensity elevation_gain_m elevation_loss_m
@@ -211,6 +215,7 @@ const OUTPUT = Object.freeze({
     propose_plan: {
         ...values('passed proposal_id goal note'), findings: FINDINGS, weeks: PLAN_WEEKS, days: [values('day name planned_tss duration_s')], replaces: ENTRIES,
     },
+    add_ride_note: values('added ride_id day name note'),
     apply_plan: {...values('applied already note'), planned: ENTRIES, replaced: ENTRIES, findings: FINDINGS},
 });
 

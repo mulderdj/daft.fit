@@ -39,6 +39,10 @@
     flex: 1 1 100%;
 }
 
+/* a comment or note: its delete button next to it */
+.dd-comments.dd-list .list-row { flex-wrap: nowrap; align-items: flex-start; }
+.dd-comments.dd-list .list-row__main { flex: 1; min-width: 0; }
+
 /* small graphs: a planned workout's profile, a ride's time in zones */
 .dd-graph {
     width: 100%;

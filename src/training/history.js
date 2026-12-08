@@ -38,6 +38,7 @@ import { isRecordedHere } from './ride-files.js';
 import { effectiveLoad, restingHrOn } from './load-sources.js';
 import { shoeTotals, withDefault, retired, newShoe, closed } from './shoes.js';
 import { bikeTotals, withDefaultBike, retiredBike, newBike } from './bikes.js';
+import { AI_NOTES_MAX } from './ai-notes.js';
 import { today as todayDay } from './dates.js';
 
 const SUMMARIES = 'rideSummaries';
@@ -118,6 +119,7 @@ async function summaries() {
     const hidden = await hiddenIds();
     const rated = await ratings();
     const noteMap = await notesByRide();
+    const aiNoted = await aiNotesByRide();
     const days = await wellnessMap();
     let thresholds = {};
     try { thresholds = remote.thresholds?.() ?? {}; } catch(e) { thresholds = {}; }
@@ -130,7 +132,7 @@ async function summaries() {
         if(rpeVal === null && Number.isInteger(s.rating)) rpeVal = s.rating;
         if(rpeVal === null && Number.isInteger(s.rpe)) rpeVal = s.rpe;
 
-        let resolvedNotes = s.notes ?? null;
+        let resolvedNotes = s.notes || null;
         for(const cid of candidateIds) {
             if(noteMap.has(cid)) { resolvedNotes = noteMap.get(cid); break; }
         }
@@ -139,6 +141,8 @@ async function summaries() {
         const load = effectiveLoad(s, {rating: rpeVal, thresholds, restingHr: restingHrOn(s.day, days)});
         const out = {...s, rawTss: Number.isFinite(s.tss) ? s.tss : null, ...load, rating: rpeVal, notes: resolvedNotes};
         if(isAnyHidden) out.hidden = true;
+        const aiNotes = [...new Set(candidateIds)].flatMap(cid => aiNoted.get(cid) ?? []).sort((a, b) => a.at - b.at);
+        if(aiNotes.length) out.aiNotes = aiNotes;
         return out;
     });
 }
@@ -204,19 +208,22 @@ async function ratingRecords() {
 }
 
 // a ride on the phone has its rating there; one recorded here keeps it here too
+// (its notes go to the phone for any ride: the phone gets Garmin rides by itself)
 async function putRating(id, patch) {
     const p = phone();
-    const there = p ? await p.hasRide(id) : false;
-    const existing = there ? (await ratingRecords()).find(r => r.id === id)
-        : await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
-    const record = {rpe: null, ...(existing ?? {}), id, ...patch, dirty: true};
+    const own = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
+    const isNote = 'notes' in patch || 'aiNotes' in patch;
+    const there = p ? await p.hasRide(id) || (await p.ratings()).has(id) || (isNote && !!p.sharesNotes?.()) : false;
+    const existing = there ? (await ratingRecords()).find(r => r.id === id) : own;
+    // what the phone's app doesn't know yet stays here, and it gets the rating without
+    const unknown = there ? [['shoeId', p.sharesShoes], ['bikeId', p.sharesBikes], ['aiNotes', p.sharesNotes]].filter(([, knows]) => !knows?.()).map(([k]) => k) : [];
+    const kept = Object.fromEntries(unknown.filter(k => own?.[k] != null).map(k => [k, own[k]]));
+    const record = {rpe: null, ...(existing ?? {}), ...kept, id, ...patch, dirty: true};
     if(there) {
-        // a phone that doesn't know shoes (or bikes) gets the rating without the shoe (or bike); it stays here
-        const {shoeId, bikeId, ...rest} = record;
-        const sent = {...rest, ...(p.sharesShoes?.() ? {shoeId} : {}), ...(p.sharesBikes?.() ? {bikeId} : {})};
+        const sent = Object.fromEntries(Object.entries(record).filter(([k]) => !unknown.includes(k)));
         await p.change([{collection: 'ratings', id, record: sent}]);
     }
-    if(!there || await idb.get(SUMMARIES, id)) await idb.put(RATINGS, record);
+    if(!there || own || await idb.get(SUMMARIES, id) || await idb.get(EXTERNAL, id)) await idb.put(RATINGS, record);
     changed();
 }
 
@@ -239,7 +246,69 @@ async function rateRide(id, rpe) {
 
 async function setRideNotes(id, notes) {
     if(!id) return;
-    await putRating(id, {notes: typeof notes === 'string' && notes.trim() ? notes.trim() : null});
+    const text = typeof notes === 'string' && notes.trim() ? notes.trim() : null;
+    await putRating(id, {notes: text});
+    if(text) return;
+    // taken away: not back from another copy of the ride, or from its description on intervals.icu
+    const ids = await copiesOf(id);
+    const noted = await notesByRide();
+    for(const other of ids) if(other !== id && noted.has(other)) await putRating(other, {notes: null});
+    for(const other of ids) {
+        const ext = await Promise.resolve(idb.get(EXTERNAL, other)).catch(() => null);
+        if(ext?.notes) await idb.put(EXTERNAL, {...ext, notes: ''});
+    }
+    changed();
+}
+
+async function copiesOf(id) {
+    const s = (await mergedRides()).find(r => r.id === id || r.mergedIds?.includes?.(id));
+    return [...new Set([id, s?.id, ...(s?.mergedIds ?? [])].filter(Boolean))];
+}
+
+// --- what an AI app wrote on a ride (add_ride_note) ------------------------------
+// {id, at, text} in aiNotes of the ride's rating record, apart from the rider's
+// own notes. Next to a phone that doesn't know them, they stay on this computer.
+
+async function aiNotesByRide() {
+    let own = [];
+    try { own = (await idb.getAll(RATINGS)) ?? []; } catch(e) {}
+    const p = phone();
+    const there = p?.sharesNotes?.() ? await p.ratings() : new Map();
+    return new Map([...own.filter(r => !there.has(r.id)), ...there.values()]
+        .filter(r => Array.isArray(r.aiNotes) && r.aiNotes.length).map(r => [r.id, r.aiNotes]));
+}
+
+async function putAiNotes(id, list) {
+    const aiNotes = list.length ? list : null;
+    const p = phone();
+    if(p && !p.sharesNotes?.()) {
+        const own = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
+        await idb.put(RATINGS, {rpe: null, ...(own ?? {}), id, aiNotes});
+        changed();
+        return;
+    }
+    await putRating(id, {aiNotes});
+}
+
+/** @param {string} id @param {string} text @returns {Promise<{id: string, at: number, text: string} | null>} null: the ride has as many as it can hold */
+async function addAiNote(id, text) {
+    const noted = await aiNotesByRide();
+    const all = (await copiesOf(id)).flatMap(i => noted.get(i) ?? []);
+    const same = all.find(n => n.text === text);
+    if(same) return same;
+    if(all.length >= AI_NOTES_MAX) return null;
+    const note = {id: globalThis.crypto.randomUUID(), at: Date.now(), text};
+    await putAiNotes(id, [...(noted.get(id) ?? []), note]);
+    return note;
+}
+
+/** @param {string} id the ride @param {string} noteId */
+async function removeAiNote(id, noteId) {
+    const noted = await aiNotesByRide();
+    for(const i of await copiesOf(id)) {
+        const list = noted.get(i) ?? [];
+        if(list.some(n => n.id === noteId)) await putAiNotes(i, list.filter(n => n.id !== noteId));
+    }
 }
 
 // --- running shoes (training/shoes.js) ---------------------------------------------
@@ -922,6 +991,8 @@ const history = Object.freeze({
     hiddenIds,
     rateRide,
     setRideNotes,
+    addAiNote,
+    removeAiNote,
     ratings,
     shoes,
     addShoe,

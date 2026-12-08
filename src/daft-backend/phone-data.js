@@ -121,6 +121,7 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
       case 'ratings': return pairs(await read.ratings(), (r) => ({
         rpe: Number.isInteger(r.rpe) ? r.rpe : null,
         ...(typeof r.notes === 'string' && r.notes ? { notes: r.notes } : {}),
+        ...(Array.isArray(r.aiNotes) && r.aiNotes.length ? { aiNotes: r.aiNotes } : {}),
         ...(typeof r.shoeId === 'string' && r.shoeId ? { shoeId: r.shoeId } : {}),
         ...(typeof r.bikeId === 'string' && r.bikeId ? { bikeId: r.bikeId } : {}),
       }));

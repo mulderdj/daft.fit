@@ -67,6 +67,17 @@ const rideSource = {
     async setRideBike(id, bikeId) {
         await history.setRideBike(id, bikeId);
     },
+    // the rider's own notes on the ride, and what AI apps wrote on it
+    async notes(id) {
+        const s = (await history.summaries()).find(x => x.id === id);
+        return {own: s?.notes ?? '', ai: s?.aiNotes ?? []};
+    },
+    async setNotes(id, text) {
+        await history.setRideNotes(id, text);
+    },
+    async removeAiNote(id, noteId) {
+        await history.removeAiNote(id, noteId);
+    },
     async setIntervalChoice(id, choice) {
         await history.setRideIntervals(id, choice);
     },

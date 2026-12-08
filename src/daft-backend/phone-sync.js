@@ -73,6 +73,7 @@ const layer = createPhoneLayer({
   sharesHealth: () => (phoneConnection.linked()?.scopes ?? []).includes('write:wellness'),
   sharesShoes: () => (phoneConnection.linked()?.features ?? []).includes('shoes'),
   sharesBikes: () => (phoneConnection.linked()?.features ?? []).includes('bikes'),
+  sharesNotes: () => (phoneConnection.linked()?.features ?? []).includes('notes'),
   sharesRequests: () => (phoneConnection.linked()?.features ?? []).includes('share') && (phoneConnection.linked()?.scopes ?? []).includes('share'),
   signsRequests: () => (phoneConnection.linked()?.features ?? []).includes('sign') && (phoneConnection.linked()?.scopes ?? []).includes('share'),
 });
