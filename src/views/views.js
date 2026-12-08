@@ -39,6 +39,7 @@ import { ReadinessNote } from './readiness-note.js';
 import { readinessSource } from '../training/readiness-source.js';
 import '../sensors.js';
 import './rider-menu.js';
+import './ride-bike.js';
 import { startNavigation } from './navigation.js';
 
 ReadinessNote.source = readinessSource;

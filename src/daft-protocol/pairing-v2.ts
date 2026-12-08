@@ -92,7 +92,7 @@ export interface PairingHello {
 
 /** What a paired computer may do; only the phone changes it. `read` is always there. */
 /** what this phone's app can sync beyond Phase 7's collections, named when pairing and signing in; an older phone names none */
-export const PHONE_FEATURES = Object.freeze(["shoes", "share", "sign"] as const);
+export const PHONE_FEATURES = Object.freeze(["shoes", "share", "sign", "bikes"] as const);
 /** the features a phone named, as far as this app knows them */
 export const featuresOf = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((f): f is string => (PHONE_FEATURES as readonly string[]).includes(f)))] : [];
@@ -603,6 +603,7 @@ const WRITE_SCOPES: ReadonlyMap<string, GrantScope> = new Map<string, GrantScope
   ["plan", "write:plan"], ["workouts", "write:plan"],
   ["wellness", "write:wellness"],
   ["shoes", "write:rides"],
+  ["bikes", "write:rides"],
   ["share-requests", "share"],   // Phase 9: ask the phone to share a ride; the phone shows it and signs
   ["sign-requests", "share"],    // Phase 9b: ask the phone to publish a challenge, claim an award or witness one
 ]);

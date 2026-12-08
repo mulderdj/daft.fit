@@ -36,7 +36,8 @@ import { isGoalEvent, normalizeGoalEvent, goalEventsFromPlan } from './season.js
 import { mergeRides } from './merge.js';
 import { isRecordedHere } from './ride-files.js';
 import { effectiveLoad, restingHrOn } from './load-sources.js';
-import { shoeTotals, withDefault, retired, newShoe } from './shoes.js';
+import { shoeTotals, withDefault, retired, newShoe, closed } from './shoes.js';
+import { bikeTotals, withDefaultBike, retiredBike, newBike } from './bikes.js';
 import { today as todayDay } from './dates.js';
 
 const SUMMARIES = 'rideSummaries';
@@ -48,6 +49,7 @@ const INTERVALS = 'rideIntervals';
 const WELLNESS = 'wellness';
 const IGNORED_EXTERNAL = 'ignoredExternalIds';
 const SHOES = 'shoes';
+const BIKES = 'bikes';
 
 /** @type {Set<string>} fallback when a test opens idb without IGNORED_EXTERNAL */
 const memoryIgnoredExternal = new Set();
@@ -209,9 +211,10 @@ async function putRating(id, patch) {
         : await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
     const record = {rpe: null, ...(existing ?? {}), id, ...patch, dirty: true};
     if(there) {
-        // a phone that doesn't know shoes gets the rating without the shoe (it stays here)
-        const {shoeId, ...rest} = record;
-        await p.change([{collection: 'ratings', id, record: p.sharesShoes?.() ? record : rest}]);
+        // a phone that doesn't know shoes (or bikes) gets the rating without the shoe (or bike); it stays here
+        const {shoeId, bikeId, ...rest} = record;
+        const sent = {...rest, ...(p.sharesShoes?.() ? {shoeId} : {}), ...(p.sharesBikes?.() ? {bikeId} : {})};
+        await p.change([{collection: 'ratings', id, record: sent}]);
     }
     if(!there || await idb.get(SUMMARIES, id)) await idb.put(RATINGS, record);
     changed();
@@ -328,6 +331,128 @@ async function setRunShoe(id, shoeId) {
 /** each shoe with its distance, runs and warning */
 async function shoeReport() {
     return shoeTotals(await shoes(), await summaries(), await chosenShoes());
+}
+
+// --- bikes (training/bikes.js) --------------------------------------------------
+// As shoes: on a computer paired with a phone that knows bikes, the phone's
+// bikes are the bikes. Otherwise this device's own 'bikes' store.
+
+const phoneBikes = () => { const p = phone(); return p?.sharesBikes?.() ? p : null; };
+
+async function bikes() {
+    let own = [];
+    try { own = (await idb.getAll(BIKES)) ?? []; } catch(e) {}
+    const p = phoneBikes();
+    if(!p) return own;
+    const there = await p.bikes();
+    const ids = new Set(there.map(b => b.id));
+    return [...there, ...own.filter(b => !ids.has(b.id))];
+}
+
+/** @param {Array<Record<string, any>>} list bikes to store as they are */
+async function putBikes(list) {
+    if(!list.length) return;
+    const at = Date.now();
+    const p = phoneBikes();
+    if(p) await p.change(list.map(b => ({collection: 'bikes', id: b.id, record: b})));
+    else for(const b of list) await idb.put(BIKES, {...b, updatedAt: at});
+    changed();
+}
+
+/** @param {{name: string, type?: string, startDate?: string, initialKm?: number, serviceKm?: number | null, isDefault?: boolean, olderRides?: boolean}} o */
+async function addBike(o) {
+    const today = todayDay();
+    const bike = newBike({...o, id: uuid(), today});
+    const all = [...(await bikes()), bike];
+    const changes = o.isDefault ? withDefaultBike(all, bike.id, today, !!o.olderRides) : [];
+    await putBikes(changes.some(b => b.id === bike.id) ? changes : [bike, ...changes]);
+    return bike.id;
+}
+
+/** name, type, start date, start km and service interval @param {string} id @param {Record<string, any>} patch */
+async function editBike(id, patch) {
+    const b = (await bikes()).find(x => x.id === id);
+    if(!b) return;
+    const allowed = ['name', 'type', 'startDate', 'initialKm', 'serviceKm'];
+    const next = {...b, ...Object.fromEntries(Object.entries(patch).filter(([k]) => allowed.includes(k)))};
+    // a bike moved to the other slot is no longer the default of its old one
+    const moved = next.isDefault && (next.type === 'indoor') !== (b.type === 'indoor');
+    await putBikes([moved ? {...next, isDefault: false, defaults: closed(next.defaults ?? [], todayDay())} : next]);
+}
+
+/** the default of its slot from today on @param {string} id */
+async function setDefaultBike(id) {
+    await putBikes(withDefaultBike(await bikes(), id, todayDay()));
+}
+
+/** @param {string} id */
+async function retireBike(id) {
+    const b = (await bikes()).find(x => x.id === id);
+    if(b && !b.retiredAt) await putBikes([retiredBike(b, todayDay())]);
+}
+
+/**
+ * Log service: the km since service count from now. Returns the time it
+ * replaced, for Undo (undoService).
+ * @param {string} id @returns {Promise<number | null | undefined>}
+ */
+async function logService(id) {
+    const b = (await bikes()).find(x => x.id === id);
+    if(!b) return undefined;
+    await putBikes([{...b, servicedAt: Date.now()}]);
+    return b.servicedAt ?? null;
+}
+
+/** @param {string} id @param {number | null} servicedAt what logService returned */
+async function undoService(id, servicedAt) {
+    const b = (await bikes()).find(x => x.id === id);
+    if(b) await putBikes([{...b, servicedAt: servicedAt ?? null}]);
+}
+
+/** the bikes the rider chose for rides: ride id -> bike id or 'none' */
+async function chosenBikes() {
+    let own = [];
+    try { own = (await idb.getAll(RATINGS)) ?? []; } catch(e) {}
+    const out = new Map(own.filter(r => typeof r.bikeId === 'string' && r.bikeId).map(r => [r.id, r.bikeId]));
+    if(phoneBikes()) for(const r of (await phone().ratings()).values()) if(typeof r.bikeId === 'string' && r.bikeId) out.set(r.id, r.bikeId);
+    return out;
+}
+
+/**
+ * The bike of a ride: a bike's id, 'none', or null for the default of its day.
+ * Next to a phone that doesn't know bikes, it stays on this computer.
+ * @param {string} id @param {string | null} bikeId
+ */
+async function setRideBike(id, bikeId) {
+    const p = phone();
+    if(p && !p.sharesBikes?.()) {
+        const own = await Promise.resolve(idb.get(RATINGS, id)).catch(() => null);
+        await idb.put(RATINGS, {rpe: null, ...(own ?? {}), id, bikeId: bikeId || null});
+        changed();
+        return;
+    }
+    await putRating(id, {bikeId: bikeId || null});
+}
+
+// the bike picked before a ride (Ride header): kept until the ride is recorded
+const nextBikeKey = () => riders.key('training:nextBike');
+
+/** the bike the next ride counts for: a bike's id, 'none', or null for the default */
+function nextRideBike() {
+    try { return globalThis.localStorage?.getItem(nextBikeKey()) || null; } catch(e) { return null; }
+}
+
+/** @param {string | null} bikeId */
+function setNextRideBike(bikeId) {
+    try {
+        if(bikeId) globalThis.localStorage?.setItem(nextBikeKey(), bikeId);
+        else globalThis.localStorage?.removeItem(nextBikeKey());
+    } catch(e) {}
+}
+
+/** each bike with its km, hours, rides and service warning */
+async function bikeReport() {
+    return bikeTotals(await bikes(), await summaries(), await chosenBikes());
 }
 
 // --- the intervals a rider chose for a ride or run -------------------------------
@@ -806,6 +931,18 @@ const history = Object.freeze({
     setRunShoe,
     chosenShoes,
     shoeReport,
+    bikes,
+    addBike,
+    editBike,
+    setDefaultBike,
+    retireBike,
+    logService,
+    undoService,
+    setRideBike,
+    chosenBikes,
+    bikeReport,
+    nextRideBike,
+    setNextRideBike,
     rideIntervals,
     setRideIntervals,
     rideWorkout,

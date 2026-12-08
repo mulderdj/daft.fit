@@ -1,6 +1,6 @@
 # Phase 8c: bike gear tracker
 
-Status: approved by DJ 2026-12-07 with the decisions in section 8. Docs only so far: nothing in `src/`, `android/` or `electron/` has changed.
+Status: approved by DJ 2026-12-07 with the decisions in section 8. Built 2026-12-07 in three batches (branch `claude/project-thread-57pe41`). Where the build goes beyond the text below: the pre-ride picker lives in the Ride header (`<ride-bike>`, its own row under 780 px) and its pick is given to the next recorded ride; the dev seed (`?simulate&history`) adds two bikes.
 Phase 8 kept running shoes only ("shoes only, no bike parts"). This is the deliberate extension to bikes, still
 with no component inventory: a bike, its distance and hours, one service interval, and retiring it.
 

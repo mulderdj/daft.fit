@@ -10,7 +10,7 @@
 import { xf } from '../../functions.js';
 import { analyseRide } from '../../analysis/ride.js';
 import { analyseRun, isRunSport, fmtPace } from '../../analysis/run.js';
-import { subSportName } from '../../training/sports.js';
+import { subSportName, familyOf } from '../../training/sports.js';
 import { esc, fmtDuration, fmtDay, sportLabel } from '../training/format.js';
 import { openRide, rideFromHash } from './open-ride.js';
 import { confirmAction } from '../confirm.js';
@@ -25,6 +25,7 @@ import './run-insights.js';
 import './interval-table.js';
 import './ride-cards.js';
 import './run-cards.js';
+import './bike-card.js';
 import '../challenge-check.js';
 
 const SOURCES = {garmin: 'Garmin', intervals: 'intervals.icu', fit: 'Imported .fit'};
@@ -341,6 +342,11 @@ class RidePage extends HTMLElement {
             this.querySelector('.rp-cards').append(runCards);
             runCards.data = {run: this.run, unit, shoes: RidePage.source?.shoes ? {rideId: this.rideId, load: RidePage.source.shoes, choose: RidePage.source.setRunShoe} : null};
             runCards.addEventListener('interval-zoom', e => this.$chart.zoomTo(e.detail.start, e.detail.end));
+        }
+        if(!this.run && familyOf(this.summary) === 'cycling' && RidePage.source?.bikes) {
+            const bike = document.createElement('bike-card');
+            this.querySelector('.rp-cards').append(bike);
+            bike.data = {rideId: this.rideId, load: RidePage.source.bikes, choose: RidePage.source.setRideBike};
         }
         const cards = document.createElement('ride-cards');
         this.querySelector('.rp-cards').append(cards);

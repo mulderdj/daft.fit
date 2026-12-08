@@ -26,6 +26,7 @@ import { sameRide } from '../training/merge.js';
 import { inWellnessTurn, mergeWellnessRecord, normalizeWellnessMetrics, SOURCE_PRECEDENCE, wellnessRecordId } from '../connectors/wellness-store.js';
 import { contentOf, fieldsOf, healthOf, healthOver, stable, versionOf } from './phone-records.js';
 import { shoeProblem } from '../training/shoes.js';
+import { bikeProblem } from '../training/bikes.js';
 import { checkRules, readCoordinate } from '../daft-protocol/challenges.js';
 
 /** @typedef {import('../daft-protocol/device-relay').DeviceWrite} DeviceWrite */
@@ -176,30 +177,31 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
   async function ratings(w, allowed) {
     const data = contentOf('ratings', w.data ?? {});
     if (w.op !== 'put' || !(data.rpe === undefined || (Number.isInteger(data.rpe) && data.rpe >= 1 && data.rpe <= 10)) || !text(data.notes, 10_000)
-        || !text(data.shoeId, SYNC_MAX_ID_LENGTH)) return no('invalid', 'bad rating');
+        || !text(data.shoeId, SYNC_MAX_ID_LENGTH) || !text(data.bikeId, SYNC_MAX_ID_LENGTH)) return no('invalid', 'bad rating');
     if ((await rideState(w.id)) === 'deleted') return no('deleted', 'the ride was removed on the phone');
     return update(w, allowed, 'rideRatings', (cur) => {
       const version = versionOf('ratings', cur);
       if (version === versionOf('ratings', data)) return OK;
       if (version !== w.base) return no('conflict', 'changed on the phone');
       return { ...(cur ?? {}), id: w.id, rpe: data.rpe ?? null, notes: data.notes ?? null,
-        ...(cur?.shoeId != null || data.shoeId != null ? { shoeId: data.shoeId ?? null } : {}), dirty: true };
+        ...(cur?.shoeId != null || data.shoeId != null ? { shoeId: data.shoeId ?? null } : {}),
+        ...(cur?.bikeId != null || data.bikeId != null ? { bikeId: data.bikeId ?? null } : {}), dirty: true };
     });
   }
 
-  /** a shoe added or changed on a computer; never deleted there (retired instead) @param {DeviceWrite} w @param {() => boolean} allowed */
-  async function shoes(w, allowed) {
-    const data = contentOf('shoes', w.data ?? {});
-    if (w.op !== 'put') return no('invalid', 'a shoe is retired, not deleted');
-    const problem = shoeProblem(data);
+  /** a shoe or bike added or changed on a computer; never deleted there (retired instead) @param {'shoes' | 'bikes'} name @param {DeviceWrite} w @param {() => boolean} allowed */
+  async function equipment(name, w, allowed) {
+    const data = contentOf(name, w.data ?? {});
+    if (w.op !== 'put') return no('invalid', name === 'shoes' ? 'a shoe is retired, not deleted' : 'a bike is retired, not deleted');
+    const problem = name === 'shoes' ? shoeProblem(data) : bikeProblem(data);
     if (problem) return no('invalid', problem);
-    const deleted = await isDeleted('shoes', w.id);
-    return update(w, allowed, 'shoes', (cur) => {
+    const deleted = await isDeleted(name, w.id);
+    return update(w, allowed, name, (cur) => {
       if (!cur && (deleted || w.base !== 'none')) return no('deleted', 'removed on the phone');
-      const version = versionOf('shoes', cur);
-      if (version === versionOf('shoes', data)) return OK;
+      const version = versionOf(name, cur);
+      if (version === versionOf(name, data)) return OK;
       if (version !== w.base) return no('conflict', 'changed on the phone');
-      const blank = Object.fromEntries((fieldsOf('shoes') ?? []).map((k) => [k, null]));
+      const blank = Object.fromEntries((fieldsOf(name) ?? []).map((k) => [k, null]));
       return { ...(cur ?? {}), ...blank, ...data, id: w.id, updatedAt: Math.max(now(), (cur?.updatedAt ?? 0) + 1) };
     });
   }
@@ -372,7 +374,8 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
       case 'workouts': return workouts(w, allowed);
       case 'rides': return rides(w, allowed);
       case 'wellness': return wellness(w, allowed);
-      case 'shoes': return shoes(w, allowed);
+      case 'shoes': return equipment('shoes', w, allowed);
+      case 'bikes': return equipment('bikes', w, allowed);
       case 'share-requests': return shareRequest(w, allowed);
       case 'sign-requests': return signRequest(w, allowed);
       default: return no('invalid', 'not supported');
