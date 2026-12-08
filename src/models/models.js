@@ -383,11 +383,17 @@ class Theme extends BaseModel {
 
 class Palette extends BaseModel {
     postInit(options = {}) {
-        this.values = ['default', 'slate', 'abricot', 'material'];
+        this.values = ['default', 'slate', 'abricot', 'carbon', 'forest', 'cobalt', 'crimson', 'sunburst', 'glacier', 'material'];
         this.labels = {
             default: 'DAFT.fit',
             slate: 'Slate',
             abricot: 'Abricot Siena',
+            carbon: 'Carbon Volt',
+            forest: 'Alpine Forest',
+            cobalt: 'Midnight Cobalt',
+            crimson: 'Velodrome Crimson',
+            sunburst: 'Sunburst',
+            glacier: 'Glacier',
             material: 'Material You',
         };
         this.state = this.default;

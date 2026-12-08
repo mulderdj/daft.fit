@@ -452,7 +452,9 @@ class LayoutEditor {
         this.apply({move: [from, to]}, () => t('layout.movedPlace', {name: this.name(id), n: to + 1}));
     }
 
-    // --- sizing by dragging an edge or corner (bounded by minW..maxW / minH..maxH) ---
+    // --- sizing by dragging any of the four edges (bounded by minW..maxW / minH..maxH) ---
+    // Floats the real tile over a static grid placeholder so its content reflows live
+    // with the opposite edge anchored, while other tiles stay frozen until release.
     startResize(e, edgeEl) {
         const i = this.indexOf(edgeEl);
         const el = edgeEl.closest('[data-tile]');
@@ -464,22 +466,66 @@ class LayoutEditor {
         const item = this.opts.list()[i];
         this.select(item.id);
         const bounds = boundsForItem(item.id, grid);
+        const maxW = grid.maxW ?? 12;
         const cs = getComputedStyle(gridEl);
         const px = v => parseFloat(v) || 0;
-        const tracks = String(cs.gridTemplateColumns || '').split(' ').filter(Boolean).length || (grid.maxW ?? 12);
+        const tracks = String(cs.gridTemplateColumns || '').split(' ').filter(Boolean).length || maxW;
         const box = gridEl.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
         const pad = px(cs.paddingLeft) + px(cs.paddingRight);
+        const gridW = Math.max(1, box.width - pad);
+        const colGap = px(cs.columnGap);
+        const rowGap = px(cs.rowGap);
+        const w0 = grid.widthOf ? grid.widthOf(item) : (item.w ?? maxW);
+        const h0 = grid.heightOf ? grid.heightOf(item) : (item.h ?? 1);
+        const autoRow = px(cs.gridAutoRows);
+        const rowH = autoRow > 0
+            ? autoRow
+            : Math.max(48, (elRect.height - Math.max(0, h0 - 1) * rowGap) / Math.max(1, h0));
+        const colW = Math.max(1, (gridW - Math.max(0, tracks - 1) * colGap) / Math.max(1, tracks));
+        const spanPxW = cols => {
+            const tCols = Math.max(1, Math.min(tracks, Math.round((cols / maxW) * tracks)));
+            return tCols * colW + Math.max(0, tCols - 1) * colGap;
+        };
+        const spanPxH = rows => rows * rowH + Math.max(0, rows - 1) * rowGap;
+
+        // Placeholder holds the tile's grid slot so other tiles never move mid-resize
+        const placeholder = document.createElement('div');
+        placeholder.className = 'le-placeholder';
+        placeholder.setAttribute('aria-hidden', 'true');
+        placeholder.style.gridColumn = el.style.gridColumn;
+        placeholder.style.gridRow = el.style.gridRow;
+        if(elRect.height > 0) placeholder.style.minHeight = `${Math.round(elRect.height)}px`;
+        gridEl.insertBefore(placeholder, el);
+
+        const prevStyle = {
+            position: el.style.position,
+            left: el.style.left,
+            top: el.style.top,
+            width: el.style.width,
+            height: el.style.height,
+            margin: el.style.margin,
+            zIndex: el.style.zIndex,
+        };
+        if(elRect.width > 0 && elRect.height > 0) {
+            el.style.position = 'fixed';
+            el.style.left = `${Math.round(elRect.left)}px`;
+            el.style.top = `${Math.round(elRect.top)}px`;
+            el.style.width = `${Math.round(elRect.width)}px`;
+            el.style.height = `${Math.round(elRect.height)}px`;
+            el.style.margin = '0';
+            el.style.zIndex = 'var(--z-modal)';
+        }
+
         this.resize = {
-            i, el, side: edgeEl.dataset.leEdge, id: item.id, bounds,
-            w0: grid.widthOf ? grid.widthOf(item) : (item.w ?? grid.maxW ?? 12),
-            h0: grid.heightOf ? grid.heightOf(item) : (item.h ?? 1),
-            left: el.getBoundingClientRect().left, top: el.getBoundingClientRect().top,
-            right: el.getBoundingClientRect().right, bottom: el.getBoundingClientRect().bottom,
-            gridW: box.width - pad, colGap: px(cs.columnGap), rowGap: px(cs.rowGap),
-            rowH: px(cs.gridAutoRows) || el.getBoundingClientRect().height, tracks,
+            i, el, gridEl, placeholder, prevStyle, side: edgeEl.dataset.leEdge, id: item.id, bounds,
+            w0, h0, w: w0, h: h0,
+            left: elRect.left, top: elRect.top, right: elRect.right, bottom: elRect.bottom,
+            gridW, colGap, rowGap, rowH, tracks,
+            minPxW: spanPxW(bounds.minW), maxPxW: spanPxW(bounds.maxW),
+            minPxH: spanPxH(bounds.minH), maxPxH: spanPxH(bounds.maxH),
             span0: el.style.gridColumn, rows0: el.style.gridRow,
         };
-        this.resize.w = this.resize.w0; this.resize.h = this.resize.h0;
         el.classList.add('le-resizing');
         gridEl.classList.add('has-resizing');
         this.onResizeMove = ev => this.resizeMove(ev);
@@ -497,18 +543,26 @@ class LayoutEditor {
         e.preventDefault?.();
         const maxW = this.opts.grid.maxW ?? 12;
         const {minW, maxW: itemMaxW, minH, maxH: itemMaxH} = r.bounds;
-        // e/w: the new width reaches from the opposite edge to the finger; n/s: the same for height
+        // Anchor the opposite edge so dragging left never moves the right edge, and dragging top never moves the bottom edge
         if(r.side === 'e' || r.side === 'w') {
-            const span = r.side === 'e' ? e.clientX - r.left : r.right - e.clientX;
-            const frac = (span + r.colGap) / Math.max(1, r.gridW + r.colGap);
+            const rawW = r.side === 'e' ? e.clientX - r.left : r.right - e.clientX;
+            const liveW = Math.max(r.minPxW, Math.min(r.maxPxW, rawW));
+            if(r.el.style.position === 'fixed') {
+                r.el.style.width = `${Math.round(liveW)}px`;
+                r.el.style.left = `${Math.round(r.side === 'w' ? r.right - liveW : r.left)}px`;
+            }
+            const frac = (liveW + r.colGap) / Math.max(1, r.gridW + r.colGap);
             r.w = Math.max(minW, Math.min(itemMaxW, Math.round(frac * maxW)));
         } else {
-            const span = r.side === 's' ? e.clientY - r.top : r.bottom - e.clientY;
-            r.h = Math.max(minH, Math.min(itemMaxH, Math.round((span + r.rowGap) / Math.max(1, r.rowH + r.rowGap))));
+            const rawH = r.side === 's' ? e.clientY - r.top : r.bottom - e.clientY;
+            const liveH = Math.max(r.minPxH, Math.min(r.maxPxH, rawH));
+            if(r.el.style.position === 'fixed') {
+                r.el.style.height = `${Math.round(liveH)}px`;
+                r.el.style.top = `${Math.round(r.side === 'n' ? r.bottom - liveH : r.top)}px`;
+            }
+            r.h = Math.max(minH, Math.min(itemMaxH, Math.round((liveH + r.rowGap) / Math.max(1, r.rowH + r.rowGap))));
         }
-        // live preview clamped to tile bounds
-        r.el.style.gridColumn = `span ${Math.max(1, Math.min(r.tracks, Math.round(r.w / maxW * r.tracks)))}`;
-        r.el.style.gridRow = `span ${r.h}`;
+        r.el.dataset.h = String(r.h);
         r.el.style.setProperty('--row-span', String(r.h));
         r.el.dataset.resizeHint = `${r.w}/${maxW} · ${r.h}r`;
     }
@@ -520,16 +574,29 @@ class LayoutEditor {
         document.removeEventListener('pointermove', this.onResizeMove);
         document.removeEventListener('pointerup', this.onResizeUp);
         document.removeEventListener('pointercancel', this.onResizeCancel);
+        const before = keep && (r.w !== r.w0 || r.h !== r.h0) ? this.capturePositions() : null;
+        r.placeholder?.remove();
+        if(r.prevStyle) {
+            r.el.style.position = r.prevStyle.position;
+            r.el.style.left = r.prevStyle.left;
+            r.el.style.top = r.prevStyle.top;
+            r.el.style.width = r.prevStyle.width;
+            r.el.style.height = r.prevStyle.height;
+            r.el.style.margin = r.prevStyle.margin;
+            r.el.style.zIndex = r.prevStyle.zIndex;
+        }
         r.el.classList.remove('le-resizing');
         delete r.el.dataset.resizeHint;
-        r.el.parentElement?.classList.remove('has-resizing');
+        r.gridEl?.classList.remove('has-resizing');
         if(!keep || (r.w === r.w0 && r.h === r.h0)) {
             r.el.style.gridColumn = r.span0;
             r.el.style.gridRow = r.rows0;
+            r.el.dataset.h = String(r.h0);
             r.el.style.setProperty('--row-span', String(r.h0));
             this.refresh();
             return;
         }
+        this.pendingFlip = before;
         const next = editList(this.opts.list(), {span: [r.i, r.w, r.h]}, this.opts.sizesOf, this.opts.grid);
         this.opts.onChange(next);
         this.opts.announce?.(t('layout.sizeWH', {name: this.name(r.id), w: r.w, max: this.opts.grid.maxW ?? 12, h: r.h}));

@@ -887,6 +887,20 @@ hr-thresholds {
     color: var(--ink);
 }
 
+palette-layout {
+    gap: var(--space-2);
+}
+
+palette-layout::before {
+    content: '';
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent);
+    flex: none;
+}
+
 material-seed-control[hidden],
 map-provider-config[hidden] { display: none; }
 
@@ -914,6 +928,17 @@ map-provider-config[hidden] { display: none; }
     min-height: var(--tap);
     max-width: 180px;
     min-width: 0;
+}
+
+.voice-coach__key-fields {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) 0;
+}
+
+.voice-coach__key-fields input {
+    width: 100%;
+    min-height: var(--tap);
 }
 
 .map-style__select {

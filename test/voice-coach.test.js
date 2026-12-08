@@ -4,7 +4,8 @@
 import { xf } from '../src/functions.js';
 import { TONES, MOMENTS, PHRASES, phrase, toneLabel } from '../src/voice-coach/phrases.js';
 import { createCoach, describeInterval, speakDuration, chattinessLabel } from '../src/voice-coach/coach.js';
-import { createBrowserSpeech } from '../src/voice-coach/speech.js';
+import { createBrowserSpeech, createNativeSpeech } from '../src/voice-coach/speech.js';
+import { createGeminiSpeech, pcm16ToWav } from '../src/voice-coach/gemini-speech.js';
 import { startVoiceCoach } from '../src/voice-coach/index.js';
 
 const FTP = 250;
@@ -180,5 +181,106 @@ describe('voice coach speech', () => {
             xf.dispatch('db:watchStatus', {watchStatus: 'paused'});
             expect(synth.cancelled).toBeGreaterThan(0);
         } finally { svc.stop(); }
+    });
+
+    test('native Android TTS adapter caches voices and forwards speak/stop', async () => {
+        const calls = [];
+        let stopped = 0;
+        const plugin = {
+            getVoices: async () => ({voices: [{id: 'en-gb-x-rjs-local', name: 'English (UK) · local', lang: 'en-GB'}]}),
+            speak: async opts => { calls.push(opts); return {spoken: true}; },
+            stop: async () => { stopped += 1; },
+            addListener: () => {},
+        };
+        const native = createNativeSpeech(plugin);
+        expect(native.available()).toBe(true);
+        await new Promise(r => setTimeout(r, 0));
+        expect(native.voices()).toEqual([{id: 'en-gb-x-rjs-local', name: 'English (UK) · local', lang: 'en-GB'}]);
+        native.say('Go now', {priority: 'high', voice: 'en-gb-x-rjs-local', volume: 0.75});
+        expect(calls).toEqual([{text: 'Go now', priority: 'high', voice: 'en-gb-x-rjs-local', lang: 'en-GB', volume: 0.75}]);
+        native.cancel();
+        expect(stopped).toBe(1);
+    });
+
+    test('pcm16ToWav writes valid 44-byte RIFF/WAVE header', () => {
+        const pcm = new Uint8Array([0, 0, 1, 0, 2, 0, 3, 0]);
+        const wav = pcm16ToWav(pcm, 24000);
+        expect(wav.byteLength).toBe(44 + pcm.byteLength);
+        expect(String.fromCharCode(...wav.slice(0, 4))).toBe('RIFF');
+        expect(String.fromCharCode(...wav.slice(8, 12))).toBe('WAVE');
+        const dv = new DataView(wav.buffer);
+        expect(dv.getUint32(24, true)).toBe(24000);
+        expect(dv.getUint32(40, true)).toBe(pcm.byteLength);
+    });
+
+    test('Gemini TTS uses user key, caches repeated cues, and falls back to local speech when unconfigured or on error', async () => {
+        const {synth, Utterance, spoken} = fakeSynth();
+        const fallback = createBrowserSpeech({synth, Utterance});
+        const origCreateUrl = URL.createObjectURL;
+        const origRevokeUrl = URL.revokeObjectURL;
+        URL.createObjectURL = () => 'blob:mock';
+        URL.revokeObjectURL = () => {};
+        try {
+            // 1. No API key → immediate fallback to local speech
+            const noKey = createGeminiSpeech({apiKey: '', fallback});
+            noKey.say('Fallback line', {priority: 'high'});
+            expect(spoken.at(-1).text).toBe('Fallback line');
+
+            // 2. With user API key → calls Gemini API with header & caches repeated phrase
+            let fetchCount = 0;
+            let lastHeaders = null;
+            const played = [];
+            const fakeFetch = async (_url, init) => {
+                fetchCount += 1;
+                lastHeaders = init.headers;
+                return {
+                    ok: true,
+                    json: async () => ({
+                        candidates: [{content: {parts: [{inlineData: {mimeType: 'audio/L16;codec=pcm;rate=24000', data: 'AAAAAA=='}}]}}],
+                    }),
+                };
+            };
+            const createAudio = url => {
+                const a = {
+                    url,
+                    volume: 1,
+                    onended: null,
+                    onerror: null,
+                    pause() {},
+                    play() {
+                        played.push(url);
+                        queueMicrotask(() => a.onended?.());
+                        return Promise.resolve();
+                    },
+                };
+                return /** @type {any} */ (a);
+            };
+            const gemini = createGeminiSpeech({apiKey: 'AIza-user-key', fallback, fetch: fakeFetch, createAudio});
+            gemini.say('Halfway.', {priority: 'high', voice: 'Puck', tone: 2, volume: 0.9});
+            await new Promise(r => setTimeout(r, 20));
+            expect(fetchCount).toBe(1);
+            expect(lastHeaders['x-goog-api-key']).toBe('AIza-user-key');
+            expect(played).toHaveLength(1);
+
+            // Second identical call hits in-memory cache (no second fetch)
+            gemini.say('Halfway.', {priority: 'high', voice: 'Puck', tone: 2, volume: 0.9});
+            await new Promise(r => setTimeout(r, 20));
+            expect(fetchCount).toBe(1);
+            expect(played).toHaveLength(2);
+
+            // 3. HTTP error → falls back to local speech
+            const failing = createGeminiSpeech({
+                apiKey: 'AIza-bad-key',
+                fallback,
+                fetch: async () => ({ok: false, status: 403}),
+                createAudio,
+            });
+            failing.say('Network failed', {priority: 'high'});
+            await new Promise(r => setTimeout(r, 20));
+            expect(spoken.at(-1).text).toBe('Network failed');
+        } finally {
+            URL.createObjectURL = origCreateUrl;
+            URL.revokeObjectURL = origRevokeUrl;
+        }
     });
 });
