@@ -21,6 +21,7 @@
 //
 
 import { xf as defaultXf } from './functions.js';
+import { t, dateLocale } from './i18n/index.js';
 
 const SPIN_DOWN_STEPS = [0, 5, 10, 15, 20, 30];
 const DEFAULT_SPIN_DOWN_EVERY = 10;
@@ -62,17 +63,17 @@ function nextSpinDownSetting(current) {
 
 /** @param {number} every */
 function formatSpinDownSetting(every) {
-    return every > 0 ? `Every ${every} rides` : 'Off';
+    return every > 0 ? t('spin.every', {n: every}) : t('spin.off');
 }
 
 /** @param {{rides: number, at: string | null}} entry */
 function formatSpinDownStatus(entry) {
     const rides = Math.max(0, Number(entry?.rides) || 0);
-    const count = `${rides} ${rides === 1 ? 'ride' : 'rides'}`;
-    if(!entry?.at) return rides > 0 ? `Not marked · ${count}` : 'Not marked';
+    const count = rides === 1 ? t('spin.rideOne') : t('spin.rides', {n: rides});
+    if(!entry?.at) return rides > 0 ? `${t('spin.notMarked')} · ${count}` : t('spin.notMarked');
     const [y, m, d] = entry.at.split('-').map(Number);
-    const date = new Date(y, m - 1, d).toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
-    return `${count} since ${date}`;
+    const date = new Date(y, m - 1, d).toLocaleDateString(dateLocale(), {day: 'numeric', month: 'short'});
+    return t('spin.since', {count, date});
 }
 
 /**
@@ -82,7 +83,7 @@ function formatSpinDownStatus(entry) {
  */
 function spinDownReminder(entry) {
     if(!(entry?.every > 0) || !(entry.rides >= entry.every)) return null;
-    return `${entry.rides} rides since this trainer's last spin-down — calibrate it in the trainer's app before riding, then tap Spin-down done on the Smart Trainer card.`;
+    return t('spin.due', {n: entry.rides});
 }
 
 /** @param {Date} [date] */

@@ -95,14 +95,14 @@ class AthletesPanel extends HTMLElement {
                 const row = b.closest('.rm--row');
                 const r = riders.find(id);
                 row.querySelector('.rm--who').innerHTML =
-                    `<form class="rm--inline" data-form="rename" data-id="${esc(id)}"><input class="input" name="name" maxlength="40" value="${esc(r.name)}" aria-label="Rider name" required><button type="submit" class="btn rm--btn">Save</button></form>`;
+                    `<form class="rm--inline" data-form="rename" data-id="${esc(id)}"><input class="input" name="name" maxlength="40" value="${esc(r.name)}" aria-label="${esc(t('riders.nameAria'))}" required><button type="submit" class="btn rm--btn">${esc(t('common.save'))}</button></form>`;
                 row.querySelector('input').focus();
                 break;
             }
             case 'remove':
-                if(!this.confirmed(b, 'Delete their data?')) return;
+                if(!this.confirmed(b, t('riders.deleteData'))) return;
                 await riders.remove(id);
-                this.say('Rider removed from this device.');
+                this.say(t('riders.removed'));
                 break;
             }
         } catch(err) {

@@ -12,7 +12,8 @@ import './training-dashboard.css';
 import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { riders } from '../riders.js';
-import { SessionStats, zoneIndex, ZONES, DEFAULT_WPRIME } from '../analytics.js';
+import { SessionStats, zoneIndex, zoneName, ZONES, DEFAULT_WPRIME } from '../analytics.js';
+import { t } from '../i18n/index.js';
 import { currentLayout, chartRangeFor } from './layout.js';
 import { ChartTooltip } from './charts/tooltip.js';
 import {
@@ -176,7 +177,7 @@ function startHeroTile() {
         const z = ZONES[zoneIndex(power, session.ftp)];
         $tile.style.setProperty('--zone-color', power > 0 ? z.color : 'var(--line)');
         $tile.dataset.zone = power > 0 ? z.key : '';
-        $zone.textContent = power > 0 ? `${z.short} ${z.name}` : 'No power';
+        $zone.textContent = power > 0 ? `${z.short} ${zoneName(z)}` : t('dash.noPower');
         $wkg.textContent = power > 0 && session.weight > 0 ?
             `${(power / session.weight).toFixed(1)} W/kg` : '-- W/kg';
     });
@@ -228,23 +229,23 @@ class LiveChart extends HTMLElement {
 
         this.innerHTML = `
             <div class="lc--bar">
-                <h3 class="panel__title">Ride</h3>
-                <div class="lc--legend" role="group" aria-label="Series">
+                <h3 class="panel__title" data-i18n="nav.ride">${t('nav.ride')}</h3>
+                <div class="lc--legend" role="group" aria-label="${t('dash.series')}" data-i18n-aria="dash.series">
                     ${SERIES.map(s => `
                         <button type="button" class="lc--chip lc--chip-${s.key}" data-series="${s.key}"
                                 aria-pressed="${this.visible[s.key]}">
-                            <span class="lc--swatch"></span>${s.label}
+                            <span class="lc--swatch"></span><span data-i18n="${s.i18n}">${s.label}</span>
                         </button>`).join('')}
                 </div>
-                <div class="lc--range" role="group" aria-label="Time range">
+                <div class="lc--range" role="group" aria-label="${t('dash.timeRange')}" data-i18n-aria="dash.timeRange">
                     ${RANGES.map(r => `
                         <button type="button" class="lc--seg" data-range="${r.key}"
-                                aria-pressed="${r.key === this.range}">${r.label}</button>`).join('')}
+                                aria-pressed="${r.key === this.range}"${r.i18n ? ` data-i18n="${r.i18n}"` : ''}>${r.label}</button>`).join('')}
                 </div>
             </div>
             <div class="lc--plot">
                 <div class="lc--stage"></div>
-                <div class="lc--empty">Start the clock and your ride is drawn here, second by second.</div>
+                <div class="lc--empty" data-i18n="dash.chartEmpty">${t('dash.chartEmpty')}</div>
                 <div class="lc--tip" hidden></div>
             </div>`;
 
@@ -427,27 +428,27 @@ class LiveChart extends HTMLElement {
             series: [
                 {},
                 {
-                    label: 'Power', scale: 'w', show: this.visible.power,
+                    label: t('ride.power'), scale: 'w', show: this.visible.power,
                     stroke: 'transparent', width: 0, paths: () => null,
                     points: {show: false},
                 },
                 {
-                    label: 'W′bal', scale: 'wbal', show: this.visible.wbal,
+                    label: t('ride.wbal'), scale: 'wbal', show: this.visible.wbal,
                     stroke: c.wbal, width: 2, spanGaps: false,
                     points: {show: false},
                 },
                 {
-                    label: 'Target', scale: 'w', show: this.visible.target,
+                    label: t('ride.target'), scale: 'w', show: this.visible.target,
                     stroke: c.ink, width: 2, dash: [5, 3], spanGaps: false,
                     points: {show: false},
                 },
                 {
-                    label: 'Cadence', scale: 'rpm', show: this.visible.cadence,
+                    label: t('ride.cadence'), scale: 'rpm', show: this.visible.cadence,
                     stroke: c.cadence, width: 1.5, spanGaps: false,
                     points: {show: false},
                 },
                 {
-                    label: 'Heart rate', scale: 'bpm', show: this.visible.hr,
+                    label: t('analysis.heartRate'), scale: 'bpm', show: this.visible.hr,
                     stroke: c.hr, width: 2, spanGaps: false,
                     points: {show: false},
                 },
@@ -654,81 +655,81 @@ class TrainingStats extends HTMLElement {
     connectedCallback() {
         this.innerHTML = `
             <section class="panel ts--section ts--interval">
-                <h3 class="panel__title">This interval <span class="ts--sub" data-k="iv-time"></span></h3>
+                <h3 class="panel__title"><span data-i18n="dash.thisInterval">${t('dash.thisInterval')}</span> <span class="ts--sub" data-k="iv-time"></span></h3>
                 <div class="ts--interval-main">
-                    <div class="ts--big"><span data-k="iv-power">--</span><small>W avg</small></div>
-                    <div class="ts--vs">target <span data-k="iv-target">--</span> W</div>
+                    <div class="ts--big"><span data-k="iv-power">--</span><small data-i18n="dash.wAvg">${t('dash.wAvg')}</small></div>
+                    <div class="ts--vs"><span data-i18n="dash.target">${t('dash.target')}</span> <span data-k="iv-target">--</span> W</div>
                 </div>
-                <div class="ts--meter" aria-label="Time on target">
+                <div class="ts--meter" aria-label="${t('dash.timeOnTarget')}" data-i18n-aria="dash.timeOnTarget">
                     <div class="ts--meter-fill" data-k="iv-adh-bar"></div>
                 </div>
-                <div class="ts--meter-label"><span data-k="iv-adh">--</span> of the interval within 5% of target</div>
+                <div class="ts--meter-label"><span data-k="iv-adh">--</span> <span data-i18n="dash.adherence">${t('dash.adherence')}</span></div>
                 <ul class="ts--cues" data-k="cues"></ul>
             </section>
 
             <section class="panel ts--section ts--wbal">
-                <h3 class="panel__title">Anaerobic reserve
-                    <label class="ts--wprime" title="W′: the work you can do above FTP/CP before you are empty. GoldenCheetah default is 20 kJ.">
+                <h3 class="panel__title"><span data-i18n="dash.reserve">${t('dash.reserve')}</span>
+                    <label class="ts--wprime" title="${t('dash.wprimeTitle')}" data-i18n-title="dash.wprimeTitle">
                         W′ <input type="number" min="5" max="60" step="0.5" data-k="wprime-input"> kJ
                     </label>
                 </h3>
                 <div class="ts--interval-main">
-                    <div class="ts--big"><span data-k="wbal-pct">100</span><small>% W′bal</small></div>
-                    <div class="ts--vs"><span data-k="wbal-kj">--</span> kJ left</div>
+                    <div class="ts--big"><span data-k="wbal-pct">100</span><small data-i18n="dash.pctWbal">${t('dash.pctWbal')}</small></div>
+                    <div class="ts--vs"><span data-k="wbal-kj">--</span> <span data-i18n="dash.kjLeft">${t('dash.kjLeft')}</span></div>
                 </div>
-                <div class="ts--meter ts--meter-wbal" aria-label="W′ balance">
+                <div class="ts--meter ts--meter-wbal" aria-label="${t('ride.wbal')}" data-i18n-aria="ride.wbal">
                     <div class="ts--meter-fill" data-k="wbal-bar"></div>
                 </div>
-                <div class="ts--meter-label" data-k="wbal-state">Full</div>
+                <div class="ts--meter-label" data-k="wbal-state">${t('dash.full')}</div>
                 <dl class="ts--grid grid-2 ts--grid-3">
-                    <div class="ts--kpi"><dt>Matches</dt><dd data-k="matches">0</dd></div>
-                    <div class="ts--kpi"><dt>Lowest</dt><dd><span data-k="wbal-min">--</span><small>%</small></dd></div>
-                    <div class="ts--kpi"><dt>Above FTP</dt><dd><span data-k="above-cp">--</span><small>kJ</small></dd></div>
+                    <div class="ts--kpi"><dt data-i18n="analysis.matches">${t('analysis.matches')}</dt><dd data-k="matches">0</dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.lowest">${t('dash.lowest')}</dt><dd><span data-k="wbal-min">--</span><small>%</small></dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.aboveFtp">${t('dash.aboveFtp')}</dt><dd><span data-k="above-cp">--</span><small>kJ</small></dd></div>
                 </dl>
             </section>
 
             <section class="panel ts--section">
-                <h3 class="panel__title">Training load</h3>
+                <h3 class="panel__title" data-i18n="dash.load">${t('dash.load')}</h3>
                 <dl class="ts--grid grid-2 ts--grid-3">
                     <div class="ts--kpi ts--kpi-lead"><dt>TSS</dt><dd data-k="tss">--</dd></div>
-                    <div class="ts--kpi" title="Skiba's BikeScore, as in GoldenCheetah"><dt>BikeScore</dt><dd data-k="bikescore">--</dd></div>
+                    <div class="ts--kpi" title="${t('dash.bikescoreTitle')}" data-i18n-title="dash.bikescoreTitle"><dt>BikeScore</dt><dd data-k="bikescore">--</dd></div>
                     <div class="ts--kpi"><dt>IF</dt><dd data-k="if">--</dd></div>
                     <div class="ts--kpi"><dt>NP</dt><dd><span data-k="np">--</span><small>W</small></dd></div>
-                    <div class="ts--kpi" title="Skiba's xPower (25 s weighted)"><dt>xPower</dt><dd><span data-k="xpower">--</span><small>W</small></dd></div>
-                    <div class="ts--kpi"><dt>Work</dt><dd><span data-k="kj">--</span><small>kJ</small></dd></div>
+                    <div class="ts--kpi" title="${t('dash.xpowerTitle')}" data-i18n-title="dash.xpowerTitle"><dt>xPower</dt><dd><span data-k="xpower">--</span><small>W</small></dd></div>
+                    <div class="ts--kpi"><dt data-i18n="tile.kj.label">${t('tile.kj.label')}</dt><dd><span data-k="kj">--</span><small>kJ</small></dd></div>
                 </dl>
-                <div class="ts--focus" title="Skiba aerobic and anaerobic TISS, as in GoldenCheetah">
-                    <div class="ts--focus-label"><span>Aerobic <b data-k="aer">--</b></span><span>Anaerobic <b data-k="anaer">--</b></span></div>
+                <div class="ts--focus" title="${t('dash.tissTitle')}" data-i18n-title="dash.tissTitle">
+                    <div class="ts--focus-label"><span><span data-i18n="dash.aerobic">${t('dash.aerobic')}</span> <b data-k="aer">--</b></span><span><span data-i18n="ride.zoneAnaerobic">${t('ride.zoneAnaerobic')}</span> <b data-k="anaer">--</b></span></div>
                     <div class="ts--focus-bar"><span data-k="aer-bar"></span></div>
                 </div>
             </section>
 
             <section class="panel ts--section">
-                <h3 class="panel__title">Power</h3>
+                <h3 class="panel__title" data-i18n="ride.power">${t('ride.power')}</h3>
                 <dl class="ts--grid grid-2">
-                    <div class="ts--kpi"><dt>Average</dt><dd><span data-k="avg">--</span><small>W</small></dd></div>
-                    <div class="ts--kpi"><dt>Max</dt><dd><span data-k="max">--</span><small>W</small></dd></div>
-                    <div class="ts--kpi"><dt>Average W/kg</dt><dd data-k="wkg">--</dd></div>
-                    <div class="ts--kpi"><dt>Variability</dt><dd data-k="vi">--</dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.average">${t('dash.average')}</dt><dd><span data-k="avg">--</span><small>W</small></dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.max">${t('dash.max')}</dt><dd><span data-k="max">--</span><small>W</small></dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.avgWkg">${t('dash.avgWkg')}</dt><dd data-k="wkg">--</dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.variability">${t('dash.variability')}</dt><dd data-k="vi">--</dd></div>
                 </dl>
             </section>
 
             <section class="panel ts--section">
-                <h3 class="panel__title">Heart</h3>
+                <h3 class="panel__title" data-i18n="dash.heart">${t('dash.heart')}</h3>
                 <dl class="ts--grid grid-2">
-                    <div class="ts--kpi"><dt>Average</dt><dd><span data-k="hr-avg">--</span><small>bpm</small></dd></div>
-                    <div class="ts--kpi"><dt>Max</dt><dd><span data-k="hr-max">--</span><small>bpm</small></dd></div>
-                    <div class="ts--kpi"><dt>Efficiency (NP/HR)</dt><dd data-k="ef">--</dd></div>
-                    <div class="ts--kpi"><dt>Power:HR drift</dt><dd data-k="dec">--</dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.average">${t('dash.average')}</dt><dd><span data-k="hr-avg">--</span><small>bpm</small></dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.max">${t('dash.max')}</dt><dd><span data-k="hr-max">--</span><small>bpm</small></dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.efficiency">${t('dash.efficiency')}</dt><dd data-k="ef">--</dd></div>
+                    <div class="ts--kpi"><dt data-i18n="dash.drift">${t('dash.drift')}</dt><dd data-k="dec">--</dd></div>
                 </dl>
             </section>
 
             <section class="panel ts--section">
-                <h3 class="panel__title">Time in zone</h3>
+                <h3 class="panel__title" data-i18n="analysis.timeInZones">${t('analysis.timeInZones')}</h3>
                 <ol class="ts--zones" data-k="zones">
                     ${ZONES.map(z => `
                         <li class="ts--zone" style="--zc: ${z.color}">
-                            <span class="ts--zone-name"><b>${z.short}</b> ${z.name}</span>
+                            <span class="ts--zone-name"><b>${z.short}</b> ${zoneName(z)}</span>
                             <span class="ts--zone-track"><span class="ts--zone-bar"></span></span>
                             <span class="ts--zone-time">0:00</span>
                         </li>`).join('')}
@@ -736,7 +737,7 @@ class TrainingStats extends HTMLElement {
             </section>
 
             <section class="panel ts--section">
-                <h3 class="panel__title">Best efforts</h3>
+                <h3 class="panel__title" data-i18n="analysis.bestEfforts">${t('analysis.bestEfforts')}</h3>
                 <table class="ts--best">
                     <tbody data-k="best"></tbody>
                 </table>
@@ -763,7 +764,7 @@ class TrainingStats extends HTMLElement {
             const model = modelSource === 'model';
             $w.value = (session.wprime / 1000).toFixed(1);
             $w.disabled = model;
-            $w.title = model ? 'From the rider model (Training → CP and W′)' : '';
+            $w.title = model ? t('dash.fromModel', {place: `${t('nav.progress')} → ${t('training.cpWprime')}`}) : '';
         };
         showSource();
         window.addEventListener('rider-model:applied', showSource, signal);
@@ -810,7 +811,7 @@ class TrainingStats extends HTMLElement {
         const cues = session.cues({target: currentTarget()});
         const html = cues.length ?
             cues.map(c => `<li class="ts--cue" data-level="${esc(c.level)}">${esc(c.text)}</li>`).join('') :
-            (s.seconds === 0 ? `<li class="ts--cue" data-level="info">Pacing tips show up once you start riding.</li>` : '');
+            (s.seconds === 0 ? `<li class="ts--cue" data-level="info">${esc(t('dash.pacingTips'))}</li>` : '');
         if(this.$.cues.innerHTML !== html) this.$.cues.innerHTML = html;
 
         // W'bal
@@ -822,14 +823,14 @@ class TrainingStats extends HTMLElement {
         $bar.dataset.level = pct > 75 ? 'good' : pct > 50 ? 'ok' : pct > 25 ? 'low' : 'empty';
         let state;
         if(s.seconds === 0) {
-            state = 'Full. It drains above FTP and refills below it.';
+            state = t('dash.fullHint');
         } else if(s.timeToEmpty !== null) {
-            state = `Draining — empty in ${fmtTime(s.timeToEmpty)} at this power`;
+            state = t('dash.draining', {time: fmtTime(s.timeToEmpty)});
         } else if(s.wbalPct >= 0.995) {
-            state = 'Full';
+            state = t('dash.full');
         } else {
             const zone = s.wbalZones[Math.min(3, Math.floor((1 - Math.max(0, s.wbalPct)) * 4))];
-            state = `Refilling, ${zone.short} ${zone.name.toLowerCase()}`;
+            state = t('dash.refilling', {zone: `${zone.short} ${zoneName(zone).toLowerCase()}`});
         }
         this.set('wbal-state', state);
         this.set('matches', `${s.matches}`);
@@ -861,7 +862,7 @@ class TrainingStats extends HTMLElement {
         this.set('hr-avg', n0(s.avgHR));
         this.set('hr-max', n0(s.maxHR));
         this.set('ef', n2(s.ef));
-        this.set('dec', s.decoupling === null ? 'after 10 min' : `${s.decoupling.toFixed(1)}%`);
+        this.set('dec', s.decoupling === null ? t('dash.after10') : `${s.decoupling.toFixed(1)}%`);
         if(this.$.dec) this.$.dec.dataset.level = s.decoupling === null ? 'muted' :
             s.decoupling > 5 ? 'warn' : 'good';
 
@@ -869,10 +870,10 @@ class TrainingStats extends HTMLElement {
         s.zones.forEach((z, i) => {
             const row = this.$zoneRows[i];
             row.querySelector('.ts--zone-bar').style.width = `${(z.fraction / maxFrac) * 100}%`;
-            const t = fmtTime(z.seconds);
+            const time = fmtTime(z.seconds);
             const $t = row.querySelector('.ts--zone-time');
-            if($t.textContent !== t) $t.textContent = t;
-            row.title = `${Math.round(z.fraction * 100)}% of ride`;
+            if($t.textContent !== time) $t.textContent = time;
+            row.title = t('dash.pctOfRide', {pct: Math.round(z.fraction * 100)});
         });
 
         const best = s.best.map(b => `

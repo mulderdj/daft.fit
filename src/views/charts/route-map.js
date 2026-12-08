@@ -17,6 +17,12 @@
 
 import { zoneIndex } from '../../analytics.js';
 import { xf } from '../../functions.js';
+import { t as tr, getLocale } from '../../i18n/index.js';
+
+// a trace metric's or map style's name in the rider's language
+const LABEL_KEY = {power: 'analysis.power', heartRate: 'analysis.heartRate', speed: 'rc.speed', grade: 'rmap.grade', elevation: 'analysis.elevation',
+    cadence: 'analysis.cadence', none: 'rmap.solid', standard: 'rmap.standard', terrain: 'rmap.terrain', satellite: 'rmap.satellite', custom: 'rmap.custom'};
+const labelOf = (id, label) => (LABEL_KEY[id] ? tr(LABEL_KEY[id]) : label);
 
 const MAX_LAT = 85.05112878;
 const TILE_SIZE = 256;
@@ -544,14 +550,14 @@ class RouteMap extends HTMLElement {
 
             this.$metricSelect = document.createElement('select');
             this.$metricSelect.className = 'rm-ctrl rm-metric-select';
-            this.$metricSelect.setAttribute('aria-label', 'Trace colormap overlay');
+            this.$metricSelect.setAttribute('aria-label', tr('rmap.colour'));
             this.$metricSelect.addEventListener('change', () => {
                 this.setMetric(this.$metricSelect?.value ?? 'none');
             });
 
             this.$styleSelect = document.createElement('select');
             this.$styleSelect.className = 'rm-ctrl rm-style-select';
-            this.$styleSelect.setAttribute('aria-label', 'Map style');
+            this.$styleSelect.setAttribute('aria-label', tr('rmap.style'));
             this.$styleSelect.addEventListener('change', () => {
                 const next = this.$styleSelect?.value ?? 'standard';
                 if(this._mapStyle) {
@@ -574,9 +580,9 @@ class RouteMap extends HTMLElement {
             this.$zoomControls.className = 'rm-zoom-controls';
             this.$zoomControls.hidden = true;
             this.$zoomControls.innerHTML = `
-                <button type="button" class="rm-ctrl rm-zoom-btn" data-rm-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>
-                <button type="button" class="rm-ctrl rm-zoom-btn" data-rm-zoom="out" aria-label="Zoom out" title="Zoom out">−</button>
-                <button type="button" class="rm-ctrl rm-zoom-btn" data-rm-zoom="fit" aria-label="Fit route" title="Fit route">Fit</button>`;
+                <button type="button" class="rm-ctrl rm-zoom-btn" data-rm-zoom="in" aria-label="${tr('rmap.zoomIn')}" title="${tr('rmap.zoomIn')}">+</button>
+                <button type="button" class="rm-ctrl rm-zoom-btn" data-rm-zoom="out" aria-label="${tr('rmap.zoomOut')}" title="${tr('rmap.zoomOut')}">−</button>
+                <button type="button" class="rm-ctrl rm-zoom-btn" data-rm-zoom="fit" aria-label="${tr('rmap.fitRoute')}" title="${tr('rmap.fitRoute')}">${tr('rmap.fit')}</button>`;
             this.$zoomControls.addEventListener('click', e => {
                 const btn = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-rm-zoom]'));
                 if(!btn) return;
@@ -818,8 +824,8 @@ class RouteMap extends HTMLElement {
 
     _syncFullBtn() {
         if(!this.$fullBtn) return;
-        this.$fullBtn.setAttribute('aria-label', this.full ? 'Close full screen' : 'Full screen');
-        this.$fullBtn.title = this.full ? 'Close full screen' : 'Full screen';
+        this.$fullBtn.setAttribute('aria-label', this.full ? tr('rc.closeFull') : tr('layout.fullScreen'));
+        this.$fullBtn.title = this.full ? tr('rc.closeFull') : tr('layout.fullScreen');
         this.$fullBtn.innerHTML = this.full
             ? '<svg aria-hidden="true"><use href="#icon-close"></use></svg>'
             : '<svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>';
@@ -845,11 +851,11 @@ class RouteMap extends HTMLElement {
         if(cfg.apiKey || active === 'mapy') options.push('mapy');
         if(cfg.apiKey || active === 'thunderforest') options.push('thunderforest');
         if(cfg.customUrl || active === 'custom') options.push('custom');
-        const sig = options.join(',');
+        const sig = `${getLocale()}:${options.join(',')}`;
         if(this.$styleSelect.dataset.sig !== sig) {
             this.$styleSelect.dataset.sig = sig;
             this.$styleSelect.innerHTML = options
-                .map(id => `<option value="${id}">${MAP_PROVIDERS[id].label}</option>`)
+                .map(id => `<option value="${id}">${labelOf(id, MAP_PROVIDERS[id].label)}</option>`)
                 .join('');
         }
         if(this.$styleSelect.value !== active) {
@@ -900,11 +906,11 @@ class RouteMap extends HTMLElement {
         const hasTelemetry = avail.some(m => m.id !== 'none');
         this.$metricSelect.hidden = !hasTelemetry;
         if(!hasTelemetry) return;
-        const sig = avail.map(m => m.id).join(',');
+        const sig = `${getLocale()}:${avail.map(m => m.id).join(',')}`;
         if(this.$metricSelect.dataset.sig !== sig) {
             this.$metricSelect.dataset.sig = sig;
             this.$metricSelect.innerHTML = avail
-                .map(m => `<option value="${m.id}">${m.label}</option>`)
+                .map(m => `<option value="${m.id}">${labelOf(m.id, m.label)}</option>`)
                 .join('');
         }
         if(this.$metricSelect.value !== active) {

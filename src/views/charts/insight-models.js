@@ -17,6 +17,7 @@ import { reps, hrRecovery, rideCurve, powerHr, efficiency, decouplingTrend, dura
 import { meanMaximal } from '../../training/rider-model.js';
 import { DURATIONS } from '../../training/summary.js';
 import { fmtDay } from '../training/format.js';
+import { t, dateLocale } from '../../i18n/index.js';
 import { daySec, shortDay, durationLabel, weekTitle } from '../training/chart-models.js';
 
 const num = x => Number.isFinite(x);
@@ -40,12 +41,12 @@ function repsChart({analysis, ftp, run = null}, c = {}) {
         xRange: [0.5, list.length + 0.5],
         xFormat: n => `${n}`,
         series: [
-            byPace ? {label: 'Pace', color: c.accent, kind: 'bars', values: list.map(r => (num(r.pace) ? 1000 / r.pace : null))}
-                   : {label: 'Power', color: c.accent, kind: 'bars', values: list.map(r => r.power)},
-            ...(!byPace && list.some(r => num(r.target)) ? [{label: 'Target', color: c.muted, values: list.map(r => r.target), dash: [5, 4], width: 2, points: true}] : []),
+            byPace ? {label: t('analysis.pace'), color: c.accent, kind: 'bars', values: list.map(r => (num(r.pace) ? 1000 / r.pace : null))}
+                   : {label: t('analysis.power'), color: c.accent, kind: 'bars', values: list.map(r => r.power)},
+            ...(!byPace && list.some(r => num(r.target)) ? [{label: t('ride.target'), color: c.muted, values: list.map(r => r.target), dash: [5, 4], width: 2, points: true}] : []),
             ...(list.some(r => num(r.hr)) ? [
-                {label: 'Heart rate', color: c.hr, values: list.map(r => r.hr), scale: 'y2', width: 2, points: true},
-                {label: 'Max heart rate', color: c.hr, values: list.map(r => r.maxHr), scale: 'y2', width: 1, dash: [2, 3]},
+                {label: t('analysis.heartRate'), color: c.hr, values: list.map(r => r.hr), scale: 'y2', width: 2, points: true},
+                {label: t('ia.maxHr'), color: c.hr, values: list.map(r => r.maxHr), scale: 'y2', width: 1, dash: [2, 3]},
             ] : []),
         ],
         yRange: byPace ? [Math.min(...list.map(r => (num(r.pace) ? 1000 / r.pace : Infinity))) * 0.9, null] : [0, null],
@@ -55,11 +56,11 @@ function repsChart({analysis, ftp, run = null}, c = {}) {
     const readout = (i) => {
         const r = list[i];
         if(!r) return null;
-        return {title: `${byPace ? 'Rep' : 'Effort'} ${r.n}`, rows: [
-            byPace ? {label: 'Pace', color: c.accent, value: `${fmtPaceS(r.pace)} /km`}
-                   : {label: 'Power', color: c.accent, value: num(r.power) ? `${r.power} W` : '–'},
-            ...(num(r.target) ? [{label: 'Target', color: c.muted, value: `${r.target} W`}] : []),
-            ...(num(r.hr) ? [{label: 'Heart rate', color: c.hr, value: `${r.hr} bpm`, note: num(r.maxHr) ? `max ${r.maxHr}` : undefined}] : []),
+        return {title: t(byPace ? 'it.rep' : 'ia.effort', {n: r.n}), rows: [
+            byPace ? {label: t('analysis.pace'), color: c.accent, value: `${fmtPaceS(r.pace)} /km`}
+                   : {label: t('analysis.power'), color: c.accent, value: num(r.power) ? `${r.power} W` : '–'},
+            ...(num(r.target) ? [{label: t('ride.target'), color: c.muted, value: `${r.target} W`}] : []),
+            ...(num(r.hr) ? [{label: t('analysis.heartRate'), color: c.hr, value: `${r.hr} bpm`, note: num(r.maxHr) ? t('ia.max', {n: r.maxHr}) : undefined}] : []),
         ], more: []};
     };
     return {model, readout, list};
@@ -76,7 +77,7 @@ function recoveryChart({samples, analysis, ftp, pauses}, c = {}) {
         xTicks: list.map((_, i) => i + 1),
         xRange: [0.5, list.length + 0.5],
         xFormat: i => `${list[i - 1]?.n ?? ''}`,
-        series: [{label: 'Drop in 60 s', color: c.good, kind: 'bars', values: list.map(r => r.drop)}],
+        series: [{label: t('ia.drop60'), color: c.good, kind: 'bars', values: list.map(r => r.drop)}],
         // a heart rate still rising after an effort shows below zero
         yRange: [Math.min(0, ...list.map(r => r.drop)), null],
         yFormat: v => `${v}`,
@@ -84,10 +85,10 @@ function recoveryChart({samples, analysis, ftp, pauses}, c = {}) {
     const readout = (i) => {
         const r = list[i];
         if(!r) return null;
-        return {title: `After effort ${r.n}`, rows: [
-            {label: 'Drop in 60 s', color: c.good, value: `${r.drop} bpm`},
-            {label: 'At the end', value: `${r.hrEnd} bpm`},
-            {label: '60 s later', value: `${r.hr60} bpm`},
+        return {title: t('ia.afterEffort', {n: r.n}), rows: [
+            {label: t('ia.drop60'), color: c.good, value: `${r.drop} bpm`},
+            {label: t('ia.atEnd'), value: `${r.hrEnd} bpm`},
+            {label: t('ia.later60'), value: `${r.hr60} bpm`},
         ], more: []};
     };
     return {model, readout, list};
@@ -129,9 +130,9 @@ function rideCurveChart({samples, summaries = [], today, id, run = null}, c = {}
         xTicks: [1, 5, 15, 60, 300, 1200, 3600].filter(t => t <= xs[xs.length - 1]),
         xFormat: durationLabel,
         series: [
-            ...(xs.some(d => num(ref(d))) ? [{label: 'Last 90 days', color: c.muted, values: xs.map(ref), width: 2, dash: [5, 4], spanGaps: true}] : []),
-            {label: run ? 'This run' : 'This ride', color: c.accent, values: xs.map(d => mine[d]), width: 2, points: true},
-            ...(xs.some(d => num(top(d))) ? [{label: 'All time', color: c.warn, values: xs.map(top), width: 1.5, spanGaps: true}] : []),
+            ...(xs.some(d => num(ref(d))) ? [{label: t('training.last90Days'), color: c.muted, values: xs.map(ref), width: 2, dash: [5, 4], spanGaps: true}] : []),
+            {label: run ? t('analysis.thisRun') : t('ia.thisRide'), color: c.accent, values: xs.map(d => mine[d]), width: 2, points: true},
+            ...(xs.some(d => num(top(d))) ? [{label: t('training.allTime'), color: c.warn, values: xs.map(top), width: 1.5, spanGaps: true}] : []),
         ],
         yFormat: v => `${v}`,
     };
@@ -140,9 +141,9 @@ function rideCurveChart({samples, summaries = [], today, id, run = null}, c = {}
         if(!num(d)) return null;
         const r = ref(d), a = top(d);
         return {title: durationLabel(d), rows: [
-            {label: 'This ride', color: c.accent, value: `${mine[d]} W`, note: num(r) && r > 0 ? `${Math.round(mine[d] / r * 100)} % of your 90-day best` : undefined},
-            ...(num(r) ? [{label: 'Last 90 days', color: c.muted, value: `${r} W`}] : []),
-            ...(num(a) ? [{label: 'All time', color: c.warn, value: `${a} W`, note: a > 0 ? `${Math.round(mine[d] / a * 100)} % of it` : undefined}] : []),
+            {label: run ? t('analysis.thisRun') : t('ia.thisRide'), color: c.accent, value: `${mine[d]} W`, note: num(r) && r > 0 ? t('ia.ofBest90', {pct: Math.round(mine[d] / r * 100)}) : undefined},
+            ...(num(r) ? [{label: t('training.last90Days'), color: c.muted, value: `${r} W`}] : []),
+            ...(num(a) ? [{label: t('training.allTime'), color: c.warn, value: `${a} W`, note: a > 0 ? t('ia.ofIt', {pct: Math.round(mine[d] / a * 100)}) : undefined}] : []),
         ], more: []};
     };
     return {model, readout, mine, best: Object.fromEntries(xs.map(d => [d, ref(d)]))};
@@ -156,8 +157,8 @@ function powerHrChart({samples, pauses}, c = {}) {
         x: pts.map(p => p.power),
         xFormat: v => `${v} W`,
         series: [
-            {label: 'First half', color: c.accent, kind: 'points', values: pts.map(p => (p.half === 1 ? p.hr : null))},
-            {label: 'Second half', color: c.hr, kind: 'points', values: pts.map(p => (p.half === 2 ? p.hr : null))},
+            {label: t('analysis.firstHalf'), color: c.accent, kind: 'points', values: pts.map(p => (p.half === 1 ? p.hr : null))},
+            {label: t('analysis.secondHalf'), color: c.hr, kind: 'points', values: pts.map(p => (p.half === 2 ? p.hr : null))},
         ],
         yFormat: v => `${v}`,
     };
@@ -165,9 +166,9 @@ function powerHrChart({samples, pauses}, c = {}) {
         const p = pts[i];
         if(!p) return null;
         const m = Math.floor(p.t / 60), s = p.t % 60;
-        return {title: `${m}:${String(s).padStart(2, '0')} into the ride`, rows: [
-            {label: 'Power', value: `${p.power} W`},
-            {label: 'Heart rate', color: p.half === 1 ? c.accent : c.hr, value: `${p.hr} bpm`, note: p.half === 1 ? 'first half' : 'second half'},
+        return {title: t('ia.into', {time: `${m}:${String(s).padStart(2, '0')}`}), rows: [
+            {label: t('analysis.power'), value: `${p.power} W`},
+            {label: t('analysis.heartRate'), color: p.half === 1 ? c.accent : c.hr, value: `${p.hr} bpm`, note: t(p.half === 1 ? 'ia.firstHalfLower' : 'ia.secondHalfLower')},
         ], more: []};
     };
     return {model, readout, points: pts};
@@ -181,10 +182,10 @@ function efficiencyChart({summaries = []}, c = {}) {
     const model = {
         x: list.map(p => daySec(p.day)),
         series: [
-            {label: 'Ride', color: c.accent, kind: 'points', values: list.map(p => p.ef)},
-            {label: '28 days', color: c.good, values: list.rolling, width: 2},
+            {label: t('chart.ride'), color: c.accent, kind: 'points', values: list.map(p => p.ef)},
+            {label: t('chart.days28'), color: c.good, values: list.rolling, width: 2},
         ],
-        ranges: [['3m', '3 months'], ['1y', '1 year'], ['all', 'All']],
+        ranges: [['3m', t('training.months3')], ['1y', t('training.year1')], ['all', t('common.all')]],
         defaultRange: '1y',
         yFormat: v => v.toFixed(2),
     };
@@ -192,8 +193,8 @@ function efficiencyChart({summaries = []}, c = {}) {
         const p = list[i];
         if(!p) return null;
         return {title: shortDay(p.day), day: p.day, rows: [
-            {label: 'Efficiency', color: c.accent, value: p.ef.toFixed(2), note: p.name},
-            {label: '28-day mean', color: c.good, value: num(list.rolling[i]) ? list.rolling[i].toFixed(2) : '–'},
+            {label: t('chart.efficiency'), color: c.accent, value: p.ef.toFixed(2), note: p.name},
+            {label: t('chart.mean28'), color: c.good, value: num(list.rolling[i]) ? list.rolling[i].toFixed(2) : '–'},
         ], more: []};
     };
     return {model, readout, list};
@@ -205,11 +206,11 @@ function decouplingChart({summaries = [], today}, c = {}) {
     const model = {
         x: list.map(p => daySec(p.day)),
         series: [
-            {label: '5 % threshold', color: c.muted, width: 1, dash: [4, 4], values: list.map(() => 5)},
-            {label: 'Ride', color: c.accent, kind: 'points', values: list.map(p => p.decoupling)},
-            {label: '28 days', color: c.good, values: list.rolling, width: 2},
+            {label: t('chart.threshold5'), color: c.muted, width: 1, dash: [4, 4], values: list.map(() => 5)},
+            {label: t('chart.ride'), color: c.accent, kind: 'points', values: list.map(p => p.decoupling)},
+            {label: t('chart.days28'), color: c.good, values: list.rolling, width: 2},
         ],
-        ranges: [['3m', '3 months'], ['1y', '1 year'], ['all', 'All']],
+        ranges: [['3m', t('training.months3')], ['1y', t('training.year1')], ['all', t('common.all')]],
         defaultRange: '1y',
         ...(today ? {today: daySec(today)} : {}),
         yFormat: v => `${v} %`,
@@ -222,16 +223,18 @@ function decouplingChart({summaries = [], today}, c = {}) {
             title: shortDay(p.day),
             day: p.day,
             rows: [
-                {label: 'Decoupling', color: c.accent, value: `${p.decoupling.toFixed(1)} %`, note: p.name},
-                {label: '28-day mean', color: c.good, value: num(list.rolling[i]) ? `${list.rolling[i].toFixed(1)} %` : '–'},
+                {label: t('chart.decoupling'), color: c.accent, value: `${p.decoupling.toFixed(1)} %`, note: p.name},
+                {label: t('chart.mean28'), color: c.good, value: num(list.rolling[i]) ? `${list.rolling[i].toFixed(1)} %` : '–'},
             ],
-            more: [p.decoupling < 5 ? 'Under 5 %: heart rate held steady with power' : 'Above 5 %: heart rate drifted up against power'],
+            more: [p.decoupling < 5 ? t('chart.decUnder') : t('chart.decOver')],
         };
     };
     return {model, readout, list};
 }
 
-const KJ_LABEL = {1000: 'After 1,000 kJ', 2000: 'After 2,000 kJ', 3000: 'After 3,000 kJ'};
+// thousands in the rider's way of writing them (1,000 · 1 000 · 1.000)
+const fmtNum = n => n.toLocaleString(dateLocale() ?? 'en-US');
+const kjLabel = kj => t('chart.afterKj', {kj: fmtNum(kj)});
 
 function durabilityChart({summaries = [], today}, duration = 300, c = {}) {
     const colorOf = {1000: c.accent, 2000: c.good, 3000: c.warn};
@@ -244,13 +247,13 @@ function durabilityChart({summaries = [], today}, duration = 300, c = {}) {
     const model = {
         x: weeks.map(w => daySec(w)),
         series: byKj.map(g => ({
-            label: KJ_LABEL[g.kj],
+            label: kjLabel(g.kj),
             color: colorOf[g.kj],
             width: 2,
             points: true,
             values: g.rows.map(r => r.pct),
         })),
-        ranges: [['12w', '12 weeks'], ['1y', '1 year']],
+        ranges: [['12w', t('training.weeks12')], ['1y', t('training.year1')]],
         defaultRange: '12w',
         today: daySec(today),
         xFormat: t => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -267,16 +270,16 @@ function durabilityChart({summaries = [], today}, duration = 300, c = {}) {
             if(!r || r.pct === null) continue;
             day = r.from?.day ?? day;
             rows.push({
-                label: KJ_LABEL[g.kj],
+                label: kjLabel(g.kj),
                 color: colorOf[g.kj],
                 value: `${Math.round(r.pct)} %`,
-                note: `${r.watts} W of ${r.fresh} W fresh${r.from?.name ? ` · ${r.from.name}` : ''}`,
+                note: `${t('chart.ofFresh', {w: r.watts, fresh: r.fresh})}${r.from?.name ? ` · ${r.from.name}` : ''}`,
             });
         }
         return {
             title: weekTitle(w),
             rows,
-            more: rows.length ? [] : ['No ride past 1,000 kJ this week'],
+            more: rows.length ? [] : [t('chart.noKj', {kj: fmtNum(1000)})],
             ...(day ? {day} : {}),
         };
     };
@@ -291,7 +294,7 @@ function readinessChart({summaries = [], wellness = []}, x = 'hrv', c = {}) {
         time: false,
         x: pts.map(p => p.x),
         xFormat: x === 'sleep' ? v => `${v} h` : v => `${v > 0 ? '+' : ''}${v} %`,
-        series: [{label: 'Ride', color: c.accent, kind: 'points', values: pts.map(p => p.y)}],
+        series: [{label: t('chart.ride'), color: c.accent, kind: 'points', values: pts.map(p => p.y)}],
         yFormat: v => `${v > 0 ? '+' : ''}${v} %`,
         marks: {zero: true},
     };
@@ -299,8 +302,8 @@ function readinessChart({summaries = [], wellness = []}, x = 'hrv', c = {}) {
         const p = pts[i];
         if(!p) return null;
         return {title: shortDay(p.day), day: p.day, rows: [
-            {label: x === 'sleep' ? 'Sleep' : 'HRV', value: x === 'sleep' ? `${p.x} h` : `${pct(p.x)} of your normal`},
-            {label: 'Efficiency', color: c.accent, value: `${pct(p.y)} of your usual`, note: p.name},
+            {label: x === 'sleep' ? t('training.sleep') : t('training.hrv'), value: x === 'sleep' ? `${p.x} h` : t('chart.ofNormal', {pct: pct(p.x)})},
+            {label: t('chart.efficiency'), color: c.accent, value: t('chart.ofUsual', {pct: pct(p.y)}), note: p.name},
         ], more: []};
     };
     return {model, readout, stats: out};
@@ -315,11 +318,11 @@ function polarisedChart({summaries = [], today}, c = {}) {
         x: weeks.map(w => daySec(w.week)),
         // stacked: each bar is drawn up to its running total
         series: [
-            {label: 'Hard (Z6–Z7)', color: c.hard, kind: 'bars', values: weeks.map(w => (w.seconds ? 100 : null))},
-            {label: 'Middle (Z3–Z5)', color: c.middle, kind: 'bars', values: weeks.map(w => (w.seconds ? p(w.easy + w.middle) : null))},
-            {label: 'Easy (Z1–Z2)', color: c.easy, kind: 'bars', values: weeks.map(w => (w.seconds ? p(w.easy) : null))},
+            {label: t('chart.hardZ'), color: c.hard, kind: 'bars', values: weeks.map(w => (w.seconds ? 100 : null))},
+            {label: t('chart.middleZ'), color: c.middle, kind: 'bars', values: weeks.map(w => (w.seconds ? p(w.easy + w.middle) : null))},
+            {label: t('chart.easyZ'), color: c.easy, kind: 'bars', values: weeks.map(w => (w.seconds ? p(w.easy) : null))},
         ],
-        ranges: [['12w', '12 weeks'], ['52w', '1 year']],
+        ranges: [['12w', t('training.weeks12')], ['52w', t('training.year1')]],
         defaultRange: '12w',
         today: daySec(today),
         xFormat: t => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -330,9 +333,9 @@ function polarisedChart({summaries = [], today}, c = {}) {
         const w = weeks[i];
         if(!w || !w.seconds) return null;
         return {title: weekTitle(w.week), rows: [
-            {label: 'Easy (Z1–Z2)', color: c.easy, value: `${Math.round(w.easy * 100)} %`},
-            {label: 'Middle (Z3–Z5)', color: c.middle, value: `${Math.round(w.middle * 100)} %`},
-            {label: 'Hard (Z6–Z7)', color: c.hard, value: `${Math.round(w.hard * 100)} %`},
+            {label: t('chart.easyZ'), color: c.easy, value: `${Math.round(w.easy * 100)} %`},
+            {label: t('chart.middleZ'), color: c.middle, value: `${Math.round(w.middle * 100)} %`},
+            {label: t('chart.hardZ'), color: c.hard, value: `${Math.round(w.hard * 100)} %`},
         ], more: []};
     };
     return {model, readout, weeks, classification};
@@ -347,11 +350,11 @@ function complianceChart({plan = [], summaries = [], today, ftp = 250}, metric =
     const model = byLoad ? {
         x: rows.map(w => daySec(w.week)),
         series: [
-            {label: 'Target (100 %)', color: c.muted, width: 1, dash: [4, 4], values: rows.map(() => 100)},
-            {label: 'Load adherence', color: c.accent, kind: 'bars', values: rows.map(w => w.loadPct)},
-            ...(rows.some(w => w.durationPct !== null) ? [{label: 'Duration adherence', color: c.good, width: 2, points: true, values: rows.map(w => w.durationPct)}] : []),
+            {label: t('chart.target100'), color: c.muted, width: 1, dash: [4, 4], values: rows.map(() => 100)},
+            {label: t('chart.loadAdh'), color: c.accent, kind: 'bars', values: rows.map(w => w.loadPct)},
+            ...(rows.some(w => w.durationPct !== null) ? [{label: t('chart.durAdh'), color: c.good, width: 2, points: true, values: rows.map(w => w.durationPct)}] : []),
         ],
-        ranges: [['12w', '12 weeks'], ['24w', '24 weeks']],
+        ranges: [['12w', t('training.weeks12')], ['24w', t('training.weeks24')]],
         defaultRange: '12w',
         today: daySec(today),
         xFormat: t => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -361,10 +364,10 @@ function complianceChart({plan = [], summaries = [], today, ftp = 250}, metric =
         x: rows.map(w => daySec(w.week)),
         // stacked: due (done + missed) behind, completed in front
         series: [
-            {label: 'Missed', color: c.warn, kind: 'bars', values: rows.map(w => (w.due > 0 ? w.due : null))},
-            {label: 'Completed', color: c.good, kind: 'bars', values: rows.map(w => (w.due > 0 ? w.done : null))},
+            {label: t('chart.missed'), color: c.warn, kind: 'bars', values: rows.map(w => (w.due > 0 ? w.due : null))},
+            {label: t('chart.completed'), color: c.good, kind: 'bars', values: rows.map(w => (w.due > 0 ? w.done : null))},
         ],
-        ranges: [['12w', '12 weeks'], ['24w', '24 weeks']],
+        ranges: [['12w', t('training.weeks12')], ['24w', t('training.weeks24')]],
         defaultRange: '12w',
         today: daySec(today),
         xFormat: t => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -374,15 +377,15 @@ function complianceChart({plan = [], summaries = [], today, ftp = 250}, metric =
     const readout = (i) => {
         const w = rows[i];
         if(!w) return null;
-        if(w.due === 0 && w.upcoming === 0) return {title: weekTitle(w.week), rows: [], more: ['No workouts planned this week']};
+        if(w.due === 0 && w.upcoming === 0) return {title: weekTitle(w.week), rows: [], more: [t('chart.noPlanned')]};
         return {
             title: weekTitle(w.week),
             rows: [
-                ...(w.due > 0 ? [{label: 'Completed', color: c.good, value: `${w.done} of ${w.due}`, note: `${w.completionPct} %`}] : []),
-                ...(w.missed > 0 ? [{label: 'Missed', color: c.warn, value: String(w.missed)}] : []),
-                ...(w.upcoming > 0 ? [{label: 'Upcoming', color: c.muted, value: String(w.upcoming)}] : []),
-                ...(w.loadPct !== null ? [{label: 'Load', color: c.accent, value: `${w.loadPct} %`, note: `${Math.round(w.actualTss)} / ${Math.round(w.plannedTss)} TSS`}] : []),
-                ...(w.durationPct !== null ? [{label: 'Duration', color: c.good, value: `${w.durationPct} %`}] : []),
+                ...(w.due > 0 ? [{label: t('chart.completed'), color: c.good, value: t('chart.ofN', {done: w.done, due: w.due}), note: `${w.completionPct} %`}] : []),
+                ...(w.missed > 0 ? [{label: t('chart.missed'), color: c.warn, value: String(w.missed)}] : []),
+                ...(w.upcoming > 0 ? [{label: t('chart.upcoming'), color: c.muted, value: String(w.upcoming)}] : []),
+                ...(w.loadPct !== null ? [{label: t('chart.load'), color: c.accent, value: `${w.loadPct} %`, note: `${Math.round(w.actualTss)} / ${Math.round(w.plannedTss)} TSS`}] : []),
+                ...(w.durationPct !== null ? [{label: t('chart.duration'), color: c.good, value: `${w.durationPct} %`}] : []),
             ],
             more: [],
         };
@@ -400,10 +403,10 @@ function weightChart({summaries = [], wellness = [], today, ftp = 0}, c = {}) {
     const model = {
         x: rows.map(r => daySec(r.week)),
         series: [
-            {label: 'Weight', color: c.accent, width: 2, points: true, values: rows.map(r => r.weight)},
+            {label: t('chart.weight'), color: c.accent, width: 2, points: true, values: rows.map(r => r.weight)},
             {label: 'W/kg', color: c.good, width: 2, points: true, scale: 'y2', values: rows.map(r => r.wkg)},
         ],
-        ranges: [['12w', '12 weeks'], ['1y', '1 year']],
+        ranges: [['12w', t('training.weeks12')], ['1y', t('training.year1')]],
         defaultRange: '12w',
         ...(today ? {today: daySec(today)} : {}),
         xFormat: t => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -418,12 +421,12 @@ function weightChart({summaries = [], wellness = [], today, ftp = 0}, c = {}) {
         return {
             title: weekTitle(r.week),
             rows: [
-                {label: 'Weight', color: c.accent, value: r.weight !== null ? `${r.weight.toFixed(1)} kg` : '–',
-                    note: r.source === 'weigh-ins' ? 'average of weigh-ins' : r.source === 'rides' ? 'from your ride settings' : ''},
+                {label: t('chart.weight'), color: c.accent, value: r.weight !== null ? `${r.weight.toFixed(1)} kg` : '–',
+                    note: r.source === 'weigh-ins' ? t('chart.weighIns') : r.source === 'rides' ? t('chart.fromRides') : ''},
                 {label: 'W/kg', color: c.good, value: r.wkg !== null ? r.wkg.toFixed(2) : '–',
                     note: r.basis && r.power ? `${r.basis} ${r.power} W` : ''},
             ],
-            more: r.weight === null ? ['No weight this week'] : [],
+            more: r.weight === null ? [t('chart.noWeight')] : [],
         };
     };
     return {model, readout, rows};

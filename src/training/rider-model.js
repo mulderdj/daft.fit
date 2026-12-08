@@ -13,6 +13,11 @@
 
 import { DURATIONS } from './summary.js';
 import { isCycling } from './merge.js';
+import { t as tr } from '../i18n/index.js';
+
+// why there is no fit: English for AI apps (missing), the key for the rider's language (why)
+/** @returns {{ok: false, missing: string, why: [string, object], points?: any[], cp?: undefined, wprime?: undefined, r2?: undefined}} */
+const miss = (key, params = undefined, extra = {}) => ({ok: false, ...extra, missing: tr(key, params, 'en'), why: [key, params ?? {}]});
 
 const DAY_MS = 86400000;
 const FIT_FROM = 120, FIT_TO = 1200;                 // 2–20 min
@@ -51,10 +56,10 @@ function meanMaximal(summaries = [], today, days = 90) {
 function fitCp(meanMax = {}) {
     const points = DURATIONS.filter(d => d >= FIT_FROM && d <= FIT_TO && meanMax[d])
         .map(d => ({seconds: d, ...meanMax[d]}));
-    if(!points.length) return {ok: false, missing: 'No power data between 2 and 20 minutes in the last 90 days.'};
-    if(!points.some(p => p.seconds <= SHORT_MAX)) return {ok: false, missing: 'A hard effort of 2–5 minutes in the last 90 days.', points};
-    if(!points.some(p => p.seconds >= LONG_MIN)) return {ok: false, missing: 'A hard effort of 12–20 minutes in the last 90 days.', points};
-    if(points.length < 3) return {ok: false, missing: 'More efforts between 2 and 20 minutes (three durations at least).', points};
+    if(!points.length) return miss('rm.noPower');
+    if(!points.some(p => p.seconds <= SHORT_MAX)) return miss('rm.needShort', {}, {points});
+    if(!points.some(p => p.seconds >= LONG_MIN)) return miss('rm.needLong', {}, {points});
+    if(points.length < 3) return miss('rm.needMore', {}, {points});
 
     // upper convex hull of (t, W = P·t)
     const hull = [];
@@ -98,7 +103,7 @@ function fitCp(meanMax = {}) {
     const cp = my - wprime * mx;
     const r2 = sxx > 0 && syy > 0 ? (sxy * sxy) / (sxx * syy) : 0;
     if(!(cp > 0) || wprime < WPRIME_MIN || wprime > WPRIME_MAX) {
-        return {ok: false, points, missing: `The efforts don't fit the model yet (W′ would be ${(wprime / 1000).toFixed(1)} kJ): ride all-out efforts of about 3 and 12 minutes.`};
+        return miss('rm.noFit', {wp: (wprime / 1000).toFixed(1)}, {points});
     }
     return {ok: true, cp: Math.round(cp), wprime: Math.round(wprime), r2: Math.round(r2 * 1000) / 1000, points: fitPts};
 }
@@ -120,6 +125,7 @@ function offer({fit, current}) {
 // lower bounds of each category, W/kg: the CTS classification chart, based on
 // Allen & Coggan's power profile
 const CATEGORIES = ['Untrained', 'Fair', 'Moderate', 'Good', 'Very good', 'Excellent', 'Exceptional', 'World class'];
+const CATEGORY_KEYS = ['untrained', 'fair', 'moderate', 'good', 'veryGood', 'excellent', 'exceptional', 'worldClass'];
 const TABLES = {
     men: {
         5:    [0, 11, 12.5, 14.5, 16.5, 18.3, 20.5, 22],
@@ -145,15 +151,16 @@ function place(wkg, bounds) {
     return {index: i, score: i + Math.max(0, Math.min(1, frac))};
 }
 
-function powerProfile({meanMax = {}, ftp, weight, table = 'men'}) {
+function powerProfile({meanMax = {}, ftp, weight, table = 'men', locale = 'en'}) {
     if(!has(weight)) return {needsWeight: true};
+    const say = (key, params) => tr(key, params, locale);
     const t = TABLES[table] ?? TABLES.men;
     const rows = PROFILE.map(p => {
         const watts = p.key === 'ftp' ? (has(ftp) ? ftp : null) : meanMax[p.key]?.watts ?? null;
         if(!has(watts)) return {label: p.label, watts: null, wkg: null, category: null, score: null};
         const wkg = watts / weight;
         const at = place(wkg, t[p.key]);
-        return {label: p.label, watts: Math.round(watts), wkg: Math.round(wkg * 100) / 100, category: CATEGORIES[at.index], score: at.score};
+        return {label: p.label, watts: Math.round(watts), wkg: Math.round(wkg * 100) / 100, category: say(`rm.cat.${CATEGORY_KEYS[at.index]}`), score: at.score};
     });
     const scored = rows.filter(r => r.score !== null);
     let sentence = '';
@@ -161,8 +168,8 @@ function powerProfile({meanMax = {}, ftp, weight, table = 'men'}) {
         const top = scored.reduce((a, b) => (b.score > a.score ? b : a));
         const low = scored.reduce((a, b) => (b.score < a.score ? b : a));
         sentence = top.score - low.score < 0.5 ?
-            `An even profile: around ${top.category.toLowerCase()} at every duration.` :
-            `Strongest at ${top.label} (${top.category.toLowerCase()}); ${low.label} is relatively your limiter (${low.category.toLowerCase()}).`;
+            say('rm.even', {cat: top.category.toLowerCase()}) :
+            say('rm.strongest', {top: top.label, topCat: top.category.toLowerCase(), low: low.label, lowCat: low.category.toLowerCase()});
     }
     return {rows, sentence, table};
 }

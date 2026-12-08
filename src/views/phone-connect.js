@@ -22,6 +22,7 @@ import { xf } from '../functions.js';
 import { riders } from '../riders.js';
 import { deviceKeys, pairedPhones, replica } from '../daft-backend/index.js';
 import { connectToPhone, desktopBridge, onPairingLinks, readPairingLink } from '../daft-backend/phone-link.js';
+import { t } from '../i18n/index.js';
 import { COPY, ago, copiedSummary, errorCopy, filesProgress, filesSummary, mergeChanged, spacedCode, timeLeft } from './phone-connect-copy.js';
 
 const SCAN_EVERY_MS = 250;
@@ -38,7 +39,7 @@ function deviceName() {
   const nav = /** @type {any} */ (globalThis.navigator ?? {});
   const p = String(nav.userAgentData?.platform || nav.platform || '');
   const os = /win/i.test(p) ? 'Windows' : /mac/i.test(p) ? 'Mac' : /linux/i.test(p) ? 'Linux' : '';
-  return os ? `daft.fit on ${os}` : 'daft.fit on a computer';
+  return os ? t('pc.deviceOn', { os }) : t('pc.deviceAny');
 }
 
 /** "Phone AB12 CD34" from a stored pin's fingerprint (base64url) @param {string} fp */
@@ -46,9 +47,9 @@ function phoneLabel(fp) {
   try {
     const bin = atob(String(fp).replace(/-/g, '+').replace(/_/g, '/'));
     const hex = Array.from(bin.slice(0, 4), (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').toUpperCase();
-    return `Phone ${hex.slice(0, 4)} ${hex.slice(4)}`;
+    return t('pc.phoneId2', { id: `${hex.slice(0, 4)} ${hex.slice(4)}` });
   } catch {
-    return 'Phone';
+    return t('pc.phone');
   }
 }
 
@@ -276,7 +277,7 @@ class PhoneConnect extends HTMLElement {
           <dt>${esc(COPY.address)}</dt><dd class="pc--mono">${esc(v.preview.hosts.join(', '))}</dd>
         </dl>
         <p class="rm--note">${esc(COPY.access)}</p>
-        <p class="rm--note">The code works for ${esc(timeLeft(v.preview.secondsLeft))}.</p>
+        <p class="rm--note">${esc(t('pc.codeWorks', { time: timeLeft(v.preview.secondsLeft) }))}</p>
         <div class="rm--buttons">
           <button type="button" class="btn rm--btn btn--primary" data-pc-act="connect">${esc(COPY.connect)}</button>
           <button type="button" class="btn rm--btn btn--quiet" data-pc-act="cancel">${esc(COPY.cancel)}</button>
@@ -324,7 +325,7 @@ class PhoneConnect extends HTMLElement {
       <ul class="rm--list">
         ${phones.map((/** @type {any} */ p) => `
         <li class="rm--row">
-          <span>${esc(phoneLabel(p.pin?.fingerprint))}, copied ${esc(ago(p.lastSyncAt))}</span>
+          <span>${esc(t('pc.phoneRow', { phone: phoneLabel(p.pin?.fingerprint), when: ago(p.lastSyncAt) }))}</span>
           <button type="button" class="btn rm--btn btn--quiet" data-pc-act="forget" data-rider="${esc(p.rider)}">${esc(COPY.forget)}</button>
         </li>`).join('')}
       </ul>

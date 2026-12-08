@@ -9,7 +9,8 @@
 
 import { rideSource } from '../analysis/ride-source.js';
 import { ridePreview } from '../../training/ride-preview.js';
-import '../charts/route-map.js';
+import '../charts/route-map.js';import { t } from '../../i18n/index.js';
+
 
 const cache = new Map();          // `${athlete ?? ''}:${id}` -> preview
 const waiting = [];
@@ -41,7 +42,7 @@ function preview(id, athlete = null) {
 }
 
 const COLOR = {power: 'var(--accent)', altitude: 'var(--good)', heartRate: 'var(--hr, #e5484d)', speed: 'var(--good)'};
-const LABEL = {power: 'Power', altitude: 'Height profile', heartRate: 'Heart rate', speed: 'Speed'};
+const LABEL = {power: 'ride.power', altitude: 'thumb.altitude', heartRate: 'analysis.heartRate', speed: 'ride.speed'};
 
 function plotSvg(plot) {
     const v = plot.values;
@@ -50,7 +51,7 @@ function plotSvg(plot) {
     const span = Math.max(1, Math.max(...v) - lo);
     const w = v.length - 1 || 1, h = 32;
     const pts = v.map((y, i) => `${i},${(h - ((y - lo) / span) * (h - 2)).toFixed(1)}`).join(' ');
-    return `<svg class="rt-plot" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${LABEL[plot.key]} over the ride">
+    return `<svg class="rt-plot" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${t('thumb.over', {what: LABEL[plot.key] ? t(LABEL[plot.key]) : plot.key})}">
         <polygon points="0,${h} ${pts} ${w},${h}" fill="${COLOR[plot.key]}" fill-opacity="0.18"/>
         <polyline points="${pts}" fill="none" stroke="${COLOR[plot.key]}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
     </svg>`;

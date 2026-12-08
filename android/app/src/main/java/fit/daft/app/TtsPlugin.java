@@ -155,10 +155,12 @@ public class TtsPlugin extends Plugin implements TextToSpeech.OnInitListener {
         }
 
         String voiceId = call.getString("voice", "");
+        // the rider's language (BCP 47, e.g. "fr-FR"): the voice when none is chosen
+        String lang = call.getString("lang", "en-GB");
         Float rawVol = call.getFloat("volume", 1.0f);
         float volume = Math.max(0f, Math.min(1f, rawVol != null ? rawVol : 1.0f));
 
-        applyVoice(voiceId);
+        applyVoice(voiceId, lang);
 
         int queueMode = "high".equals(priority)
             ? TextToSpeech.QUEUE_FLUSH
@@ -201,8 +203,9 @@ public class TtsPlugin extends Plugin implements TextToSpeech.OnInitListener {
         super.handleOnDestroy();
     }
 
-    private void applyVoice(String voiceId) {
+    private void applyVoice(String voiceId, String lang) {
         if (tts == null) return;
+        Locale want = Locale.forLanguageTag(lang == null || lang.isEmpty() ? "en-GB" : lang);
         if (voiceId != null && !voiceId.isEmpty()) {
             try {
                 Set<Voice> voices = tts.getVoices();
@@ -219,13 +222,30 @@ public class TtsPlugin extends Plugin implements TextToSpeech.OnInitListener {
         }
         try {
             Voice def = tts.getDefaultVoice();
-            if (def != null && isEnglish(def.getLocale())) {
+            if (def != null && sameLanguage(def.getLocale(), want)) {
                 tts.setVoice(def);
+                return;
+            }
+            // no default in that language: an installed voice of it, the exact region first
+            Set<Voice> voices = tts.getVoices();
+            Voice pick = null;
+            if (voices != null) {
+                for (Voice v : voices) {
+                    if (v == null || v.isNetworkConnectionRequired() || !sameLanguage(v.getLocale(), want)) continue;
+                    if (pick == null || (v.getLocale().equals(want) && !pick.getLocale().equals(want))) pick = v;
+                }
+            }
+            if (pick != null) {
+                tts.setVoice(pick);
                 return;
             }
         } catch (Exception ignored) {
         }
-        tts.setLanguage(Locale.UK);
+        tts.setLanguage(want);
+    }
+
+    private static boolean sameLanguage(Locale a, Locale b) {
+        return a != null && b != null && a.getLanguage().equalsIgnoreCase(b.getLanguage());
     }
 
     private static boolean isEnglish(Locale locale) {

@@ -4,6 +4,8 @@
 // and renders a non-blocking live Bluetooth device chooser dialog.
 //
 
+import { t } from '../i18n/index.js';
+
 function readThemeState() {
     const body = document.body;
     const isLight = body?.classList.contains('white-theme') || body?.classList.contains('outdoor-theme') ||
@@ -45,11 +47,11 @@ function installBluetoothChooser(desktop) {
         dlg.className = 'dialog confirm-dialog';
         dlg.setAttribute('aria-labelledby', 'bt-desktop-title');
         dlg.innerHTML = `
-            <h2 id="bt-desktop-title" class="card__title">Connect Bluetooth device</h2>
-            <p class="confirm-dialog__msg" data-bt-status>Scanning for nearby sensors and trainers…</p>
-            <div class="bt-desktop__list" data-bt-list role="listbox" aria-label="Bluetooth devices" style="display:grid;gap:var(--space-2);max-height:45dvh;overflow-y:auto;"></div>
+            <h2 id="bt-desktop-title" class="card__title">${t('bt.title')}</h2>
+            <p class="confirm-dialog__msg" data-bt-status>${t('bt.scanning')}</p>
+            <div class="bt-desktop__list" data-bt-list role="listbox" aria-label="${t('bt.devices')}" style="display:grid;gap:var(--space-2);max-height:45dvh;overflow-y:auto;"></div>
             <div class="confirm-dialog__actions">
-                <button type="button" class="btn btn--secondary" data-bt-cancel>Cancel</button>
+                <button type="button" class="btn btn--secondary" data-bt-cancel>${t('common.cancel')}</button>
             </div>`;
         listEl = dlg.querySelector('[data-bt-list]');
         statusEl = dlg.querySelector('[data-bt-status]');
@@ -83,8 +85,8 @@ function installBluetoothChooser(desktop) {
         }
         if(statusEl) {
             statusEl.textContent = devices.length
-                ? 'Choose a device to connect:'
-                : 'Scanning for nearby sensors and trainers… Wake the device if it is asleep.';
+                ? t('bt.choose')
+                : t('bt.wake');
         }
         if(listEl) {
             listEl.replaceChildren();

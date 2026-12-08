@@ -27,7 +27,7 @@
 //
 
 import uPlot from 'uplot';
-import { onLocaleChange } from '../../i18n/index.js';
+import { onLocaleChange, t } from '../../i18n/index.js';
 import { esc, fmtDay } from './format.js';
 import { chipSelect, listenChips } from './chip-select.js';
 import { ChartTooltip } from '../charts/tooltip.js';
@@ -196,7 +196,7 @@ class UPlotCard extends HTMLElement {
 
     rangeButtons(model) {
         if(!model.ranges?.length) return '';
-        return chipSelect('Period', 'range', model.ranges, this.range);
+        return chipSelect(t('chart.period'), 'range', model.ranges, this.range);
     }
 
     rebuild() {
@@ -214,7 +214,7 @@ class UPlotCard extends HTMLElement {
         this.plot = null;
         this.$plot.innerHTML = '';
         if(!model.x?.length) {
-            this.$plot.innerHTML = `<p class="card__note uc-empty">${esc(this.emptyText?.() ?? 'Nothing to show yet.')}</p>`;
+            this.$plot.innerHTML = `<p class="card__note uc-empty">${esc(this.emptyText?.() ?? t('chart.empty'))}</p>`;
             return;
         }
         if(!this._inView) {
@@ -412,7 +412,7 @@ class UPlotCard extends HTMLElement {
                 <div><dt>${row.color ? `<i style="background:${esc(row.color)}"></i>` : ''}${esc(row.label)}</dt>
                 <dd>${esc(row.value)}${row.note ? ` <small>${esc(row.note)}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}
             ${(r.more ?? []).map(m => `<div class="uc-tip__more">${esc(m)}</div>`).join('')}
-            ${touchy && r.day ? `<button type="button" class="btn btn--secondary uc-tip__open" data-open-day="${esc(r.day)}">Open day ›</button>` : ''}`;
+            ${touchy && r.day ? `<button type="button" class="btn btn--secondary uc-tip__open" data-open-day="${esc(r.day)}">${esc(t('chart.openDay'))} ›</button>` : ''}`;
         const over = u.over?.getBoundingClientRect() ?? this.$plot.getBoundingClientRect();
         this.tooltip.show({html, x: over.left + u.cursor.left, plotTop: over.top, touch: touchy});
     }

@@ -9,6 +9,7 @@
 import { history, toDataView } from './history.js';
 import { fitToSamples } from './fit-records.js';
 import { rideSummary } from './summary.js';
+import { t } from '../i18n/index.js';
 
 const SAME_START_MS = 120000; // a ride already there that started within 2 min is the same ride
 
@@ -47,14 +48,14 @@ async function importFitFiles(files = [], {ftp = undefined, weight = undefined} 
 }
 
 function importMessage({added = [], skipped = [], unreadable = []} = {}) {
-    const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
-    if(!added.length && !skipped.length && !unreadable.length) return 'No .fit files chosen.';
+    const n = (k, one, many) => (k === 1 ? t(one) : t(many, {n: k}));
+    if(!added.length && !skipped.length && !unreadable.length) return t('imp.none');
     const parts = [];
-    if(added.length) parts.push(`Imported ${n(added.length, 'ride', 'rides')}.`);
+    if(added.length) parts.push(n(added.length, 'imp.addedOne', 'imp.addedMany'));
     if(skipped.length) parts.push(added.length ?
-        `${skipped.length} ${skipped.length === 1 ? 'was' : 'were'} already there.` :
-        `No new rides: ${skipped.length} ${skipped.length === 1 ? 'was' : 'were'} already there.`);
-    if(unreadable.length) parts.push(`Could not read: ${unreadable.join(', ')}.`);
+        n(skipped.length, 'imp.thereOne', 'imp.thereMany') :
+        n(skipped.length, 'imp.noNewOne', 'imp.noNewMany'));
+    if(unreadable.length) parts.push(t('imp.unreadable', {files: unreadable.join(', ')}));
     return parts.join(' ');
 }
 

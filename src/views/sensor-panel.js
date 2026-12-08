@@ -39,17 +39,17 @@ function stamp() {
     return new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
 }
 
-const NAMES = Object.fromEntries(Object.entries(SENSORS).map(([id, s]) => [id, s.name]));
-const STATUS = {on: 'Connected', loading: 'Connecting…', off: 'Not connected'};
+const nameOf = id => SENSORS[id]?.name;
+const statusText = status => t(['on', 'loading'].includes(status) ? `sensor.${status}` : 'sensor.off');
 
 class SensorPanel extends HTMLElement {
     connectedCallback() {
         if(!this.$dialog) {
             this.state = {};
-            for(const id of Object.keys(NAMES)) this.state[id] = {status: 'off', name: null, battery: null};
+            for(const id of Object.keys(SENSORS)) this.state[id] = {status: 'off', name: null, battery: null};
             this.$trainer = this.querySelector('[data-sp-trainer]');
             this.$trainer?.remove();
-            this.innerHTML = `<dialog class="sensor-panel" aria-label="Sensor"></dialog>`;
+            this.innerHTML = `<dialog class="sensor-panel" aria-label="${esc(t('sensor.panel'))}" data-i18n-aria="sensor.panel"></dialog>`;
             this.$dialog = this.querySelector('dialog');
             // the trainer's controls go back into the page at once (inside the closed
             // panel), so they keep following the mode and target while it is closed
@@ -60,7 +60,7 @@ class SensorPanel extends HTMLElement {
         const signal = {signal: this.abort.signal};
         this.$dialog.addEventListener('click', e => this.onClick(e), signal);
         this.$dialog.addEventListener('keydown', e => { if(e.key === 'Escape') this.close(); }, signal);
-        for(const id of Object.keys(NAMES)) {
+        for(const id of Object.keys(SENSORS)) {
             xf.sub(`${id}:connected`,    () => this.set(id, {status: 'on'}), signal);
             xf.sub(`${id}:connecting`,   () => this.set(id, {status: 'loading'}), signal);
             xf.sub(`${id}:disconnected`, () => this.set(id, {status: 'off', battery: null}), signal);
@@ -83,7 +83,7 @@ class SensorPanel extends HTMLElement {
     }
 
     open(id, anchor) {
-        if(!NAMES[id] && id !== 'more') return;
+        if(!nameOf(id) && id !== 'more') return;
         if(this.$dialog.open && this.for === id) return this.close();
         this.for = id;
         this.render();
@@ -188,15 +188,15 @@ class SensorPanel extends HTMLElement {
         const saved = sensors.list().find(d => d.identifier === id);
         const device = s.name ?? saved?.name ?? null;
         const connected = s.status === 'on';
-        this.$title.textContent = NAMES[id];
-        this.$status.textContent = STATUS[s.status];
+        this.$title.textContent = nameOf(id);
+        this.$status.textContent = statusText(s.status);
         this.$status.dataset.status = s.status;
         this.$rows.innerHTML = `
-            ${device ? `<div><dt>${connected ? 'Device' : 'Last used'}</dt><dd data-k="device">${esc(device)}</dd></div>` : ''}
-            ${connected && Number.isFinite(s.battery) ? `<div><dt>Battery</dt><dd data-k="battery">${Math.round(s.battery)} %</dd></div>` : ''}`;
+            ${device ? `<div><dt>${esc(t(connected ? 'sensor.device' : 'sensor.lastUsed'))}</dt><dd data-k="device">${esc(device)}</dd></div>` : ''}
+            ${connected && Number.isFinite(s.battery) ? `<div><dt>${esc(t('sensor.battery'))}</dt><dd data-k="battery">${Math.round(s.battery)} %</dd></div>` : ''}`;
         this.$rows.hidden = !this.$rows.querySelector('div');
         this.$slot.hidden = id !== 'ble:controllable' || !this.$trainer;
-        this.$switch.textContent = connected ? 'Disconnect' : s.status === 'loading' ? 'Cancel' : 'Connect';
+        this.$switch.textContent = t(connected ? 'sensor.disconnect' : s.status === 'loading' ? 'common.cancel' : 'sensor.connect');
         this.$switch.className = `btn ${connected ? 'btn--secondary' : 'btn--primary'}`;
         this.$logButton.hidden = false;
         this.$logButton.setAttribute('aria-pressed', String(!!this.showLog));
@@ -210,7 +210,7 @@ class SensorPanel extends HTMLElement {
         const row = this.showPackets
             ? p => `<li class="sp-log__entry"><time>${clock(p.t)}</time> ${p.dir === 'out' ? '&gt;' : '&lt;'} ${esc(uuidToName(p.char))} <code>${esc(p.hex)}</code></li>`
             : e => `<li class="sp-log__entry" data-kind="${esc(e.kind)}"><time>${clock(e.t)}</time> ${esc(e.text)}</li>`;
-        this.$logList.innerHTML = entries.length ? entries.map(row).join('') : '<li class="sp-log__empty">Nothing yet</li>';
+        this.$logList.innerHTML = entries.length ? entries.map(row).join('') : `<li class="sp-log__empty">${esc(t('sensor.logEmpty'))}</li>`;
         this.$packets.setAttribute('aria-pressed', String(!!this.showPackets));
         // packets come several times a second and aren't announced: look again while they show
         clearTimeout(this.packetTimer);
@@ -218,14 +218,14 @@ class SensorPanel extends HTMLElement {
             if(this.showLog && this.$dialog.open && this.for !== 'more') this.renderLog();
         }, PACKETS_EVERY_MS);
         const recording = bleLog.isRecording();
-        this.$record.textContent = recording ? `Stop and save (${bleLog.packetCount()} packets)` : 'Record packets';
+        this.$record.textContent = t(recording ? 'sensor.stopRecording' : 'sensor.record', {n: bleLog.packetCount()});
         this.$record.setAttribute('aria-pressed', String(recording));
     }
 
     // "+N": the sensors that didn't fit in the header
     renderList() {
-        const ids = (this.moreIds ?? []).filter(id => NAMES[id]);
-        this.$title.textContent = 'Sensors';
+        const ids = (this.moreIds ?? []).filter(id => nameOf(id));
+        this.$title.textContent = t('settings.sensors');
         this.$status.textContent = '';
         this.$rows.hidden = true;
         this.$slot.hidden = true;
@@ -235,8 +235,8 @@ class SensorPanel extends HTMLElement {
         this.$list.hidden = false;
         this.$list.innerHTML = ids.map(id => `
             <li><button type="button" class="sp-pick" data-sp-open="${id}">${icon(id, 'sp-pick__icon')}
-                <span class="sp-pick__name">${esc(NAMES[id])}</span>
-                <span class="sp-status" data-status="${this.state[id].status}">${STATUS[this.state[id].status]}</span></button></li>`).join('');
+                <span class="sp-pick__name">${esc(nameOf(id))}</span>
+                <span class="sp-status" data-status="${this.state[id].status}">${esc(statusText(this.state[id].status))}</span></button></li>`).join('');
     }
 }
 

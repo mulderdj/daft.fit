@@ -10,6 +10,7 @@
 //
 
 import { renderQrSvg } from '../daft-backend/qr-code.js';
+import { t } from '../i18n/index.js';
 import {
   HOST_COPY, allowQuestion, hostErrorCopy, sentSummary, spacedCode, timeLeft,
 } from './phone-connect-copy.js';
@@ -134,7 +135,7 @@ class ComputerConnect extends HTMLElement {
 
   renderTime() {
     const el = this.querySelector('[data-cc-time]');
-    if (el) el.textContent = `The code works for ${timeLeft(Math.max(0, this.view.expiresAt - Date.now() / 1000))}.`;
+    if (el) el.textContent = t('pc.codeWorks', { time: timeLeft(Math.max(0, this.view.expiresAt - Date.now() / 1000)) });
   }
 
   render() {
@@ -157,7 +158,7 @@ class ComputerConnect extends HTMLElement {
           ${cancel}
         </div>
         ${v.copied ? `<p class="rm--note" role="status">${esc(HOST_COPY.copied)}</p>` : ''}
-        <p class="rm--note" data-cc-time>The code works for ${esc(timeLeft(Math.max(0, v.expiresAt - Date.now() / 1000)))}.</p>
+        <p class="rm--note" data-cc-time>${esc(t('pc.codeWorks', { time: timeLeft(Math.max(0, v.expiresAt - Date.now() / 1000)) }))}</p>
         <p class="rm--note">${esc(HOST_COPY.keepOpen)}</p>`,
       confirm: () => `
         <h4 class="rm--h">${esc(allowQuestion(v.deviceName))}</h4>
@@ -174,7 +175,7 @@ class ComputerConnect extends HTMLElement {
         <div class="rm--buttons"><button type="button" class="btn rm--btn btn--primary" data-cc-act="done">${esc(HOST_COPY.close)}</button></div>`,
       error: () => {
         const c = hostErrorCopy(v.code);
-        const act = c.retry === 'Back' ? 'back' : 'retry';
+        const act = c.back ? 'back' : 'retry';
         return `
         <div role="alert" data-cc-error="${esc(v.code)}">
           <h4 class="rm--h">${esc(c.title)}</h4>

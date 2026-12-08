@@ -18,12 +18,13 @@
 
 import './layout-editor.css';
 import { esc } from './training/format.js';
+import { t } from '../i18n/index.js';
 
 const HOLD_MS = 220;
 const SLOP = 8;          // px a finger may wander before the hold counts as a scroll
 const EDGE = 24;         // px from the container's side that counts as its edge
 
-const SIZE_LABEL = {small: 'Small', wide: 'Wide', large: 'Large', narrow: 'Narrow', full: 'Full'};
+const sizeLabel = size => ['small', 'wide', 'large', 'narrow', 'full'].includes(size) ? t(`layout.size.${size}`) : size;
 
 function boundsForItem(id, grid) {
     const maxCols = grid?.maxW ?? 12;
@@ -192,9 +193,9 @@ class LayoutEditor {
         this.$inspector.innerHTML = `
             <div class="le-insp__head"><strong class="le-insp__title">${name}</strong></div>
             <label class="le-insp__screen-wrap">
-                <span class="sr-only">Move ${name} to screen</span>
-                <select class="input le-insp__select" data-insp="move-screen" aria-label="Move ${name} to screen">
-                    <option value="">Move to screen…</option>
+                <span class="sr-only">${t('layout.moveToScreenAria', {name})}</span>
+                <select class="input le-insp__select" data-insp="move-screen" aria-label="${t('layout.moveToScreenAria', {name})}">
+                    <option value="">${t('layout.moveToScreen')}</option>
                     ${otherScreens.map(s => `<option value="${s.index}">${esc(s.name)}</option>`).join('')}
                 </select>
             </label>`;
@@ -261,16 +262,16 @@ class LayoutEditor {
             if(!(grid && item)) {
                 const sizes = this.opts.sizesOf?.(id) ?? [];
                 if(sizes.length > 1) {
-                    controls = `<button type="button" class="le-btn le-size" data-le-size aria-label="Size of ${name}: ${esc(size)}">${esc(SIZE_LABEL[size] ?? size)}</button>`;
+                    controls = `<button type="button" class="le-btn le-size" data-le-size aria-label="${t('layout.sizeOf', {name, size: esc(sizeLabel(size))})}">${esc(sizeLabel(size))}</button>`;
                 }
             }
             el.insertAdjacentHTML('beforeend', `
                 <div class="le-bar">
-                    <button type="button" class="le-btn le-handle" data-le-handle aria-label="Move ${name}" title="Drag, or use the arrow keys">
+                    <button type="button" class="le-btn le-handle" data-le-handle aria-label="${t('layout.move', {name})}" title="${t('layout.dragHint')}">
                         <svg aria-hidden="true"><use href="#icon-drag_indicator"></use></svg>
                     </button>
                     <span class="le-name">${name}</span>
-                    <button type="button" class="le-btn le-hide" data-le-hide aria-label="Remove ${name}">
+                    <button type="button" class="le-btn le-hide" data-le-hide aria-label="${t('layout.remove', {name})}">
                         <svg aria-hidden="true"><use href="#icon-close"></use></svg>
                     </button>
                     ${controls}
@@ -312,9 +313,9 @@ class LayoutEditor {
         this.selectedId = id;
         if(e.target.closest('[data-le-size]')) {
             this.focusId = null;
-            this.apply({size: i}, next => `${this.name(id)}: ${SIZE_LABEL[next[i].size] ?? next[i].size}`);
+            this.apply({size: i}, next => t('layout.sizeSaid', {name: this.name(id), size: sizeLabel(next[i].size)}));
         } else if(e.target.closest('[data-le-hide]')) {
-            this.apply({hide: i}, () => `${this.name(id)} removed`);
+            this.apply({hide: i}, () => t('layout.removed', {name: this.name(id)}));
         } else if(tileEl) {
             this.select(id);
         }
@@ -338,24 +339,24 @@ class LayoutEditor {
         // Shift + Arrow: resize width / height directly from keyboard
         if(this.opts.grid && e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
             op = {w: [i, e.key === 'ArrowRight' ? 1 : -1]};
-            said = next => `${this.name(id)}: width ${next[i].w}/${this.opts.grid?.maxW ?? 12}`;
+            said = next => t('layout.widthSaid', {name: this.name(id), w: next[i].w, max: this.opts.grid?.maxW ?? 12});
         } else if(this.opts.grid && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
             op = {h: [i, e.key === 'ArrowDown' ? 1 : -1]};
-            said = next => `${this.name(id)}: height ${next[i].h} rows`;
+            said = next => t('layout.heightSaid', {name: this.name(id), h: next[i].h});
         } else if(e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-            if(i > 0) op = {move: [i, i - 1]}, said = () => `${this.name(id)} moved to place ${i}`;
+            if(i > 0) op = {move: [i, i - 1]}, said = () => t('layout.movedPlace', {name: this.name(id), n: i});
         } else if(e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-            if(i < len - 1) op = {move: [i, i + 1]}, said = () => `${this.name(id)} moved to place ${i + 2}`;
+            if(i < len - 1) op = {move: [i, i + 1]}, said = () => t('layout.movedPlace', {name: this.name(id), n: i + 2});
         } else if(this.opts.grid && (e.key === '[' || e.key === ']')) {
             op = {w: [i, e.key === ']' ? 1 : -1]};
-            said = next => `${this.name(id)}: width ${next[i].w}/${this.opts.grid?.maxW ?? 12}`;
+            said = next => t('layout.widthSaid', {name: this.name(id), w: next[i].w, max: this.opts.grid?.maxW ?? 12});
         } else if(this.opts.grid && (e.key === '-' || e.key === '+' || e.key === '=')) {
             op = {h: [i, e.key === '-' ? -1 : 1]};
-            said = next => `${this.name(id)}: height ${next[i].h} rows`;
+            said = next => t('layout.heightSaid', {name: this.name(id), h: next[i].h});
         } else if(!this.opts.grid && (e.key === 'Enter' || e.key === ' ')) {
-            op = {size: i}; said = next => `${this.name(id)}: ${SIZE_LABEL[next[i].size] ?? next[i].size}`;
+            op = {size: i}; said = next => t('layout.sizeSaid', {name: this.name(id), size: sizeLabel(next[i].size)});
         } else if(e.key === 'Delete' || e.key === 'Backspace') {
-            op = {hide: i}; said = () => `${this.name(id)} removed`;
+            op = {hide: i}; said = () => t('layout.removed', {name: this.name(id)});
         } else return;
         e.preventDefault();
         if(!op) return;
@@ -448,7 +449,7 @@ class LayoutEditor {
         if(!live || !moved) return;
         if(edge && this.opts.onDragEdge) { this.opts.onDragEdge(edge, id); return; }
         if(to === from) return;
-        this.apply({move: [from, to]}, () => `${this.name(id)} moved to place ${to + 1}`);
+        this.apply({move: [from, to]}, () => t('layout.movedPlace', {name: this.name(id), n: to + 1}));
     }
 
     // --- sizing by dragging any of the four edges (bounded by minW..maxW / minH..maxH) ---
@@ -598,7 +599,7 @@ class LayoutEditor {
         this.pendingFlip = before;
         const next = editList(this.opts.list(), {span: [r.i, r.w, r.h]}, this.opts.sizesOf, this.opts.grid);
         this.opts.onChange(next);
-        this.opts.announce?.(`${this.name(r.id)}: width ${r.w}/${this.opts.grid.maxW ?? 12}, height ${r.h} rows`);
+        this.opts.announce?.(t('layout.sizeWH', {name: this.name(r.id), w: r.w, max: this.opts.grid.maxW ?? 12, h: r.h}));
     }
 
     cancelDrag() {

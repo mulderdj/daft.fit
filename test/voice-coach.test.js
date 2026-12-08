@@ -197,7 +197,7 @@ describe('voice coach speech', () => {
         await new Promise(r => setTimeout(r, 0));
         expect(native.voices()).toEqual([{id: 'en-gb-x-rjs-local', name: 'English (UK) · local', lang: 'en-GB'}]);
         native.say('Go now', {priority: 'high', voice: 'en-gb-x-rjs-local', volume: 0.75});
-        expect(calls).toEqual([{text: 'Go now', priority: 'high', voice: 'en-gb-x-rjs-local', volume: 0.75}]);
+        expect(calls).toEqual([{text: 'Go now', priority: 'high', voice: 'en-gb-x-rjs-local', lang: 'en-GB', volume: 0.75}]);
         native.cancel();
         expect(stopped).toBe(1);
     });

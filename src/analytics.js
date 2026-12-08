@@ -9,6 +9,8 @@
 // Feed it exactly one sample per second with `push()`.
 //
 
+import { t } from './i18n/index.js';
+
 // Zone boundaries mirror the app's own FTP model (models.ftp.percentages)
 // so colours and numbers match the workout graph.
 const DEFAULT_PERCENTAGES = [0.54, 0.75, 0.87, 0.94, 1.05, 1.20];
@@ -22,6 +24,13 @@ const ZONES = [
     {key: 'six',   short: 'Z6', name: 'VO2 Max',    color: 'var(--zone-orange)'},
     {key: 'seven', short: 'Z7', name: 'Anaerobic',  color: 'var(--zone-red)'},
 ];
+
+// a power zone's name in the rider's language (ZONES' names stay English for files and AI apps)
+const ZONE_NAME_KEY = {one: 'ride.zoneRecovery', two: 'ride.zoneEndurance', three: 'ride.zoneTempo', four: 'ride.zoneSweetSpot',
+    five: 'ride.zoneThreshold', six: 'ride.zoneVo2Max', seven: 'ride.zoneAnaerobic',
+    w1: 'ride.fatigueLow', w2: 'ride.fatigueModerate', w3: 'ride.fatigueHeavy', w4: 'ride.fatigueSevere'};
+/** @param {{key: string, name: string}} z */
+const zoneName = z => ZONE_NAME_KEY[z?.key] ? t(ZONE_NAME_KEY[z.key]) : z?.name ?? '';
 
 // GoldenCheetah's peak power durations (PeakPower.cpp), trimmed to the
 // ones that matter for indoor sessions
@@ -465,35 +474,35 @@ class SessionStats {
             const diff = p10 - target;
             const tol = Math.max(target * 0.08, 10);
             if(diff > tol) {
-                out.push({level: 'warn', text: `Above target by ${Math.round(diff)} W — ease off`});
+                out.push({level: 'warn', text: t('cue.above', {w: Math.round(diff)})});
             } else if(diff < -tol) {
-                out.push({level: 'warn', text: `Below target by ${Math.round(-diff)} W — push a little`});
+                out.push({level: 'warn', text: t('cue.below', {w: Math.round(-diff)})});
             } else {
-                out.push({level: 'good', text: 'On target — hold it steady'});
+                out.push({level: 'good', text: t('cue.on')});
             }
         }
 
         const W0 = this.wprime;
         if(this.wbalMin < -W0 * 0.05) {
-            out.push({level: 'info', text: `W′ went below zero: ${this.cp > 0 ? 'CP' : 'FTP'} or W′ is probably set too low`});
+            out.push({level: 'info', text: t('cue.wNegative', {what: this.cp > 0 ? 'CP' : 'FTP'})});
         }
         const tte = this.timeToEmpty();
         if(tte !== null && tte < 600) {
             const m = Math.floor(tte / 60), sec = Math.floor(tte % 60);
             out.push({level: tte < 60 ? 'warn' : 'info',
-                      text: `At this power W′ is empty in ${m}:${String(sec).padStart(2, '0')}`});
+                      text: t('cue.wEmpty', {time: `${m}:${String(sec).padStart(2, '0')}`})});
         } else if(this.wbal < W0 * 0.25 && this.recentPower(10) < this.wbalCp()) {
-            out.push({level: 'info', text: `W′ at ${Math.round(this.wbal / W0 * 100)}% — recover before the next effort`});
+            out.push({level: 'info', text: t('cue.wRecover', {pct: Math.round(this.wbal / W0 * 100)})});
         }
 
         const cad30 = this.recentCadence(30);
         if(cad30 > 0 && cad30 < 75 && this.recentPower(30) > this.ftp * 0.75) {
-            out.push({level: 'info', text: `Cadence ${Math.round(cad30)} rpm under load — spin a bit faster`});
+            out.push({level: 'info', text: t('cue.cadence', {n: Math.round(cad30)})});
         }
 
         const dec = this.decoupling();
         if(dec !== null && n >= 1200 && dec > 5) {
-            out.push({level: 'warn', text: `HR drift ${dec.toFixed(1)}% — drink and cool down`});
+            out.push({level: 'warn', text: t('cue.drift', {pct: dec.toFixed(1)})});
         }
 
         return out;
@@ -504,6 +513,7 @@ export {
     SessionStats,
     zoneIndex,
     ZONES,
+    zoneName,
     BEST_WINDOWS,
     WBAL_ZONES,
     DEFAULT_PERCENTAGES,

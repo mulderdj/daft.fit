@@ -19,6 +19,7 @@ import { DEFAULT_PERCENTAGES } from '../../analytics.js';
 import { esc, fmtDuration } from '../training/format.js';
 import { ChartTooltip } from '../charts/tooltip.js';
 import { paceOf, fmtPace } from '../../analysis/run.js';
+import { t as tr } from '../../i18n/index.js';
 
 let syncSeq = 0;
 
@@ -85,15 +86,15 @@ class RideChart extends HTMLElement {
             this.innerHTML = `<div class="rc-head">
                 <div class="rc-series">
                     <button type="button" class="rc-series__btn" aria-haspopup="true" aria-expanded="false" aria-controls="rc-menu-${++syncSeq}">
-                        <span class="rc-series__dots" aria-hidden="true"></span>Data<span class="rc-series__caret" aria-hidden="true"></span></button>
-                    <div class="rc-chips rc-menu" id="rc-menu-${syncSeq}" role="group" aria-label="Series to show" hidden></div>
+                        <span class="rc-series__dots" aria-hidden="true"></span><span data-i18n="rc.data">${esc(tr('rc.data'))}</span><span class="rc-series__caret" aria-hidden="true"></span></button>
+                    <div class="rc-chips rc-menu" id="rc-menu-${syncSeq}" role="group" aria-label="${esc(tr('rc.seriesToShow'))}" data-i18n-aria="rc.seriesToShow" hidden></div>
                 </div>
-                <div class="rc-xaxis" role="group" aria-label="Along" hidden>
-                    <button type="button" class="rc-chip" data-x="time" aria-label="Along time" title="Along time">Time</button><button type="button" class="rc-chip" data-x="distance" aria-label="Along distance" title="Along distance">Dist</button></div>
+                <div class="rc-xaxis" role="group" aria-label="${esc(tr('rc.along'))}" data-i18n-aria="rc.along" hidden>
+                    <button type="button" class="rc-chip" data-x="time" aria-label="${esc(tr('rc.alongTime'))}" title="${esc(tr('rc.alongTime'))}" data-i18n-aria="rc.alongTime" data-i18n-title="rc.alongTime"><span data-i18n="rc.time">${esc(tr('rc.time'))}</span></button><button type="button" class="rc-chip" data-x="distance" aria-label="${esc(tr('rc.alongDistance'))}" title="${esc(tr('rc.alongDistance'))}" data-i18n-aria="rc.alongDistance" data-i18n-title="rc.alongDistance"><span data-i18n="rc.dist">${esc(tr('rc.dist'))}</span></button></div>
                 <span class="rc-head__gap"></span>
-                <button type="button" class="btn btn--icon rc-reset" aria-label="Reset zoom" title="Reset zoom" hidden><svg aria-hidden="true"><use href="#icon-zoom_out"></use></svg></button>
-                <button type="button" class="btn btn--icon rc-split" aria-label="Combine charts" title="Combine charts" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-splitscreen"></use></svg></button>
-                <button type="button" class="btn btn--icon rc-full" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg></button></div>
+                <button type="button" class="btn btn--icon rc-reset" aria-label="${esc(tr('rc.resetZoom'))}" title="${esc(tr('rc.resetZoom'))}" data-i18n-aria="rc.resetZoom" data-i18n-title="rc.resetZoom" hidden><svg aria-hidden="true"><use href="#icon-zoom_out"></use></svg></button>
+                <button type="button" class="btn btn--icon rc-split" aria-label="${esc(tr('rc.combine'))}" title="${esc(tr('rc.combine'))}" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-splitscreen"></use></svg></button>
+                <button type="button" class="btn btn--icon rc-full" aria-label="${esc(tr('layout.fullScreen'))}" title="${esc(tr('layout.fullScreen'))}"><svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg></button></div>
                 <div class="rc-plot"></div><div class="rc-tip" hidden></div>`;
             this.$chips = this.querySelector('.rc-chips');
             this.$reset = this.querySelector('.rc-reset');
@@ -242,8 +243,8 @@ class RideChart extends HTMLElement {
     }
 
     setFullButton() {
-        this.$full.setAttribute('aria-label', this.full ? 'Close full screen' : 'Full screen');
-        this.$full.title = this.full ? 'Close' : 'Full screen';
+        this.$full.setAttribute('aria-label', this.full ? tr('rc.closeFull') : tr('layout.fullScreen'));
+        this.$full.title = this.full ? tr('common.close') : tr('layout.fullScreen');
         this.$full.innerHTML = this.full ? '<svg aria-hidden="true"><use href="#icon-close"></use></svg>' : '<svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>';
     }
 
@@ -251,7 +252,7 @@ class RideChart extends HTMLElement {
         if(!this.$split) return;
         this.$split.hidden = !canSplit;
         this.$split.setAttribute('aria-pressed', String(this.split));
-        const label = this.split ? 'Combine into one chart' : 'Split Power and HR charts';
+        const label = this.split ? tr('rc.combineOne') : tr('rc.split');
         this.$split.setAttribute('aria-label', label);
         this.$split.title = label;
     }
@@ -263,25 +264,25 @@ class RideChart extends HTMLElement {
         const power = analysis.hasPower, hr = has('heartRate');
         const list = [];
         // a run's power (a pod's or the watch's) is there to switch on; pace leads
-        if(power) list.push({key: 'power', pane: 'power', label: 'Power', scale: 'w', unit: 'W', raw: samples.map(s => s.power), smooth: true, show: !this._data.run, width: narrow ? 1.75 : 1.5});
-        if(analysis.target?.some(num)) list.push({key: 'target', pane: 'power', label: 'Target', scale: 'w', unit: 'W', raw: analysis.target, show: true, dash: [5, 4], width: 1.25});
-        if(hr) list.push({key: 'hr', pane: 'other', label: 'Heart rate', scale: 'bpm', unit: 'bpm', raw: samples.map(s => s.heartRate), show: true, width: 1.5});
+        if(power) list.push({key: 'power', pane: 'power', label: tr('analysis.power'), scale: 'w', unit: 'W', raw: samples.map(s => s.power), smooth: true, show: !this._data.run, width: narrow ? 1.75 : 1.5});
+        if(analysis.target?.some(num)) list.push({key: 'target', pane: 'power', label: tr('ride.target'), scale: 'w', unit: 'W', raw: analysis.target, show: true, dash: [5, 4], width: 1.25});
+        if(hr) list.push({key: 'hr', pane: 'other', label: tr('analysis.heartRate'), scale: 'bpm', unit: 'bpm', raw: samples.map(s => s.heartRate), show: true, width: 1.5});
         const run = this._data.run;
         if(run) {
             // a run: pace (min/km or min/mi, faster up) against grade-adjusted pace, steps per minute, the running dynamics
             const mile = this._data.unit === 'mile';
             const pace = v => { const p = paceOf(v); return p === null ? null : mile ? p * 1.609344 : p; };
             const unit = mile ? '/mi' : '/km';
-            list.push({key: 'pace', pane: 'power', label: 'Pace', scale: 'pace', unit, raw: run.series.speed.map(pace), smooth: true, show: true, width: 1.5, fmt: fmtPace});
-            list.push({key: 'gap', pane: 'power', label: 'GAP', scale: 'pace', unit, raw: run.series.gap.map(pace), smooth: true, show: run.gain > 0 || run.loss > 0, width: 1, dash: [4, 3], fmt: fmtPace});
-            if(has('cadence')) list.push({key: 'cadence', pane: 'other', label: 'Cadence', scale: 'spm', unit: 'spm', raw: samples.map(s => (num(s.cadence) && s.cadence > 0 ? s.cadence * 2 : null)), smooth: true, show: false, width: 1});
-            if(has('stanceTime')) list.push({key: 'gct', pane: 'other', label: 'Ground contact', scale: 'ms', unit: 'ms', raw: samples.map(s => s.stanceTime ?? null), smooth: true, show: false, width: 1});
-            if(has('verticalOscillation')) list.push({key: 'vo', pane: 'other', label: 'Vertical oscillation', scale: 'cm', unit: 'cm', raw: samples.map(s => (num(s.verticalOscillation) ? s.verticalOscillation / 10 : null)), smooth: true, show: false, width: 1, digits: 1});
-            if(has('stepLength')) list.push({key: 'step', pane: 'other', label: 'Step length', scale: 'mlen', unit: 'm', raw: samples.map(s => (num(s.stepLength) ? s.stepLength / 1000 : null)), smooth: true, show: false, width: 1, digits: 2});
-        } else if(has('cadence')) list.push({key: 'cadence', pane: 'other', label: 'Cadence', scale: 'rpm', unit: 'rpm', raw: samples.map(s => s.cadence), smooth: true, show: false, width: 1});
-        if(analysis.wbal && !run) list.push({key: 'wbal', pane: 'other', label: 'W′bal', scale: 'kj', unit: 'kJ', raw: analysis.wbal.series.map(w => (num(w) ? w / 1000 : null)), show: !narrow || !hr, width: 1.5, digits: 1});
-        if(has('speed') && !run) list.push({key: 'speed', pane: 'other', label: 'Speed', scale: 'kmh', unit: 'km/h', raw: samples.map(s => (num(s.speed) ? s.speed * 3.6 : null)), show: !power, width: 1, digits: 1});
-        if(samples.some(s => num(s.altitude))) list.push({key: 'alt', pane: 'other', label: 'Elevation', scale: 'm', unit: 'm', raw: samples.map(s => s.altitude), show: !power, width: 1, fill: true});
+            list.push({key: 'pace', pane: 'power', label: tr('analysis.pace'), scale: 'pace', unit, raw: run.series.speed.map(pace), smooth: true, show: true, width: 1.5, fmt: fmtPace});
+            list.push({key: 'gap', pane: 'power', label: tr('analysis.gap'), scale: 'pace', unit, raw: run.series.gap.map(pace), smooth: true, show: run.gain > 0 || run.loss > 0, width: 1, dash: [4, 3], fmt: fmtPace});
+            if(has('cadence')) list.push({key: 'cadence', pane: 'other', label: tr('analysis.cadence'), scale: 'spm', unit: 'spm', raw: samples.map(s => (num(s.cadence) && s.cadence > 0 ? s.cadence * 2 : null)), smooth: true, show: false, width: 1});
+            if(has('stanceTime')) list.push({key: 'gct', pane: 'other', label: tr('analysis.groundContact'), scale: 'ms', unit: 'ms', raw: samples.map(s => s.stanceTime ?? null), smooth: true, show: false, width: 1});
+            if(has('verticalOscillation')) list.push({key: 'vo', pane: 'other', label: tr('analysis.verticalOscillation'), scale: 'cm', unit: 'cm', raw: samples.map(s => (num(s.verticalOscillation) ? s.verticalOscillation / 10 : null)), smooth: true, show: false, width: 1, digits: 1});
+            if(has('stepLength')) list.push({key: 'step', pane: 'other', label: tr('analysis.stepLength'), scale: 'mlen', unit: 'm', raw: samples.map(s => (num(s.stepLength) ? s.stepLength / 1000 : null)), smooth: true, show: false, width: 1, digits: 2});
+        } else if(has('cadence')) list.push({key: 'cadence', pane: 'other', label: tr('analysis.cadence'), scale: 'rpm', unit: 'rpm', raw: samples.map(s => s.cadence), smooth: true, show: false, width: 1});
+        if(analysis.wbal && !run) list.push({key: 'wbal', pane: 'other', label: tr('rc.wbal'), scale: 'kj', unit: 'kJ', raw: analysis.wbal.series.map(w => (num(w) ? w / 1000 : null)), show: !narrow || !hr, width: 1.5, digits: 1});
+        if(has('speed') && !run) list.push({key: 'speed', pane: 'other', label: tr('rc.speed'), scale: 'kmh', unit: 'km/h', raw: samples.map(s => (num(s.speed) ? s.speed * 3.6 : null)), show: !power, width: 1, digits: 1});
+        if(samples.some(s => num(s.altitude))) list.push({key: 'alt', pane: 'other', label: tr('analysis.elevation'), scale: 'm', unit: 'm', raw: samples.map(s => s.altitude), show: !power, width: 1, fill: true});
         return list;
     }
 
@@ -639,9 +640,9 @@ class RideChart extends HTMLElement {
                 const v = s.raw[i];
                 return `<div><dt><i style="background:${esc(c[s.key])}"></i>${esc(s.label)}</dt><dd>${(s.fmt ? s.fmt(v) : s.digits ? v.toFixed(s.digits) : Math.round(v))} <small>${esc(s.unit)}</small></dd></div>`;
             });
-        const win = this._smoothWin > 1 ? ` <small class="rc-tip__avg">${this._smoothWin}s avg</small>` : '';
+        const win = this._smoothWin > 1 ? ` <small class="rc-tip__avg">${esc(tr('rc.avgS', {n: this._smoothWin}))}</small>` : '';
         const at = num(this._dist?.[i]) ? ` · ${this._dist[i].toFixed(1)} km` : '';
-        const html = `<div class="rc-tip__title">${exact(this._times[i])}${at}${win}</div>${rows.length ? `<dl>${rows.join('')}</dl>` : '<p>No data here (paused)</p>'}`;
+        const html = `<div class="rc-tip__title">${exact(this._times[i])}${at}${win}</div>${rows.length ? `<dl>${rows.join('')}</dl>` : `<p>${esc(tr('rc.paused'))}</p>`}`;
         const over = u.over?.getBoundingClientRect() ?? this.$plot.getBoundingClientRect();
         // Anchor above the top visible pane so the tooltip never covers either track
         const topPane = this.plots?.find(p => !p.wrap.hidden)?.plot?.over?.getBoundingClientRect() ?? over;

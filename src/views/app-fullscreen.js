@@ -8,6 +8,8 @@
 // Android app hides its system bars on it (src/platform/android/index.js).
 //
 
+import { t } from '../i18n/index.js';
+
 const ICON_ENTER = '<svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>';
 const ICON_EXIT  = '<svg aria-hidden="true"><use href="#icon-fullscreen_exit"></use></svg>';
 
@@ -23,8 +25,11 @@ function initAppFullscreen(root = document) {
     function sync() {
         document.body?.classList.toggle('is-app-full', active);
         btn.setAttribute('aria-pressed', String(active));
-        btn.setAttribute('aria-label', active ? 'Exit full screen' : 'Full screen');
-        btn.title = active ? 'Exit full screen' : 'Full screen';
+        const label = active ? 'layout.exitFullScreen' : 'layout.fullScreen';
+        btn.dataset.i18nAria = label;
+        btn.dataset.i18nTitle = label;
+        btn.setAttribute('aria-label', t(label));
+        btn.title = t(label);
         btn.innerHTML = active ? ICON_EXIT : ICON_ENTER;
         window.dispatchEvent(new CustomEvent('app:fullscreen', {detail: active}));
     }

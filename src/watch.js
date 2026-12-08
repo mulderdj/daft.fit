@@ -4,6 +4,7 @@ import { models } from './models/models.js';
 import { ControlMode } from './ble/enums.js';
 import { TimerStatus, EventType } from './activity/enums.js';
 import { confirmAction } from './views/confirm.js';
+import { t } from './i18n/index.js';
 
 const DEFAULT_CUE_DURATION_S = 10;
 const AUTO_PAUSE_TICKS = 4;
@@ -209,9 +210,9 @@ class SessionWatch {
         xf.sub('ui:watchBack', () => this.back());
         xf.sub('ui:watchStop', async () => {
             const confirmed = await confirmAction({
-                title: 'End ride?',
-                message: 'Stop the clock and save this ride?',
-                confirmLabel: 'End & save',
+                title: t('ride.endTitle'),
+                message: t('ride.endMsg'),
+                confirmLabel: t('ride.endSave'),
                 danger: true,
             });
             if (confirmed) {
@@ -221,9 +222,9 @@ class SessionWatch {
         });
         xf.sub('ui:watchDiscard', async () => {
             const confirmed = await confirmAction({
-                title: 'Discard ride?',
-                message: 'Throw away this ride? This cannot be undone.',
-                confirmLabel: 'Discard',
+                title: t('ride.discardTitle'),
+                message: t('ride.discardMsg'),
+                confirmLabel: t('ride.discard'),
                 danger: true,
             });
             if (confirmed) {

@@ -241,7 +241,8 @@ describe('other sports and intervals.icu status', () => {
     test('sport names', () => {
         expect(sportLabel('run')).toBe('Run');
         expect(sportLabel('weighttraining')).toBe('Strength');
-        expect(sportLabel('nordicski')).toBe('Nordicski');
+        expect(sportLabel('nordicski')).toBe('Cross-country ski');
+        expect(sportLabel('padel')).toBe('Padel');
         expect(sportLabel('cycling')).toBe('');
         expect(sportLabel(undefined)).toBe('');
     });

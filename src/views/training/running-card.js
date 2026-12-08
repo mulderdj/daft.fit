@@ -68,16 +68,16 @@ class RunningCard extends ToggleCard {
     foot() {
         const best = bestRuns(this.data?.summaries ?? [], {today: this.data?.today});
         const pace = thresholds.effective().runningPace;
-        const rows = best.map(b => `<tr><th scope="row">${esc(b.label)}</th>
+        const rows = best.map(b => `<tr><th scope="row">${esc(b.metres === 21097 ? t('rp.half') : b.label)}</th>
             <td>${b.recent ? `${clock(b.recent.seconds)} <small>${fmtPace(b.recent.seconds / b.metres * 1000)} /km</small>` : '–'}</td>
             <td>${clock(b.ever.seconds)} <small>${esc(shortDay(b.ever.day))}</small></td></tr>`).join('');
         const table = rows ? `<table class="rc-table" data-k="best"><thead><tr><th></th><th scope="col">${esc(t('training.days90'))}</th><th scope="col">${esc(t('training.best'))}</th></tr></thead><tbody>${rows}</tbody></table>
             <p class="card__note">${esc(t('training.runningBestNote'))}</p>` : '';
         const offer = paceNudge(this.data?.summaries ?? [], this.data?.today, pace);
         const th = offer ?
-            `<p class="card__note pc-nudge" data-k="threshold">Your runs suggest a <span data-term="thresholdPace">threshold pace</span> of ${fmtPace(offer.pace)} /km (${pace ? `set: ${fmtPace(pace)}` : 'none set'}; from ${offer.runs} runs).
+            `<p class="card__note pc-nudge" data-k="threshold">${t('rc.nudge', {term: `<span data-term="thresholdPace">${esc(t('rc.term'))}</span>`, pace: fmtPace(offer.pace), set: esc(pace ? t('rc.set', {pace: fmtPace(pace)}) : t('rc.noneSet')), n: offer.runs})}
                 <button type="button" class="btn btn--secondary" data-use-pace="${offer.pace}">${esc(t('common.use'))} ${fmtPace(offer.pace)}</button></p>` :
-            `<p class="card__note" data-k="threshold">${pace ? `<span data-term="thresholdPace">Threshold pace</span>: ${fmtPace(pace)} /km.` : linkedText('place.thresholdPace', '#you/profile', 'settings.profileThresholds')}</p>`;
+            `<p class="card__note" data-k="threshold">${pace ? t('rc.paceIs', {term: `<span data-term="thresholdPace">${esc(t('term.thresholdPace.title'))}</span>`, pace: fmtPace(pace)}) : linkedText('place.thresholdPace', '#you/profile', 'settings.profileThresholds')}</p>`;
         return table + th;
     }
     onHeadClick(e) {

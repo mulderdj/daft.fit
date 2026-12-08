@@ -10,7 +10,7 @@
 import { xf } from '../functions.js';
 import { history } from '../training/history.js';
 import { RETIRE_METERS } from '../training/shoes.js';
-import { t, onLocaleChange } from '../i18n/index.js';
+import { t, onLocaleChange, dateLocale } from '../i18n/index.js';
 import { esc } from './training/format.js';
 import { confirmAction } from './confirm.js';
 import { LocalStorageItem } from '../storage/local-storage.js';
@@ -55,7 +55,7 @@ class ShoesPanel extends HTMLElement {
 
     /** metres as km or mi, one decimal @param {number} m */
     dist(m) {
-        return (m / (this.mile ? MILE : 1000)).toLocaleString(undefined, {maximumFractionDigits: 0});
+        return (m / (this.mile ? MILE : 1000)).toLocaleString(dateLocale(), {maximumFractionDigits: 0});
     }
 
     async load() {

@@ -12,13 +12,11 @@
 //
 
 import { phrase, cleanTone } from './phrases.js';
+import { t as tr, dateLocale } from '../i18n/index.js';
 
-const CHATTINESS = /** @type {const} */ ([
-    {key: 0, label: 'Off'},
-    {key: 1, label: 'Intervals'},
-    {key: 2, label: 'Plus recap'},
-    {key: 3, label: 'Plus during'},
-]);
+// how much the coach says, each with its name in the rider's language (vc.chat.<key>)
+const CHATTINESS = Object.freeze(/** @type {const} */ ([0, 1, 2, 3]).map(key =>
+    Object.freeze({key, get label() { return tr(`vc.chat.${key}`); }})));
 
 const WATTS_FROM = 10;          // like models.ftp.toAbsolute: below 10 is relative to FTP
 const WORK_IF = 0.75;           // intervals at or above this share of FTP count as work
@@ -51,10 +49,10 @@ function speakDuration(seconds) {
     const s = Math.max(0, Math.round(seconds));
     const m = Math.floor(s / 60);
     const r = s % 60;
-    const mins = m === 1 ? '1 minute' : `${m} minutes`;
-    if(m === 0) return `${r} seconds`;
+    const mins = m === 1 ? tr('vc.minute') : tr('vc.minutes', {n: m});
+    if(m === 0) return tr('vc.seconds', {n: r});
     if(r === 0) return mins;
-    return `${mins} ${r} seconds`;
+    return `${mins} ${tr('vc.seconds', {n: r})}`;
 }
 
 /** @param {number} p @param {number} ftp */
@@ -92,11 +90,11 @@ function describeInterval(interval, ftp) {
 
     let what = '';
     if(target !== null && first !== null && last !== null && Math.abs(last - first) > 0.1 * Math.max(first, last)) {
-        what = `ramping from ${round5(first)} to ${round5(last)} watts`;
+        what = tr('vc.ramp', {a: round5(first), b: round5(last)});
     } else if(target !== null) {
-        what = `at ${round5(target)} watts`;
+        what = tr('vc.atWatts', {w: round5(target)});
     } else if(slope !== null) {
-        what = `at ${Math.round(slope * 10) / 10} percent`;
+        what = tr('vc.atPercent', {p: (Math.round(slope * 10) / 10).toLocaleString(dateLocale() ?? 'en-US')});
     }
     const work = (target !== null && ftp > 0 && target / ftp >= WORK_IF) || (target === null && slope !== null && slope >= WORK_SLOPE);
     return {

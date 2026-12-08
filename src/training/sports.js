@@ -11,15 +11,17 @@
 // Rides recorded in DAFT.fit are on a trainer: indoor.
 //
 
+import { t } from '../i18n/index.js';
+
 const FAMILIES = ['cycling', 'running', 'other'];
 const FAMILY_NAMES = {cycling: 'Cycling', running: 'Running', other: 'Other'};
 // the colour of each family, as a design token
 const FAMILY_TOKENS = {cycling: '--accent', running: '--good', other: '--muted'};
 
+// the kinds with a name (sport.sub.<family>.<kind> in the locale files)
 const SUB_NAMES = {
-    cycling: {road: 'Road ride', gravel: 'Gravel ride', mtb: 'Mountain bike ride', cx: 'Cyclo-cross', track: 'Track ride',
-              virtual: 'Virtual ride', indoor: 'Indoor ride', ebike: 'E-bike ride'},
-    running: {road: 'Road run', trail: 'Trail run', track: 'Track run', treadmill: 'Treadmill run', virtual: 'Virtual run'},
+    cycling: new Set(['road', 'gravel', 'mtb', 'cx', 'track', 'virtual', 'indoor', 'ebike']),
+    running: new Set(['road', 'trail', 'track', 'treadmill', 'virtual']),
 };
 const INDOOR = new Set(['virtual', 'indoor', 'treadmill']);
 const PACE_NOT_COMPARABLE = new Set(['trail', 'treadmill', 'virtual']);
@@ -40,10 +42,10 @@ function subSportOf(s) {
     return familyOf(s) === 'cycling' && ownRide(s) ? 'indoor' : null;
 }
 
-/** "Trail run", "Virtual ride", … or '' when the kind isn't known */
+/** "Trail run", "Virtual ride", … in the rider's language, or '' when the kind isn't known */
 function subSportName(s) {
-    const sub = subSportOf(s);
-    return (sub && SUB_NAMES[familyOf(s)]?.[sub]) ?? '';
+    const sub = subSportOf(s), family = familyOf(s);
+    return sub && SUB_NAMES[family]?.has(sub) ? t(`sport.sub.${family}.${sub}`) : '';
 }
 
 const isIndoor = s => INDOOR.has(subSportOf(s) ?? '');

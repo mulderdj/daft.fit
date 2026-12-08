@@ -22,6 +22,7 @@ import { workoutSteps, plannedTss, planStatus, isGoalEvent } from '../training/p
 import { dailyTss, pmc } from '../training/load.js';
 import { isCycling } from '../training/merge.js';
 import { cpTrend } from '../training/rider-model.js';
+import { t } from '../i18n/index.js';
 
 const num = x => Number.isFinite(x);
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -288,7 +289,7 @@ function durabilityTrend(summaries = [], today, {kj = 1000, duration = 300, week
 function classifyIntensity(summaries = [], today, {weeks = 4} = {}) {
     if(!today) {
         return {enough: false, pattern: null, label: null, easy: 0, middle: 0, hard: 0, seconds: 0, weeks: [], summary: null,
-                note: 'Ride with power over a few weeks to classify your intensity split.'};
+                note: t('int.needData')};
     }
     const rows = polarised(summaries.filter(isCycling), today, weeks);
     let easySec = 0, midSec = 0, hardSec = 0;
@@ -300,37 +301,37 @@ function classifyIntensity(summaries = [], today, {weeks = 4} = {}) {
     const total = Math.round(easySec + midSec + hardSec);
     if(total < 1800) {
         return {enough: false, pattern: null, label: null, easy: 0, middle: 0, hard: 0, seconds: total, weeks: rows, summary: null,
-                note: 'Ride with power over a few weeks to classify your intensity split.'};
+                note: t('int.needData')};
     }
     const easy = easySec / total, middle = midSec / total, hard = hardSec / total;
     let pattern, label, note;
     if(middle >= 0.30 || middle > easy) {
         pattern = 'threshold';
-        label = 'Threshold-heavy';
-        note = 'A large share in Z3–Z5 (tempo to threshold); steady load, so watch recovery.';
+        label = t('int.threshold');
+        note = t('int.thresholdNote');
     } else if(hard >= 0.05 && hard >= middle && easy >= 0.60) {
         pattern = 'polarised';
-        label = 'Polarised';
-        note = 'Mostly easy riding with dedicated top-end work and little in the middle.';
+        label = t('int.polarised');
+        note = t('int.polarisedNote');
     } else if(easy >= 0.85 && hard < 0.05) {
         pattern = 'base';
-        label = 'Base / Endurance';
-        note = 'Almost all easy aerobic riding in Z1–Z2, building endurance with minimal intensity.';
+        label = t('int.base');
+        note = t('int.baseNote');
     } else if(easy > middle && middle > hard) {
         pattern = 'pyramidal';
-        label = 'Pyramidal';
-        note = 'A broad easy base, a smaller middle layer, and a touch of high intensity.';
+        label = t('int.pyramidal');
+        note = t('int.pyramidalNote');
     } else if(hard >= middle && hard >= 0.05) {
         pattern = 'polarised';
-        label = 'Polarised';
-        note = 'Heavy high-intensity work paired with easy recovery.';
+        label = t('int.polarised');
+        note = t('int.polarisedHeavyNote');
     } else {
         pattern = 'threshold';
-        label = 'Threshold-heavy';
-        note = 'Concentrated in the middle zones; balance with easy endurance rides.';
+        label = t('int.threshold');
+        note = t('int.middleNote');
     }
     const p = x => Math.round(x * 100);
-    const summary = `${label} (${p(easy)} % easy · ${p(middle)} % middle · ${p(hard)} % hard)`;
+    const summary = t('int.summary', {label, easy: p(easy), middle: p(middle), hard: p(hard)});
     return {
         enough: true, pattern, label,
         easy: round(easy, 3), middle: round(middle, 3), hard: round(hard, 3),
@@ -549,38 +550,36 @@ function weeklySummary({summaries = [], plan = [], today, ftp = 250}) {
     if(thisWeek.rides > 0 && (normPace.tss >= 10 || normPace.hours >= 0.25)) {
         const pctDiff = normPace.tss >= 10 ? Math.round(((thisWeek.tss - normPace.tss) / normPace.tss) * 100) :
                         Math.round(((thisWeek.hours - normPace.hours) / normPace.hours) * 100);
-        const dir = Math.abs(pctDiff) < 5 ? 'on your 4-week pace' : `${pctDiff > 0 ? '+' : '−'}${Math.abs(pctDiff)} % vs your 4-week pace`;
-        items.push(`So far: ${ dir } (usual by today: ${fmtH(normPace.hours)}, ${Math.round(normPace.tss)} TSS).`);
+        const dir = Math.abs(pctDiff) < 5 ? t('wk.onPace') : t('wk.vsPace', {diff: `${pctDiff > 0 ? '+' : '−'}${Math.abs(pctDiff)}`});
+        items.push(t('wk.soFar', {dir, h: fmtH(normPace.hours), tss: Math.round(normPace.tss)}));
     } else if(thisWeek.rides === 0 && priorWeek.rides > 0) {
         const normNote = norm4w.tss >= 10 ? (() => {
             const p = Math.round(((priorWeek.tss - norm4w.tss) / norm4w.tss) * 100);
-            return Math.abs(p) < 5 ? ', right on your 4-week average' : ` (${p > 0 ? '+' : '−'}${Math.abs(p)} % vs 4-week avg)`;
+            return Math.abs(p) < 5 ? t('wk.onAvg') : t('wk.vsAvg', {diff: `${p > 0 ? '+' : '−'}${Math.abs(p)}`});
         })() : '';
-        items.push(`Last week: ${fmtH(priorWeek.hours)} · ${Math.round(priorWeek.tss)} TSS${normNote}.`);
+        items.push(t('wk.lastWeek', {h: fmtH(priorWeek.hours), tss: Math.round(priorWeek.tss), note: normNote}));
     }
 
     if(ctl.now >= 1 || ctl.weekAgo >= 1) {
-        const move = Math.abs(ctl.delta) < 0.5 ? 'steady vs last week' : `${ctl.delta > 0 ? '+' : '−'}${Math.abs(ctl.delta).toFixed(1)} vs last week`;
-        items.push(`Fitness (CTL): ${Math.round(ctl.now)} (${move}).`);
+        const move = Math.abs(ctl.delta) < 0.5 ? t('wk.steady') : t('wk.ctlVs', {delta: `${ctl.delta > 0 ? '+' : '−'}${Math.abs(ctl.delta).toFixed(1)}`});
+        items.push(t('wk.fitness', {ctl: Math.round(ctl.now), move}));
     }
 
     if(curPlan && (curPlan.due + curPlan.upcoming > 0)) {
         const totalPlanned = curPlan.due + curPlan.upcoming;
-        const missedNote = curPlan.missed > 0 ? `, ${curPlan.missed} missed` : '';
-        const loadNote = blockPlan.loadPct !== null ? ` · 4-wk load ${blockPlan.loadPct} %` : '';
-        items.push(`Plan: ${curPlan.done} of ${totalPlanned} done this week${missedNote}${loadNote}.`);
+        const missedNote = curPlan.missed > 0 ? t(curPlan.missed === 1 ? 'wk.missedOne' : 'wk.missedMany', {n: curPlan.missed}) : '';
+        const loadNote = blockPlan.loadPct !== null ? t('wk.load4', {pct: blockPlan.loadPct}) : '';
+        items.push(t('wk.plan', {done: curPlan.done, total: totalPlanned, missed: missedNote, load: loadNote}));
     } else if(blockPlan.due > 0) {
-        const loadNote = blockPlan.loadPct !== null ? ` · ${blockPlan.loadPct} % of planned load` : '';
-        items.push(`Plan (4 weeks): ${blockPlan.done} of ${blockPlan.due} completed (${blockPlan.completionPct} %)${loadNote}.`);
+        const loadNote = blockPlan.loadPct !== null ? t('wk.plannedLoad', {pct: blockPlan.loadPct}) : '';
+        items.push(t('wk.plan4', {done: blockPlan.done, due: blockPlan.due, pct: blockPlan.completionPct, load: loadNote}));
     }
 
     if(standout) {
-        const prefix = standout.period === 'last-week' ? 'Last week\'s standout' : 'Standout';
-        const where = standout.name ? ` (${standout.name})` : '';
-        if(standout.kind === 'all-time') items.push(`${prefix}: new all-time ${standout.label} best at ${standout.watts} W${where}.`);
-        else if(standout.kind === '90-day') items.push(`${prefix}: 90-day ${standout.label} best at ${standout.watts} W${where}.`);
-        else if(standout.kind === 'strong') items.push(`${prefix}: ${standout.label} at ${standout.watts} W (${standout.pctOf90d} % of 90-day best)${where}.`);
-        else items.push(`${prefix}: ${standout.label} at ${standout.watts} W${where}.`);
+        const prefix = t(standout.period === 'last-week' ? 'wk.standoutLast' : 'wk.standout');
+        const v = {prefix, label: standout.label, w: standout.watts, pct: standout.pctOf90d, where: standout.name ? ` (${standout.name})` : ''};
+        const kind = {'all-time': 'wk.allTime', '90-day': 'wk.best90', 'strong': 'wk.strong'}[standout.kind] ?? 'wk.plain';
+        items.push(t(kind, v));
     }
 
     return {thisWeek, priorSameDays, priorWeek, norm4w, normPace, ctl, compliance, standout, items};

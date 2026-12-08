@@ -7,13 +7,15 @@
 //   coachChattiness  0 off, 1 intervals, 2 + recap, 3 + during (default 0)
 //   coachTone        1 cheerleader … 5 roast (default 3)
 //   coachEngine      'device' (default) | 'gemini' (user's own Gemini API key)
-//   coachVoice       the chosen voice id, '' for the engine's default
+//   coachVoice       the chosen voice id, '' for the engine's default (on the
+//                    device: its voice in the rider's language)
 //   coachGeminiKey   optional user-supplied Gemini API key (stays on device)
 // Speech volume follows the app's sound volume (0 = silent).
 //
 
 import { xf as defaultXf } from '../functions.js';
-import { createCoach } from './coach.js';
+import { createCoach, speakDuration } from './coach.js';
+import { t } from '../i18n/index.js';
 import { createLocalSpeech } from './speech.js';
 import { createGeminiSpeech } from './gemini-speech.js';
 import { phrase } from './phrases.js';
@@ -111,7 +113,7 @@ function startVoiceCoach(options = {}) {
 
     // Settings → Preview: a sample line in the chosen tone, engine and voice.
     bus.sub('ui:coachPreview', () => {
-        activeSpeech().say(phrase(tone, 'next', {desc: '8 minutes at 280 watts'}), {
+        activeSpeech().say(phrase(tone, 'next', {desc: `${speakDuration(480)} ${t('vc.atWatts', {w: 280})}`}), {
             priority: 'high',
             voice,
             volume: volume > 0 ? volume / 100 : 0.8,

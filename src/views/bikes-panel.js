@@ -12,7 +12,7 @@
 import { xf } from '../functions.js';
 import { history } from '../training/history.js';
 import { TYPES } from '../training/bikes.js';
-import { t, onLocaleChange } from '../i18n/index.js';
+import { t, onLocaleChange, dateLocale } from '../i18n/index.js';
 import { esc } from './training/format.js';
 import { confirmAction } from './confirm.js';
 import { showToast } from './toast.js';
@@ -70,7 +70,7 @@ class BikesPanel extends HTMLElement {
 
     /** km as km or mi, whole @param {number} km */
     dist(km) {
-        return `${(km / (this.mile ? MILE_KM : 1)).toLocaleString(undefined, {maximumFractionDigits: 0})} ${this.mile ? 'mi' : 'km'}`;
+        return `${(km / (this.mile ? MILE_KM : 1)).toLocaleString(dateLocale(), {maximumFractionDigits: 0})} ${this.mile ? 'mi' : 'km'}`;
     }
 
     async load() {
@@ -110,7 +110,7 @@ class BikesPanel extends HTMLElement {
         const b = r.bike;
         const pct = r.share == null ? null : Math.min(100, Math.round(r.share * 100));
         const service = serviceText(r, this.mile);
-        const totals = t('bikes.totals', {km: this.dist(r.km), h: r.hours.toLocaleString(undefined, {maximumFractionDigits: 0}), n: r.rides});
+        const totals = t('bikes.totals', {km: this.dist(r.km), h: r.hours.toLocaleString(dateLocale(), {maximumFractionDigits: 0}), n: r.rides});
         return `<li class="sp-row list-row" data-bike="${esc(b.id)}"${r.warning ? ` data-warning="${r.warning}"` : ''}>
             <div class="sp-head">
                 <b class="sp-name">${esc(b.name)}</b> <small class="sp-brand">${esc(t(TYPE_KEY[b.type] ?? 'bikes.typeRoad'))}</small>

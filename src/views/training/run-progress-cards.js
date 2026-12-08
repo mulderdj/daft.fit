@@ -18,6 +18,7 @@ import {
 } from '../../training/run-progress.js';
 import { fmtPace } from '../../analysis/run.js';
 import { esc } from './format.js';
+import { t as tr, getLocale } from '../../i18n/index.js';
 
 const colors = el => ({accent: token(el, '--accent'), good: token(el, '--good'), warn: token(el, '--warn'), muted: token(el, '--muted'), hr: token(el, '--hr')});
 const empty = () => ({model: {x: [], series: []}, readout: () => null});
@@ -29,7 +30,10 @@ const clock = s => {
     return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 };
 const TICKS = [60, 300, 1200, 3600, 7200];
-const TRENDS = [['3m', '3 months'], ['1y', '1 year'], ['all', 'All']];
+const trends = () => [['3m', tr('training.months3')], ['1y', tr('training.year1')], ['all', tr('common.all')]];
+const recentYear = () => [['3m', tr('training.months3')], ['1y', tr('training.year1')]];
+const span = (term, text) => `<span data-term="${term}">${esc(text)}</span>`;
+const RACE_KEY = {21097: 'rp.half', 42195: 'rp.marathon'};
 
 // --- pace curve -------------------------------------------------------------
 
@@ -42,7 +46,7 @@ function paceCurveChart(data, c = {}) {
     const ever = keep.map(i => curve.allTime[i]?.speed ?? null);
     const points = keep.map(i => ({seconds: curve.durations[i], speed: curve.recent[i]?.speed ?? null})).filter(p => p.speed !== null);
     const cs = criticalSpeed(points);
-    const missing = cs ? null : csMissing(points);
+    const missing = cs ? null : csMissing(points, getLocale());
     const cp = runningCp(data.summaries ?? [], data.today);
     // plain pace next to GAP: the gap between them is what the hills cost
     const plain = paceCurve(data.summaries ?? [], data.today, {field: 'bestPace'});
@@ -50,26 +54,26 @@ function paceCurveChart(data, c = {}) {
     const model = {
         x: xs, time: false, log: true,
         series: [
-            {label: 'Last 6 weeks', color: c.accent, width: 2.5, points: true, spanGaps: true, values: recent},
-            {label: 'All time', color: c.muted, width: 1.5, points: true, spanGaps: true, values: ever},
-            ...(plainRecent.some(v => v !== null) ? [{label: 'Pace, last 6 weeks', color: c.accent, width: 1, dash: [2, 3], spanGaps: true, values: plainRecent}] : []),
+            {label: tr('training.last6Weeks'), color: c.accent, width: 2.5, points: true, spanGaps: true, values: recent},
+            {label: tr('training.allTime'), color: c.muted, width: 1.5, points: true, spanGaps: true, values: ever},
+            ...(plainRecent.some(v => v !== null) ? [{label: tr('rp.paceRecent'), color: c.accent, width: 1, dash: [2, 3], spanGaps: true, values: plainRecent}] : []),
         ],
         xTicks: TICKS.filter(t => t >= xs[0] && t <= xs.at(-1)),
         xFormat: v => (Number.isFinite(v) ? durationLabel(v) : ''),
         yFormat: v => fmtPace(1000 / v),
     };
     const fitted = cs ? xs.map(t => (t >= 180 && t <= 1200 ? cs.cs + cs.dprime / t : null)) : null;
-    if(fitted) model.series.push({label: 'Critical speed model', color: c.good, width: 1.5, dash: [5, 4], values: fitted});
+    if(fitted) model.series.push({label: tr('rp.csModel'), color: c.good, width: 1.5, dash: [5, 4], values: fitted});
     const readout = i => {
         if(i < 0 || i >= xs.length) return null;
         const k = keep[i];
         return {
             title: durationLabel(xs[i]),
             rows: [
-                {label: 'Last 6 weeks', color: c.accent, value: paceText(recent[i]), note: note(curve.recent[k])},
-                {label: 'All time', color: c.muted, value: paceText(ever[i]), note: note(curve.allTime[k])},
-                ...(plainRecent[i] ? [{label: 'Pace (not graded)', color: c.accent, value: paceText(plainRecent[i]), note: note(plain.recent[k])}] : []),
-                ...(fitted?.[i] ? [{label: 'Model', color: c.good, value: paceText(fitted[i]), note: 'CS + D′ / time'}] : []),
+                {label: tr('training.last6Weeks'), color: c.accent, value: paceText(recent[i]), note: note(curve.recent[k])},
+                {label: tr('training.allTime'), color: c.muted, value: paceText(ever[i]), note: note(curve.allTime[k])},
+                ...(plainRecent[i] ? [{label: tr('rp.paceRaw'), color: c.accent, value: paceText(plainRecent[i]), note: note(plain.recent[k])}] : []),
+                ...(fitted?.[i] ? [{label: tr('training.model'), color: c.good, value: paceText(fitted[i]), note: tr('rp.csNote')}] : []),
             ],
             more: [],
             day: curve.recent[k]?.day ?? curve.allTime[k]?.day,
@@ -79,19 +83,19 @@ function paceCurveChart(data, c = {}) {
 }
 
 class PaceCurveCard extends ToggleCard {
-    get title() { return 'Pace curve'; }
-    emptyText() { return 'Runs whose file has been read show up here (grade-adjusted pace).'; }
+    get title() { return tr('training.paceCurve'); }
+    emptyText() { return tr('training.paceCurveEmpty'); }
     foot() {
         const cs = this.result?.cs;
-        const legend = '<p class="card__note pc-legend"><span class="pc-key pc-key--recent"></span> Last 6 weeks <span class="pc-key pc-key--all"></span> All time' +
-            (cs ? ' <span class="pc-key pc-key--good"></span> Model' : '') + '</p>';
+        const legend = `<p class="card__note pc-legend"><span class="pc-key pc-key--recent"></span> ${esc(tr('training.last6Weeks'))} <span class="pc-key pc-key--all"></span> ${esc(tr('training.allTime'))}` +
+            (cs ? ` <span class="pc-key pc-key--good"></span> ${esc(tr('training.model'))}` : '') + '</p>';
         const what = cs ?
-            `<p class="card__note" data-k="cs"><span data-term="criticalSpeed">Critical speed</span> ${fmtPace(cs.pace)} /km, D′ ${cs.dprime} m: about the pace you can hold for 30–60 minutes, and how far you can run faster than that.</p>` :
-            `<p class="card__note" data-k="cs">Critical speed needs hard efforts of about 3, 5–10 and 20 minutes in the last 6 weeks.${this.result?.missing ? ` Missing: ${esc(this.result.missing)}` : ''}</p>`;
+            `<p class="card__note" data-k="cs">${tr('rp.cs', {term: span('criticalSpeed', tr('rp.csLabel')), pace: fmtPace(cs.pace), dprime: cs.dprime})}</p>` :
+            `<p class="card__note" data-k="cs">${esc(tr('rp.csNeeds'))}${this.result?.missing ? ` ${esc(tr('rp.missing', {what: this.result.missing}))}` : ''}</p>`;
         const cp = this.result?.cp;
         const power = Number.isFinite(cp?.cp) ?
-            `<p class="card__note" data-k="run-cp">Running CP ${cp.cp} W, W′ ${(cp.wprime / 1000).toFixed(1)} kJ, from ${cp.runs} runs with one device's power. Shown only: running load (rTSS) stays on pace.</p>` : '';
-        return legend + what + power + '<p class="card__note">Grade-adjusted pace, so hills don\'t hide fitness. Treadmill and virtual runs are left out.</p>';
+            `<p class="card__note" data-k="run-cp">${esc(tr('rp.runCp', {cp: cp.cp, wp: (cp.wprime / 1000).toFixed(1), runs: cp.runs}))}</p>` : '';
+        return legend + what + power + `<p class="card__note">${esc(tr('rp.gapNote'))}</p>`;
     }
     chart() {
         this.result = paceCurveChart(this.data, colors(this));
@@ -107,18 +111,18 @@ function runFitnessChart(data, option = 'vdot', c = {}) {
         if(!t.some(w => w.cs !== null)) return {...empty(), trend: null};
         const model = {
             x: t.map(w => daySec(w.week)),
-            series: [{label: 'Critical speed', color: c.accent, width: 2.5, points: true, spanGaps: true, values: t.map(w => w.cs)}],
-            ranges: [['3m', '3 months'], ['1y', '1 year']], defaultRange: '3m',
+            series: [{label: tr('rp.csLabel'), color: c.accent, width: 2.5, points: true, spanGaps: true, values: t.map(w => w.cs)}],
+            ranges: recentYear(), defaultRange: '3m',
             today: daySec(data.today),
             yFormat: v => fmtPace(1000 / v),
         };
         const readout = i => {
             const w = t[i];
             if(!w) return null;
-            return {title: `Week of ${shortDay(w.week)}`, rows: [
-                {label: 'Critical speed', color: c.accent, value: w.cs ? `${fmtPace(w.pace)} /km` : '–'},
+            return {title: tr('training.weekOf', {day: shortDay(w.week)}), rows: [
+                {label: tr('rp.csLabel'), color: c.accent, value: w.cs ? `${fmtPace(w.pace)} /km` : '–'},
                 {label: 'D′', value: w.dprime ? `${w.dprime} m` : '–'},
-            ], more: ['From the best efforts of the 8 weeks before']};
+            ], more: [tr('rp.csFrom')]};
         };
         return {model, readout, trend: null};
     }
@@ -129,40 +133,40 @@ function runFitnessChart(data, option = 'vdot', c = {}) {
         x: pts.map(p => daySec(p.week)),
         series: [
             {label: 'VDOT', color: c.accent, width: 2.5, spanGaps: true, values: pts.map(p => p.vdot)},
-            {label: 'Best effort', color: c.muted, kind: 'points', values: pts.map(p => p.effort?.vdot ?? null)},
+            {label: tr('rp.bestEffort'), color: c.muted, kind: 'points', values: pts.map(p => p.effort?.vdot ?? null)},
         ],
-        ranges: [['3m', '3 months'], ['1y', '1 year']], defaultRange: '1y',
+        ranges: recentYear(), defaultRange: '1y',
         today: daySec(data.today),
         yFormat: v => v.toFixed(0),
     };
     const readout = i => {
         const p = pts[i];
         if(!p) return null;
-        return {title: `Week of ${shortDay(p.week)}`, rows: [
-            {label: 'VDOT', color: c.accent, value: p.vdot !== null ? p.vdot.toFixed(1) : '–', note: 'Pace against heart rate, 30 days'},
-            {label: 'Best effort', color: c.muted, value: p.effort ? p.effort.vdot.toFixed(1) : '–',
-                note: p.effort ? `${clock(p.effort.seconds)} for ${(p.effort.metres / 1000).toFixed(p.effort.metres % 1000 ? 2 : 0)} km, ${shortDay(p.effort.day)}` : undefined},
+        return {title: tr('training.weekOf', {day: shortDay(p.week)}), rows: [
+            {label: 'VDOT', color: c.accent, value: p.vdot !== null ? p.vdot.toFixed(1) : '–', note: tr('rp.vdotNote')},
+            {label: tr('rp.bestEffort'), color: c.muted, value: p.effort ? p.effort.vdot.toFixed(1) : '–',
+                note: p.effort ? tr('rp.effortNote', {time: clock(p.effort.seconds), km: (p.effort.metres / 1000).toFixed(p.effort.metres % 1000 ? 2 : 0), day: shortDay(p.effort.day)}) : undefined},
         ], more: [], day: p.effort?.day};
     };
     return {model, readout, trend};
 }
 
 class RunFitnessCard extends ToggleCard {
-    get title() { return 'Running fitness'; }
+    get title() { return tr('training.runningFitness'); }
     get defaultOption() { return 'vdot'; }
-    get options() { return [['vdot', 'VDOT'], ['cs', 'Critical speed']]; }
-    emptyText() { return 'Runs with heart rate show up here.'; }
+    get options() { return [['vdot', 'VDOT'], ['cs', tr('rp.csLabel')]]; }
+    emptyText() { return tr('rp.fitEmpty'); }
     foot() {
-        if(this.option === 'cs') return '<p class="card__note">Critical speed per week, from your best grade-adjusted efforts of 3–20 minutes in the 8 weeks before. Weeks without hard efforts stay empty.</p>';
+        if(this.option === 'cs') return `<p class="card__note">${esc(tr('rp.csWeekly'))}</p>`;
         const t = this.result?.trend;
         const latest = t ? [...t.points].reverse().find(p => p.vdot !== null) : null;
         const shape = latest ? marathonShape(this.data.summaries ?? [], this.data.today, latest.vdot) : null;
-        const rows = latest ? predictions(latest.vdot, shape?.shape ?? null).map(p => `<tr><th scope="row">${esc(p.label)}</th>
+        const rows = latest ? predictions(latest.vdot, shape?.shape ?? null).map(p => `<tr><th scope="row">${esc(RACE_KEY[p.metres] ? tr(RACE_KEY[p.metres]) : p.label)}</th>
             <td>${clock(p.seconds)} <small>${fmtPace(p.seconds / p.metres * 1000)} /km</small></td>
             <td>${p.ready === null ? '–' : `${Math.round(p.ready * 100)} %`}</td></tr>`).join('') : '';
-        const table = rows ? `<table class="rc-table" data-k="predict"><thead><tr><th></th><th scope="col">Prediction</th><th scope="col">Trained for it</th></tr></thead><tbody>${rows}</tbody></table>` : '';
-        const shapeNote = shape ? `<p class="card__note" data-k="shape"><span data-term="marathonShape">Marathon shape</span> ${Math.round(shape.shape * 100)} %: ${shape.weeklyKm} km a week over 26 weeks (VDOT ${latest.vdot.toFixed(0)} asks about ${shape.weeklyTarget}), long runs ${Math.round(shape.long * 100)} % (toward ${shape.longTarget} km).</p>` : '';
-        const how = t?.hrMax ? `<p class="card__note"><span data-term="vdot">VDOT</span> (Jack Daniels) from each run's grade-adjusted pace against its heart rate (maximum ${t.hrMax} bpm, the highest of the year)${t.factor !== 1 ? `, corrected by ${Math.round((t.factor - 1) * 100)} % from your best all-out run` : ''}. Points: your best effort of the 90 days before. Predictions assume training for the distance.</p>` : '';
+        const table = rows ? `<table class="rc-table" data-k="predict"><thead><tr><th></th><th scope="col">${esc(tr('rp.prediction'))}</th><th scope="col">${esc(tr('rp.trained'))}</th></tr></thead><tbody>${rows}</tbody></table>` : '';
+        const shapeNote = shape ? `<p class="card__note" data-k="shape">${tr('rp.shape', {term: span('marathonShape', tr('term.marathonShape.title')), pct: Math.round(shape.shape * 100), km: shape.weeklyKm, vdot: latest.vdot.toFixed(0), target: shape.weeklyTarget, long: Math.round(shape.long * 100), longTarget: shape.longTarget})}</p>` : '';
+        const how = t?.hrMax ? `<p class="card__note">${tr('rp.vdotHow', {term: span('vdot', 'VDOT'), hr: t.hrMax, corr: t.factor !== 1 ? esc(tr('rp.corrected', {pct: Math.round((t.factor - 1) * 100)})) : ''})}</p>` : '';
         return table + shapeNote + how;
     }
     chart() {
@@ -180,18 +184,18 @@ function runEfficiencyChart(data, option = 'score', c = {}) {
         const model = {
             x: list.map(p => daySec(p.day)),
             series: [
-                {label: '5 % threshold', color: c.muted, width: 1, dash: [4, 4], values: list.map(() => 5)},
-                {label: 'Run', color: c.accent, kind: 'points', values: list.map(p => p.decoupling)},
-                {label: '28 days', color: c.good, values: list.map(p => p.rolling), width: 2},
+                {label: tr('chart.threshold5'), color: c.muted, width: 1, dash: [4, 4], values: list.map(() => 5)},
+                {label: tr('rp.run'), color: c.accent, kind: 'points', values: list.map(p => p.decoupling)},
+                {label: tr('chart.days28'), color: c.good, values: list.map(p => p.rolling), width: 2},
             ],
-            ranges: TRENDS, defaultRange: '1y', today: daySec(data.today),
+            ranges: trends(), defaultRange: '1y', today: daySec(data.today),
             yFormat: v => `${v} %`, marks: {zero: true},
         };
         const readout = i => {
             const p = list[i];
             return p ? {title: shortDay(p.day), day: p.day, rows: [
-                {label: 'Decoupling', color: c.accent, value: `${p.decoupling} %`, note: p.name},
-                {label: '28-day mean', color: c.good, value: p.rolling !== null ? `${p.rolling} %` : '–'},
+                {label: tr('chart.decoupling'), color: c.accent, value: `${p.decoupling} %`, note: p.name},
+                {label: tr('chart.mean28'), color: c.good, value: p.rolling !== null ? `${p.rolling} %` : '–'},
             ], more: []} : null;
         };
         return {model, readout};
@@ -204,38 +208,32 @@ function runEfficiencyChart(data, option = 'score', c = {}) {
     const model = {
         x: list.map(p => daySec(p.day)),
         series: [
-            ...(option === 'score' ? [{label: 'Usual', color: c.muted, width: 1, dash: [4, 4], values: list.map(() => 100)}] : []),
-            {label: 'Run', color: c.accent, kind: 'points', values: list.map(p => p[key])},
-            {label: '28 days', color: c.good, values: list.map(p => p[roll]), width: 2},
+            ...(option === 'score' ? [{label: tr('rp.usual'), color: c.muted, width: 1, dash: [4, 4], values: list.map(() => 100)}] : []),
+            {label: tr('rp.run'), color: c.accent, kind: 'points', values: list.map(p => p[key])},
+            {label: tr('chart.days28'), color: c.good, values: list.map(p => p[roll]), width: 2},
         ],
-        ranges: TRENDS, defaultRange: '1y', today: daySec(data.today),
+        ranges: trends(), defaultRange: '1y', today: daySec(data.today),
         yFormat: v => (option === 'score' ? `${v}` : v.toFixed(2)),
     };
     const readout = i => {
         const p = list[i];
         return p ? {title: shortDay(p.day), day: p.day, rows: [
-            {label: option === 'score' ? 'Score' : 'Efficiency', color: c.accent, value: show(p[key]), note: p.name},
-            {label: '28-day mean', color: c.good, value: show(p[roll])},
-            {label: 'Pace', value: paceText(p.speed), note: `${Math.round(p.avgHr)} bpm`},
+            {label: option === 'score' ? tr('rp.score') : tr('chart.efficiency'), color: c.accent, value: show(p[key]), note: p.name},
+            {label: tr('chart.mean28'), color: c.good, value: show(p[roll])},
+            {label: tr('rp.pace'), value: paceText(p.speed), note: `${Math.round(p.avgHr)} bpm`},
         ], more: []} : null;
     };
     return {model, readout};
 }
 
-const EFFICIENCY_NOTES = {
-    score: 'The heart rate your runs of the 6 weeks before predict for each run\'s pace, against the one it took: above 100 the run was easier than usual. Heat, illness and tiredness push it down without fitness lost: watch the 28-day line.',
-    ef: 'Grade-adjusted pace per heartbeat (metres a minute ÷ average heart rate), runs of 15 minutes or more. Going up: faster at the same heart rate.',
-    decoupling: 'How much pace per heartbeat dropped in the second half of runs of 45 minutes or more. Under 5 %: your endurance held; falling over the weeks: it grows.',
-};
-
 class RunEfficiencyCard extends ToggleCard {
-    get title() { return 'Running efficiency'; }
+    get title() { return tr('training.runningEfficiency'); }
     get defaultOption() { return 'score'; }
-    get options() { return [['score', 'Score'], ['ef', 'EF'], ['decoupling', 'Decoupling']]; }
+    get options() { return [['score', tr('rp.score')], ['ef', 'EF'], ['decoupling', tr('chart.decoupling')]]; }
     emptyText() {
-        return this.option === 'score' ? 'Needs 5 runs with heart rate in 6 weeks before a run can be scored.' : 'Runs with heart rate and pace show up here.';
+        return this.option === 'score' ? tr('rp.effScoreEmpty') : tr('rp.effEmpty');
     }
-    foot() { return `<p class="card__note">${EFFICIENCY_NOTES[this.option ?? this.defaultOption]}</p>`; }
+    foot() { return `<p class="card__note">${esc(tr(`rp.note.${this.option ?? this.defaultOption}`))}</p>`; }
     chart() { return runEfficiencyChart(this.data, this.option ?? this.defaultOption, colors(this)); }
 }
 
@@ -248,37 +246,37 @@ function runLoadChart(data, c = {}) {
         x: rows.map(r => daySec(r.day)),
         series: [
             // a run's load (often 50–100) on its own axis, so fitness and fatigue (10–40) keep their shape
-            {label: 'Load', color: c.muted, kind: 'bars', scale: 'y2', values: rows.map(r => r.tss || null)},
-            {label: 'Fitness', color: c.accent, width: 2.5, values: rows.map(r => r.ctl)},
-            {label: 'Fatigue', color: c.hr, width: 1.5, values: rows.map(r => r.atl)},
+            {label: tr('chart.load'), color: c.muted, kind: 'bars', scale: 'y2', values: rows.map(r => r.tss || null)},
+            {label: tr('training.fitness'), color: c.accent, width: 2.5, values: rows.map(r => r.ctl)},
+            {label: tr('training.fatigue'), color: c.hr, width: 1.5, values: rows.map(r => r.atl)},
         ],
         y2Range: [0, Math.max(...rows.map(r => r.tss)) * 1.15],
         y2Format: v => `${Math.round(v)}`,
-        ranges: [['3m', '3 months'], ['1y', '1 year']], defaultRange: '3m',
+        ranges: recentYear(), defaultRange: '3m',
         today: daySec(data.today),
     };
     const readout = i => {
         const r = rows[i];
         return r ? {title: shortDay(r.day), day: r.day, rows: [
-            {label: 'Fitness', color: c.accent, value: String(Math.round(r.ctl))},
-            {label: 'Fatigue', color: c.hr, value: String(Math.round(r.atl))},
-            ...(r.tss ? [{label: 'Load', color: c.muted, value: String(Math.round(r.tss))}] : []),
+            {label: tr('training.fitness'), color: c.accent, value: String(Math.round(r.ctl))},
+            {label: tr('training.fatigue'), color: c.hr, value: String(Math.round(r.atl))},
+            ...(r.tss ? [{label: tr('chart.load'), color: c.muted, value: String(Math.round(r.tss))}] : []),
         ], more: []} : null;
     };
     return {model, readout};
 }
 
 class RunLoadCard extends ToggleCard {
-    get title() { return 'Running load'; }
-    emptyText() { return 'Runs with a load (from pace, heart rate or a rating) show up here.'; }
+    get title() { return tr('training.runningLoad'); }
+    emptyText() { return tr('rp.loadEmpty'); }
     foot() {
         const s = spikes(this.data.summaries ?? [], this.data.today, 30);
         const c = consistency(this.data.summaries ?? [], this.data.today, 12);
         const last = s.runs.filter(r => r.spike).at(-1);
-        const warn = last ? `<p class="card__note pc-nudge" data-k="spike">${esc(shortDay(last.day))}: ${last.km} km, ${last.pct} % longer than your longest run of the 30 days before (${last.longest} km). Single runs that jump more than 10 % go with more overuse injuries.</p>` : '';
-        const cap = s.cap ? `<p class="card__note" data-k="cap">Longest run of the last 30 days: ${s.longest30} km; up to ${s.cap} km stays within 10 %.</p>` : '';
-        const cons = `<p class="card__note" data-k="consistency">Last 12 weeks: ran in ${c.weeksRun} of ${c.weeks} weeks, ${c.perWeek} runs a week${c.streak > 1 ? `, ${c.streak} weeks in a row now` : ''}${c.longestBreak !== null ? `; longest break ${c.longestBreak} days (90 days)` : ''}.</p>`;
-        const how = '<p class="card__note">Fitness and fatigue from runs only (42 and 7 days), the same load as on the form card; bars: each day\'s load (right axis).</p>';
+        const warn = last ? `<p class="card__note pc-nudge" data-k="spike">${esc(tr('rp.spike', {day: shortDay(last.day), km: last.km, pct: last.pct, longest: last.longest}))}</p>` : '';
+        const cap = s.cap ? `<p class="card__note" data-k="cap">${esc(tr('rp.cap', {longest: s.longest30, cap: s.cap}))}</p>` : '';
+        const cons = `<p class="card__note" data-k="consistency">${esc(tr('rp.cons', {ran: c.weeksRun, weeks: c.weeks, per: c.perWeek, streak: c.streak > 1 ? tr('rp.streak', {n: c.streak}) : '', brk: c.longestBreak !== null ? tr('rp.break', {n: c.longestBreak}) : ''}))}</p>`;
+        const how = `<p class="card__note">${esc(tr('rp.loadHow'))}</p>`;
         return warn + cap + cons + how;
     }
     chart() { return runLoadChart(this.data, colors(this)); }
@@ -286,7 +284,7 @@ class RunLoadCard extends ToggleCard {
 
 // --- form -----------------------------------------------------------------------
 
-const BAND_NAMES = {purple: 'purple (top 5 %)', blue: 'blue (top 30 %)', green: 'green (middle)', orange: 'orange (bottom 30 %)', red: 'red (bottom 5 %)'};
+const metricName = metric => tr(`rp.metric.${metric}`);
 
 function runFormChart(data, metric = 'cadence', c = {}) {
     const t = formTrend(data.summaries ?? [], metric, data.today);
@@ -296,18 +294,18 @@ function runFormChart(data, metric = 'cadence', c = {}) {
     const model = {
         x: t.runs.map(p => daySec(p.day)),
         series: [
-            {label: 'Run', color: c.accent, kind: 'points', values: t.runs.map(p => p.value)},
-            {label: '28 days', color: c.good, values: t.runs.map(p => p.rolling), width: 2},
+            {label: tr('rp.run'), color: c.accent, kind: 'points', values: t.runs.map(p => p.value)},
+            {label: tr('chart.days28'), color: c.good, values: t.runs.map(p => p.rolling), width: 2},
         ],
-        ranges: TRENDS, defaultRange: '1y', today: daySec(data.today),
+        ranges: trends(), defaultRange: '1y', today: daySec(data.today),
         yFormat: v => v.toFixed(m.digits),
     };
     const readout = i => {
         const p = t.runs[i];
         return p ? {title: shortDay(p.day), day: p.day, rows: [
-            {label: `At ${fmtPace(t.pace)} /km`, color: c.accent, value: show(p.value), note: p.name},
-            {label: '28-day mean', color: c.good, value: show(p.rolling)},
-            {label: 'Measured', value: show(p.raw), note: `at ${paceText(p.speed)}`},
+            {label: tr('rp.atPace', {pace: fmtPace(t.pace)}), color: c.accent, value: show(p.value), note: p.name},
+            {label: tr('chart.mean28'), color: c.good, value: show(p.rolling)},
+            {label: tr('rp.measured'), value: show(p.raw), note: tr('rp.atLower', {pace: paceText(p.speed)})},
         ], more: []} : null;
     };
     return {model, readout, trend: t};
@@ -316,18 +314,18 @@ function runFormChart(data, metric = 'cadence', c = {}) {
 const num = x => typeof x === 'number' && Number.isFinite(x);
 
 class RunFormCard extends ToggleCard {
-    get title() { return 'Running form'; }
+    get title() { return tr('training.runningForm'); }
     get defaultOption() { return 'cadence'; }
-    get options() { return [['cadence', 'Cadence'], ['stanceTime', 'Contact'], ['verticalRatio', 'Vert. ratio'], ['stepLength', 'Step']]; }
-    emptyText() { return 'Runs with running dynamics (a Garmin watch; ground contact and vertical ratio need a chest strap or pod) show up here.'; }
+    get options() { return ['cadence', 'stanceTime', 'verticalRatio', 'stepLength'].map(k => [k, tr(`rp.opt.${k}`)]); }
+    emptyText() { return tr('rp.formEmpty'); }
     foot() {
         const metric = this.option ?? this.defaultOption;
         const t = this.result?.trend;
         const m = FORM_METRICS[metric];
         const last = t?.runs?.at(-1);
         const band = last ? formBand(metric, last.rolling) : null;
-        const now = last && num(last.rolling) ? `<p class="card__note" data-k="form-now">Last 28 days: ${last.rolling.toFixed(m.digits)} ${m.unit} at ${fmtPace(t.pace)} /km${band ? `, Garmin's ${BAND_NAMES[band]}` : ''}.</p>` : '';
-        return `${now}<p class="card__note">Each run's value moved to your usual pace (${t?.pace ? `${fmtPace(t.pace)} /km` : 'the median of the year'}), since ${m.label.toLowerCase()} changes with speed: the line shows your form changing, not your pace. ${m.up ? 'Higher' : 'Lower'} is usually better, within reason.</p>`;
+        const now = last && num(last.rolling) ? `<p class="card__note" data-k="form-now">${esc(tr('rp.formNow', {v: `${last.rolling.toFixed(m.digits)} ${m.unit}`, pace: fmtPace(t.pace), band: band ? tr('rp.garminBand', {band: tr(`rp.band.${band}`)}) : ''}))}</p>` : '';
+        return `${now}<p class="card__note">${esc(tr('rp.formHow', {pace: t?.pace ? `${fmtPace(t.pace)} /km` : tr('rp.median'), what: metricName(metric).toLowerCase()}))} ${esc(tr(m.up ? 'rp.higher' : 'rp.lower'))}</p>`;
     }
     chart() {
         this.result = runFormChart(this.data, this.option ?? this.defaultOption, colors(this));

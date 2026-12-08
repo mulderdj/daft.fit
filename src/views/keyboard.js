@@ -3,21 +3,23 @@ import { xf, exists } from '../functions.js';
 import { formatTime } from '../utils.js';
 import { ControlMode, } from '../ble/enums.js';
 import { platform } from '../platform/index.js';
+import { t } from '../i18n/index.js';
 
-const SHORTCUTS = [
-    ['Space', 'Start or pause ride'],
-    ['↑ / ↓', 'Increase or decrease target'],
-    ['← / →', 'Switch Ride screens'],
-    ['E', 'ERG mode'],
-    ['R', 'Resistance mode'],
-    ['S', 'Slope (Sim) mode'],
-    ['L', 'Mark lap / next interval (while riding)'],
-    ['Ctrl+,', 'Open Settings'],
-    ['Ctrl+S', 'Save workout (in Editor)'],
-    ['Alt+1–5', 'Switch Ride / Feed / Plan / Progress / You'],
-    ['Ctrl+1–5', 'Same, in the desktop app'],
-    ['?', 'Show or close shortcuts'],
-    ['Esc', 'Close dialogs or full screen'],
+// [key, what it does], in the rider's language when the dialog opens
+const shortcuts = () => [
+    [t('kb.keySpace'), t('kb.startPause')],
+    ['↑ / ↓', t('kb.target')],
+    ['← / →', t('kb.screens')],
+    ['E', t('kb.erg')],
+    ['R', t('kb.resistance')],
+    ['S', t('kb.slopeSim')],
+    ['L', t('kb.lap')],
+    ['Ctrl+,', t('kb.settings')],
+    ['Ctrl+S', t('kb.save')],
+    ['Alt+1–5', t('kb.tabs', {tabs: ['nav.ride', 'nav.feed', 'nav.plan', 'nav.progress', 'nav.you'].map(k => t(k)).join(' / ')})],
+    ['Ctrl+1–5', t('kb.desktop')],
+    ['?', t('kb.help')],
+    [t('kb.keyEsc'), t('kb.esc')],
 ];
 
 function toggleShortcutsDialog() {
@@ -30,20 +32,20 @@ function toggleShortcutsDialog() {
         dlg.id = 'dialog--shortcuts';
         dlg.className = 'dialog kb-dialog';
         dlg.setAttribute('aria-labelledby', 'kb-dialog-title');
-        dlg.innerHTML = `
-            <div class="kb-dialog__head">
-                <h2 id="kb-dialog-title" class="card__title">Keyboard shortcuts</h2>
-                <button type="button" class="btn btn--icon" data-kb-close aria-label="Close">×</button>
-            </div>
-            <dl class="kb-list">
-                ${SHORTCUTS.map(([k, desc]) => `<div><dt><kbd>${k}</kbd></dt><dd>${desc}</dd></div>`).join('')}
-            </dl>
-            <p class="card__note">Ride shortcuts are active on the Ride page while not typing or editing layout.</p>`;
         dlg.addEventListener('click', e => {
             if(e.target === dlg || /** @type {Element} */ (e.target).closest('[data-kb-close]')) dlg.close?.();
         });
         document.body.append(dlg);
     }
+    dlg.innerHTML = `
+        <div class="kb-dialog__head">
+            <h2 id="kb-dialog-title" class="card__title">${t('kb.title')}</h2>
+            <button type="button" class="btn btn--icon" data-kb-close aria-label="${t('common.close')}">×</button>
+        </div>
+        <dl class="kb-list">
+            ${shortcuts().map(([k, desc]) => `<div><dt><kbd>${k}</kbd></dt><dd>${desc}</dd></div>`).join('')}
+        </dl>
+        <p class="card__note">${t('kb.note')}</p>`;
     if(typeof dlg.showModal === 'function') dlg.showModal();
     else dlg.open = true;
 }
@@ -77,7 +79,7 @@ function isHelpKey(e) {
 
 function formatLapToast(lapNumber, splitSeconds) {
     const safeSec = Math.max(0, Math.round(Number(splitSeconds) || 0));
-    return `Lap ${lapNumber} · ${formatTime({ value: safeSec, format: 'mm:ss', unit: 'seconds' })}`;
+    return t('kb.lapToast', {n: lapNumber, time: formatTime({ value: safeSec, format: 'mm:ss', unit: 'seconds' })});
 }
 
 /** @this {any} */
@@ -249,15 +251,15 @@ function KeyboardControls() {
     // Modes
     xf.sub('key:e', e => {
         xf.dispatch('ui:mode-set', ControlMode.erg);
-        xf.dispatch('ui:toast', 'ERG mode');
+        xf.dispatch('ui:toast', t('kb.erg'));
     });
     xf.sub('key:r', e => {
         xf.dispatch('ui:mode-set', ControlMode.resistance);
-        xf.dispatch('ui:toast', 'Resistance mode');
+        xf.dispatch('ui:toast', t('kb.resistance'));
     });
     xf.sub('key:s', e => {
         xf.dispatch('ui:mode-set', ControlMode.sim);
-        xf.dispatch('ui:toast', 'Slope mode');
+        xf.dispatch('ui:toast', t('kb.slope'));
     });
 
     // Watch
@@ -286,4 +288,4 @@ function KeyboardControls() {
 Keyboard();
 KeyboardControls();
 
-export { Keyboard, KeyboardControls, ignoredKey, isHelpKey, toggleShortcutsDialog, formatLapToast, SHORTCUTS };
+export { Keyboard, KeyboardControls, ignoredKey, isHelpKey, toggleShortcutsDialog, formatLapToast, shortcuts };

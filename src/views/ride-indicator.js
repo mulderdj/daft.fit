@@ -21,36 +21,38 @@ import './ride-indicator.css';
 import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { riders } from '../riders.js';
-import { ZONES, DEFAULT_PERCENTAGES, DEFAULT_WPRIME, zoneIndex } from '../analytics.js';
+import { ZONES, DEFAULT_PERCENTAGES, DEFAULT_WPRIME, zoneIndex, zoneName } from '../analytics.js';
 import { models } from '../models/models.js';
+import { t } from '../i18n/index.js';
 
 const INDICATOR_VARIANTS = ['bar', 'arc', 'pill'];
-const VARIANT_LABEL = {bar: 'Bar', arc: 'Dial', pill: 'Meter'};
+const VARIANT_KEY = {bar: 'ride.variantBar', arc: 'ride.variantDial', pill: 'ride.variantMeter'};
+const variantLabel = v => t(VARIANT_KEY[v] ?? 'ride.variantBar');
 
 const INDICATOR_CATEGORIES = {
-    power:   {label: 'Power Zone',  unit: 'W'},
-    power3s: {label: '3s Power Zone', unit: 'W'},
-    hr:      {label: 'HR Zone',     unit: 'bpm'},
-    cadence: {label: 'Cadence',     unit: 'rpm'},
-    speed:   {label: 'Speed',       unit: 'km/h'},
-    wbal:    {label: 'W′ Balance',  unit: '%'},
-    grade:   {label: 'Grade',       unit: '%'},
+    power:   {get label() { return t('ride.powerZone'); },   unit: 'W'},
+    power3s: {get label() { return t('ride.power3sZone'); }, unit: 'W'},
+    hr:      {get label() { return t('ride.hrZone'); },      unit: 'bpm'},
+    cadence: {get label() { return t('ride.cadence'); },     unit: 'rpm'},
+    speed:   {get label() { return t('ride.speed'); },       unit: 'km/h'},
+    wbal:    {get label() { return t('ride.wbal'); },        unit: '%'},
+    grade:   {get label() { return t('ride.grade'); },       unit: '%'},
 };
 
 const HR_ZONES = [
-    {short: 'Z1', name: 'Recovery',  max: 0.60, color: 'var(--zone-gray)'},
-    {short: 'Z2', name: 'Endurance', max: 0.70, color: 'var(--zone-blue)'},
-    {short: 'Z3', name: 'Tempo',     max: 0.80, color: 'var(--zone-teal)'},
-    {short: 'Z4', name: 'Threshold', max: 0.90, color: 'var(--zone-yellow)'},
-    {short: 'Z5', name: 'VO2 Max',   max: 1.00, color: 'var(--zone-red)'},
+    {short: 'Z1', key: 'ride.zoneRecovery',  max: 0.60, color: 'var(--zone-gray)'},
+    {short: 'Z2', key: 'ride.zoneEndurance', max: 0.70, color: 'var(--zone-blue)'},
+    {short: 'Z3', key: 'ride.zoneTempo',     max: 0.80, color: 'var(--zone-teal)'},
+    {short: 'Z4', key: 'ride.zoneThreshold', max: 0.90, color: 'var(--zone-yellow)'},
+    {short: 'Z5', key: 'ride.zoneVo2Max',    max: 1.00, color: 'var(--zone-red)'},
 ];
 
 const CADENCE_ZONES = [
-    {name: 'Grind',   max: 70,  color: 'var(--zone-orange)'},
-    {name: 'Low',     max: 80,  color: 'var(--zone-yellow)'},
-    {name: 'Optimal', max: 95,  color: 'var(--zone-green)'},
-    {name: 'High',    max: 105, color: 'var(--zone-teal)'},
-    {name: 'Spin',    max: 125, color: 'var(--zone-blue)'},
+    {key: 'ride.cadGrind',   max: 70,  color: 'var(--zone-orange)'},
+    {key: 'ride.cadLow',     max: 80,  color: 'var(--zone-yellow)'},
+    {key: 'ride.cadOptimal', max: 95,  color: 'var(--zone-green)'},
+    {key: 'ride.cadHigh',    max: 105, color: 'var(--zone-teal)'},
+    {key: 'ride.cadSpin',    max: 125, color: 'var(--zone-blue)'},
 ];
 
 const clamp01 = v => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
@@ -74,8 +76,8 @@ function computeIndicator(category, snap = {}) {
             label: INDICATOR_CATEGORIES[category].label,
             valueText: p != null ? String(Math.round(p)) : '--',
             unit: 'W',
-            subText: p != null ? `${Math.round((p / ftp) * 100)}% FTP` : `FTP ${Math.round(ftp)} W`,
-            zoneLabel: p != null ? `${z.short} ${z.name}` : 'Idle',
+            subText: p != null ? t('ride.pctFtp', {pct: Math.round((p / ftp) * 100)}) : t('ride.ftpW', {w: Math.round(ftp)}),
+            zoneLabel: p != null ? `${z.short} ${zoneName(z)}` : t('ride.idle'),
             color: p != null ? z.color : 'var(--muted)',
             ratio: p != null ? clamp01(p / maxW) : 0,
             targetRatio: target != null ? clamp01(target / maxW) : null,
@@ -98,11 +100,11 @@ function computeIndicator(category, snap = {}) {
             color: zone.color,
         }));
         return {
-            label: 'HR Zone',
+            label: t('ride.hrZone'),
             valueText: hr != null ? String(Math.round(hr)) : '--',
             unit: 'bpm',
-            subText: hr != null ? `${Math.round(pct * 100)}% max` : `Max ${Math.round(maxHr)}`,
-            zoneLabel: hr != null ? `${z.short} ${z.name}` : 'No HR',
+            subText: hr != null ? t('ride.pctMax', {pct: Math.round(pct * 100)}) : t('ride.maxHr', {n: Math.round(maxHr)}),
+            zoneLabel: hr != null ? `${z.short} ${t(z.key)}` : t('ride.noHr'),
             color: hr != null ? z.color : 'var(--muted)',
             ratio: hr != null ? clamp01((pct - 0.40) / 0.60) : 0,
             targetRatio: null,
@@ -127,11 +129,11 @@ function computeIndicator(category, snap = {}) {
         }));
         const target = snap.cadenceTarget > 0 ? snap.cadenceTarget : null;
         return {
-            label: 'Cadence',
+            label: t('ride.cadence'),
             valueText: cad != null ? String(Math.round(cad)) : '--',
             unit: 'rpm',
-            subText: target != null ? `Target ${Math.round(target)} rpm` : '80–95 optimal',
-            zoneLabel: cad != null ? z.name : 'Idle',
+            subText: target != null ? t('ride.targetRpm', {n: Math.round(target)}) : t('ride.cadOptimalRange'),
+            zoneLabel: cad != null ? t(z.key) : t('ride.idle'),
             color: cad != null ? z.color : 'var(--muted)',
             ratio: cad != null ? clamp01((cad - minC) / (maxC - minC)) : 0,
             targetRatio: target != null ? clamp01((target - minC) / (maxC - minC)) : null,
@@ -148,13 +150,13 @@ function computeIndicator(category, snap = {}) {
         const maxS = imperial ? 38 : 60;
         const unit = imperial ? 'mph' : 'km/h';
         const kmh = mps != null ? models.speed.mpsToKmh(mps) : 0;
-        let zoneLabel = 'Stopped', color = 'var(--muted)';
+        let zoneLabel = t('ride.speedStopped'), color = 'var(--muted)';
         if(val != null) {
-            if(kmh < 20)      { zoneLabel = 'Easy';   color = 'var(--zone-gray)'; }
-            else if(kmh < 30) { zoneLabel = 'Cruise'; color = 'var(--zone-blue)'; }
-            else if(kmh < 38) { zoneLabel = 'Fast';   color = 'var(--zone-teal)'; }
-            else if(kmh < 46) { zoneLabel = 'Aero';   color = 'var(--zone-green)'; }
-            else              { zoneLabel = 'Sprint'; color = 'var(--zone-orange)'; }
+            if(kmh < 20)      { zoneLabel = t('ride.speedEasy');   color = 'var(--zone-gray)'; }
+            else if(kmh < 30) { zoneLabel = t('ride.speedCruise'); color = 'var(--zone-blue)'; }
+            else if(kmh < 38) { zoneLabel = t('ride.speedFast');   color = 'var(--zone-teal)'; }
+            else if(kmh < 46) { zoneLabel = t('ride.speedAero');   color = 'var(--zone-green)'; }
+            else              { zoneLabel = t('ride.speedSprint'); color = 'var(--zone-orange)'; }
         }
         const segments = [
             {from: 0,    to: 20/60, color: 'var(--zone-gray)'},
@@ -164,7 +166,7 @@ function computeIndicator(category, snap = {}) {
             {from: 46/60, to: 1,     color: 'var(--zone-orange)'},
         ];
         return {
-            label: 'Speed',
+            label: t('ride.speed'),
             valueText: val != null ? val.toFixed(1) : '--',
             unit,
             subText: imperial ? '0–38 mph' : '0–60 km/h',
@@ -182,11 +184,11 @@ function computeIndicator(category, snap = {}) {
         const remRatio = clamp01(wbal / wprime);
         const pct = Math.round(remRatio * 100);
         const usedPct = 100 - pct;
-        let zoneLabel = 'Fresh', color = 'var(--zone-green)';
-        if(usedPct >= 75)      { zoneLabel = 'W4 Severe';   color = 'var(--zone-red)'; }
-        else if(usedPct >= 50) { zoneLabel = 'W3 Heavy';    color = 'var(--zone-orange)'; }
-        else if(usedPct >= 25) { zoneLabel = 'W2 Moderate'; color = 'var(--zone-blue)'; }
-        else                   { zoneLabel = 'W1 Fresh';    color = 'var(--zone-green)'; }
+        let zoneLabel = `W1 ${t('ride.wFresh')}`, color = 'var(--zone-green)';
+        if(usedPct >= 75)      { zoneLabel = `W4 ${t('ride.wSevere')}`;   color = 'var(--zone-red)'; }
+        else if(usedPct >= 50) { zoneLabel = `W3 ${t('ride.wHeavy')}`;    color = 'var(--zone-orange)'; }
+        else if(usedPct >= 25) { zoneLabel = `W2 ${t('ride.wModerate')}`; color = 'var(--zone-blue)'; }
+        else                   { zoneLabel = `W1 ${t('ride.wFresh')}`;    color = 'var(--zone-green)'; }
         const segments = [
             {from: 0,    to: 0.25, color: 'var(--zone-red)'},
             {from: 0.25, to: 0.50, color: 'var(--zone-orange)'},
@@ -194,7 +196,7 @@ function computeIndicator(category, snap = {}) {
             {from: 0.75, to: 1,    color: 'var(--zone-green)'},
         ];
         return {
-            label: 'W′ Balance',
+            label: t('ride.wbal'),
             valueText: String(pct),
             unit: '%',
             subText: `${(wbal / 1000).toFixed(1)} / ${(wprime / 1000).toFixed(1)} kJ`,
@@ -210,12 +212,12 @@ function computeIndicator(category, snap = {}) {
     const slope = Number.isFinite(snap.slope) ? snap.slope : 0;
     const minG = -10, maxG = 15;
     const ratio = clamp01((slope - minG) / (maxG - minG));
-    let zoneLabel = 'Flat', color = 'var(--zone-green)';
-    if(slope <= -3)     { zoneLabel = 'Descent'; color = 'var(--zone-blue)'; }
-    else if(slope < 1)  { zoneLabel = 'Flat';    color = 'var(--zone-green)'; }
-    else if(slope < 5)  { zoneLabel = 'False flat'; color = 'var(--zone-teal)'; }
-    else if(slope < 9)  { zoneLabel = 'Climb';   color = 'var(--zone-yellow)'; }
-    else                { zoneLabel = 'Steep';   color = 'var(--zone-red)'; }
+    let zoneLabel = t('ride.gradeFlat'), color = 'var(--zone-green)';
+    if(slope <= -3)     { zoneLabel = t('ride.gradeDescent'); color = 'var(--zone-blue)'; }
+    else if(slope < 1)  { zoneLabel = t('ride.gradeFlat');    color = 'var(--zone-green)'; }
+    else if(slope < 5)  { zoneLabel = t('ride.gradeFalseFlat'); color = 'var(--zone-teal)'; }
+    else if(slope < 9)  { zoneLabel = t('ride.gradeClimb');   color = 'var(--zone-yellow)'; }
+    else                { zoneLabel = t('ride.gradeSteep');   color = 'var(--zone-red)'; }
     const segments = [
         {from: 0,           to: 7/25,  color: 'var(--zone-blue)'},
         {from: 7/25,        to: 11/25, color: 'var(--zone-green)'},
@@ -224,10 +226,10 @@ function computeIndicator(category, snap = {}) {
         {from: 19/25,       to: 1,     color: 'var(--zone-red)'},
     ];
     return {
-        label: 'Grade',
+        label: t('ride.grade'),
         valueText: `${slope > 0 ? '+' : ''}${slope.toFixed(1)}`,
         unit: '%',
-        subText: 'Slope',
+        subText: t('ride.slope'),
         zoneLabel,
         color,
         ratio,
@@ -273,7 +275,7 @@ class RideIndicator extends HTMLElement {
         this.classList.add('tile', 'ri');
         this.setAttribute('role', 'button');
         this.setAttribute('tabindex', '0');
-        this.title = 'Tap to switch indicator style';
+        this.title = t('ride.indicatorTitle');
 
         this.abort?.abort();
         this.abort = new AbortController();
@@ -353,7 +355,7 @@ class RideIndicator extends HTMLElement {
         const d = computeIndicator(this.category, this.snap);
         this.dataset.variant = this.variant;
         this.style.setProperty('--ri-color', d.color);
-        this.setAttribute('aria-label', `${d.label}: ${d.valueText} ${d.unit}, ${d.zoneLabel}. Style: ${VARIANT_LABEL[this.variant]}`);
+        this.setAttribute('aria-label', t('ride.indicatorAria', {label: d.label, value: d.valueText, unit: d.unit, zone: d.zoneLabel, style: variantLabel(this.variant)}));
 
         if(this.variant === 'arc') {
             const startDeg = 160, sweepDeg = 220;
@@ -375,7 +377,7 @@ class RideIndicator extends HTMLElement {
             this.setHtml(`
                 <div class="ri-head">
                     <h2 class="tile__label">${d.label}</h2>
-                    <span class="ri-mode">${VARIANT_LABEL[this.variant]}</span>
+                    <span class="ri-mode">${variantLabel(this.variant)}</span>
                 </div>
                 <div class="ri-arc">
                     <svg class="ri-arc__svg" viewBox="0 0 120 88" aria-hidden="true">
@@ -399,7 +401,7 @@ class RideIndicator extends HTMLElement {
             this.setHtml(`
                 <div class="ri-head">
                     <h2 class="tile__label">${d.label}</h2>
-                    <span class="ri-mode">${VARIANT_LABEL[this.variant]}</span>
+                    <span class="ri-mode">${variantLabel(this.variant)}</span>
                 </div>
                 <div class="ri-pill__mid">
                     <span class="ri-val">${d.valueText}</span>
@@ -420,7 +422,7 @@ class RideIndicator extends HTMLElement {
         this.setHtml(`
             <div class="ri-head">
                 <h2 class="tile__label">${d.label}</h2>
-                <span class="ri-mode">${VARIANT_LABEL[this.variant]}</span>
+                <span class="ri-mode">${variantLabel(this.variant)}</span>
             </div>
             <div class="ri-bar__row">
                 <span class="ri-val">${d.valueText}</span>

@@ -83,22 +83,22 @@ class RunCards extends HTMLElement {
 
     paceCard(r) {
         const items = [
-            ['Pace', t('analysis.pace'), pace(r.pace), `${(r.distance / 1000).toFixed(2)} km in ${clock(r.movingSeconds)} moving`],
-            ['GAP', t('analysis.gap'), pace(r.gapPace), 'as if it were flat'],
-            ['NGP', t('analysis.ngp'), pace(r.ngpPace), 'what it cost, hills and surges in'],
+            ['Pace', t('analysis.pace'), pace(r.pace), t('rcr.kmIn', {km: (r.distance / 1000).toFixed(2), time: clock(r.movingSeconds)})],
+            ['GAP', t('analysis.gap'), pace(r.gapPace), t('rcr.flat')],
+            ['NGP', t('analysis.ngp'), pace(r.ngpPace), t('rcr.ngp')],
         ];
-        if(num(r.rtss)) items.push(['rTSS', t('analysis.rtss'), `${r.rtss}`, `intensity ${r.intensity.toFixed(2)}`]);
+        if(num(r.rtss)) items.push(['rTSS', t('analysis.rtss'), `${r.rtss}`, t('rcr.intensity', {n: r.intensity.toFixed(2)})]);
         if(r.gain > 0 || r.loss > 0) items.push(['Elevation', t('analysis.elevation'), `+${r.gain}<small> m</small> −${r.loss}<small> m</small>`, '']);
         if(num(r.decoupling)) items.push(['Decoupling', t('analysis.decoupling'), `${r.decoupling.toFixed(1)}<small> %</small>`,
-            r.decoupling < 5 ? 'steady: heart rate held with pace' : 'heart rate drifted up against pace']);
-        if(num(r.avgPower)) items.push(['Power', t('analysis.power'), `${r.avgPower}<small> W</small>`, 'running power']);
+            t(r.decoupling < 5 ? 'rcr.steadyPace' : 'rcr.driftPace')]);
+        if(num(r.avgPower)) items.push(['Power', t('analysis.power'), `${r.avgPower}<small> W</small>`, t('rcr.runPower')]);
         const note = num(r.rtss) ? '' : linkedText('place.thresholdPace', '#you/profile', 'settings.profileThresholds');
         return this.card('run-pace', esc(t('analysis.pace')), this.facts(items), note);
     }
 
     dynamicsCard(r) {
         const d = r.dynamics, items = [];
-        if(num(d.cadence)) items.push(['Cadence', t('analysis.cadence'), `${d.cadence}<small> spm</small>`, 'steps per minute']);
+        if(num(d.cadence)) items.push(['Cadence', t('analysis.cadence'), `${d.cadence}<small> spm</small>`, t('rcr.spm')]);
         if(num(d.stepLength)) items.push(['Step length', t('analysis.stepLength'), `${d.stepLength.toFixed(2)}<small> m</small>`, '']);
         if(num(d.stanceTime)) items.push(['Ground contact', t('analysis.groundContact'), `${d.stanceTime}<small> ms</small>`, '']);
         if(num(d.stanceBalance)) items.push(['GCT balance', t('analysis.gctBalance'), `${d.stanceBalance.toFixed(1)}<small> % L</small>`, '']);
@@ -106,7 +106,7 @@ class RunCards extends HTMLElement {
         if(num(d.verticalRatio)) items.push(['Vertical ratio', t('analysis.verticalRatio'), `${d.verticalRatio.toFixed(1)}<small> %</small>`, '']);
         if(!items.length) return '';
         return this.card('run-dynamics', esc(t('analysis.runningDynamics')), this.facts(items),
-            items.length === 1 ? 'Step length, ground contact and vertical oscillation need a watch or strap that records running dynamics.' : '');
+            items.length === 1 ? esc(t('rcr.needDynamics')) : '');
     }
 
     splitsCard(r) {
@@ -117,7 +117,7 @@ class RunCards extends HTMLElement {
         const p = s => (num(s) ? fmtPace(s * f) : '–');
         const hr = splits.some(s => num(s.avgHr)), cad = splits.some(s => num(s.cadence)), elev = splits.some(s => s.gain || s.loss);
         const rows = splits.map(s => `<tr>
-            <th scope="row"><button type="button" class="rs-km" data-zoom="${s.start},${s.end}" aria-label="Zoom the chart to ${u} ${s.n}">${s.distance >= full ? s.n : `${(s.distance / (full === 1000 ? 1000 : 1609.344)).toFixed(2)}`}</button></th>
+            <th scope="row"><button type="button" class="rs-km" data-zoom="${s.start},${s.end}" aria-label="${esc(t('rcr.zoomSplit', {u, n: s.n}))}">${s.distance >= full ? s.n : `${(s.distance / (full === 1000 ? 1000 : 1609.344)).toFixed(2)}`}</button></th>
             <td>${p(s.pace)}</td>
             <td>${p(s.gapPace)}</td>
             ${hr ? `<td>${num(s.avgHr) ? s.avgHr : '–'}</td>` : ''}

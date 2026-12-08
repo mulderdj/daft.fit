@@ -36,6 +36,13 @@ const options = `
         </svg>`;
 
 /** A route (a course from a .gpx, .tcx or .fit file): points to follow, no intervals. */
+
+// a built-in workout category (stored in English) in the rider's language; others as written
+const CATEGORY_KEY = {'Recovery': 'ride.zoneRecovery', 'Endurance': 'ride.zoneEndurance', 'Tempo': 'ride.zoneTempo',
+    'Sweet Spot': 'ride.zoneSweetSpot', 'Threshold': 'ride.zoneThreshold', 'Anaerobic': 'ride.zoneAnaerobic',
+    'Sprint': 'wcat.sprint', 'Strength': 'wcat.strength', 'Over-Unders': 'wcat.overUnders', 'Custom': 'wcat.custom', 'Imported': 'wcat.imported'};
+const categoryLabel = c => (CATEGORY_KEY[c] ? t(CATEGORY_KEY[c]) : c ?? '');
+
 function isRoute(workout) {
     return exists(workout?.points) && !exists(workout?.intervals);
 }
@@ -49,11 +56,11 @@ function workoutTemplate(workout) {
         duration = `${(workout.meta.distance / 1000).toFixed(2)} km`;
     }
     const id = escapeHtml(workout.id);
-    const name = escapeHtml(workout.meta.name);
-    const category = escapeHtml(workout.meta.category);
-    const description = escapeHtml(workout.meta.description);
-    const selected = Boolean(workout.selected);
     const isFree = models.workout.isFreeRide(workout);
+    const name = escapeHtml(isFree ? t('ride.freeRide') : workout.meta.name);
+    const category = escapeHtml(isFree ? t('ride.freeRide') : categoryLabel(workout.meta.category));
+    const description = escapeHtml(isFree ? t('wl.freeRideDesc') : workout.meta.description);
+    const selected = Boolean(workout.selected);
     const hasGraph = !isFree && (exists(workout.intervals) || exists(workout.points));
     const optionsBtn = isFree
         ? ''
@@ -230,7 +237,7 @@ class WorkoutList extends HTMLElement {
             .filter(Boolean))];
         const prev = this.category;
         this.$cat.innerHTML = `<option value="all">${escapeHtml(t('workouts.allCategories'))}</option>${cats.map(c =>
-            `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}`;
+            `<option value="${escapeHtml(c)}">${escapeHtml(categoryLabel(c))}</option>`).join('')}`;
         this.category = cats.includes(prev) ? prev : 'all';
         this.$cat.value = this.category;
     }
@@ -274,7 +281,7 @@ class WorkoutList extends HTMLElement {
         const list = this.filteredState();
         this.$items.innerHTML = list.length
             ? this.stateToHtml(list, this.ftp, this.workout)
-            : `<p class="card__note workouts__empty">${this.kind === 'routes' && !(this.state ?? []).some(isRoute) ? escapeHtml(t('workouts.noRoutes')) : 'No workouts match your filter.'}</p>`;
+            : `<p class="card__note workouts__empty">${this.kind === 'routes' && !(this.state ?? []).some(isRoute) ? escapeHtml(t('workouts.noRoutes')) : escapeHtml(t('wl.noMatch'))}</p>`;
     }
     render() {
         this.ensureShell();
@@ -431,9 +438,9 @@ class WorkoutListItem extends HTMLElement {
     }
     async onRemove(e) {
         const ok = await confirmAction({
-            title: 'Delete workout?',
-            message: 'This workout will be deleted from this device.',
-            confirmLabel: 'Delete',
+            title: t('wl.deleteTitle'),
+            message: t('wl.deleteMessage'),
+            confirmLabel: t('common.delete'),
             danger: true,
         });
         if(!ok) return;

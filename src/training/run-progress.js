@@ -28,6 +28,7 @@
 import { addDays, daysBetween, weekStart } from './dates.js';
 import { subSportOf } from './sports.js';
 import { RUN_DURATIONS } from '../analysis/run.js';
+import { t as tr } from '../i18n/index.js';
 
 const num = x => typeof x === 'number' && Number.isFinite(x);
 const round = (x, d = 0) => (num(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
@@ -129,12 +130,13 @@ const csPoints = points => points.filter(p => num(p.speed) && p.speed > 0 && p.s
  * Why there is no critical speed from these points, or null when there may be one.
  * @param {Array<{seconds: number, speed: number}>} points
  */
-function csMissing(points = []) {
+function csMissing(points = [], locale = 'en') {
     const pts = csPoints(points);
-    if(!pts.length) return 'No hard runs between 3 and 20 minutes yet.';
-    if(!pts.some(p => p.seconds <= 300)) return 'A hard effort of 3 to 5 minutes.';
-    if(!pts.some(p => p.seconds >= 600)) return 'A hard effort of 10 to 20 minutes.';
-    if(pts.length < 3) return 'Hard efforts at three durations between 3 and 20 minutes at least.';
+    const say = key => tr(`rp.csMiss.${key}`, {}, locale);
+    if(!pts.length) return say('none');
+    if(!pts.some(p => p.seconds <= 300)) return say('short');
+    if(!pts.some(p => p.seconds >= 600)) return say('long');
+    if(pts.length < 3) return say('more');
     return null;
 }
 
