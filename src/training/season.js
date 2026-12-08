@@ -5,7 +5,8 @@
 // A-priority goals, plus mini-taper markers for B-priority tune-up events.
 //
 
-import { addDays, daysBetween, weekStart } from './dates.js';
+import { addDays, daysBetween, weekStart } from './dates.js';import { t } from '../i18n/index.js';
+
 
 /** @typedef {'A' | 'B' | 'C'} GoalPriority */
 /** @typedef {'base' | 'build' | 'peak' | 'taper'} TrainingPhase */
@@ -69,11 +70,12 @@ function isGoalEvent(entry) {
  * @param {string | null | undefined} eventType
  * @returns {string}
  */
-function eventTypeLabel(eventType) {
+// in English unless a locale is given (AI apps read it in English)
+function eventTypeLabel(eventType, locale = 'en') {
     if(!eventType) return '';
     const key = String(eventType).trim().toLowerCase();
     if(!key) return '';
-    if(EVENT_TYPE_LABELS.has(key)) return EVENT_TYPE_LABELS.get(key) ?? '';
+    if(EVENT_TYPE_LABELS.has(key)) return t(`season.type.${key}`, undefined, locale);
     return key.charAt(0).toUpperCase() + key.slice(1).replace(/[-_]+/g, ' ');
 }
 

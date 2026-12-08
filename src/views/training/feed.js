@@ -57,13 +57,13 @@ class NextUp extends HTMLElement {
             .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
             .slice(0, NEXT);
         const goal = goalEventsFromPlan(d.plan ?? []).find(g => g.day >= today);
-        const when = day => (day === today ? 'Today' : fmtDay(day, {weekday: 'short', day: 'numeric', month: 'short'}));
+        const when = day => (day === today ? t('feed.today') : fmtDay(day, {weekday: 'short', day: 'numeric', month: 'short'}));
         const row = (day, title, meta) => `<li><button type="button" class="list-row nu-row" data-day="${esc(day)}">
                 <span class="nu-when">${esc(when(day))}</span>
                 <span class="list-row__main"><span class="list-row__title">${title}</span><span class="list-row__meta">${meta}</span></span>
             </button></li>`;
-        const items = next.map(e => row(e.day, esc(e.workout?.meta?.name ?? e.name ?? 'Workout'),
-            `${e.workout ? `${Math.round(plannedTss(e.workout, d.ftp))} TSS` : ''}${e.plannedBy?.name ? ` · by ${esc(e.plannedBy.name)}` : ''}`));
+        const items = next.map(e => row(e.day, esc(e.workout?.meta?.name ?? e.name ?? t('feed.workout')),
+            `${e.workout ? `${Math.round(plannedTss(e.workout, d.ftp))} TSS` : ''}${e.plannedBy?.name ? ` · ${esc(t('feed.by', {name: e.plannedBy.name}))}` : ''}`));
         if(goal) items.push(row(goal.day, `<span class="badge cal-goal__prio" data-priority="${esc(goal.priority)}">${esc(goal.priority)}</span> ${esc(goal.name)}`, esc(t('feed.goalEvent'))));
         this.innerHTML = `<h2 class="card__title">${esc(t('feed.nextUp'))}</h2>
             ${items.length ? `<ul class="nu-list list-reset">${items.join('')}</ul>` :
@@ -74,7 +74,7 @@ class NextUp extends HTMLElement {
 // whose ride this is: this rider's
 function rider() {
     const r = riders.current();
-    const name = String(r?.name ?? 'Rider');
+    const name = String(r?.name ?? t('feed.rider'));
     const avatar = isValidAvatar(r?.avatar) ? `<img src="${r.avatar}" alt="">` : esc(name.trim().charAt(0).toUpperCase() || '?');
     return {name, avatar};
 }
@@ -119,7 +119,7 @@ class ActivityFeed extends HTMLElement {
                 const notes = notesOf(r), n = notes.length, latest = notes.at(-1);
                 const who = rider(r);
                 const dateStr = fmtDay(r.day, {weekday: 'short', day: 'numeric', month: 'short'});
-                const aria = `${r.name ?? 'Activity'}, ${fmtDay(r.day, {weekday: 'long', day: 'numeric', month: 'long'})}: analyse`;
+                const aria = t('feed.analyseAria', {name: r.name ?? t('feed.activity'), date: fmtDay(r.day, {weekday: 'long', day: 'numeric', month: 'long'})});
                 const extraStats = [
                     tag ? `<span class="badge cal-load" title="${esc(loadTitle(r.loadSource))}">${tag}</span>` : '',
                     Number.isFinite(r.np) ? `<span><b>${Math.round(r.np)}</b> W NP</span>` : '',
@@ -131,7 +131,7 @@ class ActivityFeed extends HTMLElement {
                     ${latest ? `<span class="af-latest"><span class="af-latest__who">${latest.role === 'ai' ? 'AI' : esc(latest.author?.name ?? '')}:</span> ${esc(latest.text)}</span>` : ''}
                 </div>` : '';
                 return `<li><df-activity-row class="af-item" data-family="${familyOf(r)}" data-analyse="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''}
-                    title="${esc(r.name ?? 'Activity')}"
+                    title="${esc(r.name ?? t('feed.activity'))}"
                     date="${esc(dateStr)}"
                     sport="${esc(sport)}"
                     duration="${esc(fmtDuration(r.duration))}"
@@ -140,10 +140,10 @@ class ActivityFeed extends HTMLElement {
                     <span class="af-head cluster" data-slot="header">
                         <span class="af-avatar" aria-hidden="true">${who.avatar}</span>
                         <span class="af-who">${esc(who.name)}</span>
-                        ${n ? `<span class="af-notes" aria-label="${n} ${n === 1 ? 'note' : 'notes'}"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${n}</span>` : ''}
+                        ${n ? `<span class="af-notes" aria-label="${esc(t(n === 1 ? 'feed.note' : 'feed.notes', {n}))}"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${n}</span>` : ''}
                     </span>
                     ${footer}
-                    <ride-thumb class="af-thumb" data-slot="aside" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="Analyse activity"></ride-thumb>
+                    <ride-thumb class="af-thumb" data-slot="aside" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="${esc(t('feed.analyse'))}"></ride-thumb>
                 </df-activity-row></li>`;
             }).join('')}</ol>
             ${all.length > list.length ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: all.length - list.length}))}</button>` : ''}`;

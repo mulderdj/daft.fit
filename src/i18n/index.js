@@ -50,6 +50,12 @@ export function getLocale() {
     return currentLocale;
 }
 
+// the locale for dates and numbers: French and Dutch dates in those languages;
+// English keeps the device's own format (undefined)
+export function dateLocale(locale = currentLocale) {
+    return {fr: 'fr-FR', nl: 'nl-NL'}[locale];
+}
+
 export function t(key, params = undefined, locale = currentLocale) {
     const lang = normalizeLocale(locale);
     const dict = DICTIONARIES[lang] ?? DICTIONARIES[DEFAULT_LOCALE];
@@ -60,9 +66,12 @@ export function t(key, params = undefined, locale = currentLocale) {
             : key);
 
     if (!params) return template;
-    return template.replace(/\{(\w+)\}/g, (match, name) => (
-        Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
-    ));
+    // a value that ends a sentence itself ("5 janv.") takes the template's full stop
+    return template.replace(/\{(\w+)\}(\.?)/g, (match, name, stop) => {
+        if (!Object.prototype.hasOwnProperty.call(params, name)) return match;
+        const value = String(params[name]);
+        return stop && value.endsWith('.') ? value : value + stop;
+    });
 }
 
 export function applyTranslations(root = globalThis.document) {

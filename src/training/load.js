@@ -7,6 +7,7 @@
 
 import { addDays, daysBetween, weekStart } from './dates.js';
 import { goalEventsFromPlan, eventLoadTss } from './season.js';
+import { t } from '../i18n/index.js';
 
 const CTL_DAYS = 42;
 const ATL_DAYS = 7;
@@ -50,12 +51,10 @@ function forecast(last, plannedByDay, fromDay, days = 28) {
     return rows;
 }
 
-function formLabel(tsb) {
-    if(tsb > 25) return 'Very fresh';
-    if(tsb >= 5) return 'Fresh';
-    if(tsb >= -10) return 'Neutral';
-    if(tsb >= -30) return 'Building';
-    return 'Overreaching';
+// English unless a locale is given (AI apps read it in English)
+function formLabel(tsb, locale = 'en') {
+    const key = tsb > 25 ? 'veryFresh' : tsb >= 5 ? 'fresh' : tsb >= -10 ? 'neutral' : tsb >= -30 ? 'building' : 'overreaching';
+    return t(`form.${key}`, undefined, locale);
 }
 
 // 7-day CTL change (TSS/day per week). Null when fewer than 8 days exist.
@@ -69,12 +68,12 @@ function rampRate(rows) {
 
 // Sustainable CTL ramp is roughly +3 to +5 TSS/day per week; > 7–8 flags
 // elevated overreaching/injury risk.
-function rampStatus(rate) {
+function rampStatus(rate, locale = 'en') {
     if(!Number.isFinite(rate)) return null;
-    if(rate > 8) return {level: 'danger', text: `Rapid ramp (+${rate.toFixed(1)}/wk) — high overreaching risk`};
-    if(rate > 5) return {level: 'warn', text: `Fast ramp (+${rate.toFixed(1)}/wk)`};
-    if(rate < -5) return {level: 'muted', text: `Ramp ${rate.toFixed(1)}/wk`};
-    return {level: 'ok', text: `Ramp ${rate >= 0 ? '+' : ''}${rate.toFixed(1)}/wk`};
+    if(rate > 8) return {level: 'danger', text: t('form.rampRapid', {r: rate.toFixed(1)}, locale)};
+    if(rate > 5) return {level: 'warn', text: t('form.rampFast', {r: rate.toFixed(1)}, locale)};
+    if(rate < -5) return {level: 'muted', text: t('form.ramp', {r: rate.toFixed(1)}, locale)};
+    return {level: 'ok', text: t('form.ramp', {r: `${rate >= 0 ? '+' : ''}${rate.toFixed(1)}`}, locale)};
 }
 
 // Daily load multiplier leading into an A or B goal: A goals get a 2-week
@@ -95,39 +94,40 @@ function taperFactor(daysBeforeGoal, priority = 'A') {
 const fmtSigned = x => `${Math.round(x) > 0 ? '+' : ''}${Math.round(x)}`;
 
 // Plain-language race-day form assessment & taper guidance.
-function taperGuidance(tsb, {priority = 'A', withIdealTaper = null, daysToGoal = 0} = {}) {
+function taperGuidance(tsb, {priority = 'A', withIdealTaper = null, daysToGoal = 0, locale = 'en'} = {}) {
+    const say = (key, params) => t(key, params, locale);
     if(tsb < -5) {
-        const windowText = priority === 'A' ? 'final 10–14 days' : 'final 4–5 days';
+        const windowText = say(priority === 'A' ? 'form.windowA' : 'form.windowB');
         const lift = withIdealTaper && withIdealTaper.tsb > tsb + 2 ?
-            ` (a ~45% taper would lift form to about ${fmtSigned(withIdealTaper.tsb)})` : '';
+            say('form.lift', {tsb: fmtSigned(withIdealTaper.tsb)}) : '';
         return {
             status: 'fatigued',
             level: 'warn',
             guidance: daysToGoal <= 1 ?
-                `Projected form ${fmtSigned(tsb)} carries residual fatigue — keep any pre-race spin very easy.` :
-                `Projected form ${fmtSigned(tsb)} is fatigued (< −5) — trim load in the ${windowText} so fatigue clears before race day${lift}.`,
+                say('form.residual', {tsb: fmtSigned(tsb)}) :
+                say('form.fatigued', {tsb: fmtSigned(tsb), window: windowText, lift}),
         };
     }
     if(tsb > 25) {
         return {
             status: 'flat',
             level: 'warn',
-            guidance: `Projected form ${fmtSigned(tsb)} is very high (> +25) and risks feeling flat — keep light aerobic rides and a short race-pace opener so form stays near +5 to +20.`,
+            guidance: say('form.flat', {tsb: fmtSigned(tsb)}),
         };
     }
     if(tsb >= 5) {
         return {
             status: 'ready',
             level: 'good',
-            guidance: `On track for fresh legs on race day (sweet spot +5 to +20).`,
+            guidance: say('form.onTrack'),
         };
     }
     return {
         status: 'ready',
         level: 'ok',
         guidance: daysToGoal <= 2 ?
-            `Balanced form (${fmtSigned(tsb)}) for race day — rest or spin easy beforehand.` :
-            `Close to ideal race freshness — easing the final 3–5 days slightly lifts form into +5 to +15.`,
+            say('form.balanced', {tsb: fmtSigned(tsb)}) :
+            say('form.close'),
     };
 }
 
@@ -140,11 +140,11 @@ function taperGuidance(tsb, {priority = 'A', withIdealTaper = null, daysToGoal =
  * existing CTL >= 5) assume baseline daily load (`now.ctl`) with a progressive
  * taper into race day so distant goals don't assume months of zero riding.
  */
-function projectGoalForm({today, now, plannedByDay = new Map(), eventLoads = new Map(), goal}) {
+function projectGoalForm({today, now, plannedByDay = new Map(), eventLoads = new Map(), goal, locale = 'en'}) {
     const daysToGoal = daysBetween(today, goal.day);
     if(daysToGoal <= 0) {
         const cur = {day: today, tss: 0, ctl: now.ctl ?? 0, atl: now.atl ?? 0, tsb: now.tsb ?? ((now.ctl ?? 0) - (now.atl ?? 0))};
-        const g = taperGuidance(cur.tsb, {priority: goal.priority, daysToGoal: 0});
+        const g = taperGuidance(cur.tsb, {priority: goal.priority, daysToGoal: 0, locale});
         return {
             goal, daysToGoal: 0, projected: cur, withoutTaper: cur, withIdealTaper: cur,
             taperGain: 0, assumedUnplanned: false, forecastByDay: new Map(), ...g,
@@ -209,7 +209,7 @@ function projectGoalForm({today, now, plannedByDay = new Map(), eventLoads = new
     const withoutTaper = forecast(now, noTaperMap, today, daysToGoal).at(-1);
     const withIdealTaper = forecast(now, idealTaperMap, today, daysToGoal).at(-1);
     const taperGain = Math.round(projected.tsb - withoutTaper.tsb);
-    const g = taperGuidance(projected.tsb, {priority: goal.priority, withIdealTaper, daysToGoal});
+    const g = taperGuidance(projected.tsb, {priority: goal.priority, withIdealTaper, daysToGoal, locale});
 
     return {
         goal,
@@ -229,7 +229,7 @@ function projectGoalForm({today, now, plannedByDay = new Map(), eventLoads = new
  * compute its race-day form forecast (plus an earlier B tune-up if the primary
  * goal is an A race).
  */
-function raceForecast({today, now, plannedByDay = new Map(), plan = [], horizonDays = GOAL_HORIZON_DAYS}) {
+function raceForecast({today, now, plannedByDay = new Map(), plan = [], horizonDays = GOAL_HORIZON_DAYS, locale = 'en'}) {
     if(!today || !now) return null;
     const latest = addDays(today, horizonDays);
     const goals = goalEventsFromPlan(plan).filter(g => (g.priority === 'A' || g.priority === 'B') && g.day >= today && g.day <= latest);
@@ -245,10 +245,10 @@ function raceForecast({today, now, plannedByDay = new Map(), plan = [], horizonD
 
     const nextA = goals.find(g => g.priority === 'A') ?? null;
     const primaryGoal = nextA ?? goals[0];
-    const primary = projectGoalForm({today, now, plannedByDay, eventLoads, goal: primaryGoal});
+    const primary = projectGoalForm({today, now, plannedByDay, eventLoads, goal: primaryGoal, locale});
 
     const earlierB = nextA ? goals.find(g => g.priority === 'B' && g.day < nextA.day) : null;
-    const tuneUp = earlierB ? projectGoalForm({today, now, plannedByDay, eventLoads, goal: earlierB}) : null;
+    const tuneUp = earlierB ? projectGoalForm({today, now, plannedByDay, eventLoads, goal: earlierB, locale}) : null;
 
     return {...primary, tuneUp};
 }

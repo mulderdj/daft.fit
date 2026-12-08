@@ -4,7 +4,8 @@
 // its reasons, from last night's health data (Garmin) and the training load;
 // and the helpers for a hard planned workout on a bad morning.
 //
-//   readiness({today, days, summaries, plan, ftp}) → {state, reasons, signals, basis}
+//   readiness({today, days, summaries, plan, ftp, locale}) → {state, reasons, signals, basis}
+//     reasons in English unless a locale is given (AI apps read them in English)
 //   isHard(workout, ftp), easier(workout, ftp), recoverySpin(), nextFreeDay(plan, today)
 //
 // Rules (the rider's choice, "Balanced"):
@@ -19,6 +20,7 @@ import { dailyTss, pmc } from './load.js';
 import { hrvRangeOn, sortedDays } from './wellness.js';
 import { localDay } from './dates.js';
 import { fmtDuration } from '../views/training/format.js';
+import { t } from '../i18n/index.js';
 
 const DAY_MS = 86400000;
 const addDays = (day, n) => new Date(Date.parse(day) + n * DAY_MS).toISOString().slice(0, 10);
@@ -35,7 +37,8 @@ const REST_AVERAGE_DAYS = 30;
 
 const anyHealth = d => [d?.hrv, d?.restingHr, d?.sleepSeconds, d?.bodyBattery].some(has);
 
-function readiness({today = localDay(), days = [], summaries = [], ftp = 250} = {}) {
+function readiness({today = localDay(), days = [], summaries = [], ftp = 250, locale = 'en'} = {}) {
+    const say = (key, params) => t(key, params, locale);
     const list = sortedDays(days);
     // last night: Garmin files it under the morning's date; a day behind still counts
     const night = [today, addDays(today, -1)].map(d => list.find(x => x.day === d)).find(anyHealth) ?? null;
@@ -48,13 +51,14 @@ function readiness({today = localDay(), days = [], summaries = [], ftp = 250} = 
     const yesterday = Math.round(byDay.get(addDays(today, -1)) ?? 0);
 
     const rest = [], care = [], fine = [];
+    let hrvCare = null;      // the HRV reason in `care`, moved to `rest` when resting HR is way up too
     const signals = {form, yesterdayTss: yesterday};
 
-    if(form < FORM_TIRED) care.push(`Very fatigued from training: form ${signed(form)}`);
-    const formFine = form < FORM_TIRED ? [] : [`Form ${signed(form)}`];      // last among the good signs
+    if(form < FORM_TIRED) care.push(say('rd.tired', {form: signed(form)}));
+    const formFine = form < FORM_TIRED ? [] : [say('rd.form', {form: signed(form)})];      // last among the good signs
 
     if(!night) {
-        const reasons = [...care, 'No health data from last night: this is from your training load only.', ...formFine];
+        const reasons = [...care, say('rd.noNight'), ...formFine];
         return {state: care.length ? 'take-care' : 'ready', reasons, signals, basis: 'form'};
     }
 
@@ -64,6 +68,7 @@ function readiness({today = localDay(), days = [], summaries = [], ftp = 250} = 
         signals.hrv = night.hrv; signals.range = range;
         const span = `${range.low}–${range.high}`;
         let below = 0;
+        const v = {hrv: night.hrv, span};
         for(let d = night.day; ; d = addDays(d, -1)) {
             const n = list.find(x => x.day === d);
             const r = n && has(n.hrv) ? hrvRangeOn(d, list) : null;
@@ -71,10 +76,10 @@ function readiness({today = localDay(), days = [], summaries = [], ftp = 250} = 
             below++;
         }
         signals.nightsBelow = below;
-        if(below >= 2) rest.push(`HRV ${night.hrv} ms, below your range (${span}) for the ${ordinal(below)} night`);
-        else if(below === 1) care.push(`HRV ${night.hrv} ms, below your range (${span})`);
-        else if(night.hrv > range.high) fine.push(`HRV ${night.hrv} ms, above your range (${span})`);
-        else fine.push(`HRV ${night.hrv} ms in your range (${span})`);
+        if(below >= 2) rest.push(say('rd.hrvNights', {...v, nth: locale === 'fr' || locale === 'nl' ? `${below}e` : ordinal(below)}));
+        else if(below === 1) care.push(hrvCare = say('rd.hrvBelow', v));
+        else if(night.hrv > range.high) fine.push(say('rd.hrvAbove', v));
+        else fine.push(say('rd.hrvIn', v));
     }
 
     // resting HR against its 30-day average before that night (at least 7 nights)
@@ -84,10 +89,10 @@ function readiness({today = localDay(), days = [], summaries = [], ftp = 250} = 
         if(before.length >= 7) {
             const diff = Math.round(night.restingHr - before.reduce((a, x) => a + x, 0) / before.length);
             signals.restingDiff = diff;
-            const text = `Resting heart rate ${signed(diff)} bpm against your 30-day average`;
-            if(diff >= RHR_UP) care.push(text); else fine.push(`Resting heart rate ${night.restingHr} bpm, as usual`);
+            const text = say('rd.rhrUp', {diff: signed(diff)});
+            if(diff >= RHR_UP) care.push(text); else fine.push(say('rd.rhrUsual', {bpm: night.restingHr}));
             if(diff >= RHR_WAY_UP && signals.nightsBelow >= 1 && rest.length === 0) {
-                rest.push(care.splice(care.findIndex(r => r.startsWith('HRV')), 1)[0] ?? `HRV below your range`);
+                rest.push(care.includes(hrvCare) ? care.splice(care.indexOf(hrvCare), 1)[0] : say('rd.hrvBelowShort'));
             }
         }
     }
@@ -96,14 +101,14 @@ function readiness({today = localDay(), days = [], summaries = [], ftp = 250} = 
     if(has(night.sleepSeconds)) {
         signals.sleep = night.sleepSeconds;
         const slept = fmtDuration(night.sleepSeconds);
-        if(night.sleepSeconds < SLEEP_VERY_SHORT && yesterday >= HARD_DAY_TSS) rest.push(`Short night after a hard day: slept ${slept} after ${yesterday} TSS`);
-        else if(night.sleepSeconds < SLEEP_SHORT) care.push(`Short night: slept ${slept}`);
-        else fine.push(`Slept ${slept}`);
+        if(night.sleepSeconds < SLEEP_VERY_SHORT && yesterday >= HARD_DAY_TSS) rest.push(say('rd.shortHard', {slept, tss: yesterday}));
+        else if(night.sleepSeconds < SLEEP_SHORT) care.push(say('rd.short', {slept}));
+        else fine.push(say('rd.slept', {slept}));
     }
     if(has(night.bodyBattery)) {
         signals.bodyBattery = night.bodyBattery;
-        if(night.bodyBattery < BATTERY_LOW) care.push(`Body Battery ${night.bodyBattery} this morning`);
-        else fine.push(`Body Battery ${night.bodyBattery}`);
+        if(night.bodyBattery < BATTERY_LOW) care.push(say('rd.batteryLow', {n: night.bodyBattery}));
+        else fine.push(say('rd.battery', {n: night.bodyBattery}));
     }
 
     const state = rest.length ? 'rest' : care.length ? 'take-care' : 'ready';

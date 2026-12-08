@@ -102,6 +102,19 @@ function screenLabel(s, i) {
     return name;
 }
 
+// a Progress card's name in the rider's language (the English name above is the fallback)
+const CARD_NAME_KEY = {readiness: 'training.readiness', form: 'training.form', week: 'progress.thisWeek', health: 'training.health',
+    calendar: 'workouts.calendar', volume: 'training.weeklyVolume', curve: 'training.powerCurve', model: 'training.cpWprime',
+    profile: 'training.powerProfile', zones: 'analysis.timeInZones', ftp: 'training.ftpTrend', efficiency: 'training.aerobicEfficiency',
+    'readiness-perf': 'training.readinessPerformance', decoupling: 'training.aerobicDecoupling', compliance: 'training.planCompliance',
+    durability: 'training.durability', weight: 'training.weightWkg', running: 'training.running', 'run-fitness': 'training.runningFitness',
+    'pace-curve': 'training.paceCurve', 'run-efficiency': 'training.runningEfficiency', 'run-load': 'training.runningLoad', 'run-form': 'training.runningForm'};
+/** @template {{id: string, name: string}} T @param {T} o @returns {T} */
+function cardNamed(o) {
+    const en = o.name;
+    return Object.defineProperty(o, 'name', {enumerable: true, get: () => (CARD_NAME_KEY[o.id] ? tr(CARD_NAME_KEY[o.id]) : en)});
+}
+
 const CARD = ['narrow', 'wide', 'full'];
 const CARD_BOUNDS      = {minW: 4, maxW: 12, minH: 1, maxH: 4};
 const WIDE_CARD_BOUNDS = {minW: 6, maxW: 12, minH: 1, maxH: 4};
@@ -130,7 +143,7 @@ const TRAINING_CARDS = [
     {id: 'run-efficiency', name: 'Running efficiency',      sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
     {id: 'run-load',       name: 'Running load',            sizes: CARD, size: 'narrow', ...CARD_BOUNDS},
     {id: 'run-form',       name: 'Running form',            sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
-];
+].map(cardNamed);
 
 // cards an update adds that a saved layout should show (not hide): at their default place
 const ADDED_VISIBLE = new Set(['readiness', 'model', 'profile', 'efficiency', 'readiness-perf', 'decoupling', 'compliance', 'durability', 'weight',

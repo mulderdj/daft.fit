@@ -3,7 +3,7 @@
 //
 
 import { dayToDate } from '../../training/dates.js';
-import { t } from '../../i18n/index.js';
+import { t, dateLocale } from '../../i18n/index.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -19,11 +19,11 @@ function fmtHours(hours) {
 }
 
 function fmtDay(day, opts = {weekday: 'short', day: 'numeric', month: 'short'}) {
-    return dayToDate(day).toLocaleDateString(undefined, opts);
+    return dayToDate(day).toLocaleDateString(dateLocale(), opts);
 }
 
 function fmtMonth(day) {
-    return dayToDate(day).toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+    return dayToDate(day).toLocaleDateString(dateLocale() ?? 'en-GB', {month: 'long', year: 'numeric'});
 }
 
 function fmtTss(x) {
@@ -66,15 +66,9 @@ function garminCounts(sync) {
 }
 
 // where a workout's load came from, when it isn't power
-const LOAD_TAGS = {pace: 'pace', hr: 'HR', rpe: 'RPE', estimate: 'est.'};
-const LOAD_TITLES = {
-    pace: 'Load from pace against your threshold pace (rTSS)',
-    hr: 'Load from heart rate',
-    rpe: 'Load from how hard you said it was',
-    estimate: 'Estimated load: rate the workout in its day to improve it',
-};
-function loadTag(source) { return LOAD_TAGS[source] ?? ''; }
-function loadTitle(source) { return LOAD_TITLES[source] ?? ''; }
+const LOAD_TAGS = {pace: 'load.tagPace', hr: 'load.tagHr', rpe: 'load.tagRpe', estimate: 'load.tagEstimate'};
+function loadTag(source) { return LOAD_TAGS[source] ? t(LOAD_TAGS[source]) : ''; }
+function loadTitle(source) { return LOAD_TAGS[source] ? t(`load.${source}`) : ''; }
 
 // a sentence that sends the rider to where a setting lives: {link} becomes a link there
 function linkedText(key, href, labelKey) {

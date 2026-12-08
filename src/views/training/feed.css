@@ -90,9 +90,9 @@
     line-height: 1.5;
     vertical-align: middle;
 }
-.training--progress > [data-sport="cycling"] .card__title:first-of-type::after { content: "Cycling"; color: var(--accent); }
-.training--progress > [data-sport="running"] .card__title:first-of-type::after { content: "Running"; color: var(--good); }
-.training--progress > [data-sport="all"] .card__title:first-of-type::after { content: "All sports"; color: var(--muted); }
+.training--progress > [data-sport="cycling"] .card__title:first-of-type::after { content: var(--tag-cycling, "Cycling"); color: var(--accent); }
+.training--progress > [data-sport="running"] .card__title:first-of-type::after { content: var(--tag-running, "Running"); color: var(--good); }
+.training--progress > [data-sport="all"] .card__title:first-of-type::after { content: var(--tag-all, "All sports"); color: var(--muted); }
 
 /* Next up */
 .nu-row {

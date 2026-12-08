@@ -24,8 +24,19 @@ import './insight-cards.js';
 import './running-card.js';
 import './run-progress-cards.js';
 import './feed.js';
-import { t } from '../../i18n/index.js';
+import { t, onLocaleChange } from '../../i18n/index.js';
 import { esc } from './format.js';
+
+// the sport tag after a Progress card's title (feed.css) in the rider's language
+function sportTags() {
+    const s = globalThis.document?.documentElement?.style;
+    if(!s) return;
+    s.setProperty('--tag-cycling', JSON.stringify(t('training.topicCycling')));
+    s.setProperty('--tag-running', JSON.stringify(t('training.topicRunning')));
+    s.setProperty('--tag-all', JSON.stringify(t('training.allSports')));
+}
+sportTags();
+onLocaleChange(sportTags);
 
 // the three views of training: what happened (feed), what's next (plan) and
 // how it's going (progress); each on its own page
@@ -198,13 +209,13 @@ class TrainingPage extends HTMLElement {
                 onProgress: ({done, total}) => {
                     if(total === 0) return;
                     this.$status.hidden = done >= total;
-                    this.$status.textContent = `Reading ${done} of ${total} activities…`;
+                    this.$status.textContent = t('tp.reading', {done, total});
                 },
             });
             backfill.done = true;
             if(result.skipped.length) {
                 this.$status.hidden = false;
-                this.$status.textContent = `${result.skipped.length} ${result.skipped.length === 1 ? 'activity' : 'activities'} could not be read and ${result.skipped.length === 1 ? 'is' : 'are'} left out.`;
+                this.$status.textContent = result.skipped.length === 1 ? t('tp.skippedOne') : t('tp.skippedMany', {n: result.skipped.length});
             }
         } catch(e) {
             console.warn(':training :backfill', e);
@@ -220,13 +231,13 @@ class TrainingPage extends HTMLElement {
         this.$file.value = '';
         if(files.length === 0) return;
         this.$status.hidden = false;
-        this.$status.textContent = `Reading ${files.length} file${files.length === 1 ? '' : 's'}…`;
+        this.$status.textContent = files.length === 1 ? t('tp.readingFile') : t('tp.readingFiles', {n: files.length});
         try {
             const result = await importFitFiles(files, {ftp: this.state.ftp, weight: this.state.weight});
             this.$status.textContent = importMessage(result);
         } catch(e) {
             console.warn(':training :import', e);
-            this.$status.textContent = 'The files could not be imported.';
+            this.$status.textContent = t('tp.importFailed');
         }
         this.refresh();
     }

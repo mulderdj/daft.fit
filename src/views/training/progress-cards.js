@@ -131,23 +131,23 @@ class CurveCard extends ToggleCard {
 }
 
 class FtpCard extends ToggleCard {
-    get title() { return 'FTP trend'; }
+    get title() { return t('training.ftpTrend'); }
     foot() {
         const est = ftpEstimates(this.data.summaries ?? [], this.data.today, 12);
         const latest = [...est].reverse().find(x => x.ftp !== null)?.ftp ?? null;
         const offer = ftpNudge(latest, this.data.ftp);
         return offer ?
-            `<p class="card__note pc-nudge">Your rides suggest an FTP of ${offer} W (set: ${this.data.ftp} W).
-                <button type="button" class="btn btn--secondary" data-use-ftp="${offer}">Use ${offer} W</button></p>` :
-            `<p class="card__note">Estimated from your best 20 and 60 minutes over 6 weeks; set FTP ${this.data.ftp} W.</p>`;
+            `<p class="card__note pc-nudge">${esc(t('pc.ftpNudge', {offer, ftp: this.data.ftp}))}
+                <button type="button" class="btn btn--secondary" data-use-ftp="${offer}">${esc(t('pc.useW', {w: offer}))}</button></p>` :
+            `<p class="card__note">${esc(t('pc.ftpEstimated', {ftp: this.data.ftp}))}</p>`;
     }
     chart() { return ftpChart(this.data, {accent: token(this, '--accent'), muted: token(this, '--muted')}); }
 }
 
 class ZonesCard extends ToggleCard {
-    get title() { return 'Time in zones'; }
+    get title() { return t('analysis.timeInZones'); }
     get defaultOption() { return 'week'; }
-    get options() { return [['week', 'Weeks'], ['month', 'Months'], ['polar', '3 zones']]; }
+    get options() { return [['week', t('pc.byWeek')], ['month', t('pc.byMonth')], ['polar', t('pc.threeZones')]]; }
     intro() {
         if(this.option !== 'polar') return '';
         const cls = this.result?.classification ?? classifyIntensity(this.data?.summaries ?? [], this.data?.today);
@@ -155,16 +155,16 @@ class ZonesCard extends ToggleCard {
         const e = Math.round(cls.easy * 100), m = Math.round(cls.middle * 100), h = Math.round(cls.hard * 100);
         return `<div class="zc-pattern" data-pattern="${esc(cls.pattern)}">
             <span class="badge zc-badge">${esc(cls.label)}</span>
-            <span class="zc-split">Last 4 weeks: ${e} % easy · ${m} % middle · ${h} % hard</span>
+            <span class="zc-split">${esc(t('pc.split', {e, m, h}))}</span>
         </div>`;
     }
     foot() {
         const cls = this.option === 'polar' ? (this.result?.classification ?? null) : classifyIntensity(this.data?.summaries ?? [], this.data?.today);
         if(this.option === 'polar') {
-            const detail = cls?.enough ? esc(cls.note) : 'Polarised training is mostly easy with some very hard, and little in the middle.';
-            return `<p class="card__note">Each week's riding as easy (Z1–Z2), middle (Z3–Z5) and hard (Z6–Z7). ${detail}</p>`;
+            const detail = esc(cls?.enough ? cls.note : t('pc.polarDefault'));
+            return `<p class="card__note">${esc(t('pc.polarNote'))} ${detail}</p>`;
         }
-        return cls?.enough ? `<p class="card__note" data-k="intensity-pattern">Last 4 weeks: <strong>${esc(cls.label)}</strong> (${Math.round(cls.easy * 100)} / ${Math.round(cls.middle * 100)} / ${Math.round(cls.hard * 100)} % easy / middle / hard).</p>` : '';
+        return cls?.enough ? `<p class="card__note" data-k="intensity-pattern">${esc(t('pc.patternLead'))} <strong>${esc(cls.label)}</strong> (${esc(t('pc.patternSplit', {e: Math.round(cls.easy * 100), m: Math.round(cls.middle * 100), h: Math.round(cls.hard * 100)}))}).</p>` : '';
     }
     chart() {
         if(this.option === 'polar') {

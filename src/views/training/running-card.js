@@ -75,9 +75,9 @@ class RunningCard extends ToggleCard {
             <p class="card__note">${esc(t('training.runningBestNote'))}</p>` : '';
         const offer = paceNudge(this.data?.summaries ?? [], this.data?.today, pace);
         const th = offer ?
-            `<p class="card__note pc-nudge" data-k="threshold">Your runs suggest a <span data-term="thresholdPace">threshold pace</span> of ${fmtPace(offer.pace)} /km (${pace ? `set: ${fmtPace(pace)}` : 'none set'}; from ${offer.runs} runs).
+            `<p class="card__note pc-nudge" data-k="threshold">${t('rc.nudge', {term: `<span data-term="thresholdPace">${esc(t('rc.term'))}</span>`, pace: fmtPace(offer.pace), set: esc(pace ? t('rc.set', {pace: fmtPace(pace)}) : t('rc.noneSet')), n: offer.runs})}
                 <button type="button" class="btn btn--secondary" data-use-pace="${offer.pace}">${esc(t('common.use'))} ${fmtPace(offer.pace)}</button></p>` :
-            `<p class="card__note" data-k="threshold">${pace ? `<span data-term="thresholdPace">Threshold pace</span>: ${fmtPace(pace)} /km.` : linkedText('place.thresholdPace', '#you/profile', 'settings.profileThresholds')}</p>`;
+            `<p class="card__note" data-k="threshold">${pace ? t('rc.paceIs', {term: `<span data-term="thresholdPace">${esc(t('term.thresholdPace.title'))}</span>`, pace: fmtPace(pace)}) : linkedText('place.thresholdPace', '#you/profile', 'settings.profileThresholds')}</p>`;
         return table + th;
     }
     onHeadClick(e) {

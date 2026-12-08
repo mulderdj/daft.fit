@@ -15,8 +15,9 @@ import { cpTrend } from '../../training/rider-model.js';
 import { addDays } from '../../training/dates.js';
 import { familyOf, FAMILIES, FAMILY_NAMES, subSportName } from '../../training/sports.js';
 import { weekStart as weekStartOf } from '../../training/dates.js';
-import { ZONES } from '../../analytics.js';
+import { ZONES, zoneName } from '../../analytics.js';
 import { fmtDay, fmtDuration } from './format.js';
+import { dateLocale, getLocale, t } from '../../i18n/index.js';
 
 const PAST_DAYS = 90;
 const AHEAD_DAYS = 28;
@@ -39,7 +40,7 @@ function formModel({today, summaries = [], plan = [], ftp}, {pastDays = PAST_DAY
         if(e.deleted || isGoalEvent(e) || e.day <= today || planStatus(e, today) !== 'planned') continue;
         planned.set(e.day, (planned.get(e.day) ?? 0) + plannedTss(e.workout, ftp));
     }
-    const rf = raceForecast({today, now, plannedByDay: planned, plan});
+    const rf = raceForecast({today, now, plannedByDay: planned, plan, locale: getLocale()});
     const horizon = rf && rf.daysToGoal > AHEAD_DAYS && rf.daysToGoal <= MAX_GOAL_CHART_DAYS ? rf.daysToGoal : AHEAD_DAYS;
     const chartPlan = new Map(planned);
     if(rf && rf.daysToGoal > 0 && rf.daysToGoal <= MAX_GOAL_CHART_DAYS) {
@@ -78,14 +79,14 @@ function formChart(data, colors = {}) {
     for(const e of data.plan ?? []) {
         if(e.deleted || isGoalEvent(e) || planStatus(e, data.today) !== 'planned' || e.day <= data.today) continue;
         const list = plans.get(e.day) ?? [];
-        list.push(`Planned: ${e.workout?.meta?.name ?? e.name ?? 'Workout'} · ${Math.round(plannedTss(e.workout, data.ftp))} TSS`);
+        list.push(t('chart.planned', {name: e.workout?.meta?.name ?? e.name ?? t('feed.workout'), tss: Math.round(plannedTss(e.workout, data.ftp))}));
         plans.set(e.day, list);
     }
     const goalsByDay = new Map();
     for(const g of goalEventsFromPlan(data.plan ?? [])) {
         const list = goalsByDay.get(g.day) ?? [];
-        const type = eventTypeLabel(g.eventType);
-        list.push(`Goal (${g.priority}): ${g.name}${type ? ` · ${type}` : ''}`);
+        const type = eventTypeLabel(g.eventType, getLocale());
+        list.push(`${t('chart.goal', {p: g.priority, name: g.name})}${type ? ` · ${type}` : ''}`);
         goalsByDay.set(g.day, list);
     }
     const until = (k) => rows.map((r, i) => (i <= split ? r[k] : null));
@@ -93,14 +94,14 @@ function formChart(data, colors = {}) {
     const model = {
         x: rows.map(r => daySec(r.day)),
         series: [
-            {label: 'Fitness', color: colors.accent, width: 2.5, values: until('ctl')},
-            {label: 'Fatigue', color: colors.hr, width: 1.5, values: until('atl')},
-            {label: 'Form', color: colors.warn, width: 1.5, values: until('tsb')},
-            {label: 'Fitness (plan)', color: colors.accent, width: 2.5, dash: [5, 4], values: after('ctl')},
-            {label: 'Fatigue (plan)', color: colors.hr, width: 1.5, dash: [5, 4], values: after('atl')},
-            {label: 'Form (plan)', color: colors.warn, width: 1.5, dash: [5, 4], values: after('tsb')},
+            {label: t('training.fitness'), color: colors.accent, width: 2.5, values: until('ctl')},
+            {label: t('training.fatigue'), color: colors.hr, width: 1.5, values: until('atl')},
+            {label: t('training.form'), color: colors.warn, width: 1.5, values: until('tsb')},
+            {label: t('chart.planTag', {what: t('training.fitness')}), color: colors.accent, width: 2.5, dash: [5, 4], values: after('ctl')},
+            {label: t('chart.planTag', {what: t('training.fatigue')}), color: colors.hr, width: 1.5, dash: [5, 4], values: after('atl')},
+            {label: t('chart.planTag', {what: t('training.form')}), color: colors.warn, width: 1.5, dash: [5, 4], values: after('tsb')},
         ],
-        ranges: [['3m', '3 months'], ['1y', '1 year'], ['all', 'All']],
+        ranges: [['3m', t('training.months3')], ['1y', t('training.year1')], ['all', t('common.all')]],
         defaultRange: '3m',
         today: daySec(data.today),
         zoom: true,
@@ -113,13 +114,13 @@ function formChart(data, colors = {}) {
         const future = i > split;
         const dayLoad = load.get(r.day);
         const goalNotes = goalsByDay.get(r.day) ?? [];
-        const baseMore = future ? (plans.get(r.day) ?? []) : (dayLoad > 0 ? [`Load that day: ${Math.round(dayLoad)} TSS${sportSplit(r.day)}`] : []);
+        const baseMore = future ? (plans.get(r.day) ?? []) : (dayLoad > 0 ? [t('chart.loadDay', {tss: Math.round(dayLoad), split: sportSplit(r.day)})] : []);
         return {
-            title: `${longDay(r.day)}${future ? ' · forecast' : ''}`,
+            title: `${longDay(r.day)}${future ? ` · ${t('chart.forecast')}` : ''}`,
             rows: [
-                {label: 'Fitness', color: colors.accent, value: String(Math.round(r.ctl))},
-                {label: 'Fatigue', color: colors.hr, value: String(Math.round(r.atl))},
-                {label: 'Form', color: colors.warn, value: signed(r.tsb), note: formLabel(r.tsb).toLowerCase()},
+                {label: t('training.fitness'), color: colors.accent, value: String(Math.round(r.ctl))},
+                {label: t('training.fatigue'), color: colors.hr, value: String(Math.round(r.atl))},
+                {label: t('training.form'), color: colors.warn, value: signed(r.tsb), note: formLabel(r.tsb, getLocale()).toLowerCase()},
             ],
             more: [...goalNotes, ...baseMore],
             day: r.day,
@@ -169,11 +170,11 @@ function healthChart(data, colors = {}, range = '3m') {
         series: [
             {label: 'Range high', color: 'transparent', width: 0, spanGaps: true, smooth: true, values: ranges.map(r => r?.high ?? null)},
             {label: 'Range low', color: 'transparent', width: 0, spanGaps: true, smooth: true, values: ranges.map(r => r?.low ?? null)},
-            {label: 'HRV', color: colors.accent, width: 2.5, spanGaps: true, smooth: true, values: hrvLine},
-            {label: 'Resting HR', color: colors.hr, width: 1.5, spanGaps: true, smooth: true, values: rhrLine},
+            {label: t('training.hrv'), color: colors.accent, width: 2.5, spanGaps: true, smooth: true, values: hrvLine},
+            {label: t('training.restingHr'), color: colors.hr, width: 1.5, spanGaps: true, smooth: true, values: rhrLine},
         ],
         bands: [[1, 2, colors.band]],
-        ranges: [['1m', '1 month'], ['3m', '3 months'], ['all', 'All']],
+        ranges: [['1m', t('training.month1')], ['3m', t('training.months3')], ['all', t('common.all')]],
         defaultRange: '3m',
         today: daySec(data.today),
         smoothDays,
@@ -187,18 +188,18 @@ function healthChart(data, colors = {}, range = '3m') {
         const rows = [];
         if(has(d.hrv)) {
             const state = !r ? null : d.hrv < r.low ? 'below' : d.hrv > r.high ? 'above' : 'in';
-            rows.push({label: 'HRV', color: colors.accent, value: `${Math.round(d.hrv)} ms`,
-                       note: state ? `${state} your range (${r.low}–${r.high})` : 'no range yet'});
+            rows.push({label: t('training.hrv'), color: colors.accent, value: `${Math.round(d.hrv)} ms`,
+                       note: state ? `${t(`chart.range.${state}`)} (${r.low}–${r.high})` : t('hc.noRange')});
         }
-        if(has(d.restingHr)) rows.push({label: 'Resting HR', color: colors.hr, value: `${d.restingHr} bpm`});
-        if(has(d.sleepSeconds)) rows.push({label: 'Sleep', value: fmtDuration(d.sleepSeconds), note: has(d.sleepScore) ? `score ${d.sleepScore}` : undefined});
-        if(has(d.bodyBattery)) rows.push({label: 'Body Battery', value: String(d.bodyBattery)});
+        if(has(d.restingHr)) rows.push({label: t('training.restingHr'), color: colors.hr, value: `${d.restingHr} bpm`});
+        if(has(d.sleepSeconds)) rows.push({label: t('training.sleep'), value: fmtDuration(d.sleepSeconds), note: has(d.sleepScore) ? t('hc.score', {n: d.sleepScore}) : undefined});
+        if(has(d.bodyBattery)) rows.push({label: t('training.bodyBattery'), value: String(d.bodyBattery)});
         const more = [];
         if(smoothDays > 1) {
             const parts = [];
-            if(has(hrvLine[i])) parts.push(`HRV ${Math.round(hrvLine[i])} ms`);
-            if(has(rhrLine[i])) parts.push(`RHR ${Math.round(rhrLine[i])} bpm`);
-            if(parts.length) more.push(`${smoothDays}-day avg: ${parts.join(' · ')}`);
+            if(has(hrvLine[i])) parts.push(`${t('training.hrv')} ${Math.round(hrvLine[i])} ms`);
+            if(has(rhrLine[i])) parts.push(`${t('chart.rhr')} ${Math.round(rhrLine[i])} bpm`);
+            if(parts.length) more.push(t('chart.avgLine', {n: smoothDays, what: parts.join(' · ')}));
         }
         return {title: longDay(d.day), rows, more, day: d.day};
     };
@@ -207,14 +208,15 @@ function healthChart(data, colors = {}, range = '3m') {
 
 // "23–29 Nov 2026", "26 Oct – 1 Nov 2026": the browser's own date-range
 // format, in the rider's language
-function weekTitle(week, locale = undefined) {
+function weekTitle(week, locale = dateLocale()) {
     const f = new Intl.DateTimeFormat(locale, {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
     return f.formatRange(new Date(daySec(week) * 1000), new Date(daySec(addDays(week, 6)) * 1000));
 }
 const monthTitle = (month) => fmtDay(month, {month: 'long', year: 'numeric'});
 const shortDay = (day) => fmtDay(day, {day: 'numeric', month: 'short'});
 
-const SPORT_NAMES = {cycling: 'Cycling', running: 'Running', other: 'Other'};
+const SPORT_KEYS = {cycling: 'training.topicCycling', running: 'training.topicRunning', other: 'training.other'};
+const sportName = g => t(SPORT_KEYS[g]);
 
 // weekly hours, TSS or kJ as bars, a year of weeks, opening on 12. Hours
 // and TSS: all sports stacked (cycling at the bottom), or one sport; kJ is
@@ -227,8 +229,8 @@ function volumeChart(data, metric = 'hours', colors = {}, sport = 'all') {
     const cumulative = k => weeks.map(w => groups.slice(0, k + 1).reduce((a, g) => a + value(w, g), 0));
     const model = {
         x: weeks.map(w => daySec(w.week)),
-        series: groups.map((g, k) => ({label: SPORT_NAMES[g], color: colors[g] ?? colors.accent, kind: 'bars', values: cumulative(k)})).reverse(),
-        ranges: [['12w', '12 weeks'], ['1y', '1 year']],
+        series: groups.map((g, k) => ({label: sportName(g), color: colors[g] ?? colors.accent, kind: 'bars', values: cumulative(k)})).reverse(),
+        ranges: [['12w', t('training.weeks12')], ['1y', t('training.year1')]],
         defaultRange: '12w',
         today: daySec(data.today),
         xFormat: (t) => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -252,11 +254,11 @@ function volumeChart(data, metric = 'hours', colors = {}, sport = 'all') {
             title: weekTitle(w.week),
             more: k.length ? [k.map(([name, sec]) => `${name} ${fmtDuration(sec)}`).join(' · ')] : [],
             rows: [
-                ...SPORT_GROUPS.filter(g => w.sports[g].count > 0).map(g => ({label: SPORT_NAMES[g], color: colors[g],
+                ...SPORT_GROUPS.filter(g => w.sports[g].count > 0).map(g => ({label: sportName(g), color: colors[g],
                     value: `${fmtDuration(w.sports[g].hours * 3600)} · ${Math.round(w.sports[g].tss)} TSS`})),
-                {label: 'Total', value: `${fmtDuration(w.hours * 3600)} · ${Math.round(w.tss)} TSS`},
-                {label: 'kJ (cycling)', value: String(Math.round(w.kj))},
-                {label: 'Activities', value: String(w.rides)},
+                {label: t('chart.total'), value: `${fmtDuration(w.hours * 3600)} · ${Math.round(w.tss)} TSS`},
+                {label: t('chart.kjCycling'), value: String(Math.round(w.kj))},
+                {label: t('chart.activities'), value: String(w.rides)},
             ],
         };
     };
@@ -272,8 +274,8 @@ function zonesChart(data, by = 'week', colors = {}) {
     const cumulative = (z) => hours.map(h => h.slice(0, z + 1).reduce((a, x) => a + x, 0));
     const model = {
         x: periods.map(p => daySec(p.period)),
-        series: [6, 5, 4, 3, 2, 1, 0].map(z => ({label: ZONES[z].name, color: colors.zones?.[z], kind: 'bars', values: cumulative(z)})),
-        ranges: by === 'month' ? [] : [['12w', '12 weeks'], ['52w', '1 year']],
+        series: [6, 5, 4, 3, 2, 1, 0].map(z => ({label: zoneName(ZONES[z]), color: colors.zones?.[z], kind: 'bars', values: cumulative(z)})),
+        ranges: by === 'month' ? [] : [['12w', t('training.weeks12')], ['52w', t('training.year1')]],
         defaultRange: by === 'month' ? 'all' : '12w',
         today: daySec(data.today),
         xFormat: (t) => {
@@ -289,9 +291,9 @@ function zonesChart(data, by = 'week', colors = {}) {
         return {
             title: by === 'month' ? monthTitle(p.period) : weekTitle(p.period),
             rows: [
-                ...p.seconds.map((s, z) => ({label: ZONES[z].name, color: colors.zones?.[z], value: fmtDuration(s), s})).filter(r => r.s > 0)
+                ...p.seconds.map((s, z) => ({label: zoneName(ZONES[z]), color: colors.zones?.[z], value: fmtDuration(s), s})).filter(r => r.s > 0)
                     .map(({s, ...r}) => r),
-                {label: 'Total', value: fmtDuration(total)},
+                {label: t('chart.total'), value: fmtDuration(total)},
             ],
             more: [],
         };
@@ -312,9 +314,9 @@ const MODEL_FROM = 120, MODEL_TO = 1200;
 const TICKS = [1, 5, 15, 60, 300, 1200, 3600, 7200];
 
 const CURVE_MODES = {
-    all:   {recentDays: 42, recentLabel: 'Last 6 weeks',  refKey: 'allTime',     refLabel: 'All time'},
-    '90d': {recentDays: 90, recentLabel: 'Last 90 days',  refKey: 'allTime',     refLabel: 'All time'},
-    prior: {recentDays: 90, recentLabel: 'Last 90 days',  refKey: 'priorSeason', refLabel: 'Prior season'},
+    all:   {recentDays: 42, recentLabel: 'training.last6Weeks', refKey: 'allTime',     refLabel: 'training.allTime'},
+    '90d': {recentDays: 90, recentLabel: 'training.last90Days', refKey: 'allTime',     refLabel: 'training.allTime'},
+    prior: {recentDays: 90, recentLabel: 'training.last90Days', refKey: 'priorSeason', refLabel: 'training.priorSeason'},
 };
 
 function curveDelta(rec, ref, unit) {
@@ -323,13 +325,14 @@ function curveDelta(rec, ref, unit) {
     const pct = Math.round((diff / ref) * 1000) / 10;
     const u = unit === 'wkg' ? 'W/kg' : 'W';
     const fmt = v => (unit === 'wkg' ? Math.abs(v).toFixed(2) : String(Math.round(Math.abs(v))));
-    if(Math.abs(diff) < (unit === 'wkg' ? 0.005 : 0.5)) return 'Matches best (100 %)';
+    if(Math.abs(diff) < (unit === 'wkg' ? 0.005 : 0.5)) return t('chart.matchesBest');
     const sign = diff > 0 ? '+' : '−';
     return `${sign}${fmt(diff)} ${u} (${sign}${Math.abs(pct).toFixed(1)} %)`;
 }
 
 function curveChart(data, unit = 'w', colors = {}, fit = null, compare = 'all', where = 'all') {
-    const cfg = CURVE_MODES[compare] ?? CURVE_MODES.all;
+    const mode = CURVE_MODES[compare] ?? CURVE_MODES.all;
+    const cfg = {...mode, recentLabel: t(mode.recentLabel), refLabel: t(mode.refLabel)};
     const c = powerCurve(data.summaries ?? [], data.today, {recentDays: cfg.recentDays, compare, weight: data.weight, where});
     const refBests = c[cfg.refKey] ?? c.allTime;
     const key = unit === 'wkg' ? 'wkg' : 'watts';
@@ -354,7 +357,7 @@ function curveChart(data, unit = 'w', colors = {}, fit = null, compare = 'all', 
     const perKg = key === 'wkg' ? (data.weight > 0 ? data.weight : null) : 1;
     const fitted = fit?.ok && perKg ? xs.map(t => (t >= MODEL_FROM && t <= MODEL_TO ? val((fit.cp + fit.wprime / t) / perKg) : null)) : null;
     if(fitted) {
-        model.series.push({label: `Model (CP ${fit.cp} W, W′ ${(fit.wprime / 1000).toFixed(1)} kJ)`, color: colors.model, width: 1.5, dash: [5, 4], values: fitted});
+        model.series.push({label: t('chart.modelSeries', {cp: fit.cp, wp: (fit.wprime / 1000).toFixed(1)}), color: colors.model, width: 1.5, dash: [5, 4], values: fitted});
     }
     const readout = (i) => {
         if(i < 0 || i >= xs.length) return null;
@@ -365,9 +368,9 @@ function curveChart(data, unit = 'w', colors = {}, fit = null, compare = 'all', 
             rows: [
                 {label: cfg.recentLabel, color: colors.accent, value: show(recent[i]), note: recordNote(fromRecent[i])},
                 {label: cfg.refLabel, color: colors.muted, value: show(all[i]), note: recordNote(fromAll[i])},
-                ...(fitted && fitted[i] !== null ? [{label: 'Model', color: colors.model, value: show(fitted[i]), note: 'CP + W′ / time'}] : []),
+                ...(fitted && fitted[i] !== null ? [{label: t('training.model'), color: colors.model, value: show(fitted[i]), note: t('chart.modelNote')}] : []),
             ],
-            more: delta ? [`${cfg.recentLabel} vs ${cfg.refLabel.toLowerCase()}: ${delta}`] : [],
+            more: delta ? [t('chart.vs', {a: cfg.recentLabel, b: cfg.refLabel.toLowerCase(), delta})] : [],
             day: from?.day,   // the recent record first: today's form
         };
     };
@@ -385,7 +388,7 @@ function cpTrendChart(data, colors = {}) {
             {label: 'CP', color: colors.accent, width: 2.5, points: true, values: rows.map(r => r.cp)},
             {label: 'W′', color: colors.good, width: 2, dash: [5, 4], points: true, scale: 'y2', values: rows.map(r => kjVal(r.wprime))},
         ],
-        ranges: [['12w', '12 weeks'], ['24w', '24 weeks']],
+        ranges: [['12w', t('training.weeks12')], ['24w', t('training.weeks24')]],
         defaultRange: '12w',
         today: daySec(data.today),
         xFormat: (t) => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -400,9 +403,9 @@ function cpTrendChart(data, colors = {}) {
             rows: [
                 {label: 'CP', color: colors.accent, value: r.cp === null ? '–' : `${r.cp} W`},
                 {label: 'W′', color: colors.good, value: r.wprime === null ? '–' : `${(r.wprime / 1000).toFixed(1)} kJ`},
-                ...(r.r2 !== null ? [{label: 'Fit', value: `R² ${r.r2.toFixed(3)}`}] : []),
+                ...(r.r2 !== null ? [{label: t('training.fit'), value: `R² ${r.r2.toFixed(3)}`}] : []),
             ],
-            more: [r.cp === null ? 'Not enough 2–20 min efforts in the 90 days before' : 'Rolling 90-day fit'],
+            more: [r.cp === null ? t('chart.cpNone') : t('chart.cpRolling')],
         };
     };
     return {model, readout, rows};
@@ -415,10 +418,10 @@ function ftpChart(data, colors = {}) {
     const model = {
         x: est.map(e => daySec(e.week)),
         series: [
-            {label: 'Set FTP', color: colors.muted, width: 1, dash: [4, 4], values: est.map(() => set)},
-            {label: 'Estimate', color: colors.accent, width: 2.5, points: true, values: est.map(e => (e.ftp === null ? null : Math.round(e.ftp)))},
+            {label: t('chart.setFtp'), color: colors.muted, width: 1, dash: [4, 4], values: est.map(() => set)},
+            {label: t('chart.estimate'), color: colors.accent, width: 2.5, points: true, values: est.map(e => (e.ftp === null ? null : Math.round(e.ftp)))},
         ],
-        ranges: [['12w', '12 weeks'], ['1y', '1 year']],
+        ranges: [['12w', t('training.weeks12')], ['1y', t('training.year1')]],
         defaultRange: '12w',
         today: daySec(data.today),
         xFormat: (t) => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
@@ -427,14 +430,13 @@ function ftpChart(data, colors = {}) {
         const e = est[i];
         if(!e) return null;
         const f = e.from;
-        const source = !f ? 'No 20 or 60-minute effort in the 6 weeks before' :
-              f.seconds === 1200 ? `95 % of ${Math.round(f.watts)} W over 20 min · ${shortDay(f.day)}${f.name ? ` · ${f.name}` : ''}` :
-              `60 min best ${Math.round(f.watts)} W · ${shortDay(f.day)}${f.name ? ` · ${f.name}` : ''}`;
+        const source = !f ? t('chart.ftpNone') :
+              `${t(f.seconds === 1200 ? 'chart.ftp20' : 'chart.ftp60', {w: Math.round(f.watts)})} · ${shortDay(f.day)}${f.name ? ` · ${f.name}` : ''}`;
         return {
             title: weekTitle(e.week),
             rows: [
-                {label: 'Estimate', color: colors.accent, value: e.ftp === null ? '–' : `${Math.round(e.ftp)} W`},
-                {label: 'Set', color: colors.muted, value: set === null ? '–' : `${set} W`},
+                {label: t('chart.estimate'), color: colors.accent, value: e.ftp === null ? '–' : `${Math.round(e.ftp)} W`},
+                {label: t('chart.set'), color: colors.muted, value: set === null ? '–' : `${set} W`},
             ],
             more: [source],
             day: f?.day,

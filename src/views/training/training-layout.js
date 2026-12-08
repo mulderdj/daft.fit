@@ -20,7 +20,8 @@ import { confirmAction } from '../confirm.js';
 import { esc } from './format.js';
 import { t } from '../../i18n/index.js';
 
-const CLASS_LABEL = {phone: 'phone portrait', landscape: 'landscape', large: 'tablet & desktop'};
+const CLASS_KEY = {phone: 'training.classPhone', landscape: 'tl.classLandscape', large: 'training.classLarge'};
+const classLabel = cls => (CLASS_KEY[cls] ? t(CLASS_KEY[cls]) : cls);
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_SLOP = 10;   // px a finger may wander before the press counts as a scroll
 const typing = el => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
@@ -232,7 +233,7 @@ class TrainingLayout {
         const redoBtn = /** @type {HTMLButtonElement | null} */ (this.$bar.querySelector('[data-tl="redo"]'));
         if(undoBtn) undoBtn.disabled = !layouts.canUndo('training', this.cls);
         if(redoBtn) redoBtn.disabled = !layouts.canRedo('training', this.cls);
-        this.$note.textContent = `Editing ${CLASS_LABEL[this.cls] ?? this.cls} layout`;
+        this.$note.textContent = t('ride.editingClass', {cls: classLabel(this.cls)});
     }
 
     setVisible(list) {
@@ -289,7 +290,7 @@ class TrainingLayout {
         this.apply();
         this.editor?.refresh();
         this.updateEditControls();
-        this.$live.textContent = 'Undid layout change';
+        this.$live.textContent = t('ride.undid');
     }
 
     redo() {
@@ -300,7 +301,7 @@ class TrainingLayout {
         this.apply();
         this.editor?.refresh();
         this.updateEditControls();
-        this.$live.textContent = 'Redid layout change';
+        this.$live.textContent = t('ride.redid');
     }
 
     end() {
@@ -333,9 +334,9 @@ class TrainingLayout {
     async reset() {
         if(!this.editing) return;
         const ok = await confirmAction({
-            title: 'Reset Training layout?',
-            message: `Reset the ${CLASS_LABEL[this.cls] ?? this.cls} Training layout to the defaults?`,
-            confirmLabel: 'Reset',
+            title: t('tl.resetTitle'),
+            message: t('tl.resetMsg', {cls: classLabel(this.cls)}),
+            confirmLabel: t('ride.reset'),
             danger: true,
         });
         if(!ok || !this.editing) return;
@@ -350,7 +351,7 @@ class TrainingLayout {
         const hidden = this.all().filter(c => c.hidden);
         this.$list.innerHTML = hidden.length ? hidden.map(c => `
             <button type="button" class="rs-tray__item" data-tl-add="${c.id}"><strong>${esc(CARD_BY_ID.get(c.id)?.name ?? c.id)}</strong></button>`).join('') :
-            '<p class="card__note">Every card is on the page.</p>';
+            `<p class="card__note">${esc(t('tl.allShown'))}</p>`;
         this.$tray.showModal?.();
     }
 
@@ -359,7 +360,7 @@ class TrainingLayout {
         if(!def) return;
         const was = this.all().find(c => c.id === id);
         this.setVisible(editList(this.visible(), {add: {id, size: was?.size ?? def.size}}, () => []));
-        this.$live.textContent = `${def.name} added`;
+        this.$live.textContent = t('layout.added', {name: def.name});
         if(this.$tray.open) this.$tray.close();
     }
 }

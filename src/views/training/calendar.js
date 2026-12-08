@@ -14,9 +14,11 @@ import { goalEventsFromPlan, eventTypeLabel, phaseForWeek } from '../../training
 import { currentLayout, isPhone } from '../layout.js';
 import { esc, fmtDuration, fmtDay, fmtMonth, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
 import { familyOf, subSportName } from '../../training/sports.js';
-import { t, onLocaleChange } from '../../i18n/index.js';
+import { t, onLocaleChange, getLocale, dateLocale } from '../../i18n/index.js';
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+// Monday to Sunday, short, in the rider's language (2024-01-01 was a Monday)
+const weekdays = () => Array.from({length: 7}, (_, i) =>
+    new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(dateLocale() ?? 'en-GB', {weekday: 'short', timeZone: 'UTC'}));
 
 class TrainingCalendar extends HTMLElement {
     connectedCallback() {
@@ -91,14 +93,14 @@ class TrainingCalendar extends HTMLElement {
         const matched = new Set(entries.map(e => e.rideId).filter(Boolean));
         const goalHtml = dayGoals.map(g => {
             const parts = [
-                eventTypeLabel(g.eventType),
+                eventTypeLabel(g.eventType, getLocale()),
                 g.targetDurationS ? fmtDuration(g.targetDurationS) : '',
                 g.targetTss ? `${g.targetTss} TSS` : '',
             ].filter(Boolean);
-            const ai = g.origin === 'ai' ? ' <span class="badge badge-ai" title="Added by an AI app, with your OK">AI</span>' : '';
+            const ai = g.origin === 'ai' ? ` <span class="badge badge-ai" title="${esc(t('calendar.aiGoal'))}">AI</span>` : '';
             return `<li class="cal-item cal-goal" data-priority="${esc(g.priority)}">
                         <span class="cal-item__name"><span class="badge cal-goal__prio" data-priority="${esc(g.priority)}">${esc(g.priority)}</span> ${esc(g.name)}</span>
-                        <span class="cal-item__meta">${esc(parts.join(' · ') || 'Goal event')}${ai}</span>
+                        <span class="cal-item__meta">${esc(parts.join(' · ') || t('calendar.goalEvent'))}${ai}</span>
                     </li>`;
         }).join('');
         const planHtml = entries.map(e => {
@@ -106,13 +108,13 @@ class TrainingCalendar extends HTMLElement {
             const planned = Math.round(plannedTss(e.workout, this._data.ftp));
             const ride = e.rideId ? summaries.find(s => s.id === e.rideId) : null;
             const detail = status === 'done' && ride ?
-                  `planned ${planned} / actual ${fmtTss(ride.tss)} TSS` :
+                  t('calendar.plannedActual', {p: planned, a: fmtTss(ride.tss)}) :
                   `${planned} TSS`;
             const icu = e.origin === 'intervals' ? ' <span class="badge badge-icu">intervals.icu</span>' :
-                        e.origin === 'ai' ? ' <span class="badge badge-ai" title="Planned by an AI app, with your OK">AI</span>' : '';
+                        e.origin === 'ai' ? ` <span class="badge badge-ai" title="${esc(t('calendar.aiPlanned'))}">AI</span>` : '';
             return `<li class="cal-item cal-plan" data-status="${status}">
-                        <span class="cal-item__name">${esc(e.workout?.meta?.name ?? e.name ?? 'Workout')}</span>
-                        <span class="cal-item__meta"><span class="badge cal-status">${status}</span> ${e.workout ? detail : 'not readable'}${icu}</span>
+                        <span class="cal-item__name">${esc(e.workout?.meta?.name ?? e.name ?? t('feed.workout'))}</span>
+                        <span class="cal-item__meta"><span class="badge cal-status">${esc(t(`calendar.status.${status}`))}</span> ${e.workout ? detail : esc(t('calendar.notReadable'))}${icu}</span>
                     </li>`;
         }).join('');
         const rideHtml = rides.filter(r => !matched.has(r.id)).map(r => {
@@ -131,14 +133,14 @@ class TrainingCalendar extends HTMLElement {
         const wp = phaseForWeek(goals, monday);
         if(!wp.phase && !wp.miniTaper) return '';
         const pills = [];
-        if(wp.phase) pills.push(`<span class="cal-phase" data-phase="${esc(wp.phase)}">${esc(wp.label)}</span>`);
-        if(wp.miniTaper) pills.push('<span class="cal-phase cal-phase--mini" data-phase="mini-taper">Mini-taper</span>');
+        if(wp.phase) pills.push(`<span class="cal-phase" data-phase="${esc(wp.phase)}">${esc(t(`season.phase.${wp.phase}`))}</span>`);
+        if(wp.miniTaper) pills.push(`<span class="cal-phase cal-phase--mini" data-phase="mini-taper">${esc(t('calendar.miniTaper'))}</span>`);
         let meta = '';
         if(wp.targetGoal) {
-            meta = wp.weeksToGoal === 0 ? `Race week · ${wp.targetGoal.name}` : `${wp.weeksToGoal}w to ${wp.targetGoal.name}`;
+            meta = wp.weeksToGoal === 0 ? t('calendar.raceWeek', {name: wp.targetGoal.name}) : t('calendar.weeksTo', {n: wp.weeksToGoal, name: wp.targetGoal.name});
         } else if(wp.miniTaper) {
             const bGoal = wp.goals.find(g => g.priority === 'B');
-            if(bGoal) meta = `Tune-up · ${bGoal.name}`;
+            if(bGoal) meta = t('calendar.tuneUp', {name: bGoal.name});
         }
         return `<li class="cal-week" data-week="${monday}"${wp.phase ? ` data-phase="${esc(wp.phase)}"` : ''}>
                     <span class="cal-week__pills">${pills.join(' ')}</span>
@@ -177,7 +179,7 @@ class TrainingCalendar extends HTMLElement {
                     <button type="button" class="btn btn--icon" data-nav="next" aria-label="${esc(t(week ? 'calendar.nextWeek' : 'calendar.nextMonth'))}">›</button>
                 </div>
             </div>
-            ${week ? '' : `<div class="cal-head">${WEEKDAYS.map(d => `<span>${d}</span>`).join('')}</div>`}
+            ${week ? '' : `<div class="cal-head">${weekdays().map(d => `<span>${esc(d)}</span>`).join('')}</div>`}
             <ol class="cal-days list-reset ${week ? 'cal-days--week' : 'cal-days--month'}">
                 ${days.map((day, idx) => {
                     const weekHead = idx % 7 === 0 ? this.weekRowHtml(day, goals) : '';
@@ -187,7 +189,7 @@ class TrainingCalendar extends HTMLElement {
                 <li class="cal-day${day === today ? ' is-today' : ''}${!week && day.slice(0, 7) !== month ? ' is-other' : ''}${dayGoals.length ? ' has-goal' : ''}" data-day="${day}"${goalAttr}>
                     <button type="button" class="cal-open" aria-label="${esc(fmtDay(day, {weekday: 'long', day: 'numeric', month: 'long'}))}">
                         <span class="cal-date">${week ? esc(fmtDay(day)) : Number(day.slice(8))}</span>
-                        ${notes.get(day) ? `<span class="cal-notes" title="${notes.get(day)} comment${notes.get(day) === 1 ? '' : 's'}" aria-label="${notes.get(day)} comment${notes.get(day) === 1 ? '' : 's'}"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${notes.get(day)}</span>` : ''}
+                        ${notes.get(day) ? `<span class="cal-notes" title="${esc(t(notes.get(day) === 1 ? 'calendar.comment' : 'calendar.comments', {n: notes.get(day)}))}" aria-label="${esc(t(notes.get(day) === 1 ? 'calendar.comment' : 'calendar.comments', {n: notes.get(day)}))}"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${notes.get(day)}</span>` : ''}
                     </button>
                     <ul class="cal-items">${this.itemsFor(day, goalsByDay)}</ul>
                 </li>`;
