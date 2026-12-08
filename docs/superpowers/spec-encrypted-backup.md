@@ -67,7 +67,8 @@ Values go through a tagged JSON codec so IndexedDB records round-trip exactly: `
 
 - Off / daily / weekly (default weekly). Retention: keep the newest 7 files per rider in the folder; only files matching our name pattern are ever deleted.
 - "Scheduled" means **run when due**: on app start and after a ride is saved, if the last successful backup is older than the period. No true background job (it would need native code reading the WebView's IndexedDB).
-- Multiple riders: one file per rider, each sealed with that rider's own key. A rider without a backup passphrase is skipped and gets a reminder.
+- Multiple riders: one file per rider, each sealed with that rider's own key. Scheduled runs back up the rider who is active (each rider's own schedule and last-backup time); a rider without a backup passphrase is skipped.
+- Triggers: one minute after the rider's database opens, and after each saved ride (`activity:save:success`). A failed run (e.g. a connector sign-in not yet unlocked) is recorded and retried on the next trigger; it never writes a backup without the sign-ins.
 - Settings shows the last backup time and size, the folder, and "Back up now".
 
 ### Restore
@@ -78,7 +79,7 @@ Values go through a tagged JSON codec so IndexedDB records round-trip exactly: `
 
 ### Android Auto Backup
 
-Set `allowBackup="false"` so the `.daftbackup` file is the only backup to think about, and a restored phone never gets a sealed key it can't open.
+Set `allowBackup="false"`, `fullBackupContent="false"` and `dataExtractionRules` excluding everything (Android 12+ device transfer), so the `.daftbackup` file is the only backup to think about, and a restored phone never gets a sealed key it can't open.
 
 ## Safety
 

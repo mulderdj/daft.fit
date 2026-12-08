@@ -17,6 +17,7 @@ const { pathToFileURL } = require('node:url');
 const { createPairingTransport, pairingLinkFromArgv } = require('./pairing-transport.cjs');
 const { createConnectorHttp } = require('./connector-http.cjs');
 const { createAiAccess } = require('./ai-bridge.cjs');
+const { createBackupFolder } = require('./backup-folder.cjs');
 
 const SCHEME = 'app';
 const HOST = 'daft';
@@ -306,6 +307,7 @@ if(!IN_ELECTRON) {
         keyVault();
         phonePairing();
         createConnectorHttp({net, isTrusted: fromApp}).register(ipcMain);
+        createBackupFolder({app, dialog, isTrusted: fromApp}).register(ipcMain);
         const dataDir = app.getPath('userData');
         const aiAccess = createAiAccess({dataDir, grantsFile: path.join(dataDir, 'ai-access.json'), mcpFile: path.join(__dirname, 'daft-mcp.mjs'), isTrusted: fromApp});
         aiAccess.register(ipcMain);

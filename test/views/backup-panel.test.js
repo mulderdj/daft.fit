@@ -19,12 +19,20 @@ const mockBackups = {
     },
 };
 const mockSaved = [];
+const mockSchedule = {
+    e: 'weekly',
+    every() { return this.e; },
+    setEvery(v) { this.e = v; },
+    last: () => null,
+    due: () => false,
+    async backupNow() { const f = await mockBackups.createBackup(); mockSaved.push(f.name); return f; },
+};
+const mockFolder = {kind: 'desktop', label: async () => '/home/dj/Backups', pick: async () => '/elsewhere', ready: async () => true, write: async () => {}};
 jest.mock('../../src/backup/app.js', () => ({
     get backups() { return mockBackups; },
-    lastBackup: () => null,
-    noteBackup: () => {},
+    get schedule() { return mockSchedule; },
+    get folder() { return mockFolder; },
 }));
-jest.mock('../../src/file.js', () => ({fileHandler: {save: async (blob, name) => { mockSaved.push(name); }}}));
 jest.mock('../../src/views/confirm.js', () => ({confirmAction: async () => true}));
 
 import { setLocale } from '../../src/i18n/index.js';
@@ -67,6 +75,21 @@ describe('<backup-panel>', () => {
         await flush(); await flush();
         expect(mockSaved).toEqual(['daft-dj-abcdef01-2026-12-08-200000.daftbackup']);
         expect(el.textContent).toContain('Saved daft-dj');
+    });
+
+    test('shows the folder and the schedule; changing it is kept', async () => {
+        mockBackups.ready = true;
+        const el = mount();
+        await flush();
+        expect(el.textContent).toContain('Backups go to /home/dj/Backups');
+        const sel = el.querySelector('[name="every"]');
+        expect(sel.value).toBe('weekly');
+        sel.value = 'daily';
+        sel.dispatchEvent(new Event('change', {bubbles: true}));
+        expect(mockSchedule.e).toBe('daily');
+        el.querySelector('[data-bk-act="folder"]').click();
+        await flush(); await flush();
+        expect(el.textContent).toContain('Backups now go to /elsewhere');
     });
 
     test('restore shows whose backup it is, then needs the right passphrase', async () => {

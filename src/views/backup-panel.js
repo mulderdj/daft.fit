@@ -2,12 +2,12 @@
 //
 // <backup-panel>: Settings › Account & backup, the encrypted backup file
 // (docs/superpowers/spec-encrypted-backup.md). Set a passphrase once, then
-// "Back up now" saves a .daftbackup of this rider; Restore reads one back.
-// Folders and the schedule come later; for now the file is downloaded.
+// "Back up now" writes a .daftbackup of this rider to the backup folder
+// (downloaded where there is none), the schedule runs it when due, and
+// Restore reads one back, first keeping a copy of what was here.
 //
-import { backups, lastBackup, noteBackup } from '../backup/app.js';
+import { backups, folder, schedule } from '../backup/app.js';
 import { MIN_PASSPHRASE_LENGTH } from '../backup/backup-file.js';
-import { fileHandler } from '../file.js';
 import { confirmAction } from './confirm.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
@@ -25,6 +25,8 @@ class BackupPanel extends HTMLElement {
         this._changing = false;
         /** @type {{bytes: Uint8Array, header: ReturnType<typeof backups.readHeader>} | null} */
         this._picked = null;
+        this._folder = null;
+        folder.label().then(l => { this._folder = l; if(this.isConnected) this.render(); }).catch(() => {});
         this.addEventListener('click', e => this.onClick(e), signal);
         this.addEventListener('submit', e => this.onSubmit(e), signal);
         this.addEventListener('change', e => this.onChange(e), signal);
@@ -60,13 +62,21 @@ class BackupPanel extends HTMLElement {
         if(!act || this._busy) return;
         if(act === 'change') { this._changing = true; this.render(); return; }
         if(act === 'cancel-change') { this._changing = false; this.render(); return; }
+        if(act === 'folder') {
+            try {
+                const l = await folder.pick();
+                if(l) this._folder = l;
+                this.say(l ? t('backup.folderSet', {folder: l}) : '');
+            } catch(err) {
+                if(/** @type {any} */ (err)?.name !== 'AbortError') this.fail(err);
+            }
+            return;
+        }
         if(act !== 'now') return;
         this._busy = true;
         this.say(t('backup.working'));
         try {
-            const file = await backups.createBackup();
-            await fileHandler.save(new Blob([/** @type {BlobPart} */ (file.bytes)], {type: 'application/octet-stream'}), file.name, 'application/octet-stream');
-            noteBackup(file);
+            const file = await schedule.backupNow({ask: true});
             this._busy = false;
             this.say(t('backup.saved', {file: file.name}));
         } catch(err) {
@@ -78,6 +88,10 @@ class BackupPanel extends HTMLElement {
     /** @param {Event} e */
     async onChange(e) {
         const input = /** @type {HTMLInputElement} */ (e.target);
+        if(input.name === 'every') {
+            schedule.setEvery(/** @type {any} */ (input.value));
+            return this.render();
+        }
         if(input.name !== 'backupFile') return;
         const file = input.files?.[0];
         this._picked = null;
@@ -126,9 +140,14 @@ class BackupPanel extends HTMLElement {
             this._busy = true;
             this.say(t('backup.restoring'));
             try {
-                const res = await backups.restoreBackup(this._picked.bytes, String(fd.get('passphrase') ?? ''));
+                // a copy of what is here first, where there is a folder to keep it in
+                const keep = folder.kind !== 'download' && await folder.ready(true).catch(() => false);
+                const res = await backups.restoreBackup(this._picked.bytes, String(fd.get('passphrase') ?? ''), {
+                    onBeforeRestore: keep ? (file) => folder.write(file.name, file.bytes) : undefined,
+                });
                 this._picked = null;
-                this.say(res.connectorsFailed.length ? t('backup.restoredNoConnectors') : t('backup.restored'));
+                const done = res.connectorsFailed.length ? t('backup.restoredNoConnectors') : t('backup.restored');
+                this.say(res.beforeRestore ? `${t('backup.keptBefore', {file: res.beforeRestore})} ${done}` : done);
                 setTimeout(() => { try { window.location.reload(); } catch(_) {} }, 1200);
             } catch(err) {
                 this._busy = false;
@@ -150,7 +169,9 @@ class BackupPanel extends HTMLElement {
 
     render() {
         const ready = backups.hasPassphrase();
-        const last = lastBackup();
+        const last = schedule.last();
+        const every = schedule.every();
+        const download = folder.kind === 'download';
         const p = this._picked?.header;
         const dis = this._busy ? 'disabled' : '';
         this.innerHTML = `
@@ -158,7 +179,15 @@ class BackupPanel extends HTMLElement {
             <p class="rm--note">${esc(t('backup.note'))}</p>
             ${this._status ? `<p class="rm--note backup-panel__status${this._error ? ' backup-panel__status--error' : ''}" role="status"><b>${esc(this._status)}</b></p>` : ''}
             ${ready && !this._changing ? `
-                <p class="rm--note">${esc(last ? t('backup.last', {when: new Date(last.at).toLocaleString(), size: size(last.size)}) : t('backup.never'))}</p>
+                <p class="rm--note">${esc(last?.okAt ? t('backup.last', {when: new Date(last.okAt).toLocaleString(), size: size(last.size)}) : t('backup.never'))}</p>
+                ${last?.error ? `<p class="rm--note backup-panel__status--error">${esc(t('backup.lastFailed', {error: last.error}))}</p>` : ''}
+                ${download ? (every !== 'off' && schedule.due() ? `<p class="rm--note"><b>${esc(t('backup.due'))}</b></p>` : '') : `
+                <p class="rm--note">${esc(this._folder ? t('backup.folder', {folder: this._folder}) : t('backup.noFolder'))}
+                    <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-bk-act="folder" ${dis}>${esc(t('backup.chooseFolder'))}</button></p>`}
+                <label class="rm--note">${esc(t('backup.every'))}
+                    <select class="input" name="every" ${dis}>
+                        ${['off', 'daily', 'weekly'].map(v => `<option value="${v}"${v === every ? ' selected' : ''}>${esc(t(`backup.every.${v}`))}</option>`).join('')}
+                    </select></label>
                 <p class="rm--form rm--inline">
                     <button type="button" class="btn rm--btn" data-bk-act="now" ${dis}>${esc(t('backup.now'))}</button>
                     <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-bk-act="change" ${dis}>${esc(t('backup.changePassphrase'))}</button>

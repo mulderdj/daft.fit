@@ -38,7 +38,7 @@ function memIdb(initial = {}) {
 function memVault(initial = {}) {
     const creds = new Map(Object.entries(initial));
     return {
-        getMeta: (s) => ({meta: creds.get(s)?.meta ?? {}}),
+        getMeta: (s) => creds.has(s) ? {...creds.get(s).meta, hasSecret: true, sealerKind: 'webcrypto'} : null,
         openCredentials: async (s) => creds.get(s)?.secrets ?? null,
         saveCredentials: jest.fn(async (s, secrets, meta) => { creds.set(s, {secrets, meta}); }),
         wipeCredentials: jest.fn((s) => { creds.delete(s); }),
@@ -174,6 +174,13 @@ describe('createBackups', () => {
         expect(b.vault.saveCredentials).toHaveBeenCalledWith('garmin', {apiKey: 'garmin-key-123'}, {connectedAt: 1});
         expect(b.vault.wipeCredentials).toHaveBeenCalledWith('intervals');
         expect(b.backups.hasPassphrase()).toBe(true);                    // scheduled backups go on without asking
+    });
+
+    test('a sign-in that can\'t be opened yet fails the backup instead of leaving it out', async () => {
+        const a = device({vault: {garmin: {secrets: {apiKey: 'k'}, meta: {}}}});
+        a.vault.openCredentials = async () => { throw new Error('locked'); };
+        a.backups.setPassphrase(PASS);
+        await expect(a.backups.createBackup()).rejects.toThrow(/garmin sign-in/);
     });
 
     test('wrong passphrase changes nothing', async () => {

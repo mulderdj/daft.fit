@@ -78,8 +78,13 @@ async function collectRider({local, idb, vault, riderId, stores = DEFAULT_STORES
     /** @type {Record<string, {meta: any, secrets: any}>} */
     const connectors = {};
     for(const service of CONNECTORS) {
+        const info = vault?.getMeta(service);
+        if(!info?.hasSecret) continue;
+        // a sign-in that can't be opened yet (sealers not ready): fail rather than write a backup without it
         const secrets = await vault?.openCredentials(service).catch(() => null);
-        if(secrets) connectors[service] = {meta: vault?.getMeta(service)?.meta ?? {}, secrets};
+        if(!secrets) throw new Error(`The ${service} sign-in can't be read yet. Try again in a moment.`);
+        const {hasSecret, sealerKind, ...meta} = info;
+        connectors[service] = {meta, secrets};
     }
     return {v: PAYLOAD_VERSION, local: localOut, idb: idbOut, connectors};
 }
