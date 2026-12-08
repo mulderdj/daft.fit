@@ -301,9 +301,6 @@ export const nl = Object.freeze({
     'workouts.catalogAria': 'Trainingscatalogus',
     'workouts.supportedFormats': 'Ondersteunde trainings- en routeformaten (.zwo, .erg, .mrc, .txt, .fit, .gpx, .tcx)',
 
-    'layout.width': 'Breedte',
-    'layout.height': 'Hoogte',
-    'layout.order': 'Volgorde',
     'layout.editLayout': 'Indeling bewerken',
     'layout.fullScreen': 'Volledig scherm',
 

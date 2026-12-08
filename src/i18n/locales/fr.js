@@ -301,9 +301,6 @@ export const fr = Object.freeze({
     'workouts.catalogAria': 'Catalogue de séances',
     'workouts.supportedFormats': 'Formats de séances et parcours pris en charge (.zwo, .erg, .mrc, .txt, .fit, .gpx, .tcx)',
 
-    'layout.width': 'Largeur',
-    'layout.height': 'Hauteur',
-    'layout.order': 'Ordre',
     'layout.editLayout': 'Modifier la disposition',
     'layout.fullScreen': 'Plein écran',
 

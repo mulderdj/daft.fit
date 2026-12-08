@@ -1067,3 +1067,43 @@ route-map .rm-style-select { padding-right: 10px; }
 .it-modes .segmented__opt { min-width: 48px; box-shadow: none; border-left-width: 0; border-right-width: 0; margin: calc(-1 * var(--slim-hit)) 0; }
 .it-modes .segmented__opt[aria-pressed="true"],
 .it-modes .segmented__opt.active { background-color: var(--surface-2); }
+
+/* the 12 px touch margin stays invisible: no tap flash or focus ring on it.
+   A keyboard focus ring sits on the pill's own edge (fine pointers only:
+   a phone focuses a select on every tap). */
+.chip-select__select,
+route-map .rm-ctrl,
+.it-modes .segmented__opt { -webkit-tap-highlight-color: transparent; }
+.chip-select__select:focus,
+.chip-select__select:focus-visible,
+route-map .rm-ctrl:focus-visible,
+.it-modes .segmented__opt:focus-visible { outline: none; }
+@media (pointer: fine) {
+    .chip-select__select:focus-visible,
+    route-map .rm-ctrl:focus-visible,
+    .it-modes .segmented__opt:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+}
+
+/* a pill is as wide as its current choice, so a row of pills reads evenly */
+.chip-select__select { field-sizing: content; }
+
+/* card heads: the title (and its sport tag) on one line, every pill on the
+   next, left-aligned with one gap, wrapping the same way on every card */
+.training--progress .uc-head,
+.training--progress .pc-head {
+    justify-content: flex-start;
+    gap: var(--space-2);
+}
+.training--progress .uc-head > .card__title,
+.training--progress .pc-head > .card__title { flex: 1 0 100%; }
+.training--progress .mc-toggles { display: contents; }
+
+/* the sport tag after a card's title: the same height and type as the pills */
+.training--progress > [data-sport] .card__title:first-of-type::after {
+    box-sizing: border-box;
+    height: var(--slim-h);
+    padding: 0 10px;
+    line-height: calc(var(--slim-h) - 2 * var(--line-w));
+    font-size: var(--text-xs);
+    vertical-align: 0.2em;
+}

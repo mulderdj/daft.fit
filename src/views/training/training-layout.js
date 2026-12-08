@@ -21,6 +21,8 @@ import { esc } from './format.js';
 import { t } from '../../i18n/index.js';
 
 const CLASS_LABEL = {phone: 'phone portrait', landscape: 'landscape', large: 'tablet & desktop'};
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_SLOP = 10;   // px a finger may wander before the press counts as a scroll
 const typing = el => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 
 class TrainingLayout {
@@ -81,6 +83,7 @@ class TrainingLayout {
         });
         this.abort = new AbortController();
         const sig = {signal: this.abort.signal};
+        this.longPress(sig);
         xf.sub('layouts:changed', () => { if(!this.editing) this.apply(); }, sig);
         window.addEventListener('keydown', e => {
             if(!this.editing || !(e.ctrlKey || e.metaKey) || typing(e.target)) return;
@@ -111,6 +114,40 @@ class TrainingLayout {
             this.ro.observe(this.$grid);
         }
         this.apply();
+    }
+
+    // a long press on a card (finger or mouse) opens Edit layout with that card picked
+    longPress(sig) {
+        let hold = null;
+        const clear = () => { if(hold) clearTimeout(hold.timer); hold = null; };
+        let swallowClick = false;
+        this.$grid.addEventListener('pointerdown', e => {
+            if(this.editing || (e.button ?? 0) !== 0 || !e.isPrimary) return;
+            const tile = e.target instanceof Element ? e.target.closest('[data-tile]') : null;
+            if(!tile || tile.parentElement !== this.$grid) return;
+            clear();
+            hold = {x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+                const id = tile.dataset.tile;
+                hold = null;
+                swallowClick = true;
+                this.begin();
+                this.editor?.select(id);
+                navigator.vibrate?.(15);
+            }, LONG_PRESS_MS)};
+        }, sig);
+        this.$grid.addEventListener('pointermove', e => {
+            if(hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > LONG_PRESS_SLOP) clear();
+        }, sig);
+        for(const type of ['pointerup', 'pointercancel', 'pointerleave']) this.$grid.addEventListener(type, clear, sig);
+        // the click (and the phone's own long-press menu) that ends the press does nothing
+        this.$grid.addEventListener('click', e => {
+            if(!swallowClick) return;
+            swallowClick = false;
+            e.stopPropagation();
+            e.preventDefault();
+        }, {capture: true, signal: sig.signal});
+        this.$grid.addEventListener('contextmenu', e => { if(hold || this.editing) e.preventDefault(); }, sig);
+        this.$grid.addEventListener('pointerdown', () => { swallowClick = false; }, {capture: true, signal: sig.signal});
     }
 
     destroy() {

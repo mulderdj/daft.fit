@@ -41,7 +41,7 @@ describe('editing is locked while riding', () => {
     });
 });
 
-function setup() {
+function setup(extra = {}) {
     const container = document.createElement('div');
     document.body.innerHTML = '';
     document.body.append(container);
@@ -59,6 +59,7 @@ function setup() {
         sizesOf, nameOf: id => NAMES[id],
         onChange: next => { changes.push(next); current = next; render(); editor.refresh(); },
         announce: text => said.push(text),
+        ...extra,
     });
     editor.start();
     return {container, editor, changes, said, get current() { return current; }};
@@ -113,6 +114,29 @@ describe('the editor on the page', () => {
         pointer('pointerup', handle, 250);
         expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
         expect(t.said.at(-1)).toBe('Power moved to place 3');
+    });
+    test('dragging keeps working after the first drop (the container is no resize edge)', () => {
+        const t = setup({grid: {maxW: 12, maxH: 4}});
+        const drag = (id, from, to) => {
+            const handle = t.container.querySelector(`[data-tile="${id}"] [data-le-handle]`);
+            pointer('pointerdown', handle, from);
+            pointer('pointermove', handle, to);
+            pointer('pointerup', handle, to);
+        };
+        drag('power', 45, 250);
+        expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
+        drag('chart', 345, 45);
+        expect(t.current.map(x => x.id)).toEqual(['chart', 'hr', 'cad', 'power']);
+        drag('hr', 145, 345);
+        expect(t.current.map(x => x.id)).toEqual(['chart', 'cad', 'power', 'hr']);
+    });
+    test('a tile also drags by its face, not only by the handle', () => {
+        const t = setup();
+        const face = t.container.querySelector('[data-tile="power"] .le-name');
+        pointer('pointerdown', face, 45);
+        pointer('pointermove', face, 250);
+        pointer('pointerup', face, 250);
+        expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
     });
     test('a finger that moves at once scrolls; holding first drags', () => {
         jest.useFakeTimers();
