@@ -27,6 +27,8 @@ import './ride-cards.js';
 import './run-cards.js';
 import './bike-card.js';
 import '../challenge-check.js';
+import './circle-ride.js';
+import { isCircleRide } from '../circle-rides.js';
 
 const SOURCES = {garmin: 'Garmin', intervals: 'intervals.icu'};
 const sourceOf = s => (s?.source === 'fit' ? t('rpg.imported') : null) ?? SOURCES[s?.source] ?? (String(s?.id ?? '').startsWith('garmin-') ? 'Garmin' : String(s?.id ?? '').startsWith('icu-') ? 'intervals.icu' : 'DAFT.fit');
@@ -147,6 +149,14 @@ class RidePage extends HTMLElement {
         this.rideId = id;
         this.showing = true;
         const token = this.token = Symbol();
+        // someone else's, shared in a circle: a page of its own, read-only
+        if(isCircleRide(id)) {
+            this.summary = null;
+            const el = /** @type {any} */ (document.createElement('circle-ride'));
+            el.rideId = id;
+            this.replaceChildren(el);
+            return;
+        }
         let summary = src ? await src.summary(id) : null;
         if(token !== this.token) return;
         if(!summary) { this.renderNotFound(); return; }

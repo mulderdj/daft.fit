@@ -230,11 +230,13 @@ test('rides of others: with their name, kept encrypted for offline, gone once ta
   assert.equal(rides[0].by, 'Bob');
   assert.equal(rides[0].author, bob.pk);
   assert.equal(rides[0].summary.avgPowerW, 250);
-  assert.equal('file' in rides[0], false, 'no file key is kept');
+  const fit = await owner.circles.fetchFile(rides[0].file);
+  assert.equal(readRide(new DataView(fit.buffer, fit.byteOffset, fit.byteLength)).samples.length, 600, 'its file opens from the kept ride');
   assert.equal(await owner.circles.refresh(), false, 'nothing new');
 
   assert.ok(!JSON.stringify(w.net.wire).includes('Bob'), 'the name is readable on the relay');
   assert.ok(!JSON.stringify([...owner.storage.map]).includes('Tempo'), 'a ride in plain storage');
+  assert.ok(!JSON.stringify([...owner.storage.map]).includes(rides[0].file.key), 'a file key in plain storage');
 
   const query = owner.sharing.query;
   owner.sharing.query = async () => { throw new Error('offline'); };

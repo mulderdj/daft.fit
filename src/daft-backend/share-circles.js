@@ -26,6 +26,7 @@ import {
   newEpochKey,
   openCirclePost,
   openForSelf,
+  readCirclePostFile,
   sealForSelf,
   unwrapCircleMessage,
   wrapCircleMessage,
@@ -49,7 +50,7 @@ import { redactedFit } from './share-posts.js';
  */
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
-/** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary}} CircleRide */
+/** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary, file: {sha256: string, key: string} | null}} CircleRide */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
 
 const CIRCLES_KEY = 'daftfit:share:circles.v1';
@@ -60,6 +61,8 @@ const KEYS_PREFIX = 'daftfit:share:circle-keys.v1:';
 // the others' rides last seen, encrypted to the rider themselves like the keys
 const RIDES_KEY = 'daftfit:share:circle-rides.v1';
 const RIDES_MAX = 50;
+// NIP-44 encrypts at most 65535 bytes
+const RIDES_MAX_BYTES = 60_000;
 const NAME_MAX = 40;
 const OLD_PLAIN_KEYS = ['daftfit:nostr:epochs.v1', 'daftfit:nostr:grants.v1'];
 const MAX_EPOCHS = 300;
@@ -437,7 +440,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
         const summary = readSharedSummary(p.payload.summary);
         if (!summary || p.author === me || (all.get(id(p))?.createdAt ?? 0) > p.createdAt) continue;
         const by = typeof p.payload.by === 'string' ? p.payload.by.trim().slice(0, NAME_MAX) : '';
-        all.set(id(p), { circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt, summary });
+        all.set(id(p), { circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt, summary, file: readCirclePostFile(p.payload.file) });
       }
     }
     if (before.length > 0) {
@@ -452,6 +455,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       }
     }
     const next = [...all.values()].sort((a, b) => b.summary.startMs - a.summary.startMs).slice(0, RIDES_MAX);
+    while (new TextEncoder().encode(JSON.stringify(next)).length > RIDES_MAX_BYTES) next.pop();
     const changed = JSON.stringify(next) !== JSON.stringify(before);
     if (changed) storage.setItem(RIDES_KEY, sealForSelf(next, sk()));
     return changed || fresh > 0;
