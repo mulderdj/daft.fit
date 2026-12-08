@@ -1,0 +1,54 @@
+// @ts-check
+//
+// What the Feed's circle section and the circle ride page both need: a shared
+// ride's link, its rider and circle, and its figures. Without the charts, so
+// the Feed stays light.
+//
+
+import { shareCircles } from '../daft-backend/index.js';
+import { models } from '../models/models.js';
+import { t, dateLocale } from '../i18n/index.js';
+import { fmtDuration } from './training/format.js';
+
+/** @typedef {import('../daft-backend/share-circles.js').CircleRide} CircleRide */
+
+const MILE = 1609.344;
+const FOOT = 0.3048;
+const PREFIX = 'circle:';
+
+/** The ride's id in a link (#ride=circle:…). @param {CircleRide} r */
+const circleRideId = (r) => `${PREFIX}${r.circle}:${r.author}:${r.post}`;
+/** @param {unknown} id */
+const isCircleRide = (id) => typeof id === 'string' && id.startsWith(PREFIX);
+/** @param {string} id @returns {CircleRide | null} */
+const findCircleRide = (id) => shareCircles.rides().find((r) => circleRideId(r) === id) ?? null;
+
+const imperial = () => (models.measurement.restore() || models.measurement.default) === 'imperial';
+/** @param {number} m */
+const fmtDistance = (m) => (imperial() ? `${(m / MILE).toFixed(1)} mi` : `${(m / 1000).toFixed(1)} km`);
+/** @param {number} m */
+const fmtClimb = (m) => (imperial() ? `${Math.round(m / FOOT)} ft` : `${Math.round(m)} m`);
+/** @param {CircleRide} r */
+const whoOf = (r) => r.by || `${r.author.slice(0, 8)}…${r.author.slice(-4)}`;
+/** @param {CircleRide} r */
+const circleOf = (r) => shareCircles.get(r.circle)?.name ?? '';
+/** @param {number} ms @param {Intl.DateTimeFormatOptions} opts */
+const fmtDate = (ms, opts) => new Date(ms).toLocaleDateString(dateLocale(), opts);
+
+/** What was shared, as [label, value]; fields that weren't shared are left out. @param {CircleRide['summary']} s */
+function statsOf(s) {
+    /** @type {[string, number | null | undefined, (n: number) => string][]} */
+    const all = [
+        ['cfeed.distance', s.distanceM || null, fmtDistance],
+        ['cfeed.time', s.durationS, fmtDuration],
+        ['cfeed.climb', s.elevationGainM || null, fmtClimb],
+        ['cfeed.avgPower', s.avgPowerW, n => `${Math.round(n)} W`],
+        ['cfeed.np', s.normalizedPowerW, n => `${Math.round(n)} W`],
+        ['cfeed.avgHr', s.avgHrBpm, n => `${Math.round(n)} bpm`],
+        ['cfeed.maxHr', s.maxHrBpm, n => `${Math.round(n)} bpm`],
+        ['cfeed.load', s.tss, n => `${Math.round(n)} TSS`],
+    ];
+    return all.flatMap(([key, n, fmt]) => (typeof n === 'number' ? [[t(key), fmt(n)]] : []));
+}
+
+export { circleRideId, isCircleRide, findCircleRide, imperial, fmtDistance, fmtDate, whoOf, circleOf, statsOf };

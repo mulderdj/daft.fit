@@ -86,6 +86,11 @@ export const en = Object.freeze({
     'cfeed.avgHr': 'Average heart rate',
     'cfeed.maxHr': 'Maximum heart rate',
     'cfeed.load': 'Training load',
+    'cride.noFile': 'Shared without the ride file, so there is no map or chart.',
+    'cride.loading': 'Loading the ride file…',
+    'cride.failed': 'The ride file could not be loaded, so there is no map or chart. Check your connection, and that you and {who} have a file server in common under Sharing.',
+    'cride.noRoute': 'No route in this ride: it was not shared, or the ride was indoors.',
+    'cride.notFound': 'This ride is no longer shared, or you are no longer in its circle.',
 
     'progress.thisWeek': 'This week',
     'progress.activities': 'Activities',

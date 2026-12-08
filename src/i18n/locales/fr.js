@@ -86,6 +86,11 @@ export const fr = Object.freeze({
     'cfeed.avgHr': 'Fréquence cardiaque moyenne',
     'cfeed.maxHr': 'Fréquence cardiaque maximale',
     'cfeed.load': 'Charge d’entraînement',
+    'cride.noFile': 'Partagée sans le fichier de la sortie : ni carte ni graphique.',
+    'cride.loading': 'Chargement du fichier de la sortie…',
+    'cride.failed': 'Le fichier de la sortie n’a pas pu être chargé : ni carte ni graphique. Vérifiez votre connexion, et que vous et {who} avez un serveur de fichiers en commun dans Partage.',
+    'cride.noRoute': 'Pas de parcours pour cette sortie : il n’a pas été partagé, ou la sortie était en intérieur.',
+    'cride.notFound': 'Cette sortie n’est plus partagée, ou vous n’êtes plus dans son cercle.',
 
     'progress.thisWeek': 'Cette semaine',
     'progress.activities': 'Activités',

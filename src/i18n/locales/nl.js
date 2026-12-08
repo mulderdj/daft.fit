@@ -86,6 +86,11 @@ export const nl = Object.freeze({
     'cfeed.avgHr': 'Gemiddelde hartslag',
     'cfeed.maxHr': 'Maximale hartslag',
     'cfeed.load': 'Trainingsbelasting',
+    'cride.noFile': 'Gedeeld zonder het ritbestand, dus er is geen kaart of grafiek.',
+    'cride.loading': 'Ritbestand laden…',
+    'cride.failed': 'Het ritbestand kon niet worden geladen, dus er is geen kaart of grafiek. Controleer je verbinding, en of jij en {who} bij Delen een bestandsserver gemeen hebben.',
+    'cride.noRoute': 'Geen route bij deze rit: die is niet gedeeld, of de rit was binnen.',
+    'cride.notFound': 'Deze rit wordt niet meer gedeeld, of je zit niet meer in de kring.',
 
     'progress.thisWeek': 'Deze week',
     'progress.activities': 'Activiteiten',

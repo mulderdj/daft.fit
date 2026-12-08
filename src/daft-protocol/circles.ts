@@ -161,6 +161,12 @@ export async function openCirclePost(
   }
 }
 
+/** What opens a post's .fit, checked; null when there is none. */
+export function readCirclePostFile(value: unknown): { sha256: string; key: string } | null {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return typeof v.sha256 === "string" && HEX64.test(v.sha256) && isKey(v.key) ? { sha256: v.sha256, key: v.key as string } : null;
+}
+
 /** A .fit encrypted once with a key of its own: nonce || ciphertext. */
 export async function encryptFile(bytes: Uint8Array): Promise<{ data: Uint8Array; key: string }> {
   const key = generateAes256Key();

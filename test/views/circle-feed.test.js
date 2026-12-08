@@ -59,14 +59,12 @@ describe('<circle-feed>', () => {
         expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
 
-    test('a tap shows what was shared, and only that', () => {
-        mockState.rides = [ride({}, {avgPowerW: 210})];
-        const el = mount();
-        el.querySelector('df-activity-row').dispatchEvent(new CustomEvent('df-select', {bubbles: true}));
-        const text = document.querySelector('#dialog--circle-ride').textContent;
-        expect(text).toContain('210 W');
-        expect(text).toContain('1:05');
-        expect(text).not.toContain('heart rate');
+    test('a tap opens the ride', () => {
+        mockState.rides = [ride()];
+        const opened = jest.fn();
+        window.addEventListener('ride:open', e => opened(e.detail), {once: true});
+        mount().querySelector('df-activity-row').dispatchEvent(new CustomEvent('df-select', {bubbles: true}));
+        expect(opened).toHaveBeenCalledWith({id: `circle:${ID}:${'ab'.repeat(32)}:${'d'.repeat(32)}`, from: 'training'});
     });
 
     test('names from others are text, never markup; without a name, the short ID', () => {
@@ -74,8 +72,6 @@ describe('<circle-feed>', () => {
         const el = mount();
         expect(el.querySelector('img')).toBeNull();
         expect(el.querySelectorAll('.af-who')[1].textContent).toBe('abababab…abab');
-        el.querySelector('df-activity-row').dispatchEvent(new CustomEvent('df-select', {bubbles: true}));
-        expect(document.querySelector('#dialog--circle-ride img')).toBeNull();
     });
 
     test('three at first, the rest with Show more', () => {
