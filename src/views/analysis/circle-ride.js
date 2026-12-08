@@ -3,18 +3,20 @@
 // <circle-ride>: a ride someone shared in a circle, read-only, on the ride
 // page (#ride=circle:…). Its figures show at once; with a file, the file is
 // fetched from the rider's own file servers and opened here: its curves and
-// its route, as far as they were shared. No zones or W′: those would be
+// its route, as far as they were shared. Under it the circle's comments; on
+// the rider's own ride also Take back. No zones or W′: those would be
 // worked out with this rider's FTP, not the other's.
 //
 
 import { xf } from '../../functions.js';
-import { shareCircles } from '../../daft-backend/index.js';
+import { shareCircles, refreshCircles } from '../../daft-backend/index.js';
 import { readRide } from '../../training/fit-records.js';
 import { analyseRun, isRunSport } from '../../analysis/run.js';
-import { t, onLocaleChange } from '../../i18n/index.js';
+import { t, onLocaleChange, dateLocale } from '../../i18n/index.js';
 import { esc, sportLabel } from '../training/format.js';
-import { findCircleRide, fmtDate, imperial, whoOf, circleOf, statsOf } from '../circle-rides.js';
+import { findCircleRide, commentsOn, fmtDate, imperial, whoOf, circleOf, statsOf } from '../circle-rides.js';
 import { placeRiderMenu } from '../rider-pill.js';
+import { confirmAction } from '../confirm.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
 
@@ -35,18 +37,52 @@ class CircleRidePage extends HTMLElement {
         this.abort = new AbortController();
         const signal = {signal: this.abort.signal};
         this.addEventListener('click', e => {
-            if(/** @type {Element} */ (e.target).closest?.('[data-cr-retry]')) this.load();
+            const el = /** @type {Element} */ (e.target);
+            if(el.closest?.('[data-cr-retry]')) this.load();
+            if(el.closest?.('[data-cr-takeback]')) this.takeBack();
+            const del = el.closest?.('[data-cr-delete]');
+            if(del) this.act(del, () => shareCircles.removeComment(del.getAttribute('data-cr-delete') ?? ''));
+        }, signal);
+        this.addEventListener('submit', async e => {
+            e.preventDefault();
+            const form = /** @type {HTMLFormElement} */ (e.target), ride = this.ride;
+            const box = /** @type {HTMLTextAreaElement} */ (form.elements.namedItem('text'));
+            if(!ride || !box.value.trim()) return;
+            await this.act(form.querySelector('button'), async () => { await shareCircles.addComment(ride, box.value); box.value = ''; });
         }, signal);
         // opened from a link while the app starts: the rides can be read a moment later
-        for(const ev of ['daft:identity', 'circles:changed']) xf.sub(ev, () => { if(!this.ride) this.load(); }, signal);
+        for(const ev of ['daft:identity', 'circles:changed']) xf.sub(ev, () => { if(this.ride) this.renderComments(); else this.load(); }, signal);
         this._offLocale = onLocaleChange(() => this.render());
         this.load();
+        refreshCircles();
     }
 
     disconnectedCallback() {
         this.abort?.abort();
         this._offLocale?.();
         this._offLocale = null;
+    }
+
+    /** One thing at a time; a failure is said. @param {Element | null} button @param {() => Promise<void>} fn */
+    async act(button, fn) {
+        button?.setAttribute('disabled', '');
+        try {
+            await fn();
+            xf.dispatch('circles:changed', Date.now());
+        } catch(err) {
+            xf.dispatch('ui:toast', {text: err instanceof Error ? err.message : String(err), tone: 'warn', duration: 8000});
+        }
+        button?.removeAttribute('disabled');
+    }
+
+    async takeBack() {
+        const ride = this.ride;
+        if(!ride || !await confirmAction({title: t('cride.takeBackTitle'), message: t('cride.takeBackMsg'), confirmLabel: t('share.takeBack'), danger: true})) return;
+        await this.act(this.querySelector('[data-cr-takeback]'), async () => {
+            await shareCircles.takeBack(ride);
+            xf.dispatch('ui:toast', t('share.takenBack'));
+            /** @type {HTMLElement | null} */ (this.querySelector('[data-rp-back]'))?.click();
+        });
     }
 
     async load() {
@@ -69,6 +105,7 @@ class CircleRidePage extends HTMLElement {
 
     render() {
         const r = this.ride;
+        const typed = this.querySelector('textarea')?.value ?? '';   // the file may arrive while the rider types
         const back = `<button type="button" class="btn btn--icon rp-back" data-rp-back aria-label="${esc(t('analysis.back'))}">
             <svg aria-hidden="true"><use href="#icon-arrow_back"></use></svg></button>`;
         if(!r) {
@@ -87,11 +124,37 @@ class CircleRidePage extends HTMLElement {
                     <span class="page-head__rider" data-rider-slot></span>
                 </div>
                 <dl class="df-stat-grid rp-facts">${statsOf(s).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-                <div class="rp-body">${this.bodyHtml(r)}</div>
+                <div class="rp-body">${this.bodyHtml(r)}
+                    <section class="card">
+                        <h2 class="card__title">${esc(t('dialog.comments'))}</h2>
+                        <div data-cr-comments></div>
+                        <form class="dd-comment-form">
+                            <textarea class="input" name="text" rows="2" maxlength="1000" placeholder="${esc(t('cride.commentHint', {circle: circleOf(r)}))}" aria-label="${esc(t('dd.addComment'))}" required></textarea>
+                            <button type="submit" class="btn">${esc(t('dialog.send'))}</button>
+                        </form>
+                    </section>
+                    ${shareCircles.isMine(r) ? `<button type="button" class="btn btn--secondary" data-cr-takeback>${esc(t('share.takeBack'))}</button>` : ''}
+                </div>
             </div>`;
+            /** @type {HTMLTextAreaElement} */ (this.querySelector('textarea')).value = typed;
+            this.renderComments();
             if(this.state === 'ready') this.draw(r);
         }
         if(this.closest('.page.active')) placeRiderMenu();
+    }
+
+    /** Only the list: not over a comment being typed. */
+    renderComments() {
+        const box = this.querySelector('[data-cr-comments]');
+        if(!box || !this.ride) return;
+        const when = (/** @type {number} */ s) => new Date(s * 1000).toLocaleString(dateLocale(), {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+        const list = commentsOn(this.ride);
+        box.innerHTML = list.length === 0 ? `<p class="card__note">${esc(t('cride.noComments'))}</p>` : `<ul class="dd-list dd-comments list-reset">${list.map(c => `
+            <li class="list-row dd-comment"><div class="list-row__main">
+                <div class="list-row__meta"><b>${esc(whoOf(c))}</b> · ${esc(when(c.createdAt))}</div>
+                <div class="dd-comment__text">${esc(c.text)}</div></div>
+                ${shareCircles.isMine(c) ? `<button type="button" class="btn btn--quiet" data-cr-delete="${esc(c.id)}" aria-label="${esc(t('dd.deleteComment'))}">${esc(t('common.delete'))}</button>` : ''}
+            </li>`).join('')}</ul>`;
     }
 
     /** @param {import('../circle-rides.js').CircleRide} r */

@@ -6,6 +6,7 @@
 //
 
 import { shareCircles } from '../daft-backend/index.js';
+import { circlePostCoordinate } from '../daft-protocol/circles.js';
 import { models } from '../models/models.js';
 import { t, dateLocale } from '../i18n/index.js';
 import { fmtDuration } from './training/format.js';
@@ -28,7 +29,9 @@ const imperial = () => (models.measurement.restore() || models.measurement.defau
 const fmtDistance = (m) => (imperial() ? `${(m / MILE).toFixed(1)} mi` : `${(m / 1000).toFixed(1)} km`);
 /** @param {number} m */
 const fmtClimb = (m) => (imperial() ? `${Math.round(m / FOOT)} ft` : `${Math.round(m)} m`);
-/** @param {CircleRide} r */
+/** The comments on a ride, oldest first. @param {CircleRide} r @param {ReturnType<typeof shareCircles.comments>} [all] */
+const commentsOn = (r, all = shareCircles.comments()) => all.get(circlePostCoordinate(r)) ?? [];
+/** @param {{by: string, author: string}} r */
 const whoOf = (r) => r.by || `${r.author.slice(0, 8)}…${r.author.slice(-4)}`;
 /** @param {CircleRide} r */
 const circleOf = (r) => shareCircles.get(r.circle)?.name ?? '';
@@ -51,4 +54,4 @@ function statsOf(s) {
     return all.flatMap(([key, n, fmt]) => (typeof n === 'number' ? [[t(key), fmt(n)]] : []));
 }
 
-export { circleRideId, isCircleRide, findCircleRide, imperial, fmtDistance, fmtDate, whoOf, circleOf, statsOf };
+export { circleRideId, isCircleRide, findCircleRide, commentsOn, imperial, fmtDistance, fmtDate, whoOf, circleOf, statsOf };
