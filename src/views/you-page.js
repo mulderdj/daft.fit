@@ -76,6 +76,7 @@ class YouPage extends HTMLElement {
         }, signal);
         window.addEventListener('riders:changed', () => { if(!this.section) this.render(); }, signal);
         window.addEventListener('you:requests', () => { if(!this.section) this.render(); }, signal);
+        xf.sub('daft:identity', () => { if(!this.section) this.render(); }, signal);
         xf.sub('db:ftp', v => { this._ftp = v; if(!this.section) this.render(); }, signal);
         xf.sub('db:weight', v => { this._weight = v; if(!this.section) this.render(); }, signal);
         xf.sub('db:measurement', v => { this._measurement = v; if(!this.section) this.render(); }, signal);
@@ -173,7 +174,7 @@ class YouPage extends HTMLElement {
             <div class="card you__view" data-you-view="${key}">${SECTIONS[key].body}</div>`;
     }
 
-    /** the rider's DAFT.fit ID, made on first use as Circles does */
+    /** the rider's DAFT.fit ID, made on first use as Circles does; '' until the key is opened */
     pubkey() {
         try { return daftBackend.identity.ensureIdentity().pubkey ?? ''; } catch(_) { return ''; }
     }

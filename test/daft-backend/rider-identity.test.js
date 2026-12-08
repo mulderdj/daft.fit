@@ -2,13 +2,15 @@
  * @jest-environment jsdom
  */
 import { riders } from '../../src/riders.js';
-import { daftBackend, keyVault } from '../../src/daft-backend/index.js';
+import { daftBackend, keyVault, unlockDaftIdentity } from '../../src/daft-backend/index.js';
 
 const IDENTITY = 'daftfit:nostr:identity.v1';
 
 describe('one identity per rider', () => {
-    beforeAll(() => {
+    beforeAll(async () => {
         localStorage.clear();
+        await unlockDaftIdentity();   // as at app start
+        keyVault.useSealers([]);
         jest.spyOn(console, 'error').mockImplementation(() => {});   // jsdom: no navigation on switchTo
     });
     afterAll(() => console.error.mockRestore());

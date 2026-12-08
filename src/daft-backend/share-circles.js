@@ -318,8 +318,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       fresh += 1;
       await handle(opened);
     }
-    const box = read(INBOX_KEY, { seen: [], since: 0 });
-    write(INBOX_KEY, { ...box, since: nowS() });
+    // only once a relay sent something: offline, the next check must not skip ahead
+    if (wraps.length > 0) write(INBOX_KEY, { ...read(INBOX_KEY, { seen: [], since: 0 }), since: nowS() });
     return fresh;
   }
 

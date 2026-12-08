@@ -8,6 +8,7 @@
 //
 import { daftBackend } from '../daft-backend/index.js';
 import { riders } from '../riders.js';
+import { xf } from '../functions.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
@@ -19,6 +20,7 @@ class AccountBackup extends HTMLElement {
         this._flash = '';
         this.addEventListener('click', e => this.onClick(e), signal);
         this.addEventListener('submit', e => this.onSubmit(e), signal);
+        xf.sub('daft:identity', () => this.render(), signal);
         this._offLocale = onLocaleChange(() => this.render());
         this.render();
     }
@@ -62,7 +64,8 @@ class AccountBackup extends HTMLElement {
     }
 
     render() {
-        const id = daftBackend.identity.ensureIdentity();
+        let pubkey = '';   // no ID until the key is opened; Recover works without it
+        try { pubkey = daftBackend.identity.ensureIdentity().pubkey; } catch(_) { /* locked */ }
         this.innerHTML = `
             <p class="rm--note">${esc(t('rider.accountKeptLocal', {name: riders.current().name}))}</p>
             ${this._flash ? `<p class="rm--note" role="status"><b>${esc(this._flash)}</b></p>` : ''}
@@ -78,10 +81,10 @@ class AccountBackup extends HTMLElement {
                 <input class="input" name="restorePassword" type="password" autocomplete="current-password" placeholder="${esc(t('rider.passphrase'))}" aria-label="${esc(t('rider.passphrase'))}" required>
                 <button type="submit" class="btn rm--btn">${esc(t('rider.recoverAccount'))}</button>
             </form>
-            <p class="rm--note">
-                ${esc(t('rider.daftPubkey'))} <code>${esc(id.pubkey.slice(0, 16))}…${esc(id.pubkey.slice(-8))}</code>
+            ${pubkey ? `<p class="rm--note">
+                ${esc(t('rider.daftPubkey'))} <code>${esc(pubkey.slice(0, 16))}…${esc(pubkey.slice(-8))}</code>
                 <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-backup-act="copy-pubkey">${esc(t('rider.copyFullHex'))}</button>
-            </p>`;
+            </p>` : ''}`;
     }
 }
 

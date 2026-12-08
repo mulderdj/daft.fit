@@ -36,18 +36,26 @@ const replica = createReplicaStore({ kv: idbKeyValue('daftfit-replica') });
 
 // keys, relays and grants belong to the rider, like their own database: one
 // identity per rider. The first rider keeps the unscoped keys from before.
+let unlocked = false;   // unlockDaftIdentity() has run
 const riderStorage = {
+  isLocked: (k) => !unlocked || keyVault.isLocked(riders.key(k)),
   getItem: (k) => keyVault.getItem(riders.key(k)),
   setItem: (k, v) => keyVault.setItem(riders.key(k), v),
   removeItem: (k) => keyVault.removeItem(riders.key(k)),
 };
 
 // before the app starts: this platform's sealers, and the current rider's
-// key opened (or, stored in plain text by an older version, sealed)
+// key opened (or, stored in plain text by an older version, sealed). Views
+// are on screen before this is done: 'daft:identity' tells them to draw again.
 async function unlockDaftIdentity() {
-  keyVault.useSealers(await platformSealers(platform));
-  await keyVault.open(DEVICE_KEY);
-  return keyVault.open(riders.key(IDENTITY_KEY));
+  try {
+    keyVault.useSealers(await platformSealers(platform));
+    await keyVault.open(DEVICE_KEY);
+    return await keyVault.open(riders.key(IDENTITY_KEY));
+  } finally {
+    unlocked = true;
+    xf.dispatch('daft:identity');
+  }
 }
 
 const daftBackend = createDaftBackendController({ storage: riderStorage });
@@ -124,7 +132,8 @@ async function publishRideToDaft(payload = {}) {
 function startDaftBackend() {
   if (started) return daftBackend;
   started = true;
-  daftBackend.identity.ensureIdentity();
+  // a key that can't be opened is kept; the app works without it
+  try { daftBackend.identity.ensureIdentity(); } catch (err) { console.warn(':daft :identity', err); }
 
   xf.sub('daft:publish-ride', data => {
     publishRideToDaft(data);
