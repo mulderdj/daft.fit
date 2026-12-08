@@ -24,6 +24,7 @@ import './insight-cards.js';
 import './running-card.js';
 import './run-progress-cards.js';
 import './feed.js';
+import './circle-feed.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
 import { esc } from './format.js';
 
@@ -113,6 +114,7 @@ class TrainingPage extends HTMLElement {
                     <readiness-card class="card tp-readiness"></readiness-card>
                     <next-up class="card tp-next"></next-up>
                     <week-card class="card tp-week"></week-card>
+                    <circle-feed class="tp-circles"></circle-feed>
                     <activity-feed class="tp-feed"></activity-feed>
                 </div>
                 <day-dialog></day-dialog>`;

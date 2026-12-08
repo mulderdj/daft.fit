@@ -40,7 +40,7 @@ export type CircleMessage =
 export interface CirclePostFile { url: string; sha256: string; size: number; key: string }
 /** Phase 9b: the athlete's claim for this ride, so circle members can witness it */
 export interface CirclePostClaim { coordinate: string; proof: string }
-export interface CirclePostPayload { v: number; summary: SharedSummary; file: CirclePostFile | null; claim?: CirclePostClaim }
+export interface CirclePostPayload { v: number; summary: SharedSummary; file: CirclePostFile | null; claim?: CirclePostClaim; /** the rider's name, for the circle only */ by?: string }
 
 export interface Template { kind: number; created_at: number; tags: string[][]; content: string }
 interface SignedEvent extends Template { id: string; pubkey: string; sig: string }

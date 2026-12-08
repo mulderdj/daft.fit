@@ -78,6 +78,7 @@ const shareCircles = createShareCircles({
   getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
   getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
   getSettings: () => sharePosts.getSettings(),
+  getName: () => riders.current().name,
   // Phase 9b: a circle partner witnessed one of the rider's awards
   onWitness: (mark) => challenges.takeWitness(mark).then(() => xf.dispatch('challenges:changed', Date.now())),
 });
@@ -103,6 +104,22 @@ const witnessing = createWitnessing({
   readRide,
 });
 let started = false;
+
+// new messages and rides from the rider's circles: at start and when Feed
+// opens. Asks the relays only when the rider is in a circle.
+const CIRCLES_EVERY_MS = 20_000;
+let circlesAt = 0;
+async function refreshCircles() {
+  if (!shareCircles.list().some((c) => c.status === 'active' || c.status === 'joining')) return;
+  if (Date.now() - circlesAt < CIRCLES_EVERY_MS) return;
+  circlesAt = Date.now();
+  try {
+    if (await shareCircles.refresh()) xf.dispatch('circles:changed', Date.now());
+  } catch (err) {
+    circlesAt = 0;
+    console.warn(':circles :refresh', err instanceof Error ? err.message : '');
+  }
+}
 
 function dispatchDaftStatus(state, message = '') {
   xf.dispatch('daft:sync', { state, message, endpoints: daftBackend.getEndpoints() });
@@ -146,6 +163,7 @@ function startDaftBackend() {
 
   // send what waits in the outbox now, and whenever the device is back online
   sharing.flush().catch(() => {});
+  refreshCircles();
   globalThis.addEventListener?.('online', () => { sharing.flush().catch(() => {}); });
 
   return daftBackend;
@@ -156,6 +174,7 @@ export {
   sharing,
   sharePosts,
   shareCircles,
+  refreshCircles,
   clubs,
   challenges,
   witnessing,

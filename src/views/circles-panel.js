@@ -37,6 +37,7 @@ class CirclesPanel extends HTMLElement {
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('submit', (e) => this.onSubmit(e), signal);
     xf.sub('daft:identity', () => { this.render(); this.check(); }, signal);
+    xf.sub('circles:changed', () => this.renderUnlessTyping(), signal);
     this._offLocale = onLocaleChange(() => this.render());
     this.render();
     this.check();
@@ -46,8 +47,11 @@ class CirclesPanel extends HTMLElement {
   async check() {
     if (!this.pubkey()) return;   // still starting: 'daft:identity' comes back here
     const fresh = await shareCircles.sync().catch(() => 0);
-    if (!fresh || !this.isConnected) return;
-    // not over something the rider is typing
+    if (fresh && this.isConnected) this.renderUnlessTyping();
+  }
+
+  /** not over something the rider is typing */
+  renderUnlessTyping() {
     const typing = [...this.querySelectorAll('input[name]:not([type="checkbox"])')].some((i) => /** @type {HTMLInputElement} */ (i).value);
     if (!typing) this.render();
   }

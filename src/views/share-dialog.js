@@ -21,6 +21,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<
 function sharesText(r, withFile) {
   if (!r) return t('share.sharesNothing');
   const parts = [t('share.partSummary')];
+  if (r.audience === 'circle') parts.unshift(t('share.partName'));
   if (r.summary.avgPowerW !== undefined) parts.push(t('share.partPowerHr'));
   if (r.hasRoute) parts.push(t('share.partRoute'));
   if (withFile && r.samples.length) parts.push(t('share.partFile'));

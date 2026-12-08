@@ -63,6 +63,23 @@ export interface SharedSummary {
   tss?: number | null;
 }
 
+/** Checks a summary someone else shared, field by field; null when it isn't one. */
+export function readSharedSummary(value: unknown): SharedSummary | null {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const startMs = num(v.startMs), durationS = num(v.durationS);
+  if (startMs === null || startMs < 0 || startMs > 8.64e15 || durationS === null || durationS < 0) return null;
+  const out: SharedSummary = {
+    sport: SPORTS.has(String(v.sport)) ? String(v.sport) : "other",
+    name: typeof v.name === "string" ? v.name.trim().slice(0, 120) : "",
+    startMs, durationS, distanceM: num(v.distanceM), elevationGainM: num(v.elevationGainM),
+  };
+  for (const k of ["avgPowerW", "normalizedPowerW", "avgHrBpm", "maxHrBpm", "tss"] as const) {
+    const n = num(v[k]);
+    if (n !== null) out[k] = n;
+  }
+  return out;
+}
+
 export interface RedactedRide {
   audience: Exclude<ShareAudience, "private">;
   summary: SharedSummary;

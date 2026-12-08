@@ -9,6 +9,7 @@ import { createSharingController } from '../src/daft-backend/sharing.js';
 import { createSharePosts, rideToShare } from '../src/daft-backend/share-posts.js';
 import { createShareCircles } from '../src/daft-backend/share-circles.js';
 import { readCircleMessage, unwrapCircleMessage, wrapCircleMessage } from '../src/daft-protocol/circles.js';
+import { readSharedSummary } from '../src/daft-protocol/share-privacy.js';
 import { readRide } from '../src/training/fit-records.js';
 import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
 
@@ -22,14 +23,14 @@ function world() {
   const net = createFakeRelays();
   const store = createFakeBlossom();
   const riders = [];
-  function rider() {
+  function rider(name = '') {
     const sk = generateSecretKey();
     const storage = memoryStorage();
     storage.setItem('daftfit:nostr:epochs.v1', '{"current":{"epochKeyBase64":"old-plain"}}');
     const sharing = createSharingController({ storage, getSecretKey: () => sk, WebSocketImpl: net.WebSocketImpl, fetchImpl: store.fetchImpl });
     sharing.setEndpoints({ relays: [RELAY], blossom: [BLOSSOM] });
     const posts = createSharePosts({ sharing, storage });
-    const circles = createShareCircles({ sharing, storage, getSecretKey: () => sk, getPubkey: () => getPublicKey(sk), getSettings: posts.getSettings });
+    const circles = createShareCircles({ sharing, storage, getSecretKey: () => sk, getPubkey: () => getPublicKey(sk), getSettings: posts.getSettings, getName: () => name });
     const r = { sk, pk: getPublicKey(sk), storage, sharing, posts, circles };
     riders.push(r);
     return r;
@@ -210,4 +211,47 @@ test('on start, leftover unsealed follower keys are wiped and circle keys stay',
   await again.share({ circle: circle.id, rideId: 'r', ride: rideToShare(RIDE), samples: [] });
   assert.deepEqual((await again.feed(circle.id)).map((p) => p.payload.summary.name), ['Tempo']);
   await w.close();
+});
+
+test('rides of others: with their name, kept encrypted for offline, gone once taken back', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('  Bob  ');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  await bob.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.refresh();
+  assert.equal(await bob.circles.refresh(), true, 'being let in is a change');
+  assert.equal(bob.circles.get(circle.id).status, 'active', 'refresh reads the inbox too');
+
+  await bob.circles.share({ circle: circle.id, rideId: 'r1', ride: rideToShare(RIDE), samples: samples(), withFile: true });
+  await owner.circles.share({ circle: circle.id, rideId: 'r2', ride: rideToShare(RIDE), samples: samples() });
+  assert.equal(await owner.circles.refresh(), true);
+  const rides = owner.circles.rides();
+  assert.equal(rides.length, 1, 'not the rider\'s own');
+  assert.equal(rides[0].by, 'Bob');
+  assert.equal(rides[0].author, bob.pk);
+  assert.equal(rides[0].summary.avgPowerW, 250);
+  assert.equal('file' in rides[0], false, 'no file key is kept');
+  assert.equal(await owner.circles.refresh(), false, 'nothing new');
+
+  assert.ok(!JSON.stringify(w.net.wire).includes('Bob'), 'the name is readable on the relay');
+  assert.ok(!JSON.stringify([...owner.storage.map]).includes('Tempo'), 'a ride in plain storage');
+
+  const query = owner.sharing.query;
+  owner.sharing.query = async () => { throw new Error('offline'); };
+  assert.equal(await owner.circles.refresh(), false);
+  assert.equal(owner.circles.rides().length, 1, 'still there offline');
+  owner.sharing.query = query;
+
+  await bob.circles.unshare(circle.id, 'r1');
+  assert.equal(await owner.circles.refresh(), true);
+  assert.deepEqual(owner.circles.rides(), []);
+  await w.close();
+});
+
+test('a summary from someone else is checked field by field', () => {
+  assert.equal(readSharedSummary(null), null);
+  assert.equal(readSharedSummary({ startMs: 'x', durationS: 1 }), null);
+  assert.equal(readSharedSummary({ startMs: 1e300, durationS: 1 }), null);
+  assert.deepEqual(readSharedSummary({ startMs: START, durationS: 60, sport: '"><img>', name: {}, distanceM: '9', avgPowerW: '<b>', tss: 5, extra: 1 }),
+    { sport: 'other', name: '', startMs: START, durationS: 60, distanceM: null, elevationGainM: null, tss: 5 });
 });
