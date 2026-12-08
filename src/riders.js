@@ -12,6 +12,7 @@
 
 import { isValidAvatar } from './avatar.js';
 import { durable } from './storage/durable.js';
+import { t } from './i18n/index.js';
 
 const REGISTRY_KEY = 'auuki:riders';
 const DEFAULT_ID = 'default';
@@ -36,7 +37,7 @@ function readRegistry() {
             return reg;
         }
     } catch(e) {}
-    return {current: DEFAULT_ID, riders: [{id: DEFAULT_ID, name: 'Athlete 1'}]};
+    return {current: DEFAULT_ID, riders: [{id: DEFAULT_ID, name: t('riders.defaultName', {n: 1})}]};
 }
 
 let registry = readRegistry();
@@ -76,7 +77,7 @@ function cleanName(name, fallback) {
 }
 
 function add(name) {
-    const rider = {id: uuid(), name: cleanName(name, `Athlete ${registry.riders.length + 1}`)};
+    const rider = {id: uuid(), name: cleanName(name, t('riders.defaultName', {n: registry.riders.length + 1}))};
     registry.riders.push(rider);
     writeRegistry();
     return rider;

@@ -30,8 +30,6 @@ function fmtTss(x) {
     return Number.isFinite(x) ? String(Math.round(x)) : '–';
 }
 
-// a ride's sport from intervals.icu; '' for cycling (the default)
-const SPORTS = {weighttraining: 'Strength', virtualrun: 'Virtual run', alpineski: 'Ski', backcountryski: 'Ski touring'};
 
 // the sport label for a workout, '' when its name already says it ("Easy run")
 function sportLabelFor(r) {
@@ -39,10 +37,12 @@ function sportLabelFor(r) {
     return label && !String(r?.name ?? '').toLowerCase().includes(label.toLowerCase()) ? label : '';
 }
 
+// a ride's sport from intervals.icu or Garmin, in the rider's language; '' for cycling (the default)
 function sportLabel(sport) {
     if(!sport || sport === 'cycling') return '';
     const s = String(sport).toLowerCase();
-    return SPORTS[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
+    const key = `sport.${s}`, label = t(key);
+    return label !== key ? label : (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, ' ');
 }
 
 // the intervals.icu sync status: "412 activities · 12 from Strava weren't available"

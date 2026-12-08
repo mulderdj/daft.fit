@@ -647,3 +647,8 @@ ride-cards {
 }
 .rc-xaxis .rc-chip { min-width: 48px; justify-content: center; margin: calc(-1 * var(--slim-hit)) 0; border-left-width: 0; border-right-width: 0; }
 .rc-xaxis .rc-chip[aria-pressed="true"] { background-color: var(--surface-2); }
+/* longer words ("Données", "Temps") still fit the chart's top bar on a 360px phone */
+@media (max-width: 400px) {
+    .rc-head { gap: var(--space-1); }
+    .rc-xaxis .rc-chip { padding: 0 8px; }
+}

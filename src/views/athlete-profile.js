@@ -54,9 +54,9 @@ function pickAvatar(id, done) {
             if(!file || !target) return;
             try {
                 riders.setAvatar(target.id, await resizeAvatarFile(file));
-                target.done?.('Photo updated.');
+                target.done?.(t('photo.updated'));
             } catch(err) {
-                target.done?.(err?.message || 'Could not use that image.', 'warn');
+                target.done?.(err?.message || t('photo.failed'), 'warn');
             }
         });
     }
@@ -164,7 +164,7 @@ class AthleteProfile extends HTMLElement {
         if(b.dataset.act === 'pick-avatar') pickAvatar(id, (msg, level) => this.say(msg, level));
         if(b.dataset.act === 'remove-avatar') {
             riders.setAvatar(id, null);
-            this.say('Photo removed.');
+            this.say(t('photo.removed'));
         }
     }
 

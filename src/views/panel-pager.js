@@ -10,6 +10,7 @@
 //
 
 import { esc } from './training/format.js';
+import { t } from '../i18n/index.js';
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -26,7 +27,7 @@ class PanelPager extends HTMLElement {
         this.abort = new AbortController();
         const signal = {signal: this.abort.signal};
         this.setAttribute('role', 'tablist');
-        this.setAttribute('aria-label', 'Statistics panels');
+        this.setAttribute('aria-label', t('pager.aria'));
 
         this.build();
         this.$target.addEventListener('scroll', () => {

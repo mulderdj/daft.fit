@@ -10,7 +10,7 @@ import { formatReminderSetting, nextReminderSetting } from '../fuelling.js';
 import { formatSpinDownSetting, formatSpinDownStatus } from '../spin-down.js';
 import { CHATTINESS, cleanChattiness, chattinessLabel } from '../voice-coach/coach.js';
 import { TONES, cleanTone, toneLabel } from '../voice-coach/phrases.js';
-import { t } from '../i18n/index.js';
+import { t, onLocaleChange } from '../i18n/index.js';
 import { createBrowserSpeech } from '../voice-coach/speech.js';
 import { applyMaterialTheme, clearMaterialTheme, extractSeedFromFile, normalizeSeed } from '../theme-material.js';
 import { showToast } from './toast.js';
@@ -220,7 +220,7 @@ class ModeLockToggle extends HTMLElement {
     render() {
         this.classList.toggle('active', this.isOn);
         this.setAttribute('aria-pressed', String(this.isOn));
-        const label = this.isOn ? 'Unlock trainer mode' : 'Lock trainer mode';
+        const label = this.isOn ? t('dv.unlock') : t('dv.lock');
         this.setAttribute('aria-label', label);
         this.title = label;
         if(this.$use) {
@@ -736,8 +736,8 @@ class PowerTargetFTP extends DataView {
         return Math.round((state * 100) / denom);
     }
     transform(state) {
-        if(this._mode === ControlMode.resistance) return 'Res';
-        if(this._mode === ControlMode.sim) return 'Slope';
+        if(this._mode === ControlMode.resistance) return t('dv.res');
+        if(this._mode === ControlMode.sim) return t('dv.slope');
         const v = Number(state);
         if(!Number.isFinite(v) || v <= 0) return '--';
         return `${this.toPercentage(v, this.ftp)}%`;
@@ -797,7 +797,7 @@ class ZStack extends HTMLElement {
         if(this.$items.length > 1 && !this.hasSwitchSub) {
             if(!host.hasAttribute('role')) host.setAttribute('role', 'button');
             if(!host.hasAttribute('tabindex')) host.setAttribute('tabindex', '0');
-            if(!host.hasAttribute('aria-label')) host.setAttribute('aria-label', 'Switch tile metric');
+            if(!host.hasAttribute('aria-label')) host.setAttribute('aria-label', t('dv.switchMetric'));
             let dots = this.querySelector('.z-stack__dots');
             if(!dots) {
                 dots = document.createElement('span');
@@ -1610,7 +1610,7 @@ class AutoPause extends DataView {
         const on = Boolean(this.state && typeof this.state === 'object' ? this.state[this.key] : this.state);
         this.setAttribute('aria-checked', String(on));
         this.classList.toggle('is-on', on);
-        this.textContent = on ? 'On' : 'Off';
+        this.textContent = on ? t('dv.on') : t('dv.off');
     }
 }
 
@@ -1817,10 +1817,10 @@ class MaterialSeedControl extends HTMLElement {
         if(!this.$picker) {
             this.innerHTML = `
                 <div class="list--row--inner option list-row material-seed__row">
-                    <div class="option--name">Theme color</div>
+                    <div class="option--name" data-i18n="dv.themeColor">${t('dv.themeColor')}</div>
                     <div class="material-seed__controls cluster">
-                        <input type="color" class="material-seed__picker" aria-label="Material You seed color" title="Pick seed color">
-                        <button type="button" class="btn btn--secondary material-seed__wall">Wallpaper</button>
+                        <input type="color" class="material-seed__picker" aria-label="${t('dv.seed')}" title="${t('dv.pickSeed')}" data-i18n-aria="dv.seed" data-i18n-title="dv.pickSeed">
+                        <button type="button" class="btn btn--secondary material-seed__wall" data-i18n="dv.wallpaper">${t('dv.wallpaper')}</button>
                         <input type="file" class="material-seed__file" accept="image/*" hidden>
                     </div>
                 </div>`;
@@ -2035,7 +2035,7 @@ class PowerMatchToggle extends DataView {
         const on = Boolean(this.state);
         this.setAttribute('aria-checked', String(on));
         this.classList.toggle('is-on', on);
-        this.textContent = on ? 'On' : 'Off';
+        this.textContent = on ? t('dv.on') : t('dv.off');
     }
 }
 
@@ -2096,12 +2096,12 @@ class SpinDownPanel extends HTMLElement {
         }
         this.innerHTML = `
             <div class="option list-row">
-                <div class="option--name">Spin-down reminder</div>
+                <div class="option--name">${t('dv.spinReminder')}</div>
                 <button type="button" class="option--value btn btn--secondary" data-action="every">${formatSpinDownSetting(entry.every)}</button>
             </div>
             <div class="option list-row">
-                <div class="option--name">Last spin-down <span class="option--hint">${formatSpinDownStatus(entry)}</span></div>
-                <button type="button" class="option--value btn btn--secondary" data-action="done">Spin-down done</button>
+                <div class="option--name">${t('dv.lastSpin')} <span class="option--hint">${formatSpinDownStatus(entry)}</span></div>
+                <button type="button" class="option--value btn btn--secondary" data-action="done">${t('dv.spinDone')}</button>
             </div>`;
     }
 }
@@ -2118,6 +2118,8 @@ class VoiceCoachSettings extends HTMLElement {
         this.render();
         xf.sub('db:sources', s => { if(s) { this.sources = s; this.update(); } }, signal);
         this.speech.onVoicesChanged(() => this.fillVoices());
+        // the rider's language: its voices first, and the names of chattiness and tone
+        signal.signal.addEventListener('abort', onLocaleChange(() => this.fillVoices()));
         this.addEventListener('click', e => {
             const action = /** @type {HTMLElement} */ (e.target)?.closest?.('[data-action]')?.getAttribute('data-action');
             if(action === 'chattiness') {
@@ -2142,13 +2144,13 @@ class VoiceCoachSettings extends HTMLElement {
             <div class="list--row--outer">
                 <div class="list--row--inner option list-row">
                     <div class="option--name" data-i18n="settings.voiceCoach">${t('settings.voiceCoach')}</div>
-                    <button type="button" class="option--value btn btn--secondary" data-action="chattiness" ${supported ? '' : 'disabled'}>Off</button>
+                    <button type="button" class="option--value btn btn--secondary" data-action="chattiness" ${supported ? '' : 'disabled'}>${esc(chattinessLabel(0))}</button>
                 </div>
             </div>
             <div class="list--row--outer voice-coach--detail">
                 <div class="list--row--inner option list-row">
                     <div class="option--name" data-i18n="settings.coachTone">${t('settings.coachTone')}</div>
-                    <button type="button" class="option--value btn btn--secondary" data-action="tone">Coach</button>
+                    <button type="button" class="option--value btn btn--secondary" data-action="tone">${esc(toneLabel(3))}</button>
                 </div>
             </div>
             <div class="list--row--outer voice-coach--detail">
@@ -2263,7 +2265,7 @@ class CompatibilityCheck extends HTMLElement {
         this.innerHTML =
         `<div id="compatibility--cont" data-kind="${problem.kind}" role="status">
              <p>${esc(problem.text)}</p>
-             <button type="button" class="compat-dismiss btn btn--icon" data-compat-dismiss aria-label="Dismiss Bluetooth notice" title="Dismiss">×</button>
+             <button type="button" class="compat-dismiss btn btn--icon" data-compat-dismiss aria-label="${esc(t('dv.dismissBt'))}" title="${esc(t('dv.dismiss'))}">×</button>
          </div>`;
     }
     hide() {

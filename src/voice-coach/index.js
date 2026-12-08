@@ -6,12 +6,13 @@
 // Settings live in `sources` (this device's settings):
 //   coachChattiness  0 off, 1 intervals, 2 + recap, 3 + during (default 0)
 //   coachTone        1 cheerleader … 5 roast (default 3)
-//   coachVoice       the chosen voice id, '' for the device's English default
+//   coachVoice       the chosen voice id, '' for the device's voice in the rider's language
 // Speech volume follows the app's sound volume (0 = silent).
 //
 
 import { xf as defaultXf } from '../functions.js';
-import { createCoach } from './coach.js';
+import { createCoach, speakDuration } from './coach.js';
+import { t } from '../i18n/index.js';
 import { createBrowserSpeech } from './speech.js';
 import { phrase } from './phrases.js';
 
@@ -89,7 +90,7 @@ function startVoiceCoach(options = {}) {
 
     // Settings → Preview: a sample line in the chosen tone and voice.
     bus.sub('ui:coachPreview', () => {
-        speech.say(phrase(tone, 'next', {desc: '8 minutes at 280 watts'}), {
+        speech.say(phrase(tone, 'next', {desc: `${speakDuration(480)} ${t('vc.atWatts', {w: 280})}`}), {
             priority: 'high',
             voice,
             volume: volume > 0 ? volume / 100 : 0.8,

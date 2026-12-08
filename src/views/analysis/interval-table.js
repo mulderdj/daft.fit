@@ -20,12 +20,12 @@ import { fmtPace } from '../../analysis/run.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
 
 const SOURCE = {
-    workout: 'From the workout\'s steps.',
-    laps: 'From the laps in the activity file.',
-    detected: 'Found from your power: 30 s or more at 88 % of FTP or above.',
-    'detected-pace': 'Found from your grade-adjusted pace: three or more reps of about one length, 20 % faster than your usual pace, with about one recovery between them.',
-    splits: 'Every km or mile, as you chose.',
-    mine: 'Marked by you.',
+    workout: 'it.src.workout',
+    laps: 'it.src.laps',
+    detected: 'it.src.detected',
+    'detected-pace': 'it.src.detectedPace',
+    splits: 'it.src.splits',
+    mine: 'it.src.mine',
 };
 const MODE_KEYS = [
     ['auto', 'analysis.modeAuto'],
@@ -39,9 +39,9 @@ const MODE_KEYS = [
 // a set of similar reps in one line: 6 × 800 m @ 3:42 /km, 1:30 recovery, last 3 % slower
 function setLine(set) {
     const pace = num(set.speed) && set.speed > 0 ? ` @ ${fmtPace(1000 / set.speed)} /km` : '';
-    const rest = num(set.rest) && set.rest > 0 ? `, ${clock(set.rest)} recovery` : '';
-    const fade = num(set.fade) && Math.abs(set.fade) >= 1 ? `, last ${Math.abs(set.fade).toFixed(0)} % ${set.fade > 0 ? 'slower' : 'faster'} than the first` : '';
-    return `<b>${set.count} × ${esc(set.label)}</b>${pace}${rest}${fade}`;
+    const rest = num(set.rest) && set.rest > 0 ? t('it.recoveryAfter', {time: clock(set.rest)}) : '';
+    const fade = num(set.fade) && Math.abs(set.fade) >= 1 ? t(set.fade > 0 ? 'it.fadeSlower' : 'it.fadeFaster', {pct: Math.abs(set.fade).toFixed(0)}) : '';
+    return `<b>${set.count} × ${esc(set.label)}</b>${pace}${esc(rest)}${esc(fade)}`;
 }
 const statusLabel = s => (s === 'done' ? t('analysis.statusDone') : s === 'cut-short' ? t('analysis.statusCutShort') : s === 'skipped' ? t('analysis.statusSkipped') : s);
 const num = x => Number.isFinite(x);
@@ -149,8 +149,8 @@ class IntervalTable extends HTMLElement {
                 <div class="segmented it-modes" role="group" aria-label="${esc(t('analysis.intervalsFrom'))}">${MODE_KEYS.map(([k, key]) =>
                     `<button type="button" class="segmented__opt" data-mode="${k}" aria-pressed="${k === this.mode}">${esc(t(key))}</button>`).join('')}</div>
                 ${this.mode === 'mine' ? `<p class="card__note it-mark" data-k="mark">${num(this.pending)
-                    ? 'Now tap the chart where it ends.'
-                    : 'Tap the chart where an interval starts, then where it ends. × removes one.'}</p>` : ''}
+                    ? esc(t('it.tapEnd'))
+                    : esc(t('it.tapStart'))}</p>` : ''}
             </div>` : ''}`;
     }
 
@@ -176,8 +176,8 @@ class IntervalTable extends HTMLElement {
     }
 
     label(iv) {
-        if(iv.kind === 'work') return `Rep ${iv.rep}`;
-        if(iv.kind === 'lap') return `Lap ${iv.lap}`;
+        if(iv.kind === 'work') return t('it.rep', {n: iv.rep});
+        if(iv.kind === 'lap') return t('it.lap', {n: iv.lap});
         return t('analysis.recovery');
     }
 
@@ -200,7 +200,7 @@ class IntervalTable extends HTMLElement {
     climbDetails(cl, power) {
         const s = cl.stats;
         const items = [
-            ['Category', t('analysis.category'), cl.category ? (cl.category === 'HC' ? 'HC' : `Cat ${cl.category}`) : t('analysis.modeNone')],
+            ['Category', t('analysis.category'), cl.category ? (cl.category === 'HC' ? 'HC' : t('it.cat', {n: cl.category})) : t('analysis.modeNone')],
             ['Length', t('analysis.length'), km(cl.length)],
             ['Height', t('analysis.height'), `${cl.gain} m`],
             ['Gradient', t('analysis.gradient'), `${grade(cl.avgGrade)} avg, ${grade(cl.maxGrade)} max`],
@@ -220,15 +220,15 @@ class IntervalTable extends HTMLElement {
         return climbs.map((cl, c) => {
             const s = cl.stats;
             const open = this.open === `c${c}`;
-            const name = esc(`Climb ${cl.climb}`);
-            const cat = cl.category ? `${cl.category === 'HC' ? 'HC' : `Cat ${cl.category}`} · ` : '';
+            const name = esc(t('it.climb', {n: cl.climb}));
+            const cat = cl.category ? `${cl.category === 'HC' ? 'HC' : esc(t('it.cat', {n: cl.category}))} · ` : '';
             const main = num(s?.pace) ? `<span class="it-avg"><b>${fmtPace(s.pace)}</b> /km</span>`
                 : power
                 ? `<span class="it-avg"><b>${w(s?.avgPower)}</b> W</span>`
                 : `<span class="it-avg"><b>${num(s?.avgHr) ? s.avgHr : '–'}</b> bpm</span>`;
             return `<li class="it-row is-climb${open ? ' is-open' : ''}" data-climb="${c}">
                 <button type="button" class="it-sum" data-toggle="c${c}" data-zoom="${cl.start},${cl.end}"
-                    aria-expanded="${open}" aria-label="${name}: ${open ? 'hide' : 'show'} details and zoom the chart to it">
+                    aria-expanded="${open}" aria-label="${esc(t(open ? 'it.hideZoom' : 'it.showZoom', {name: t('it.climb', {n: cl.climb})}))}">
                     <span class="it-name">${name}</span>
                     <span class="it-time" data-l="Time">${clock(s?.duration)}</span>
                     ${main}
@@ -243,7 +243,7 @@ class IntervalTable extends HTMLElement {
     climbSection(climbs, power) {
         if(!climbs.length) return '';
         return `<div class="it-head it-climbs-head"><h2 class="card__title">${esc(t('analysis.climbs'))}</h2></div>
-            <p class="card__note it-source">At least 500 m long, 25 m up and 3 % on average.</p>
+            <p class="card__note it-source">${esc(t('it.climbRule'))}</p>
             <ul class="it-list it-climbs list-reset">${this.climbRows(climbs, power)}</ul>`;
     }
 
@@ -254,11 +254,7 @@ class IntervalTable extends HTMLElement {
         const climbs = analysis.climbs ?? [];
         if(!list.length) {
             this.innerHTML = `<div class="card it">${this.head()}
-                <p class="card__note">${this.mode === 'mine' ? 'None marked yet.' : this.mode === 'none' ? 'No intervals, as you chose.' : this._data?.run ?
-                    'No intervals in this run: no workout, no laps you pressed, and no set of reps in your pace (three or more of about one length, clearly faster than the rest of the run).' :
-                    analysis.hasPower ?
-                    'No intervals in this ride: no workout, no laps, and no efforts of 30 s or more at 88 % of FTP.' :
-                    'No intervals in this ride: no workout or laps, and no power to find efforts from.'}</p>
+                <p class="card__note">${esc(t(this.mode === 'mine' ? 'it.noneMarked' : this.mode === 'none' ? 'it.noneChosen' : this._data?.run ? 'it.noneRun' : analysis.hasPower ? 'it.noneRide' : 'it.noneRideNoPower'))}</p>
                 ${this.climbSection(climbs, analysis.hasPower)}</div>`;
             return;
         }
@@ -281,21 +277,21 @@ class IntervalTable extends HTMLElement {
             const name = esc(this.label(iv));
             return `<li class="it-row${iv.kind === 'work' ? ' is-work' : ''}${iv.kind === 'rest' ? ' is-rest' : ''}${open ? ' is-open' : ''}" data-iv="${i}">
                 <button type="button" class="it-sum" data-toggle="${i}"${iv.start !== null ? ` data-zoom="${iv.start},${iv.end}"` : ''}
-                    aria-expanded="${open}" aria-label="${name}: ${open ? 'hide' : 'show'} details${iv.start !== null ? ' and zoom the chart to it' : ''}">
+                    aria-expanded="${open}" aria-label="${esc(t(`it.${open ? 'hide' : 'show'}${iv.start !== null ? 'Zoom' : ''}`, {name: this.label(iv)}))}">
                     <span class="it-name">${name}</span>
                     <span class="it-time" data-l="Time">${clock(s ? s.duration : iv.planned)}</span>
                     ${main}
                     <span class="it-state">${status && status !== 'done' ? `<span class="badge it-status" data-status="${status}">${esc(statusLabel(status))}</span>` : ''}</span>
                     <span class="it-chev" aria-hidden="true"></span>
                 </button>
-                ${this.editing && this.mode === 'mine' && iv.kind === 'work' ? `<button type="button" class="btn btn--quiet it-remove" data-remove-iv="${i}" aria-label="Remove interval ${iv.rep}">×</button>` : ''}
+                ${this.editing && this.mode === 'mine' && iv.kind === 'work' ? `<button type="button" class="btn btn--quiet it-remove" data-remove-iv="${i}" aria-label="${esc(t('it.remove', {n: iv.rep}))}">×</button>` : ''}
                 ${open ? this.details(iv, rep, {power, planned}) : ''}
             </li>`;
         }).join('');
         this.innerHTML = `<div class="card it">
             ${this.head(rests ? `<button type="button" class="btn btn--quiet it-rests" data-rests aria-pressed="${this.showRests}">${esc(t(this.showRests ? 'analysis.hideRecoveries' : 'analysis.showRecoveries', {count: rests}))}</button>` : '')}
             ${(analysis.sets ?? []).length ? `<p class="it-sets" data-k="sets">${analysis.sets.map(setLine).join('<br>')}</p>` : ''}
-            <p class="card__note it-source">${esc(SOURCE[analysis.intervalSource] ?? '')} Tap an interval, here or on the chart, for its details.</p>
+            <p class="card__note it-source">${SOURCE[analysis.intervalSource] ? esc(t(SOURCE[analysis.intervalSource])) : ''} ${esc(t('it.tapInterval'))}</p>
             <ul class="it-list list-reset">${rows}</ul>
             ${this.climbSection(climbs, power)}
         </div>`;

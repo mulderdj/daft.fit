@@ -16,7 +16,7 @@ import { openRide, rideFromHash } from './open-ride.js';
 import { confirmAction } from '../confirm.js';
 import { history as rideHistory } from '../../training/history.js';
 import { placeRiderMenu } from '../rider-pill.js';
-import { t } from '../../i18n/index.js';
+import { t, dateLocale } from '../../i18n/index.js';
 import { LocalStorageItem } from '../../storage/local-storage.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
@@ -28,8 +28,11 @@ import './run-cards.js';
 import './bike-card.js';
 import '../challenge-check.js';
 
-const SOURCES = {garmin: 'Garmin', intervals: 'intervals.icu', fit: 'Imported .fit'};
-const sourceOf = s => SOURCES[s?.source] ?? (String(s?.id ?? '').startsWith('garmin-') ? 'Garmin' : String(s?.id ?? '').startsWith('icu-') ? 'intervals.icu' : 'DAFT.fit');
+const SOURCES = {garmin: 'Garmin', intervals: 'intervals.icu'};
+const sourceOf = s => (s?.source === 'fit' ? t('rpg.imported') : null) ?? SOURCES[s?.source] ?? (String(s?.id ?? '').startsWith('garmin-') ? 'Garmin' : String(s?.id ?? '').startsWith('icu-') ? 'intervals.icu' : 'DAFT.fit');
+
+// ride, run or activity in the rider's language
+const nounOf = s => t(`rpg.noun.${activityNoun(s)}`);
 
 function activityNoun(s) {
     if(isRunSport(s?.sport)) return 'run';
@@ -41,17 +44,17 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 function problemText(reason, summary) {
     const from = sourceOf(summary);
-    const kind = activityNoun(summary);
+    const kind = nounOf(summary);
     return ({
-        'unreadable': `The ${kind}'s file couldn't be read.`,
-        'not-on-device': `This ${kind}'s file is not on this device${from !== 'DAFT.fit' ? ` (it came from ${from})` : ''}.`,
-        'phone-missing': `This ${kind}'s file isn't on this computer yet. Connect to your phone again to copy it.`,
-        'phone-deleted': `This ${kind} was deleted on your phone, so its file isn't kept on this computer.`,
+        'unreadable': t('rpg.unreadable', {kind}),
+        'not-on-device': t('rpg.notOnDevice', {kind, from: from !== 'DAFT.fit' ? t('rpg.cameFrom', {src: from}) : ''}),
+        'phone-missing': t('rpg.phoneMissing', {kind}),
+        'phone-deleted': t('rpg.phoneDeleted', {kind}),
         'garmin-not-connected': t('place.garminFile'),
-        'garmin-no-file': `Garmin has no .fit file for this ${kind}.`,
-        'garmin-rate-limited': 'Garmin asks to wait before the next download. Try again in a while.',
-        'garmin-failed': `This ${kind}'s file couldn't be downloaded from Garmin.`,
-    })[reason] ?? `The ${kind} couldn't be loaded.`;
+        'garmin-no-file': t('rpg.garminNoFile', {kind}),
+        'garmin-rate-limited': t('rpg.garminWait'),
+        'garmin-failed': t('rpg.garminFailed', {kind}),
+    })[reason] ?? t('rpg.notLoaded', {kind});
 }
 
 // may work a moment later
@@ -83,16 +86,16 @@ class RidePage extends HTMLElement {
                 return;
             }
             if(e.target.closest('[data-rp-delete]') && this.rideId && this.canDelete()) {
-                const kind = activityNoun(this.summary);
+                const kind = nounOf(this.summary);
                 const ok = await confirmAction({
-                    title: `Delete ${kind}?`,
-                    message: `Permanently delete this ${kind} from this device and your account?`,
-                    confirmLabel: 'Delete',
+                    title: t('rpg.deleteTitle', {kind}),
+                    message: t('rpg.deleteMsg', {kind}),
+                    confirmLabel: t('common.delete'),
                     danger: true,
                 });
                 if(ok) {
                     await rideHistory.deleteRide(this.rideId);
-                    xf.dispatch('ui:toast', `${cap(kind)} deleted`);
+                    xf.dispatch('ui:toast', t('rpg.deleted', {kind: cap(kind)}));
                     this.back();
                 }
             }
@@ -176,7 +179,7 @@ class RidePage extends HTMLElement {
             this.renderRide();
         } catch(e) {
             console.error(':ride-page', e);
-            if(token === this.token) this.renderProblem(`Something went wrong while analysing this ${activityNoun(summary)}.`);
+            if(token === this.token) this.renderProblem(t('rpg.failed', {kind: nounOf(summary)}));
         }
     }
 
@@ -235,10 +238,10 @@ class RidePage extends HTMLElement {
     }
 
     header(s) {
-        const when = s.start ? new Date(s.start).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit'}) : '';
-        const kind = activityNoun(s);
+        const when = s.start ? new Date(s.start).toLocaleTimeString(dateLocale(), {hour: '2-digit', minute: '2-digit'}) : '';
+        const kind = nounOf(s);
         const deleteBtn = this.canDelete() ? `
-                <button type="button" class="btn btn--icon btn--quiet rp-delete" data-rp-delete aria-label="Delete ${kind}" title="Delete ${kind}">
+                <button type="button" class="btn btn--icon btn--quiet rp-delete" data-rp-delete aria-label="${esc(t('rpg.deleteAria', {kind}))}" title="${esc(t('rpg.deleteAria', {kind}))}">
                     <svg aria-hidden="true"><use href="#icon-delete"></use></svg>
                 </button>` : '';
         return `
@@ -272,7 +275,7 @@ class RidePage extends HTMLElement {
     }
 
     renderShell(s) {
-        const kind = activityNoun(s);
+        const kind = nounOf(s);
         this.innerHTML = `<div class="rp">${this.header(s)}
             <div class="rp-body"><p class="card__note rp-loading">${esc(t('analysis.readingActivity', {kind}))}</p></div></div>`;
         if(this.closest('.page.active')) placeRiderMenu();

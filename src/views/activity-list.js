@@ -2,7 +2,7 @@ import { xf, formatDate, escapeHtml, } from '../functions.js';
 import { models } from '../models/models.js';
 import { formatTime, } from '../utils.js';
 import { openRide } from './analysis/open-ride.js';
-import { t } from '../i18n/index.js';
+import { t, onLocaleChange } from '../i18n/index.js';
 
 class ActivityList extends HTMLElement {
     constructor() {
@@ -14,6 +14,10 @@ class ActivityList extends HTMLElement {
         const self = this;
         this.abortController = new AbortController();
         this.signal = { signal: self.abortController.signal };
+        // the empty list's note (workouts.css) in the rider's language
+        const emptyText = () => this.style.setProperty('--empty-text', JSON.stringify(t('settings.noActivities')));
+        emptyText();
+        this.abortController.signal.addEventListener('abort', onLocaleChange(emptyText));
 
         xf.sub('activity:add', self.onAdd.bind(this), this.signal);
         xf.sub('db:activity', self.onRestore.bind(this), this.signal);

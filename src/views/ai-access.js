@@ -6,12 +6,12 @@
 //
 
 import { riders } from '../riders.js';
-import { t, onLocaleChange } from '../i18n/index.js';
+import { t, onLocaleChange, dateLocale } from '../i18n/index.js';
 import { esc } from './training/format.js';
 import { confirmAction } from './confirm.js';
 
 /** @param {number | null} ms */
-const day = ms => (ms ? new Date(ms).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'}) : '');
+const day = ms => (ms ? new Date(ms).toLocaleDateString(dateLocale(), {day: 'numeric', month: 'short', year: 'numeric'}) : '');
 
 const SCOPE_LABEL = {read: 'aiAccess.scopeRead', health: 'aiAccess.scopeHealth', plan: 'aiAccess.scopePlan'};
 

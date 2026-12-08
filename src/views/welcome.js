@@ -136,7 +136,7 @@ class WelcomeScreen extends HTMLElement {
             this.skip();
             xf.dispatch('daft:account:recovered', daftBackend.identity.getIdentity()?.pubkey);
         } catch(err) {
-            this.say('That backup and passphrase don\'t match. Check both and try again.');
+            this.say(t('welcome.mismatch'));
         }
     }
 }

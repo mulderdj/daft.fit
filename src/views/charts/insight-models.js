@@ -41,12 +41,12 @@ function repsChart({analysis, ftp, run = null}, c = {}) {
         xRange: [0.5, list.length + 0.5],
         xFormat: n => `${n}`,
         series: [
-            byPace ? {label: 'Pace', color: c.accent, kind: 'bars', values: list.map(r => (num(r.pace) ? 1000 / r.pace : null))}
-                   : {label: 'Power', color: c.accent, kind: 'bars', values: list.map(r => r.power)},
-            ...(!byPace && list.some(r => num(r.target)) ? [{label: 'Target', color: c.muted, values: list.map(r => r.target), dash: [5, 4], width: 2, points: true}] : []),
+            byPace ? {label: t('analysis.pace'), color: c.accent, kind: 'bars', values: list.map(r => (num(r.pace) ? 1000 / r.pace : null))}
+                   : {label: t('analysis.power'), color: c.accent, kind: 'bars', values: list.map(r => r.power)},
+            ...(!byPace && list.some(r => num(r.target)) ? [{label: t('ride.target'), color: c.muted, values: list.map(r => r.target), dash: [5, 4], width: 2, points: true}] : []),
             ...(list.some(r => num(r.hr)) ? [
-                {label: 'Heart rate', color: c.hr, values: list.map(r => r.hr), scale: 'y2', width: 2, points: true},
-                {label: 'Max heart rate', color: c.hr, values: list.map(r => r.maxHr), scale: 'y2', width: 1, dash: [2, 3]},
+                {label: t('analysis.heartRate'), color: c.hr, values: list.map(r => r.hr), scale: 'y2', width: 2, points: true},
+                {label: t('ia.maxHr'), color: c.hr, values: list.map(r => r.maxHr), scale: 'y2', width: 1, dash: [2, 3]},
             ] : []),
         ],
         yRange: byPace ? [Math.min(...list.map(r => (num(r.pace) ? 1000 / r.pace : Infinity))) * 0.9, null] : [0, null],
@@ -56,11 +56,11 @@ function repsChart({analysis, ftp, run = null}, c = {}) {
     const readout = (i) => {
         const r = list[i];
         if(!r) return null;
-        return {title: `${byPace ? 'Rep' : 'Effort'} ${r.n}`, rows: [
-            byPace ? {label: 'Pace', color: c.accent, value: `${fmtPaceS(r.pace)} /km`}
-                   : {label: 'Power', color: c.accent, value: num(r.power) ? `${r.power} W` : '–'},
-            ...(num(r.target) ? [{label: 'Target', color: c.muted, value: `${r.target} W`}] : []),
-            ...(num(r.hr) ? [{label: 'Heart rate', color: c.hr, value: `${r.hr} bpm`, note: num(r.maxHr) ? `max ${r.maxHr}` : undefined}] : []),
+        return {title: t(byPace ? 'it.rep' : 'ia.effort', {n: r.n}), rows: [
+            byPace ? {label: t('analysis.pace'), color: c.accent, value: `${fmtPaceS(r.pace)} /km`}
+                   : {label: t('analysis.power'), color: c.accent, value: num(r.power) ? `${r.power} W` : '–'},
+            ...(num(r.target) ? [{label: t('ride.target'), color: c.muted, value: `${r.target} W`}] : []),
+            ...(num(r.hr) ? [{label: t('analysis.heartRate'), color: c.hr, value: `${r.hr} bpm`, note: num(r.maxHr) ? t('ia.max', {n: r.maxHr}) : undefined}] : []),
         ], more: []};
     };
     return {model, readout, list};
@@ -77,7 +77,7 @@ function recoveryChart({samples, analysis, ftp, pauses}, c = {}) {
         xTicks: list.map((_, i) => i + 1),
         xRange: [0.5, list.length + 0.5],
         xFormat: i => `${list[i - 1]?.n ?? ''}`,
-        series: [{label: 'Drop in 60 s', color: c.good, kind: 'bars', values: list.map(r => r.drop)}],
+        series: [{label: t('ia.drop60'), color: c.good, kind: 'bars', values: list.map(r => r.drop)}],
         // a heart rate still rising after an effort shows below zero
         yRange: [Math.min(0, ...list.map(r => r.drop)), null],
         yFormat: v => `${v}`,
@@ -85,10 +85,10 @@ function recoveryChart({samples, analysis, ftp, pauses}, c = {}) {
     const readout = (i) => {
         const r = list[i];
         if(!r) return null;
-        return {title: `After effort ${r.n}`, rows: [
-            {label: 'Drop in 60 s', color: c.good, value: `${r.drop} bpm`},
-            {label: 'At the end', value: `${r.hrEnd} bpm`},
-            {label: '60 s later', value: `${r.hr60} bpm`},
+        return {title: t('ia.afterEffort', {n: r.n}), rows: [
+            {label: t('ia.drop60'), color: c.good, value: `${r.drop} bpm`},
+            {label: t('ia.atEnd'), value: `${r.hrEnd} bpm`},
+            {label: t('ia.later60'), value: `${r.hr60} bpm`},
         ], more: []};
     };
     return {model, readout, list};
@@ -130,9 +130,9 @@ function rideCurveChart({samples, summaries = [], today, id, run = null}, c = {}
         xTicks: [1, 5, 15, 60, 300, 1200, 3600].filter(t => t <= xs[xs.length - 1]),
         xFormat: durationLabel,
         series: [
-            ...(xs.some(d => num(ref(d))) ? [{label: 'Last 90 days', color: c.muted, values: xs.map(ref), width: 2, dash: [5, 4], spanGaps: true}] : []),
-            {label: run ? 'This run' : 'This ride', color: c.accent, values: xs.map(d => mine[d]), width: 2, points: true},
-            ...(xs.some(d => num(top(d))) ? [{label: 'All time', color: c.warn, values: xs.map(top), width: 1.5, spanGaps: true}] : []),
+            ...(xs.some(d => num(ref(d))) ? [{label: t('training.last90Days'), color: c.muted, values: xs.map(ref), width: 2, dash: [5, 4], spanGaps: true}] : []),
+            {label: run ? t('analysis.thisRun') : t('ia.thisRide'), color: c.accent, values: xs.map(d => mine[d]), width: 2, points: true},
+            ...(xs.some(d => num(top(d))) ? [{label: t('training.allTime'), color: c.warn, values: xs.map(top), width: 1.5, spanGaps: true}] : []),
         ],
         yFormat: v => `${v}`,
     };
@@ -141,9 +141,9 @@ function rideCurveChart({samples, summaries = [], today, id, run = null}, c = {}
         if(!num(d)) return null;
         const r = ref(d), a = top(d);
         return {title: durationLabel(d), rows: [
-            {label: 'This ride', color: c.accent, value: `${mine[d]} W`, note: num(r) && r > 0 ? `${Math.round(mine[d] / r * 100)} % of your 90-day best` : undefined},
-            ...(num(r) ? [{label: 'Last 90 days', color: c.muted, value: `${r} W`}] : []),
-            ...(num(a) ? [{label: 'All time', color: c.warn, value: `${a} W`, note: a > 0 ? `${Math.round(mine[d] / a * 100)} % of it` : undefined}] : []),
+            {label: run ? t('analysis.thisRun') : t('ia.thisRide'), color: c.accent, value: `${mine[d]} W`, note: num(r) && r > 0 ? t('ia.ofBest90', {pct: Math.round(mine[d] / r * 100)}) : undefined},
+            ...(num(r) ? [{label: t('training.last90Days'), color: c.muted, value: `${r} W`}] : []),
+            ...(num(a) ? [{label: t('training.allTime'), color: c.warn, value: `${a} W`, note: a > 0 ? t('ia.ofIt', {pct: Math.round(mine[d] / a * 100)}) : undefined}] : []),
         ], more: []};
     };
     return {model, readout, mine, best: Object.fromEntries(xs.map(d => [d, ref(d)]))};
@@ -157,8 +157,8 @@ function powerHrChart({samples, pauses}, c = {}) {
         x: pts.map(p => p.power),
         xFormat: v => `${v} W`,
         series: [
-            {label: 'First half', color: c.accent, kind: 'points', values: pts.map(p => (p.half === 1 ? p.hr : null))},
-            {label: 'Second half', color: c.hr, kind: 'points', values: pts.map(p => (p.half === 2 ? p.hr : null))},
+            {label: t('analysis.firstHalf'), color: c.accent, kind: 'points', values: pts.map(p => (p.half === 1 ? p.hr : null))},
+            {label: t('analysis.secondHalf'), color: c.hr, kind: 'points', values: pts.map(p => (p.half === 2 ? p.hr : null))},
         ],
         yFormat: v => `${v}`,
     };
@@ -166,9 +166,9 @@ function powerHrChart({samples, pauses}, c = {}) {
         const p = pts[i];
         if(!p) return null;
         const m = Math.floor(p.t / 60), s = p.t % 60;
-        return {title: `${m}:${String(s).padStart(2, '0')} into the ride`, rows: [
-            {label: 'Power', value: `${p.power} W`},
-            {label: 'Heart rate', color: p.half === 1 ? c.accent : c.hr, value: `${p.hr} bpm`, note: p.half === 1 ? 'first half' : 'second half'},
+        return {title: t('ia.into', {time: `${m}:${String(s).padStart(2, '0')}`}), rows: [
+            {label: t('analysis.power'), value: `${p.power} W`},
+            {label: t('analysis.heartRate'), color: p.half === 1 ? c.accent : c.hr, value: `${p.hr} bpm`, note: t(p.half === 1 ? 'ia.firstHalfLower' : 'ia.secondHalfLower')},
         ], more: []};
     };
     return {model, readout, points: pts};

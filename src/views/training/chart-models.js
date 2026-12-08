@@ -13,7 +13,7 @@ import { hrvRangeOn, sortedDays } from '../../training/wellness.js';
 import { weeklyVolume, zoneTotals, powerCurve, ftpEstimates, WINDOWS, SPORT_GROUPS } from '../../training/progress.js';
 import { cpTrend } from '../../training/rider-model.js';
 import { addDays } from '../../training/dates.js';
-import { familyOf, FAMILIES, FAMILY_NAMES, subSportName } from '../../training/sports.js';
+import { familyOf, FAMILIES, subSportName } from '../../training/sports.js';
 import { weekStart as weekStartOf } from '../../training/dates.js';
 import { ZONES, zoneName } from '../../analytics.js';
 import { fmtDay, fmtDuration } from './format.js';
@@ -73,7 +73,7 @@ function formChart(data, colors = {}) {
         const parts = FAMILIES.filter(f => d[f] > 0);
         // a day of cycling only needs no split
         if(parts.length === 1 && parts[0] === 'cycling') return '';
-        return parts.length ? ` (${parts.map(f => `${FAMILY_NAMES[f].toLowerCase()} ${Math.round(d[f])}`).join(' · ')})` : '';
+        return parts.length ? ` (${parts.map(f => `${t(f === 'other' ? 'training.other' : `ch.sport.${f}`).toLowerCase()} ${Math.round(d[f])}`).join(' · ')})` : '';
     };
     const plans = new Map();
     for(const e of data.plan ?? []) {

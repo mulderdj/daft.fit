@@ -17,6 +17,7 @@ import { fit } from '../fit/fit.js';
 import { Device, Status, ControlMode } from '../ble/enums.js';
 import { TimerStatus, EventType } from '../activity/enums.js';
 import { isRecordedHere } from '../training/ride-files.js';
+import { t as tr } from '../i18n/index.js';
 
 class BaseModel {
     constructor(options = {}) {
@@ -455,7 +456,9 @@ class MapStyle extends BaseModel {
     }
     defaultValue() { return 'standard'; }
     defaultIsValid(value) { return this.values.includes(value); }
-    label(value) { return this.labels[value] ?? this.labels.standard; }
+    label(value) {
+        return ['standard', 'terrain', 'satellite', 'custom'].includes(value) ? tr(`mapstyle.${value}`) : this.labels[value] ?? this.label('standard');
+    }
     switch(current) {
         const idx = this.values.indexOf(current);
         if (idx === -1) {

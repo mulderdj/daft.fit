@@ -68,7 +68,7 @@ class RunningCard extends ToggleCard {
     foot() {
         const best = bestRuns(this.data?.summaries ?? [], {today: this.data?.today});
         const pace = thresholds.effective().runningPace;
-        const rows = best.map(b => `<tr><th scope="row">${esc(b.label)}</th>
+        const rows = best.map(b => `<tr><th scope="row">${esc(b.metres === 21097 ? t('rp.half') : b.label)}</th>
             <td>${b.recent ? `${clock(b.recent.seconds)} <small>${fmtPace(b.recent.seconds / b.metres * 1000)} /km</small>` : '–'}</td>
             <td>${clock(b.ever.seconds)} <small>${esc(shortDay(b.ever.day))}</small></td></tr>`).join('');
         const table = rows ? `<table class="rc-table" data-k="best"><thead><tr><th></th><th scope="col">${esc(t('training.days90'))}</th><th scope="col">${esc(t('training.best'))}</th></tr></thead><tbody>${rows}</tbody></table>

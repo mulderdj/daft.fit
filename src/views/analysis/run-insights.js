@@ -15,6 +15,12 @@ import { fmtPace } from '../../analysis/run.js';
 import { esc } from '../training/format.js';
 import { t } from '../../i18n/index.js';
 
+// the analysis module's labels are English (AI apps read them); the card shows them in the rider's language
+const METRIC_KEY = {cadence: 'analysis.cadence', stepLength: 'analysis.stepLength', stanceTime: 'analysis.groundContact', verticalRatio: 'analysis.verticalRatio'};
+const metricLabel = (k, m) => (METRIC_KEY[k] ? t(METRIC_KEY[k]) : m.label);
+const rowLabel = r => (METRIC_KEY[r.key] ? t(METRIC_KEY[r.key]) : ['gap', 'hr', 'ef'].includes(r.key) ? t(`ri.row.${r.key}`) : r.label);
+const bandLabel = b => (b ? t(`ri.band.${b.key}`) : '');
+
 const colors = el => ({accent: token(el, '--accent'), muted: token(el, '--muted'), good: token(el, '--good'), warn: token(el, '--warn')});
 const empty = () => ({model: {x: [], series: []}, readout: () => null});
 const num = x => Number.isFinite(x);
@@ -62,7 +68,7 @@ function runGradeChart(d, metric = 'cadence', c = {}) {
         x: bands.map((_, i) => i + 1),
         xTicks: bands.map((_, i) => i + 1),
         xRange: [0.5, bands.length + 0.5],
-        xFormat: i => bands[i - 1]?.label ?? '',
+        xFormat: i => bandLabel(bands[i - 1]),
         series: [
             {label: t('analysis.firstHalf'), color: c.accent, width: 2, points: true, spanGaps: true, values: bands.map(b => b.values[metric][0])},
             {label: t('analysis.secondHalf'), color: c.warn, width: 2, points: true, spanGaps: true, dash: [5, 4], values: bands.map(b => b.values[metric][1])},
@@ -72,7 +78,7 @@ function runGradeChart(d, metric = 'cadence', c = {}) {
     };
     const readout = i => {
         const b = bands[i];
-        return b ? {title: b.label, rows: [
+        return b ? {title: bandLabel(b), rows: [
             {label: t('analysis.firstHalf'), color: c.accent, value: show(b.values[metric][0])},
             {label: t('analysis.secondHalf'), color: c.warn, value: show(b.values[metric][1])},
             {label: t('analysis.timeThere'), value: `${Math.round(b.seconds / 60)} min`},
@@ -105,7 +111,7 @@ class RunGradeCard extends RunCard {
         const opts = Object.entries(METRICS).filter(([k]) => has[k]);
         if(!this.metric || !has[this.metric]) this.metric = opts[0]?.[0] ?? 'cadence';
         return `<h2 class="card__title">${esc(this.title)}</h2><div class="segmented" role="group" aria-label="${esc(t('analysis.metric'))}">${opts.map(([k, m]) =>
-            `<button type="button" class="segmented__opt" data-metric="${k}" aria-pressed="${k === this.metric}">${esc(m.label)}</button>`).join('')}</div>`;
+            `<button type="button" class="segmented__opt" data-metric="${k}" aria-pressed="${k === this.metric}">${esc(metricLabel(k, m))}</button>`).join('')}</div>`;
     }
     onHeadClick(e) {
         const b = e.target.closest('[data-metric]');
@@ -125,12 +131,12 @@ class RunThirdsCard extends HTMLElement {
             const worse = r.better === 'up' ? r.change < 0 : r.change > 0;
             return Math.abs(r.change) < 2 ? '' : worse ? 'warn' : 'good';
         };
-        this.innerHTML = `<h2 class="card__title">First third against last</h2>
-            <table class="rc-table" data-k="thirds"><thead><tr><th></th><th scope="col">First</th><th scope="col">Last</th><th scope="col">Change</th></tr></thead>
-            <tbody>${rows.map(r => `<tr data-row="${r.key}"><th scope="row">${esc(r.label)}</th>
+        this.innerHTML = `<h2 class="card__title">${esc(t('ri.thirds'))}</h2>
+            <table class="rc-table" data-k="thirds"><thead><tr><th></th><th scope="col">${esc(t('ri.first'))}</th><th scope="col">${esc(t('ri.last'))}</th><th scope="col">${esc(t('ri.change'))}</th></tr></thead>
+            <tbody>${rows.map(r => `<tr data-row="${r.key}"><th scope="row">${esc(rowLabel(r))}</th>
                 <td>${show(r, r.values[0])}</td><td>${show(r, r.values[1])}</td>
                 <td data-tone="${tone(r)}">${r.change > 0 ? '+' : ''}${r.change.toFixed(1)} %</td></tr>`).join('')}</tbody></table>
-            <p class="card__note">The first and the last third of your moving time. Pace per beat that drops, or ground contact and vertical ratio that grow, show tiredness late in the run: durability you can train.</p>`;
+            <p class="card__note">${esc(t('ri.thirdsNote'))}</p>`;
     }
 }
 

@@ -9,6 +9,7 @@ import { intervalsToGraph } from './workout-graph.js';
 import { plannedTss } from '../training/plan.js';
 import { showToast } from './toast.js';
 import { bindActivate } from './data-views.js';
+import { t } from '../i18n/index.js';
 
 function stringToSeconds(str) {
     const values = str.split(':').map(Number);
@@ -307,10 +308,10 @@ function Editor() {
     let workout = {
         id: uuid(),
         meta: {
-            name: 'New Workout',
+            name: t('ed.newName'),
             author: 'DAFT.fit',
             category: 'SweetSpot',
-            description: 'Best workout ever!',
+            description: t('ed.newDesc'),
             type: 'bike',
         },
         intervals: [],
@@ -519,16 +520,16 @@ function RowView(args = {}) {
     }
     function template(data) {
         return `<div class="editor--row">
-            <button type="button" class="editor--td select" aria-label="Select interval" aria-pressed="false">
+            <button type="button" class="editor--td select" aria-label="${t('ed.select')}" aria-pressed="false">
                 <svg class="editor--radio editor--radio-off selected" aria-hidden="true"><use href="#icon-radio_button_unchecked"></use></svg>
                 <svg class="editor--radio editor--radio-on" aria-hidden="true"><use href="#icon-radio_button_checked"></use></svg>
             </button>
             <div class="editor--td editor--static time">${data.time}</div>
-            <input class="editor--td duration" type="text" aria-label="Duration" value="${data.duration}" />
-            <input class="editor--td power zone" type="text" aria-label="Power % FTP" value="${data.power}" />
-            <input class="editor--td ramp zone" type="text" aria-label="Ramp % FTP" value="${data.ramp}" />
-            <input class="editor--td slope" type="text" aria-label="Slope %" value="${data.slope}" />
-            <input class="editor--td cadence" type="text" aria-label="Cadence rpm" value="${data.cadence}" />
+            <input class="editor--td duration" type="text" aria-label="${t('ed.duration')}" value="${data.duration}" />
+            <input class="editor--td power zone" type="text" aria-label="${t('ed.power')}" value="${data.power}" />
+            <input class="editor--td ramp zone" type="text" aria-label="${t('ed.ramp')}" value="${data.ramp}" />
+            <input class="editor--td slope" type="text" aria-label="${t('ed.slope')}" value="${data.slope}" />
+            <input class="editor--td cadence" type="text" aria-label="${t('ed.cadence')}" value="${data.cadence}" />
         </div>`;
     }
     function build() {
@@ -697,10 +698,10 @@ class WorkoutEditor extends HTMLElement {
     validate(fn) {
         const errors = [];
         const name = (this.editor.getName() ?? '').trim();
-        if(!name) errors.push('Enter a workout name.');
+        if(!name) errors.push(t('ed.needName'));
         const built = this.editor.buildWorkout();
         if(!built.intervals.length || !(built.meta.duration > 0)) {
-            errors.push('Add at least one interval with a duration greater than 0:00.');
+            errors.push(t('ed.needInterval'));
         }
         if(errors.length) {
             this.onError(errors);
@@ -720,7 +721,7 @@ class WorkoutEditor extends HTMLElement {
     save() {
         const saved = this.editor.save();
         xf.dispatch('ui:workout:save', saved);
-        showToast({text: 'Workout saved'});
+        showToast({text: t('ed.saved')});
     }
     download() {
         this.editor.save();
