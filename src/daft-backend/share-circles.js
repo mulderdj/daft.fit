@@ -31,7 +31,7 @@ import {
   wrapCircleMessage,
 } from '../daft-protocol/circles.js';
 import { CIRCLE_POST_KIND } from '../daft-protocol/share-endpoints.js';
-import { normalizeShareSettings, redactForShare } from '../daft-protocol/share-privacy.js';
+import { normalizeShareSettings, readSharedSummary, redactForShare } from '../daft-protocol/share-privacy.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
 import { redactedFit } from './share-posts.js';
 
@@ -49,6 +49,7 @@ import { redactedFit } from './share-posts.js';
  */
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
+/** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary}} CircleRide */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
 
 const CIRCLES_KEY = 'daftfit:share:circles.v1';
@@ -56,6 +57,10 @@ const INVITES_KEY = 'daftfit:share:circle-invites.v1';
 const POSTS_KEY = 'daftfit:share:circle-posts.v1';
 const INBOX_KEY = 'daftfit:share:circle-inbox.v1';
 const KEYS_PREFIX = 'daftfit:share:circle-keys.v1:';
+// the others' rides last seen, encrypted to the rider themselves like the keys
+const RIDES_KEY = 'daftfit:share:circle-rides.v1';
+const RIDES_MAX = 50;
+const NAME_MAX = 40;
 const OLD_PLAIN_KEYS = ['daftfit:nostr:epochs.v1', 'daftfit:nostr:grants.v1'];
 const MAX_EPOCHS = 300;
 const SEEN_MAX = 1000;
@@ -70,11 +75,12 @@ const HEX64 = /^[0-9a-f]{64}$/;
  *   getSecretKey: () => Uint8Array | null,
  *   getPubkey: () => string,
  *   getSettings: () => import('../daft-protocol/share-privacy.js').ShareSettings,
+ *   getName?: () => string,
  *   now?: () => number,
  *   onWitness?: (m: {circle: string, from: string, coordinate: string, proof: string, sig: string}) => Promise<void>,
  * }} options
  */
-export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, getSettings, now = Date.now, onWitness = async () => {} }) {
+export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, getSettings, getName = () => '', now = Date.now, onWitness = async () => {} }) {
   const nowS = () => Math.floor(now() / 1000);
   // keys from the old followers code were stored unsealed: gone (Phase 9 decision 6)
   for (const k of OLD_PLAIN_KEYS) storage.removeItem?.(k);
@@ -302,7 +308,15 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * accepts, keys, leaving, removal.
    * @returns {Promise<number>} how many were new
    */
-  async function sync() {
+  function sync() {
+    // one at a time: the app, Feed and Circles may all ask at once
+    syncing ??= readInbox().finally(() => { syncing = null; });
+    return syncing;
+  }
+  /** @type {Promise<number> | null} */
+  let syncing = null;
+
+  async function readInbox() {
     const me = getPubkey();
     const inbox = read(INBOX_KEY, { seen: [], since: 0 });
     const since = Math.max(0, inbox.since - WRAP_SKEW_S);
@@ -351,7 +365,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     }
     const before = posts().find((p) => p.circle === circle && p.rideId === rideId);
     const post = before?.post ?? bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
-    const template = await buildCirclePost({ circle, post, epoch: c.epoch, key, payload: { v: 1, summary: redacted.summary, file, ...(claim ? { claim } : {}) }, nowS: nowS() });
+    const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
+    const template = await buildCirclePost({ circle, post, epoch: c.epoch, key, payload: { v: 1, summary: redacted.summary, file, ...(claim ? { claim } : {}), ...(by ? { by } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
     const entry = { rideId, circle, post, eventId: result.event.id, fileSha256: file?.sha256 ?? null };
     write(POSTS_KEY, [...posts().filter((p) => !(p.circle === circle && p.rideId === rideId)), entry]);
@@ -395,6 +410,53 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return opened.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
   }
 
+  /** The others' rides last seen in the rider's active circles, newest first; works offline. @returns {CircleRide[]} */
+  function rides() {
+    const raw = storage.getItem(RIDES_KEY);
+    if (!raw) return [];
+    try {
+      const active = new Set(list().filter((c) => c.status === 'active').map((c) => c.id));
+      return /** @type {CircleRide[]} */ (openForSelf(raw, sk())).filter((r) => active.has(r.circle));
+    } catch { return []; }
+  }
+
+  /**
+   * Reads the inbox and the circles' rides, and keeps the rides for rides().
+   * What the relays don't return stays (offline looks the same as nothing
+   * new); a ride goes when its rider took it back.
+   * @returns {Promise<boolean>} whether anything changed
+   */
+  async function refresh() {
+    const fresh = await sync().catch(() => 0);
+    const me = getPubkey();
+    const before = rides();
+    const id = (/** @type {{circle: string, author: string, post: string}} */ r) => `${r.author}:${circlePostDTag(r.circle, r.post)}`;
+    const all = new Map(before.map((r) => [id(r), r]));
+    for (const c of list().filter((x) => x.status === 'active')) {
+      for (const p of await feed(c.id).catch(() => [])) {
+        const summary = readSharedSummary(p.payload.summary);
+        if (!summary || p.author === me || (all.get(id(p))?.createdAt ?? 0) > p.createdAt) continue;
+        const by = typeof p.payload.by === 'string' ? p.payload.by.trim().slice(0, NAME_MAX) : '';
+        all.set(id(p), { circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt, summary });
+      }
+    }
+    if (before.length > 0) {
+      const authors = [...new Set(before.map((r) => r.author))];
+      const gone = await sharing.query([
+        { kinds: [5], authors, '#e': before.map((r) => r.eventId) },
+        { kinds: [5], authors, '#a': before.map((r) => `${CIRCLE_POST_KIND}:${id(r)}`) },
+      ]).catch(() => []);
+      for (const [k, r] of all) {
+        if (gone.some((d) => d.pubkey === r.author && d.tags.some((t) => (t[0] === 'e' && t[1] === r.eventId)
+          || (t[0] === 'a' && t[1] === `${CIRCLE_POST_KIND}:${k}` && d.created_at >= r.createdAt)))) all.delete(k);
+      }
+    }
+    const next = [...all.values()].sort((a, b) => b.summary.startMs - a.summary.startMs).slice(0, RIDES_MAX);
+    const changed = JSON.stringify(next) !== JSON.stringify(before);
+    if (changed) storage.setItem(RIDES_KEY, sealForSelf(next, sk()));
+    return changed || fresh > 0;
+  }
+
   /** Fetches and decrypts a circle post's .fit from the rider's Blossom servers. @param {{sha256: string, key: string}} file */
   async function fetchFile(file) {
     return decryptFile(await sharing.getBlob(file.sha256), file.key);
@@ -416,6 +478,6 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   return {
     list, get, create, inviteLink, invite, invites, accept, decline, approve, remove, leave,
-    setCategories, sync, share, unshare, feed, fetchFile, posts, sendWitness, peers,
+    setCategories, sync, share, unshare, feed, rides, refresh, fetchFile, posts, sendWitness, peers,
   };
 }

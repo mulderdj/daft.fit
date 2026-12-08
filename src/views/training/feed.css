@@ -139,6 +139,11 @@
 .af-item[data-family="other"],
 .cal-ride[data-family="other"] { border-left-color: var(--muted); }
 
+/* stacked on a phone: left, like the rest of the card (.cluster's layer wins from the row's own rule) */
+@container (max-width: 380px) {
+    .af-item .df-activity-row__main { align-items: flex-start; }
+}
+
 @container (min-width: 600px) {
     /* room to read the latest note on a wide feed */
     .af-latest {
@@ -261,6 +266,28 @@
     color: var(--accent);
     font-size: var(--text-s);
 }
+
+/* From your circles */
+.cf-circle {
+    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--text-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cf-stats {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-2) var(--space-4);
+    margin: var(--space-3) 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.cf-stats dt { color: var(--muted); }
+.cf-stats dd { margin: 0; font-weight: var(--weight-bold); text-align: right; }
 
 .af-more {
     display: block;
