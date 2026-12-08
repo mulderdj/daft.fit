@@ -7,11 +7,12 @@
 // hole.
 //
 
-import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { barStyleFor } from './bar-style.js';
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { xf } from '../../functions.js';
 import { fileHandler } from '../../file.js';
+import { setNativeSpeechPlugin } from '../../voice-coach/speech.js';
 import { installNativeBluetooth } from './bluetooth.js';
 import { installNativeGeolocation } from './gps.js';
 import { startCutout, shareNativeFile } from './cutout.js';
@@ -27,6 +28,10 @@ async function restoreStorage() {
 }
 
 export { restoreStorage };
+
+if(Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('NativeTts')) {
+    setNativeSpeechPlugin(registerPlugin('NativeTts'));
+}
 
 if(installNativeBluetooth()) {
     installNativeGeolocation();

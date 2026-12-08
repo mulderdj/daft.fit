@@ -9,8 +9,6 @@
 //   onVoicesChanged(fn)
 //
 
-import { Capacitor, registerPlugin } from '@capacitor/core';
-
 /**
  * @param {{synth?: any, Utterance?: any}} [deps]
  */
@@ -150,23 +148,55 @@ function createNativeSpeech(plugin) {
     return Object.freeze({available, voices, say, cancel, onVoicesChanged});
 }
 
-/** @type {any} */
-let nativeTtsPlugin = null;
+/** @type {ReturnType<typeof createNativeSpeech> | null} */
+let nativeSpeechInstance = null;
+/** @type {Set<() => void>} */
+const localVoiceListeners = new Set();
 
-function getNativeTtsPlugin() {
-    if(!Capacitor?.isNativePlatform?.() || !Capacitor?.isPluginAvailable?.('NativeTts')) return null;
-    if(!nativeTtsPlugin) nativeTtsPlugin = registerPlugin('NativeTts');
-    return nativeTtsPlugin;
+/**
+ * Called by src/platform/android/index.js when running inside Capacitor on Android.
+ * @param {any} plugin
+ */
+function setNativeSpeechPlugin(plugin) {
+    nativeSpeechInstance = plugin ? createNativeSpeech(plugin) : null;
+    if(nativeSpeechInstance) {
+        nativeSpeechInstance.onVoicesChanged(() => {
+            for(const fn of localVoiceListeners) {
+                try { fn(); } catch(_) {}
+            }
+        });
+        for(const fn of localVoiceListeners) {
+            try { fn(); } catch(_) {}
+        }
+    }
 }
 
 /**
- * Pick native Android TextToSpeech when running in Capacitor, otherwise browser speechSynthesis.
+ * Pick native Android TextToSpeech when registered by the Android platform layer,
+ * otherwise fall back to browser speechSynthesis.
  * @param {{synth?: any, Utterance?: any, nativePlugin?: any}} [deps]
  */
 function createLocalSpeech(deps = {}) {
-    const plugin = deps.nativePlugin ?? getNativeTtsPlugin();
-    if(plugin) return createNativeSpeech(plugin);
-    return createBrowserSpeech(deps);
+    if(deps.nativePlugin) return createNativeSpeech(deps.nativePlugin);
+    const browser = createBrowserSpeech(deps);
+    const active = () => nativeSpeechInstance ?? browser;
+
+    return Object.freeze({
+        available: () => active().available(),
+        voices: () => active().voices(),
+        /**
+         * @param {string} text
+         * @param {{priority?: 'high' | 'normal' | 'low', voice?: string, volume?: number, tone?: number}} [opts]
+         */
+        say: (text, opts) => active().say(text, opts),
+        cancel: () => active().cancel(),
+        /** @param {() => void} fn */
+        onVoicesChanged: fn => {
+            localVoiceListeners.add(fn);
+            browser.onVoicesChanged(fn);
+            nativeSpeechInstance?.onVoicesChanged(fn);
+        },
+    });
 }
 
-export { createBrowserSpeech, createNativeSpeech, createLocalSpeech };
+export { createBrowserSpeech, createNativeSpeech, createLocalSpeech, setNativeSpeechPlugin };
