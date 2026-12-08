@@ -263,9 +263,6 @@ export const en = Object.freeze({
     'workouts.catalogAria': 'Workout catalog',
     'workouts.supportedFormats': 'Supported workout & route formats (.zwo, .erg, .mrc, .txt, .fit, .gpx, .tcx)',
 
-    'layout.width': 'Width',
-    'layout.height': 'Height',
-    'layout.order': 'Order',
     'layout.editLayout': 'Edit layout',
     'layout.fullScreen': 'Full screen',
 

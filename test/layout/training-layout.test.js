@@ -64,8 +64,9 @@ describe('editing the Training cards', () => {
         document.querySelector('[data-tl-edit]').click();
         expect(grid.classList.contains('is-editing')).toBe(true);
         expect(grid.querySelectorAll('[data-le-handle]')).toHaveLength(10);
-        grid.querySelector('[data-tile="week"] [data-le-w="1"]').click();
-        grid.querySelector('[data-tile="week"] [data-le-h="1"]').click();
+        const weekKey = key => grid.querySelector('[data-tile="week"] [data-le-handle]').dispatchEvent(new KeyboardEvent('keydown', {key, shiftKey: true, bubbles: true}));
+        weekKey('ArrowRight');
+        weekKey('ArrowDown');
         grid.querySelector('[data-tile="zones"] [data-le-hide]').click();
         grid.querySelector('[data-tile="ftp"] [data-le-handle]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
         document.querySelector('[data-tl="done"]').click();
@@ -77,12 +78,14 @@ describe('editing the Training cards', () => {
         expect(grid.classList.contains('is-editing')).toBe(false);
     });
 
-    test('on a phone cards also get width/height steppers', () => {
+    test('on a phone every card gets its four drag edges and no size buttons', () => {
         size(390, 844);
         const {grid} = setup();
         document.querySelector('[data-tl-edit]').click();
-        expect(grid.querySelector('[data-le-w="-1"]')).not.toBeNull();
-        expect(grid.querySelector('[data-le-h="1"]')).not.toBeNull();
+        const edges = [...grid.querySelectorAll('[data-tile="week"] .le-edge')].map(e => e.dataset.leEdge);
+        expect(edges).toEqual(['n', 'e', 's', 'w']);
+        expect(grid.querySelector('[data-le-w], [data-le-h], .le-dims')).toBeNull();
+        expect(document.querySelector('.le-inspector [data-insp]')).toBeNull();
         expect(grid.querySelectorAll('[data-le-handle]')).toHaveLength(10);
     });
 
@@ -122,21 +125,30 @@ describe('editing the Training cards', () => {
 });
 
 describe('Batch 3 editing: inspector, undo/redo, draft across resize', () => {
-    test('on a phone the selected-card inspector resizes with single taps, within bounds', () => {
+    test('a long press on a card opens Edit layout with that card picked; a short one does not', () => {
+        jest.useFakeTimers();
         size(390, 844);
-        const {grid} = setup();
-        document.querySelector('[data-tl-edit]').click();
-        const insp = document.querySelector('.le-inspector');
-        expect(insp).not.toBeNull();
-        const first = grid.querySelector('.is-selected');
-        expect(first).not.toBeNull();
-        const id = first.dataset.tile;
-        const before = layouts.get().training.phone.cards.find(c => c.id === id);
-        insp.querySelector('[data-insp="h+"]').click();
-        document.querySelector('[data-tl="done"]').click();
-        expect(document.querySelector('.le-inspector')).toBeNull();
-        const after = layouts.get().training.phone.cards.find(c => c.id === id);
-        expect(after.h).toBeGreaterThan(before.h ?? 1);
+        const {tl, grid, cards} = setup();
+        const press = (el, ms, moveTo = 0) => {
+            const at = (type, y) => {
+                const e = new MouseEvent(type, {bubbles: true, cancelable: true, clientX: 10, clientY: y, button: 0});
+                Object.defineProperty(e, 'isPrimary', {value: true});
+                el.dispatchEvent(e);
+            };
+            at('pointerdown', 10);
+            if(moveTo) at('pointermove', moveTo);
+            jest.advanceTimersByTime(ms);
+            at('pointerup', moveTo || 10);
+        };
+        press(cards.zones, 200);
+        expect(tl.editing).toBe(false);
+        press(cards.zones, 800, 60);                // a scroll, not a press
+        expect(tl.editing).toBe(false);
+        press(cards.zones, 600);
+        expect(tl.editing).toBe(true);
+        expect(grid.querySelector('.is-selected')?.dataset.tile).toBe('zones');
+        document.querySelector('[data-tl="cancel"]').click();
+        jest.useRealTimers();
     });
 
     test('Undo and Redo step through edits', () => {

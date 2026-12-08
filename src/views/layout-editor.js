@@ -18,7 +18,6 @@
 
 import './layout-editor.css';
 import { esc } from './training/format.js';
-import { t } from '../i18n/index.js';
 
 const HOLD_MS = 220;
 const SLOP = 8;          // px a finger may wander before the hold counts as a scroll
@@ -111,7 +110,6 @@ class LayoutEditor {
         this.onClick = e => this.click(e);
         this.onKey = e => this.key(e);
         this.onDown = e => this.down(e);
-        this.onInspClick = e => this.inspectorClick(e);
         this.onInspChange = e => this.inspectorChange(e);
     }
 
@@ -144,7 +142,6 @@ class LayoutEditor {
         this.container.querySelectorAll('.le-bar').forEach(b => b.remove());
         this.tiles().forEach(el => el.classList.remove('is-selected'));
         if(this.$inspector) {
-            this.$inspector.removeEventListener('click', this.onInspClick);
             this.$inspector.removeEventListener('change', this.onInspChange);
             this.$inspector.remove();
             this.$inspector = null;
@@ -166,7 +163,6 @@ class LayoutEditor {
         if(!this.$inspector) {
             this.$inspector = document.createElement('div');
             this.$inspector.className = 'le-inspector';
-            this.$inspector.addEventListener('click', this.onInspClick);
             this.$inspector.addEventListener('change', this.onInspChange);
             host.append(this.$inspector);
         }
@@ -183,65 +179,25 @@ class LayoutEditor {
         if(!this.selectedId || !list.some(t => t.id === this.selectedId)) {
             this.selectedId = list[0].id;
         }
-        const i = list.findIndex(t => t.id === this.selectedId);
-        const item = list[i];
-        const grid = this.opts.grid;
-        if(!item || !grid) { this.$inspector.hidden = true; return; }
+        const item = list.find(t => t.id === this.selectedId);
+        const otherScreens = (this.opts.screens?.() ?? []).filter(s => !s.current);
+        // sizing is by dragging a tile's edges; the inspector is only for moving to another screen
+        if(!item || !otherScreens.length || !this.opts.onMoveToScreen) {
+            this.$inspector.hidden = true;
+            this.$inspector.innerHTML = '';
+            return;
+        }
         this.$inspector.hidden = false;
-        const b = boundsForItem(item.id, grid);
-        const maxW = grid.maxW ?? 12;
-        const w = grid.widthOf ? grid.widthOf(item) : (item.w ?? maxW);
-        const h = grid.heightOf ? grid.heightOf(item) : (item.h ?? 1);
         const name = esc(this.name(item.id));
-        const screens = this.opts.screens?.() ?? [];
-        const otherScreens = screens.filter(s => !s.current);
-        const moveScreenHtml = otherScreens.length && this.opts.onMoveToScreen
-            ? `<label class="le-insp__screen-wrap">
-                   <span class="sr-only">Move ${name} to screen</span>
-                   <select class="input le-insp__select" data-insp="move-screen" aria-label="Move ${name} to screen">
-                       <option value="">Move to screen…</option>
-                       ${otherScreens.map(s => `<option value="${s.index}">${esc(s.name)}</option>`).join('')}
-                   </select>
-               </label>`
-            : '';
         this.$inspector.innerHTML = `
-            <div class="le-insp__head">
-                <strong class="le-insp__title">${name}</strong>
-                <span class="le-insp__badge">${w}/${maxW} cols · ${h} ${h === 1 ? 'row' : 'rows'}</span>
-                <button type="button" class="btn btn--quiet btn--danger le-insp__remove" data-insp="hide" aria-label="Remove ${name}">${esc(t('dialog.remove'))}</button>
-            </div>
-            <div class="le-insp__controls cluster cluster--wrap">
-                <div class="le-insp__group" role="group" aria-label="${esc(t('layout.width'))}">
-                    <button type="button" class="btn btn--secondary le-insp__btn" data-insp="w-" ${w <= b.minW ? 'disabled' : ''} aria-label="Narrower ${name}">W −</button>
-                    <button type="button" class="btn btn--secondary le-insp__btn" data-insp="w+" ${w >= b.maxW ? 'disabled' : ''} aria-label="Wider ${name}">W +</button>
-                </div>
-                <div class="le-insp__group" role="group" aria-label="${esc(t('layout.height'))}">
-                    <button type="button" class="btn btn--secondary le-insp__btn" data-insp="h-" ${h <= b.minH ? 'disabled' : ''} aria-label="Shorter ${name}">H −</button>
-                    <button type="button" class="btn btn--secondary le-insp__btn" data-insp="h+" ${h >= b.maxH ? 'disabled' : ''} aria-label="Taller ${name}">H +</button>
-                </div>
-                <div class="le-insp__group" role="group" aria-label="${esc(t('layout.order'))}">
-                    <button type="button" class="btn btn--secondary le-insp__btn" data-insp="move-prev" ${i <= 0 ? 'disabled' : ''} aria-label="Move ${name} earlier">◀</button>
-                    <button type="button" class="btn btn--secondary le-insp__btn" data-insp="move-next" ${i >= list.length - 1 ? 'disabled' : ''} aria-label="Move ${name} later">▶</button>
-                </div>
-                ${moveScreenHtml}
-            </div>`;
-    }
-
-    inspectorClick(e) {
-        const btn = e.target instanceof Element ? e.target.closest('[data-insp]') : null;
-        if(!btn || btn.tagName === 'SELECT') return;
-        const list = this.opts.list();
-        const i = list.findIndex(t => t.id === this.selectedId);
-        if(i < 0) return;
-        const id = list[i].id;
-        const act = btn.getAttribute('data-insp');
-        if(act === 'w-') this.apply({w: [i, -1]}, next => `${this.name(id)}: width ${next[i].w}/${this.opts.grid?.maxW ?? 12}`);
-        else if(act === 'w+') this.apply({w: [i, 1]}, next => `${this.name(id)}: width ${next[i].w}/${this.opts.grid?.maxW ?? 12}`);
-        else if(act === 'h-') this.apply({h: [i, -1]}, next => `${this.name(id)}: height ${next[i].h} rows`);
-        else if(act === 'h+') this.apply({h: [i, 1]}, next => `${this.name(id)}: height ${next[i].h} rows`);
-        else if(act === 'move-prev' && i > 0) this.apply({move: [i, i - 1]}, () => `${this.name(id)} moved to place ${i}`);
-        else if(act === 'move-next' && i < list.length - 1) this.apply({move: [i, i + 1]}, () => `${this.name(id)} moved to place ${i + 2}`);
-        else if(act === 'hide') this.apply({hide: i}, () => `${this.name(id)} removed`);
+            <div class="le-insp__head"><strong class="le-insp__title">${name}</strong></div>
+            <label class="le-insp__screen-wrap">
+                <span class="sr-only">Move ${name} to screen</span>
+                <select class="input le-insp__select" data-insp="move-screen" aria-label="Move ${name} to screen">
+                    <option value="">Move to screen…</option>
+                    ${otherScreens.map(s => `<option value="${s.index}">${esc(s.name)}</option>`).join('')}
+                </select>
+            </label>`;
     }
 
     inspectorChange(e) {
@@ -302,25 +258,7 @@ class LayoutEditor {
             el.classList.toggle('is-selected', id === this.selectedId);
             const item = list.find(t => t.id === id);
             let controls = '';
-            if(grid && item) {
-                const b = boundsForItem(id, grid);
-                const maxW = grid.maxW ?? 12;
-                const w = grid.widthOf ? grid.widthOf(item) : (item.w ?? maxW);
-                const h = grid.heightOf ? grid.heightOf(item) : (item.h ?? 1);
-                controls = `
-                    <div class="le-dims">
-                        <span class="le-step" title="Width (twelfths)">
-                            <button type="button" class="le-step__btn" data-le-w="-1" ${w <= b.minW ? 'disabled' : ''} aria-label="Narrower ${name}">−</button>
-                            <span class="le-step__val" data-le-w-val>${w}/${maxW}</span>
-                            <button type="button" class="le-step__btn" data-le-w="1" ${w >= b.maxW ? 'disabled' : ''} aria-label="Wider ${name}">+</button>
-                        </span>
-                        <span class="le-step" title="Height (rows)">
-                            <button type="button" class="le-step__btn" data-le-h="-1" ${h <= b.minH ? 'disabled' : ''} aria-label="Shorter ${name}">−</button>
-                            <span class="le-step__val" data-le-h-val>${h}×</span>
-                            <button type="button" class="le-step__btn" data-le-h="1" ${h >= b.maxH ? 'disabled' : ''} aria-label="Taller ${name}">+</button>
-                        </span>
-                    </div>`;
-            } else {
+            if(!(grid && item)) {
                 const sizes = this.opts.sizesOf?.(id) ?? [];
                 if(sizes.length > 1) {
                     controls = `<button type="button" class="le-btn le-size" data-le-size aria-label="Size of ${name}: ${esc(size)}">${esc(SIZE_LABEL[size] ?? size)}</button>`;
@@ -337,9 +275,7 @@ class LayoutEditor {
                     </button>
                     ${controls}
                     ${grid && item ? `
-                    <span class="le-edge le-edge--e" data-le-edge="e" aria-hidden="true"></span>
-                    <span class="le-edge le-edge--s" data-le-edge="s" aria-hidden="true"></span>
-                    <span class="le-edge le-edge--se" data-le-edge="se" aria-hidden="true"></span>` : ''}
+                    ${['n', 'e', 's', 'w'].map(side => `<span class="le-edge le-edge--${side}" data-le-edge="${side}" aria-hidden="true"></span>`).join('')}` : ''}
                 </div>`);
         }
         this.renderInspector();
@@ -374,17 +310,7 @@ class LayoutEditor {
         if(i < 0) return;
         const id = this.opts.list()[i].id;
         this.selectedId = id;
-        const wBtn = e.target.closest('[data-le-w]');
-        const hBtn = e.target.closest('[data-le-h]');
-        if(wBtn) {
-            this.focusId = null;
-            const delta = Number(wBtn.dataset.leW);
-            this.apply({w: [i, delta]}, next => `${this.name(id)}: width ${next[i].w}/${this.opts.grid?.maxW ?? 12}`);
-        } else if(hBtn) {
-            this.focusId = null;
-            const delta = Number(hBtn.dataset.leH);
-            this.apply({h: [i, delta]}, next => `${this.name(id)}: height ${next[i].h} rows`);
-        } else if(e.target.closest('[data-le-size]')) {
+        if(e.target.closest('[data-le-size]')) {
             this.focusId = null;
             this.apply({size: i}, next => `${this.name(id)}: ${SIZE_LABEL[next[i].size] ?? next[i].size}`);
         } else if(e.target.closest('[data-le-hide]')) {
@@ -457,10 +383,14 @@ class LayoutEditor {
     }
 
     down(e) {
-        const edgeEl = e.target.closest?.('[data-le-edge]');
-        if(edgeEl && this.opts.grid && (e.button ?? 0) === 0) { this.startResize(e, edgeEl); return; }
-        const handle = e.target.closest('[data-le-handle]');
-        if(!handle || (e.button ?? 0) !== 0) return;
+        if((e.button ?? 0) !== 0) return;
+        // .le-edge, not [data-le-edge]: the container itself carries data-le-edge after a drag
+        const edgeEl = e.target.closest?.('.le-edge');
+        if(edgeEl && this.opts.grid) { this.startResize(e, edgeEl); return; }
+        // the handle, or anywhere on the tile's edit face except its buttons
+        const handle = e.target.closest('[data-le-handle]') ??
+            (e.target.closest('button, select, input') ? null : e.target.closest('.le-bar'));
+        if(!handle) return;
         const from = this.indexOf(handle);
         if(from < 0) return;
         const id = this.opts.list()[from].id;
@@ -475,6 +405,9 @@ class LayoutEditor {
         document.addEventListener('pointermove', this.onMove);
         document.addEventListener('pointerup', this.onUp);
         document.addEventListener('pointercancel', this.onCancel);
+        // once a held finger is dragging, keep the page from scrolling (and cancelling the pointer)
+        this.onTouchMove = ev => { if(this.drag?.live && ev.cancelable) ev.preventDefault(); };
+        document.addEventListener('touchmove', this.onTouchMove, {passive: false});
         handle.setPointerCapture?.(e.pointerId);
     }
 
@@ -540,6 +473,7 @@ class LayoutEditor {
             w0: grid.widthOf ? grid.widthOf(item) : (item.w ?? grid.maxW ?? 12),
             h0: grid.heightOf ? grid.heightOf(item) : (item.h ?? 1),
             left: el.getBoundingClientRect().left, top: el.getBoundingClientRect().top,
+            right: el.getBoundingClientRect().right, bottom: el.getBoundingClientRect().bottom,
             gridW: box.width - pad, colGap: px(cs.columnGap), rowGap: px(cs.rowGap),
             rowH: px(cs.gridAutoRows) || el.getBoundingClientRect().height, tracks,
             span0: el.style.gridColumn, rows0: el.style.gridRow,
@@ -562,21 +496,20 @@ class LayoutEditor {
         e.preventDefault?.();
         const maxW = this.opts.grid.maxW ?? 12;
         const {minW, maxW: itemMaxW, minH, maxH: itemMaxH} = r.bounds;
-        if(r.side !== 's') {
-            const frac = (e.clientX - r.left + r.colGap) / Math.max(1, r.gridW + r.colGap);
+        // e/w: the new width reaches from the opposite edge to the finger; n/s: the same for height
+        if(r.side === 'e' || r.side === 'w') {
+            const span = r.side === 'e' ? e.clientX - r.left : r.right - e.clientX;
+            const frac = (span + r.colGap) / Math.max(1, r.gridW + r.colGap);
             r.w = Math.max(minW, Math.min(itemMaxW, Math.round(frac * maxW)));
-        }
-        if(r.side !== 'e') {
-            r.h = Math.max(minH, Math.min(itemMaxH, Math.round((e.clientY - r.top + r.rowGap) / Math.max(1, r.rowH + r.rowGap))));
+        } else {
+            const span = r.side === 's' ? e.clientY - r.top : r.bottom - e.clientY;
+            r.h = Math.max(minH, Math.min(itemMaxH, Math.round((span + r.rowGap) / Math.max(1, r.rowH + r.rowGap))));
         }
         // live preview clamped to tile bounds
         r.el.style.gridColumn = `span ${Math.max(1, Math.min(r.tracks, Math.round(r.w / maxW * r.tracks)))}`;
         r.el.style.gridRow = `span ${r.h}`;
         r.el.style.setProperty('--row-span', String(r.h));
         r.el.dataset.resizeHint = `${r.w}/${maxW} · ${r.h}r`;
-        const wVal = r.el.querySelector('[data-le-w-val]'), hVal = r.el.querySelector('[data-le-h-val]');
-        if(wVal) wVal.textContent = `${r.w}/${maxW}`;
-        if(hVal) hVal.textContent = `${r.h}×`;
     }
 
     resizeEnd(keep) {
@@ -610,6 +543,7 @@ class LayoutEditor {
         document.removeEventListener('pointermove', this.onMove);
         document.removeEventListener('pointerup', this.onUp);
         document.removeEventListener('pointercancel', this.onCancel);
+        document.removeEventListener('touchmove', this.onTouchMove);
         this.mark();
     }
 
@@ -641,7 +575,8 @@ class LayoutEditor {
             el.classList.toggle('le-dragging', !!d?.live && i === d.from);
             el.classList.toggle('le-drop', !!d?.live && d.moved && !d.edge && i === d.to && i !== d.from);
         });
-        this.container.dataset.leEdge = d?.live && d.edge ? d.edge : '';
+        if(d?.live && d.edge) this.container.dataset.leEdge = d.edge;
+        else delete this.container.dataset.leEdge;
     }
 }
 

@@ -139,6 +139,15 @@
     outline-offset: -1px;
 }
 
+/* a long press on a card opens Edit layout, so the phone's own long-press menu and text selection stay out */
+@media (pointer: coarse) {
+    .training--progress > [data-tile] {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+}
+
 /* a card that hides itself (Health without data) can still be moved */
 .training.is-editing > [data-le-placeholder="true"][hidden] {
     display: block;

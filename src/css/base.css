@@ -77,6 +77,21 @@
     padding-top: env(safe-area-inset-top, 0px);
 }
 
+/* the Android app draws under a see-through status bar: a band in the page
+   colour behind it, so scrolled content never runs under the clock and icons
+   (0 px tall where there is no status bar, or in full screen) */
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: var(--z-bar);
+    height: env(safe-area-inset-top, 0px);
+    background-color: var(--bg);
+    pointer-events: none;
+}
+/* the Ride page's header moves up into that band itself (platform/android/cutout.js) */
+body:has(#home-page.active)::before { display: none; }
+
 .page.active {
     display: block;
 }
