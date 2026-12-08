@@ -681,6 +681,15 @@ battery-level.critical::before { background-color: var(--danger); }
     margin-top: var(--space-1);
 }
 
+backup-panel {
+    display: block;
+    margin-top: var(--space-2);
+}
+
+.backup-panel__status--error {
+    color: var(--danger);
+}
+
 .settings__welcome {
     margin: 0;
 }
