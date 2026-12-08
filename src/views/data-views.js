@@ -11,7 +11,8 @@ import { formatSpinDownSetting, formatSpinDownStatus } from '../spin-down.js';
 import { CHATTINESS, cleanChattiness, chattinessLabel } from '../voice-coach/coach.js';
 import { TONES, cleanTone, toneLabel } from '../voice-coach/phrases.js';
 import { t } from '../i18n/index.js';
-import { createBrowserSpeech } from '../voice-coach/speech.js';
+import { createLocalSpeech } from '../voice-coach/speech.js';
+import { GEMINI_VOICES } from '../voice-coach/gemini-speech.js';
 import { applyMaterialTheme, clearMaterialTheme, extractSeedFromFile, normalizeSeed } from '../theme-material.js';
 import { showToast } from './toast.js';
 
@@ -2114,13 +2115,14 @@ class SpinDownPanel extends HTMLElement {
 
 customElements.define('spin-down-panel', SpinDownPanel);
 
-// Settings → Ride & Trainer: voice coach chattiness, tone and voice.
+// Settings → Ride & Trainer: voice coach chattiness, tone, engine, Gemini BYOK key and voice.
 class VoiceCoachSettings extends HTMLElement {
     connectedCallback() {
         this.abortController = new AbortController();
         const signal = {signal: this.abortController.signal};
-        this.speech = createBrowserSpeech();
+        this.speech = createLocalSpeech();
         this.sources = {};
+        this._lastEngine = null;
         this.render();
         xf.sub('db:sources', s => { if(s) { this.sources = s; this.update(); } }, signal);
         this.speech.onVoicesChanged(() => this.fillVoices());
@@ -2132,18 +2134,25 @@ class VoiceCoachSettings extends HTMLElement {
             if(action === 'tone') {
                 xf.dispatch('sources', {coachTone: (cleanTone(this.sources.coachTone ?? 3) % TONES.length) + 1});
             }
+            if(action === 'engine') {
+                const next = this.sources.coachEngine === 'gemini' ? 'device' : 'gemini';
+                xf.dispatch('sources', {coachEngine: next, coachVoice: ''});
+            }
             if(action === 'preview') xf.dispatch('ui:coachPreview');
         }, signal);
         this.addEventListener('change', e => {
-            const select = /** @type {HTMLSelectElement} */ (e.target);
-            if(select?.matches?.('[data-action=voice]')) xf.dispatch('sources', {coachVoice: select.value});
+            const target = /** @type {HTMLSelectElement | HTMLInputElement} */ (e.target);
+            if(target?.matches?.('[data-action=voice]')) xf.dispatch('sources', {coachVoice: target.value});
+            if(target?.matches?.('[data-action=gemini-key]')) xf.dispatch('sources', {coachGeminiKey: target.value.trim()});
         }, signal);
     }
     disconnectedCallback() {
         this.abortController?.abort();
     }
     render() {
-        const supported = this.speech.available();
+        const localSupported = this.speech.available();
+        const hasFetch = typeof globalThis.fetch === 'function';
+        const supported = localSupported || hasFetch;
         this.innerHTML = `
             <div class="list--row--outer">
                 <div class="list--row--inner option list-row">
@@ -2155,6 +2164,19 @@ class VoiceCoachSettings extends HTMLElement {
                 <div class="list--row--inner option list-row">
                     <div class="option--name" data-i18n="settings.coachTone">${t('settings.coachTone')}</div>
                     <button type="button" class="option--value btn btn--secondary" data-action="tone">Coach</button>
+                </div>
+            </div>
+            <div class="list--row--outer voice-coach--detail">
+                <div class="list--row--inner option list-row">
+                    <div class="option--name" data-i18n="settings.coachEngine">${t('settings.coachEngine')}</div>
+                    <button type="button" class="option--value btn btn--secondary" data-action="engine">${esc(t('settings.coachEngineDevice'))}</button>
+                </div>
+            </div>
+            <div class="list--row--outer voice-coach--detail voice-coach--gemini" hidden>
+                <div class="list--row--inner voice-coach__key-fields">
+                    <label class="option--name" data-i18n="settings.coachGeminiKey">${t('settings.coachGeminiKey')}</label>
+                    <input type="password" class="input" data-action="gemini-key" placeholder="AIza..." autocomplete="off" spellcheck="false" aria-label="${esc(t('settings.coachGeminiKey'))}">
+                    <p class="card__note" data-i18n="settings.coachGeminiKeyHint">${t('settings.coachGeminiKeyHint')}</p>
                 </div>
             </div>
             <div class="list--row--outer voice-coach--detail">
@@ -2172,20 +2194,35 @@ class VoiceCoachSettings extends HTMLElement {
     fillVoices() {
         const select = /** @type {HTMLSelectElement | null} */ (this.querySelector('[data-action=voice]'));
         if(!select) return;
-        const voices = this.speech.voices();
-        select.innerHTML = `<option value="">${esc(t('settings.deviceDefault'))}</option>${voices.map(v =>
-            `<option value="${esc(v.id)}">${esc(v.name)}${v.lang ? ` (${esc(v.lang)})` : ''}</option>`).join('')}`;
+        const engine = this.sources?.coachEngine === 'gemini' ? 'gemini' : 'device';
+        this._lastEngine = engine;
+        const voices = engine === 'gemini' ? GEMINI_VOICES : this.speech.voices();
+        const defaultLabel = engine === 'gemini' ? 'Kore (default)' : t('settings.deviceDefault');
+        select.innerHTML = `<option value="">${esc(defaultLabel)}</option>${voices.map(v =>
+            `<option value="${esc(v.id)}">${esc(v.name)}${v.lang && engine !== 'gemini' ? ` (${esc(v.lang)})` : ''}</option>`).join('')}`;
         this.update();
     }
     update() {
         const s = this.sources ?? {};
         const chattiness = cleanChattiness(s.coachChattiness ?? 0);
+        const engine = s.coachEngine === 'gemini' ? 'gemini' : 'device';
+        if(this._lastEngine !== engine) {
+            this.fillVoices();
+            return;
+        }
         const chat = this.querySelector('[data-action=chattiness]');
         if(chat) chat.textContent = chattinessLabel(chattiness);
         const tone = this.querySelector('[data-action=tone]');
         if(tone) tone.textContent = toneLabel(s.coachTone ?? 3);
+        const engBtn = this.querySelector('[data-action=engine]');
+        if(engBtn) engBtn.textContent = engine === 'gemini' ? t('settings.coachEngineGemini') : t('settings.coachEngineDevice');
         for(const row of this.querySelectorAll('.voice-coach--detail')) {
-            /** @type {HTMLElement} */ (row).hidden = chattiness === 0;
+            const el = /** @type {HTMLElement} */ (row);
+            el.hidden = chattiness === 0 || (el.classList.contains('voice-coach--gemini') && engine !== 'gemini');
+        }
+        const keyInput = /** @type {HTMLInputElement | null} */ (this.querySelector('[data-action=gemini-key]'));
+        if(keyInput && document.activeElement !== keyInput) {
+            keyInput.value = typeof s.coachGeminiKey === 'string' ? s.coachGeminiKey : '';
         }
         const select = /** @type {HTMLSelectElement | null} */ (this.querySelector('[data-action=voice]'));
         if(select) select.value = typeof s.coachVoice === 'string' && [...select.options].some(o => o.value === s.coachVoice) ? s.coachVoice : '';

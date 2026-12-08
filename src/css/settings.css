@@ -930,6 +930,17 @@ map-provider-config[hidden] { display: none; }
     min-width: 0;
 }
 
+.voice-coach__key-fields {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) 0;
+}
+
+.voice-coach__key-fields input {
+    width: 100%;
+    min-height: var(--tap);
+}
+
 .map-style__select {
     min-height: var(--tap);
     max-width: 200px;

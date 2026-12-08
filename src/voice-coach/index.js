@@ -6,25 +6,35 @@
 // Settings live in `sources` (this device's settings):
 //   coachChattiness  0 off, 1 intervals, 2 + recap, 3 + during (default 0)
 //   coachTone        1 cheerleader … 5 roast (default 3)
-//   coachVoice       the chosen voice id, '' for the device's English default
+//   coachEngine      'device' (default) | 'gemini' (user's own Gemini API key)
+//   coachVoice       the chosen voice id, '' for the engine's default
+//   coachGeminiKey   optional user-supplied Gemini API key (stays on device)
 // Speech volume follows the app's sound volume (0 = silent).
 //
 
 import { xf as defaultXf } from '../functions.js';
 import { createCoach } from './coach.js';
-import { createBrowserSpeech } from './speech.js';
+import { createLocalSpeech } from './speech.js';
+import { createGeminiSpeech } from './gemini-speech.js';
 import { phrase } from './phrases.js';
 
 /**
- * @param {{xf?: typeof defaultXf, speech?: ReturnType<typeof createBrowserSpeech>, rng?: () => number}} [options]
+ * @param {{
+ *   xf?: typeof defaultXf,
+ *   speech?: ReturnType<typeof createLocalSpeech>,
+ *   geminiSpeech?: ReturnType<typeof createGeminiSpeech>,
+ *   rng?: () => number,
+ * }} [options]
  */
 function startVoiceCoach(options = {}) {
     const bus = options.xf ?? defaultXf;
-    const speech = options.speech ?? createBrowserSpeech();
+    const localSpeech = options.speech ?? createLocalSpeech();
+    const geminiSpeech = options.geminiSpeech ?? createGeminiSpeech({fallback: localSpeech});
     const coach = createCoach({rng: options.rng});
     const abortController = new AbortController();
     const signal = {signal: abortController.signal};
 
+    let engine = 'device';
     let voice = '';
     let tone = 3;
     let volume = 0;
@@ -38,10 +48,20 @@ function startVoiceCoach(options = {}) {
     let workoutStatus = 'stopped';
     let watchStatus = 'stopped';
 
+    function activeSpeech() {
+        return engine === 'gemini' ? geminiSpeech : localSpeech;
+    }
+
+    function cancelAll() {
+        localSpeech.cancel();
+        geminiSpeech.cancel();
+    }
+
     /** @param {{text: string, priority: 'high' | 'normal' | 'low'}[]} lines */
     function speak(lines) {
         if(!(volume > 0)) return;
-        for(const l of lines) speech.say(l.text, {priority: l.priority, voice, volume: volume / 100});
+        const target = activeSpeech();
+        for(const l of lines) target.say(l.text, {priority: l.priority, voice, volume: volume / 100, tone});
     }
 
     function tick() {
@@ -61,8 +81,10 @@ function startVoiceCoach(options = {}) {
         if(!s) return;
         coach.configure({chattiness: s.coachChattiness ?? 0, tone: s.coachTone ?? 3});
         tone = s.coachTone ?? 3;
+        engine = s.coachEngine === 'gemini' ? 'gemini' : 'device';
         voice = typeof s.coachVoice === 'string' ? s.coachVoice : '';
-        if(!(Number(s.coachChattiness) > 0)) speech.cancel();
+        geminiSpeech.setApiKey(typeof s.coachGeminiKey === 'string' ? s.coachGeminiKey : '');
+        if(!(Number(s.coachChattiness) > 0)) cancelAll();
     }, signal);
     bus.sub('db:volume', x => { volume = Number.isFinite(x) ? x : 0; }, signal);
     bus.sub('db:workout', w => { workout = w; coach.reset(); }, signal);
@@ -80,25 +102,27 @@ function startVoiceCoach(options = {}) {
     }, signal);
     bus.sub('db:watchStatus', status => {
         watchStatus = status;
-        if(status === 'paused') speech.cancel();
+        if(status === 'paused') cancelAll();
         if(status === 'stopped') {
-            speech.cancel();
+            cancelAll();
             coach.reset();
         }
     }, signal);
 
-    // Settings → Preview: a sample line in the chosen tone and voice.
+    // Settings → Preview: a sample line in the chosen tone, engine and voice.
     bus.sub('ui:coachPreview', () => {
-        speech.say(phrase(tone, 'next', {desc: '8 minutes at 280 watts'}), {
+        activeSpeech().say(phrase(tone, 'next', {desc: '8 minutes at 280 watts'}), {
             priority: 'high',
             voice,
             volume: volume > 0 ? volume / 100 : 0.8,
+            tone,
         });
     }, signal);
 
     return Object.freeze({
-        stop: () => { speech.cancel(); abortController.abort(); },
-        speech,
+        stop: () => { cancelAll(); abortController.abort(); },
+        speech: localSpeech,
+        geminiSpeech,
     });
 }
 
