@@ -81,7 +81,8 @@ export function createBlossomClient({ signer, canContact, fetchImpl = globalThis
       method: 'PUT',
       redirect: 'error',
       headers: { Authorization: await authHeader('upload', hash), 'Content-Type': 'application/octet-stream', 'X-SHA-256': hash },
-      body: /** @type {BodyInit} */ (/** @type {unknown} */ (bytes)),
+      // a File: on Android, Capacitor's fetch sends any other binary body as text, which breaks it
+      body: new File([/** @type {BlobPart} */ (/** @type {unknown} */ (bytes))], 'blob', { type: 'application/octet-stream' }),
     });
     if (!res.ok) throw refused(res, `upload to ${hostOf(url)}`);
     const desc = await res.json().catch(() => null);

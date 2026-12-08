@@ -91,7 +91,7 @@ export function createFakeBlossom({ lie = false } = {}) {
     const path = u.pathname.replace(/^\//, '');
     const res = (status, body = null, extra = {}) => new Response(body, { status, headers: extra });
     if (init.method === 'PUT' && path === 'upload') {
-      const bytes = new Uint8Array(init.body);
+      const bytes = new Uint8Array(await new Response(init.body).arrayBuffer());
       const hash = hex(bytes);
       if (!checkAuth(init.headers, 'upload', hash)) return res(401, null, { 'X-Reason': 'auth' });
       blobs.set(hash, bytes);
