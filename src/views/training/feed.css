@@ -267,7 +267,32 @@
     font-size: var(--text-s);
 }
 
-/* From your circles */
+/* My feed or the circles': one at a time */
+feed-switch {
+    display: block;
+    margin-bottom: var(--space-2);
+}
+feed-switch[hidden] { display: none; }
+feed-switch .segmented { display: flex; }
+feed-switch .segmented__opt { flex: 1; }
+
+training-page[data-feed="circles"] .tp-empty,
+training-page[data-feed="circles"] .training--feed > :not(circle-feed),
+training-page:not([data-feed="circles"]) circle-feed { display: none; }
+
+/* which circle: scrolls sideways when there are many */
+.cf-choose {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    margin-bottom: var(--space-2);
+    overflow-x: auto;
+}
+.cf-choose .segmented__opt {
+    flex: none;
+    white-space: nowrap;
+}
+
 /* the latest comment, on a phone too */
 .cf-latest { display: -webkit-box; }
 

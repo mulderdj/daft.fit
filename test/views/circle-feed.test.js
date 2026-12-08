@@ -27,6 +27,7 @@ const ride = (over = {}, summary = {}) => ({
 const mount = () => { const el = document.createElement('circle-feed'); document.body.append(el); return el; };
 
 beforeEach(() => {
+    localStorage.clear();
     setLocale('en');
     mockState.circles = [{id: ID, name: 'Crew', status: 'active'}];
     mockState.rides = [];
@@ -38,9 +39,7 @@ afterEach(() => { document.body.innerHTML = ''; });
 describe('<circle-feed>', () => {
     test('nothing without an active circle', () => {
         mockState.circles = [{id: ID, name: 'Crew', status: 'joining'}];
-        const el = mount();
-        expect(el.hidden).toBe(true);
-        expect(el.innerHTML).toBe('');
+        expect(mount().innerHTML).toBe('');
     });
 
     test('says so when nobody shared a ride yet, and shows one when it arrives', () => {
@@ -85,12 +84,59 @@ describe('<circle-feed>', () => {
         expect(el.querySelector('.cf-latest').textContent).toBe('Cas: <b>Last</b>');
     });
 
-    test('three at first, the rest with Show more', () => {
-        mockState.rides = Array.from({length: 5}, () => ride());
+    test('twenty at first, the rest with Show more', () => {
+        mockState.rides = Array.from({length: 25}, () => ride());
         const el = mount();
-        expect(el.querySelectorAll('df-activity-row')).toHaveLength(3);
+        expect(el.querySelectorAll('df-activity-row')).toHaveLength(20);
         el.querySelector('[data-more]').click();
-        expect(el.querySelectorAll('df-activity-row')).toHaveLength(5);
+        expect(el.querySelectorAll('df-activity-row')).toHaveLength(25);
         expect(el.querySelector('[data-more]')).toBeNull();
+    });
+
+    test('with more circles: all, or one, remembered; a circle that is gone falls back to all', () => {
+        const other = 'f'.repeat(32);
+        mockState.rides = [ride(), ride({circle: other, by: 'Cas'})];
+        expect(mount().querySelector('.cf-choose')).toBeNull();
+        mockState.circles = [...mockState.circles, {id: other, name: '<b>Club</b>', status: 'active'}];
+        document.body.innerHTML = '';
+        const el = mount(), names = x => [...x.querySelectorAll('.af-who')].map(w => w.textContent);
+        expect([...el.querySelectorAll('[data-circle]')].map(b => b.textContent)).toEqual(['All circles', 'Crew', '<b>Club</b>']);
+        expect(names(el)).toEqual(['Bob', 'Cas']);
+        el.querySelector(`[data-circle="${other}"]`).click();
+        expect(names(el)).toEqual(['Cas']);
+        expect(names(mount())).toEqual(['Cas']);
+        const opened = jest.fn();
+        window.addEventListener('ride:open', e => opened(e.detail.id), {once: true});
+        el.querySelector('df-activity-row').dispatchEvent(new CustomEvent('df-select', {bubbles: true}));
+        expect(opened.mock.calls[0][0]).toContain(other);
+        mockState.circles = [mockState.circles[0], {id: 'e'.repeat(32), name: 'New', status: 'active'}];
+        xf.dispatch('circles:changed', 1);
+        expect(el.querySelector('[data-circle][aria-pressed="true"]').textContent).toBe('All circles');
+    });
+});
+
+describe('<feed-switch>', () => {
+    const page = () => {
+        const p = document.createElement('training-page');
+        p.innerHTML = '<feed-switch></feed-switch>';
+        document.body.append(p);
+        return p;
+    };
+
+    test('My feed first; the choice is remembered', () => {
+        const p = page();
+        expect(p.getAttribute('data-feed')).toBe('mine');
+        p.querySelector('[data-feed-view="circles"]').click();
+        expect(p.getAttribute('data-feed')).toBe('circles');
+        expect(mockRefresh).toHaveBeenCalledTimes(1);
+        expect(page().getAttribute('data-feed')).toBe('circles');
+    });
+
+    test('without a circle: no switch, and the rider\'s own feed whatever was chosen', () => {
+        page().querySelector('[data-feed-view="circles"]').click();
+        mockState.circles = [];
+        const p = page();
+        expect(p.querySelector('feed-switch').hidden).toBe(true);
+        expect(p.getAttribute('data-feed')).toBe('mine');
     });
 });

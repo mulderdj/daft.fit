@@ -8,7 +8,7 @@ import { bytesToHex } from 'nostr-tools/utils';
 import { createSharingController } from '../src/daft-backend/sharing.js';
 import { createSharePosts, rideToShare } from '../src/daft-backend/share-posts.js';
 import { createShareCircles } from '../src/daft-backend/share-circles.js';
-import { readCircleMessage, unwrapCircleMessage, wrapCircleMessage } from '../src/daft-protocol/circles.js';
+import { readCircleMessage, sealForSelf, unwrapCircleMessage, wrapCircleMessage } from '../src/daft-protocol/circles.js';
 import { readSharedSummary } from '../src/daft-protocol/share-privacy.js';
 import { readRide } from '../src/training/fit-records.js';
 import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
@@ -337,5 +337,19 @@ test('the newest key counts, whatever order the keys arrive in', async () => {
   bob.sharing.query = query;
   assert.equal(bob.circles.get(circle.id).epoch, owner.circles.get(circle.id).epoch);
   assert.equal(bob.circles.get(circle.id).members.length, 3);
+  await w.close();
+});
+
+test('a busy circle does not push a quiet one\'s rides out; rides kept by the first version still open', async () => {
+  const w = world();
+  const ann = w.rider('Ann');
+  const busy = await ann.circles.create({ name: 'Busy' }), quiet = await ann.circles.create({ name: 'Quiet' });
+  await ann.circles.share({ circle: quiet.id, rideId: 'old', ride: rideToShare({ ...RIDE, start: START - 86_400_000 }) });
+  for (let i = 0; i < 55; i += 1) await ann.circles.share({ circle: busy.id, rideId: `r${i}`, ride: rideToShare({ ...RIDE, start: START + i * 1000 }) });
+  const count = (id) => ann.circles.rides().filter((r) => r.circle === id).length;
+  assert.deepEqual([count(busy.id), count(quiet.id)], [50, 1]);
+  const kept = ann.circles.rides().slice(0, 3);
+  ann.storage.setItem('daftfit:share:circle-rides.v1', sealForSelf(kept, ann.sk));
+  assert.deepEqual(ann.circles.rides(), kept);
   await w.close();
 });
