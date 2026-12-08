@@ -9,6 +9,8 @@
 //   onVoicesChanged(fn)
 //
 
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
 /**
  * @param {{synth?: any, Utterance?: any}} [deps]
  */
@@ -41,7 +43,7 @@ function createBrowserSpeech(deps = {}) {
 
     /**
      * @param {string} text
-     * @param {{priority?: 'high' | 'normal' | 'low', voice?: string, volume?: number}} [opts]
+     * @param {{priority?: 'high' | 'normal' | 'low', voice?: string, volume?: number, tone?: number}} [opts]
      */
     function say(text, opts = {}) {
         if(!available() || !text) return false;
@@ -75,4 +77,96 @@ function createBrowserSpeech(deps = {}) {
     return Object.freeze({available, voices, say, cancel, onVoicesChanged});
 }
 
-export { createBrowserSpeech };
+/**
+ * Native Android TextToSpeech adapter backed by the Capacitor NativeTts plugin.
+ * @param {any} plugin
+ */
+function createNativeSpeech(plugin) {
+    /** @type {{id: string, name: string, lang: string}[]} */
+    let cachedVoices = [];
+    /** @type {Set<() => void>} */
+    const listeners = new Set();
+
+    function notify() {
+        for(const fn of listeners) {
+            try { fn(); } catch(_) {}
+        }
+    }
+
+    function refreshVoices() {
+        if(!plugin?.getVoices) return;
+        Promise.resolve(plugin.getVoices()).then(res => {
+            const list = Array.isArray(res?.voices) ? res.voices : [];
+            cachedVoices = list.map((/** @type {any} */ v) => ({
+                id: String(v.id || v.name || ''),
+                name: String(v.name || v.id || ''),
+                lang: String(v.lang || ''),
+            })).filter((/** @type {{id: string}} */ v) => Boolean(v.id));
+            notify();
+        }).catch(() => {});
+    }
+
+    if(plugin?.addListener) {
+        try {
+            plugin.addListener('voicesChanged', () => refreshVoices());
+        } catch(_) {}
+    }
+    refreshVoices();
+
+    function available() {
+        return Boolean(plugin?.speak);
+    }
+
+    function voices() {
+        return cachedVoices.map(v => ({...v}));
+    }
+
+    /**
+     * @param {string} text
+     * @param {{priority?: 'high' | 'normal' | 'low', voice?: string, volume?: number, tone?: number}} [opts]
+     */
+    function say(text, opts = {}) {
+        if(!available() || !text) return false;
+        const volume = Math.max(0, Math.min(1, Number.isFinite(opts.volume) ? /** @type {number} */ (opts.volume) : 1));
+        Promise.resolve(plugin.speak({
+            text,
+            priority: opts.priority ?? 'normal',
+            voice: opts.voice ?? '',
+            volume,
+        })).catch(() => {});
+        return true;
+    }
+
+    function cancel() {
+        try { Promise.resolve(plugin?.stop?.()).catch(() => {}); } catch(_) {}
+    }
+
+    /** @param {() => void} fn */
+    function onVoicesChanged(fn) {
+        listeners.add(fn);
+        if(cachedVoices.length === 0) refreshVoices();
+    }
+
+    return Object.freeze({available, voices, say, cancel, onVoicesChanged});
+}
+
+/** @type {any} */
+let nativeTtsPlugin = null;
+
+function getNativeTtsPlugin() {
+    if(!Capacitor?.isNativePlatform?.() || !Capacitor?.isPluginAvailable?.('NativeTts')) return null;
+    if(!nativeTtsPlugin) nativeTtsPlugin = registerPlugin('NativeTts');
+    return nativeTtsPlugin;
+}
+
+/**
+ * Pick native Android TextToSpeech when running in Capacitor, otherwise browser speechSynthesis.
+ * @param {{synth?: any, Utterance?: any, nativePlugin?: any}} [deps]
+ */
+function createLocalSpeech(deps = {}) {
+    const plugin = deps.nativePlugin ?? getNativeTtsPlugin();
+    if(plugin) return createNativeSpeech(plugin);
+    return createBrowserSpeech(deps);
+}
+
+export { createBrowserSpeech, createNativeSpeech, createLocalSpeech };
