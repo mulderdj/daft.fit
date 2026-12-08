@@ -10,6 +10,7 @@
 import { daftBackend, shareCircles } from '../daft-backend/index.js';
 import { circleInviteUrl, parseCircleInviteUrl } from '../daft-protocol/circles.js';
 import { t, onLocaleChange } from '../i18n/index.js';
+import { xf } from '../functions.js';
 
 /** @param {unknown} s */
 function esc(s) {
@@ -29,12 +30,31 @@ class CirclesPanel extends HTMLElement {
     this.abortController = new AbortController();
     const signal = { signal: this.abortController.signal };
     this._inviteOutput = '';
+    this._inviteFor = '';
     this._flash = '';
+    this._at = '';   // where the message goes: a circle's id, or 'new', 'join', 'sync', 'id'
 
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('submit', (e) => this.onSubmit(e), signal);
+    xf.sub('daft:identity', () => { this.render(); this.check(); }, signal);
     this._offLocale = onLocaleChange(() => this.render());
     this.render();
+    this.check();
+  }
+
+  /** Looks for invites and changes when the panel opens; quiet when there is nothing new. */
+  async check() {
+    if (!this.pubkey()) return;   // still starting: 'daft:identity' comes back here
+    const fresh = await shareCircles.sync().catch(() => 0);
+    if (!fresh || !this.isConnected) return;
+    // not over something the rider is typing
+    const typing = [...this.querySelectorAll('input[name]:not([type="checkbox"])')].some((i) => /** @type {HTMLInputElement} */ (i).value);
+    if (!typing) this.render();
+  }
+
+  /** the rider's DAFT.fit ID; '' until their key is opened */
+  pubkey() {
+    try { return daftBackend.identity.ensureIdentity().pubkey; } catch { return ''; }
   }
 
   disconnectedCallback() {
@@ -43,14 +63,22 @@ class CirclesPanel extends HTMLElement {
     this._offLocale = null;
   }
 
-  /** @param {string} text */
-  say(text) {
+  /** @param {string} at @param {string} text */
+  say(at, text) {
+    this._at = at;
     this._flash = text;
     this.render();
   }
 
-  /** @param {() => Promise<unknown>} fn @param {string} [done] */
-  async run(fn, done) {
+  /** @param {string} at */
+  noteHtml(at) {
+    return this._flash && this._at === at ? `<p class="rm--note" role="status"><b>${esc(this._flash)}</b></p>` : '';
+  }
+
+  /** @param {string} at @param {() => unknown} fn @param {string} [done] */
+  async run(at, fn, done) {
+    this._at = at;
+    this._flash = '';
     try {
       await fn();
       if (done) this._flash = done;
@@ -72,22 +100,23 @@ class CirclesPanel extends HTMLElement {
       case 'copy-pubkey': {
         const pk = daftBackend.identity.ensureIdentity().pubkey;
         await navigator.clipboard?.writeText(pk).catch(() => {});
-        return this.say(t('rider.copiedPubkey'));
+        return this.say('id', t('rider.copiedPubkey'));
       }
-      case 'circle-link': {
+      case 'circle-link': return this.run(circle, async () => {
+        this._inviteOutput = '';
         this._inviteOutput = circleInviteUrl(shareCircles.inviteLink(circle));
+        this._inviteFor = circle;
         await navigator.clipboard?.writeText(this._inviteOutput).catch(() => {});
-        return this.say(t('share.linkCopied'));
-      }
-      case 'circle-approve': return this.run(() => shareCircles.approve(circle, who), t('share.approved'));
-      case 'circle-remove': return this.run(() => shareCircles.remove(circle, who), t('share.removed'));
-      case 'circle-leave': return this.run(() => shareCircles.leave(circle), t('share.left'));
+      }, t('share.linkCopied'));
+      case 'circle-approve': return this.run(circle, () => shareCircles.approve(circle, who), t('share.approved'));
+      case 'circle-remove': return this.run(circle, () => shareCircles.remove(circle, who), t('share.removed'));
+      case 'circle-leave': return this.run('sync', () => shareCircles.leave(circle), t('share.left'));
       case 'invite-accept': {
         const inv = shareCircles.invites().find((i) => i.circle === circle);
-        return inv ? this.run(() => shareCircles.accept(inv), t('share.asked')) : undefined;
+        return inv ? this.run(circle, () => shareCircles.accept(inv), t('share.asked')) : undefined;
       }
       case 'invite-decline': shareCircles.decline(circle); return this.render();
-      case 'circles-sync': return this.run(() => shareCircles.sync(), t('share.checked'));
+      case 'circles-sync': return this.run('sync', () => shareCircles.sync(), t('share.checked'));
     }
   }
 
@@ -100,18 +129,19 @@ class CirclesPanel extends HTMLElement {
 
     if (kind === 'circle-new') {
       const name = String(fd.get('name') || '').trim();
-      return this.run(() => shareCircles.create({ name, mutual: fd.get('mutual') === 'on' }), t('share.circleMade'));
+      return this.run('new', () => shareCircles.create({ name, mutual: fd.get('mutual') === 'on' }), t('share.circleMade'));
     }
 
     if (kind === 'circle-join') {
       const inv = parseCircleInviteUrl(fd.get('link'));
-      if (!inv) return this.say(t('share.linkBad'));
-      return this.run(() => shareCircles.accept(inv), t('share.asked'));
+      if (!inv) return this.say('join', t('share.linkBad'));
+      return this.run('join', () => shareCircles.accept(inv), t('share.asked'));
     }
 
     if (kind === 'circle-invite') {
       const pk = String(fd.get('pubkey') || '').trim().toLowerCase();
-      return this.run(() => shareCircles.invite(String(form.getAttribute('data-arg')), pk), t('share.invited'));
+      const id = String(form.getAttribute('data-arg'));
+      return this.run(id, () => shareCircles.invite(id, pk), t('share.invited'));
     }
   }
 
@@ -136,6 +166,8 @@ class CirclesPanel extends HTMLElement {
             <input class="input" name="pubkey" placeholder="${esc(t('share.inviteKey'))}" pattern="[0-9a-fA-F]{64}" required>
             <button type="submit" class="btn rm--btn">${esc(t('share.invite'))}</button>
           </form>` : ''}
+        ${this.noteHtml(c.id)}
+        ${this._inviteOutput && this._inviteFor === c.id ? `<input class="input" readonly value="${esc(this._inviteOutput)}" aria-label="${esc(t('share.copyLink'))}">` : ''}
       </li>`;
     };
     return `
@@ -144,29 +176,31 @@ class CirclesPanel extends HTMLElement {
           <button type="button" class="btn rm--btn" data-daft-act="invite-accept" data-arg="${esc(i.circle)}">${esc(t('share.join'))}</button>
           <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="invite-decline" data-arg="${esc(i.circle)}">${esc(t('share.decline'))}</button></li>`).join('')}</ul>` : ''}
         <ul class="rm--list">${circles.map(circle).join('')}</ul>
-        ${this._inviteOutput ? `<input class="input" readonly value="${esc(this._inviteOutput)}" aria-label="${esc(t('share.copyLink'))}">` : ''}
         <form class="rm--form rm--inline" data-daft-form="circle-new">
           <input class="input" name="name" maxlength="60" placeholder="${esc(t('share.circleName'))}" required>
           <label class="rm--check"><input type="checkbox" name="mutual" checked> <span>${esc(t('share.mutual'))}</span></label>
           <button type="submit" class="btn rm--btn">${esc(t('share.newCircle'))}</button>
         </form>
+        ${this.noteHtml('new')}
         <form class="rm--form rm--inline" data-daft-form="circle-join">
           <input class="input" name="link" placeholder="daftfit://circle?…" required aria-label="${esc(t('share.joinLink'))}">
           <button type="submit" class="btn rm--btn">${esc(t('share.join'))}</button>
         </form>
-        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circles-sync">${esc(t('share.check'))}</button>`;
+        ${this.noteHtml('join')}
+        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circles-sync">${esc(t('share.check'))}</button>
+        ${this.noteHtml('sync')}`;
   }
 
   render() {
-    const id = daftBackend.identity.ensureIdentity();
+    const pubkey = this.pubkey();
     this.innerHTML = `
       <div class="daft-box">
-        ${this._flash ? `<p class="rm--note" role="status"><b>${esc(this._flash)}</b></p>` : ''}
         ${this.circlesHtml()}
-        <p class="rm--note">
-          ${esc(t('rider.daftPubkey'))} <code>${esc(id.pubkey.slice(0, 16))}…${esc(id.pubkey.slice(-8))}</code>
+        ${pubkey ? `<p class="rm--note">
+          ${esc(t('rider.daftPubkey'))} <code>${esc(pubkey.slice(0, 16))}…${esc(pubkey.slice(-8))}</code>
           <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="copy-pubkey">${esc(t('rider.copyFullHex'))}</button>
-        </p>
+        </p>` : ''}
+        ${this.noteHtml('id')}
       </div>
     `;
   }

@@ -197,6 +197,11 @@ function createKeyVault(base, {isSecret, sealers = []}) {
         return parse(raw)?.sealed ? null : raw;   // sealed and not opened yet: open() first
     }
 
+    /** a sealed record that isn't opened (yet) @param {string} k */
+    function isLocked(k) {
+        return isSecret(k) && !opened.has(k) && Boolean(parse(base.getItem(k))?.sealed);
+    }
+
     /** @param {string} k @param {string} v */
     function setItem(k, v) {
         if(!isSecret(k)) { base.setItem(k, v); return; }
@@ -252,6 +257,7 @@ function createKeyVault(base, {isSecret, sealers = []}) {
         getItem,
         setItem,
         removeItem,
+        isLocked,
         open,
         /** @param {Sealer[]} next */
         useSealers(next) { list = next; },

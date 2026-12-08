@@ -80,8 +80,13 @@ export function createDaftIdentityManager(storage = globalThis.localStorage ?? c
     return { secretKey: sk, secretKeyHex: hex, pubkey: pk, createdAt: rec.createdAt };
   }
 
+  // a new key only when there is none: never while the stored one is still
+  // sealed (the app is starting, or the key could not be opened)
   function ensureIdentity() {
-    return loadStored() ?? saveSecretKey(generateSecretKey());
+    const stored = loadStored();
+    if (stored) return stored;
+    if (storage.isLocked?.(STORAGE_KEY_IDENTITY)) throw new Error('Your account key is locked: restart the app and try again');
+    return saveSecretKey(generateSecretKey());
   }
 
   function exportBackup(password, logN = 16) {
