@@ -14,8 +14,8 @@ const SHORTCUTS = [
     ['L', 'Mark lap / next interval (while riding)'],
     ['Ctrl+,', 'Open Settings'],
     ['Ctrl+S', 'Save workout (in Editor)'],
-    ['Alt+1–4', 'Switch Ride / Feed / Plan / Progress'],
-    ['Ctrl+1–4', 'Same, in the desktop app'],
+    ['Alt+1–5', 'Switch Ride / Feed / Plan / Progress / You'],
+    ['Ctrl+1–5', 'Same, in the desktop app'],
     ['?', 'Show or close shortcuts'],
     ['Esc', 'Close dialogs or full screen'],
 ];
@@ -105,10 +105,10 @@ function Keyboard() {
     }
 
     function onKeydown(e) {
-        // Alt+1–4 switches pages in the browser and the desktop app (Ctrl+1–4 also works in the app)
+        // Alt+1–5 switches pages in the browser and the desktop app (Ctrl+1–5 also works in the app)
         if(!e.defaultPrevented && !e.isComposing && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
             const modalOpen = typeof document !== 'undefined' && !!document.querySelector('dialog[open]');
-            const next = {'1': 'home', '2': 'training', '3': 'plan', '4': 'progress'}[e.key];
+            const next = {'1': 'home', '2': 'training', '3': 'plan', '4': 'progress', '5': 'you'}[e.key];
             if(!modalOpen && next) {
                 e.preventDefault();
                 xf.dispatch('ui:page-set', next);
@@ -131,7 +131,7 @@ function Keyboard() {
                 }
             }
             if(!modalOpen && platform.desktop && !e.shiftKey) {
-                const pages = {'1': 'home', '2': 'training', '3': 'plan', '4': 'progress'};
+                const pages = {'1': 'home', '2': 'training', '3': 'plan', '4': 'progress', '5': 'you'};
                 const next = pages[e.key];
                 if(next) {
                     e.preventDefault();

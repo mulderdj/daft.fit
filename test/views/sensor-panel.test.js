@@ -90,16 +90,20 @@ describe('<sensor-panel>', () => {
         el.remove();
     });
 
-    test('"All sensors" closes the panel and navigates to Settings', () => {
+    test('"All sensors" closes the panel and opens Settings, Devices & sync', () => {
         const el = mount();
         const pages = [];
+        const sections = [];
         const ac = new AbortController();
         xf.sub('ui:page-set', p => pages.push(p), {signal: ac.signal});
+        window.addEventListener('settings:section', e => sections.push(e.detail), {signal: ac.signal});
         open('ble:controllable');
         expect(q(el, 'dialog').hasAttribute('open')).toBe(true);
         q(el, '[data-sp="all"]').click();
         expect(q(el, 'dialog').hasAttribute('open')).toBe(false);
         expect(pages).toEqual(['settings']);
+        expect(sections).toEqual(['devices']);
+        expect(location.hash).toBe('#settings/devices');
         ac.abort();
     });
 });

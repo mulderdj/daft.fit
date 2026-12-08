@@ -4,12 +4,12 @@
 import '../training/fake-idb.js';
 import { xf } from '../../src/functions.js';
 import '../../src/views/training/hr-thresholds.js';
+import '../../src/views/athlete-profile.js';
+import '../../src/views/athletes-panel.js';
 import '../../src/views/rider-menu.js';
+import { riders } from '../../src/riders.js';
 
-HTMLDialogElement.prototype.showModal ??= function() { this.setAttribute('open', ''); };
-HTMLDialogElement.prototype.close ??= function() { this.removeAttribute('open'); };
-
-describe('RiderMenu Profile tab', () => {
+describe('You > Profile & thresholds', () => {
     beforeEach(() => {
         localStorage.clear();
         xf.dispatch('db:ftp', {ftp: 250});
@@ -22,27 +22,41 @@ describe('RiderMenu Profile tab', () => {
         document.body.innerHTML = '';
     });
 
-    test('uses Profile as first tab, keeps device riders in Users tab, and aliases riders -> users', async () => {
-        document.body.innerHTML = '<rider-menu></rider-menu>';
-        const el = document.querySelector('rider-menu');
-        await el.open();
-
-        const tabs = Array.from(el.querySelectorAll('[data-tab]')).map(b => [b.dataset.tab, b.textContent]);
-        expect(tabs).toEqual([['profile', 'Profile'], ['equipment', 'Equipment'], ['challenges', 'Challenges'], ['account', 'Account'], ['users', 'Users']]);
-        expect(el.querySelector('[data-tab="sensors"]')).toBeNull();
+    test('shows the photo card, FTP and weight, and the thresholds', () => {
+        document.body.innerHTML = '<athlete-profile></athlete-profile>';
+        const el = document.querySelector('athlete-profile');
+        expect(el.querySelector('.rm--card .rm--avatar-btn')).not.toBeNull();
+        expect(el.querySelector('form[data-form="metrics"]')).not.toBeNull();
         expect(el.querySelector('hr-thresholds')).not.toBeNull();
         expect(el.querySelector('[data-form="add-rider"]')).toBeNull();
+    });
 
-        el.tab = 'riders';
-        expect(el.tab).toBe('users');
-        el.render();
-        expect(el.querySelector('[data-form="add-rider"]')).not.toBeNull();
+    test('the photo pill opens You, with no dialog', () => {
+        document.body.innerHTML = '<rider-menu></rider-menu>';
+        const pages = [];
+        const ac = new AbortController();
+        xf.sub('ui:page-set', p => pages.push(p), {signal: ac.signal});
+        document.querySelector('.rm--pill').click();
+        expect(pages).toEqual(['you']);
+        expect(document.querySelector('rider-menu dialog')).toBeNull();
+        ac.abort();
+    });
+
+    test('Athletes on this device lists the athletes and adds one', () => {
+        document.body.innerHTML = '<athletes-panel></athletes-panel>';
+        const el = document.querySelector('athletes-panel');
+        expect(el.querySelectorAll('.rm--row')).toHaveLength(riders.list().length);
+        const form = el.querySelector('form[data-form="add-rider"]');
+        form.elements.name.value = 'Sam';
+        form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        expect(riders.list().some(r => r.name === 'Sam')).toBe(true);
+        expect(el.querySelector('.rm--flash').hidden).toBe(false);
+        expect(el.querySelectorAll('.rm--row')).toHaveLength(riders.list().length);
     });
 
     test('edits FTP and Weight in metric units, dispatches events, and shows Saved feedback', async () => {
-        document.body.innerHTML = '<rider-menu></rider-menu>';
-        const el = document.querySelector('rider-menu');
-        await el.open();
+        document.body.innerHTML = '<athlete-profile></athlete-profile>';
+        const el = document.querySelector('athlete-profile');
         xf.dispatch('db:ftp', {ftp: 240});
         xf.dispatch('db:weight', {weight: 72});
 
@@ -69,9 +83,8 @@ describe('RiderMenu Profile tab', () => {
     });
 
     test('displays Weight in lb when measurement is imperial and converts back to kg on save', async () => {
-        document.body.innerHTML = '<rider-menu></rider-menu>';
-        const el = document.querySelector('rider-menu');
-        await el.open();
+        document.body.innerHTML = '<athlete-profile></athlete-profile>';
+        const el = document.querySelector('athlete-profile');
         xf.dispatch('db:weight', {weight: 75});
         xf.dispatch('db:measurement', {measurement: 'imperial'});
 

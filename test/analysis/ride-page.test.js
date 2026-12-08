@@ -121,7 +121,7 @@ describe('opening a ride', () => {
 
     test('a Garmin file that can\'t be downloaded: why, and a retry when that may help', async () => {
         for(const [reason, text, retry] of [
-            ['garmin-not-connected', /Connect Garmin in Settings/, false],
+            ['garmin-not-connected', /Connect Garmin in Connectors to download it/, false],
             ['garmin-no-file', /Garmin has no \.fit file for this ride/, false],
             ['garmin-rate-limited', /asks to wait/, true],
             ['garmin-failed', /couldn't be downloaded from Garmin/, true],
@@ -131,6 +131,10 @@ describe('opening a ride', () => {
             expect(el.querySelector('.rp-problem').textContent).toMatch(text);
             expect(!!el.querySelector('[data-rp-retry]')).toBe(retry);
         }
+        // the words link to where Garmin is connected
+        const el = page(source({reasons: {'garmin-7': 'garmin-not-connected'}}));
+        await el.open('garmin-7'); await flush();
+        expect(el.querySelector('.rp-problem a[href="#settings/connectors"]').textContent).toBe('Connectors');
     });
 
     test('a ride copied from the phone: its file not copied yet, or the ride deleted on the phone', async () => {

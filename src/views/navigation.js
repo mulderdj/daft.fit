@@ -23,6 +23,7 @@ const PAGE_TO_HASH = {
     progress: '#progress',
     workouts: '#workouts',
     settings: '#settings',
+    you: '#you',
 };
 
 const HASH_TO_PAGE = {
@@ -34,14 +35,37 @@ const HASH_TO_PAGE = {
     '#progress': 'progress',
     '#workouts': 'workouts',
     '#workouts/editor': 'workouts',
+    '#workouts/routes': 'workouts',
     '#settings': 'settings',
+    '#you': 'you',
 };
+
+// a Settings section: #settings/devices, #settings/account, ...
+/** @param {string} hash */
+function settingsSectionFromHash(hash) {
+    const m = /^#settings\/([a-z]+)$/.exec((hash ?? '').toLowerCase());
+    return m ? m[1] : null;
+}
+
+// a You section, shown as its own view: #you/profile, #you/athletes, ...
+/** @param {string} hash */
+function youSectionFromHash(hash) {
+    const m = /^#you\/([a-z]+)$/.exec((hash ?? '').toLowerCase());
+    return m ? m[1] : null;
+}
 
 /** @param {string} hash */
 function pageFromHash(hash) {
     if(!hash || hash.startsWith('#ride=')) return null;
     const key = hash.toLowerCase();
+    if(settingsSectionFromHash(key)) return 'settings';
+    if(youSectionFromHash(key)) return 'you';
     return HASH_TO_PAGE[key] ?? null;
+}
+
+/** @param {string} section '' for the list */
+function showYouSection(section) {
+    window.dispatchEvent(new CustomEvent('you:section', {detail: section}));
 }
 
 /** @param {string} page */
@@ -128,6 +152,12 @@ function closeTopOverlay() {
  */
 function navigateBack() {
     if(closeTopOverlay()) return true;
+    // an open You section steps back to the You list first
+    if(currentPage === 'you' && typeof location !== 'undefined' && youSectionFromHash(location.hash)) {
+        try { history.replaceState({page: 'you'}, '', '#you'); } catch(_) {}
+        showYouSection('');
+        return true;
+    }
     if(pageStack.length > 1) {
         pageStack.pop();
         const prev = pageStack[pageStack.length - 1];
@@ -152,8 +182,10 @@ function syncHistoryForPage(page) {
     const hash = hashForPage(page);
     if(!hash) return;
     const currentHash = location.hash;
-    // Keep #workouts/editor when already on workouts
-    if(page === 'workouts' && currentHash.toLowerCase() === '#workouts/editor') {
+    // Keep #workouts/editor, #workouts/routes, #settings/<section> and #you/<section> when already there
+    if((page === 'workouts' && ['#workouts/editor', '#workouts/routes'].includes(currentHash.toLowerCase())) ||
+       (page === 'settings' && settingsSectionFromHash(currentHash)) ||
+       (page === 'you' && youSectionFromHash(currentHash))) {
         initialSynced = true;
         return;
     }
@@ -178,6 +210,12 @@ function applyHashRoute() {
     if(hash.toLowerCase() === '#workouts/editor') {
         xf.dispatch(':nav', 'workouts:editor');
     }
+    if(target === 'workouts' && hash.toLowerCase() !== '#workouts/editor') {
+        window.dispatchEvent(new CustomEvent('workouts:kind', {detail: hash.toLowerCase() === '#workouts/routes' ? 'routes' : 'workouts'}));
+    }
+    const section = settingsSectionFromHash(hash);
+    if(section) window.dispatchEvent(new CustomEvent('settings:section', {detail: section}));
+    if(target === 'you') showYouSection(youSectionFromHash(hash) ?? '');
 }
 
 function startNavigation() {
@@ -209,4 +247,4 @@ function startNavigation() {
     }
 }
 
-export { closeTopOverlay, navigateBack, startNavigation, pageFromHash, hashForPage };
+export { closeTopOverlay, navigateBack, startNavigation, pageFromHash, hashForPage, settingsSectionFromHash, youSectionFromHash };

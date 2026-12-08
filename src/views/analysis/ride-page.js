@@ -11,7 +11,7 @@ import { xf } from '../../functions.js';
 import { analyseRide } from '../../analysis/ride.js';
 import { analyseRun, isRunSport, fmtPace } from '../../analysis/run.js';
 import { subSportName, familyOf } from '../../training/sports.js';
-import { esc, fmtDuration, fmtDay, sportLabel } from '../training/format.js';
+import { esc, fmtDuration, fmtDay, sportLabel, linkedText } from '../training/format.js';
 import { openRide, rideFromHash } from './open-ride.js';
 import { confirmAction } from '../confirm.js';
 import { history as rideHistory } from '../../training/history.js';
@@ -47,7 +47,7 @@ function problemText(reason, summary) {
         'not-on-device': `This ${kind}'s file is not on this device${from !== 'DAFT.fit' ? ` (it came from ${from})` : ''}.`,
         'phone-missing': `This ${kind}'s file isn't on this computer yet. Connect to your phone again to copy it.`,
         'phone-deleted': `This ${kind} was deleted on your phone, so its file isn't kept on this computer.`,
-        'garmin-not-connected': `This ${kind}'s file is still at Garmin. Connect Garmin in Settings to download it.`,
+        'garmin-not-connected': t('place.garminFile'),
         'garmin-no-file': `Garmin has no .fit file for this ${kind}.`,
         'garmin-rate-limited': 'Garmin asks to wait before the next download. Try again in a while.',
         'garmin-failed': `This ${kind}'s file couldn't be downloaded from Garmin.`,
@@ -281,7 +281,8 @@ class RidePage extends HTMLElement {
     // what the rider can do about it: try again, when it may work then
     renderProblem(text, reason = '') {
         const action = RETRY.has(reason) ? `<button type="button" class="btn btn--secondary" data-rp-retry data-i18n="analysis.tryAgain">${esc(t('analysis.tryAgain'))}</button>` : '';
-        this.querySelector('.rp-body').innerHTML = `<div class="rp-problem card"><p>${esc(text)}</p>${action}</div>`;
+        const body = reason === 'garmin-not-connected' ? linkedText('place.garminFile', '#settings/connectors', 'connectors.title') : esc(text);
+        this.querySelector('.rp-body').innerHTML = `<div class="rp-problem card"><p>${body}</p>${action}</div>`;
     }
 
     renderRide() {

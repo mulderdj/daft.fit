@@ -154,6 +154,11 @@
     padding: 0 var(--space-3) var(--space-2);
 }
 
+.workouts__kind {
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+
 .workouts__search {
     grid-column: 1 / -1;
 }

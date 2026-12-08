@@ -10,6 +10,7 @@ import { formatReminderSetting, nextReminderSetting } from '../fuelling.js';
 import { formatSpinDownSetting, formatSpinDownStatus } from '../spin-down.js';
 import { CHATTINESS, cleanChattiness, chattinessLabel } from '../voice-coach/coach.js';
 import { TONES, cleanTone, toneLabel } from '../voice-coach/phrases.js';
+import { t } from '../i18n/index.js';
 import { createBrowserSpeech } from '../voice-coach/speech.js';
 import { applyMaterialTheme, clearMaterialTheme, extractSeedFromFile, normalizeSeed } from '../theme-material.js';
 import { showToast } from './toast.js';
@@ -2140,33 +2141,33 @@ class VoiceCoachSettings extends HTMLElement {
         this.innerHTML = `
             <div class="list--row--outer">
                 <div class="list--row--inner option list-row">
-                    <div class="option--name">Voice coach</div>
+                    <div class="option--name" data-i18n="settings.voiceCoach">${t('settings.voiceCoach')}</div>
                     <button type="button" class="option--value btn btn--secondary" data-action="chattiness" ${supported ? '' : 'disabled'}>Off</button>
                 </div>
             </div>
             <div class="list--row--outer voice-coach--detail">
                 <div class="list--row--inner option list-row">
-                    <div class="option--name">Coach tone</div>
+                    <div class="option--name" data-i18n="settings.coachTone">${t('settings.coachTone')}</div>
                     <button type="button" class="option--value btn btn--secondary" data-action="tone">Coach</button>
                 </div>
             </div>
             <div class="list--row--outer voice-coach--detail">
                 <div class="list--row--inner option list-row">
-                    <div class="option--name">Coach voice</div>
+                    <div class="option--name" data-i18n="settings.coachVoice">${t('settings.coachVoice')}</div>
                     <div class="voice-coach__voice">
-                        <select class="input voice-coach__select" data-action="voice" aria-label="Coach voice"></select>
-                        <button type="button" class="btn btn--secondary" data-action="preview">Preview</button>
+                        <select class="input voice-coach__select" data-action="voice" data-i18n-aria="settings.coachVoice" aria-label="${t('settings.coachVoice')}"></select>
+                        <button type="button" class="btn btn--secondary" data-action="preview" data-i18n="settings.coachPreview">${t('settings.coachPreview')}</button>
                     </div>
                 </div>
             </div>
-            ${supported ? '' : '<p class="card__note">This browser has no speech output, so the voice coach can\'t talk here.</p>'}`;
+            ${supported ? '' : `<p class="card__note" data-i18n="settings.noSpeech">${t('settings.noSpeech')}</p>`}`;
         this.fillVoices();
     }
     fillVoices() {
         const select = /** @type {HTMLSelectElement | null} */ (this.querySelector('[data-action=voice]'));
         if(!select) return;
         const voices = this.speech.voices();
-        select.innerHTML = `<option value="">Device default</option>${voices.map(v =>
+        select.innerHTML = `<option value="">${esc(t('settings.deviceDefault'))}</option>${voices.map(v =>
             `<option value="${esc(v.id)}">${esc(v.name)}${v.lang ? ` (${esc(v.lang)})` : ''}</option>`).join('')}`;
         this.update();
     }

@@ -23,6 +23,7 @@ import path from 'node:path';
 import '../src/views/analysis/interval-table.js';
 import '../src/views/partner-setting.js';
 import '../src/views/training/hr-thresholds.js';
+import { GLOSSARY, termKey, termFor } from '../src/views/glossary.js';
 
 describe('i18n module and <language-select>', () => {
     beforeEach(() => {
@@ -233,6 +234,47 @@ describe('full-app i18n coverage & parity', () => {
             expect(Object.prototype.hasOwnProperty.call(fr, key)).toBe(true);
             expect(Object.prototype.hasOwnProperty.call(nl, key)).toBe(true);
         }
+    });
+
+    test('every literal t() key and data-i18n* attribute in src/views exists in en, fr and nl', () => {
+        const files = fs.readdirSync(path.join(process.cwd(), 'src/views'), { recursive: true })
+            .filter((f) => String(f).endsWith('.js'))
+            .map((f) => path.join(process.cwd(), 'src/views', String(f)));
+        const missing = [];
+        let found = 0;
+        for (const file of files) {
+            const src = fs.readFileSync(file, 'utf8');
+            const keys = [
+                ...[...src.matchAll(/\bt\(\s*'([\w.-]+)'/g)].map((m) => m[1]),
+                ...[...src.matchAll(/data-i18n(?:-(?:aria|title|placeholder))?="([\w.-]+)"/g)].map((m) => m[1]),
+                ...[...src.matchAll(/dataset\.i18n\s*=\s*'([\w.-]+)'/g)].map((m) => m[1]),
+            ];
+            for (const key of keys) {
+                found += 1;
+                for (const [lang, dict] of [['en', en], ['fr', fr], ['nl', nl]]) {
+                    if (!Object.prototype.hasOwnProperty.call(dict, key)) missing.push(`${lang} ${key} (${path.relative(process.cwd(), file)})`);
+                }
+            }
+        }
+        expect(found).toBeGreaterThan(500);
+        expect(missing).toEqual([]);
+    });
+
+    test('term tips read the locale: every glossary entry has a title and text in en, fr and nl', () => {
+        for (const key of Object.keys(GLOSSARY)) {
+            for (const dict of [en, fr, nl]) {
+                expect(dict[`term.${key}.title`]?.length).toBeGreaterThan(1);
+                expect(dict[`term.${key}.text`]?.length).toBeGreaterThan(20);
+            }
+        }
+        setLocale('nl', { persist: false });
+        expect(termKey('Conditie')).toBe('fitness');
+        expect(termFor('fitness').title).toBe('Conditie · CTL');
+        setLocale('fr', { persist: false });
+        expect(termKey('Forme')).toBe('form');
+        expect(termFor('powerMatch').text).toMatch(/ERG/);
+        setLocale('en', { persist: false });
+        expect(termKey('Form')).toBe('form');
     });
 
     test('setLocale translates data-i18n-title and data-i18n-placeholder attributes', () => {

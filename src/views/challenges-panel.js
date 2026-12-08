@@ -3,6 +3,11 @@
 // <challenges-panel>: Clubs, Challenges, the builder, Verify in Training
 // Circles and the Trophy Case (Phase 9b Batch 3).
 //
+//   section="challenges"   You > Challenges & Trophy Case: join or add,
+//                          challenges, the builder, the Trophy Case
+//   section="clubs"        You > Circles & clubs: your clubs and Verify
+//   (no section)           all of it
+//
 // Plain words on every line: clubs, challenges, Invite QR, DAFT.fit ID. No
 // keys, event kinds or server names. A club counts only because the rider
 // added it; removing it never deletes a ride.
@@ -12,11 +17,10 @@ import jsQR from 'jsqr';
 import { challenges, clubs, shareCircles, witnessing, daftBackend } from '../daft-backend/index.js';
 import { inviteLink, TITLE_MAX_CHARS, DESCRIPTION_MAX_BYTES, EMBLEMS, checkRules } from '../daft-protocol/challenges.js';
 import { renderQrSvg } from '../daft-backend/qr-code.js';
-import { platform } from '../platform/index.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { proofHeadline } from './challenge-check.js';
-import { publishChallenge, verifyPost, signRequestsHere } from './challenge-actions.js';
+import { publishChallenge, verifyPost } from './challenge-actions.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
 
 /** @param {unknown} s */
@@ -82,30 +86,20 @@ class ChallengesPanel extends HTMLElement {
     /** @type {any} */ this._builder = null;
     /** @type {any[] | null} */ this._circlePosts = null;
     this._verified = new Set();
-    /** @type {any[]} */ this._requests = [];
     /** @type {any} */ this._clubCard = null;
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('submit', (e) => this.onSubmit(e), signal);
     this.addEventListener('input', (e) => this.onInput(e), signal);
     this.addEventListener('change', (e) => this.onInput(e), signal);
     xf.sub('challenges:changed', () => this.render(), signal);
-    xf.sub('sign:requested', () => this.loadRequests(), signal);
     this._offLocale = onLocaleChange(() => this.render());
     this.render();
-    this.loadRequests();
   }
 
   disconnectedCallback() {
     this.abort?.abort();
     this._offLocale?.();
     this.stopScan();
-  }
-
-  async loadRequests() {
-    if (!platform.android) return;
-    const { signRequests } = await import('../daft-backend/phone-service.js');
-    this._requests = await signRequests().catch(() => []);
-    this.render();
   }
 
   /** @param {string} text */
@@ -124,30 +118,18 @@ class ChallengesPanel extends HTMLElement {
 
   render() {
     if (this._builder) { this.innerHTML = this.flashHtml() + this.builderHtml(); return; }
+    const section = this.getAttribute('section');
+    const challengesPart = section !== 'clubs';
+    const clubsPart = section !== 'challenges';
     this.innerHTML = `${this.flashHtml()}
-      ${this.requestsHtml()}
-      ${this.joinHtml()}
-      ${this.clubsHtml()}
-      ${this.challengesHtml()}
-      ${this.circlesHtml()}
-      ${this.trophyHtml()}`;
+      ${challengesPart ? this.joinHtml() : ''}
+      ${clubsPart ? this.clubsHtml() : ''}
+      ${challengesPart ? this.challengesHtml() + this.trophyHtml() : ''}
+      ${clubsPart ? this.circlesHtml() : ''}`;
   }
 
   flashHtml() {
     return this._flash ? `<p class="rm--flash" role="status">${esc(this._flash)}</p>` : '';
-  }
-
-  // ---------- requests from a paired computer (phone) ----------
-
-  requestsHtml() {
-    if (!platform.android || !this._requests.length) return '';
-    const what = (/** @type {any} */ r) => r.type === 'challenge' ? t('ch.req.challenge', { title: r.rules?.title ?? '' })
-      : r.type === 'claim' ? t('ch.req.claim', { title: challenges.definition(r.coordinate)?.rules.title ?? t('ch.unknownChallenge') })
-      : t('ch.req.witness');
-    return `<h4 class="rm--h">${esc(t('ch.req.title'))}</h4>
-      <ul class="rm--list">${this._requests.map((r) => `<li>${esc(what(r))}
-        <button type="button" class="btn rm--btn" data-ch="req-yes" data-arg="${esc(r.id)}">${esc(t('ch.req.confirm'))}</button>
-        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="req-no" data-arg="${esc(r.id)}">${esc(t('ch.req.decline'))}</button></li>`).join('')}</ul>`;
   }
 
   // ---------- join a club or add a challenge ----------
@@ -466,16 +448,6 @@ class ChallengesPanel extends HTMLElement {
       }
       case 'circles-check': this.run(async () => { await this.checkCircles(); }); return;
       case 'trophy-publish': this.run(async () => { await challenges.publishTrophyCase([...(this._trophyPick ?? [])]); return t('ch.trophy.published'); }); return;
-      case 'req-yes': this.run(async () => {
-        const req = this._requests.find((r) => r.id === arg);
-        const res = await (await signRequestsHere()).confirm(req);
-        await this.loadRequests();
-        return res.type === 'claim' && !res.passed ? t('ch.req.notMet') : t('ch.req.done');
-      }); return;
-      case 'req-no': this.run(async () => {
-        await (await signRequestsHere()).decline({ id: arg });
-        await this.loadRequests();
-      }); return;
     }
   }
 

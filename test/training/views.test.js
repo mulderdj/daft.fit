@@ -316,6 +316,10 @@ describe('loads, ratings and health', () => {
         expect(el.textContent).toContain('71');
         expect(el.textContent).toContain('62');
         expect(el.querySelector('.uc-plot > div')).not.toBeNull(); // the chart
+        // today's readiness as on the Feed: HRV below its range and resting HR up
+        const chip = el.querySelector('.readiness-chip');
+        expect(chip.dataset.state).toBe('rest');
+        expect(chip.textContent).toBe('Rest');
         el.data = {today, wellness: []};
         expect(el.hidden).toBe(true);
     });

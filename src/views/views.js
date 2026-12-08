@@ -18,6 +18,7 @@ import './activity-list.js';
 import './ride-storage.js';
 import './partner-setting.js';
 import './connectors-settings.js';
+import './settings-sections.js';
 import './workout-graph.js';
 import './moxy-graph.js';
 import './watch.js';
@@ -39,6 +40,7 @@ import { ReadinessNote } from './readiness-note.js';
 import { readinessSource } from '../training/readiness-source.js';
 import '../sensors.js';
 import './rider-menu.js';
+import { startYouBadge } from './you-page.js';
 import './ride-bike.js';
 import { startNavigation } from './navigation.js';
 
@@ -149,6 +151,7 @@ if(typeof window !== 'undefined') {
 function start() {
     console.log('start views.');
     startNavigation();
+    startYouBadge();
     // a tap on a figure's label explains it (glossary.js)
     if(typeof document !== 'undefined') startTermTips(document);
 }

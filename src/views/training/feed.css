@@ -25,10 +25,8 @@
     .page-head__title { font-size: var(--text-xl); }
 }
 
-.page-head__gear,
 .page-head__layout { flex: none; }
 
-.page-head__gear svg,
 .page-head__layout svg {
     fill: currentColor;
 }

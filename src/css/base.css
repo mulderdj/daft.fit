@@ -280,8 +280,38 @@ body:has(#home-page.active)::before { display: none; }
     white-space: nowrap;
 }
 
-/* phone Ride idle: Ride · Feed · ▶ · Plan · Progress (Settings is in Ride header) */
-.app-bar[data-page="home"][data-mode="idle"] #settings-tab-btn {
+/* phone Ride idle: Ride · Feed · ▶ · Plan · Progress (the photo pill in the Ride header opens You) */
+.app-bar[data-page="home"][data-mode="idle"] #you-tab-btn {
+    display: none;
+}
+
+/* Settings has its own rail item on desktop only; elsewhere it opens from You */
+#menu .app-bar__tab--pinned {
+    display: none;
+}
+
+.app-bar__tab {
+    position: relative;
+}
+
+/* requests from the computer waiting on the phone (You tab) */
+.app-bar__badge {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 6px);
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    color: var(--on-accent);
+    font-size: 10px;
+    font-weight: var(--weight-bold);
+    line-height: 16px;
+    text-align: center;
+}
+
+.app-bar__badge[hidden] {
     display: none;
 }
 
@@ -385,7 +415,7 @@ body:has(#home-page.active)::before { display: none; }
         gap: var(--space-2);
     }
 
-    .app-bar[data-page="home"][data-mode="idle"] #settings-tab-btn {
+    .app-bar[data-page="home"][data-mode="idle"] #you-tab-btn {
         display: flex;
     }
 
@@ -449,13 +479,14 @@ body:has(#home-page.active)::before { display: none; }
         border-right: var(--line-w) solid var(--line);
     }
 
-    .app-bar[data-page="home"][data-mode="idle"] #settings-tab-btn {
+    .app-bar[data-page="home"][data-mode="idle"] #you-tab-btn {
         display: flex;
     }
 
     .app-bar__tabs {
         display: flex;
         flex-direction: column;
+        flex: 1 1 auto;
         gap: var(--space-1);
         order: 1;
     }
@@ -469,6 +500,21 @@ body:has(#home-page.active)::before { display: none; }
 
     .app-bar__tab.active {
         background-color: var(--surface-2);
+    }
+
+    #menu .app-bar__tab--pinned {
+        display: flex;
+        margin-top: auto;
+    }
+
+    /* Settings has its own item here: You stays unlit while it is open */
+    .app-bar__tabs:has(.app-bar__tab--pinned.active) #you-tab-btn {
+        background-color: transparent;
+        color: var(--muted);
+    }
+
+    .app-bar__badge {
+        top: var(--space-1);
     }
 
     /* contextual bottom Ride / Active Session dock to the right of the left rail */
@@ -543,6 +589,11 @@ body:has(#home-page.active)::before { display: none; }
 
     .app-bar__tab-label {
         font-size: var(--text-s);
+    }
+
+    .app-bar__badge {
+        position: static;
+        margin-left: auto;
     }
 }
 

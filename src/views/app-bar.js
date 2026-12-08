@@ -72,18 +72,6 @@ class AppBar extends HTMLElement {
         this.$menu?.addEventListener('click', () => this.toggleMenu(), signal);
         this.querySelector('.app-bar__tabs')?.addEventListener('click', () => this.closeMenu(), signal);
 
-        // Settings quick-access buttons that open <rider-menu> directly on Profile or Account
-        document.addEventListener('click', e => {
-            const btn = e.target instanceof Element ? e.target.closest('[data-open-rider-tab]') : null;
-            if(!btn) return;
-            const tab = btn.getAttribute('data-open-rider-tab') || 'profile';
-            const menu = /** @type {any} */ (document.querySelector('rider-menu'));
-            if(menu?.open) {
-                menu.tab = tab;
-                menu.open();
-            }
-        }, signal);
-
         document.addEventListener('keydown', e => {
             if(e.key === 'Escape' && this.hasAttribute('data-menu-open')) {
                 e.preventDefault();

@@ -8,10 +8,11 @@
 import { xf } from '../functions.js';
 import { sensors } from '../sensors.js';
 import { confirmAction } from './confirm.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Bind filtering, saved-sensor controls, and the "+ Add device" picker
- * to a `.settings__devices` section.
+ * to the Settings sensor list (`[data-device-list]`).
  * @param {HTMLElement|null} section
  * @returns {{refresh: () => void, destroy: () => void}|null}
  */
@@ -49,7 +50,8 @@ function initDeviceList(section) {
     if(!$empty) {
         $empty = document.createElement('p');
         $empty.className = 'card__note devices-empty';
-        $empty.textContent = 'No connected or paired devices yet.';
+        $empty.dataset.i18n = 'devices.none';
+        $empty.textContent = t('devices.none');
         section.append($empty);
     }
 
@@ -58,7 +60,8 @@ function initDeviceList(section) {
         $add = document.createElement('button');
         $add.type = 'button';
         $add.className = 'btn btn--secondary devices-add';
-        $add.textContent = '+ Add device';
+        $add.dataset.i18n = 'devices.add';
+        $add.textContent = t('devices.add');
         $add.setAttribute('aria-expanded', 'false');
         section.append($add);
     }
@@ -75,7 +78,7 @@ function initDeviceList(section) {
     if(!$auto) {
         $auto = document.createElement('label');
         $auto.className = 'devices-auto';
-        $auto.innerHTML = '<input type="checkbox" class="devices-auto__input"> <span>Auto-reconnect saved sensors</span>';
+        $auto.innerHTML = `<input type="checkbox" class="devices-auto__input"> <span data-i18n="devices.autoReconnect">${t('devices.autoReconnect')}</span>`;
         $auto.hidden = true;
         section.append($auto);
     }
@@ -116,7 +119,7 @@ function initDeviceList(section) {
             return;
         }
         entry.$footer.hidden = false;
-        entry.$footer.innerHTML = `<button type="button" class="btn btn--quiet btn--danger device-card--forget" data-forget-device="${savedId}">Forget</button>`;
+        entry.$footer.innerHTML = `<button type="button" class="btn btn--quiet btn--danger device-card--forget" data-forget-device="${savedId}" data-i18n="devices.forget">${t('devices.forget')}</button>`;
     }
 
     function refresh() {
@@ -172,9 +175,9 @@ function initDeviceList(section) {
         const id = btn.dataset.forgetDevice;
         if(!id) return;
         const ok = await confirmAction({
-            title: 'Forget this sensor?',
-            message: 'It will no longer connect automatically. You can pair it again later.',
-            confirmLabel: 'Forget',
+            title: t('devices.forgetTitle'),
+            message: t('devices.forgetText'),
+            confirmLabel: t('devices.forget'),
             danger: true,
         });
         if(!ok) return;
@@ -197,7 +200,7 @@ function initDeviceList(section) {
 }
 
 if(typeof document !== 'undefined') {
-    const start = () => initDeviceList(/** @type {HTMLElement|null} */ (document.querySelector('.settings__devices')));
+    const start = () => initDeviceList(/** @type {HTMLElement|null} */ (document.querySelector('[data-device-list]')));
     if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once: true});
     else start();
 }

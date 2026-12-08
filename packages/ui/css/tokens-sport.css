@@ -82,6 +82,11 @@ body {
     --zone-yellow: var(--zone-5);
     --zone-orange: var(--zone-6);
     --zone-red:    var(--zone-7);
+
+    /* readiness: one state set on Feed, Ride and Progress */
+    --readiness-ready:     var(--good);
+    --readiness-take-care: var(--warn);
+    --readiness-rest:      var(--danger);
 }
 
 @media (min-width: 2200px) and (min-height: 1100px) {

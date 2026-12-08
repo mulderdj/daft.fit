@@ -89,9 +89,6 @@ class TrainingPage extends HTMLElement {
                 ${this.view === 'progress' ? `<button type="button" class="btn btn--icon page-head__layout" data-tl-edit data-i18n-aria="layout.editLayout" data-i18n-title="layout.editLayout" aria-label="${esc(t('layout.editLayout'))}" title="${esc(t('layout.editLayout'))}" aria-pressed="false">
                     <svg width="22" height="22" aria-hidden="true"><use href="#icon-dashboard"></use></svg>
                 </button>` : ''}
-                <button type="button" class="btn btn--icon page-head__gear" data-go="settings" data-i18n-aria="nav.settings" data-i18n-title="nav.settings" aria-label="${esc(t('nav.settings'))}" title="${esc(t('nav.settings'))}">
-                    <svg width="22" height="22" aria-hidden="true"><use href="#icon-settings"></use></svg>
-                </button>
             </header>`;
         const status = `<p class="tp-status card__note" hidden></p>`;
         if(this.view === 'feed') {
@@ -104,6 +101,7 @@ class TrainingPage extends HTMLElement {
                 <div class="training training--feed">
                     <readiness-card class="card tp-readiness"></readiness-card>
                     <next-up class="card tp-next"></next-up>
+                    <week-card class="card tp-week"></week-card>
                     <activity-feed class="tp-feed"></activity-feed>
                 </div>
                 <day-dialog></day-dialog>`;
@@ -111,7 +109,6 @@ class TrainingPage extends HTMLElement {
             this.innerHTML = `${head}${status}
                 <div class="training training--plan">
                     <training-calendar class="card tp-calendar"></training-calendar>
-                    <week-card class="card tp-week"></week-card>
                 </div>
                 <day-dialog></day-dialog>`;
         } else {

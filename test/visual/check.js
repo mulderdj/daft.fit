@@ -18,14 +18,16 @@ const { chromium } = require('playwright-core');
 
 const PAGES = {
     ride:     '#home-tab-btn',
-    riders:   '#home-tab-btn', // the rider menu dialog, opened from the Ride page
     training: '#training-tab-btn',
     plan:     '#plan-tab-btn',
     progress: '#progress-tab-btn',
+    you:      '#you-tab-btn',
+    'you-profile':    ['#you-tab-btn', '#you-page [data-you-row="profile"]'],
+    'you-challenges': ['#you-tab-btn', '#you-page [data-you-row="challenges"]'],
     'training-day': '#plan-tab-btn', // today's day dialog on the Plan page's calendar
     // pages without a tab of their own: reached in steps
     workouts: ['#plan-tab-btn', '#plan-page [data-go="workouts"]'],          // Plan → Library
-    settings: ['#training-tab-btn', '#training-page [data-go="settings"]'],  // the gear in a page header
+    settings: ['#you-tab-btn', '#you-page [data-you="settings"]'],  // the gear in the You header
     // the ride page (#ride=<id>), for the seeded workout ride and the outdoor ride without power
     'ride-analysis': 'ride:seed-2',
     'ride-analysis-outdoor': 'ride:seed-outdoor',
@@ -250,20 +252,13 @@ async function main() {
                     await page.locator('#plan-page .cal-day.is-today .cal-open').first().click();
                     await page.waitForTimeout(400);
                 }
-                if(name === 'riders') {
-                    // while riding, very short screens hide the header (and the pill)
-                    const pill = page.locator('.rm--pill').first();
-                    if(!(await pill.isVisible())) { missing.add(`riders @ ${sizeName} (pill hidden while riding)`); continue; }
-                    await pill.click();
-                    await page.waitForTimeout(400);
-                }
                 const problems = [];
                 // rotate first: inspect() writes long test values into the tiles
                 if(name === 'ride' && size.phone && sizeName === 'phone') problems.push(...await rotateCheck(page));
                 problems.push(...await page.evaluate(inspect, {isPhone: !!size.phone, longValues: name === 'ride'}));
                 await page.screenshot({path: path.join(outDir, `${name}-${sizeName}-${theme}${lang === 'en' ? '' : `-${lang}`}.png`)});
                 for(const p of problems) failures.push(`${where}: ${p}`);
-                if(name === 'riders' || name === 'training-day') {
+                if(name === 'training-day') {
                     await page.keyboard.press('Escape');
                     await page.waitForTimeout(200);
                 }

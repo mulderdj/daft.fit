@@ -3,6 +3,7 @@
 //
 
 import { dayToDate } from '../../training/dates.js';
+import { t } from '../../i18n/index.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -75,4 +76,9 @@ const LOAD_TITLES = {
 function loadTag(source) { return LOAD_TAGS[source] ?? ''; }
 function loadTitle(source) { return LOAD_TITLES[source] ?? ''; }
 
-export { esc, fmtDuration, fmtHours, fmtDay, fmtMonth, fmtTss, sportLabel, sportLabelFor, syncCounts, garminCounts, loadTag, loadTitle };
+// a sentence that sends the rider to where a setting lives: {link} becomes a link there
+function linkedText(key, href, labelKey) {
+    return esc(t(key)).replace('{link}', `<a class="btn btn--quiet" href="${href}">${esc(t(labelKey))}</a>`);
+}
+
+export { esc, fmtDuration, fmtHours, fmtDay, fmtMonth, fmtTss, sportLabel, sportLabelFor, syncCounts, garminCounts, loadTag, loadTitle, linkedText };

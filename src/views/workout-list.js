@@ -35,6 +35,11 @@ const options = `
             <use href="#icon-more_vert">
         </svg>`;
 
+/** A route (a course from a .gpx, .tcx or .fit file): points to follow, no intervals. */
+function isRoute(workout) {
+    return exists(workout?.points) && !exists(workout?.intervals);
+}
+
 function workoutTemplate(workout) {
     let duration = '';
     if(workout.meta.duration) {
@@ -90,6 +95,7 @@ class WorkoutList extends HTMLElement {
         this.query = '';
         this.category = 'all';
         this.durationBand = 'all';
+        this.kind = 'workouts';
     }
     postInit() { return; }
     connectedCallback() {
@@ -100,6 +106,10 @@ class WorkoutList extends HTMLElement {
         xf.sub(`db:workouts`, this.onWorkouts.bind(this), this.signal);
         xf.sub('db:workout',  this.onWorkout.bind(this), this.signal);
         xf.sub(`db:ftp`,      this.onFTP.bind(this), this.signal);
+        // #workouts/routes opens the Library on its routes
+        window.addEventListener('workouts:kind', e => this.setKind(/** @type {CustomEvent} */ (e).detail), this.signal);
+        // back on workouts once the rider leaves the Library, as its address is
+        xf.sub('db:page', p => { if(p !== 'workouts' && this.kind !== 'workouts') this.setKind('workouts'); }, this.signal);
         this._offLocale = onLocaleChange(() => this.applyLocale());
     }
     disconnectedCallback() {
@@ -108,6 +118,11 @@ class WorkoutList extends HTMLElement {
         this._offLocale = null;
     }
     applyLocale() {
+        const kind = this.querySelector('.workouts__kind');
+        if(kind) {
+            kind.setAttribute('aria-label', t('workouts.kindAria'));
+            for(const b of kind.querySelectorAll('[data-kind]')) b.textContent = t(b.getAttribute('data-kind') === 'routes' ? 'workouts.routes' : 'workouts.workouts');
+        }
         const search = this.querySelector('.workouts__search');
         if(search) {
             search.setAttribute('placeholder', t('workouts.searchPlaceholder'));
@@ -133,6 +148,10 @@ class WorkoutList extends HTMLElement {
         if(this.$items) return;
         this.innerHTML = `
             <div class="workouts__filters">
+                <div class="segmented workouts__kind" role="group" aria-label="${escapeHtml(t('workouts.kindAria'))}">
+                    <button type="button" class="segmented__opt" data-kind="workouts" aria-pressed="true">${escapeHtml(t('workouts.workouts'))}</button>
+                    <button type="button" class="segmented__opt" data-kind="routes" aria-pressed="false">${escapeHtml(t('workouts.routes'))}</button>
+                </div>
                 <input type="search" class="input workouts__search" placeholder="${escapeHtml(t('workouts.searchPlaceholder'))}" aria-label="${escapeHtml(t('workouts.searchAria'))}">
                 <select class="input workouts__cat" aria-label="${escapeHtml(t('workouts.filterCategoryAria'))}">
                     <option value="all">${escapeHtml(t('workouts.allCategories'))}</option>
@@ -153,6 +172,22 @@ class WorkoutList extends HTMLElement {
         this.$search.addEventListener('input', () => { this.query = this.$search.value.trim().toLowerCase(); this.renderItems(); }, this.signal);
         this.$cat.addEventListener('change', () => { this.category = this.$cat.value; this.renderItems(); }, this.signal);
         this.$dur.addEventListener('change', () => { this.durationBand = this.$dur.value; this.renderItems(); }, this.signal);
+        this.querySelector('.workouts__kind')?.addEventListener('click', e => {
+            const b = /** @type {Element} */ (e.target).closest('[data-kind]');
+            if(!b) return;
+            this.setKind(b.getAttribute('data-kind'));
+            // the address follows, so Back and a reload keep the choice
+            if(typeof location !== 'undefined' && /^#workouts(\/routes)?$/i.test(location.hash)) {
+                try { history.replaceState({page: 'workouts'}, '', this.kind === 'routes' ? '#workouts/routes' : '#workouts'); } catch(_) {}
+            }
+        }, this.signal);
+    }
+
+    /** Show workouts or routes. @param {string} kind */
+    setKind(kind) {
+        this.kind = kind === 'routes' ? 'routes' : 'workouts';
+        for(const b of this.querySelectorAll('.workouts__kind [data-kind]')) b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === this.kind));
+        this.renderItems();
     }
     getWidth() {
         return window.innerWidth;
@@ -194,13 +229,14 @@ class WorkoutList extends HTMLElement {
             .map(w => String(w?.meta?.category ?? '').trim())
             .filter(Boolean))];
         const prev = this.category;
-        this.$cat.innerHTML = `<option value="all">All categories</option>${cats.map(c =>
+        this.$cat.innerHTML = `<option value="all">${escapeHtml(t('workouts.allCategories'))}</option>${cats.map(c =>
             `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}`;
         this.category = cats.includes(prev) ? prev : 'all';
         this.$cat.value = this.category;
     }
     filteredState() {
         return (this.state ?? []).filter(w => {
+            if((this.kind === 'routes') !== isRoute(w)) return false;
             if(models.workout.isFreeRide(w) && !this.query && this.category === 'all' && this.durationBand === 'all') return true;
             if(this.query) {
                 const hay = `${w?.meta?.name ?? ''} ${w?.meta?.category ?? ''} ${w?.meta?.description ?? ''}`.toLowerCase();
@@ -238,7 +274,7 @@ class WorkoutList extends HTMLElement {
         const list = this.filteredState();
         this.$items.innerHTML = list.length
             ? this.stateToHtml(list, this.ftp, this.workout)
-            : `<p class="card__note workouts__empty">No workouts match your filter.</p>`;
+            : `<p class="card__note workouts__empty">${this.kind === 'routes' && !(this.state ?? []).some(isRoute) ? escapeHtml(t('workouts.noRoutes')) : 'No workouts match your filter.'}</p>`;
     }
     render() {
         this.ensureShell();

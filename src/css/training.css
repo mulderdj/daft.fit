@@ -48,13 +48,35 @@
 /* ---------- readiness ---------- */
 
 .rd {
-    --rd-color: var(--good);
+    --rd-color: var(--readiness-ready);
     display: grid;
     gap: var(--space-2);
 }
 
-.rd[data-state="take-care"] { --rd-color: var(--warn); }
-.rd[data-state="rest"]      { --rd-color: var(--danger); }
+.rd[data-state="take-care"] { --rd-color: var(--readiness-take-care); }
+.rd[data-state="rest"]      { --rd-color: var(--readiness-rest); }
+
+/* today's readiness, as a chip (Progress > Health) */
+.readiness-chip {
+    --rd-color: var(--readiness-ready);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--rd-color);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.readiness-chip::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background-color: var(--rd-color);
+}
+
+.readiness-chip[data-state="take-care"] { --rd-color: var(--readiness-take-care); }
+.readiness-chip[data-state="rest"]      { --rd-color: var(--readiness-rest); }
 
 .rd-dot {
     flex: none;
@@ -415,6 +437,10 @@
     color: var(--muted);
     font-size: var(--text-xs);
     font-weight: var(--weight-regular);
+}
+
+.hc-title .readiness-chip {
+    margin-left: var(--space-2);
 }
 
 .hc-grid {

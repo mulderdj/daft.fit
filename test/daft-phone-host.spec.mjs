@@ -440,7 +440,7 @@ test('audit: no pairing or sync module can read the rider\'s secret; the v1 key-
   const wirePaths = [
     'src/daft-protocol/pairing-v2.ts', 'src/daft-protocol/device-sync.ts',
     'src/daft-backend/phone-host.js', 'src/daft-backend/phone-data.js', 'src/daft-backend/phone-link.js',
-    'src/platform/android/phone-link.js', 'src/views/computer-connect.js', 'src/views/phone-connect.js',
+    'src/platform/android/phone-link.js', 'src/views/computer-connect.js', 'src/views/phone-connect.js', 'src/views/phone-requests.js',
     'electron/pairing-transport.cjs',
   ];
   // the rider's secret is reached only through these (backend.js identity manager)

@@ -262,7 +262,7 @@ class Mode extends BaseModel {
 
 class Page extends BaseModel {
     postInit() {
-        this.values = ['settings', 'home', 'training', 'plan', 'progress', 'workouts', 'analysis'];
+        this.values = ['settings', 'you', 'home', 'training', 'plan', 'progress', 'workouts', 'analysis'];
     }
     defaultValue() { return 'home'; }
     defaultIsValid(value) { return this.values.includes(value); }

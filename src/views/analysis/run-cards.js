@@ -11,7 +11,7 @@
 //                                  shoes: {rideId, load(id), choose(id, shoeId)}
 //
 
-import { esc } from '../training/format.js';
+import { esc, linkedText } from '../training/format.js';
 import { fmtPace } from '../../analysis/run.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
 
@@ -92,7 +92,7 @@ class RunCards extends HTMLElement {
         if(num(r.decoupling)) items.push(['Decoupling', t('analysis.decoupling'), `${r.decoupling.toFixed(1)}<small> %</small>`,
             r.decoupling < 5 ? 'steady: heart rate held with pace' : 'heart rate drifted up against pace']);
         if(num(r.avgPower)) items.push(['Power', t('analysis.power'), `${r.avgPower}<small> W</small>`, 'running power']);
-        const note = num(r.rtss) ? '' : 'Set your running threshold pace in Profile & Thresholds (or Settings) to see this run\'s load (rTSS).';
+        const note = num(r.rtss) ? '' : linkedText('place.thresholdPace', '#you/profile', 'settings.profileThresholds');
         return this.card('run-pace', esc(t('analysis.pace')), this.facts(items), note);
     }
 

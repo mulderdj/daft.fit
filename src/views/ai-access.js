@@ -1,6 +1,6 @@
 // @ts-check
 //
-// <ai-access>: Account > AI Access, in the desktop app only. Named keys for AI
+// <ai-access>: Settings > Connectors > AI Access, in the desktop app only. Named keys for AI
 // apps, each with what it may do; a new key is shown once and only here (the
 // app keeps its hash, electron/ai-grants.cjs).
 //
@@ -37,7 +37,8 @@ class AiAccess extends HTMLElement {
         const signal = {signal: this._abort.signal};
         this.addEventListener('click', e => this._onClick(e), signal);
         this.addEventListener('submit', e => this._onSubmit(e), signal);
-        // closing the account dialog takes the key off the screen
+        // leaving Settings unmounts this (disconnectedCallback), and closing
+        // a dialog around it, if any, takes the key off the screen too
         this.closest('dialog')?.addEventListener('close', () => { this._token = ''; this.render(); }, signal);
         this._unsubLocale = onLocaleChange(() => this.render());
         this.render();

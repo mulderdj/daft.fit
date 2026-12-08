@@ -18,7 +18,7 @@ import { isHard, easier, recoverySpin } from '../training/readiness.js';
 import { esc, fmtDay } from './training/format.js';
 
 const UNDO_MS = 10000;
-const WORD = {'take-care': 'Take care', 'rest': 'Rest'};
+const WORD_KEY = {'take-care': 'training.takeCare', 'rest': 'training.rest'};
 const notNowKey = () => riders.key('readiness:notNow');
 
 class ReadinessNote extends HTMLElement {
@@ -72,15 +72,15 @@ class ReadinessNote extends HTMLElement {
               isHard(e.workout, c.ftp);
         if(!show) { this.hidden = true; this.innerHTML = ''; return; }
         const state = c.verdict.state;
-        const name = e.workout.meta?.name ?? 'This workout';
+        const name = e.workout.meta?.name ?? t('ride.thisWorkout');
         this.innerHTML = `
             <div class="rn" data-state="${state}" role="status">
-                <p class="rn-text"><strong>${WORD[state]}.</strong> ${esc(c.verdict.reasons?.[0] ?? '')} — and ${esc(name)} is hard.</p>
+                <p class="rn-text"><strong>${esc(t(WORD_KEY[state]))}.</strong> ${esc(t('ride.isHard', {reason: c.verdict.reasons?.[0] ?? '', name}))}</p>
                 <div class="rn-actions cluster cluster--wrap">
                     ${state === 'take-care' ? `<button type="button" class="btn btn--primary" data-rn="easier">${esc(t('ride.easier'))}</button>` : ''}
                     ${state === 'rest' ? `<button type="button" class="btn btn--primary" data-rn="recovery">${esc(t('ride.recoverySpin'))}</button>` : ''}
-                    ${c.nextFree ? `<button type="button" class="btn btn--secondary" data-rn="move">Move to ${esc(fmtDay(c.nextFree, {weekday: 'short', day: 'numeric', month: 'short'}))}</button>` : ''}
-                    <button type="button" class="btn btn--secondary" data-rn="later">Not now</button>
+                    ${c.nextFree ? `<button type="button" class="btn btn--secondary" data-rn="move">${esc(t('ride.moveTo', {day: fmtDay(c.nextFree, {weekday: 'short', day: 'numeric', month: 'short'})}))}</button>` : ''}
+                    <button type="button" class="btn btn--secondary" data-rn="later">${esc(t('ride.notNow'))}</button>
                 </div>
             </div>`;
         this.hidden = false;
@@ -131,13 +131,13 @@ class ReadinessNote extends HTMLElement {
             const workout = what === 'easier' ? easier(e.workout, c.ftp) : recoverySpin();
             await actions.replacePlanWorkout(e.id, workout);
             await actions.rideWorkout(e.id);
-            this.showUndo(`Changed to ${workout.meta.name}.`, async () => {
+            this.showUndo(t('ride.changedTo', {name: workout.meta.name}), async () => {
                 await actions.restorePlanWorkout(e.id);
                 await actions.rideWorkout(e.id);
             });
         } else if(what === 'move' && c.nextFree) {
             await actions.movePlanEntry(e.id, c.nextFree);
-            this.showUndo(`Moved to ${fmtDay(c.nextFree, {weekday: 'long', day: 'numeric', month: 'long'})}.`, async () => {
+            this.showUndo(t('ride.movedTo', {day: fmtDay(c.nextFree, {weekday: 'long', day: 'numeric', month: 'long'})}), async () => {
                 await actions.movePlanEntry(e.id, c.today);
             });
         }

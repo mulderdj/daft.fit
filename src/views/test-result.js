@@ -13,7 +13,7 @@
 
 import { xf } from '../functions.js';
 import { modelSettings } from '../training/rider-model-settings.js';
-import { esc } from './training/format.js';
+import { esc, linkedText } from './training/format.js';
 
 const NAMES = {'3-12': '3 + 12 min Test', 'ramp': 'Ramp Test', '20min': '20 min Test', '2x8': '2 × 8 min Test', 'sprint': 'Sprint Test'};
 const kj = j => `${(j / 1000).toFixed(1)} kJ`;
@@ -87,7 +87,7 @@ class TestResult extends HTMLElement {
             const wkg = v.peakWkg !== undefined ?
                   `<dl class="tr-values">${row('Peak', `${v.peakWkg} W/kg`, 'peak-wkg')}${row('Best 5 s', `${v.best5Wkg} W/kg`, 'best5-wkg')}</dl>` : '';
             return `<dl class="tr-values tr-main">${row('Peak', `${v.peak} W`, 'peak')}${row('Best 5 s', `${v.best5} W`, 'best5')}</dl>${wkg}
-                <p class="tr-note">From ${v.sprints} sprint${v.sprints === 1 ? '' : 's'}.${v.peakWkg === undefined ? ' Set your weight in Settings to see W/kg.' : ''}</p>`;
+                <p class="tr-note">From ${v.sprints} sprint${v.sprints === 1 ? '' : 's'}.${v.peakWkg === undefined ? ` ${linkedText('place.weightWkg', '#you/profile', 'settings.profileThresholds')}` : ''}</p>`;
         }
         const detail = test === 'ramp' ? row('Best minute', `${v.best60} W`) :
                        test === '20min' ? row('20 min', `${v.p20} W`) :
