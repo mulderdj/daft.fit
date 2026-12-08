@@ -47,6 +47,7 @@ rest         raw ciphertext bytes: AES-256-GCM( compress( payload ) ) via WebCry
   idb: { <store>: [records…] },            // every store in DEFAULT_STORES
   local: { <key>: <value> },                // every rider-scoped localStorage key
   connectors: { garmin, intervals, … },     // opened from the vault, re-sealed on restore
+  rider: { name, avatar },                  // the athlete's name and photo
   identity: { createdAt } }                 // the nsec itself is only in the header's ncryptsec
 ```
 

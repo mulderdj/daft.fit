@@ -19,7 +19,7 @@ const NCRYPTSEC_KEY = 'daftfit:backup:ncryptsec.v1';
 /**
  * @param {{
  *   identity: {ensureIdentity(): {secretKey: Uint8Array, pubkey: string}, setSecretKey(sk: Uint8Array): any},
- *   riders: {current(): {id: string, name: string}, key(k: string): string},
+ *   riders: {current(): {id: string, name: string, avatar?: string}, key(k: string): string, rename(id: string, name: string): void, setAvatar(id: string, avatar: string | null): void},
  *   local: Storage,
  *   durable: {getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void},
  *   idb: import('./rider-data.js').RiderDeps['idb'],
@@ -51,13 +51,22 @@ function createBackups({identity, riders, local, durable, idb, vault, app = '', 
         durable.setItem(riders.key(NCRYPTSEC_KEY), JSON.stringify({ncryptsec, pubkey: id.pubkey}));
     }
 
+    /** The name and photo, kept in this device's list of athletes. Older backups have only the name, in the header. @param {any} opened */
+    function applyProfile({header, payload}) {
+        const {id} = riders.current();
+        const name = payload.rider?.name ?? header.rider?.name;
+        if(typeof name === 'string' && name) riders.rename(id, name);
+        if(!payload.rider) return;
+        try { riders.setAvatar(id, payload.rider.avatar ?? null); } catch(_) { /* a photo this app can't use: the rest is restored */ }
+    }
+
     async function createBackup({suffix = ''} = {}) {
         const ncryptsec = ncryptsecNow();
         if(!ncryptsec) throw new BackupError('weak-passphrase', 'Set a backup passphrase first.');
         const id = identity.ensureIdentity();
         const rider = riders.current();
         const at = now();
-        const payload = await collectRider(riderDeps());
+        const payload = {...await collectRider(riderDeps()), rider: {name: rider.name, avatar: rider.avatar ?? null}};
         const {bytes} = await writeBackupFile({secretKey: id.secretKey, pubkey: id.pubkey, ncryptsec, payload, riderName: rider.name, app, now: at});
         return {bytes, name: backupFileName(rider.name, id.pubkey, at, suffix)};
     }
@@ -77,6 +86,7 @@ function createBackups({identity, riders, local, durable, idb, vault, app = '', 
         const result = await applyRider(opened.payload, riderDeps());
         identity.setSecretKey(opened.secretKey);
         durable.setItem(riders.key(NCRYPTSEC_KEY), JSON.stringify({ncryptsec: opened.ncryptsec, pubkey: opened.pubkey}));
+        applyProfile(opened);
         return {...result, pubkey: opened.pubkey, createdAt: opened.header.createdAt, beforeRestore};
     }
 

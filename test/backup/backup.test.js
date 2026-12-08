@@ -54,11 +54,20 @@ function memIdentity(sk = newKey()) {
     };
 }
 
-function device({riderId = 'default', name = 'Ana', local = {}, idb = {}, vault = {}, sk} = {}) {
+function device({riderId = 'default', name = 'Ana', avatar, local = {}, idb = {}, vault = {}, sk} = {}) {
     const storage = memStorage(local);
+    const rider = {id: riderId, name, ...(avatar ? {avatar} : {})};
     const deps = {
         identity: memIdentity(sk),
-        riders: {current: () => ({id: riderId, name}), key: (k) => riderId === 'default' ? k : `rider:${riderId}:${k}`},
+        riders: {
+            current: () => rider,
+            rename: (id, n) => { if(id === rider.id) rider.name = n; },
+            setAvatar: (id, a) => {
+                if(a === 'bad') throw new Error('Invalid avatar.');
+                if(id === rider.id) { if(a) rider.avatar = a; else delete rider.avatar; }
+            },
+            key: (k) => riderId === 'default' ? k : `rider:${riderId}:${k}`,
+        },
         local: storage, durable: storage, idb: memIdb(idb), vault: memVault(vault),
         app: 'test', now: () => new Date(2026, 11, 8, 19, 30, 5),
     };
@@ -174,6 +183,36 @@ describe('createBackups', () => {
         expect(b.vault.saveCredentials).toHaveBeenCalledWith('garmin', {apiKey: 'garmin-key-123'}, {connectedAt: 1});
         expect(b.vault.wipeCredentials).toHaveBeenCalledWith('intervals');
         expect(b.backups.hasPassphrase()).toBe(true);                    // scheduled backups go on without asking
+    });
+
+    test('the athlete\'s name and photo come back', async () => {
+        const a = device({riderId: 'r1', name: 'Ana', avatar: 'data:image/webp;base64,AAAA'});
+        a.backups.setPassphrase(PASS);
+        const {bytes} = await a.backups.createBackup();
+        expect(new TextDecoder().decode(bytes)).not.toContain('data:image');   // the photo is in the encrypted part
+        const b = device({name: 'Athlete 1'});
+        await b.backups.restoreBackup(bytes, PASS);
+        expect(b.riders.current()).toEqual({id: 'default', name: 'Ana', avatar: 'data:image/webp;base64,AAAA'});
+    });
+
+    test('a backup from before that: the name from the file, the photo here stays', async () => {
+        const sk = newKey();
+        const {bytes} = await writeBackupFile({
+            secretKey: sk, pubkey: derivePublicKey(sk), ncryptsec: makeNcryptsec(sk, PASS), riderName: 'Ana',
+            payload: {v: 1, local: {}, idb: {}, connectors: {}},
+        });
+        const b = device({name: 'Athlete 1', avatar: 'mine'});
+        await b.backups.restoreBackup(bytes, PASS);
+        expect(b.riders.current()).toEqual({id: 'default', name: 'Ana', avatar: 'mine'});
+    });
+
+    test('a photo this app can\'t use does not stop the restore', async () => {
+        const a = device({avatar: 'bad'});
+        a.backups.setPassphrase(PASS);
+        const {bytes} = await a.backups.createBackup();
+        const b = device({name: 'Athlete 1'});
+        await expect(b.backups.restoreBackup(bytes, PASS)).resolves.toMatchObject({connectorsFailed: []});
+        expect(b.riders.current().name).toBe('Ana');
     });
 
     test('a sign-in that can\'t be opened yet fails the backup instead of leaving it out', async () => {
