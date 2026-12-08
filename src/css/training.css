@@ -128,21 +128,27 @@
 
 /* Edit layout (see training-layout.js; the edit bar on each card is .le-bar in ride.css) */
 .tl-edit {
+    position: fixed;
+    top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: var(--z-modal);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    margin-bottom: var(--space-3);
+    width: min(calc(100vw - var(--space-4)), 44rem);
     padding: var(--space-2) var(--space-3);
     border: var(--line-w) solid var(--accent);
     border-radius: var(--radius-m);
     background-color: var(--surface);
+    box-shadow: var(--shadow);
 }
 
 .tl-edit[hidden] { display: none; }
 .tl-inspector-host:empty { display: none; }
-.tl-inspector-host { margin-bottom: var(--space-3); }
+.tl-inspector-host { margin: 0; }
 .tl-edit__actions button { min-height: var(--tap); }
 .tl-edit__note { color: var(--muted); font-size: var(--text-s); }
 
