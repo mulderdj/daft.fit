@@ -40,7 +40,8 @@ describe('dropdowns open the DAFT option sheet', () => {
         expect(rows.map(r => r.textContent.trim())).toEqual(['Road', 'Gravel', 'TT']);
         expect(rows[1].getAttribute('aria-selected')).toBe('true');
         expect(rows[2].getAttribute('aria-disabled')).toBe('true');
-        expect(document.activeElement).toBe(rows[1]);
+        expect(document.activeElement.getAttribute('role')).toBe('listbox');
+        expect(document.activeElement.getAttribute('aria-activedescendant')).toBe(rows[1].id);
     });
 
     test('picking sets the value, fires change once, closes and returns focus', () => {

@@ -130,8 +130,11 @@ const CHEVRON_R = '<svg aria-hidden="true"><use href="#icon-chevron_right"></use
 
 // ---------- option sheet (for <select>) ----------
 
-/** @param {HTMLSelectElement} sel */
-function openSelect(sel) {
+/**
+ * @param {HTMLSelectElement} sel
+ * @param {boolean} [byKey] opened from the keyboard: focus shows on the current option
+ */
+function openSelect(sel, byKey = false) {
     const name = fieldName(sel);
     let idx = 0;
     /** @type {HTMLOptionElement[]} */
@@ -195,7 +198,13 @@ function openSelect(sel) {
             else if(e.key === 'End') { e.preventDefault(); focusRow(rows.length - 1); }
             else if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if(at >= 0) choose(at); }
         });
-        focusRow(current);
+        if(byKey) focusRow(current);
+        else {
+            // a tap: no focus ring, but the list holds focus for a screen reader and the arrows
+            if(rows[current]) listEl.setAttribute('aria-activedescendant', rows[current].id);
+            listEl.focus({preventScroll: true});
+            rows[current]?.scrollIntoView?.({block: 'nearest'});
+        }
     });
 }
 
@@ -376,8 +385,8 @@ function openDate(input) {
 // ---------- taking over from the system ----------
 
 /** @param {HTMLElement} el */
-function open(el) {
-    if(el instanceof HTMLSelectElement) openSelect(el);
+function open(el, byKey = false) {
+    if(el instanceof HTMLSelectElement) openSelect(el, byKey);
     else openDate(/** @type {HTMLInputElement} */ (el));
 }
 
@@ -412,7 +421,7 @@ function startDaftPickers(root = globalThis.document) {
             || (!isSelect && e.key === 'Enter' && !e.altKey);
         if(!opens) return;
         e.preventDefault();
-        open(el);
+        open(el, true);
     }, true);
 
     // code that asks for the system's picker gets ours
