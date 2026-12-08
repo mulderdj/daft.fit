@@ -1,7 +1,7 @@
 {
     "_": "Material Symbols Rounded (weight 400) the app uses, by name; '-fill' is the filled twin. Brand glyphs live in brand/. The sprite is built into index.html by vite.config.mjs (scripts/icon-sprite.mjs).",
     "material": [
-        "add", "arrow_back", "bluetooth", "bolt", "calendar_month", "chat_bubble", "chevron_right", "close", "dashboard",
+        "add", "arrow_back", "bluetooth", "bolt", "calendar_month", "chat_bubble", "check", "chevron_left", "chevron_right", "close", "dashboard",
         "delete", "description", "device_thermostat", "download", "drag_indicator", "ecg_heart",
         "fullscreen", "fullscreen_exit", "home", "keyboard_arrow_down", "list", "location_on", "lock",
         "lock_open", "memory", "menu", "more_vert", "my_location", "pause", "person", "play_arrow",

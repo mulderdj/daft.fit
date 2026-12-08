@@ -2,6 +2,7 @@
 import { xf } from '../functions.js';
 import './connection-switch.js';
 import { startTermTips } from './term-tips.js';
+import { startDaftPickers } from './daft-picker.js';
 import './device-list.js';
 import './language-select.js';
 import './welcome.js';
@@ -155,6 +156,7 @@ function start() {
     startYouBadge();
     // a tap on a figure's label explains it (glossary.js)
     if(typeof document !== 'undefined') startTermTips(document);
+    if(typeof document !== 'undefined') startDaftPickers(document);
 }
 
 start();
