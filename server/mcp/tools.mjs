@@ -125,6 +125,16 @@ function registerTools(server, call) {
         annotations: READ,
     });
 
+    tool('add_ride_note', {
+        title: 'Write a note on a ride',
+        description: 'Needs a key that may write notes. Adds a note to a ride, shown on its page in DAFT.fit under the rider\'s own notes and marked as written by AI. It can\'t change the rider\'s own notes or earlier ones; only the rider can delete it. Plain text, short: what the rider should remember of this ride. get_ride_analysis gives the notes already there (rider_notes, ai_notes). Only when the rider asks for a note or agrees to it.',
+        inputSchema: z.object({
+            ride_id: z.string().min(1).max(200).describe('a ride id from list_rides, or "latest" (the last cycling ride)'),
+            text: z.string().min(1).max(2000),
+        }),
+        annotations: {...WRITE, idempotentHint: true, openWorldHint: false},
+    });
+
     // --- planning: needs a key that may change the plan ---
 
     tool('plan_workout', {

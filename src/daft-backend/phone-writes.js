@@ -27,6 +27,7 @@ import { inWellnessTurn, mergeWellnessRecord, normalizeWellnessMetrics, SOURCE_P
 import { contentOf, fieldsOf, healthOf, healthOver, stable, versionOf } from './phone-records.js';
 import { shoeProblem } from '../training/shoes.js';
 import { bikeProblem } from '../training/bikes.js';
+import { AI_NOTES_MAX, AI_NOTE_LENGTH } from '../training/ai-notes.js';
 import { checkRules, readCoordinate } from '../daft-protocol/challenges.js';
 
 /** @typedef {import('../daft-protocol/device-relay').DeviceWrite} DeviceWrite */
@@ -54,6 +55,9 @@ const no = (code, reason) => ({ ok: false, code, reason });
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** @param {unknown} v @param {number} max */
 const text = (v, max) => v === undefined || v === null || (typeof v === 'string' && v.length <= max);
+/** @param {unknown} v */
+const aiNotesOk = (v) => v === undefined || (Array.isArray(v) && v.length <= AI_NOTES_MAX
+  && v.every((n) => n && typeof n.id === 'string' && n.id.length <= 64 && Number.isFinite(n.at) && typeof n.text === 'string' && n.text.length <= AI_NOTE_LENGTH));
 /** @param {unknown} v */
 const isWorkout = (v) => isObject(v) && Array.isArray(v.intervals);
 
@@ -176,7 +180,7 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
   /** @param {DeviceWrite} w @param {() => boolean} allowed */
   async function ratings(w, allowed) {
     const data = contentOf('ratings', w.data ?? {});
-    if (w.op !== 'put' || !(data.rpe === undefined || (Number.isInteger(data.rpe) && data.rpe >= 1 && data.rpe <= 10)) || !text(data.notes, 10_000)
+    if (w.op !== 'put' || !(data.rpe === undefined || (Number.isInteger(data.rpe) && data.rpe >= 1 && data.rpe <= 10)) || !text(data.notes, 10_000) || !aiNotesOk(data.aiNotes)
         || !text(data.shoeId, SYNC_MAX_ID_LENGTH) || !text(data.bikeId, SYNC_MAX_ID_LENGTH)) return no('invalid', 'bad rating');
     if ((await rideState(w.id)) === 'deleted') return no('deleted', 'the ride was removed on the phone');
     return update(w, allowed, 'rideRatings', (cur) => {
@@ -184,6 +188,7 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
       if (version === versionOf('ratings', data)) return OK;
       if (version !== w.base) return no('conflict', 'changed on the phone');
       return { ...(cur ?? {}), id: w.id, rpe: data.rpe ?? null, notes: data.notes ?? null,
+        ...(cur?.aiNotes != null || data.aiNotes != null ? { aiNotes: data.aiNotes ?? null } : {}),
         ...(cur?.shoeId != null || data.shoeId != null ? { shoeId: data.shoeId ?? null } : {}),
         ...(cur?.bikeId != null || data.bikeId != null ? { bikeId: data.bikeId ?? null } : {}), dirty: true };
     });

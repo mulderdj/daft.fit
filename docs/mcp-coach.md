@@ -13,6 +13,7 @@ In the desktop app: **Account**, **AI access**. Give the key a name and choose w
 | Read my training (always) | See your profile, rides, form, progress, plan and workouts |
 | Read my health data | Also see HRV, sleep, resting heart rate, weight and readiness from them |
 | Change my plan | Add, move and remove planned workouts |
+| Write notes on my rides | Add notes to a ride, marked as written by AI. It can't change your own notes; you can delete its notes |
 
 The key (`dft_...`) is shown once; DAFT.fit keeps only a hash of it. It is for one rider. **Remove** stops it at once.
 
@@ -79,6 +80,7 @@ Units are in the names (`_s`, `_w`, `_bpm`, `_pct`), days are `YYYY-MM-DD`. Answ
 | `get_plan` | read | Planned workouts, goal events, training phases |
 | `list_workouts` | read | Your library, built-in workouts and tests |
 | `get_health` | health | HRV, resting heart rate, sleep and more, per day with the source |
+| `add_ride_note` | notes | Adds a note to a ride |
 | `plan_workout` | plan | Adds one workout |
 | `move_planned` | plan | Moves one |
 | `remove_planned` | plan | Removes one |
@@ -108,8 +110,8 @@ Removing a workout is not checked against the training rules. These rules catch 
 | Message | Do |
 | --- | --- |
 | DAFT.fit is not open on this computer, or it has no AI access key | Open the desktop app and look at **Account**, **AI access** |
-| This key may not read health data, or may not change the plan | Create a key that may |
+| This key may not read health data, may not change the plan, or may not write notes | Create a key that may |
 | Another rider is open | Switch to the key's rider in the app |
 | The file of a ride is not on this computer | Only the summary is known here |
 
-With a phone connected to the app ([how](user-guide.md#your-phone-and-your-computer)), its rides, plan and ratings are included. Its health data is too, if you allowed that on the phone and the key may read health data. Plan changes go to the phone if it allows **Edit plan**; until then they wait.
+With a phone connected to the app ([how](user-guide.md#your-phone-and-your-computer)), its rides, plan and ratings are included. Its health data is too, if you allowed that on the phone and the key may read health data. Plan changes go to the phone if it allows **Edit plan**, notes if it allows **Sync rides**; until then they wait.

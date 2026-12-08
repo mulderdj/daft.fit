@@ -143,6 +143,8 @@ test('health and plan are separate permissions', async (t) => {
   await assert.rejects(h('plan_workout'), refused('no-plan'));
   await p('plan_workout');
   await assert.rejects(p('get_health'), refused('no-health'));
+  await assert.rejects(p('add_ride_note'), refused('no-notes'));
+  await a.ask(a.key(['notes']).token)('add_ride_note');
 });
 
 test('a wrong or removed key is refused, also while the app is working on the answer', async (t) => {

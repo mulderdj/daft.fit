@@ -4,8 +4,8 @@
 // own (ai-access.json, readable by this user only), away from the page's
 // storage. The key is 32 random bytes, so a plain hash is enough.
 //
-// Each key is for one rider and has scopes: read always; health and plan only
-// when the rider ticked them. Removing a key works at once.
+// Each key is for one rider and has scopes: read always; health, plan and
+// notes only when the rider ticked them. Removing a key works at once.
 //
 
 const crypto = require('node:crypto');

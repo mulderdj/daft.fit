@@ -6,6 +6,7 @@ import contract from '../electron/ai-contract.cjs';
 import { checkPlan, workoutProblems } from '../src/coach/plan-check.js';
 import { buildWorkout, resolveWorkout } from '../src/coach/describe.js';
 import { createWriteTools, canonical } from '../src/coach/write.js';
+import { createNoteTools } from '../src/coach/notes.js';
 import { CoachError } from '../src/coach/error.js';
 import { addDays } from '../src/training/dates.js';
 import { createServer } from '../server/mcp/server.mjs';
@@ -308,6 +309,18 @@ test('canonical JSON doesn\'t depend on the order of keys', () => {
   assert.equal(canonical({ b: 1, a: [{ d: undefined, c: null }] }), canonical({ a: [{ c: null }], b: 1 }));
 });
 
+test('add_ride_note: adds to a ride, and refuses an unknown ride, an empty or long note, a key and a full ride', async () => {
+  const added = [];
+  const r = await rider();
+  const { add_ride_note: add } = createNoteTools({ summaries: r.source.summaries, assertNoSecrets, addNote: async (id, text) => (added.length < 2 ? (added.push([id, text]), { id: 'n' }) : null) });
+  const out = allow(OUTPUT.add_ride_note, await add({ ride_id: 'r-vo2', text: '  Even reps. ' }), ['read', 'notes']);
+  assert.deepEqual([out.added, out.ride_id, added], [true, 'r-vo2', [['r-vo2', 'Even reps.']]]);
+  await add({ ride_id: 'latest', text: 'x' });
+  for (const bad of [{ ride_id: 'nope', text: 'x' }, { ride_id: 'r-vo2', text: ' ' }, { ride_id: 'r-vo2', text: 'x'.repeat(2001) }, { text: 'x' },
+    { ride_id: 'r-vo2', text: `dft_${'A'.repeat(43)}` }, { ride_id: 'r-vo2', text: 'one too many' }]) await assert.rejects(add(bad), CoachError);
+  assert.equal(added.length, 2);
+});
+
 // --- the MCP side ----------------------------------------------------------------------
 
 test('MCP: the planning tools, their hints, and the training_plan prompt', async (t) => {
@@ -322,6 +335,7 @@ test('MCP: the planning tools, their hints, and the training_plan prompt', async
   const hints = (n) => { const x = tools.find((y) => y.name === n).annotations; return [x.readOnlyHint, x.destructiveHint, x.idempotentHint, x.openWorldHint]; };
   assert.deepEqual(hints('propose_plan'), [true, false, true, false]);
   assert.deepEqual(hints('plan_workout'), [false, false, false, true]);
+  assert.deepEqual(hints('add_ride_note'), [false, false, true, false]);
   for (const n of ['move_planned', 'remove_planned', 'apply_plan']) assert.deepEqual(hints(n), [false, true, true, true], n);
   // what propose_plan got reaches the app unchanged, so the handle holds
   await client.callTool({ name: 'apply_plan', arguments: { proposal_id: 'p1.x', proposal: block() } });

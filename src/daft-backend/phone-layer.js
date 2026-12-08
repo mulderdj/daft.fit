@@ -20,11 +20,12 @@ const HEALTH_DAYS = 90;
  *   sharesHealth?: () => boolean,
  *   sharesShoes?: () => boolean,
  *   sharesBikes?: () => boolean,
+ *   sharesNotes?: () => boolean,
  *   sharesRequests?: () => boolean,
  *   signsRequests?: () => boolean,
- * }} o sharesRequests: the phone's app takes share requests and this computer has the share scope; signsRequests: the same for sign requests (phone feature `sign`); sharesHealth: the phone allows it; sharesShoes, sharesBikes: the phone's app knows shoes, bikes; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
+ * }} o sharesRequests: the phone's app takes share requests and this computer has the share scope; signsRequests: the same for sign requests (phone feature `sign`); sharesHealth: the phone allows it; sharesShoes, sharesBikes, sharesNotes: the phone's app knows shoes, bikes, AI notes on rides; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
  */
-function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesBikes = () => false, sharesRequests = () => false, signsRequests = () => false }) {
+function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesBikes = () => false, sharesNotes = () => false, sharesRequests = () => false, signsRequests = () => false }) {
   const who = () => /** @type {string} */ (rider());
 
   /** the copy with the unconfirmed changes on top @param {'plan' | 'ratings' | 'shoes' | 'bikes'} name @returns {Promise<{records: Map<string, any>, gone: Set<string>}>} */
@@ -103,6 +104,7 @@ function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => 
     sharesShoes: () => rider() !== null && sharesShoes(),
     /** the phone's shoes, with the changes made here on top; none from a phone that doesn't know shoes */
     shoes: async () => (sharesShoes() ? [...(await merged('shoes')).records.values()] : []),
+    sharesNotes: () => rider() !== null && sharesNotes(),
     sharesBikes: () => rider() !== null && sharesBikes(),
     /** the phone's bikes, with the changes made here on top; none from a phone that doesn't know bikes */
     bikes: async () => (sharesBikes() ? [...(await merged('bikes')).records.values()] : []),

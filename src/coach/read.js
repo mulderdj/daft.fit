@@ -161,7 +161,9 @@ function createReadTools(source) {
         const [p, th, plan, lib, choice, file] = await Promise.all([
             profile(), thresholds(), planEntries(), library(), source.intervalChoice(id), source.rideFile(id)]);
         const notes = text(summary.notes, 2000);
-        const only = problem => ({ride: rideRow(summary), ...(notes ? {rider_notes: notes} : {}), problem});
+        const aiNotes = (summary.aiNotes ?? []).map(n => ({written: new Date(n.at).toISOString(), text: n.text}));
+        const noted = {...(notes ? {rider_notes: notes} : {}), ...(aiNotes.length ? {ai_notes: aiNotes} : {})};
+        const only = problem => ({ride: rideRow(summary), ...noted, problem});
         if(!file?.view) return only('This ride\'s file is not on this computer; the summary is all there is.');
         let ride;
         try { ride = readRide(file.view); } catch(e) { return only('This ride\'s file can\'t be read; the summary is all there is.'); }
@@ -207,7 +209,7 @@ function createReadTools(source) {
         } : null;
         return {
             ride: rideRow(summary, linked?.workout?.meta?.name ?? linked?.name ?? null),
-            ...(notes ? {rider_notes: notes} : {}),
+            ...noted,
             ...(run ? {run} : {}),
             ftp_used_w: r0(ftp), threshold_hr_used_bpm: lthr,
             planned_workout: workout ? {name: workout.meta?.name ?? null, duration_s: workoutDuration(workout), steps: stepsOf(workout)} : null,

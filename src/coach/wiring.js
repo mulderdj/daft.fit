@@ -12,9 +12,11 @@ import { today } from '../training/dates.js';
 import { thresholds } from '../training/rider-thresholds.js';
 import { modelSettings } from '../training/rider-model-settings.js';
 import { loadWprime } from '../views/training-dashboard.js';
+import { assertNoSecrets } from '../daft-protocol/device-sync.js';
 import { createAnswerer } from './bridge.js';
 import { createReadTools } from './read.js';
 import { createWriteTools } from './write.js';
+import { createNoteTools } from './notes.js';
 import { libraryOf } from './library.js';
 
 const bridge = globalThis.daftDesktop?.aiAccess;
@@ -34,10 +36,13 @@ const source = {
     library: async () => libraryOf(db.workouts ?? [], new Set(((await idb.getAll('workouts')) ?? []).map(w => String(w.id)))),
 };
 
-// the only way to write: planned workouts, checked against the plan as it is
+// the only ways to write: planned workouts, checked against the plan as it is,
+// and notes on a ride, apart from the rider's own
 const planner = {...source, planRevision: () => history.planRevision(), changePlan: c => history.changePlan(c)};
 
-const tools = {...createReadTools(source), ...createWriteTools(planner)};
+const noter = {summaries: source.summaries, assertNoSecrets, addNote: (id, text) => history.addAiNote(id, text)};
+
+const tools = {...createReadTools(source), ...createWriteTools(planner), ...createNoteTools(noter)};
 
 if(bridge) {
     const tellRiders = () => bridge.riders(riders.list().map(r => r.id)).catch(() => {});

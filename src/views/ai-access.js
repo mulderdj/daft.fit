@@ -13,7 +13,7 @@ import { confirmAction } from './confirm.js';
 /** @param {number | null} ms */
 const day = ms => (ms ? new Date(ms).toLocaleDateString(dateLocale(), {day: 'numeric', month: 'short', year: 'numeric'}) : '');
 
-const SCOPE_LABEL = {read: 'aiAccess.scopeRead', health: 'aiAccess.scopeHealth', plan: 'aiAccess.scopePlan'};
+const SCOPE_LABEL = {read: 'aiAccess.scopeRead', health: 'aiAccess.scopeHealth', plan: 'aiAccess.scopePlan', notes: 'aiAccess.scopeNotes'};
 
 class AiAccess extends HTMLElement {
     constructor() {
@@ -76,7 +76,7 @@ class AiAccess extends HTMLElement {
         const fd = new FormData(/** @type {HTMLFormElement} */ (e.target));
         const name = String(fd.get('name') ?? '').trim();
         if(!name) return;
-        const scopes = ['read', ...['health', 'plan'].filter(s => fd.get(s) === 'on')];
+        const scopes = ['read', ...['health', 'plan', 'notes'].filter(s => fd.get(s) === 'on')];
         this._run(async () => {
             this._token = (await this.bridge.create({name, scopes, rider: riders.current().id})).token;
         });
@@ -148,6 +148,7 @@ class AiAccess extends HTMLElement {
                 <label class="rm--check"><input type="checkbox" name="health"> <span>${esc(t('aiAccess.scopeHealth'))}</span></label>
                 <label class="rm--check"><input type="checkbox" name="plan"> <span>${esc(t('aiAccess.scopePlan'))}</span></label>
                 <p class="rm--note">${esc(t('aiAccess.planNote'))}</p>
+                <label class="rm--check"><input type="checkbox" name="notes"> <span>${esc(t('aiAccess.scopeNotes'))}</span></label>
                 <button type="submit" class="btn rm--btn">${esc(t('aiAccess.create'))}</button>
             </form>`;
     }

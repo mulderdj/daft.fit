@@ -26,6 +26,7 @@ import './interval-table.js';
 import './ride-cards.js';
 import './run-cards.js';
 import './bike-card.js';
+import './ride-notes.js';
 import '../challenge-check.js';
 import './circle-ride.js';
 import { isCircleRide } from '../circle-rides.js';
@@ -286,8 +287,11 @@ class RidePage extends HTMLElement {
 
     renderShell(s) {
         const kind = nounOf(s);
-        this.innerHTML = `<div class="rp">${this.header(s)}
+        const src = RidePage.source;
+        this.innerHTML = `<div class="rp">${this.header(s)}${src?.notes && s.id ? '<ride-notes></ride-notes>' : ''}
             <div class="rp-body"><p class="card__note rp-loading">${esc(t('analysis.readingActivity', {kind}))}</p></div></div>`;
+        const notes = /** @type {any} */ (this.querySelector('ride-notes'));
+        if(notes) notes.data = {rideId: s.id, load: src.notes, save: src.setNotes, remove: src.removeAiNote};
         if(this.closest('.page.active')) placeRiderMenu();
     }
 
