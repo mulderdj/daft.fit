@@ -1,0 +1,50 @@
+# Fast Android-only debug APK build published to the rolling `dev-android`
+# GitHub prerelease so it gives a direct one-tap .apk download link without
+# consuming GitHub Actions artifact storage quota.
+
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Build Android debug APK
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Android SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
+      - run: npm ci --no-audit --no-fund
+      - run: JAVA_HOME_ANDROID="$JAVA_HOME" npm run release -- --only android
+      - name: Publish APK to dev-android prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(ls release/[0-9]*/*-android-debug.apk | head -n 1)
+          SHA=$(git rev-parse --short HEAD)
+          TAG="dev-android"
+          NOTES="Latest dev Android debug APK from \`main\` (\`${SHA}\`)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --target main --notes "$NOTES" --prerelease
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --target main --title "DAFT.fit Android Dev APK" --notes "$NOTES" --prerelease
+          fi
