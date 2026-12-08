@@ -25,15 +25,15 @@ Status: proposal, awaiting DJ's OK. Nothing built yet.
 ```
 bytes 0..n   header: one line of UTF-8 JSON, no newline inside, ending with 0x0A
              {"daftBackup":1, "createdAt", "app": "0.1.0", "pubkey", "rider": {"name"},
-              "ncryptsec": "ncryptsec1…", "cipher": "xchacha20poly1305",
-              "compressed": "gzip" | "none", "nonce": <b64>}
-rest         raw ciphertext bytes: XChaCha20-Poly1305( compress( payload ) )
+              "ncryptsec": "ncryptsec1…", "cipher": "aes-256-gcm", "kdf": "hkdf-sha256",
+              "compressed": "gzip" | "none", "salt": <b64>, "iv": <b64>}
+rest         raw ciphertext bytes: AES-256-GCM( compress( payload ) ) via WebCrypto
              AAD = the header bytes up to and including the 0x0A
 ```
 
 - A reader splits at the first 0x0A, parses the header, refuses an unknown `daftBackup` version or `cipher`, and treats any decrypt failure as "wrong passphrase or damaged file".
 
-- **Data key** = HKDF-SHA256(nsec, salt = nonce, info = "daft.fit backup v1"), 32 bytes. `@noble/ciphers` and `@noble/hashes` are already dependencies.
+- **Data key** = HKDF-SHA256(nsec, salt (16 random bytes), info = "daft.fit backup v1") → AES-256-GCM key, fresh salt and 12-byte IV per file. WebCrypto (taken from PR 22) rather than XChaCha20: as safe with a per-file key, and native speed on large files.
 - Restore: passphrase → ncryptsec → nsec → HKDF → payload. **One passphrase opens everything.**
 - Because the data key comes from the nsec (which the app already holds in memory), **scheduled backups never ask for the passphrase**, and the passphrase is never stored. The rider sets it once ("Set backup passphrase"); the app keeps only the resulting ncryptsec (logN 16, the Android-safe cap) and reuses it in every file. Changing the passphrase makes a new ncryptsec; older files still open with the old passphrase.
 - The header shows the pubkey and rider name in clear so the restore screen can say whose backup it is before asking for the passphrase. Nothing else is readable.
