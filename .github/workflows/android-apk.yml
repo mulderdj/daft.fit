@@ -33,6 +33,16 @@ jobs:
       - name: Android SDK platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
       - run: npm ci --no-audit --no-fund
+      - name: Signing key
+        # the same debug key for every build: Android only updates an app over
+        # one signed with the same key (a new key means uninstalling, and losing the data)
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "::error::Secret ANDROID_DEBUG_KEYSTORE_BASE64 is missing"; exit 1; fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -i 'SHA-256'
       - run: JAVA_HOME_ANDROID="$JAVA_HOME" npm run release -- --only android
       - name: Publish APK to dev-android prerelease
         env:
