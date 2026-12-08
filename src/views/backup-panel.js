@@ -161,7 +161,7 @@ class BackupPanel extends HTMLElement {
             <form class="rm--form" data-bk-form="passphrase">
                 <input class="input" name="passphrase" type="password" minlength="${MIN_PASSPHRASE_LENGTH}" autocomplete="new-password" placeholder="${esc(t('backup.passphrase', {n: MIN_PASSPHRASE_LENGTH}))}" aria-label="${esc(t('backup.passphrase', {n: MIN_PASSPHRASE_LENGTH}))}" required>
                 <input class="input" name="confirm" type="password" autocomplete="new-password" placeholder="${esc(t('backup.confirm'))}" aria-label="${esc(t('backup.confirm'))}" required>
-                <p class="rm--note">${esc(t('backup.passphraseHint'))}</p>
+                <p class="rm--note">${esc(t('backup.passphraseHint', {n: MIN_PASSPHRASE_LENGTH}))}</p>
                 <button type="submit" class="btn rm--btn">${esc(t('backup.setPassphrase'))}</button>
                 ${this._changing ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-bk-act="cancel-change">${esc(t('common.cancel'))}</button>` : ''}
             </form>`;
@@ -184,7 +184,7 @@ class BackupPanel extends HTMLElement {
                 ${download ? (every !== 'off' && schedule.due() ? `<p class="rm--note"><b>${esc(t('backup.due'))}</b></p>` : '') : `
                 <p class="rm--note">${esc(this._folder ? t('backup.folder', {folder: this._folder}) : t('backup.noFolder'))}
                     <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-bk-act="folder" ${dis}>${esc(t('backup.chooseFolder'))}</button></p>`}
-                <label class="rm--note">${esc(t('backup.every'))}
+                <label class="rm--note backup-panel__every">${esc(t('backup.every'))}
                     <select class="input" name="every" ${dis}>
                         ${['off', 'daily', 'weekly'].map(v => `<option value="${v}"${v === every ? ' selected' : ''}>${esc(t(`backup.every.${v}`))}</option>`).join('')}
                     </select></label>
