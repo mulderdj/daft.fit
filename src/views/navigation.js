@@ -37,10 +37,18 @@ const HASH_TO_PAGE = {
     '#settings': 'settings',
 };
 
+// a Settings section: #settings/devices, #settings/account, ...
+/** @param {string} hash */
+function settingsSectionFromHash(hash) {
+    const m = /^#settings\/([a-z]+)$/.exec((hash ?? '').toLowerCase());
+    return m ? m[1] : null;
+}
+
 /** @param {string} hash */
 function pageFromHash(hash) {
     if(!hash || hash.startsWith('#ride=')) return null;
     const key = hash.toLowerCase();
+    if(settingsSectionFromHash(key)) return 'settings';
     return HASH_TO_PAGE[key] ?? null;
 }
 
@@ -152,8 +160,9 @@ function syncHistoryForPage(page) {
     const hash = hashForPage(page);
     if(!hash) return;
     const currentHash = location.hash;
-    // Keep #workouts/editor when already on workouts
-    if(page === 'workouts' && currentHash.toLowerCase() === '#workouts/editor') {
+    // Keep #workouts/editor and #settings/<section> when already there
+    if((page === 'workouts' && currentHash.toLowerCase() === '#workouts/editor') ||
+       (page === 'settings' && settingsSectionFromHash(currentHash))) {
         initialSynced = true;
         return;
     }
@@ -178,6 +187,8 @@ function applyHashRoute() {
     if(hash.toLowerCase() === '#workouts/editor') {
         xf.dispatch(':nav', 'workouts:editor');
     }
+    const section = settingsSectionFromHash(hash);
+    if(section) window.dispatchEvent(new CustomEvent('settings:section', {detail: section}));
 }
 
 function startNavigation() {
@@ -209,4 +220,4 @@ function startNavigation() {
     }
 }
 
-export { closeTopOverlay, navigateBack, startNavigation, pageFromHash, hashForPage };
+export { closeTopOverlay, navigateBack, startNavigation, pageFromHash, hashForPage, settingsSectionFromHash };

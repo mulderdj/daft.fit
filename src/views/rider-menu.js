@@ -1,22 +1,17 @@
 // @ts-check
 //
-// <rider-menu>: athlete profile, the athletes on this device, and their
-// daft.fit account (Backup and Recover Account, relays), in one dialog
-// opened from a pill in the header. Everything stays on this device.
+// <rider-menu>: athlete profile, equipment, challenges and training circles,
+// and the athletes on this device, in one dialog opened from a pill in the
+// header. Everything stays on this device. The account (backup, phone link,
+// AI access, sharing) is in Settings.
 //
 
 import { xf } from '../functions.js';
 import { riders } from '../riders.js';
 import { isValidAvatar, resizeAvatarFile } from '../avatar.js';
 import { models } from '../models/models.js';
-import { platform } from '../platform/index.js';
-import './phone-connect.js';
-import './computer-connect.js';
-import './connected-computers.js';
-import './your-phone.js';
 import './daft-panel.js';
 import './challenges-panel.js';
-import './ai-access.js';
 import './shoes-panel.js';
 import './bikes-panel.js';
 import { t, onLocaleChange } from '../i18n/index.js';
@@ -133,8 +128,8 @@ class RiderMenu extends HTMLElement {
         this.$pill.querySelector('.rm--avatar').innerHTML = avatarMarkup(r);
         this.$pill.querySelector('.rm--name').textContent = r.name;
         this.$pill.dataset.sync = 'off';
-        this.$pill.title = `${r.name}: kept on this device. Click to switch athlete or back up your account.`;
-        this.$pill.setAttribute('aria-label', `${r.name}: athletes and account`);
+        this.$pill.title = `${r.name}: kept on this device. Click for your profile, equipment, challenges or another athlete.`;
+        this.$pill.setAttribute('aria-label', `${r.name}: profile and athletes`);
     }
 
     // --- dialog ---
@@ -154,7 +149,7 @@ class RiderMenu extends HTMLElement {
     }
 
     tabs() {
-        const list = [['profile', t('rider.tabProfile')], ['equipment', t('equipment.title')], ['challenges', t('rider.tabChallenges')], ['account', t('rider.tabAccount')], ['users', t('rider.tabUsers')]];
+        const list = [['profile', t('rider.tabProfile')], ['equipment', t('equipment.title')], ['challenges', t('rider.tabChallenges')], ['users', t('rider.tabUsers')]];
         if(!list.some(([k]) => k === this.tab)) this.tab = 'profile';
         return list;
     }
@@ -215,26 +210,16 @@ class RiderMenu extends HTMLElement {
             <hr-thresholds></hr-thresholds>`;
     }
 
-    // the rider's daft.fit account: kept on this device, with Backup and
-    // Recover Account to move it, and optional relays for availability
-    // Phase 9b: clubs, challenges, Verify in Training Circles, the Trophy Case
+    // Phase 9b: clubs, challenges, the Trophy Case, Verify in Training Circles,
+    // then the circles themselves
     render_challenges() {
-        this.$body.innerHTML = '<challenges-panel></challenges-panel>';
+        this.$body.innerHTML = '<challenges-panel></challenges-panel><daft-panel></daft-panel>';
     }
 
     render_equipment() {
         this.$body.innerHTML = '<shoes-panel></shoes-panel><bikes-panel></bikes-panel>';
     }
 
-    render_account() {
-        const r = riders.current();
-        this.$body.innerHTML = `
-            <p class="rm--lead">${esc(t('rider.accountKeptLocal', {name: r.name}))}</p>
-            ${platform.android ? '<connected-computers></connected-computers><computer-connect></computer-connect>' : '<your-phone></your-phone><phone-connect></phone-connect>'}
-            <ai-access></ai-access>
-            <daft-panel></daft-panel>
-            <p class="rm--note"><button type="button" class="btn btn--quiet rm--btn" data-act="welcome">${esc(t('rider.showWelcome'))}</button></p>`;
-    }
 
     render_users() {
         const list = riders.list();
@@ -308,10 +293,6 @@ class RiderMenu extends HTMLElement {
                 await riders.remove(id);
                 this.say('Rider removed from this device.');
                 this.render();
-                break;
-            case 'welcome':
-                this.$dialog.close();
-                /** @type {any} */ (document.querySelector('welcome-screen'))?.reopen();
                 break;
             }
         } catch(err) {

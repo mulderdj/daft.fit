@@ -11,7 +11,7 @@ import { confirmAction } from './confirm.js';
 
 /**
  * Bind filtering, saved-sensor controls, and the "+ Add device" picker
- * to a `.settings__devices` section.
+ * to the Settings sensor list (`[data-device-list]`).
  * @param {HTMLElement|null} section
  * @returns {{refresh: () => void, destroy: () => void}|null}
  */
@@ -197,7 +197,7 @@ function initDeviceList(section) {
 }
 
 if(typeof document !== 'undefined') {
-    const start = () => initDeviceList(/** @type {HTMLElement|null} */ (document.querySelector('.settings__devices')));
+    const start = () => initDeviceList(/** @type {HTMLElement|null} */ (document.querySelector('[data-device-list]')));
     if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once: true});
     else start();
 }

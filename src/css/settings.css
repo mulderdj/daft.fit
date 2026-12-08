@@ -1,6 +1,7 @@
 /*
- * Settings page layout: Devices, Ride & Trainer, Appearance, About.
- * One column on phones and tablets; two columns from 1200 px.
+ * Settings page layout: a section index, then Connectors, Devices & sync,
+ * Ride behaviour, Sharing & privacy, Account & backup, Appearance, Storage,
+ * About. One column on phones and tablets; two columns from 900 px.
  */
 
 @layer pages {
@@ -589,19 +590,100 @@ battery-level.critical::before { background-color: var(--danger); }
         align-items: start;
     }
 
+    .settings__index {
+        grid-column: 1 / -1;
+    }
+
     .settings__devices {
         grid-column: 1;
-        grid-row: 1 / span 7;
+        grid-row: 2 / span 8;
     }
 
     .settings__athlete,
     .settings__connectors,
     .settings__ride,
+    .settings__sharing,
+    .settings__account,
     .settings__storage,
     .settings__appearance,
     .settings__about {
         grid-column: 2;
     }
+}
+
+/* ---------- section index, sub-headings, Advanced folds ---------- */
+
+.settings__index {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+}
+
+.settings__index-link {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ink);
+    background-color: var(--surface-2);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+[data-settings-section] {
+    scroll-margin-top: var(--space-3);
+}
+
+.settings__subhead {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-s);
+    font-weight: var(--weight-medium);
+    color: var(--muted);
+}
+
+.settings__hint {
+    margin: 0;
+}
+
+.settings__advanced {
+    margin-top: var(--space-2);
+    padding-top: var(--space-1);
+    border-top: var(--line-w) solid var(--line);
+}
+
+.settings__advanced > summary {
+    min-height: var(--tap);
+    display: flex;
+    align-items: center;
+    font-size: var(--text-s);
+    font-weight: var(--weight-medium);
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.settings__advanced[open] > summary {
+    color: var(--ink);
+    margin-bottom: var(--space-1);
+}
+
+.settings__sensor-list {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.settings__sharing page-mount,
+.settings__account page-mount,
+.settings__devices page-mount,
+.settings__connectors page-mount {
+    display: block;
+}
+
+.account-backup__output,
+.account-backup__recover {
+    margin-top: var(--space-1);
+}
+
+.settings__welcome {
+    margin: 0;
 }
 
 /* ---------- connectors (Garmin Personal API & intervals.icu) ---------- */

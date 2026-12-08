@@ -1026,7 +1026,8 @@ dialog.dialog {
 
 .chip-select__select,
 route-map .rm-ctrl,
-.it-modes .segmented__opt {
+.it-modes .segmented__opt,
+.settings__index-link {
     box-sizing: border-box;
     height: calc(var(--slim-h) + 2 * var(--slim-hit));
     min-height: 0;

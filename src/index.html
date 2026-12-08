@@ -616,10 +616,20 @@
                     </dialog>
                 </ant-device-request> <!-- end ant-device-request -->
                 <div id="view--settings-settings" class="sub-tab active settings page-content">
+                    <nav class="settings__index" data-i18n-aria="settings.sectionsAria" aria-label="Settings sections">
+                        <a class="settings__index-link" href="#settings/connectors" data-i18n="connectors.title">Connectors</a>
+                        <a class="settings__index-link" href="#settings/devices" data-i18n="settings.devicesSync">Devices &amp; sync</a>
+                        <a class="settings__index-link" href="#settings/ride" data-i18n="settings.rideBehaviour">Ride behaviour</a>
+                        <a class="settings__index-link" href="#settings/sharing" data-i18n="settings.sharingPrivacy">Sharing &amp; privacy</a>
+                        <a class="settings__index-link" href="#settings/account" data-i18n="settings.accountBackup">Account &amp; backup</a>
+                        <a class="settings__index-link" href="#settings/appearance" data-i18n="settings.appearance">Appearance</a>
+                        <a class="settings__index-link" href="#settings/storage" data-i18n="settings.storage">Storage</a>
+                        <a class="settings__index-link" href="#settings/about" data-i18n="settings.about">About</a>
+                    </nav>
                     <section class="card list--sub-section settings__options settings__athlete" aria-labelledby="settings-athlete-title">
                         <div class="list--row--outer">
                             <div class="list--row--inner list--heading--cont">
-                                <h2 id="settings-athlete-title" class="list--sub-heading card__title" data-i18n="settings.athleteAccounts">Athlete &amp; Account</h2>
+                                <h2 id="settings-athlete-title" class="list--sub-heading card__title" data-i18n="settings.athlete">Athlete</h2>
                             </div>
                         </div>
                         <div class="list--row--outer settings__athlete-only">
@@ -628,28 +638,26 @@
                                 <button type="button" class="option--value btn btn--secondary" data-open-rider-tab="profile" data-i18n="common.edit">Edit</button>
                             </div>
                         </div>
-                        <div class="list--row--outer">
-                            <div class="list--row--inner option list-row">
-                                <div class="option--name"><span data-i18n="settings.account">Account</span> <small class="option--hint" data-i18n="settings.accountHint">Backup and Recover Account</small></div>
-                                <button type="button" class="option--value btn btn--secondary" data-open-rider-tab="account" data-i18n="common.open">Open</button>
-                            </div>
-                        </div>
                     </section>
 
-                    <section class="card list--sub-section settings__options settings__connectors" aria-labelledby="settings-connectors-title">
+                    <section class="card list--sub-section settings__options settings__connectors" data-settings-section="connectors" aria-labelledby="settings-connectors-title">
                         <div class="list--row--outer">
                             <div class="list--row--inner list--heading--cont">
                                 <h2 id="settings-connectors-title" class="list--sub-heading card__title" data-i18n="connectors.title">Connectors</h2>
                             </div>
                         </div>
                         <connectors-settings></connectors-settings>
+                        <page-mount page="settings"><template><ai-access></ai-access></template></page-mount>
                     </section>
 
-                    <section class="card settings__devices" aria-labelledby="settings-devices-title">
-                        <h2 id="settings-devices-title" class="card__title" data-i18n="settings.devices">Devices</h2>
+                    <section class="card settings__devices" data-settings-section="devices" aria-labelledby="settings-devices-title">
+                        <h2 id="settings-devices-title" class="card__title" data-i18n="settings.devicesSync">Devices &amp; sync</h2>
+                        <h3 class="settings__subhead" data-i18n="settings.sensors">Sensors</h3>
+                        <p class="card__note settings__hint" data-i18n="settings.sensorsHint">Open a sensor to choose which numbers it feeds.</p>
+                        <div class="settings__sensor-list" data-device-list>
 
                     <!-- controllable / smart trainer settings -->
-                    <details class="device-card" open>
+                    <details class="device-card">
                         <summary class="device-card--head">
                             <connection-switch for="ble:controllable"
                                             indicatorClass="connection-icon-switch--indicator"
@@ -941,6 +949,56 @@
                         </div>
                     </details> <!-- end hrm settings -->
 
+                    <!-- gps settings -->
+                    <details class="device-card">
+                        <summary class="device-card--head">
+                            <connection-switch for="gps"
+                                            class="connection-icon-switch"
+                                            indicatorClass="connection-icon-switch--indicator"
+                                            role="button"
+                                            tabindex="0"
+                                            data-i18n-aria="ride.connectGps" aria-label="Connect GPS">
+                                <svg class="connection-icon-switch--icon icon" aria-hidden="true"><use href="#icon-my_location"></use></svg>
+                                <div class="connection-icon-switch--indicator off"></div>
+                            </connection-switch>
+                            <div class="device-card--info">
+                                <span class="device-card--title" data-i18n="ride.gpsLocation">GPS (Location)</span>
+                                <data-view class="data-view device-card--name" prop="gps:name">--</data-view>
+                            </div>
+                            <div class="device-card--meta">
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
+                            </div>
+                        </summary>
+                        <div class="device-card--body">
+                            <div class="device-card--sources grid-2">
+                                <source-switch class="source-switch"
+                                               for="speed"
+                                               use="gps">
+                                    <div class="source-switch--info">
+                                        <span class="source-switch--label" data-i18n="ride.speed">Speed</span>
+                                        <speed-value class="data-view source-switch--value">--</speed-value>
+                                    </div>
+                                    <svg class="toggle--button" aria-hidden="true">
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
+                                    </svg>
+                                </source-switch>
+                                <div class="source-switch">
+                                    <div class="source-switch--info">
+                                        <span class="source-switch--label" data-i18n="ride.position">Position</span>
+                                        <data-view class="data-view source-switch--value" prop="gps:coords">--</data-view>
+                                    </div>
+                                </div>
+                                <div class="source-switch">
+                                    <div class="source-switch--info">
+                                        <span class="source-switch--label" data-i18n="ride.accuracy">Accuracy</span>
+                                        <data-view class="data-view source-switch--value" prop="gps:accuracy">--</data-view>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </details> <!-- end gps settings -->
+
                     <!-- moxy-monitor settings -->
                     <details class="device-card">
                         <summary class="device-card--head">
@@ -1088,63 +1146,17 @@
                             </div>
                         </div>
                     </div> <!-- end open bike control settings -->
-
-                    <!-- gps settings -->
-                    <details class="device-card">
-                        <summary class="device-card--head">
-                            <connection-switch for="gps"
-                                            class="connection-icon-switch"
-                                            indicatorClass="connection-icon-switch--indicator"
-                                            role="button"
-                                            tabindex="0"
-                                            data-i18n-aria="ride.connectGps" aria-label="Connect GPS">
-                                <svg class="connection-icon-switch--icon icon" aria-hidden="true"><use href="#icon-my_location"></use></svg>
-                                <div class="connection-icon-switch--indicator off"></div>
-                            </connection-switch>
-                            <div class="device-card--info">
-                                <span class="device-card--title" data-i18n="ride.gpsLocation">GPS (Location)</span>
-                                <data-view class="data-view device-card--name" prop="gps:name">--</data-view>
-                            </div>
-                            <div class="device-card--meta">
-                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
-                            </div>
-                        </summary>
-                        <div class="device-card--body">
-                            <div class="device-card--sources grid-2">
-                                <source-switch class="source-switch"
-                                               for="speed"
-                                               use="gps">
-                                    <div class="source-switch--info">
-                                        <span class="source-switch--label" data-i18n="ride.speed">Speed</span>
-                                        <speed-value class="data-view source-switch--value">--</speed-value>
-                                    </div>
-                                    <svg class="toggle--button" aria-hidden="true">
-                                        <use class="on" href="#icon-toggle_on-fill"></use>
-                                        <use class="off" href="#icon-toggle_off"></use>
-                                    </svg>
-                                </source-switch>
-                                <div class="source-switch">
-                                    <div class="source-switch--info">
-                                        <span class="source-switch--label" data-i18n="ride.position">Position</span>
-                                        <data-view class="data-view source-switch--value" prop="gps:coords">--</data-view>
-                                    </div>
-                                </div>
-                                <div class="source-switch">
-                                    <div class="source-switch--info">
-                                        <span class="source-switch--label" data-i18n="ride.accuracy">Accuracy</span>
-                                        <data-view class="data-view source-switch--value" prop="gps:accuracy">--</data-view>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
-                    </details> <!-- end gps settings -->
+
+                        <h3 class="settings__subhead" data-i18n="settings.phoneComputer">Phone and computer</h3>
+                        <page-mount page="settings"><template><sync-settings></sync-settings></template></page-mount>
                     </section>
 
-                    <!-- Ride & Trainer -->
-                    <section class="card list--sub-section settings__options settings__ride" aria-labelledby="settings-ride-title">
+                    <!-- Ride behaviour -->
+                    <section class="card list--sub-section settings__options settings__ride" data-settings-section="ride" aria-labelledby="settings-ride-title">
                         <div class="list--row--outer">
                             <div class="list--row--inner list--heading--cont">
-                                <h2 id="settings-ride-title" class="list--sub-heading card__title" data-i18n="settings.rideTrainer">Ride &amp; Trainer</h2>
+                                <h2 id="settings-ride-title" class="list--sub-heading card__title" data-i18n="settings.rideBehaviour">Ride behaviour</h2>
                             </div>
                         </div>
                         <div class="list--row--outer">
@@ -1175,20 +1187,12 @@
 
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
-                                <div class="option--name" data-i18n="settings.powerMatch">Power Match</div>
-                                <power-match class="option--value btn btn--secondary">Off</power-match>
-                            </div>
-                        </div>
-
-                        <div class="list--row--outer">
-                            <div class="list--row--inner option list-row">
                                 <div class="option--name" data-i18n="settings.fuellingReminder">Fuelling Reminder</div>
                                 <fuelling-reminder class="option--value btn btn--secondary">Off</fuelling-reminder>
                             </div>
                         </div>
 
                         <voice-coach-settings></voice-coach-settings>
-
 
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
@@ -1215,31 +1219,46 @@
                             </div>
                         </div>
 
+                        <details class="settings__advanced">
+                            <summary class="settings__advanced-summary" data-i18n="settings.advanced">Advanced</summary>
+                        <div class="list--row--outer">
+                            <div class="list--row--inner option list-row">
+                                <div class="option--name" data-i18n="settings.powerMatch">Power Match</div>
+                                <power-match class="option--value btn btn--secondary">Off</power-match>
+                            </div>
+                        </div>
+
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
                                 <div class="option--name" data-i18n="settings.simulation">Simulation</div>
                                 <virtual-state-source class="option--value btn btn--secondary">power</virtual-state-source>
                             </div>
                         </div>
-                    </section> <!-- END Ride & Trainer -->
+                        </details>
+                    </section> <!-- END Ride behaviour -->
 
-                    <!-- Storage -->
-                    <section class="card list--sub-section settings__options settings__storage" aria-labelledby="settings-storage-title">
+                    <!-- Sharing & privacy -->
+                    <section class="card list--sub-section settings__options settings__sharing" data-settings-section="sharing" aria-labelledby="settings-sharing-title">
                         <div class="list--row--outer">
                             <div class="list--row--inner list--heading--cont">
-                                <h2 id="settings-storage-title" class="list--sub-heading card__title" data-i18n="settings.storage">Storage</h2>
+                                <h2 id="settings-sharing-title" class="list--sub-heading card__title" data-i18n="settings.sharingPrivacy">Sharing &amp; privacy</h2>
                             </div>
                         </div>
-                        <ride-storage class="ride-storage"></ride-storage>
-                        <details class="settings__local-activities">
-                            <summary class="settings__local-summary" data-i18n="settings.activitiesStored">Activities stored on this device</summary>
-                            <activity-list class="activity--list"></activity-list>
-                            <p class="card__note" data-i18n="settings.activitiesStoredNote">Activities recorded on this device are kept locally in your browser or app storage.</p>
-                        </details>
-                    </section> <!-- END Storage -->
+                        <page-mount page="settings"><template><sharing-settings></sharing-settings></template></page-mount>
+                    </section> <!-- END Sharing & privacy -->
+
+                    <!-- Account & backup -->
+                    <section class="card list--sub-section settings__options settings__account" data-settings-section="account" aria-labelledby="settings-account-title">
+                        <div class="list--row--outer">
+                            <div class="list--row--inner list--heading--cont">
+                                <h2 id="settings-account-title" class="list--sub-heading card__title" data-i18n="settings.accountBackup">Account &amp; backup</h2>
+                            </div>
+                        </div>
+                        <page-mount page="settings"><template><account-backup></account-backup></template></page-mount>
+                    </section> <!-- END Account & backup -->
 
                     <!-- Appearance -->
-                    <section class="card list--sub-section settings__options settings__appearance" aria-labelledby="settings-appearance-title">
+                    <section class="card list--sub-section settings__options settings__appearance" data-settings-section="appearance" aria-labelledby="settings-appearance-title">
                         <div class="list--row--outer">
                             <div class="list--row--inner list--heading--cont">
                                 <h2 id="settings-appearance-title" class="list--sub-heading card__title" data-i18n="settings.appearance">Appearance</h2>
@@ -1268,6 +1287,21 @@
 
                         <div class="list--row--outer">
                             <div class="list--row--inner option list-row">
+                                <div class="option--name" data-i18n="settings.units">Units</div>
+                                <button is="effect-button"
+                                        id="msystem-settings"
+                                        class="settings-switch-btn-cont btn btn--secondary"
+                                        effect="measurement-switch">
+                                    <measurement-value id="measurement-btn"
+                                                       class="settings-switch-bnt">Metric</measurement-value>
+                                </button>
+                            </div>
+                        </div>
+
+                        <details class="settings__advanced">
+                            <summary class="settings__advanced-summary" data-i18n="settings.advanced">Advanced</summary>
+                        <div class="list--row--outer">
+                            <div class="list--row--inner option list-row">
                                 <div class="option--name" data-i18n="settings.palette">Palette</div>
                                 <palette-layout class="option--value btn btn--secondary">
                                     Default
@@ -1283,23 +1317,26 @@
                             </div>
                         </div>
                         <map-provider-config class="list--row--outer" hidden></map-provider-config>
-
-                        <div class="list--row--outer">
-                            <div class="list--row--inner option list-row">
-                                <div class="option--name" data-i18n="settings.units">Units</div>
-                                <button is="effect-button"
-                                        id="msystem-settings"
-                                        class="settings-switch-btn-cont btn btn--secondary"
-                                        effect="measurement-switch">
-                                    <measurement-value id="measurement-btn"
-                                                       class="settings-switch-bnt">Metric</measurement-value>
-                                </button>
-                            </div>
-                        </div>
+                        </details>
                     </section> <!-- END Appearance -->
 
+                    <!-- Storage -->
+                    <section class="card list--sub-section settings__options settings__storage" data-settings-section="storage" aria-labelledby="settings-storage-title">
+                        <div class="list--row--outer">
+                            <div class="list--row--inner list--heading--cont">
+                                <h2 id="settings-storage-title" class="list--sub-heading card__title" data-i18n="settings.storage">Storage</h2>
+                            </div>
+                        </div>
+                        <ride-storage class="ride-storage"></ride-storage>
+                        <details class="settings__local-activities">
+                            <summary class="settings__local-summary" data-i18n="settings.activitiesStored">Activities stored on this device</summary>
+                            <activity-list class="activity--list"></activity-list>
+                            <p class="card__note" data-i18n="settings.activitiesStoredNote">Activities recorded on this device are kept locally in your browser or app storage.</p>
+                        </details>
+                    </section> <!-- END Storage -->
+
                     <!-- about -->
-                    <section id="about" class="card settings__about">
+                    <section id="about" class="card settings__about" data-settings-section="about">
                         <h2 class="page--heading card__title" data-i18n="settings.about">About</h2>
                         <svg class="about__logo" role="img" aria-label="DAFT.fit" viewBox="144.6 93.1 191.3 95.9">
 <defs>
@@ -1358,6 +1395,7 @@
                         <div class="privacy-policy">
                             <a class="a" href="./privacy.html" data-i18n="common.privacy">Privacy</a>
                         </div>
+                        <p class="settings__welcome"><button type="button" class="btn btn--quiet" data-reopen-welcome data-i18n="rider.showWelcome">Show the welcome screen</button></p>
                     </section> <!-- end about -->
                 </div> <!-- end settings--sub-tab -->
             </div> <!-- end settings page -->
