@@ -1178,7 +1178,8 @@ dialog.picker[open] {
 }
 .picker__opt:hover,
 .picker__opt:focus-visible { background-color: var(--surface-2); outline: none; }
-.picker__opt:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.picker__list:focus-within .picker__opt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.picker__opt.is-on:focus-visible { outline: none; }
 .picker__opt.is-on { color: var(--accent); font-weight: var(--weight-bold); }
 .picker__opt[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .picker__check { width: 20px; height: 20px; flex: none; visibility: hidden; fill: currentColor; }
