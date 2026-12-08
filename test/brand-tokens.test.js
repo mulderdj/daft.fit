@@ -82,3 +82,22 @@ describe('bundled fonts', () => {
         for(const text of [...css, html]) expect(text).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
     });
 });
+
+describe('readiness colours', () => {
+    const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const STATES = ['ready', 'take-care', 'rest'];
+
+    test('one token per state, from the good, warn and danger roles', () => {
+        const sport = read('packages/ui/css/tokens-sport.css');
+        const roles = {'ready': 'good', 'take-care': 'warn', 'rest': 'danger'};
+        for(const s of STATES) expect(sport).toMatch(new RegExp(`--readiness-${s}:\\s*var\\(--${roles[s]}\\)`));
+    });
+
+    test('the Feed card, the Ride note and the Progress chip use them, not the roles', () => {
+        const rules = [read('src/css/training.css'), read('src/views/readiness-note.css')].join('\n')
+            .match(/\.(rd|rn|readiness-chip)[^{]*\{[^}]*\}/g);
+        const text = rules.join('\n');
+        for(const s of STATES) expect(text).toContain(`var(--readiness-${s})`);
+        expect(text).not.toMatch(/--(rd|rn)-color:\s*var\(--(good|warn|danger)\)/);
+    });
+});

@@ -35,6 +35,7 @@ const HASH_TO_PAGE = {
     '#progress': 'progress',
     '#workouts': 'workouts',
     '#workouts/editor': 'workouts',
+    '#workouts/routes': 'workouts',
     '#settings': 'settings',
     '#you': 'you',
 };
@@ -181,8 +182,8 @@ function syncHistoryForPage(page) {
     const hash = hashForPage(page);
     if(!hash) return;
     const currentHash = location.hash;
-    // Keep #workouts/editor, #settings/<section> and #you/<section> when already there
-    if((page === 'workouts' && currentHash.toLowerCase() === '#workouts/editor') ||
+    // Keep #workouts/editor, #workouts/routes, #settings/<section> and #you/<section> when already there
+    if((page === 'workouts' && ['#workouts/editor', '#workouts/routes'].includes(currentHash.toLowerCase())) ||
        (page === 'settings' && settingsSectionFromHash(currentHash)) ||
        (page === 'you' && youSectionFromHash(currentHash))) {
         initialSynced = true;
@@ -208,6 +209,9 @@ function applyHashRoute() {
     }
     if(hash.toLowerCase() === '#workouts/editor') {
         xf.dispatch(':nav', 'workouts:editor');
+    }
+    if(target === 'workouts' && hash.toLowerCase() !== '#workouts/editor') {
+        window.dispatchEvent(new CustomEvent('workouts:kind', {detail: hash.toLowerCase() === '#workouts/routes' ? 'routes' : 'workouts'}));
     }
     const section = settingsSectionFromHash(hash);
     if(section) window.dispatchEvent(new CustomEvent('settings:section', {detail: section}));

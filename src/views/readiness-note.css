@@ -6,7 +6,7 @@
 /* ---------- readiness note (before a hard workout on a bad morning) ---------- */
 
 .rn {
-    --rn-color: var(--warn);
+    --rn-color: var(--readiness-take-care);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -18,8 +18,8 @@
     background-color: color-mix(in srgb, var(--rn-color) 12%, var(--surface));
 }
 
-.rn[data-state="rest"] { --rn-color: var(--danger); }
-.rn--done { --rn-color: var(--good); }
+.rn[data-state="rest"] { --rn-color: var(--readiness-rest); }
+.rn--done { --rn-color: var(--readiness-ready); }
 
 .rn-text {
     flex: 1 1 260px;

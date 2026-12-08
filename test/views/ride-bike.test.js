@@ -33,6 +33,7 @@ test('the indoor default with its service pill; a pick is kept for the next ride
     const sel = el.querySelector('select');
     expect(sel.options[0].textContent).toBe('Default: Trainer bike');
     expect(el.querySelector('.ride-bike__pill').textContent).toBe('Service in 30 km');
+    expect(el.querySelector('.ride-bike__pill').getAttribute('href')).toBe('#you/equipment');
     sel.value = 'r';
     sel.dispatchEvent(new Event('change', {bubbles: true}));
     expect(mockHistory.next).toBe('r');

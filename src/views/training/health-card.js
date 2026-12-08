@@ -4,12 +4,14 @@
 // Battery; below, HRV with each night's normal range as a band and resting
 // heart rate on uPlot: a read-out per night, zoom (1 month / 3 months /
 // all), the cursor shared with the form card, a click opens the day.
-// Hidden when there is no health data.
+// Hidden when there is no health data. Today's readiness (as on the Feed)
+// sits in the title as a chip.
 //
-// data = {today, wellness: Day[]}
+// data = {today, wellness: Day[], summaries, ftp}
 //
 
 import { hrvRange, hrvState, latestNight, restingTrend, sortedDays } from '../../training/wellness.js';
+import { readiness } from '../../training/readiness.js';
 import { UPlotCard, token } from './uplot-chart.js';
 import { healthChart } from './chart-models.js';
 import { esc, fmtDay, fmtDuration } from './format.js';
@@ -36,7 +38,16 @@ class HealthCard extends UPlotCard {
         const night = this.night();
         this.hidden = !night;
         const when = !night ? '' : night.day === this.data.today ? 'last night' : fmtDay(night.day);
-        return `<h2 class="card__title hc-title">${esc(t('training.health'))} <small class="hc-when" data-k="when">${esc(when)}</small></h2>`;
+        return `<h2 class="card__title hc-title">${esc(t('training.health'))} <small class="hc-when" data-k="when">${esc(when)}</small>${night ? this.readinessChip() : ''}</h2>`;
+    }
+
+    // today's readiness, the same verdict and words as the Feed's card
+    readinessChip() {
+        const d = this.data;
+        const r = readiness({today: d.today, days: d.wellness ?? [], summaries: d.summaries ?? [], ftp: d.ftp});
+        const key = {'ready': 'training.ready', 'take-care': 'training.takeCare', 'rest': 'training.rest'}[r.state];
+        if(!key) return '';
+        return ` <span class="readiness-chip" data-state="${esc(r.state)}" data-k="readiness" title="${esc(t('training.readiness'))}">${esc(t(key))}</span>`;
     }
 
     intro() {

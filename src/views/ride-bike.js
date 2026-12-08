@@ -2,7 +2,8 @@
 //
 // <ride-bike>: the bike picker in the Ride header, before a ride. Shows the
 // bike the next ride counts for (the indoor default, or one picked here) and,
-// from 90 % of its service interval, a compact pill: "Service in 40 km" or
+// from 90 % of its service interval, a compact pill (a link to You >
+// Equipment): "Service in 40 km" or
 // "Service due". It never blocks starting. Shown only once the rider has a
 // bike in use; hidden while riding (CSS). The pick is kept by
 // history.setNextRideBike and given to the ride when it is recorded
@@ -72,7 +73,7 @@ class RideBike extends HTMLElement {
         const label = esc(t('bikes.bike'));
         this.innerHTML = `<label class="ride-bike"><span class="sr-only">${label}</span>
             <select class="ride-bike__select" data-ride-bike aria-label="${label}" title="${label}">${options}</select></label>
-            ${pill ? `<span class="ride-bike__pill" data-warning="${esc(current?.warning ?? '')}" role="status">${esc(pill)}</span>` : ''}`;
+            ${pill ? `<a class="ride-bike__pill" href="#you/equipment" data-warning="${esc(current?.warning ?? '')}">${esc(pill)}</a>` : ''}`;
     }
 
     /** @param {Event} e */

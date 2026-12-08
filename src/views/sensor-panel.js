@@ -135,8 +135,11 @@ class SensorPanel extends HTMLElement {
         }
         if(b.dataset.sp === 'save-log') saveJson({log: bleLog.list(), packets: bleLog.recent()}, `daft-ble-log-${stamp()}.json`);
         if(b.dataset.sp === 'all') {
+            // Settings > Devices & sync is where sensors are paired
             this.close();
             xf.dispatch('ui:page-set', 'settings');
+            try { history.replaceState({page: 'settings'}, '', '#settings/devices'); } catch(_) {}
+            window.dispatchEvent(new CustomEvent('settings:section', {detail: 'devices'}));
         }
     }
 
