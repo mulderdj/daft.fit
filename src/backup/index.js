@@ -1,0 +1,92 @@
+// @ts-check
+//
+// Encrypted backup of one rider (docs/superpowers/spec-encrypted-backup.md).
+//
+//   setPassphrase(p)        makes the ncryptsec kept for backups (the passphrase itself is never kept)
+//   hasPassphrase()         whether backups can be written without asking
+//   createBackup()          -> {bytes, name}: a .daftbackup of the current rider
+//   restoreBackup(bytes, p) replaces the current rider's data and key with the backup's;
+//                           onBeforeRestore({bytes, name}) gets a copy of what was there first
+//
+// Folders, the schedule and the UI come in later batches; this module only
+// turns a rider into bytes and back.
+//
+import { writeBackupFile, openBackupFile, readBackupHeader, makeNcryptsec, backupFileName, BackupError } from './backup-file.js';
+import { collectRider, applyRider, riderHasData } from './rider-data.js';
+
+const NCRYPTSEC_KEY = 'daftfit:backup:ncryptsec.v1';
+
+/**
+ * @param {{
+ *   identity: {ensureIdentity(): {secretKey: Uint8Array, pubkey: string}, setSecretKey(sk: Uint8Array): any},
+ *   riders: {current(): {id: string, name: string}, key(k: string): string},
+ *   local: Storage,
+ *   durable: {getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void},
+ *   idb: import('./rider-data.js').RiderDeps['idb'],
+ *   vault?: import('./rider-data.js').RiderDeps['vault'],
+ *   app?: string,
+ *   now?: () => Date,
+ * }} deps
+ */
+function createBackups({identity, riders, local, durable, idb, vault, app = '', now = () => new Date()}) {
+    const riderDeps = () => ({local, durable, idb, vault, riderId: riders.current().id});
+
+    function stored() {
+        try {
+            const rec = JSON.parse(durable.getItem(riders.key(NCRYPTSEC_KEY)) ?? 'null');
+            return rec && typeof rec.ncryptsec === 'string' && typeof rec.pubkey === 'string' ? rec : null;
+        } catch(_) { return null; }
+    }
+
+    /** the stored ncryptsec, if it is for the rider's current key */
+    function ncryptsecNow() {
+        const rec = stored();
+        return rec && rec.pubkey === identity.ensureIdentity().pubkey ? rec.ncryptsec : null;
+    }
+
+    /** @param {string} passphrase */
+    function setPassphrase(passphrase) {
+        const id = identity.ensureIdentity();
+        const ncryptsec = makeNcryptsec(id.secretKey, passphrase);
+        durable.setItem(riders.key(NCRYPTSEC_KEY), JSON.stringify({ncryptsec, pubkey: id.pubkey}));
+    }
+
+    async function createBackup({suffix = ''} = {}) {
+        const ncryptsec = ncryptsecNow();
+        if(!ncryptsec) throw new BackupError('weak-passphrase', 'Set a backup passphrase first.');
+        const id = identity.ensureIdentity();
+        const rider = riders.current();
+        const at = now();
+        const payload = await collectRider(riderDeps());
+        const {bytes} = await writeBackupFile({secretKey: id.secretKey, pubkey: id.pubkey, ncryptsec, payload, riderName: rider.name, app, now: at});
+        return {bytes, name: backupFileName(rider.name, id.pubkey, at, suffix)};
+    }
+
+    /**
+     * @param {Uint8Array} bytes @param {string} passphrase
+     * @param {{onBeforeRestore?: (file: {bytes: Uint8Array, name: string}) => Promise<void>}} [opts]
+     */
+    async function restoreBackup(bytes, passphrase, {onBeforeRestore} = {}) {
+        const opened = await openBackupFile(bytes, passphrase);   // throws before anything changes
+        let beforeRestore = null;
+        if(onBeforeRestore && ncryptsecNow() && await riderHasData(riderDeps())) {
+            const file = await createBackup({suffix: 'before-restore'});
+            await onBeforeRestore(file);
+            beforeRestore = file.name;
+        }
+        const result = await applyRider(opened.payload, riderDeps());
+        identity.setSecretKey(opened.secretKey);
+        durable.setItem(riders.key(NCRYPTSEC_KEY), JSON.stringify({ncryptsec: opened.ncryptsec, pubkey: opened.pubkey}));
+        return {...result, pubkey: opened.pubkey, createdAt: opened.header.createdAt, beforeRestore};
+    }
+
+    return {
+        setPassphrase,
+        hasPassphrase: () => Boolean(ncryptsecNow()),
+        createBackup,
+        restoreBackup,
+        readHeader: readBackupHeader,
+    };
+}
+
+export { createBackups, NCRYPTSEC_KEY };

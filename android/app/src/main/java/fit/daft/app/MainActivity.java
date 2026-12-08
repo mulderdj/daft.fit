@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CutoutPlugin.class);   // where the camera hole is (native-app.js)
         registerPlugin(KeyVaultPlugin.class); // the rider's key, sealed by the Keystore (key-vault.js)
         registerPlugin(TtsPlugin.class);      // native offline Text-to-Speech (voice-coach/speech.js)
+        registerPlugin(BackupFolderPlugin.class); // the backup folder the rider picked (backup/folders.js)
         registerPlugin(fit.daft.app.phonelink.PhoneLinkPlugin.class); // "Connect a computer" (phone-host.js)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);

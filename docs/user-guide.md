@@ -42,6 +42,11 @@ Click the **rider pill** (top left) to open the rider menu. It has three tabs:
 - **Account.** Your daft.fit account. It is a key made on this device the first time you open the app; there is no password and nothing to sign up for. Here you find:
   - **Backup.** Choose a passphrase, and DAFT.fit gives you your key protected by it: a text that starts with `ncryptsec1`. Keep the text and the passphrase somewhere safe, apart from each other. Nobody can recover them for you.
   - **Recover Account.** On a new device (or after clearing the browser), paste the backup and type its passphrase to get your account back. The welcome screen offers this too. A key that was already on the device is kept aside, not lost.
+  - **Backup file.** Everything in one encrypted `.daftbackup` file: rides and their `.fit` files, plan, wellness, gear, settings, your key and your Garmin and intervals.icu sign-ins. Set a backup passphrase once (at least 12 characters; four or more words work best). The file holds your key protected by that passphrase, so the file and the passphrase are all you need, and backups never ask for it again.
+    - **Where it goes.** Desktop app: *Documents/DAFT.fit Backups* unless you choose another folder. Android: a folder you choose once (Documents, an SD card, or a folder a sync app copies elsewhere). Chrome and Edge: a folder you choose; the browser asks again for permission the first time in a session. Other browsers download the file.
+    - **When.** *Back up now*, and automatically every day or week (weekly at first) while DAFT.fit is open: a minute after it starts and after each ride you save. The last 7 files of each rider are kept; older ones are removed.
+    - **Restore.** Here or on the welcome screen: pick the file, type its passphrase. It replaces this rider's data on this device; what was there is first kept as a `…-before-restore.daftbackup` file in the backup folder. Pair your phone and computer again afterwards.
+    - On Android, the system's own app backup is off: the backup file is the one to keep.
   - **Connected computers** (Android app) and **Your phone** (desktop app): see [Your phone and your computer](#your-phone-and-your-computer).
   - **Relays and Blossom servers** (optional): where your account publishes, if you want it to.
 - **Users.** You can keep several riders on one device. Each has their own FTP, weight, W′, workouts, rides, saved sensors and account. Switching riders reloads the app with that rider's data.
@@ -414,7 +419,7 @@ This starts one container, `daft-fit`, which serves the app (Caddy). It holds no
 
 **Updating.** Run `git pull`, then `docker compose build`, then `docker compose up -d --force-recreate`. The certificate stays in the `caddy-data` volume.
 
-**Backup.** Each rider backs up their own account with *Account → Backup*, and can export rides as `.fit` files.
+**Backup.** Each rider backs up their own data with *Settings → Account & backup → Backup file* (see above), and can export single rides as `.fit` files.
 
 ## Troubleshooting
 
@@ -425,6 +430,8 @@ This starts one container, `daft-fit`, which serves the app (Caddy). It holds no
 | It worked before, now the certificate is refused | The local certificate may have expired; restart the `web` container so Caddy renews it |
 | A ride brought in from Garmin or intervals.icu shows no chart | Its file isn't on this device; import its `.fit` file |
 | Recover Account says the backup and passphrase don't match | Check the whole `ncryptsec1…` text was pasted, and the passphrase's exact spelling |
+| Restore says the passphrase does not open the backup | Use the backup passphrase that was set when that file was made; changing it later doesn't change older files |
+| Automatic backups stopped (Chrome/Edge) | The browser wants permission for the folder again: use *Back up now* once |
 | A ride counts twice | Open the day and use *Hide this ride* |
 | The workout target line doesn't match the ride | Rides recorded now carry their workout in the `.fit`; for older rides, check the planned workout on that day |
 | Saved sensors don't reconnect | Enable Chrome's persistent Bluetooth permissions flag (see [section 3](#3-connecting-sensors)) |

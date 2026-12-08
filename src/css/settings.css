@@ -681,6 +681,34 @@ battery-level.critical::before { background-color: var(--danger); }
     margin-top: var(--space-1);
 }
 
+backup-panel {
+    display: block;
+    margin-top: var(--space-2);
+}
+
+.backup-panel__status--error {
+    color: var(--danger);
+}
+
+backup-panel .rm--form:not(.rm--inline) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+backup-panel .rm--form .input {
+    width: 100%;
+}
+
+.backup-panel__every {
+    display: block;
+}
+
+.backup-panel__every select {
+    display: block;
+    margin-top: var(--space-1);
+}
+
 .settings__welcome {
     margin: 0;
 }

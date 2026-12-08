@@ -21,6 +21,17 @@ contextBridge.exposeInMainWorld('daftDesktop', {
     },
     // Garmin and intervals.icu, fetched by the main process (electron/connector-http.cjs)
     connectorFetch: req => ipcRenderer.invoke('connectors:fetch', req),
+    // the backup folder (electron/backup-folder.cjs): file names only, never paths
+    backup: {
+        folder: () => ipcRenderer.invoke('backup:folder'),
+        pick: () => ipcRenderer.invoke('backup:pick'),
+        open: name => ipcRenderer.invoke('backup:open', name),
+        chunk: (id, part) => ipcRenderer.invoke('backup:chunk', id, part),
+        close: id => ipcRenderer.invoke('backup:close', id),
+        abort: id => ipcRenderer.invoke('backup:abort', id),
+        list: () => ipcRenderer.invoke('backup:list'),
+        remove: name => ipcRenderer.invoke('backup:remove', name),
+    },
     // access for AI apps (electron/ai-bridge.cjs): the rider's keys, and the
     // calls the main process has checked and wants answered (src/coach/bridge.js)
     aiAccess: {

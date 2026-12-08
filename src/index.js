@@ -24,6 +24,7 @@ import './lock.js';
 import { startRiderPill } from './views/rider-pill.js';
 import { startDaftBackend, unlockDaftIdentity } from './daft-backend/index.js';
 import { durable } from './storage/durable.js';
+import { startBackupSchedule } from './backup/app.js';
 
 startPowerMatch();
 startFuelling();
@@ -54,6 +55,7 @@ function start() {
     startServiceWorker();
     startRiderPill();
     startDaftBackend();
+    startBackupSchedule();
     if(platform.android) {
         // the computers the rider allowed, once the rider's database is open
         xf.sub('activity:restore', () => {
