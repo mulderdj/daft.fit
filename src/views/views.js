@@ -16,6 +16,7 @@ import './workout-list.js';
 import './active-list-item.js';
 import './activity-list.js';
 import './ride-storage.js';
+import './device-backup.js';
 import './partner-setting.js';
 import './connectors-settings.js';
 import './settings-sections.js';
