@@ -15,6 +15,8 @@
 //   - `large`:     tablets, desktops (including split-screen) and TVs
 //
 
+import { t as tr } from '../i18n/index.js';
+
 const VERSION = 2;
 const SCREEN_CLASSES = /** @type {const} */ (['phone', 'landscape', 'large']);
 const MAX_SCREENS = 8;
@@ -30,54 +32,75 @@ const IND_BOUNDS  = {minW: 4, maxW: 12, minH: 1, maxH: 3};
 const PLOT_BOUNDS = {minW: 6, maxW: 12, minH: 2, maxH: 6};
 
 const RIDE_TILES = [
-    {id: 'power',                 category: 'Power',            name: 'Power',            description: 'Power in its zone colour, 3 s power on tap', sizes: NUMBER, size: 'large', ...HERO_BOUNDS},
-    {id: 'power-3s',              category: 'Power',            name: '3s Power',         description: '3-second smoothed power', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'power-lap',             category: 'Power',            name: 'Lap Power',        description: 'Average power for the current lap', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'power-avg',             category: 'Power',            name: 'Power Lap / Avg',  description: 'Lap and average power, kcal, gear on tap', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'power-np',              category: 'Power',            name: 'Normalized Power', description: 'Normalized Power (NP) for the ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'power-max',             category: 'Power',            name: 'Max Power',        description: 'Peak power reached in this ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'power-wkg',             category: 'Power',            name: 'W/kg',             description: 'Live power-to-weight ratio', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'target',                category: 'Power',            name: 'Target',           description: 'Target power, resistance or slope', sizes: NUMBER, size: 'small', ...HERO_BOUNDS},
-    {id: 'heart-rate',            category: 'Heart Rate',       name: 'Heart Rate',       description: 'Live heart rate; average and max on tap', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'hr-avg',                category: 'Heart Rate',       name: 'Avg HR',           description: 'Average heart rate for the ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'hr-lap',                category: 'Heart Rate',       name: 'Lap HR',           description: 'Average heart rate for the current lap', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'hr-max',                category: 'Heart Rate',       name: 'Max HR',           description: 'Maximum heart rate reached in this ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'cadence',               category: 'Cadence',          name: 'Cadence',          description: 'Live cadence; lap, average and target on tap', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'cadence-avg',           category: 'Cadence',          name: 'Avg Cadence',      description: 'Average cadence for the ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'cadence-lap',           category: 'Cadence',          name: 'Lap Cadence',      description: 'Average cadence for the current lap', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'speed',                 category: 'Speed & Distance', name: 'Speed',            description: 'Live speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'speed-avg',             category: 'Speed & Distance', name: 'Avg Speed',        description: 'Average speed for the ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'distance',              category: 'Speed & Distance', name: 'Distance',         description: 'Distance covered', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'partner-gap',           category: 'Speed & Distance', name: 'Partner',          description: 'On a route: seconds behind or ahead of your virtual partner', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'route-left',            category: 'Speed & Distance', name: 'To Finish',        description: 'Distance to the end of the route you are riding', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'ascent',                category: 'Climbing',         name: 'Ascent',           description: 'Metres climbed in this ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'route-climb',           category: 'Climbing',         name: 'Route Climb',      description: 'On a route: metres climbed out of its total', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'climb-left',            category: 'Climbing',         name: 'Climb Left',       description: 'On a route: metres still to climb', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'vam',                   category: 'Climbing',         name: 'VAM',              description: 'Climbing speed in metres an hour, over 30 seconds', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'vam-3s',                category: 'Climbing',         name: 'VAM 3s',           description: 'Climbing speed in metres an hour, over 3 seconds (jumpy)', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'slope',                 category: 'Speed & Distance', name: 'Slope',            description: 'Slope in slope mode', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'interval-time',         category: 'Time & Load',      name: 'Interval Time',    description: 'Time left in this interval', sizes: NUMBER, size: 'small', ...TIME_BOUNDS},
-    {id: 'elapsed-time',          category: 'Time & Load',      name: 'Elapsed Time',     description: 'Time since the start', sizes: NUMBER, size: 'small', ...TIME_BOUNDS},
-    {id: 'tss',                   category: 'Time & Load',      name: 'TSS',              description: 'Training Stress Score for the ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'if',                    category: 'Time & Load',      name: 'IF',               description: 'Intensity Factor for the ride', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'kj',                    category: 'Time & Load',      name: 'Work (kJ)',        description: 'Total mechanical work in kilojoules', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'fuelling',              category: 'Time & Load',      name: 'Carbs',            description: 'Carbs burned and recommended intake, g/h on tap', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'smo2',                  category: 'Sensors',          name: 'SmO2',             description: 'Muscle oxygen (Moxy)', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'thb',                   category: 'Sensors',          name: 'THb',              description: 'Total haemoglobin (Moxy)', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'core-body-temperature', category: 'Sensors',          name: 'Core',             description: 'Core body temperature (CORE sensor)', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'skin-temperature',      category: 'Sensors',          name: 'Skin',             description: 'Skin temperature (CORE sensor)', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
-    {id: 'ind-power',             category: 'Indicators',       name: 'Power Zone',       description: 'Visual power zone gauge with target marker (tap to switch Bar / Dial / Meter)', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
-    {id: 'ind-power3s',           category: 'Indicators',       name: '3s Power Zone',    description: 'Power zone gauge on 3-second smoothed power, with target marker (tap to switch Bar / Dial / Meter)', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
-    {id: 'ind-hr',                category: 'Indicators',       name: 'HR Zone',          description: 'Visual heart rate zone gauge (tap to switch Bar / Dial / Meter)', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
-    {id: 'ind-cadence',           category: 'Indicators',       name: 'Cadence Gauge',    description: 'Visual cadence gauge with optimal zone & target (tap to switch Bar / Dial / Meter)', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
-    {id: 'ind-speed',             category: 'Indicators',       name: 'Speed Gauge',      description: 'Visual speed gauge (tap to switch Bar / Dial / Meter)', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
-    {id: 'ind-wbal',              category: 'Indicators',       name: 'W′ Balance',       description: 'Visual anaerobic reserve tank (tap to switch Bar / Dial / Meter)', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
-    {id: 'ind-grade',             category: 'Indicators',       name: 'Grade Gauge',      description: 'Visual slope & climb indicator (tap to switch Bar / Dial / Meter)', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
-    {id: 'chart',                 category: 'Graphs & Map',     name: 'Live chart',       description: 'Power, target, heart rate and cadence over the ride', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
-    {id: 'workout',               category: 'Graphs & Map',     name: 'Workout',          description: 'The workout\'s intervals and where you are', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
-    {id: 'stats',                 category: 'Graphs & Map',     name: 'Statistics',       description: 'Training load, peaks and zones of this ride', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
-    {id: 'map',                   category: 'Graphs & Map',     name: 'Map',              description: 'Live GPS route and position', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
-];
+    {id: 'power',                 cat: 'power', sizes: NUMBER, size: 'large', ...HERO_BOUNDS},
+    {id: 'power-3s',              cat: 'power', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'power-lap',             cat: 'power', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'power-avg',             cat: 'power', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'power-np',              cat: 'power', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'power-max',             cat: 'power', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'power-wkg',             cat: 'power', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'target',                cat: 'power', sizes: NUMBER, size: 'small', ...HERO_BOUNDS},
+    {id: 'heart-rate',            cat: 'hr', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'hr-avg',                cat: 'hr', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'hr-lap',                cat: 'hr', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'hr-max',                cat: 'hr', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'cadence',               cat: 'cadence', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'cadence-avg',           cat: 'cadence', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'cadence-lap',           cat: 'cadence', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'speed',                 cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'speed-avg',             cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'distance',              cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'partner-gap',           cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'route-left',            cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'ascent',                cat: 'climbing', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'route-climb',           cat: 'climbing', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'climb-left',            cat: 'climbing', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'vam',                   cat: 'climbing', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'vam-3s',                cat: 'climbing', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'slope',                 cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'interval-time',         cat: 'time', sizes: NUMBER, size: 'small', ...TIME_BOUNDS},
+    {id: 'elapsed-time',          cat: 'time', sizes: NUMBER, size: 'small', ...TIME_BOUNDS},
+    {id: 'tss',                   cat: 'time', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'if',                    cat: 'time', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'kj',                    cat: 'time', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'fuelling',              cat: 'time', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'smo2',                  cat: 'sensors', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'thb',                   cat: 'sensors', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'core-body-temperature', cat: 'sensors', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'skin-temperature',      cat: 'sensors', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'ind-power',             cat: 'indicators', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
+    {id: 'ind-power3s',           cat: 'indicators', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
+    {id: 'ind-hr',                cat: 'indicators', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
+    {id: 'ind-cadence',           cat: 'indicators', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
+    {id: 'ind-speed',             cat: 'indicators', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
+    {id: 'ind-wbal',              cat: 'indicators', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
+    {id: 'ind-grade',             cat: 'indicators', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
+    {id: 'chart',                 cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
+    {id: 'workout',               cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
+    {id: 'stats',                 cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
+    {id: 'map',                   cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
+].map(named);
+
+// a tile's name, description and group in the rider's language (tile.<id>.name, .desc, tile.cat.<cat>)
+/** @template {{id: string, cat: string}} T @param {T} o @returns {T & {name: string, description: string, category: string}} */
+function named(o) {
+    return /** @type {any} */ (Object.defineProperties(o, {
+        name: {enumerable: true, get: () => tr(`tile.${o.id}.name`)},
+        description: {enumerable: true, get: () => tr(`tile.${o.id}.desc`)},
+        category: {enumerable: true, get: () => tr(`tile.cat.${o.cat}`)},
+    }));
+}
+
+// a screen's name in the rider's language, unless the rider named it
+const SCREEN_NAMES = {ride: 'Ride', big: 'Big numbers', chart: 'Chart'};
+/** @param {{id?: string, name?: string}} s @param {number} i */
+function screenLabel(s, i) {
+    const name = String(s?.name ?? '').trim();
+    const n = name.match(/^Screen (\d+)$/);
+    if(!name || n) return tr('ride.screenN', {n: n ? n[1] : i + 1});
+    if(s.id && SCREEN_NAMES[s.id] === name) return tr(`ride.screenName.${s.id}`);
+    return name;
+}
 
 const CARD = ['narrow', 'wide', 'full'];
 const CARD_BOUNDS      = {minW: 4, maxW: 12, minH: 1, maxH: 4};
@@ -395,5 +418,5 @@ function gridColsFor(width, layoutName = 'desktop', kind = 'ride') {
 
 export {
     VERSION, SCREEN_CLASSES, RIDE_TILES, TRAINING_CARDS, RIDE_BY_ID, CARD_BY_ID, MAX_SCREENS, GRID_COLS, MAX_ROW_SPAN,
-    defaultLayouts, migrateLayout, readLayout, boundsFor, clampSpan, screenClass, columnsFor, spanFor, widthFor, heightFor, sizeForWidth, gridColsFor,
+    defaultLayouts, migrateLayout, readLayout, boundsFor, clampSpan, screenClass, columnsFor, spanFor, widthFor, heightFor, sizeForWidth, gridColsFor, screenLabel,
 };

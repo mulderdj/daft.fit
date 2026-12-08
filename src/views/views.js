@@ -43,6 +43,7 @@ import './rider-menu.js';
 import { startYouBadge } from './you-page.js';
 import './ride-bike.js';
 import { startNavigation } from './navigation.js';
+import { t } from '../i18n/index.js';
 
 ReadinessNote.source = readinessSource;
 
@@ -54,7 +55,7 @@ const TRAINING_VIEW_FOR_PAGE = {training: 'feed', plan: 'plan', progress: 'progr
 let trainingLoaded = null;
 let wantedTrainingPage = null;
 
-function renderChunkState(el, {loading = false, label = 'Loading…', onRetry = null} = {}) {
+function renderChunkState(el, {loading = false, label = t('common.loading'), onRetry = null} = {}) {
     if(!el) return;
     if(loading) {
         el.innerHTML = `<div class="card" role="status" aria-live="polite"><p class="card__note">${label}</p></div>`;
@@ -62,7 +63,7 @@ function renderChunkState(el, {loading = false, label = 'Loading…', onRetry = 
     }
     el.innerHTML = `<div class="card" role="alert">
         <p class="card__note">${label}</p>
-        <p><button type="button" class="btn btn--secondary" data-retry-chunk>Retry</button></p>
+        <p><button type="button" class="btn btn--secondary" data-retry-chunk>${t('common.retry')}</button></p>
     </div>`;
     el.querySelector('[data-retry-chunk]')?.addEventListener('click', () => onRetry?.(), {once: true});
 }
@@ -73,7 +74,7 @@ function loadTraining(page) {
     const targetEl = view ? document.querySelector(`training-page[view="${view}"]`) : null;
     if(!trainingLoaded) {
         if(!customElements.get('training-page')) {
-            renderChunkState(targetEl, {loading: true, label: 'Loading training view…'});
+            renderChunkState(targetEl, {loading: true, label: t('views.loadingTraining')});
         }
         trainingLoaded = import('./training/training-page.js').then(() => {
             for(const el of /** @type {any[]} */ ([...document.querySelectorAll('training-page')])) {
@@ -86,7 +87,7 @@ function loadTraining(page) {
             const el = activeView ? document.querySelector(`training-page[view="${activeView}"]`) : targetEl;
             if(!customElements.get('training-page')) {
                 renderChunkState(el, {
-                    label: 'Could not load this view. Check your connection and try again.',
+                    label: t('views.trainingFailed'),
                     onRetry: () => loadTraining(wantedTrainingPage),
                 });
             }
@@ -101,7 +102,7 @@ function loadAnalysis() {
     if(!analysisLoaded) {
         const host = document.querySelector('ride-page');
         if(!customElements.get('ride-page')) {
-            renderChunkState(host, {loading: true, label: 'Loading ride analysis…'});
+            renderChunkState(host, {loading: true, label: t('views.loadingAnalysis')});
         }
         analysisLoaded = Promise.all([
             import('./analysis/ride-page.js'),
@@ -123,7 +124,7 @@ function loadAnalysis() {
             const el = document.querySelector('ride-page');
             if(!customElements.get('ride-page')) {
                 renderChunkState(el, {
-                    label: 'Could not load ride analysis. Check your connection and try again.',
+                    label: t('views.analysisFailed'),
                     onRetry: () => loadAnalysis(),
                 });
             }

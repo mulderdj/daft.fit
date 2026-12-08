@@ -14,6 +14,7 @@
 import { xf } from '../functions.js';
 import { modelSettings } from '../training/rider-model-settings.js';
 import { esc, linkedText } from './training/format.js';
+import { t } from '../i18n/index.js';
 
 const NAMES = {'3-12': '3 + 12 min Test', 'ramp': 'Ramp Test', '20min': '20 min Test', '2x8': '2 × 8 min Test', 'sprint': 'Sprint Test'};
 const kj = j => `${(j / 1000).toFixed(1)} kJ`;
@@ -33,7 +34,7 @@ class TestResult extends HTMLElement {
 
     connectedCallback() {
         if(this.$dialog) return;
-        this.innerHTML = `<dialog class="dialog test-result" aria-label="Test result"></dialog>`;
+        this.innerHTML = `<dialog class="dialog test-result" aria-label="${esc(t('testr.dialog'))}"></dialog>`;
         this.$dialog = this.querySelector('dialog');
         this.$dialog.addEventListener('click', e => this.onClick(e));
     }
@@ -57,11 +58,11 @@ class TestResult extends HTMLElement {
         if(b.dataset.tr === 'close') return this.close();
         if(b.dataset.tr === 'use-model') {
             TestResult.actions.useModel({cp: v.cp, wprime: v.wprime}, mode);
-            this.done = 'W′bal now uses this CP and W′.';
+            this.done = t('testr.modelDone');
         }
         if(b.dataset.tr === 'use-ftp') {
             TestResult.actions.useFtp(v.ftp);
-            this.done = `Your FTP is now ${v.ftp} W.`;
+            this.done = t('testr.ftpDone', {w: v.ftp});
         }
         this.render();
     }
@@ -71,39 +72,39 @@ class TestResult extends HTMLElement {
         if(!result.ok) {
             const efforts = test === '3-12' && v.p3 ? `<dl class="tr-values">${row('3 min', `${v.p3} W`)}${row('12 min', `${v.p12} W`)}</dl>` : '';
             return `<p class="tr-reason" data-k="reason">${esc(result.reason)}</p>${efforts}
-                <p class="tr-note">Nothing was changed. The ride is saved as usual.</p>`;
+                <p class="tr-note">${esc(t('testr.nothingChanged'))}</p>`;
         }
         if(test === '3-12') {
-            const now = current ? `${current.cp} W · ${kj(current.wprime)} (${current.source === 'model' ? 'from a model' : 'your settings'})` : '—';
-            const model = fit?.ok ? `${fit.cp} W · ${kj(fit.wprime)}` : 'not enough efforts yet';
+            const now = current ? `${current.cp} W · ${kj(current.wprime)} (${t(current.source === 'model' ? 'testr.fromModel' : 'testr.fromSettings')})` : '—';
+            const model = fit?.ok ? `${fit.cp} W · ${kj(fit.wprime)}` : t('testr.notEnough');
             const same = current && current.cp === v.cp && current.wprime === v.wprime;
             const offer = this.done || same ? '' :
-                `<button type="button" class="btn btn--primary" data-tr="use-model">Use for W′bal${mode === 'auto' ? ' (switches to Ask me)' : ''}</button>`;
+                `<button type="button" class="btn btn--primary" data-tr="use-model">${esc(t(mode === 'auto' ? 'testr.useModelAuto' : 'testr.useModel'))}</button>`;
             return `<dl class="tr-values tr-main">${row('CP', `${v.cp} W`, 'cp')}${row('W′', kj(v.wprime), 'wprime')}</dl>
                 <dl class="tr-values">${row('3 min', `${v.p3} W`)}${row('12 min', `${v.p12} W`)}
-                ${row('W′bal uses now', now)}${row('90-day model', model)}</dl>${offer}`;
+                ${row(t('testr.wbalNow'), now)}${row(t('testr.model90'), model)}</dl>${offer}`;
         }
         if(test === 'sprint') {
             const wkg = v.peakWkg !== undefined ?
-                  `<dl class="tr-values">${row('Peak', `${v.peakWkg} W/kg`, 'peak-wkg')}${row('Best 5 s', `${v.best5Wkg} W/kg`, 'best5-wkg')}</dl>` : '';
-            return `<dl class="tr-values tr-main">${row('Peak', `${v.peak} W`, 'peak')}${row('Best 5 s', `${v.best5} W`, 'best5')}</dl>${wkg}
-                <p class="tr-note">From ${v.sprints} sprint${v.sprints === 1 ? '' : 's'}.${v.peakWkg === undefined ? ` ${linkedText('place.weightWkg', '#you/profile', 'settings.profileThresholds')}` : ''}</p>`;
+                  `<dl class="tr-values">${row(t('testr.peak'), `${v.peakWkg} W/kg`, 'peak-wkg')}${row(t('testr.best5'), `${v.best5Wkg} W/kg`, 'best5-wkg')}</dl>` : '';
+            return `<dl class="tr-values tr-main">${row(t('testr.peak'), `${v.peak} W`, 'peak')}${row(t('testr.best5'), `${v.best5} W`, 'best5')}</dl>${wkg}
+                <p class="tr-note">${esc(t(v.sprints === 1 ? 'testr.fromSprint' : 'testr.fromSprints', {n: v.sprints}))}${v.peakWkg === undefined ? ` ${linkedText('place.weightWkg', '#you/profile', 'settings.profileThresholds')}` : ''}</p>`;
         }
-        const detail = test === 'ramp' ? row('Best minute', `${v.best60} W`) :
+        const detail = test === 'ramp' ? row(t('testr.bestMinute'), `${v.best60} W`) :
                        test === '20min' ? row('20 min', `${v.p20} W`) :
-                       `${row('8 min, first', `${v.p8a} W`)}${row('8 min, second', `${v.p8b} W`)}`;
+                       `${row(t('testr.first8'), `${v.p8a} W`)}${row(t('testr.second8'), `${v.p8b} W`)}`;
         const diff = ftp > 0 ? `${ftp} W (${signed(v.ftp - ftp)} W)` : '—';
-        const offer = this.done || v.ftp === ftp ? '' : `<button type="button" class="btn btn--primary" data-tr="use-ftp">Use as FTP</button>`;
+        const offer = this.done || v.ftp === ftp ? '' : `<button type="button" class="btn btn--primary" data-tr="use-ftp">${esc(t('testr.useFtp'))}</button>`;
         return `<dl class="tr-values tr-main">${row('FTP', `${v.ftp} W`, 'ftp')}</dl>
-            <dl class="tr-values">${detail}${row('Your FTP now', diff)}</dl>${offer}`;
+            <dl class="tr-values">${detail}${row(t('testr.ftpNow'), diff)}</dl>${offer}`;
     }
     render() {
         const {test, result} = this.ctx;
         this.$dialog.innerHTML = `
-            <h2 class="card__title">${esc(NAMES[test] ?? 'Test')}${result.ok ? '' : ': no result'}</h2>
+            <h2 class="card__title">${esc(result.ok ? NAMES[test] ?? 'Test' : t('testr.noResult', {name: NAMES[test] ?? 'Test'}))}</h2>
             ${this.body()}
             ${this.done ? `<p class="tr-done" role="status">${esc(this.done)}</p>` : ''}
-            <div class="tr-actions"><button type="button" class="btn btn--secondary" data-tr="close">Close</button></div>`;
+            <div class="tr-actions"><button type="button" class="btn btn--secondary" data-tr="close">${esc(t('common.close'))}</button></div>`;
     }
 }
 

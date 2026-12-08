@@ -5,20 +5,21 @@
 // during 1 Hz live ride updates.
 //
 
+import { t } from '../../i18n/index.js';
 const MAX_LIVE_POINTS = 1200;
 
 const RANGES = [
     {key: '5',   label: '5 min',      seconds: 300},
     {key: '20',  label: '20 min',     seconds: 1200},
-    {key: 'all', label: 'Whole ride', seconds: Infinity},
+    {key: 'all', i18n: 'dash.wholeRide', get label() { return t('dash.wholeRide'); }, seconds: Infinity},
 ];
 
 const SERIES = [
-    {key: 'power',   label: 'Power'},
-    {key: 'target',  label: 'Target'},
-    {key: 'hr',      label: 'Heart rate'},
-    {key: 'cadence', label: 'Cadence'},
-    {key: 'wbal',    label: 'W′bal'},
+    {key: 'power',   i18n: 'ride.power', get label() { return t('ride.power'); }},
+    {key: 'target',  i18n: 'ride.target', get label() { return t('ride.target'); }},
+    {key: 'hr',      i18n: 'analysis.heartRate', get label() { return t('analysis.heartRate'); }},
+    {key: 'cadence', i18n: 'ride.cadence', get label() { return t('ride.cadence'); }},
+    {key: 'wbal',    i18n: 'ride.wbal', get label() { return t('ride.wbal'); }},
 ];
 
 function fmtTime(seconds) {

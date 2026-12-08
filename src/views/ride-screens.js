@@ -22,7 +22,7 @@ import { xf } from '../functions.js';
 import { t } from '../i18n/index.js';
 import { layouts } from '../layout/store.js';
 import { riders } from '../riders.js';
-import { RIDE_TILES, RIDE_BY_ID, MAX_SCREENS, GRID_COLS, MAX_ROW_SPAN, defaultLayouts, boundsFor, screenClass, widthFor, heightFor, sizeForWidth, gridColsFor } from '../layout/tiles.js';
+import { RIDE_TILES, RIDE_BY_ID, screenLabel, MAX_SCREENS, GRID_COLS, MAX_ROW_SPAN, defaultLayouts, boundsFor, screenClass, widthFor, heightFor, sizeForWidth, gridColsFor } from '../layout/tiles.js';
 import { currentLayout } from './layout.js';
 import { LayoutEditor, editList, editLocked } from './layout-editor.js';
 import { confirmAction } from './confirm.js';
@@ -38,7 +38,8 @@ const SWIPE = 40;         // px a finger must travel for that swipe
 
 const typing = el => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 
-const CLASS_LABEL = {phone: 'phone portrait', landscape: 'handlebar landscape', large: 'tablet & desktop'};
+const CLASS_KEY = {phone: 'training.classPhone', landscape: 'training.classLandscape', large: 'training.classLarge'};
+const classLabel = cls => CLASS_KEY[cls] ? t(CLASS_KEY[cls]) : cls;
 const HINT_MS = 1200;   // how long the screen indicator shows after a change
 
 class RideScreens extends HTMLElement {
@@ -55,8 +56,8 @@ class RideScreens extends HTMLElement {
                         <p class="rs-edit__note"><span data-k="note"></span></p>
                         <div class="rs-edit__actions cluster cluster--wrap">
                             <button type="button" class="btn btn--secondary" data-rs="add" data-i18n="ride.addTile">${t('ride.addTile')}</button>
-                            <button type="button" class="btn btn--secondary" data-rs="undo" disabled aria-label="Undo layout change" title="Undo (Ctrl+Z)" data-i18n="ride.undo">${t('ride.undo')}</button>
-                            <button type="button" class="btn btn--secondary" data-rs="redo" disabled aria-label="Redo layout change" title="Redo (Ctrl+Y)" data-i18n="ride.redo">${t('ride.redo')}</button>
+                            <button type="button" class="btn btn--secondary" data-rs="undo" disabled aria-label="${t('training.undoAria')}" title="${t('training.undoTitle')}" data-i18n-aria="training.undoAria" data-i18n-title="training.undoTitle" data-i18n="ride.undo">${t('ride.undo')}</button>
+                            <button type="button" class="btn btn--secondary" data-rs="redo" disabled aria-label="${t('training.redoAria')}" title="${t('training.redoTitle')}" data-i18n-aria="training.redoAria" data-i18n-title="training.redoTitle" data-i18n="ride.redo">${t('ride.redo')}</button>
                             <button type="button" class="btn btn--secondary" data-rs="cancel" data-i18n="common.cancel">${t('common.cancel')}</button>
                             <button type="button" class="btn btn--primary" data-rs="done" data-i18n="ride.done">${t('ride.done')}</button>
                         </div>
@@ -67,8 +68,8 @@ class RideScreens extends HTMLElement {
                             <label class="rs-edit__name"><span data-i18n="ride.screen">${t('ride.screen')}</span>
                                 <input type="text" class="input" maxlength="24" data-rs="name" autocomplete="off">
                             </label>
-                            <button type="button" class="btn btn--secondary" data-rs="screen-left" aria-label="Move screen left" title="Move screen left">◀</button>
-                            <button type="button" class="btn btn--secondary" data-rs="screen-right" aria-label="Move screen right" title="Move screen right">▶</button>
+                            <button type="button" class="btn btn--secondary" data-rs="screen-left" aria-label="${t('ride.screenLeft')}" title="${t('ride.screenLeft')}" data-i18n-aria="ride.screenLeft" data-i18n-title="ride.screenLeft">◀</button>
+                            <button type="button" class="btn btn--secondary" data-rs="screen-right" aria-label="${t('ride.screenRight')}" title="${t('ride.screenRight')}" data-i18n-aria="ride.screenRight" data-i18n-title="ride.screenRight">▶</button>
                             <button type="button" class="btn btn--secondary" data-rs="add-screen" data-i18n="ride.addScreen">${t('ride.addScreen')}</button>
                             <button type="button" class="btn btn--secondary" data-rs="remove-screen" data-i18n="ride.removeScreen">${t('ride.removeScreen')}</button>
                             <button type="button" class="btn btn--secondary" data-rs="reset" data-i18n="ride.reset">${t('ride.reset')}</button>
@@ -126,9 +127,9 @@ class RideScreens extends HTMLElement {
             e.stopPropagation();
             e.preventDefault();
             confirmAction({
-                title: 'Save layout changes?',
-                message: 'Save your Ride layout changes before starting the ride?',
-                confirmLabel: 'Save & start',
+                title: t('ride.saveLayoutTitle'),
+                message: t('ride.saveLayoutMsg'),
+                confirmLabel: t('ride.saveAndStart'),
             }).then(ok => {
                 if(!ok) return;
                 if(this.editing) this.done();
@@ -224,7 +225,7 @@ class RideScreens extends HTMLElement {
         }
         this.$track.style.setProperty('--cols', String(this.columns()));
         this.$track.innerHTML = screens.map((s, i) => `
-            <section class="rs-screen" data-screen="${i}" aria-label="${esc(s.name)}" ${i === this.screen ? '' : 'aria-hidden="true"'}></section>`).join('');
+            <section class="rs-screen" data-screen="${i}" aria-label="${esc(screenLabel(s, i))}" ${i === this.screen ? '' : 'aria-hidden="true"'}></section>`).join('');
         screens.forEach((s, i) => this.renderScreen(i));
         this.renderDots();
         this.place();
@@ -237,7 +238,7 @@ class RideScreens extends HTMLElement {
         if(slot) slot.toggleAttribute('data-multi-screen', screens.length >= 2);
         this.$dots.hidden = screens.length < 2 && !this.editing;
         this.$dots.innerHTML = screens.map((s, i) => `
-            <button type="button" class="rs-dot" role="tab" data-dot="${i}" aria-label="${esc(s.name)}"
+            <button type="button" class="rs-dot" role="tab" data-dot="${i}" aria-label="${esc(screenLabel(s, i))}"
                     aria-current="${i === this.screen}" aria-selected="${i === this.screen}"><span></span></button>`).join('');
     }
 
@@ -275,7 +276,7 @@ class RideScreens extends HTMLElement {
         if(!slot || screens.length < 2) return;
         const clamped = Math.max(0, Math.min(index, screens.length - 1));
         const name = slot.querySelector('[data-rs-hint-name]');
-        if(name) name.textContent = screens[clamped]?.name ?? '';
+        if(name) name.textContent = screens[clamped] ? screenLabel(screens[clamped], clamped) : '';
         this.$dots.querySelectorAll('[data-dot]').forEach((d, k) => {
             d.setAttribute('aria-current', String(k === clamped));
         });
@@ -368,7 +369,7 @@ class RideScreens extends HTMLElement {
                 ${this.placeholder(t.id)}
             </div>`;
         }).join('') :
-            `<p class="rs-empty">${this.editing ? 'Add tiles to this screen with + Tile.' : 'This screen is empty. Add tiles in Edit layout.'}</p>`;
+            `<p class="rs-empty">${esc(t(this.editing ? 'ride.emptyEditing' : 'ride.emptyScreen'))}</p>`;
         const chart = $screen.querySelector('.rs-slot[data-tile="chart"]');
         if(chart) chart.style.touchAction = 'pan-y';
     }
@@ -480,7 +481,7 @@ class RideScreens extends HTMLElement {
         if(!this.$button) return;
         const locked = editLocked(this.state);
         this.$button.disabled = locked;
-        this.$button.title = locked ? 'Stop the ride to edit the layout' : this.editing ? 'Done' : 'Edit layout';
+        this.$button.title = t(locked ? 'ride.editLocked' : this.editing ? 'ride.done' : 'layout.editLayout');
         this.$button.setAttribute('aria-pressed', String(this.editing));
     }
 
@@ -511,7 +512,7 @@ class RideScreens extends HTMLElement {
             sizesOf: id => RIDE_BY_ID.get(id)?.sizes ?? [],
             nameOf: id => RIDE_BY_ID.get(id)?.name ?? id,
             inspectorHost: this.$inspectorHost,
-            screens: () => this.screens().map((s, idx) => ({index: idx, name: s.name, current: idx === this.screen})),
+            screens: () => this.screens().map((s, idx) => ({index: idx, name: screenLabel(s, idx), current: idx === this.screen})),
             onMoveToScreen: (targetIdx, id) => this.moveToScreen(targetIdx, id),
             grid: {
                 maxW: GRID_COLS,
@@ -542,9 +543,8 @@ class RideScreens extends HTMLElement {
         const redoBtn = /** @type {HTMLButtonElement | null} */ (this.querySelector('[data-rs="redo"]'));
         if(undoBtn) undoBtn.disabled = !layouts.canUndo('ride', this.cls);
         if(redoBtn) redoBtn.disabled = !layouts.canRedo('ride', this.cls);
-        if(document.activeElement !== this.$name) this.$name.value = screens[this.screen]?.name ?? '';
-        const clsName = CLASS_LABEL[this.cls] ?? this.cls;
-        this.$note.textContent = `Editing ${clsName} layout`;
+        if(document.activeElement !== this.$name) this.$name.value = screens[this.screen] ? screenLabel(screens[this.screen], this.screen) : '';
+        this.$note.textContent = t('ride.editingClass', {cls: classLabel(this.cls)});
     }
 
     undo() {
@@ -555,7 +555,7 @@ class RideScreens extends HTMLElement {
         this.screen = Math.min(this.screen, prev.screens.length - 1);
         this.render();
         this.startEditor();
-        this.say('Undid layout change');
+        this.say(t('ride.undid'));
     }
 
     redo() {
@@ -566,17 +566,17 @@ class RideScreens extends HTMLElement {
         this.screen = Math.min(this.screen, next.screens.length - 1);
         this.render();
         this.startEditor();
-        this.say('Redid layout change');
+        this.say(t('ride.redid'));
     }
 
     addScreen() {
         const screens = this.screens();
         if(screens.length >= MAX_SCREENS) return;
-        screens.push({id: `screen-${Date.now().toString(36)}-${screens.length + 1}`, name: `Screen ${screens.length + 1}`, tiles: []});
+        screens.push({id: `screen-${Date.now().toString(36)}-${screens.length + 1}`, name: `Screen ${screens.length + 1}`, tiles: []}); // stored in English; screenLabel() shows it in the rider's language
         this.recordDraft();
         this.render();
         this.show(screens.length - 1);
-        this.say(`Screen ${screens.length} added`);
+        this.say(t('layout.added', {name: screenLabel(screens[screens.length - 1], screens.length - 1)}));
     }
 
     async removeScreen() {
@@ -585,9 +585,9 @@ class RideScreens extends HTMLElement {
         if(screens.length <= 1 || !s) return;
         if(s.tiles.length) {
             const ok = await confirmAction({
-                title: `Remove "${s.name}"?`,
-                message: `Remove the screen "${s.name}" and its tiles?`,
-                confirmLabel: 'Remove',
+                title: t('ride.removeScreenTitle', {name: screenLabel(s, this.screen)}),
+                message: t('ride.removeScreenMsg', {name: screenLabel(s, this.screen)}),
+                confirmLabel: t('common.remove'),
                 danger: true,
             });
             if(!ok || !this.editing) return;
@@ -597,7 +597,7 @@ class RideScreens extends HTMLElement {
         this.recordDraft();
         this.render();
         this.show(this.screen);
-        this.say(`${s.name} removed`);
+        this.say(t('layout.removed', {name: screenLabel(s, this.screen)}));
     }
 
     rename(name) {
@@ -605,8 +605,8 @@ class RideScreens extends HTMLElement {
         if(!s) return;
         s.name = name.slice(0, 24);
         const dot = this.$dots.querySelector(`[data-dot="${this.screen}"]`);
-        if(dot) dot.setAttribute('aria-label', s.name.trim() || `Screen ${this.screen + 1}`);
-        this.$track.querySelector(`[data-screen="${this.screen}"]`)?.setAttribute('aria-label', s.name);
+        if(dot) dot.setAttribute('aria-label', screenLabel(s, this.screen));
+        this.$track.querySelector(`[data-screen="${this.screen}"]`)?.setAttribute('aria-label', screenLabel(s, this.screen));
         this.recordDraft();
     }
 
@@ -620,7 +620,7 @@ class RideScreens extends HTMLElement {
         this.render();
         this.show(to);
         this.$dots.querySelector(`[data-dot="${to}"]`)?.focus();
-        this.say(`${s.name} moved to place ${to + 1}`);
+        this.say(t('layout.movedPlace', {name: screenLabel(s, to), n: to + 1}));
     }
 
     onDotKey(e) {
@@ -673,7 +673,7 @@ class RideScreens extends HTMLElement {
         this.recordDraft();
         this.render();
         this.show(j);
-        this.say(`${RIDE_BY_ID.get(id)?.name ?? id} moved to ${screens[j].name}`);
+        this.say(t('layout.movedTo', {name: RIDE_BY_ID.get(id)?.name ?? id, screen: screenLabel(screens[j], j)}));
     }
 
     moveToNeighbour(side, id) {
@@ -727,9 +727,9 @@ class RideScreens extends HTMLElement {
     async reset() {
         if(!this.editing) return;
         const ok = await confirmAction({
-            title: 'Reset Ride layout?',
-            message: `Reset the ${CLASS_LABEL[this.cls] ?? this.cls} Ride layout to the built-in screens?`,
-            confirmLabel: 'Reset',
+            title: t('ride.resetTitle'),
+            message: t('ride.resetMsg', {cls: classLabel(this.cls)}),
+            confirmLabel: t('ride.reset'),
             danger: true,
         });
         if(!ok || !this.editing) return;
@@ -761,13 +761,13 @@ class RideScreens extends HTMLElement {
         const on = new Set(this.screens()[this.screen].tiles.map(t => t.id));
         const rest = RIDE_TILES.filter(t => !on.has(t.id));
         if(!rest.length) {
-            this.$list.innerHTML = '<p class="card__note">Every tile is on this screen.</p>';
+            this.$list.innerHTML = `<p class="card__note">${esc(t('ride.allTilesOn'))}</p>`;
         } else {
             const groups = new Map();
-            for(const t of rest) {
-                const cat = t.category ?? 'Other';
+            for(const tile of rest) {
+                const cat = tile.category ?? t('tile.cat.other');
                 if(!groups.has(cat)) groups.set(cat, []);
-                groups.get(cat).push(t);
+                groups.get(cat).push(tile);
             }
             this.$list.innerHTML = [...groups.entries()].map(([cat, items]) => `
                 <h3 class="rs-tray__cat">${esc(cat)}</h3>
@@ -783,9 +783,9 @@ class RideScreens extends HTMLElement {
     onTrayClick(e) {
         const b = e.target.closest('[data-add]');
         if(!b) return;
-        const t = RIDE_BY_ID.get(b.dataset.add);
-        this.changeTiles(editList(this.screens()[this.screen].tiles, {add: {id: t.id, size: t.size}}, () => []));
-        this.$live.textContent = `${t.name} added`;
+        const tile = RIDE_BY_ID.get(b.dataset.add);
+        this.changeTiles(editList(this.screens()[this.screen].tiles, {add: {id: tile.id, size: tile.size}}, () => []));
+        this.$live.textContent = t('layout.added', {name: tile.name});
         if(this.$tray.open) this.$tray.close();
     }
 }

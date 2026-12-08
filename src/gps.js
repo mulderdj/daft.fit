@@ -12,6 +12,7 @@ import { xf as defaultXf } from './functions.js';
 import { db as defaultDb } from './db.js';
 import { models as defaultModels } from './models/models.js';
 import { showToast as defaultShowToast } from './views/toast.js';
+import { t } from './i18n/index.js';
 
 const EARTH_RADIUS_M = 6371000;
 const DEFAULT_WATCH_OPTIONS = Object.freeze({
@@ -56,10 +57,10 @@ function haversineMeters(lat1, lon1, lat2, lon2) {
  */
 function geolocationErrorMessage(err) {
     const code = err?.code;
-    if(code === 1) return 'Location permission denied';
-    if(code === 2) return 'Location unavailable';
-    if(code === 3) return 'Location timed out';
-    return err?.message || 'Location error';
+    if(code === 1) return t('gps.denied');
+    if(code === 2) return t('gps.unavailable');
+    if(code === 3) return t('gps.timeout');
+    return err?.message || t('gps.error');
 }
 
 /**
@@ -121,7 +122,7 @@ function createGpsDevice(opts = {}) {
             if(isReconnect) {
                 bus.dispatch('sensor:reconnect-result', {identifier: 'gps', ok: false});
             }
-            toast({text: 'Location is not supported in this browser', tone: 'warn'});
+            toast({text: t('gps.unsupported'), tone: 'warn'});
             return false;
         }
 
@@ -130,7 +131,7 @@ function createGpsDevice(opts = {}) {
         lastFix = null;
         lastAlt = null;
         bus.dispatch('gps:connecting');
-        bus.dispatch('gps:name', 'Locating…');
+        bus.dispatch('gps:name', t('gps.locating'));
 
         try {
             watchId = geo.watchPosition(onPosition, onError, watchOptions);
@@ -192,7 +193,7 @@ function createGpsDevice(opts = {}) {
             }
         }
 
-        const label = accuracy !== null ? `Precise (±${Math.round(accuracy)} m)` : 'GPS';
+        const label = accuracy !== null ? t('gps.precise', {m: Math.round(accuracy)}) : 'GPS';
         bus.dispatch('gps:name', label);
         bus.dispatch('gps:accuracy', accuracy !== null ? `±${Math.round(accuracy)} m` : '--');
         bus.dispatch('gps:coords', `${lat.toFixed(5)}, ${lon.toFixed(5)}`);

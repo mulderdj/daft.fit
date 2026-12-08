@@ -19,7 +19,8 @@ export const LOCALE_LABELS = Object.freeze({
 
 const DICTIONARIES = Object.freeze({ en, fr, nl });
 
-let currentLocale = DEFAULT_LOCALE;
+// the stored language from the start: elements drawn while the modules load use it too
+let currentLocale = readStoredLocale();
 const listeners = new Set();
 
 export function normalizeLocale(input) {

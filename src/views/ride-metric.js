@@ -8,32 +8,33 @@
 import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { models } from '../models/models.js';
+import { t } from '../i18n/index.js';
 
 const fmtInt = v => (Number.isFinite(v) && v > 0 ? String(Math.round(v)) : '--');
 const fmtDec = (v, d = 1) => (Number.isFinite(v) && v > 0 ? v.toFixed(d) : '--');
 
 const RIDE_METRICS = {
-    'hr-avg':      {label: 'Avg HR',           unit: 'bpm',  prop: 'db:heartRateAvg', read: () => db.heartRateAvg, fmt: fmtInt},
-    'hr-lap':      {label: 'Lap HR',           unit: 'bpm',  prop: 'db:heartRateLap', read: () => db.heartRateLap, fmt: fmtInt},
-    'hr-max':      {label: 'Max HR',           unit: 'bpm',  prop: 'db:heartRateMax', read: () => db.heartRateMax, fmt: fmtInt},
-    'power-3s':    {label: '3s Power',         unit: 'W',    prop: 'db:power3s',      read: () => db.power3s,      fmt: fmtInt},
-    'power-lap':   {label: 'Lap Power',        unit: 'W',    prop: 'db:powerLap',     read: () => db.powerLap,     fmt: fmtInt},
-    'power-np':    {label: 'Normalized Power', unit: 'W',    analytics: s => s.np,                                 fmt: fmtInt},
-    'power-max':   {label: 'Max Power',        unit: 'W',    analytics: s => s.maxPower,                           fmt: fmtInt},
-    'power-wkg':   {label: 'W/kg',             unit: 'W/kg', custom: 'wkg'},
-    'cadence-avg': {label: 'Avg Cadence',      unit: 'rpm',  prop: 'db:cadenceAvg',   read: () => db.cadenceAvg,   fmt: fmtInt},
-    'cadence-lap': {label: 'Lap Cadence',      unit: 'rpm',  prop: 'db:cadenceLap',   read: () => db.cadenceLap,   fmt: fmtInt},
-    'speed-avg':   {label: 'Avg Speed',        unit: 'km/h', custom: 'speedAvg'},
-    'route-left':  {label: 'To Finish',        unit: 'km',   custom: 'routeLeft'},
-    'ascent':      {label: 'Ascent',           unit: 'm',    prop: 'db:ascent',       read: () => db.ascent,       fmt: v => (Number.isFinite(v) ? String(Math.round(Math.max(0, v))) : '--')},
-    'route-climb': {label: 'Route Climb',      unit: 'm',    custom: 'routeClimb'},
-    'climb-left':  {label: 'Climb Left',       unit: 'm',    custom: 'climbLeft'},
-    'vam':         {label: 'VAM',              unit: 'm/h',  custom: 'vam', window: 30},
-    'vam-3s':      {label: 'VAM 3s',           unit: 'm/h',  custom: 'vam', window: 3},
-    'partner-gap': {label: 'Partner',          unit: '',     custom: 'partnerGap'},
-    'tss':         {label: 'TSS',              unit: '',     analytics: s => s.tss,                                fmt: fmtInt},
-    'if':          {label: 'IF',               unit: '',     analytics: s => s.intensity,                          fmt: v => fmtDec(v, 2)},
-    'kj':          {label: 'Work',             unit: 'kJ',   analytics: s => s.kj,                                 fmt: fmtInt},
+    'hr-avg':      {unit: 'bpm',  prop: 'db:heartRateAvg', read: () => db.heartRateAvg, fmt: fmtInt},
+    'hr-lap':      {unit: 'bpm',  prop: 'db:heartRateLap', read: () => db.heartRateLap, fmt: fmtInt},
+    'hr-max':      {unit: 'bpm',  prop: 'db:heartRateMax', read: () => db.heartRateMax, fmt: fmtInt},
+    'power-3s':    {unit: 'W',    prop: 'db:power3s',      read: () => db.power3s,      fmt: fmtInt},
+    'power-lap':   {unit: 'W',    prop: 'db:powerLap',     read: () => db.powerLap,     fmt: fmtInt},
+    'power-np':    {unit: 'W',    analytics: s => s.np,                                 fmt: fmtInt},
+    'power-max':   {unit: 'W',    analytics: s => s.maxPower,                           fmt: fmtInt},
+    'power-wkg':   {unit: 'W/kg', custom: 'wkg'},
+    'cadence-avg': {unit: 'rpm',  prop: 'db:cadenceAvg',   read: () => db.cadenceAvg,   fmt: fmtInt},
+    'cadence-lap': {unit: 'rpm',  prop: 'db:cadenceLap',   read: () => db.cadenceLap,   fmt: fmtInt},
+    'speed-avg':   {unit: 'km/h', custom: 'speedAvg'},
+    'route-left':  {unit: 'km',   custom: 'routeLeft'},
+    'ascent':      {unit: 'm',    prop: 'db:ascent',       read: () => db.ascent,       fmt: v => (Number.isFinite(v) ? String(Math.round(Math.max(0, v))) : '--')},
+    'route-climb': {unit: 'm',    custom: 'routeClimb'},
+    'climb-left':  {unit: 'm',    custom: 'climbLeft'},
+    'vam':         {unit: 'm/h',  custom: 'vam', window: 30},
+    'vam-3s':      {unit: 'm/h',  custom: 'vam', window: 3},
+    'partner-gap': {unit: '',     custom: 'partnerGap'},
+    'tss':         {unit: '',     analytics: s => s.tss,                                fmt: fmtInt},
+    'if':          {unit: '',     analytics: s => s.intensity,                          fmt: v => fmtDec(v, 2)},
+    'kj':          {unit: 'kJ',   analytics: s => s.kj,                                 fmt: fmtInt},
 };
 
 class RideMetric extends HTMLElement {
@@ -43,8 +44,9 @@ class RideMetric extends HTMLElement {
         if(!def) return;
 
         this.classList.add('tile', 'rm-metric');
+        const labelKey = this.metric === 'kj' ? 'tile.kj.label' : `tile.${this.metric}.name`;
         this.innerHTML = `
-            <h2 class="tile__label">${def.label}</h2>
+            <h2 class="tile__label" data-i18n="${labelKey}">${t(labelKey)}</h2>
             <div class="tile__value" data-rm-val>--</div>
             <span class="tile__unit" data-rm-unit>${def.unit}</span>`;
         this.$val = this.querySelector('[data-rm-val]');

@@ -48,12 +48,12 @@
 
                     <header class="ride__header connections-header">
                         <rider-menu id="rider-menu"></rider-menu>
-                        <connection-switch for="ble:controllable" id="switch-controllable" class="connection-switch hdr-icon" data-panel role="button" tabindex="0" aria-haspopup="dialog" aria-label="Trainer: status and mode" title="Trainer">
+                        <connection-switch for="ble:controllable" id="switch-controllable" class="connection-switch hdr-icon" data-panel role="button" tabindex="0" aria-haspopup="dialog" aria-label="Trainer: status and mode" title="Trainer" data-i18n-aria="sensor.trainerStatus" data-i18n-title="sensor.trainer">
                             <svg class="hdr-icon__svg hdr-icon__svg--trainer" aria-hidden="true"><use href="#icon-trainer"></use></svg>
                             <span class="connection-switch--indicator dot off hdr-icon__dot"></span>
                             <span class="connection-switch--label sr-only" data-i18n="ride.trainer">Trainer</span>
                         </connection-switch>
-                        <connection-switch for="ble:heartRateMonitor" id="switch-hrm" class="connection-switch hdr-icon" data-panel role="button" tabindex="0" aria-haspopup="dialog" aria-label="Heart rate: status" title="Heart rate">
+                        <connection-switch for="ble:heartRateMonitor" id="switch-hrm" class="connection-switch hdr-icon" data-panel role="button" tabindex="0" aria-haspopup="dialog" aria-label="Heart rate: status" title="Heart rate" data-i18n-aria="sensor.hrStatus" data-i18n-title="sensor.hr">
                             <svg class="hdr-icon__svg" aria-hidden="true"><use href="#icon-ecg_heart"></use></svg>
                             <span class="connection-switch--indicator dot off hdr-icon__dot"></span>
                             <span class="connection-switch--label sr-only" data-i18n="ride.hrShort">HR</span>
@@ -64,10 +64,10 @@
                         <sensor-tray class="ride__tray" hidden></sensor-tray>
                         <!-- the screen indicator: the screen's name and the dots, shown for a moment on a change -->
                         <div class="ride__hint" data-rs-dots-slot aria-live="polite"><span class="ride__hint-name" data-rs-hint-name></span></div>
-                        <button type="button" class="btn btn--icon ride__layout" data-ride-layout data-i18n-aria="layout.editLayout" aria-label="Edit layout" title="Edit layout">
+                        <button type="button" class="btn btn--icon ride__layout" data-ride-layout data-i18n-aria="layout.editLayout" data-i18n-title="layout.editLayout" aria-label="Edit layout" title="Edit layout">
                             <svg aria-hidden="true"><use href="#icon-dashboard"></use></svg>
                         </button>
-                        <button type="button" class="btn btn--icon ride__fullscreen" data-app-fullscreen data-i18n-aria="layout.fullScreen" aria-label="Full screen" title="Full screen" aria-pressed="false">
+                        <button type="button" class="btn btn--icon ride__fullscreen" data-app-fullscreen data-i18n-aria="layout.fullScreen" data-i18n-title="layout.fullScreen" aria-label="Full screen" title="Full screen" aria-pressed="false">
                             <svg aria-hidden="true"><use href="#icon-fullscreen"></use></svg>
                         </button>
                     </header>
@@ -229,7 +229,7 @@
                         <div class="tile" id="data-tile--heart-rate">
                             <z-stack data-key="heartRateZStack">
                                 <z-stack-item class="active">
-                                    <h2 class="tile__label" data-unit="bpm" data-i18n="ride.heartRate">Heart Rate</h2>
+                                    <h2 class="tile__label" data-unit="bpm" data-i18n="ride.hrTile">Heart Rate</h2>
                                     <div class="tile__value-cont">
                                         <heart-rate-value id="heart-rate-value"
                                                         class="tile__value">--</heart-rate-value>

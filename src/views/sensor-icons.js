@@ -3,16 +3,19 @@
 // The sensors: their names and icons, from the icon sprite (src/icons).
 //
 
+import { t } from '../i18n/index.js';
+
+// names in the rider's language (sensor.<key>)
 const SENSORS = {
-    'ble:controllable':       {name: 'Trainer'},
-    'ble:heartRateMonitor':   {name: 'Heart rate'},
-    'ant:hrm':                {name: 'Heart rate (ANT+)'},
-    'ble:powerMeter':         {name: 'Power meter'},
-    'ble:speedCadenceSensor': {name: 'Speed / cadence'},
-    'ble:smo2':               {name: 'Moxy (SmO₂)'},
-    'ble:coreTemp':           {name: 'Core temperature'},
-    'ble:openBikeControl':    {name: 'Bike controls'},
-    'gps':                    {name: 'GPS'},
+    'ble:controllable':       {get name() { return t('sensor.trainer'); }},
+    'ble:heartRateMonitor':   {get name() { return t('sensor.hr'); }},
+    'ant:hrm':                {get name() { return t('sensor.hrAnt'); }},
+    'ble:powerMeter':         {get name() { return t('sensor.power'); }},
+    'ble:speedCadenceSensor': {get name() { return t('sensor.speedCadence'); }},
+    'ble:smo2':               {get name() { return t('sensor.smo2'); }},
+    'ble:coreTemp':           {get name() { return t('sensor.coreTemp'); }},
+    'ble:openBikeControl':    {get name() { return t('sensor.bikeControls'); }},
+    'gps':                    {get name() { return t('sensor.gps'); }},
 };
 
 // sprite icons (Material Symbols Rounded; the trainer is DAFT.fit's own glyph, src/icons/brand)

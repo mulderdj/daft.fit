@@ -287,7 +287,7 @@
     font-size: var(--text-s);
 }
 
-.ts--vs span {
+.ts--vs span[data-k] {
     color: var(--ink);
     font-family: var(--font-num);
     font-size: var(--text-l);
@@ -325,7 +325,7 @@
     font-size: var(--text-xs);
 }
 
-.ts--meter-label span {
+.ts--meter-label span[data-k] {
     color: var(--ink);
     font-weight: var(--weight-bold);
 }

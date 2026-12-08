@@ -3,6 +3,7 @@ import { xf, equals, exists, existance, } from '../functions.js';
 import { models } from '../models/models.js';
 import { confirmAction } from './confirm.js';
 import { bindActivate } from './data-views.js';
+import { t } from '../i18n/index.js';
 
 class ConnectionSwitch extends HTMLElement {
     constructor() {
@@ -100,7 +101,6 @@ customElements.define('connection-switch', ConnectionSwitch);
 class ProtocolSwitch extends ConnectionSwitch {
     constructor() {
         super();
-        this.confirmMsg = "Proceeding will stop the ANT+ driver! Are you sure?";
     }
     getDefaults() {
         return {
@@ -115,9 +115,9 @@ class ProtocolSwitch extends ConnectionSwitch {
     async onEffect(e) {
         if(equals(this.status, 'on') || equals(this.status, 'loading')) {
             const proceed = await confirmAction({
-                title: 'Stop ANT+ driver?',
-                message: this.confirmMsg,
-                confirmLabel: 'Stop ANT+',
+                title: t('ant.stopTitle'),
+                message: t('ant.stopMsg'),
+                confirmLabel: t('ant.stop'),
                 danger: true,
             });
             if(proceed) {

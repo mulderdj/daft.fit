@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { xf } from '../../src/functions.js';
-import { ignoredKey, isHelpKey, toggleShortcutsDialog, formatLapToast, SHORTCUTS } from '../../src/views/keyboard.js';
+import { ignoredKey, isHelpKey, toggleShortcutsDialog, formatLapToast, shortcuts } from '../../src/views/keyboard.js';
 
 const key = (target, init = {}) => {
     const e = new KeyboardEvent('keydown', {code: 'Space', key: ' ', bubbles: true, cancelable: true, ...init});
@@ -34,7 +34,7 @@ describe('the ride shortcuts stay out of the way', () => {
         expect(ignoredKey(key(document.body, {ctrlKey: true}))).toBe(true);
     });
     test('? opens and closes the shortcuts cheat-sheet when not typing, documenting L for Lap', () => {
-        expect(SHORTCUTS.some(([k, d]) => k === 'L' && /lap/i.test(d))).toBe(true);
+        expect(shortcuts().some(([k, d]) => k === 'L' && /lap/i.test(d))).toBe(true);
 
         document.body.innerHTML = '<input type="text">';
         const helpOnInput = new KeyboardEvent('keydown', {key: '?', shiftKey: true, bubbles: true});
@@ -126,7 +126,7 @@ describe('Alt+number page shortcuts', () => {
         expect(pageFor({key: '2'})).toEqual([]);
     });
     test('the shortcuts dialog lists them', () => {
-        expect(SHORTCUTS.some(([k]) => k.startsWith('Alt+1'))).toBe(true);
+        expect(shortcuts().some(([k]) => k.startsWith('Alt+1'))).toBe(true);
     });
 });
 
