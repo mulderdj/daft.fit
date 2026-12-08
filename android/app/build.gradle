@@ -26,6 +26,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // GitHub's builds: one fixed debug key (the workflows set the path). Without
+    // it, Gradle uses this computer's own debug key.
+    def debugKeystore = System.getenv('DAFT_DEBUG_KEYSTORE')
+    if (debugKeystore) {
+        signingConfigs {
+            debug {
+                storeFile file(debugKeystore)
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled true
