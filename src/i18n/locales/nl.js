@@ -482,7 +482,7 @@ export const nl = Object.freeze({
     'workouts.searchPlaceholder': 'Trainingen zoeken…',
     'workouts.searchAria': 'Trainingen zoeken',
     'workouts.filterCategoryAria': 'Filteren op categorie',
-    'workouts.allCategories': 'Alle categorieën',
+    'workouts.allCategories': 'Categorieën',
     'workouts.filterDurationAria': 'Filteren op duur',
     'workouts.anyDuration': 'Elke duur',
     'workouts.durShort': 'Tot 45 min',

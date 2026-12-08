@@ -482,7 +482,7 @@ export const fr = Object.freeze({
     'workouts.searchPlaceholder': 'Rechercher une séance…',
     'workouts.searchAria': 'Rechercher des séances',
     'workouts.filterCategoryAria': 'Filtrer par catégorie',
-    'workouts.allCategories': 'Toutes les catégories',
+    'workouts.allCategories': 'Catégories',
     'workouts.filterDurationAria': 'Filtrer par durée',
     'workouts.anyDuration': 'Toute durée',
     'workouts.durShort': 'Jusqu\'à 45 min',
