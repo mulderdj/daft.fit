@@ -648,6 +648,7 @@ export const fr = Object.freeze({
     'backup.due': 'Une sauvegarde est à faire : utilisez Sauvegarder maintenant.',
     'backup.lastFailed': 'La dernière sauvegarde a échoué : {error}',
     'backup.keptBefore': 'Ce qui était ici est gardé dans {file}.',
+    'backup.welcomeFile': 'Ou récupérez tout (sorties, plan, réglages, connexions) depuis un fichier de sauvegarde :',
     'rider.none': 'aucune',
 
     'aiAccess.title': 'Accès IA',

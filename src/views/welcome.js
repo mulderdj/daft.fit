@@ -10,6 +10,7 @@
 
 import { xf } from '../functions.js';
 import { daftBackend } from '../daft-backend/index.js';
+import { backups } from '../backup/app.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
@@ -98,6 +99,12 @@ class WelcomeScreen extends HTMLElement {
                     <label class="field">${esc(t('rider.yourBackup'))} <input class="input" name="backup" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ncryptsec1…" required></label>
                     <label class="field">${esc(t('rider.passphrase'))} <input class="input" name="passphrase" type="password" autocomplete="current-password" required></label>
                     <button type="submit" class="btn btn--primary">${esc(t('rider.recoverAccount'))}</button>
+                </form>
+                <form class="welcome__form stack" data-form="restore-file">
+                    <p class="welcome__note">${esc(t('backup.welcomeFile'))}</p>
+                    <label class="field">${esc(t('backup.file'))} <input class="input" name="file" type="file" accept=".daftbackup" required></label>
+                    <label class="field">${esc(t('rider.passphrase'))} <input class="input" name="passphrase" type="password" autocomplete="current-password" required></label>
+                    <button type="submit" class="btn btn--secondary">${esc(t('backup.restoreBtn'))}</button>
                 </form>` : `
                 <div class="welcome__skip">
                     <button type="button" class="btn btn--secondary" data-recover>${esc(t('rider.recoverAccount'))}</button>
@@ -126,10 +133,29 @@ class WelcomeScreen extends HTMLElement {
         if(t.closest('[data-recover]')) { this.recovering = true; this.show('start'); }
     }
 
+    /** A whole .daftbackup on a fresh device: data, settings, key; then a restart. @param {HTMLFormElement} form */
+    async restoreFile(form) {
+        const fd = new FormData(form);
+        const file = fd.get('file');
+        if(!(file instanceof File) || !file.size) return;
+        const known = {'wrong-passphrase': 'backup.wrongPassphrase', 'damaged': 'backup.damaged', 'not-a-backup': 'backup.notABackup', 'unsupported': 'backup.unsupported'};
+        try {
+            this.say(t('backup.restoring'));
+            const res = await backups.restoreBackup(new Uint8Array(await file.arrayBuffer()), String(fd.get('passphrase') ?? ''));
+            try { localStorage.setItem(SKIPPED, '1'); } catch(_) {}
+            this.say(res.connectorsFailed.length ? t('backup.restoredNoConnectors') : t('backup.restored'));
+            setTimeout(() => { try { window.location.reload(); } catch(_) {} }, 1200);
+        } catch(err) {
+            const code = /** @type {any} */ (err)?.code;
+            this.say(code in known ? t(known[code]) : (err instanceof Error ? err.message : String(err)));
+        }
+    }
+
     onSubmit(e) {
         const form = /** @type {HTMLFormElement} */ (/** @type {HTMLElement} */ (e.target).closest('form'));
         if(!form) return;
         e.preventDefault();
+        if(form.dataset.form === 'restore-file') { this.restoreFile(form); return; }
         const data = /** @type {Record<string, string>} */ (Object.fromEntries(new FormData(form).entries()));
         try {
             daftBackend.identity.importBackup(String(data.backup ?? '').trim(), String(data.passphrase ?? ''));

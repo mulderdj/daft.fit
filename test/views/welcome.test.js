@@ -9,6 +9,9 @@ jest.mock('../../src/daft-backend/index.js', () => ({
     }},
 }));
 
+const mockRestore = jest.fn();
+jest.mock('../../src/backup/app.js', () => ({backups: {restoreBackup: (...a) => mockRestore(...a)}}));
+
 const { xf } = require('../../src/functions.js');
 const { welcomeMode, SKIPPED } = require('../../src/views/welcome.js');
 
@@ -80,5 +83,25 @@ describe('<welcome-screen>', () => {
         const el = mount();
         xf.dispatch('watch:started');
         expect(dialog(el).hasAttribute('open')).toBe(false);
+    });
+
+    test('a whole backup file can be restored from the welcome screen', async () => {
+        const el = mount();
+        el.querySelector('[data-recover]').click();
+        const form = el.querySelector('[data-form="restore-file"]');
+        expect(form).not.toBeNull();
+        const file = new File(['{"daftBackup":1}\n'], 'b.daftbackup');
+        file.arrayBuffer ??= async () => new TextEncoder().encode('x').buffer;
+        const input = form.querySelector('[name="file"]');
+        Object.defineProperty(input, 'files', {value: [file]});
+        form.querySelector('[name="passphrase"]').value = 'nope nope nope';
+        const err = new Error('x'); err.code = 'wrong-passphrase';
+        mockRestore.mockRejectedValueOnce(err);
+        const fd = jest.spyOn(window, 'FormData').mockImplementation(function() { return {get: k => k === 'file' ? file : 'nope nope nope'}; });
+        form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        await new Promise(r => setTimeout(r, 10));
+        fd.mockRestore();
+        expect(mockRestore).toHaveBeenCalledTimes(1);
+        expect(el.querySelector('.welcome__error').textContent).toContain('does not open this backup');
     });
 });

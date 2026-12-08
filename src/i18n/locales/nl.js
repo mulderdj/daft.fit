@@ -648,6 +648,7 @@ export const nl = Object.freeze({
     'backup.due': 'Er is een back-up nodig: gebruik Nu back-uppen.',
     'backup.lastFailed': 'De laatste back-up is mislukt: {error}',
     'backup.keptBefore': 'Wat hier stond is bewaard als {file}.',
+    'backup.welcomeFile': 'Of haal alles terug (ritten, schema, instellingen, koppelingen) uit een back-upbestand:',
     'rider.none': 'geen',
 
     'aiAccess.title': 'AI-toegang',

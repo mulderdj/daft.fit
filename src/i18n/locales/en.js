@@ -648,6 +648,7 @@ export const en = Object.freeze({
     'backup.due': 'A backup is due: use Back up now.',
     'backup.lastFailed': 'The last backup failed: {error}',
     'backup.keptBefore': 'What was here is kept as {file}.',
+    'backup.welcomeFile': 'Or bring back everything (rides, plan, settings, sign-ins) from a backup file:',
     'rider.none': 'none',
 
     'aiAccess.title': 'AI Access',
