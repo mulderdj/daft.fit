@@ -22,6 +22,9 @@ import type { SharedSummary } from "./share-privacy";
 export const CIRCLE_RUMOR_KIND = 1304;
 export const GIFT_WRAP_KIND = 1059;
 export const CIRCLE_MAX_MEMBERS = 50;
+/** A comment on a circle post: its own kind, so comments never crowd posts out of a query. */
+export const CIRCLE_COMMENT_KIND = 1305;
+export const CIRCLE_COMMENT_MAX = 1000;
 const CIRCLE_POST_VERSION = 1;
 
 const HEX16 = /^[0-9a-f]{16}$/;
@@ -31,7 +34,7 @@ const HEX64 = /^[0-9a-f]{64}$/;
 export type CircleMessage =
   | { t: "invite"; circle: string; name: string; code: string; mutual: boolean }
   | { t: "accept"; circle: string; code: string }
-  | { t: "key"; circle: string; name: string; epoch: string; key: string; members: string[] }
+  | { t: "key"; circle: string; name: string; epoch: string; key: string; members: string[]; /** when the owner made it (ms): the newest key counts, whatever order they arrive in */ at?: number }
   | { t: "leave"; circle: string }
   | { t: "removed"; circle: string }
   // Phase 9b: a member witnessed the athlete's award after re-grading the circle's .fit
@@ -64,7 +67,8 @@ export function readCircleMessage(value: unknown): CircleMessage | null {
       const members = Array.isArray(v.members) ? v.members : [];
       if (typeof v.epoch !== "string" || !HEX16.test(v.epoch) || !isKey(v.key)) return null;
       if (members.length > CIRCLE_MAX_MEMBERS || !members.every((m) => typeof m === "string" && HEX64.test(m))) return null;
-      return { t: "key", circle: v.circle, name, epoch: v.epoch, key: v.key as string, members: members as string[] };
+      return { t: "key", circle: v.circle, name, epoch: v.epoch, key: v.key as string, members: members as string[],
+        ...(Number.isSafeInteger(v.at) && (v.at as number) > 0 ? { at: v.at as number } : {}) };
     }
     case "leave":
     case "removed":
@@ -89,7 +93,7 @@ export function wrapCircleMessage(msg: CircleMessage, senderSecretKey: Uint8Arra
 }
 
 /** Opens a gift wrap addressed to us; null for anything that isn't a valid circle message. */
-export function unwrapCircleMessage(wrap: unknown, secretKey: Uint8Array): { from: string; msg: CircleMessage } | null {
+export function unwrapCircleMessage(wrap: unknown, secretKey: Uint8Array): { from: string; msg: CircleMessage; /** when it was sent (s); the wrap's own time is random */ sentAt: number } | null {
   try {
     const w = wrap as SignedEvent;
     if (w?.kind !== GIFT_WRAP_KIND || !verifyEvent(w)) return null;
@@ -98,7 +102,7 @@ export function unwrapCircleMessage(wrap: unknown, secretKey: Uint8Array): { fro
     const rumor = nip59.unwrapEvent(w as never, secretKey);   // checks the seal's signature and author
     if (rumor.kind !== CIRCLE_RUMOR_KIND || !HEX64.test(rumor.pubkey)) return null;
     const msg = readCircleMessage(JSON.parse(rumor.content));
-    return msg ? { from: rumor.pubkey, msg } : null;
+    return msg ? { from: rumor.pubkey, msg, sentAt: rumor.created_at } : null;
   } catch {
     return null;
   }
@@ -156,6 +160,47 @@ export async function openCirclePost(
     const payload = JSON.parse(dec.decode(plain)) as CirclePostPayload;
     if (payload?.v !== CIRCLE_POST_VERSION || !payload.summary) return null;
     return { ...ids, author: event.pubkey, createdAt: event.created_at, payload };
+  } catch {
+    return null;
+  }
+}
+
+/** The post a comment is on, as its `a` tag names it. */
+export const circlePostCoordinate = (r: { circle: string; post: string; author: string }) => `${CIRCLE_POST_KIND}:${r.author}:${circlePostDTag(r.circle, r.post)}`;
+
+/** An encrypted comment on a circle post, ready to sign. Bound to that post. */
+export async function buildCircleComment(
+  { ride, epoch, key, text, by, nowS }: { ride: { circle: string; post: string; author: string }; epoch: string; key: string; text: string; by: string; nowS: number },
+): Promise<Template> {
+  const a = circlePostCoordinate(ride);
+  const body = JSON.stringify({ v: CIRCLE_POST_VERSION, text, ...(by ? { by } : {}) });
+  const { nonce, ciphertext } = await aesGcmEncrypt(enc.encode(body), base64ToBytes(key), enc.encode(a));
+  return {
+    kind: CIRCLE_COMMENT_KIND,
+    created_at: nowS,
+    tags: [["a", a], ["epoch", epoch], ["alt", "Encrypted DAFT.fit training circle comment"]],
+    content: `${bytesToBase64(nonce)}.${bytesToBase64(ciphertext)}`,
+  };
+}
+
+/** Decrypts a comment on one of `rides`; null if it isn't one, or doesn't open. */
+export async function openCircleComment<R extends { circle: string; post: string; author: string }>(
+  event: SignedEvent,
+  rides: ReadonlyMap<string, R>,
+  keyFor: (circle: string, epoch: string) => string | null,
+): Promise<{ on: string; author: string; createdAt: number; text: string; by: string } | null> {
+  try {
+    if (event.kind !== CIRCLE_COMMENT_KIND || !verifyEvent(event as never)) return null;
+    const a = event.tags.find((t) => t[0] === "a")?.[1] ?? "";
+    const epoch = event.tags.find((t) => t[0] === "epoch")?.[1] ?? "";
+    const ride = rides.get(a);
+    const key = ride && HEX16.test(epoch) ? keyFor(ride.circle, epoch) : null;
+    if (!key) return null;
+    const [n, c] = event.content.split(".");
+    const p = JSON.parse(dec.decode(await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(a))));
+    const text = typeof p?.text === "string" ? p.text.trim().slice(0, CIRCLE_COMMENT_MAX) : "";
+    if (p?.v !== CIRCLE_POST_VERSION || !text) return null;
+    return { on: a, author: event.pubkey, createdAt: event.created_at, text, by: typeof p.by === "string" ? p.by : "" };
   } catch {
     return null;
   }

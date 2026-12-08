@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 const ID = 'c'.repeat(32);
-const mockState = {circles: [], rides: []};
+const mockState = {circles: [], rides: [], comments: new Map()};
 const mockRefresh = jest.fn(async () => {});
 jest.mock('../../src/daft-backend/index.js', () => ({
     get shareCircles() {
@@ -10,6 +10,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
             list: () => mockState.circles,
             get: id => mockState.circles.find(c => c.id === id) ?? null,
             rides: () => mockState.rides,
+            comments: () => mockState.comments,
         };
     },
     refreshCircles: () => mockRefresh(),
@@ -29,6 +30,7 @@ beforeEach(() => {
     setLocale('en');
     mockState.circles = [{id: ID, name: 'Crew', status: 'active'}];
     mockState.rides = [];
+    mockState.comments = new Map();
     jest.clearAllMocks();
 });
 afterEach(() => { document.body.innerHTML = ''; });
@@ -43,7 +45,7 @@ describe('<circle-feed>', () => {
 
     test('says so when nobody shared a ride yet, and shows one when it arrives', () => {
         const el = mount();
-        expect(el.textContent).toContain('No rides from others yet');
+        expect(el.textContent).toContain('No rides yet');
         mockState.rides = [ride()];
         xf.dispatch('circles:changed', 1);
         expect(el.querySelector('.af-who').textContent).toBe('Bob');
@@ -72,6 +74,15 @@ describe('<circle-feed>', () => {
         const el = mount();
         expect(el.querySelector('img')).toBeNull();
         expect(el.querySelectorAll('.af-who')[1].textContent).toBe('abababab…abab');
+    });
+
+    test('the number of comments and the latest one', () => {
+        mockState.rides = [ride()];
+        const c = (by, text) => ({id: text, author: 'a', by, createdAt: 1, text});
+        mockState.comments = new Map([[`30078:${'ab'.repeat(32)}:daft.fit:circle:${ID}:${'d'.repeat(32)}`, [c('Ann', 'First'), c('Cas', '<b>Last</b>')]]]);
+        const el = mount();
+        expect(el.querySelector('.cf-notes').textContent).toBe('2');
+        expect(el.querySelector('.cf-latest').textContent).toBe('Cas: <b>Last</b>');
     });
 
     test('three at first, the rest with Show more', () => {

@@ -44,7 +44,7 @@ test('control messages: only valid ones open, only for their recipient, sender p
   const msg = { t: 'accept', circle: 'a'.repeat(32), code: 'b'.repeat(32) };
   const wrap = wrapCircleMessage(msg, a, getPublicKey(b), 1000);
   assert.notEqual(wrap.pubkey, getPublicKey(a), 'the wrap is signed by a one-time key');
-  assert.deepEqual(unwrapCircleMessage(wrap, b), { from: getPublicKey(a), msg });
+  assert.deepEqual(unwrapCircleMessage(wrap, b), { from: getPublicKey(a), msg, sentAt: 1000 });
   assert.equal(unwrapCircleMessage(wrap, c), null);
   assert.equal(unwrapCircleMessage({ ...wrap, content: wrap.content.slice(1) }, b), null);
   assert.equal(readCircleMessage({ t: 'key', circle: 'a'.repeat(32), epoch: 'x', key: 'k', members: [] }), null);
@@ -225,8 +225,9 @@ test('rides of others: with their name, kept encrypted for offline, gone once ta
   await bob.circles.share({ circle: circle.id, rideId: 'r1', ride: rideToShare(RIDE), samples: samples(), withFile: true });
   await owner.circles.share({ circle: circle.id, rideId: 'r2', ride: rideToShare(RIDE), samples: samples() });
   assert.equal(await owner.circles.refresh(), true);
-  const rides = owner.circles.rides();
-  assert.equal(rides.length, 1, 'not the rider\'s own');
+  assert.deepEqual(owner.circles.rides().map((r) => owner.circles.isMine(r)).sort(), [false, true], 'the rider\'s own too');
+  const others = () => owner.circles.rides().filter((r) => !owner.circles.isMine(r));
+  const rides = others();
   assert.equal(rides[0].by, 'Bob');
   assert.equal(rides[0].author, bob.pk);
   assert.equal(rides[0].summary.avgPowerW, 250);
@@ -241,12 +242,12 @@ test('rides of others: with their name, kept encrypted for offline, gone once ta
   const query = owner.sharing.query;
   owner.sharing.query = async () => { throw new Error('offline'); };
   assert.equal(await owner.circles.refresh(), false);
-  assert.equal(owner.circles.rides().length, 1, 'still there offline');
+  assert.equal(others().length, 1, 'still there offline');
   owner.sharing.query = query;
 
   await bob.circles.unshare(circle.id, 'r1');
   assert.equal(await owner.circles.refresh(), true);
-  assert.deepEqual(owner.circles.rides(), []);
+  assert.deepEqual(others(), []);
   await w.close();
 });
 
@@ -256,4 +257,85 @@ test('a summary from someone else is checked field by field', () => {
   assert.equal(readSharedSummary({ startMs: 1e300, durationS: 1 }), null);
   assert.deepEqual(readSharedSummary({ startMs: START, durationS: 60, sport: '"><img>', name: {}, distanceM: '9', avgPowerW: '<b>', tss: 5, extra: 1 }),
     { sport: 'other', name: '', startMs: START, durationS: 60, distanceM: null, elevationGainM: null, tss: 5 });
+});
+
+test('comments: everyone in the circle reads them, encrypted on the relay and here; each deletes their own', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob'), eve = w.rider('Eve');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  for (const r of [bob, eve]) { await r.circles.accept(owner.circles.inviteLink(circle.id)); await owner.circles.refresh(); }
+  await bob.circles.refresh();
+  await eve.circles.refresh();
+  await bob.circles.share({ circle: circle.id, rideId: 'r1', ride: rideToShare(RIDE), samples: samples() });
+  const of = (r) => [...r.circles.comments().values()].flat();
+
+  await owner.circles.refresh();
+  await owner.circles.addComment(owner.circles.rides()[0], '  Strong finish!  ');
+  assert.equal(of(owner)[0].text, 'Strong finish!', 'shows at once');
+  assert.equal(await bob.circles.refresh(), true);
+  await bob.circles.addComment(bob.circles.rides()[0], 'Thanks');
+  await owner.circles.refresh();
+  assert.deepEqual(of(owner).map((c) => [c.by, c.text]).sort(), [['Ann', 'Strong finish!'], ['Bob', 'Thanks']]);
+  assert.equal(await owner.circles.refresh(), false, 'nothing new');
+  assert.ok(!JSON.stringify(w.net.wire).includes('Strong finish'), 'a comment readable on the relay');
+  assert.ok(!JSON.stringify([...bob.storage.map]).includes('Strong finish'), 'a comment in plain storage');
+
+  // someone taken out still has an old key: what they write now is not shown
+  await eve.circles.refresh();
+  await owner.circles.remove(circle.id, eve.pk);
+  await bob.circles.refresh();
+  await eve.circles.addComment(eve.circles.rides()[0], 'Still here');
+  await bob.circles.refresh();
+  assert.ok(!of(bob).some((c) => c.text === 'Still here'));
+
+  const annsId = of(bob).find((c) => c.by === 'Ann').id;
+  await bob.circles.removeComment(annsId);
+  assert.equal(of(bob).length, 2, 'not someone else\'s');
+  await owner.circles.removeComment(annsId);
+  await owner.circles.refresh();
+  assert.deepEqual(of(owner).map((c) => c.text), ['Thanks'], 'does not come back');
+  await bob.circles.refresh();
+  assert.deepEqual(of(bob).map((c) => c.text), ['Thanks']);
+
+  await assert.rejects(owner.circles.takeBack(owner.circles.rides()[0]), /Not your ride/);
+  await bob.circles.takeBack(bob.circles.rides()[0]);
+  assert.deepEqual(bob.circles.posts(), []);
+  await bob.circles.refresh();
+  assert.deepEqual(bob.circles.rides(), []);
+  await owner.circles.refresh();
+  assert.deepEqual(owner.circles.rides(), []);
+  assert.deepEqual(of(owner), []);
+  await w.close();
+});
+
+test('many long comments are kept in pieces', async () => {
+  const w = world();
+  const ann = w.rider('Ann');
+  const circle = await ann.circles.create({ name: 'Crew' });
+  await ann.circles.share({ circle: circle.id, rideId: 'r1', ride: rideToShare(RIDE), samples: samples() });
+  for (let i = 0; i < 30; i += 1) await ann.circles.addComment(ann.circles.rides()[0], `${i} ${'漢'.repeat(990)}`);
+  assert.equal([...ann.circles.comments().values()].flat().length, 30);
+  await w.close();
+});
+
+test('the newest key counts, whatever order the keys arrive in', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  await bob.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.sync();
+  const eve = w.rider('Eve');
+  await eve.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.sync();
+
+  // the relay hands Bob one message per check, the latest first
+  const query = bob.sharing.query;
+  const wraps = (await query([{ kinds: [1059], '#p': [bob.pk] }])).map((x) => ({ x, m: unwrapCircleMessage(x, bob.sk) }))
+    .filter(({ m }) => m.msg.t === 'key').sort((a, b) => b.m.msg.at - a.m.msg.at).map(({ x }) => x);
+  assert.equal(wraps.length, 2);
+  for (const one of wraps) { bob.sharing.query = async () => [one]; await bob.circles.sync(); }
+  bob.sharing.query = query;
+  assert.equal(bob.circles.get(circle.id).epoch, owner.circles.get(circle.id).epoch);
+  assert.equal(bob.circles.get(circle.id).members.length, 3);
+  await w.close();
 });

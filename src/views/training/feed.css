@@ -268,6 +268,18 @@
 }
 
 /* From your circles */
+/* the latest comment, on a phone too */
+.cf-latest { display: -webkit-box; }
+
+.cf-notes {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: none;
+    color: var(--accent);
+    font-size: var(--text-s);
+}
+
 .cf-circle {
     margin-left: auto;
     min-width: 0;

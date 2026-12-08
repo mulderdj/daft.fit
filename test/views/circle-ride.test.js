@@ -1,17 +1,23 @@
 /**
  * @jest-environment jsdom
  */
-const ID = 'c'.repeat(32), AUTHOR = 'ab'.repeat(32), POST = 'd'.repeat(32);
-const mockState = {rides: [], samples: []};
+const mockID = 'c'.repeat(32), mockAUTHOR = 'ab'.repeat(32), mockPOST = 'd'.repeat(32);
+const ID = mockID, AUTHOR = mockAUTHOR, POST = mockPOST;
+const mockState = {rides: [], samples: [], comments: []};
+const mockAdd = jest.fn(async () => {}), mockRemove = jest.fn(async () => {}), mockTakeBack = jest.fn(async () => {});
 const mockFetch = jest.fn(async () => new Uint8Array(4));
 jest.mock('../../src/daft-backend/index.js', () => ({
     get shareCircles() {
-        return {get: () => ({name: 'Crew'}), rides: () => mockState.rides, fetchFile: f => mockFetch(f)};
+        return {get: () => ({name: 'Crew'}), rides: () => mockState.rides, fetchFile: f => mockFetch(f),
+            comments: () => new Map([[`30078:${mockAUTHOR}:daft.fit:circle:${mockID}:${mockPOST}`, mockState.comments]]),
+            isMine: x => x.author === 'me', addComment: (r, x) => mockAdd(r, x), removeComment: id => mockRemove(id), takeBack: r => mockTakeBack(r)};
     },
+    refreshCircles: async () => {},
 }));
 jest.mock('../../src/training/fit-records.js', () => ({readRide: () => ({samples: mockState.samples, pauses: []})}));
 jest.mock('../../src/views/analysis/ride-chart.js', () => {});
 jest.mock('../../src/views/charts/route-map.js', () => {});
+jest.mock('../../src/views/confirm.js', () => ({confirmAction: async () => true}));
 jest.mock('../../src/views/rider-pill.js', () => ({placeRiderMenu: () => {}}));
 
 import { xf } from '../../src/functions.js';
@@ -36,6 +42,7 @@ async function mount() {
 
 beforeEach(() => {
     setLocale('en');
+    mockState.comments = [];
     mockState.samples = [0, 1, 2].map(t => ({t, power: 200, lat: 45, lon: 5 + t}));
     jest.clearAllMocks();
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -84,6 +91,48 @@ describe('<circle-ride>', () => {
         el.querySelector('[data-cr-retry]').click();
         await settle();
         expect(el.querySelector('ride-chart')).not.toBeNull();
+    });
+
+    test('comments: listed, sent, only one\'s own deleted; a draft survives new ones', async () => {
+        mockState.rides = [ride()];
+        mockState.comments = [{id: '1', author: 'x', by: 'Ann', createdAt: 1, text: '<img src=x>'}, {id: '2', author: 'me', by: 'Me', createdAt: 2, text: 'Hi'}];
+        const el = await mount();
+        expect(el.querySelector('img')).toBeNull();
+        expect([...el.querySelectorAll('[data-cr-delete]')].map(b => b.getAttribute('data-cr-delete'))).toEqual(['2']);
+        expect(el.querySelector('[data-cr-takeback]')).toBeNull();
+        const box = el.querySelector('textarea');
+        box.value = 'Nice';
+        mockState.comments = [...mockState.comments, {id: '3', author: 'x', by: 'Ann', createdAt: 3, text: 'More'}];
+        xf.dispatch('circles:changed', 1);
+        expect(el.textContent).toContain('More');
+        expect(el.querySelector('textarea').value).toBe('Nice');
+        el.querySelector('form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        await settle();
+        expect(mockAdd).toHaveBeenCalledWith(mockState.rides[0], 'Nice');
+        expect(box.value).toBe('');
+        el.querySelector('[data-cr-delete]').click();
+        expect(mockRemove).toHaveBeenCalledWith('2');
+    });
+
+    test('a comment that can\'t be sent stays in the box', async () => {
+        mockState.rides = [ride()];
+        mockAdd.mockRejectedValueOnce(new Error('no'));
+        const el = await mount();
+        el.querySelector('textarea').value = 'Nice';
+        el.querySelector('form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        await settle();
+        expect(el.querySelector('textarea').value).toBe('Nice');
+        expect(el.querySelector('form button').disabled).toBe(false);
+    });
+
+    test('the rider\'s own ride can be taken back', async () => {
+        mockState.rides = [ride({author: 'me'})];
+        const el = document.createElement('circle-ride');
+        el.rideId = `circle:${ID}:me:${POST}`;
+        document.body.append(el);
+        el.querySelector('[data-cr-takeback]').click();
+        await settle();
+        expect(mockTakeBack).toHaveBeenCalledWith(mockState.rides[0]);
     });
 
     test('opened from a link before the rides can be read: shows once they can', async () => {
