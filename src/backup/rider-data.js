@@ -7,6 +7,7 @@
 //   idb          every store in DEFAULT_STORES of the rider's database
 //   connectors   Garmin / intervals.icu sign-ins, opened from the vault and sealed
 //                again on restore with this device's sealer
+//   rider        the name and photo (added and restored by index.js)
 //
 // Left out, because they belong to this device: the rider registry, the sealed
 // identity record (the nsec travels as the file's ncryptsec), the device key,
