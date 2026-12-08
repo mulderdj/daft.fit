@@ -82,4 +82,32 @@ describe('ChartTooltip', () => {
         tip.hide();
         expect(el.hidden).toBe(true);
     });
+
+    const withAppBar = (rect, fn) => {
+        const bar = document.createElement('div');
+        bar.className = 'app-bar';
+        bar.getBoundingClientRect = () => rect;
+        document.body.append(bar);
+        const el = document.createElement('div');
+        Object.defineProperty(el, 'offsetHeight', {value: 100});
+        Object.defineProperty(el, 'offsetWidth', {value: 200});
+        document.body.append(el);
+        const tip = new ChartTooltip(el);
+        fn(tip, el);
+        tip.hide();
+    };
+
+    test('a desktop side rail reaching the bottom does not push the tooltip to the top of the window', () => {
+        withAppBar({top: 0, bottom: 800, height: 800, width: 72}, (tip, el) => {
+            tip.show({html: 'Rail', x: 500, plotTop: 400});
+            expect(el.style.top).toBe('292px');
+        });
+    });
+
+    test('a bottom tab bar still keeps the tooltip above it', () => {
+        withAppBar({top: 740, bottom: 800, height: 60, width: 1000}, (tip, el) => {
+            tip.show({html: 'Bar', x: 500, plotTop: 700});
+            expect(el.style.top).toBe('592px');
+        });
+    });
 });

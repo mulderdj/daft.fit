@@ -70,7 +70,11 @@ function appBarInset(owner) {
     const bar = document.querySelector('.app-bar');
     if(!bar) return 0;
     const r = bar.getBoundingClientRect();
-    return r.height > 0 && r.bottom >= (window.innerHeight || 0) - 2 ? r.height : 0;
+    const vh = window.innerHeight || 0;
+    // only a bottom tab bar covers the viewport's foot; the desktop side rail
+    // also reaches the bottom but spans the full height
+    const isBottomBar = r.height > 0 && r.bottom >= vh - 2 && r.top > vh / 2;
+    return isBottomBar ? r.height : 0;
 }
 
 class ChartTooltip {
