@@ -344,7 +344,7 @@ export const en = Object.freeze({
     'common.on': 'On',
     'common.use': 'Use',
     'common.privacy': 'Privacy',
-    'common.tapAgainConfirm': 'Click again to confirm',
+    'common.tapAgainConfirm': 'Tap again to confirm',
     'common.name': 'Name',
 
     'ride.trainer': 'Trainer',

@@ -44,7 +44,7 @@ describe('i18n module and <language-select>', () => {
 
         setLocale('nl');
         expect(t('nav.settings')).toBe('Instellingen');
-        expect(t('feed.showMore', { count: 5 })).toBe('Meer tonen (5 ouder)');
+        expect(t('feed.showMore', { count: 5 })).toBe('Meer tonen (5 oudere)');
 
         // Unknown key falls back to the key string itself
         expect(t('unknown.key')).toBe('unknown.key');
@@ -133,7 +133,7 @@ describe('i18n module and <language-select>', () => {
         expect(cal.querySelector('[data-nav="today"]').textContent).toBe('Today');
 
         setLocale('fr');
-        expect(rd.querySelector('.card__title').textContent).toBe('Préparation');
+        expect(rd.querySelector('.card__title').textContent).toBe('Disponibilité');
         expect(cal.querySelector('[data-nav="today"]').textContent).toBe('Aujourd\'hui');
 
         setLocale('nl');
@@ -298,7 +298,7 @@ describe('full-app i18n coverage & parity', () => {
         expect(hr.querySelector('.hr-thresholds__save').textContent).toBe('Save thresholds');
 
         setLocale('fr');
-        expect(ps.querySelector('option[value="best"]').textContent).toBe('Votre meilleur');
+        expect(ps.querySelector('option[value="best"]').textContent).toBe('Votre record');
         expect(hr.querySelector('.hr-thresholds__save').textContent).toBe('Enregistrer les seuils');
 
         setLocale('nl');
