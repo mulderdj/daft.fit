@@ -7,7 +7,7 @@
 
 import { readiness, isHard } from '../../training/readiness.js';
 import { planStatus } from '../../training/plan.js';
-import { esc } from './format.js';
+import { esc, linkedText } from './format.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
 
 const WORD_KEY = {'ready': 'training.ready', 'take-care': 'training.takeCare', 'rest': 'training.rest'};
@@ -51,7 +51,7 @@ class ReadinessCard extends HTMLElement {
                 <ul class="rd-reasons list-reset">${r.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
                 ${plan}
                 ${noGarmin ? (d.viewing ? `<p class="card__note">${d.viewing.health ? 'No health data from Garmin yet.' : 'Health data isn\'t shared with you.'}</p>` :
-                    '<p class="card__note">Connect Garmin in Settings, Connectors for HRV, resting heart rate and sleep.</p>') : ''}
+                    `<p class="card__note">${linkedText('place.garminHealth', '#settings/connectors', 'connectors.title')}</p>`) : ''}
             </div>`;
     }
 }

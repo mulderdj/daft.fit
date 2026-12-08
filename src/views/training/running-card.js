@@ -14,7 +14,7 @@ import { weeklyRunning, bestRuns } from '../../training/running.js';
 import { thresholds } from '../../training/rider-thresholds.js';
 import { estimateThresholdPace } from '../../training/run-threshold.js';
 import { fmtPace } from '../../analysis/run.js';
-import { esc, fmtDuration } from './format.js';
+import { esc, fmtDuration, linkedText } from './format.js';
 import { t } from '../../i18n/index.js';
 
 const clock = s => {
@@ -77,7 +77,7 @@ class RunningCard extends ToggleCard {
         const th = offer ?
             `<p class="card__note pc-nudge" data-k="threshold">Your runs suggest a <span data-term="thresholdPace">threshold pace</span> of ${fmtPace(offer.pace)} /km (${pace ? `set: ${fmtPace(pace)}` : 'none set'}; from ${offer.runs} runs).
                 <button type="button" class="btn btn--secondary" data-use-pace="${offer.pace}">${esc(t('common.use'))} ${fmtPace(offer.pace)}</button></p>` :
-            `<p class="card__note" data-k="threshold">${pace ? `<span data-term="thresholdPace">Threshold pace</span>: ${fmtPace(pace)} /km.` : `Set your running threshold pace in <a class="btn btn--quiet" href="#you/profile">${esc(t('settings.profileThresholds'))}</a> for the load of runs (rTSS).`}</p>`;
+            `<p class="card__note" data-k="threshold">${pace ? `<span data-term="thresholdPace">Threshold pace</span>: ${fmtPace(pace)} /km.` : linkedText('place.thresholdPace', '#you/profile', 'settings.profileThresholds')}</p>`;
         return table + th;
     }
     onHeadClick(e) {

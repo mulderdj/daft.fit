@@ -153,7 +153,7 @@ class SharingSettings extends HTMLElement {
                 <summary class="settings__advanced-summary">${esc(t('settings.advanced'))}: ${esc(t('rider.relaysBlossom'))}</summary>
                 <p class="rm--note">${esc(t('share.serversLead'))}</p>
                 <form class="rm--form" data-sharing-form="endpoints">
-                    <label class="field">${esc(t('rider.nostrRelaysLabel'))}
+                    <label class="field"><span data-term="servers">${esc(t('rider.nostrRelaysLabel'))}</span>
                         <textarea class="input" name="relays" rows="2">${esc(ep.relays.join('\n'))}</textarea>
                     </label>
                     <label class="field">${esc(t('rider.blossomServersLabel'))}

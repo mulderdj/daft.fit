@@ -229,7 +229,7 @@ class WorkoutList extends HTMLElement {
             .map(w => String(w?.meta?.category ?? '').trim())
             .filter(Boolean))];
         const prev = this.category;
-        this.$cat.innerHTML = `<option value="all">All categories</option>${cats.map(c =>
+        this.$cat.innerHTML = `<option value="all">${escapeHtml(t('workouts.allCategories'))}</option>${cats.map(c =>
             `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}`;
         this.category = cats.includes(prev) ? prev : 'all';
         this.$cat.value = this.category;

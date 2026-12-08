@@ -10,6 +10,7 @@
 
 import { xf } from '../functions.js';
 import './charts/route-map.js';
+import { linkedText } from './training/format.js';
 
 const SEMICIRCLE_TO_DEG = 180 / 2147483648;
 const SINT32_INVALID = 0x7fffffff;
@@ -89,7 +90,7 @@ class RideMap extends HTMLElement {
                 </div>
                 <div class="rm-stage">
                     <route-map class="rm-canvas"></route-map>
-                    <p class="rm-empty" data-rm-empty>Turn on GPS in Settings → Devices to see your live route</p>
+                    <p class="rm-empty" data-rm-empty><span>${linkedText('place.gpsRoute', '#settings/devices', 'settings.devicesSync')}</span></p>
                 </div>`;
             this.$map = this.querySelector('route-map');
             this.$meta = this.querySelector('[data-rm-meta]');

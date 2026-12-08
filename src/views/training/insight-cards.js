@@ -112,7 +112,7 @@ class ComplianceCard extends ToggleCard {
 
 class WeightCard extends ToggleCard {
     get title() { return t('training.weightWkg'); }
-    emptyText() { return 'Weigh-ins from Garmin, or your weight in Profile & Settings saved with each activity, show up here.'; }
+    emptyText() { return t('training.weightEmpty'); }
     foot() {
         const rows = (this.result?.rows ?? []).filter(r => r.wkg !== null);
         const last = rows.at(-1);
