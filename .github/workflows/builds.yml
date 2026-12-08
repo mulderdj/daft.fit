@@ -3,7 +3,7 @@
 # debug APK, the Linux AppImage and .rpm, and the Windows installer,
 # portable .exe and zip. Started by hand (Actions > Builds > Run workflow) or
 # by a version tag (v0.2.0). The files end up as one download on the run,
-# kept 30 days; nothing is published.
+# kept 3 days; nothing is published.
 
 name: Builds
 
@@ -134,4 +134,4 @@ jobs:
         with:
           name: daft-fit-${{ steps.v.outputs.version }}-build${{ github.run_number }}
           path: release/${{ steps.v.outputs.version }}/
-          retention-days: 30
+          retention-days: 3
