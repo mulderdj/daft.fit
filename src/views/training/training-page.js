@@ -105,6 +105,7 @@ class TrainingPage extends HTMLElement {
         const status = `<p class="tp-status card__note" hidden></p>`;
         if(this.view === 'feed') {
             this.innerHTML = `${head}
+                <feed-switch></feed-switch>
                 ${status}
                 <div class="tp-empty empty" hidden>
                     <h2 class="empty__title" data-i18n="training.emptyTitle">${esc(t('training.emptyTitle'))}</h2>

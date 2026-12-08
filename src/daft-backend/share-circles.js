@@ -66,10 +66,11 @@ const INBOX_KEY = 'daftfit:share:circle-inbox.v1';
 const KEYS_PREFIX = 'daftfit:share:circle-keys.v1:';
 // the circles' rides last seen, encrypted to the rider themselves like the keys
 const RIDES_KEY = 'daftfit:share:circle-rides.v1';
+// per circle: a busy one doesn't push out a quiet one
 const RIDES_MAX = 50;
 // NIP-44 encrypts at most 65535 bytes
 const SEAL_MAX_BYTES = 60_000;
-// the comments on those rides, encrypted the same way, in as many pieces as needed
+// the comments on those rides, encrypted the same way
 const COMMENTS_KEY = 'daftfit:share:circle-comments.v1';
 const COMMENTS_MAX = 300;
 const NAME_MAX = 40;
@@ -448,36 +449,56 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   // taken back or deleted here since the app started: a relay may still return it
   const withdrawn = new Set();
 
-  /** The rides last seen in the rider's active circles, newest first; works offline. @returns {CircleRide[]} */
-  function rides() {
-    const raw = storage.getItem(RIDES_KEY);
+  /** A list kept encrypted to the rider, in as many pieces as needed. @param {string} key @param {unknown[]} all */
+  function sealPieces(key, all) {
+    /** @type {unknown[][]} */
+    const pieces = [[]];
+    let size = 0;
+    for (const x of all) {
+      const n = new TextEncoder().encode(JSON.stringify(x)).length + 1;
+      if (size + n > SEAL_MAX_BYTES) { pieces.push([]); size = 0; }
+      pieces[pieces.length - 1].push(x);
+      size += n;
+    }
+    storage.setItem(key, JSON.stringify(pieces.map((x) => sealForSelf(x, sk()))));
+  }
+  /** @param {string} key @returns {any[]} */
+  function openPieces(key) {
+    const raw = storage.getItem(key);
     if (!raw) return [];
     try {
-      const active = new Set(list().filter((c) => c.status === 'active').map((c) => c.id));
-      return /** @type {CircleRide[]} */ (openForSelf(raw, sk())).filter((r) => active.has(r.circle));
+      // the first version kept the rides in one piece
+      const pieces = raw.startsWith('[') ? JSON.parse(raw) : [raw];
+      return pieces.flatMap((/** @type {string} */ piece) => /** @type {any[]} */ (openForSelf(piece, sk())));
     } catch { return []; }
   }
-  const bytesOf = (/** @type {unknown} */ v) => new TextEncoder().encode(JSON.stringify(v)).length;
+  /** The first `max` of each group, in order. @template T @param {T[]} all @param {(x: T) => string} groupOf @param {number} max @returns {T[]} */
+  function firstPer(all, groupOf, max) {
+    /** @type {Map<string, number>} */
+    const n = new Map();
+    return all.filter((x) => {
+      const g = groupOf(x), k = (n.get(g) ?? 0) + 1;
+      n.set(g, k);
+      return k <= max;
+    });
+  }
+
+  /** The rides last seen in the rider's active circles, newest first; works offline. @returns {CircleRide[]} */
+  function rides() {
+    const active = new Set(list().filter((c) => c.status === 'active').map((c) => c.id));
+    return /** @type {CircleRide[]} */ (openPieces(RIDES_KEY)).filter((r) => active.has(r.circle));
+  }
   /** @param {CircleRide[]} all */
   function saveRides(all) {
-    const next = [...all].sort((a, b) => b.summary.startMs - a.summary.startMs).slice(0, RIDES_MAX);
-    while (bytesOf(next) > SEAL_MAX_BYTES) next.pop();
-    storage.setItem(RIDES_KEY, sealForSelf(next, sk()));
+    sealPieces(RIDES_KEY, firstPer([...all].sort((a, b) => b.summary.startMs - a.summary.startMs), (r) => r.circle, RIDES_MAX));
   }
 
   /** @returns {CircleComment[]} all comments kept, oldest first */
-  function allComments() {
-    try { return read(COMMENTS_KEY, []).flatMap((/** @type {string} */ piece) => /** @type {CircleComment[]} */ (openForSelf(piece, sk()))); } catch { return []; }
-  }
+  const allComments = () => openPieces(COMMENTS_KEY);
   /** @param {CircleComment[]} all */
   function saveComments(all) {
-    /** @type {CircleComment[][]} */
-    const pieces = [[]];
-    for (const c of [...all].sort((a, b) => a.createdAt - b.createdAt).slice(-COMMENTS_MAX)) {
-      const last = pieces[pieces.length - 1];
-      if (last.length && bytesOf([...last, c]) > SEAL_MAX_BYTES) pieces.push([c]); else last.push(c);
-    }
-    storage.setItem(COMMENTS_KEY, JSON.stringify(pieces.map((x) => sealForSelf(x, sk()))));
+    const newest = [...all].sort((a, b) => b.createdAt - a.createdAt);
+    sealPieces(COMMENTS_KEY, firstPer(newest, (c) => c.on.split(':').at(-2) ?? '', COMMENTS_MAX).reverse());
   }
   /** The comments on each ride last seen, oldest first, by the ride's coordinate. @returns {Map<string, CircleComment[]>} */
   function comments() {
@@ -564,7 +585,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       saveComments([]);
       return true;
     }
-    const events = await sharing.query([{ kinds: [CIRCLE_COMMENT_KIND], '#a': [...on.keys()], limit: COMMENTS_MAX }]).catch(() => []);
+    const events = await sharing.query([...new Set([...on.values()].map((r) => r.circle))].map((circle) => (
+      { kinds: [CIRCLE_COMMENT_KIND], '#a': [...on].filter(([, r]) => r.circle === circle).map(([a]) => a), limit: COMMENTS_MAX }))).catch(() => []);
     const have = new Set(allComments().map((c) => c.id));
     /** @type {CircleComment[]} */
     const found = [];

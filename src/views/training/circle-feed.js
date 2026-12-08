@@ -1,9 +1,14 @@
 // @ts-check
 //
-// <circle-feed>: "From your circles" on the Feed page. The rides shared
-// in the rider's active circles, their own too, with the latest comment, newest first; a tap opens the ride (circle-ride.js).
-// Nothing at all for a rider without a circle. The rides come from the last
-// refresh (share-circles.js rides()), so they are there offline too.
+// The Feed page's two feeds, for a rider in a circle (else only their own):
+//   <feed-switch>  My feed or Circle feed; puts the choice on <training-page>
+//                  (data-feed), where feed.css shows one or the other
+//   <circle-feed>  the rides shared in the rider's active circles, their own
+//                  too, with the latest comment, newest first: all circles or
+//                  one; a tap opens the ride (circle-ride.js). They come from
+//                  the last refresh (share-circles.js rides()), so they are
+//                  there offline too.
+// Both choices are remembered per rider.
 //
 
 import './feed.css';
@@ -13,22 +18,65 @@ import { shareCircles, refreshCircles } from '../../daft-backend/index.js';
 import { familyOf } from '../../training/sports.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
 import { esc, fmtDuration, sportLabelFor } from './format.js';
+import { LocalStorageItem } from '../../storage/local-storage.js';
 import { openRide } from '../analysis/open-ride.js';
 import { circleRideId, circleOf, commentsOn, fmtDate, fmtDistance, whoOf } from '../circle-rides.js';
 
 /** @typedef {import('../../daft-backend/share-circles.js').CircleRide} CircleRide */
 
-const PAGE = 3;
-const MORE = 10;
+const PAGE = 20;
+const feedChoice = LocalStorageItem({key: 'feed:view', fallback: 'mine'});
+const circleChoice = LocalStorageItem({key: 'feed:circle', fallback: 'all'});
+const activeCircles = () => shareCircles.list().filter(c => c.status === 'active');
+/** @param {string} attr @param {string} value @param {string} label @param {boolean} on */
+const option = (attr, value, label, on) => `<button type="button" class="segmented__opt" ${attr}="${esc(value)}" aria-pressed="${on}">${esc(label)}</button>`;
+
+class FeedSwitch extends HTMLElement {
+    connectedCallback() {
+        this.abort = new AbortController();
+        const signal = {signal: this.abort.signal};
+        this.addEventListener('click', e => {
+            const view = /** @type {Element} */ (e.target).closest?.('[data-feed-view]')?.getAttribute('data-feed-view');
+            if(!view) return;
+            feedChoice.set(view);
+            this.render();
+            /** @type {HTMLElement | null} */ (this.querySelector('[aria-pressed="true"]'))?.focus();
+            if(view === 'circles') refreshCircles();
+        }, signal);
+        for(const ev of ['db:page', 'circles:changed', 'daft:identity']) xf.sub(ev, () => this.render(), signal);
+        this._offLocale = onLocaleChange(() => this.render());
+        this.render();
+    }
+
+    disconnectedCallback() {
+        this.abort?.abort();
+        this._offLocale?.();
+        this._offLocale = null;
+    }
+
+    render() {
+        const inCircle = activeCircles().length > 0;
+        const view = inCircle && feedChoice.get() === 'circles' ? 'circles' : 'mine';
+        this.closest('training-page')?.setAttribute('data-feed', view);
+        this.hidden = !inCircle;
+        this.innerHTML = inCircle ? `<div class="segmented" role="group" aria-label="${esc(t('cfeed.which'))}">
+            ${option('data-feed-view', 'mine', t('cfeed.mine'), view === 'mine')}${option('data-feed-view', 'circles', t('cfeed.circles'), view === 'circles')}</div>` : '';
+    }
+}
+
 class CircleFeed extends HTMLElement {
     connectedCallback() {
         this.shown = PAGE;
         this.abort = new AbortController();
         const signal = {signal: this.abort.signal};
         this.addEventListener('click', e => {
-            if(!(/** @type {Element} */ (e.target).closest?.('[data-more]'))) return;
-            this.shown += MORE;
+            const el = /** @type {Element} */ (e.target);
+            const circle = el.closest?.('[data-circle]')?.getAttribute('data-circle');
+            if(circle) { circleChoice.set(circle); this.shown = PAGE; }
+            else if(el.closest?.('[data-more]')) this.shown += PAGE;
+            else return;
             this.render();
+            if(circle) /** @type {HTMLElement | null} */ (this.querySelector('[data-circle][aria-pressed="true"]'))?.focus();
         }, signal);
         this.addEventListener('df-select', e => {
             const i = /** @type {Element} */ (e.target).closest?.('[data-ride]')?.getAttribute('data-ride');
@@ -55,16 +103,21 @@ class CircleFeed extends HTMLElement {
     rides = [];
 
     render() {
-        const inCircle = shareCircles.list().some(c => c.status === 'active');
-        this.hidden = !inCircle;
-        if(!inCircle) { this.rides = []; this.innerHTML = ''; return; }
-        this.rides = shareCircles.rides();
+        const circles = activeCircles();
+        if(circles.length === 0) { this.rides = []; this.innerHTML = ''; return; }
+        // a circle the rider left is no choice any more
+        const chosen = circles.length > 1 && circles.some(c => c.id === circleChoice.get()) ? circleChoice.get() : 'all';
+        this.rides = shareCircles.rides().filter(r => chosen === 'all' || r.circle === chosen);
+        const scrolled = this.querySelector('.cf-choose')?.scrollLeft ?? 0;
         const comments = shareCircles.comments();
         const left = this.rides.length - (this.shown ?? PAGE);
-        this.innerHTML = `<h2 class="af-title">${esc(t('cfeed.title'))}</h2>
+        this.innerHTML = `${circles.length > 1 ? `<div class="segmented cf-choose" role="group" aria-label="${esc(t('cfeed.choose'))}">
+            ${option('data-circle', 'all', t('cfeed.all'), chosen === 'all')}${circles.map(c => option('data-circle', c.id, c.name, chosen === c.id)).join('')}</div>` : ''}
             ${this.rides.length === 0 ? `<p class="card__note">${esc(t('cfeed.none'))}</p>` : `
             <ol class="af-list list-reset">${this.rides.slice(0, this.shown).map((r, i) => this.rowHtml(r, i, commentsOn(r, comments))).join('')}</ol>`}
             ${left > 0 ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: left}))}</button>` : ''}`;
+        const choose = this.querySelector('.cf-choose');
+        if(choose) choose.scrollLeft = scrolled;
     }
 
     /** @param {CircleRide} r @param {number} i @param {import('../../daft-backend/share-circles.js').CircleComment[]} notes */
@@ -97,6 +150,7 @@ class CircleFeed extends HTMLElement {
     }
 }
 
+if(!customElements.get('feed-switch')) customElements.define('feed-switch', FeedSwitch);
 if(!customElements.get('circle-feed')) customElements.define('circle-feed', CircleFeed);
 
-export { CircleFeed };
+export { CircleFeed, FeedSwitch };
