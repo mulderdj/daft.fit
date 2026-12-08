@@ -2,7 +2,7 @@
 // and no key or token ever leaving the app.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { bytesToHex } from 'nostr-tools/utils';
 import { nsecEncode } from 'nostr-tools/nip19';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../src/daft-protocol/share-endpoints.js';
 import { createSharingController, readShareEndpoints } from '../src/daft-backend/sharing.js';
 import { createRelayClient } from '../src/daft-backend/relay-client.js';
+import { createBlossomClient } from '../src/daft-backend/blossom-client.js';
 import { createDaftBackendController } from '../src/daft-backend/backend.js';
 import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
 
@@ -200,4 +201,20 @@ test('a device without the rider key cannot sign or share', async () => {
   await assert.rejects(sharing.publish(note()), /no rider key/);
   await assert.rejects(sharing.uploadBlob(new Uint8Array([1])), /no rider key/);
   assert.equal(net.wire.length, 0);
+});
+
+test('an upload goes out as a File: Capacitor on Android sends any other binary body as text', async () => {
+  const bytes = new Uint8Array([0, 0xff, 0xfe, 0x80, 10]);
+  let body;
+  const store = createFakeBlossom();
+  const sk = generateSecretKey();
+  const client = createBlossomClient({
+    signer: async (t) => finalizeEvent(t, sk),
+    canContact: () => true,
+    fetchImpl: (url, init) => { body = init.body; return store.fetchImpl(url, init); },
+  });
+  await client.upload('https://blossom.mine.test', bytes);
+  assert.ok(body instanceof File);
+  assert.equal(body.type, 'application/octet-stream');
+  assert.deepEqual(new Uint8Array(await body.arrayBuffer()), bytes);
 });
