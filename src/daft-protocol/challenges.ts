@@ -109,6 +109,7 @@ export type BlockSpec =
       gateM: number;
       corridorM: number;
       minCoveragePct: number;
+      elevation?: number[];          // optional: whole metres, evenly along the segment (2..120), for its profile
       medals: MedalThresholds;
     }
   | {
@@ -433,7 +434,7 @@ function canonicalBlock(b: BlockSpec, blob?: ChallengeBlobRef): BlockSpec {
       return out;
     }
     case "segment": {
-      onlyKeys(b as unknown as Record<string, unknown>, ["kind", "polyline", "lengthM", "startBearingDeg", "finishBearingDeg", "gateM", "corridorM", "minCoveragePct", "medals"], "segment");
+      onlyKeys(b as unknown as Record<string, unknown>, ["kind", "polyline", "lengthM", "startBearingDeg", "finishBearingDeg", "gateM", "corridorM", "minCoveragePct", "elevation", "medals"], "segment");
       if (b.polyline !== undefined) {
         if (bytes(b.polyline) > INLINE_ASSET_MAX_BYTES) bad("Inline polyline exceeds 4 KB budget: use blob reference");
         decodePolyline(b.polyline);
@@ -443,6 +444,8 @@ function canonicalBlock(b: BlockSpec, blob?: ChallengeBlobRef): BlockSpec {
       if (!intIn(b.lengthM, 50, 200_000)) bad("Bad segment length");
       if (!intIn(b.startBearingDeg, 0, 359) || !intIn(b.finishBearingDeg, 0, 359)) bad("Bad segment bearing");
       if (!intIn(b.gateM, 15, 50) || !intIn(b.corridorM, 20, 80) || !intIn(b.minCoveragePct, 80, 100)) bad("Bad segment tolerances");
+      if (b.elevation !== undefined && (!Array.isArray(b.elevation) || b.elevation.length < 2 || b.elevation.length > 120
+        || !b.elevation.every((m) => intIn(m, -500, 9000)))) bad("Bad segment elevation");
       return {
         kind: "segment",
         ...(b.polyline !== undefined ? { polyline: b.polyline } : {}),
@@ -452,6 +455,7 @@ function canonicalBlock(b: BlockSpec, blob?: ChallengeBlobRef): BlockSpec {
         gateM: b.gateM,
         corridorM: b.corridorM,
         minCoveragePct: b.minCoveragePct,
+        ...(b.elevation !== undefined ? { elevation: [...b.elevation] } : {}),
         medals: canonicalMedals(b.medals, { lowerIsBetter: true, scale: 10 }),
       };
     }

@@ -205,6 +205,12 @@ test('v2 definitions: canonical JSON spec, scale & limits validation, <8 KB cap,
     v: 2, gv: 2,
     block: { kind: 'segment', polyline: poly, lengthM: 1000, startBearingDeg: 0, finishBearingDeg: 0, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { bronze: 600, gold: 900 } },
   }), /out of order/);
+  // a segment may carry its elevation profile: whole metres, 2..120 of them
+  const segBlock = { kind: 'segment', polyline: poly, lengthM: 1000, startBearingDeg: 0, finishBearingDeg: 0, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { gold: 300 } };
+  assert.deepEqual(checkSpecV2({ v: 2, gv: 2, block: { ...segBlock, elevation: [210, 250, 305] } }).block.elevation, [210, 250, 305]);
+  for (const elevation of [[200], Array(121).fill(1), [200, 200.5], [200, 9001], 'x']) {
+    assert.throws(() => checkSpecV2({ v: 2, gv: 2, block: { ...segBlock, elevation } }), /Bad segment elevation/);
+  }
 
   // CircleNote accepts v2 challenge + encrypted asset metadata
   const blobEv = finalizeEvent(buildChallengeV2Template({

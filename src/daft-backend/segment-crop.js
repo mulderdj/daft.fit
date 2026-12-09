@@ -68,4 +68,27 @@ function cropTrack(track, fromM, toM) {
   };
 }
 
-export { trackOf, cropTrack };
+/**
+ * The stretch's altitude in whole metres at `n` even steps along it, for the segment's
+ * profile; null without an altimeter.
+ * @param {ReadonlyArray<TrackPoint>} points @param {number} [n]
+ * @returns {number[] | null}
+ */
+function elevationSamples(points, n = 100) {
+  const pts = points.filter((p) => p.alt !== null);
+  if (pts.length < 2) return null;
+  const d0 = pts[0].d, len = pts[pts.length - 1].d - d0;
+  if (!(len > 0)) return null;
+  const out = [];
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const at = d0 + (len * i) / (n - 1);
+    while (j < pts.length - 2 && pts[j + 1].d < at) j++;
+    const a = pts[j], b = pts[j + 1];
+    const f = b.d > a.d ? Math.min(1, Math.max(0, (at - a.d) / (b.d - a.d))) : 0;
+    out.push(Math.round(/** @type {number} */ (a.alt) + f * (/** @type {number} */ (b.alt) - /** @type {number} */ (a.alt))));
+  }
+  return out;
+}
+
+export { trackOf, cropTrack, elevationSamples };

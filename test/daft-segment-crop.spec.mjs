@@ -1,7 +1,7 @@
 // A segment cropped from an activity: the track measured along the way, and a stretch cut out.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trackOf, cropTrack } from '../src/daft-backend/segment-crop.js';
+import { trackOf, cropTrack, elevationSamples } from '../src/daft-backend/segment-crop.js';
 import { segmentFromTrack, matchSegment } from '../src/daft-backend/segment-matcher.js';
 
 const LAT0 = 45.2, LON0 = 5.7, M_LAT = 1 / 111_195;
@@ -35,4 +35,12 @@ test('a cropped stretch makes a segment the same activity matches, in about the 
   const m = matchSegment(segmentFromTrack(crop.points), samples);
   assert.equal(m.matched, true, m.reason);
   assert.ok(Math.abs(m.best.elapsedS - crop.elapsedS) <= 5, String(m.best.elapsedS));
+});
+
+test('a stretch\'s profile: whole metres at even steps; none without an altimeter', () => {
+  const crop = cropTrack(trackOf(samples), 1000, 2000);
+  const e = elevationSamples(crop.points, 11);
+  assert.equal(e.length, 11);
+  assert.ok(Math.abs(e[0] - 200) <= 1 && Math.abs(e[10] - 300) <= 1 && Math.abs(e[5] - 250) <= 1, e.join());
+  assert.equal(elevationSamples(trackOf(samples.map(({ altitude, ...x }) => x))), null);
 });

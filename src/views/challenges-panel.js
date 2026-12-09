@@ -24,6 +24,7 @@ import { publishChallenge, publishEarnedAward, publishTrophies, refreshActivePro
 import { newChallengeId } from '../daft-backend/challenges.js';
 import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
 import './challenge-studio.js';
+import './challenge-details.js';
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
@@ -105,6 +106,7 @@ class ChallengesPanel extends HTMLElement {
     /** @type {any} */ this._preview = null;
     this._previewLink = '';
     /** @type {string | null} */ this._qrFor = null;
+    /** @type {string | null} the challenge whose details are open */ this._detailsFor = null;
     /** @type {any} */ this._builder = null;
     this._studio = false;
     /** @type {typeof TABS[number]} */ this._tab = 'active';
@@ -230,9 +232,11 @@ class ChallengesPanel extends HTMLElement {
           ${bar}${stages}
           <div class="ch-actions ch-active-actions">
             ${earn && !earn.publishedEventId ? `<button type="button" class="btn rm--btn" data-ch="publish-earned" data-arg="${esc(c.coordinate)}">${esc(t('ch.done.publishAward'))}</button>` : ''}
+            <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="details" data-arg="${esc(c.coordinate)}" aria-expanded="${this._detailsFor === c.coordinate}">${esc(t(this._detailsFor === c.coordinate ? 'ch.det.hide' : 'ch.det.show'))}</button>
             <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
             <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="leave" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.leave'))}</button>
           </div>
+          ${this._detailsFor === c.coordinate ? `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(memberName(c.issuer))}"></challenge-details>` : ''}
           ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}
         </article>`;
       }).join('')}</div>` : `<p class="rm--note">${esc(t('ch.active.none'))}</p>`}`;
@@ -595,6 +599,7 @@ class ChallengesPanel extends HTMLElement {
         return;
       case 'club-remove': clubs.unsubscribe(arg); this.say(t('ch.clubs.removed')); return;
       case 'qr': this._qrFor = this._qrFor === arg ? null : arg; this.render(); return;
+      case 'details': this._detailsFor = this._detailsFor === arg ? null : arg; this.render(); return;
       case 'copy': navigator.clipboard?.writeText(arg).then(() => this.say(t('ch.qr.copied')), () => this.say(arg)); return;
       case 'print': this.printQr(b); return;
       case 'studio': this._studio = true; this._builder = null; this._flash = ''; this.render(); return;

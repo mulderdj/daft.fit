@@ -31,7 +31,7 @@ import { toZwo } from '../workouts/formats.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { dryRunDraft, publishStudioChallenge, studioCircles, cropCandidates, activityTrack } from './challenge-actions.js';
-import { cropTrack } from '../daft-backend/segment-crop.js';
+import { cropTrack, elevationSamples } from '../daft-backend/segment-crop.js';
 import { elevationProfileSvg } from './charts/elevation-profile.js';
 import './charts/route-map.js';
 
@@ -418,6 +418,8 @@ class ChallengeStudio extends HTMLElement {
         gateM: s.segment.gateM,
         corridorM: s.segment.corridorM,
         minCoveragePct: s.segment.minCoveragePct,
+        // a cropped stretch carries its profile, so members see the climb too
+        ...(s.crop ? (() => { const e = elevationSamples(cropTrack(s.crop.track, s.crop.from, s.crop.to).points); return e ? { elevation: e } : {}; })() : {}),
         medals,
       };
       if (!s.segment.inline && s.segment.assetBytes) {
