@@ -18,6 +18,8 @@ import {
   CIRCLE_COMMENT_KIND,
   CIRCLE_COMMENT_MAX,
   CIRCLE_MAX_MEMBERS,
+  CIRCLE_NOTE_MAX,
+  CIRCLE_PHOTO_MAX_BYTES,
   GIFT_WRAP_KIND,
   buildCircleComment,
   buildCirclePost,
@@ -31,6 +33,7 @@ import {
   openCircleComment,
   openCirclePost,
   openForSelf,
+  readCircleNote,
   readCirclePostFile,
   readCircleRules,
   sealForSelf,
@@ -60,6 +63,7 @@ import { redactedFit } from './share-posts.js';
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
 /** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary, file: {sha256: string, key: string} | null}} CircleRide */
 /** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string}} CircleComment on: the ride's coordinate */
+/** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, type: 'post' | 'announce', text: string, photo: {sha256: string, key: string, w: number, h: number} | null}} CircleNote a post that isn't a ride */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
 
 const CIRCLES_KEY = 'daftfit:share:circles.v1';
@@ -76,6 +80,9 @@ const SEAL_MAX_BYTES = 60_000;
 // the comments on those rides, encrypted the same way
 const COMMENTS_KEY = 'daftfit:share:circle-comments.v1';
 const COMMENTS_MAX = 300;
+const NOTES_KEY = 'daftfit:share:circle-notes.v1';
+// per circle, like rides
+const NOTES_MAX = 50;
 const NAME_MAX = 40;
 const OLD_PLAIN_KEYS = ['daftfit:nostr:epochs.v1', 'daftfit:nostr:grants.v1'];
 const MAX_EPOCHS = 300;
@@ -460,10 +467,41 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return true;
   }
 
-  /** Takes back one of the rider's own shared rides, also one shared from another device. @param {CircleRide} r */
+  /** Takes back one of the rider's own shared rides or notes, also one shared from another device. @param {CircleRide | CircleNote} r */
   async function takeBack(r) {
     if (!isMine(r)) throw new Error('Not your ride');
-    await retract({ ...r, fileSha256: r.file?.sha256 ?? null });
+    await retract({ ...r, fileSha256: ('file' in r ? r.file?.sha256 : r.photo?.sha256) ?? null });
+  }
+
+  /**
+   * Posts a note in a circle: text, a photo (already made small) or both; an
+   * announcement when `announce` and the circle lets this rider.
+   * @param {{circle: string, text?: string, photo?: {bytes: Uint8Array, w: number, h: number} | null, announce?: boolean}} args
+   */
+  async function post({ circle, text = '', photo = null, announce = false }) {
+    const c = get(circle);
+    if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
+    if (announce && !may(circle, getPubkey(), 'announce')) throw new Error('Only admins may post announcements here');
+    const body = String(text).trim().slice(0, CIRCLE_NOTE_MAX);
+    if (!body && !photo) throw new Error('Nothing to post');
+    const key = keyFor(c.id, c.epoch);
+    if (!key) throw new Error('No key for this circle yet');
+    let file = null;
+    if (photo) {
+      const sealed = await encryptFile(photo.bytes);
+      if (sealed.data.byteLength > CIRCLE_PHOTO_MAX_BYTES) throw new Error('The photo is too large');
+      const [stored] = await sharing.uploadBlob(sealed.data);
+      file = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key, w: photo.w, h: photo.h };
+    }
+    const id = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+    const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
+    const note = { type: /** @type {'post' | 'announce'} */ (announce ? 'announce' : 'post'), text: body, photo: file };
+    const template = await buildCirclePost({ circle, post: id, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
+    const result = await sharing.publish(template);
+    write(POSTS_KEY, [...posts(), { rideId: `note:${id}`, circle, post: id, eventId: result.event.id, fileSha256: file?.sha256 ?? null }]);
+    const kept = /** @type {CircleNote} */ ({ circle, post: id, author: getPubkey(), by, eventId: result.event.id, createdAt: result.event.created_at, ...readCircleNote(note) });
+    saveNotes([...notesAll(), kept]);
+    return kept;
   }
 
   /** @param {{circle: string, post: string, author: string, eventId: string, fileSha256: string | null}} p */
@@ -472,6 +510,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     sharing.outbox.drop(p.eventId);
     write(POSTS_KEY, posts().filter((x) => !(x.circle === p.circle && x.post === p.post)));
     saveRides(rides().filter((r) => r.eventId !== p.eventId));
+    saveNotes(notesAll().filter((r) => r.eventId !== p.eventId));
     await sharing.publish({
       kind: 5, created_at: nowS(), content: 'Deleted by the rider',
       tags: [['e', p.eventId], ['a', circlePostCoordinate(p)], ['k', String(CIRCLE_POST_KIND)]],
@@ -550,6 +589,25 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     sealPieces(RIDES_KEY, firstPer([...all].sort((a, b) => b.summary.startMs - a.summary.startMs), (r) => r.circle, RIDES_MAX));
   }
 
+  /** Notes kept from the rider's active circles, newest first. @returns {CircleNote[]} */
+  function notesAll() {
+    const active = new Set(list().filter((c) => c.status === 'active').map((c) => c.id));
+    return /** @type {CircleNote[]} */ (openPieces(NOTES_KEY)).filter((r) => active.has(r.circle));
+  }
+  /** @param {CircleNote[]} all */
+  function saveNotes(all) {
+    sealPieces(NOTES_KEY, firstPer([...all].sort((a, b) => b.createdAt - a.createdAt), (r) => r.circle, NOTES_MAX));
+  }
+  /**
+   * The notes to show, newest first: by who is in the circle now, and an
+   * announcement only from who may post one (the circle's rules, as they are now).
+   * @returns {CircleNote[]}
+   */
+  function notes() {
+    return notesAll().filter((n) => n.type === 'announce' ? may(n.circle, n.author, 'announce')
+      : (get(n.circle)?.members ?? []).some((m) => m.pubkey === n.author && m.status === 'member'));
+  }
+
   /** @returns {CircleComment[]} all comments kept, oldest first */
   const allComments = () => openPieces(COMMENTS_KEY);
   /** @param {CircleComment[]} all */
@@ -564,7 +622,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return by;
   }
 
-  /** Comments on a ride, for everyone in its circle. @param {CircleRide} ride @param {string} text */
+  /** Comments on a ride or note, for everyone in its circle. @param {CircleRide | CircleNote} ride @param {string} text */
   async function addComment(ride, text) {
     const c = get(ride.circle);
     const key = c?.status === 'active' && c.epoch ? keyFor(c.id, c.epoch) : null;
@@ -602,41 +660,51 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return ridesChanged || commentsChanged || fresh > 0;
   }
 
+  // rides and notes both: one query for the circle's posts
   async function refreshRides() {
     /** @type {CircleRide[]} */
     const found = [];
+    /** @type {CircleNote[]} */
+    const foundNotes = [];
     for (const c of list().filter((x) => x.status === 'active')) {
       for (const p of await feed(c.id).catch(() => [])) {
-        const summary = readSharedSummary(p.payload.summary);
-        if (!summary) continue;
         const by = typeof p.payload.by === 'string' ? p.payload.by.trim().slice(0, NAME_MAX) : '';
-        found.push({ circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt, summary, file: readCirclePostFile(p.payload.file) });
+        const base = { circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt };
+        const summary = p.payload.summary ? readSharedSummary(p.payload.summary) : null;
+        if (summary) { found.push({ ...base, summary, file: readCirclePostFile(p.payload.file) }); continue; }
+        const note = readCircleNote(p.payload.note);
+        if (note) foundNotes.push({ ...base, ...note });
       }
     }
-    const known = rides();
+    const known = [...rides(), ...notesAll()];
     const authors = [...new Set(known.map((r) => r.author))];
     const gone = known.length === 0 ? [] : await sharing.query([
       { kinds: [5], authors, '#e': known.map((r) => r.eventId) },
       { kinds: [5], authors, '#a': known.map(circlePostCoordinate) },
     ]).catch(() => []);
 
-    const before = rides();
-    const all = new Map(before.map((r) => [circlePostCoordinate(r), r]));
-    for (const r of found) {
-      const k = circlePostCoordinate(r);
-      if (!withdrawn.has(r.eventId) && (all.get(k)?.createdAt ?? 0) <= r.createdAt) all.set(k, r);
-    }
-    for (const [k, r] of all) {
-      if (gone.some((d) => d.pubkey === r.author && d.tags.some((t) => (t[0] === 'e' && t[1] === r.eventId)
-        || (t[0] === 'a' && t[1] === k && d.created_at >= r.createdAt)))) all.delete(k);
-    }
-    const was = JSON.stringify(before);
-    saveRides([...all.values()]);
-    return JSON.stringify(rides()) !== was;
+    /** Newer replaces older; what its writer took back goes. @template {CircleRide | CircleNote} T @param {T[]} before @param {T[]} fresh */
+    const keep = (before, fresh) => {
+      const all = new Map(before.map((r) => [circlePostCoordinate(r), r]));
+      for (const r of fresh) {
+        const k = circlePostCoordinate(r);
+        if (!withdrawn.has(r.eventId) && (all.get(k)?.createdAt ?? 0) <= r.createdAt) all.set(k, r);
+      }
+      for (const [k, r] of all) {
+        if (gone.some((d) => d.pubkey === r.author && d.tags.some((t) => (t[0] === 'e' && t[1] === r.eventId)
+          || (t[0] === 'a' && t[1] === k && d.created_at >= r.createdAt)))) all.delete(k);
+      }
+      return [...all.values()];
+    };
+    const before = rides(), beforeNotes = notesAll();
+    const was = JSON.stringify([before, beforeNotes]);
+    saveRides(keep(before, found));
+    saveNotes(keep(beforeNotes, foundNotes));
+    return JSON.stringify([rides(), notesAll()]) !== was;
   }
 
   async function refreshComments() {
-    const on = new Map(rides().map((r) => [circlePostCoordinate(r), r]));
+    const on = new Map([...rides(), ...notesAll()].map((r) => [circlePostCoordinate(r), r]));
     if (on.size === 0) {
       if (allComments().length === 0) return false;
       saveComments([]);
@@ -660,7 +728,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     ]).catch(() => []);
 
     const before = allComments();
-    const still = new Set(rides().map(circlePostCoordinate));
+    const still = new Set([...rides(), ...notesAll()].map(circlePostCoordinate));
     const next = [...new Map([...before, ...found].map((c) => [c.id, c])).values()].filter((c) => still.has(c.on) && !withdrawn.has(c.id)
       && !gone.some((d) => d.pubkey === c.author && d.tags.some((t) => t[0] === 'e' && t[1] === c.id)));
     if (next.length === before.length && next.every((c) => have.has(c.id))) return false;
@@ -693,6 +761,6 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     rulesOf: (/** @type {string} */ id) => { const c = get(id); return c ? rulesOf(c) : defaultCircleRules(); },
     adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
-    sync, share, unshare, takeBack, isMine, feed, rides, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    sync, share, unshare, takeBack, isMine, feed, rides, notes, post, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
   };
 }

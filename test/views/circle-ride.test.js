@@ -8,7 +8,7 @@ const mockAdd = jest.fn(async () => {}), mockRemove = jest.fn(async () => {}), m
 const mockFetch = jest.fn(async () => new Uint8Array(4));
 jest.mock('../../src/daft-backend/index.js', () => ({
     get shareCircles() {
-        return {get: () => ({name: 'Crew'}), rides: () => mockState.rides, fetchFile: f => mockFetch(f),
+        return {get: () => ({name: 'Crew'}), rides: () => mockState.rides, notes: () => mockState.notes ?? [], fetchFile: f => mockFetch(f),
             comments: () => new Map([[`30078:${mockAUTHOR}:daft.fit:circle:${mockID}:${mockPOST}`, mockState.comments]]),
             isMine: x => x.author === 'me', addComment: (r, x) => mockAdd(r, x), removeComment: id => mockRemove(id), takeBack: r => mockTakeBack(r)};
     },
@@ -143,5 +143,21 @@ describe('<circle-ride>', () => {
         xf.dispatch('daft:identity', 1);
         expect(el.textContent).toContain('Tempo');
         expect(el.querySelector('img')).toBeNull();
+    });
+    test('a post: its text and photo, and comments; no figures', async () => {
+        URL.createObjectURL = jest.fn(() => 'blob:photo');
+        mockState.rides = [];
+        mockState.notes = [{circle: ID, post: POST, author: AUTHOR, by: 'Ann', eventId: 'e', createdAt: Date.UTC(2026, 11, 8, 10) / 1000,
+            type: 'announce', text: 'Kit is in <b>now</b>', photo: {...FILE, w: 1600, h: 1200}}];
+        const el = await mount();
+        await settle();
+        expect(el.querySelector('.rp-title').textContent).toBe('Announcement');
+        expect(el.querySelector('.cr-note__text').textContent).toBe('Kit is in <b>now</b>');
+        expect(mockFetch).toHaveBeenCalledWith(expect.objectContaining(FILE));
+        expect(el.querySelector('img.cr-photo').getAttribute('src')).toBe('blob:photo');
+        expect(el.querySelector('[data-cr-takeback]')).toBeNull();
+        expect(el.querySelector('.rp-facts')).toBeNull();
+        expect(el.querySelector('.dd-comment-form')).not.toBeNull();
+        mockState.notes = [];
     });
 });

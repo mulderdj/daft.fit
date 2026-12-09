@@ -14,7 +14,7 @@ import { readRide } from '../../training/fit-records.js';
 import { analyseRun, isRunSport } from '../../analysis/run.js';
 import { t, onLocaleChange, dateLocale } from '../../i18n/index.js';
 import { esc, sportLabel } from '../training/format.js';
-import { findCircleRide, commentsOn, fmtDate, imperial, whoOf, circleOf, statsOf } from '../circle-rides.js';
+import { findCircleRide, commentsOn, fmtDate, imperial, whoOf, circleOf, statsOf, isNote, photoUrl } from '../circle-rides.js';
 import { placeRiderMenu } from '../rider-pill.js';
 import { confirmAction } from '../confirm.js';
 import './ride-chart.js';
@@ -26,8 +26,10 @@ const hasFix = (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon);
 class CircleRidePage extends HTMLElement {
     /** @type {string} */
     rideId = '';
-    /** @type {import('../circle-rides.js').CircleRide | null} */
+    /** @type {import('../circle-rides.js').CircleRide | import('../circle-rides.js').CircleNote | null} */
     ride = null;
+    /** a note's photo, opened */
+    photo = '';
     /** @type {'none' | 'loading' | 'failed' | 'ready'} */
     state = 'none';
     /** @type {any} */
@@ -87,6 +89,7 @@ class CircleRidePage extends HTMLElement {
 
     async load() {
         const ride = this.ride = findCircleRide(this.rideId);
+        if(isNote(ride)) return this.loadPhoto(ride);
         this.state = ride?.file ? 'loading' : 'none';
         this.render();
         if(!ride?.file) return;
@@ -103,11 +106,52 @@ class CircleRidePage extends HTMLElement {
         if(this.isConnected) this.render();
     }
 
+    /** A note: its text at once, its photo when it has come. @param {import('../circle-rides.js').CircleNote} note */
+    async loadPhoto(note) {
+        this.photo = '';
+        this.state = note.photo ? 'loading' : 'none';
+        this.render();
+        if(!note.photo) return;
+        try {
+            this.photo = await photoUrl(note.photo);
+            this.state = 'ready';
+        } catch(err) {
+            console.warn(':circle-ride :photo', err instanceof Error ? err.message : '');
+            this.state = 'failed';
+        }
+        if(this.isConnected) this.render();
+    }
+
+    /** @param {import('../circle-rides.js').CircleNote} n */
+    noteHtml(n) {
+        const photo = !n.photo ? '' : this.state === 'ready' ? `<img class="cr-photo" src="${esc(this.photo)}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who: whoOf(n)}))}">`
+            : this.state === 'failed' ? `<div class="rp-problem"><p>${esc(t('cpost.photoFailed'))}</p><button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`
+            : `<div class="cr-photo cr-photo--wait" style="aspect-ratio:${n.photo.w}/${n.photo.h}" role="status" aria-label="${esc(t('cride.loading'))}"></div>`;
+        return `<section class="card cr-note">${n.text ? `<p class="cr-note__text">${esc(n.text)}</p>` : ''}${photo}</section>`;
+    }
+
     render() {
         const r = this.ride;
         const typed = this.querySelector('textarea')?.value ?? '';   // the file may arrive while the rider types
         const back = `<button type="button" class="btn btn--icon rp-back" data-rp-back aria-label="${esc(t('analysis.back'))}">
             <svg aria-hidden="true"><use href="#icon-arrow_back"></use></svg></button>`;
+        if(isNote(r)) {
+            this.innerHTML = `<div class="rp">
+                <div class="rp-head cluster">${back}
+                    <div class="rp-titles">
+                        <h1 class="rp-title">${esc(t(r.type === 'announce' ? 'cpost.announcement' : 'cpost.post'))}</h1>
+                        <p class="rp-sub">${esc([whoOf(r), circleOf(r)].filter(Boolean).join(' · '))}<br>
+                            ${esc(new Date(r.createdAt * 1000).toLocaleString(dateLocale(), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}))}</p>
+                    </div>
+                    <span class="page-head__rider" data-rider-slot></span>
+                </div>
+                <div class="rp-body">${this.noteHtml(r)}${this.commentsHtml(r)}</div>
+            </div>`;
+            /** @type {HTMLTextAreaElement} */ (this.querySelector('textarea')).value = typed;
+            this.renderComments();
+            if(this.closest('.page.active')) placeRiderMenu();
+            return;
+        }
         if(!r) {
             this.innerHTML = `<div class="rp"><div class="rp-head cluster">${back}
                 <h1 class="rp-title">${esc(t('analysis.notFoundTitle'))}</h1><span class="page-head__rider" data-rider-slot></span></div>
@@ -125,8 +169,18 @@ class CircleRidePage extends HTMLElement {
                 </div>
                 <dl class="df-stat-grid rp-facts">${statsOf(s).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
                 ${s.notes ? `<section class="card cr-notes"><h2 class="card__title">${esc(t('cride.notes', {who: whoOf(r)}))}</h2><p class="dd-comment__text">${esc(s.notes)}</p></section>` : ''}
-                <div class="rp-body">${this.bodyHtml(r)}
-                    <section class="card">
+                <div class="rp-body">${this.bodyHtml(r)}${this.commentsHtml(r)}</div>
+            </div>`;
+            /** @type {HTMLTextAreaElement} */ (this.querySelector('textarea')).value = typed;
+            this.renderComments();
+            if(this.state === 'ready') this.draw(r);
+        }
+        if(this.closest('.page.active')) placeRiderMenu();
+    }
+
+    /** The comments, and Take back on the rider's own. @param {import('../circle-rides.js').CircleRide | import('../circle-rides.js').CircleNote} r */
+    commentsHtml(r) {
+        return `<section class="card">
                         <h2 class="card__title">${esc(t('dialog.comments'))}</h2>
                         <div data-cr-comments></div>
                         <form class="dd-comment-form">
@@ -134,14 +188,7 @@ class CircleRidePage extends HTMLElement {
                             <button type="submit" class="btn">${esc(t('dialog.send'))}</button>
                         </form>
                     </section>
-                    ${shareCircles.isMine(r) ? `<button type="button" class="btn btn--secondary" data-cr-takeback>${esc(t('share.takeBack'))}</button>` : ''}
-                </div>
-            </div>`;
-            /** @type {HTMLTextAreaElement} */ (this.querySelector('textarea')).value = typed;
-            this.renderComments();
-            if(this.state === 'ready') this.draw(r);
-        }
-        if(this.closest('.page.active')) placeRiderMenu();
+                    ${shareCircles.isMine(r) ? `<button type="button" class="btn btn--secondary" data-cr-takeback>${esc(t('share.takeBack'))}</button>` : ''}`;
     }
 
     /** Only the list: not over a comment being typed. */

@@ -16,13 +16,18 @@ import '@daft/ui/components/activity-row.js';
 import { xf } from '../../functions.js';
 import { shareCircles, refreshCircles } from '../../daft-backend/index.js';
 import { familyOf } from '../../training/sports.js';
-import { t, onLocaleChange } from '../../i18n/index.js';
+import { t, onLocaleChange, dateLocale } from '../../i18n/index.js';
 import { esc, fmtDuration, sportLabelFor } from './format.js';
 import { LocalStorageItem } from '../../storage/local-storage.js';
 import { openRide } from '../analysis/open-ride.js';
-import { circleRideId, circleOf, commentsOn, fmtDate, fmtDistance, whoOf } from '../circle-rides.js';
+import { circleRideId, circleOf, commentsOn, fmtDate, fmtDistance, whoOf, isNote, photoUrl } from '../circle-rides.js';
+import { shrinkPhoto } from '../photo-shrink.js';
 
 /** @typedef {import('../../daft-backend/share-circles.js').CircleRide} CircleRide */
+/** @typedef {import('../../daft-backend/share-circles.js').CircleNote} CircleNote */
+
+/** When it happened: a ride's start, a note's writing. @param {CircleRide | CircleNote} x */
+const timeOf = x => (isNote(x) ? x.createdAt * 1000 : x.summary.startMs);
 
 const PAGE = 20;
 const feedChoice = LocalStorageItem({key: 'feed:view', fallback: 'mine'});
@@ -89,18 +94,27 @@ class CircleFeed extends HTMLElement {
         this.shown = PAGE;
         this.abort = new AbortController();
         const signal = {signal: this.abort.signal};
+        this.innerHTML = '<div data-compose></div><div data-list></div>';
         this.addEventListener('click', e => {
             const el = /** @type {Element} */ (e.target);
+            if(el.closest?.('[data-post-open]')) return this.compose(true);
+            if(el.closest?.('[data-post-cancel]')) return this.compose(false);
+            const note = el.closest?.('[data-note]');
+            if(note) return this.open(note.getAttribute('data-note'));
             if(!el.closest?.('[data-more]')) return;
             this.shown += PAGE;
             this.render();
         }, signal);
-        xf.sub('feed:circle', () => { this.shown = PAGE; this.render(); }, signal);
-        this.addEventListener('df-select', e => {
-            const i = /** @type {Element} */ (e.target).closest?.('[data-ride]')?.getAttribute('data-ride');
-            const ride = i ? this.rides[Number(i)] : null;
-            if(ride) openRide(circleRideId(ride), 'training');
+        this.addEventListener('keydown', e => {
+            const note = /** @type {Element} */ (e.target).closest?.('[data-note]');
+            if(note && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.open(note.getAttribute('data-note')); }
         }, signal);
+        this.addEventListener('change', e => {
+            if(/** @type {HTMLSelectElement} */ (e.target).name === 'circle') this.showAnnounce();
+        }, signal);
+        this.addEventListener('submit', e => { e.preventDefault(); this.send(/** @type {HTMLFormElement} */ (e.target)); }, signal);
+        xf.sub('feed:circle', () => { this.shown = PAGE; this.render(); }, signal);
+        this.addEventListener('df-select', e => this.open(/** @type {Element} */ (e.target).closest?.('[data-ride]')?.getAttribute('data-ride')), signal);
         xf.sub('db:page', page => {
             if(page !== 'training') return;
             this.render();
@@ -117,19 +131,119 @@ class CircleFeed extends HTMLElement {
         this._offLocale = null;
     }
 
-    /** @type {CircleRide[]} */
-    rides = [];
+    /** what the list shows, in order: announcements first @type {(CircleRide | CircleNote)[]} */
+    items = [];
+    /** the new-post box is open */
+    writing = false;
+
+    /** @param {string | null | undefined} i */
+    open(i) {
+        const item = i ? this.items[Number(i)] : null;
+        if(item) openRide(circleRideId(item), 'training');
+    }
 
     render() {
         const circles = activeCircles();
-        if(circles.length === 0) { this.rides = []; this.innerHTML = ''; return; }
+        const list = /** @type {HTMLElement} */ (this.querySelector('[data-list]'));
+        const box = /** @type {HTMLElement} */ (this.querySelector('[data-compose]'));
+        if(!list || !box) return;
+        if(circles.length === 0) { this.items = []; list.innerHTML = box.innerHTML = ''; this.writing = false; return; }
         const chosen = chosenCircle(circles);
-        this.rides = shareCircles.rides().filter(r => chosen === 'all' || r.circle === chosen);
+        const mine = (/** @type {{circle: string}} */ x) => chosen === 'all' || x.circle === chosen;
+        const notes = shareCircles.notes().filter(mine);
+        const pinned = notes.filter(n => n.type === 'announce');
+        const rest = [...shareCircles.rides().filter(mine), ...notes.filter(n => n.type !== 'announce')].sort((a, b) => timeOf(b) - timeOf(a));
+        this.items = [...pinned, ...rest];
         const comments = shareCircles.comments();
-        const left = this.rides.length - (this.shown ?? PAGE);
-        this.innerHTML = `${this.rides.length === 0 ? `<p class="card__note">${esc(t('cfeed.none'))}</p>` : `
-            <ol class="af-list list-reset">${this.rides.slice(0, this.shown).map((r, i) => this.rowHtml(r, i, commentsOn(r, comments))).join('')}</ol>`}
+        const shown = Math.max(this.shown ?? PAGE, pinned.length + PAGE);
+        const left = this.items.length - shown;
+        if(!this.writing) box.innerHTML = `<button type="button" class="btn btn--secondary cf-new" data-post-open>${esc(t('cpost.new'))}</button>`;
+        list.innerHTML = `${this.items.length === 0 ? `<p class="card__note">${esc(t('cfeed.none'))}</p>` : `
+            <ol class="af-list list-reset">${this.items.slice(0, shown).map((r, i) => (isNote(r) ? this.noteHtml(r, i, commentsOn(r, comments)) : this.rowHtml(r, i, commentsOn(r, comments)))).join('')}</ol>`}
             ${left > 0 ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: left}))}</button>` : ''}`;
+        for(const img of /** @type {NodeListOf<HTMLImageElement>} */ (list.querySelectorAll('img[data-photo]'))) {
+            const n = /** @type {CircleNote} */ (this.items[Number(img.getAttribute('data-photo'))]);
+            if(n?.photo) photoUrl(n.photo).then(url => { img.src = url; }, () => img.remove());
+        }
+    }
+
+    /** A note in the list: text, photo, its comments. @param {CircleNote} n @param {number} i @param {import('../../daft-backend/share-circles.js').CircleComment[]} notes */
+    noteHtml(n, i, notes) {
+        const who = whoOf(n), count = notes.length, latest = notes.at(-1);
+        const when = new Date(n.createdAt * 1000).toLocaleString(dateLocale(), {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+        const kind = t(n.type === 'announce' ? 'cpost.announcement' : 'cpost.post');
+        return `<li><article class="card cf-post${n.type === 'announce' ? ' cf-post--pinned' : ''}" data-note="${i}" tabindex="0" role="link"
+            aria-label="${esc(t('cpost.openAria', {kind, who, date: when}))}">
+            <div class="af-head cluster">
+                <span class="af-avatar" aria-hidden="true">${esc(who.charAt(0).toUpperCase())}</span>
+                <span class="af-who">${esc(who)}</span>
+                ${n.type === 'announce' ? `<span class="cf-badge">${esc(kind)}</span>` : ''}
+                <span class="cf-circle">${esc(circleOf(n))}</span>
+            </div>
+            <p class="cf-post__when">${esc(when)}</p>
+            ${n.text ? `<p class="cf-post__text">${esc(n.text)}</p>` : ''}
+            ${n.photo ? `<img class="cf-post__photo" data-photo="${i}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who}))}">` : ''}
+            ${count || latest ? `<p class="cf-post__foot">${count ? `<span class="cf-notes"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${count}</span>` : ''}
+                ${latest ? `<span class="af-latest cf-latest"><span class="af-latest__who">${esc(whoOf(latest))}:</span> ${esc(latest.text)}</span>` : ''}</p>` : ''}
+        </article></li>`;
+    }
+
+    /** Opens or closes the new-post box. @param {boolean} on */
+    compose(on) {
+        this.writing = on;
+        const box = /** @type {HTMLElement} */ (this.querySelector('[data-compose]'));
+        if(!on) { this.render(); return; }
+        const circles = activeCircles(), chosen = chosenCircle(circles);
+        const only = chosen !== 'all' ? circles.find(c => c.id === chosen) : circles.length === 1 ? circles[0] : null;
+        box.innerHTML = `<form class="card cf-compose" data-post-form>
+            <h2 class="card__title">${esc(t('cpost.new'))}</h2>
+            ${only ? `<input type="hidden" name="circle" value="${esc(only.id)}"><p class="card__note">${esc(t('cpost.inCircle', {circle: only.name}))}</p>`
+                : `<label class="cf-compose__row"><span>${esc(t('cpost.circle'))}</span> <select class="input" name="circle">${circles.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>`}
+            <textarea class="input" name="text" rows="3" maxlength="4000" aria-label="${esc(t('cpost.text'))}" placeholder="${esc(t('cpost.text'))}"></textarea>
+            <label class="cf-compose__row"><span>${esc(t('cpost.photo'))}</span> <input type="file" name="photo" accept="image/*"></label>
+            <label class="rm--check" data-announce><input type="checkbox" name="announce"> <span>${esc(t('cpost.pin'))}</span></label>
+            <p class="card__note" data-post-status role="status"></p>
+            <div class="cluster">
+                <button type="submit" class="btn btn--primary">${esc(t('cpost.send'))}</button>
+                <button type="button" class="btn btn--secondary" data-post-cancel>${esc(t('common.cancel'))}</button>
+            </div>
+        </form>`;
+        this.showAnnounce();
+        /** @type {HTMLElement} */ (box.querySelector('textarea')).focus();
+    }
+
+    /** The announcement switch, only where this rider may post one. */
+    showAnnounce() {
+        const form = /** @type {HTMLFormElement | null} */ (this.querySelector('[data-post-form]'));
+        if(!form) return;
+        const circle = String(new FormData(form).get('circle') ?? '');
+        const me = shareCircles.get(circle)?.members.find(m => m.status === 'member' && shareCircles.isMine({author: m.pubkey}))?.pubkey;
+        const row = /** @type {HTMLElement} */ (form.querySelector('[data-announce]'));
+        row.hidden = !me || !shareCircles.may(circle, me, 'announce');
+        if(row.hidden) /** @type {HTMLInputElement} */ (row.querySelector('input')).checked = false;
+    }
+
+    /** @param {HTMLFormElement} form */
+    async send(form) {
+        if(!form.matches('[data-post-form]')) return;
+        const fd = new FormData(form);
+        const file = /** @type {File | null} */ (fd.get('photo'));
+        const status = /** @type {HTMLElement} */ (form.querySelector('[data-post-status]'));
+        const button = /** @type {HTMLButtonElement} */ (form.querySelector('[type=submit]'));
+        const text = String(fd.get('text') ?? '').trim();
+        if(!text && !file?.size) { status.textContent = t('cpost.empty'); return; }
+        button.disabled = true;
+        try {
+            status.textContent = file?.size ? t('cpost.sendingPhoto') : t('cpost.sending');
+            const photo = file?.size ? await shrinkPhoto(file) : null;
+            await shareCircles.post({circle: String(fd.get('circle') ?? ''), text, photo, announce: fd.get('announce') === 'on'});
+            this.writing = false;
+            xf.dispatch('circles:changed', Date.now());
+            xf.dispatch('ui:toast', t('cpost.sent'));
+        } catch(err) {
+            status.textContent = err instanceof Error ? err.message : String(err);
+            button.disabled = false;
+        }
     }
 
     /** @param {CircleRide} r @param {number} i @param {import('../../daft-backend/share-circles.js').CircleComment[]} notes */

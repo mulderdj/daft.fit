@@ -348,3 +348,39 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
     margin: var(--space-3) auto 0;
 }
 }
+
+/* posts in a circle: text, a photo; announcements on top */
+.cf-new { margin-bottom: var(--space-2); }
+.cf-compose { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
+.cf-compose__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cf-compose__row .input { width: auto; flex: 1; min-width: 10rem; }
+.cf-post { display: grid; gap: var(--space-1); cursor: pointer; }
+.cf-post--pinned { border-left: var(--stripe-w, 4px) solid var(--accent); }
+.cf-post__when { margin: 0; color: var(--muted); font-size: var(--text-s); }
+.cf-post__text {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+}
+.cf-post__photo {
+    width: 100%;
+    height: auto;
+    max-height: 60vh;
+    object-fit: cover;
+    border-radius: var(--radius, 8px);
+    background: var(--surface-2, rgba(127, 127, 127, 0.15));
+}
+.cf-post__foot { display: flex; gap: var(--space-2); align-items: center; margin: 0; min-width: 0; }
+.cf-badge {
+    flex: none;
+    padding: 0 var(--space-2);
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent, #000);
+    font-size: var(--text-s);
+    font-weight: 600;
+}

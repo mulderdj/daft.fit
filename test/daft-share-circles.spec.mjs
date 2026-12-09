@@ -159,6 +159,54 @@ test('admins and who may post: set by the owner, known to every member, also to 
   await w.close();
 });
 
+test('posts: text and a photo, encrypted; announcements only from who may; comments and taking back', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  await bob.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.refresh();
+  await bob.circles.refresh();
+
+  const photo = { bytes: new Uint8Array(3000).fill(7), w: 1600, h: 1200 };
+  const mine = await bob.circles.post({ circle: circle.id, text: '  Coffee stop at the top  ', photo });
+  assert.equal(bob.circles.notes()[0].text, 'Coffee stop at the top', 'shows at once');
+  await assert.rejects(bob.circles.post({ circle: circle.id, text: 'Ride cancelled', announce: true }), /admins/);
+  await assert.rejects(bob.circles.post({ circle: circle.id, text: '   ' }), /Nothing/);
+  await owner.circles.post({ circle: circle.id, text: 'Club kit is in', announce: true });
+
+  assert.equal(await bob.circles.refresh(), true);
+  assert.deepEqual(bob.circles.notes().map((n) => [n.by, n.type, n.text]).sort(), [['Ann', 'announce', 'Club kit is in'], ['Bob', 'post', 'Coffee stop at the top']]);
+  assert.equal(bob.circles.rides().length, 0, 'notes are not rides');
+  await owner.circles.refresh();
+  const seen = owner.circles.notes().find((n) => n.by === 'Bob');
+  assert.deepEqual([seen.photo.w, seen.photo.h], [1600, 1200]);
+  assert.deepEqual(await owner.circles.fetchFile(seen.photo), photo.bytes);
+  assert.ok(!JSON.stringify(w.net.wire).includes('Coffee stop'), 'a post readable on the relay');
+  assert.ok(!JSON.stringify([...owner.storage.map]).includes('Coffee stop'), 'a post in plain storage');
+
+  // comments on a note, like on a ride
+  await owner.circles.addComment(seen, 'Nice view');
+  await bob.circles.refresh();
+  assert.deepEqual([...bob.circles.comments().values()].flat().map((c) => c.text), ['Nice view']);
+
+  // an announcement from someone who may no longer post one is not shown
+  await owner.circles.setRules(circle.id, { announce: 'all' });
+  await bob.circles.refresh();
+  await bob.circles.post({ circle: circle.id, text: 'Sunday 9:00 at the church', announce: true });
+  await owner.circles.refresh();
+  assert.ok(owner.circles.notes().some((n) => n.text === 'Sunday 9:00 at the church'));
+  await owner.circles.setRules(circle.id, { announce: 'admins' });
+  assert.ok(!owner.circles.notes().some((n) => n.text === 'Sunday 9:00 at the church'));
+
+  // taken back: gone here and for the others, the photo too
+  await bob.circles.takeBack(mine);
+  assert.ok(!bob.circles.notes().some((n) => n.post === mine.post));
+  await owner.circles.refresh();
+  assert.ok(!owner.circles.notes().some((n) => n.post === mine.post));
+  await assert.rejects(owner.circles.fetchFile(seen.photo));
+  await w.close();
+});
+
 test('rules messages: checked field by field', () => {
   const circle = 'a'.repeat(32), pk = 'b'.repeat(64);
   assert.deepEqual(readCircleMessage({ t: 'rules', circle, admins: [pk, pk], rules: { announce: 'all', rides: 'nobody' }, at: 5 }),

@@ -658,3 +658,9 @@ ride-cards {
     .rc-head { gap: var(--space-1); }
     .rc-xaxis .rc-chip { padding: 0 8px; }
 }
+
+/* a post in a circle, on its own page */
+.cr-note { display: grid; gap: var(--space-3); }
+.cr-note__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cr-photo { display: block; width: 100%; height: auto; border-radius: var(--radius, 8px); }
+.cr-photo--wait { background: var(--surface-2, rgba(127, 127, 127, 0.15)); }
