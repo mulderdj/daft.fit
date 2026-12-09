@@ -473,3 +473,29 @@ Segment grading was checked against 11 of the rider's own outdoor Garmin activit
 - Chunked asset transfer for bundles over 256 KB, if ever needed.
 - Two-way sync of joined and left challenges between phone and computer.
 - Tracks B, C and E as split out in §5.2.
+
+---
+
+## 7. Next: a segment cropped from an activity (2026-12-09)
+
+**Why:** organisers make segments from roads they ride. Today the Studio only takes a whole `.gpx`, `.tcx` or `.fit` track, so a stretch has to be trimmed in another tool first.
+
+**What:**
+1. **Pick the activity:** in the segment step, "From one of my activities" sits next to the file upload. It lists this device's rides and runs that have GPS, newest first.
+2. **Crop:**
+   - Two sliders set start and finish, in km along the activity.
+   - Below them: the stretch's length, its climb, and the time the rider took on it.
+3. **Preview:**
+   - The whole track is drawn faintly, the chosen stretch in the accent colour, with start and finish markers.
+   - Offline, no map tiles, as now.
+4. **Build:**
+   - The cropped points go through `segmentFromTrack`, exactly as an uploaded file does.
+   - The dry run then shows how the rider's other activities do on it.
+5. **Rules:**
+   - At least 50 m (the matcher's own minimum), and the finish after the start.
+   - en/fr/nl, clean at 412 px, sliders reachable by keyboard.
+   - Nothing leaves the device until the rider publishes.
+
+**Out of scope:** dragging on a map, and joining stretches from several activities.
+
+Branch `feat/segment-crop`, stacked on `feat/challenge-studio` (PR #53).
