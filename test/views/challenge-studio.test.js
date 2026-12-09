@@ -159,7 +159,7 @@ describe('<challenge-studio> and <challenge-check>', () => {
     expect(() => stepsFromWorkout({ intervals: [{ duration: 300, steps: [{ duration: 300, power: 300 }] }] }, { pace: true })).toThrow();
   });
 
-  test('a running workout becomes pace targets, with the note that treadmill and trail runs do not count', () => {
+  test('a running workout becomes pace targets; running bests say treadmill and trail runs do not count', () => {
     const el = document.createElement('challenge-studio');
     document.body.append(el);
     el.querySelector('[data-cs="pick-block"][data-arg="workout"]').click();
@@ -169,6 +169,9 @@ describe('<challenge-studio> and <challenge-check>', () => {
     el._s.workout = { ...stepsFromWorkout({ intervals: [{ duration: 600, steps: [{ duration: 600, power: 0.8 }] }, { duration: 300, steps: [{ duration: 300, power: 1.05 }] }] }, { pace: true }), name: 'Reps', pace: true };
     el.render();
     expect(el.buildSpec().spec.block).toMatchObject({ kind: 'workout', scale: 'personal', targetType: 'pace', steps: [{ d: 600, from: 80 }, { d: 300, from: 105 }] });
+    expect(el.textContent).not.toContain('Treadmill and trail runs don’t count');
+    el.querySelector('[data-cs="back-1"]').click();
+    el.querySelector('[data-cs="pick-block"][data-arg="best_effort"]').click();
     expect(el.textContent).toContain('Treadmill and trail runs don’t count');
   });
 

@@ -1278,7 +1278,7 @@ export const nl = Object.freeze({
     'ch.req.blockClaim': 'Je medaille voor “{title}” publiceren',
     'ch.studio.workoutPace': 'doelen als deel van ieders drempeltempo',
     'ch.studio.workoutNoPace': 'Deze looptraining is in watts; kies er een met tempodoelen.',
-    'ch.studio.paceNote': 'Tempodoelen gebruiken tempo gecorrigeerd voor hoogteverschil. Loopband- en trailruns tellen niet: hun tempo is niet te vergelijken.',
+    'ch.studio.paceNote': 'Loopprestaties gebruiken tempo gecorrigeerd voor hoogteverschil. Loopband- en trailruns tellen niet: hun tempo is niet te vergelijken.',
     'ch.studio.dryRunTitle': 'Testen op jouw ritten',
     'ch.studio.dryRunBtn': 'Test uitvoeren op mijn ritten',
     'ch.studio.dryRunRunning': 'Je activiteiten worden gecontroleerd…',

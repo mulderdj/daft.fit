@@ -1278,7 +1278,7 @@ export const en = Object.freeze({
     'ch.req.blockClaim': 'Publish your medal for “{title}”',
     'ch.studio.workoutPace': 'targets as a share of each runner’s threshold pace',
     'ch.studio.workoutNoPace': 'This run workout is in watts; use one with pace targets.',
-    'ch.studio.paceNote': 'Pace goals use pace adjusted for hills. Treadmill and trail runs don’t count: their pace doesn’t compare.',
+    'ch.studio.paceNote': 'Running bests use pace adjusted for hills. Treadmill and trail runs don’t count: their pace doesn’t compare.',
     'ch.studio.dryRunTitle': 'Test on your rides',
     'ch.studio.dryRunBtn': 'Run test on my rides',
     'ch.studio.dryRunRunning': 'Checking your activities…',

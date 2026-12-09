@@ -602,8 +602,8 @@ function gradeRideV2({ ride, fitBytes, sport, spec, athlete = {}, summary = null
     if (!steps?.length) reasons.push('workout-file');
     else if (block.targetType === 'pace') {
       const pace = summary?.runningPace ?? athlete.runningPace ?? null;
+      // flat-adjusted pace outdoors; on a treadmill or a flat run that is the steady speed itself
       if (sportOf(ride) !== 'running') reasons.push('sport');
-      else if (!paceComparable({ sport: summary?.sport ?? ride.sport, subSport: summary?.subSport ?? ride.subSport })) reasons.push('pace-not-comparable');
       else if (block.scale === 'personal' && !(pace > 0)) reasons.push('threshold');
       else {
         scores = paceScoresOf(ride, steps, pace > 0 ? 1000 / pace : null);

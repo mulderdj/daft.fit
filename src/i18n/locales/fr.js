@@ -1278,7 +1278,7 @@ export const fr = Object.freeze({
     'ch.req.blockClaim': 'Publier votre médaille pour « {title} »',
     'ch.studio.workoutPace': 'cibles en part de l’allure seuil de chacun',
     'ch.studio.workoutNoPace': 'Cette séance de course est en watts ; choisissez-en une avec des allures cibles.',
-    'ch.studio.paceNote': 'Les objectifs d’allure utilisent l’allure corrigée du dénivelé. Les sorties sur tapis et en trail ne comptent pas : leur allure ne se compare pas.',
+    'ch.studio.paceNote': 'Les meilleurs efforts de course utilisent l’allure corrigée du dénivelé. Les sorties sur tapis et en trail ne comptent pas : leur allure ne se compare pas.',
     'ch.studio.dryRunTitle': 'Tester sur vos sorties',
     'ch.studio.dryRunBtn': 'Tester sur mes sorties',
     'ch.studio.dryRunRunning': 'Analyse de vos activités…',

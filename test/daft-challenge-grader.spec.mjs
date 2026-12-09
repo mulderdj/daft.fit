@@ -342,9 +342,10 @@ test('pace workout: reps 10 % slow miss; s/km steps work without a threshold', (
   assert.equal(g.medal, 'gold', g.reasons.join());
 });
 
-test('pace goals: no threshold fails closed; treadmill and trail runs do not count; a ride is not a run', () => {
+test('pace goals: no threshold fails closed; a treadmill workout counts, a treadmill best does not; a ride is not a run', () => {
   assert.deepEqual(v2(intervalRun(), paceSpec(), {}, {}).reasons, ['threshold']);
-  assert.deepEqual(v2(intervalRun({ sub: 'treadmill' }), paceSpec(), {}, { runningPace: 240 }).reasons, ['pace-not-comparable']);
+  assert.equal(v2(intervalRun({ sub: 'treadmill' }), paceSpec(), {}, { runningPace: 240 }).medal, 'gold');
+  assert.deepEqual(v2(runRide(), effortSpec('run_distance_s', { gold: 240 }, 1000), {}, { runningPace: 240, subSport: 'treadmill' }).reasons, ['pace-not-comparable']);
   assert.deepEqual(v2(runRide(), effortSpec('run_distance_s', { gold: 240 }, 1000), {}, { runningPace: 240, subSport: 'trail' }).reasons, ['pace-not-comparable']);
   assert.deepEqual(v2(workoutRide(), paceSpec(), {}, { runningPace: 240 }).reasons, ['sport']);
 });

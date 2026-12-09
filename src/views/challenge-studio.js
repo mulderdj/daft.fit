@@ -623,10 +623,10 @@ class ChallengeStudio extends HTMLElement {
     </form>`;
   }
 
-  /** Whether the goal is about running pace (treadmill and trail runs don't count). */
+  /** Whether the goal is a running best (treadmill and trail runs don't count). */
   paceGoal() {
     const s = this._s;
-    return (s.blockKind === 'best_effort' && RUN_EFFORTS.includes(s.effortMetric)) || (s.blockKind === 'workout' && !!s.workout?.pace);
+    return s.blockKind === 'best_effort' && RUN_EFFORTS.includes(s.effortMetric);
   }
 
   /** Metrics offered for the chosen sport. */
