@@ -214,7 +214,8 @@ function applyHashRoute() {
         window.dispatchEvent(new CustomEvent('workouts:kind', {detail: hash.toLowerCase() === '#workouts/routes' ? 'routes' : 'workouts'}));
     }
     const section = settingsSectionFromHash(hash);
-    if(section) window.dispatchEvent(new CustomEvent('settings:section', {detail: section}));
+    // #settings alone: the list of sections (the back arrow goes there)
+    if(section || target === 'settings') window.dispatchEvent(new CustomEvent('settings:section', {detail: section ?? ''}));
     if(target === 'you') showYouSection(youSectionFromHash(hash) ?? '');
 }
 

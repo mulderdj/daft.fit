@@ -280,11 +280,6 @@ body:has(#home-page.active)::before { display: none; }
     white-space: nowrap;
 }
 
-/* phone Ride idle: Ride · Feed · ▶ · Plan · Progress (the photo pill in the Ride header opens You) */
-.app-bar[data-page="home"][data-mode="idle"] #you-tab-btn {
-    display: none;
-}
-
 /* Settings has its own rail item on desktop only; elsewhere it opens from You */
 #menu .app-bar__tab--pinned {
     display: none;
@@ -415,10 +410,6 @@ body:has(#home-page.active)::before { display: none; }
         gap: var(--space-2);
     }
 
-    .app-bar[data-page="home"][data-mode="idle"] #you-tab-btn {
-        display: flex;
-    }
-
     .app-bar[data-page="home"] .app-bar__name {
         display: block;
         order: 1;
@@ -479,10 +470,6 @@ body:has(#home-page.active)::before { display: none; }
         border-right: var(--line-w) solid var(--line);
     }
 
-    .app-bar[data-page="home"][data-mode="idle"] #you-tab-btn {
-        display: flex;
-    }
-
     .app-bar__tabs {
         display: flex;
         flex-direction: column;
@@ -505,12 +492,6 @@ body:has(#home-page.active)::before { display: none; }
     #menu .app-bar__tab--pinned {
         display: flex;
         margin-top: auto;
-    }
-
-    /* Settings has its own item here: You stays unlit while it is open */
-    .app-bar__tabs:has(.app-bar__tab--pinned.active) #you-tab-btn {
-        background-color: transparent;
-        color: var(--muted);
     }
 
     .app-bar__badge {

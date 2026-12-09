@@ -31,6 +31,26 @@ rider-menu {
     border-radius: var(--radius-pill);
 }
 
+.rm--pill .rm--badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent);
+    color: var(--on-accent);
+    font-size: 10px;
+    font-weight: var(--weight-bold);
+    line-height: 16px;
+    text-align: center;
+}
+
+.rm--pill .rm--badge[hidden] {
+    display: none;
+}
+
 .rm--pill .rm--dot {
     position: absolute;
     top: 4px;

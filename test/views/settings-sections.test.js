@@ -67,13 +67,24 @@ describe('Settings sections', () => {
         expect(settingsSectionFromHash('#settings/a/b')).toBeNull();
     });
 
-    test('showSettingsSection scrolls to a known section only', async () => {
-        page(true);
-        const sec = document.querySelector('[data-settings-section="devices"]');
-        sec.scrollIntoView = jest.fn();
+    test('showSettingsSection opens one section like a row on You; the list for none', () => {
+        document.body.innerHTML = `<div id="settings-page" class="page active" page="settings"><div class="settings">
+            <nav class="settings__index"><a data-settings-link="devices"></a><a data-settings-link="about"></a></nav>
+            <section data-settings-section="devices"></section><section data-settings-section="about"></section></div></div>`;
+        const view = document.querySelector('.settings');
+        const [devices, about] = document.querySelectorAll('[data-settings-section]');
         expect(showSettingsSection('devices')).toBe(true);
+        expect([view.dataset.open, devices.hidden, about.hidden]).toEqual(['devices', false, true]);
+        expect(document.querySelector('[data-settings-link="devices"]').getAttribute('aria-current')).toBe('page');
         expect(showSettingsSection('nope')).toBe(false);
-        await new Promise(r => requestAnimationFrame(r));
-        expect(sec.scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(view.dataset.open).toBe('devices');
+        // a phone-sized window: the list alone
+        expect(showSettingsSection('')).toBe(true);
+        expect([view.dataset.open, devices.hidden, about.hidden]).toEqual(['', true, true]);
+        // wide: the first section beside the sidebar
+        window.matchMedia = jest.fn(() => ({matches: true}));
+        showSettingsSection('');
+        expect([view.dataset.open, devices.hidden]).toEqual(['devices', false]);
+        delete window.matchMedia;
     });
 });

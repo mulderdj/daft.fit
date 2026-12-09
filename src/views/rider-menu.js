@@ -17,6 +17,7 @@ class RiderMenu extends HTMLElement {
                 <span class="rm--avatar"></span>
                 <span class="rm--name sr-only"></span>
                 <span class="rm--dot" aria-hidden="true"></span>
+                <span class="rm--badge" data-you-badge hidden></span>
             </button>`;
 
         /** @type {HTMLElement} */
@@ -25,6 +26,13 @@ class RiderMenu extends HTMLElement {
         const signal = {signal: this.abort.signal};
         this.$pill.addEventListener('click', () => xf.dispatch('ui:page-set', 'you'), signal);
         window.addEventListener('riders:changed', () => this.renderPill(), signal);
+        // what the paired computer asks waits on You: its count on the pill that opens it
+        window.addEventListener('you:requests', (e) => {
+            const n = Number(/** @type {CustomEvent} */ (e).detail) || 0;
+            const badge = /** @type {HTMLElement} */ (this.querySelector('[data-you-badge]'));
+            badge.textContent = n ? String(n) : '';
+            badge.hidden = !n;
+        }, signal);
         this._offLocale = onLocaleChange(() => this.renderPill());
         this.renderPill();
     }

@@ -581,52 +581,81 @@ battery-level.critical::before { background-color: var(--danger); }
     cursor: pointer;
 }
 
-/* ---------- desktop: balanced two columns without empty voids ---------- */
+/* ---------- sections like the rows on You ----------
+ * Phone: the list of sections; a row opens its section alone, with a back
+ * arrow in the head. From 900 px: the list is a sidebar beside the open
+ * section (settings-sections.js keeps [data-open] and hides the others).
+ */
+
+.settings__index {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+[data-settings-section][hidden] {
+    display: none;
+}
+
+.settings__back {
+    display: none;
+}
+
+@media (max-width: 899.98px) {
+    .settings[data-open]:not([data-open=""]) .settings__index {
+        display: none;
+    }
+
+    #settings-page:has(.settings[data-open]:not([data-open=""])) .settings__back {
+        display: inline-flex;
+    }
+}
 
 @media (min-width: 900px) {
     .settings,
     .sub-tab.settings {
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        grid-template-columns: 220px minmax(0, 1fr);
         align-items: start;
     }
 
     .settings__index {
-        grid-column: 1 / -1;
-    }
-
-    .settings__devices {
         grid-column: 1;
-        grid-row: 2 / span 8;
+        grid-row: 1 / span 9;
+        position: sticky;
+        top: var(--space-3);
+        gap: var(--space-1);
     }
 
-    .settings__connectors,
-    .settings__ride,
-    .settings__sharing,
-    .settings__account,
-    .settings__storage,
-    .settings__appearance,
-    .settings__about {
+    /* the sidebar: names only, the open one lit */
+    .settings__index .you__row {
+        min-height: 40px;
+        padding: var(--space-2) var(--space-3);
+        border-color: transparent;
+        background-color: transparent;
+        box-shadow: none;
+    }
+
+    .settings__index .you__row:hover {
+        background-color: var(--surface-2);
+    }
+
+    .settings__index .you__row-hint,
+    .settings__index .you__row-chevron {
+        display: none;
+    }
+
+    .settings__index .you__row[aria-current="page"] {
+        background-color: var(--surface-2);
+        box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    [data-settings-section] {
         grid-column: 2;
+        grid-row: 1;
     }
 }
 
-/* ---------- section index, sub-headings, Advanced folds ---------- */
-
-.settings__index {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: var(--space-1) 0;
-}
-
-.settings__index-link {
-    display: inline-flex;
-    align-items: center;
-    color: var(--ink);
-    background-color: var(--surface-2);
-    text-decoration: none;
-    white-space: nowrap;
-}
+/* ---------- sub-headings, Advanced folds ---------- */
 
 [data-settings-section] {
     scroll-margin-top: var(--space-3);
