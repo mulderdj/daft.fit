@@ -349,6 +349,23 @@ test('quest: joining joins the stages; stage medals roll up locally; the next st
     spec: { v: 2, gv: 2, block: { kind: 'quest', mode: 'ordered', parts: [one.coordinate, two.coordinate], medalRule: 'lowest' } },
   });
   assert.ok(ch.isJoined(one.coordinate) && ch.isJoined(two.coordinate), 'stages joined with the quest');
+  // the ride's challenge card grades a workout goal with its own steps
+  assert.deepEqual(await ch.assetsOf(one), {});
+  assert.equal(await ch.assetsOf(quest).then(() => 'ok', () => 'threw'), 'ok');
+  // posted to a circle, the quest goes with its stages, signed as they are
+  const { questChildren } = await import('../src/daft-backend/sign-requests.js');
+  const kids = questChildren(ch, quest);
+  assert.deepEqual(kids.map((e) => e.id), [one.event.id, two.event.id]);
+  assert.deepEqual(questChildren(ch, one), []);
+  // on a member's device the quest can come first and its stages later: they are joined as they arrive
+  const member = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  member.keepDefinition(quest.event, { join: true });
+  member.keepDefinition(one.event);
+  member.keepDefinition(two.event);
+  assert.ok(member.isJoined(one.coordinate) && member.isJoined(two.coordinate), 'late stages joined with the quest');
+  member.leaveChallenge(two.coordinate);
+  member.keepDefinition(two.event);
+  assert.equal(member.isJoined(two.coordinate), false, 'a stage left stays left');
   assert.deepEqual(ch.questStages()[0].next.map((x) => x.coordinate), [one.coordinate]);
 
   // ride the workout (250 W FTP: 150 / 300 / 150 W)
@@ -412,4 +429,26 @@ test('phone signer: a Studio bundle publishes every challenge and posts the last
   assert.equal(hit.passed, true);
   assert.equal(hit.award.proof.medal, 'gold');
   assert.equal(published.filter((e) => e.kind === 8).length, 1);
+
+  // an older challenge over several sessions: one ride never stands in for the block
+  const block = await ch.create({ id: '8'.repeat(16), title: 'Three rides', tier: 'silver', sport: 'cycling', minDistanceM: 5000, minSessions: 3, windowDays: 14 });
+  const one = await signer.confirm({ id: 'c3', type: 'claim', coordinate: block.coordinate, rideId: 's2' });
+  assert.equal(one.passed, false);
+  assert.deepEqual(one.reasons, ['sessions']);
+  assert.equal(published.filter((e) => e.kind === 8).length, 1, 'no award from one ride');
+});
+
+test('phone signer: rides are graded again with the thresholds kept from their own day', async () => {
+  const { createSignRequests } = await import('../src/daft-backend/sign-requests.js');
+  const seen = [];
+  const summary = { id: 'r1', day: '2026-03-01', lthr: 160, runningPace: 250 };
+  const signer = createSignRequests({
+    challenges: { claimRegraded: async (_c, entries) => { seen.push(...entries); return { passed: false, reasons: ['x'] }; } },
+    circles: {}, witnessing: {}, drop: async () => {},
+    loadRide: async (id) => ({ ride: { start: 1 }, bytes: new Uint8Array([1]), summary: { ...summary, id } }),
+    athlete: (s) => ({ ftp: 250, lthr: s?.lthr ?? null, runningPace: s?.runningPace ?? null }),
+  });
+  await signer.confirm({ id: 'q', type: 'block-claim', coordinate: 'c', rideIds: ['r1'] });
+  assert.equal(seen[0].summary.lthr, 160);
+  assert.deepEqual([seen[0].athlete.lthr, seen[0].athlete.runningPace], [160, 250]);
 });

@@ -642,9 +642,15 @@ function rideFtp(read, meta, fallback) {
     return pos(read?.ftp) ?? pos(meta?.stats?.ftp) ?? fallback;
 }
 
-function frozenThresholdsFor(sport, existing = {}) {
+// today's thresholds stand in only for a ride of the last few days: an older ride keeps its own,
+// or none, so a challenge with a heart rate or pace limit fails closed rather than judging
+// last spring with today's numbers
+const FRESH_RIDE_MS = 3 * 86_400_000;
+function frozenThresholdsFor(sport, existing = {}, start = Date.now()) {
     let th = {};
-    try { th = remote.thresholds?.() ?? {}; } catch(e) { th = {}; }
+    if(!(Number.isFinite(start) && Date.now() - start > FRESH_RIDE_MS)) {
+        try { th = remote.thresholds?.() ?? {}; } catch(e) { th = {}; }
+    }
     const isRun = typeof sport === 'string' && /run|walk|hike/i.test(sport);
     const lthr = Number.isFinite(existing.lthr) && existing.lthr > 0
         ? existing.lthr
@@ -670,7 +676,7 @@ async function summaryFromFit(blob, meta, {ftp, weight, lthr, runningPace} = {})
     const start = read.start ?? ((meta.timestamp ?? Date.now()) - read.samples.length * 1000);
     const sport = meta.sport ?? read.sport ?? null;
     const subSport = meta.subSport ?? read.subSport ?? null;
-    const frozen = frozenThresholdsFor(sport, {lthr: lthr ?? meta.lthr, runningPace: runningPace ?? meta.runningPace});
+    const frozen = frozenThresholdsFor(sport, {lthr: lthr ?? meta.lthr, runningPace: runningPace ?? meta.runningPace}, start);
     return rideSummary(read.samples, {
         id: meta.id, start, name: meta.name, workoutId: meta.workoutId ?? null,
         ftp: rideFtp(read, meta, ftp), weight, distance: read.distance,
@@ -682,7 +688,7 @@ async function summaryFromFit(blob, meta, {ftp, weight, lthr, runningPace} = {})
 function durationOnly(meta, {ftp, weight, lthr, runningPace} = {}) {
     const duration = Number.isFinite(meta.duration) ? meta.duration : 0;
     const start = (meta.timestamp ?? Date.now()) - duration * 1000;
-    const frozen = frozenThresholdsFor(meta.sport, {lthr: lthr ?? meta.lthr, runningPace: runningPace ?? meta.runningPace});
+    const frozen = frozenThresholdsFor(meta.sport, {lthr: lthr ?? meta.lthr, runningPace: runningPace ?? meta.runningPace}, start);
     const s = rideSummary(new Array(duration).fill({power: 0}), {
         id: meta.id, start, name: meta.name, workoutId: meta.workoutId ?? null, ftp, weight, distance: null, ...frozen,
     });

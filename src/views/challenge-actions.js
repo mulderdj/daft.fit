@@ -181,7 +181,7 @@ async function completedBy(id) {
 
   for (const challenge of defs) {
     if (challenge.version === 2 && challenge.spec) {
-      if (challenge.spec.block.kind === 'totals') {
+      if (challenge.spec.block.kind === 'totals' || challenge.spec.block.kind === 'quest') {
         const e = earnedByCoord.get(challenge.coordinate);
         if (e && e.rideIds.includes(String(id))) {
           out.push({
@@ -194,12 +194,10 @@ async function completedBy(id) {
         }
         continue;
       }
-      if (challenge.spec.block.kind === 'segment') {
-        let segmentPolyline = challenge.spec.block.polyline;
-        if (!segmentPolyline && challenge.blob?.kind === 'segment') {
-          segmentPolyline = (await challenges.getAsset(challenge.blob.sha256)) ?? undefined;
-        }
-        if (!segmentPolyline) continue;
+      {
+        // one ride's goal (segment, best effort, workout): graded on this ride, with its line or steps
+        const assets = await challenges.assetsOf(challenge);
+        if (!assets) continue;
         const jAt = challenges.joinedAt(challenge.coordinate);
         const g = gradeRideV2({
           ride: loaded.ride,
@@ -209,7 +207,7 @@ async function completedBy(id) {
           athlete,
           summary: loaded.summary,
           joinedAt: jAt,
-          assets: { segmentPolyline },
+          assets,
         });
         if (g.pass && g.medal && g.proof) {
           if (challenges.isJoined(challenge.coordinate)) {
@@ -270,8 +268,10 @@ async function completedBy(id) {
 async function claimFor(id, coordinate) {
   const phone = await signingPhone();
   if (phone) {
-    const def = (await backend()).challenges.definition(coordinate);
-    await phone.askToSign(def?.version === 2 ? { type: 'block-claim', coordinate, rideIds: [String(id)] } : { type: 'claim', coordinate, rideId: id });
+    // the same request as from the Trophies tab: a block or quest goes with all its rides
+    const { challenges } = await backend();
+    const earned = challenges.earned().find((/** @type {any} */ e) => e.coordinate === coordinate);
+    await phone.askToSign(claimRequestFor(earned ?? { coordinate, rideIds: [String(id)] }, challenges));
     return 'asked';
   }
   const { challenges } = await backend();
@@ -336,12 +336,15 @@ async function publishStudioChallenge(input, opts = {}) {
   }
   const { challenges, shareCircles } = await backend();
   const challenge = await challenges.createV2(input, { assetBytes: opts.assetBytes ?? null });
+  const { questChildren } = await import('../daft-backend/sign-requests.js');
+  const challengeChildren = questChildren(challenges, challenge);   // a quest goes with its stages
   for (const circleId of opts.circles ?? []) {
     await shareCircles.post({
       circle: circleId,
       text: opts.noteText ?? '',
       challenge: challenge.event,
       challengeAsset: opts.assetBytes ?? null,
+      ...(challengeChildren.length ? { challengeChildren } : {}),
     });
   }
   xf.dispatch('challenges:changed', Date.now());
@@ -529,8 +532,13 @@ async function signRequestsHere() {
   const { challenges, shareCircles, witnessing } = await backend();
   const { dropSignRequest } = await import('../daft-backend/phone-service.js');
   const { createSignRequests } = await import('../daft-backend/sign-requests.js');
-  const athlete = await athleteNow();
-  return createSignRequests({ challenges, circles: shareCircles, witnessing, loadRide: loadForGrading, athlete: () => athlete, drop: dropSignRequest });
+  const base = await athleteNow();
+  const allCountable = countable((await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable));
+  return createSignRequests({
+    challenges, circles: shareCircles, witnessing, loadRide: loadForGrading, drop: dropSignRequest,
+    // thresholds kept from the ride's own day, as on the computer
+    athlete: (summary) => (summary ? athleteForSummary(summary, allCountable, base) : base),
+  });
 }
 
 export {

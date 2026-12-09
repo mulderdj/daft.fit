@@ -384,6 +384,13 @@ test('best effort: W/kg without a weight fails closed', () => {
   assert.equal(kg.medal, 'gold');
 });
 
+test('best effort: two-decimal W/kg that floats cannot hold exactly (4.35) still build and grade', () => {
+  const g = v2(effortRide(), effortSpec('power_wkg', { silver: 4.15, gold: 4.35 }), { ftp: 250, weight: 350 / 4.35 });
+  assert.equal(g.value, 4.35);
+  assert.equal(g.medal, 'gold', g.reasons.join());
+  assert.equal(g.proof.best_value, 4.35);
+});
+
 /** a flat run at 4 m/s (4:10 /km), distance from the watch */
 const runRide = (seconds = 1500) => ({
   start: START, sport: 'running', laps: [], pauses: [], workout: null,

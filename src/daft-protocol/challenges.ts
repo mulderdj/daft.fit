@@ -235,7 +235,7 @@ const bad = (m: string): never => { throw new ChallengeError(m); };
 const bytes = (s: string) => utf8ToBytes(s).length;
 const intIn = (x: unknown, lo: number, hi: number) => Number.isInteger(x) && (x as number) >= lo && (x as number) <= hi;
 const numIn = (x: unknown, lo: number, hi: number, scale = 10) =>
-  typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi && Math.round(x * scale) === x * scale;
+  typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi && Math.round(x * scale) / scale === x;   // 4.35 * 100 is 434.99999999999994
 const onlyKeys = (o: Record<string, unknown>, allowed: readonly string[], label: string) => {
   for (const k of Object.keys(o)) if (!allowed.includes(k)) bad(`Unknown ${label} field: ${k}`);
 };

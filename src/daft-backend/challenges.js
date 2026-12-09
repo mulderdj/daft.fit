@@ -281,6 +281,17 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
         if (kept.has(part) && s.joined[part] === undefined) s.joined[part] = s.joined[chosen.coordinate];
       }
     }
+    // a stage that arrives after its quest was joined: joined with the quest (only when new here,
+    // so a stage the rider left stays left)
+    if (!old && s.joined[chosen.coordinate] === undefined) {
+      for (const e of s.definitions) {
+        const q = parseChallenge(e);
+        if (q?.spec?.block.kind === 'quest' && s.joined[q.coordinate] !== undefined && q.spec.block.parts.includes(chosen.coordinate)) {
+          s.joined[chosen.coordinate] = s.joined[q.coordinate];
+          break;
+        }
+      }
+    }
     save(s);
     return chosen;
   }
@@ -492,7 +503,8 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
 
     for (const { challenge: c, joinedAt: jAt } of joinedList) {
       if (c.version === 2 && c.spec?.block.kind === 'quest') continue;
-      const g = await gradeChallenge(c, jAt, entries);
+      // one challenge that cannot be graded never stops the others
+      const g = await gradeChallenge(c, jAt, entries).catch(() => null);
       if (!g) continue;
       for (const hit of g.hits) {
         const rec = recordEarned({ coordinate: c.coordinate, medal: hit.medal, proof: hit.proof, rideIds: hit.rideIds });
@@ -507,7 +519,8 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     // quests last: they roll up the medals just earned on their parts
     for (const { challenge: c } of joinedList) {
       if (c.version !== 2 || c.spec?.block.kind !== 'quest') continue;
-      const g = gradeQuest(c);
+      let g;
+      try { g = gradeQuest(c); } catch { continue; }
       progress[c.coordinate] = { value: g.value, medal: g.medal, next: null };
       if (g.pass && g.medal && g.proof) {
         const ids = c.spec.block.parts.flatMap((p) => load().earned[p]?.rideIds ?? []);
@@ -860,6 +873,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     createV2,
     putAsset,
     getAsset,
+    assetsOf,
     recordEarned,
     earned,
     earnedForRide,
