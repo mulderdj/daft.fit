@@ -15,12 +15,17 @@ jest.mock('../../src/views/challenge-actions.js', () => ({
   publishEarnedAward: jest.fn(),
   refreshActiveProgress: jest.fn(async () => ({ newlyEarned: [], progress: {} })),
   verifyPost: jest.fn(),
+  cropCandidates: (...args) => mockCropCandidates(...args),
+  activityTrack: (...args) => mockActivityTrack(...args),
 }));
+const mockCropCandidates = jest.fn(async () => []);
+const mockActivityTrack = jest.fn(async () => []);
 
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
 import { buildChallengeV2Template } from '../../src/daft-protocol/challenges.js';
 import { setLocale } from '../../src/i18n/index.js';
 import { stepsFromWorkout, v2GoalsText } from '../../src/views/challenge-studio.js';
+import { trackOf } from '../../src/daft-backend/segment-crop.js';
 import '../../src/views/challenge-check.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -157,6 +162,47 @@ describe('<challenge-studio> and <challenge-check>', () => {
     // a run's workout: shares of threshold pace; in watts it has no pace
     expect(stepsFromWorkout({ intervals: [{ duration: 300, steps: [{ duration: 300, power: 1.05 }] }] }, { pace: true }).steps).toEqual([{ d: 300, from: 105 }]);
     expect(() => stepsFromWorkout({ intervals: [{ duration: 300, steps: [{ duration: 300, power: 300 }] }] }, { pace: true })).toThrow();
+  });
+
+  test('a segment cropped from an activity: pick it, move start and finish, the figures follow', async () => {
+    // 3 km due north at 5 m/s, climbing 100 m over the middle km
+    const track = trackOf(Array.from({ length: 601 }, (_, t) => ({ t, lat: 45.2 + (t * 5) / 111_195, lon: 5.7, altitude: 200 + Math.max(0, Math.min(100, (t * 5 - 1000) / 10)) })));
+    mockCropCandidates.mockResolvedValue([{ id: 'r1', name: 'Morning climb', day: '2026-12-01', km: 3, sport: 'cycling' }, { id: 'r2', name: 'Gym', day: '2026-11-30', km: 1, sport: 'cycling' }]);
+    mockActivityTrack.mockImplementation(async (id) => (id === 'r1' ? track : []));
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    el.querySelector('[data-cs="pick-block"][data-arg="segment"]').click();
+    await tick();
+    const pick = el.querySelector('select[name="cropFrom"]');
+    expect([...pick.options].map((o) => o.textContent)).toContain('2026-12-01 · Morning climb · 3 km');
+
+    pick.value = 'r2';
+    pick.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    expect(el.textContent).toContain('no GPS track');
+    expect(el.buildSpec().error).toBeTruthy();
+
+    const pick2 = el.querySelector('select[name="cropFrom"]');
+    pick2.value = 'r1';
+    pick2.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    expect(el._s.title).toBe('Morning climb');
+    const start = el.querySelector('input[name="cropStart"]');
+    const end = el.querySelector('input[name="cropEnd"]');
+    start.value = '1000';
+    start.dispatchEvent(new Event('input', { bubbles: true }));
+    end.value = '2000';
+    end.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(el.querySelector('input[name="cropStart"]')).toBe(start);   // not redrawn: focus stays
+    const info = el.querySelector('[data-cs-seg-preview]').textContent;
+    expect(info).toMatch(/(0\.99|1\.0\d) km · (9[89]|10[01]) m climb · 3:(19|2\d) on this activity/);   // fixes fall either side of the marks
+    const block = el.buildSpec().spec.block;
+    expect(block.kind).toBe('segment');
+    expect(Math.abs(block.lengthM - 1000)).toBeLessThan(20);
+    // the start cannot pass the finish
+    start.value = '2500';
+    start.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(Number(end.value)).toBeGreaterThanOrEqual(2550);
   });
 
   test('a running workout becomes pace targets; running bests say treadmill and trail runs do not count', () => {
