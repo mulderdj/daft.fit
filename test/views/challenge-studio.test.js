@@ -154,6 +154,22 @@ describe('<challenge-studio> and <challenge-check>', () => {
     const w = stepsFromWorkout({ intervals: [{ duration: 600, steps: [{ duration: 600, power: 250 }] }] });
     expect(w).toEqual({ scale: 'absolute', steps: [{ d: 600, from: 250, unit: 'w' }] });
     expect(() => stepsFromWorkout({ intervals: [{ duration: 60, steps: [] }] })).toThrow();
+    // a run's workout: shares of threshold pace; in watts it has no pace
+    expect(stepsFromWorkout({ intervals: [{ duration: 300, steps: [{ duration: 300, power: 1.05 }] }] }, { pace: true }).steps).toEqual([{ d: 300, from: 105 }]);
+    expect(() => stepsFromWorkout({ intervals: [{ duration: 300, steps: [{ duration: 300, power: 300 }] }] }, { pace: true })).toThrow();
+  });
+
+  test('a running workout becomes pace targets, with the note that treadmill and trail runs do not count', () => {
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    el.querySelector('[data-cs="pick-block"][data-arg="workout"]').click();
+    const running = el.querySelector('input[name="sport"][value="running"]');
+    running.checked = true;
+    running.dispatchEvent(new Event('change', { bubbles: true }));
+    el._s.workout = { ...stepsFromWorkout({ intervals: [{ duration: 600, steps: [{ duration: 600, power: 0.8 }] }, { duration: 300, steps: [{ duration: 300, power: 1.05 }] }] }, { pace: true }), name: 'Reps', pace: true };
+    el.render();
+    expect(el.buildSpec().spec.block).toMatchObject({ kind: 'workout', scale: 'personal', targetType: 'pace', steps: [{ d: 600, from: 80 }, { d: 300, from: 105 }] });
+    expect(el.textContent).toContain('Treadmill and trail runs don’t count');
   });
 
   test('best effort: metrics follow the sport and the spec reaches the dry run', async () => {

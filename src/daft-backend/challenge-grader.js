@@ -18,7 +18,7 @@ import { plannedVsActual } from '../analysis/ride.js';
 import { analyseRun, isOnFoot } from '../analysis/run.js';
 import { SessionStats } from '../analytics.js';
 import { localDay, daysBetween } from '../training/dates.js';
-import { isWhere } from '../training/sports.js';
+import { isWhere, paceComparable } from '../training/sports.js';
 import { decouplingOf } from '../training/summary.js';
 import { canonicalProof, GRADER_V2, PROOF_V2, PROOF_VERSION } from '../daft-protocol/challenges.js';
 import { matchSegment } from './segment-matcher.js';
@@ -156,6 +156,48 @@ function followedWorkout(ride, expected) {
   const got = ride.workout?.intervals;
   if (!Array.isArray(got) || got.length !== expected.intervals.length) return false;
   return got.every((iv, i) => Math.abs(Number(iv?.duration) - expected.intervals[i].duration) <= 1);
+}
+
+/**
+ * gv=2 running pace workout: the challenge's steps laid over the run from
+ * its first moving second (pauses left out), each step's flat-adjusted pace
+ * against its target. The harder steps count (those above the easiest
+ * target; all when every step is the same): on target within ±5 %, the
+ * share of their time ridden at all as the completed share.
+ * @param {any} ride @param {ReadonlyArray<{d: number, from: number, to?: number, unit?: string}>} steps
+ * @param {number | null} thresholdSpeed metres per second at threshold pace (for % steps)
+ * @returns {{compliance: number | null, completed: number | null}}
+ */
+function paceScoresOf(ride, steps, thresholdSpeed) {
+  const samples = ride.samples ?? [];
+  const run = analyseRun(samples, { pauses: ride.pauses ?? [] });
+  const gap = run?.series?.gap;
+  if (!gap) return { compliance: null, completed: null };
+  const pauses = ride.pauses ?? [];
+  const idx = samples.map((/** @type {any} */ x, /** @type {number} */ i) => i)
+    .filter((/** @type {number} */ i) => !pauses.some((/** @type {any} */ p) => (samples[i].t ?? i) >= p.start && (samples[i].t ?? i) < p.end));
+  const first = idx.findIndex((/** @type {number} */ i) => Number.isFinite(gap[i]));
+  if (first < 0) return { compliance: null, completed: null };
+  const timeline = idx.slice(first);
+  const speedOf = (/** @type {number} */ v, /** @type {string | undefined} */ unit) => (unit === 'spk' ? 1000 / v : thresholdSpeed ? (v / 100) * thresholdSpeed : NaN);
+  const targets = steps.map((st) => (speedOf(st.from, st.unit) + speedOf(st.to ?? st.from, st.unit)) / 2);
+  if (targets.some((v) => !Number.isFinite(v) || v <= 0)) return { compliance: null, completed: null };
+  const easiest = Math.min(...targets);
+  const counts = targets.map((v) => v > easiest * 1.0001 || targets.every((x) => Math.abs(x - easiest) < 1e-9));
+  let pos = 0, planned = 0, ridden = 0, on = 0;
+  steps.forEach((st, k) => {
+    const window = timeline.slice(pos, pos + st.d);
+    pos += st.d;
+    if (!counts[k]) return;
+    const vals = window.map((/** @type {number} */ i) => gap[i]).filter((/** @type {any} */ v) => Number.isFinite(v));
+    const done = Math.min(st.d, vals.length);
+    planned += st.d;
+    ridden += done;
+    const mean = vals.length ? vals.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0) / vals.length : NaN;
+    if (done >= st.d * 0.5 && Math.abs(mean / targets[k] - 1) * 100 <= ON_TARGET_PCT) on += done;
+  });
+  if (!(planned > 0)) return { compliance: null, completed: null };
+  return { compliance: Math.round((on / planned) * 100), completed: Math.round((ridden / planned) * 100) };
 }
 
 /** Best mean of `values` over `window` consecutive seconds (missing counts as 0). @param {Array<number | null | undefined>} values @param {number} window */
@@ -517,6 +559,8 @@ function gradeRideV2({ ride, fitBytes, sport, spec, athlete = {}, summary = null
         else value = Math.round((watts / kg) * 100) / 100;
       } else if (!(frozenFtp > 0)) reasons.push('ftp');
       else value = Math.round((watts / frozenFtp) * 1000) / 10;
+    } else if (!paceComparable({ sport: summary?.sport ?? ride.sport, subSport: summary?.subSport ?? ride.subSport })) {
+      reasons.push('pace-not-comparable');   // treadmill and trail runs: their pace doesn't compare
     } else if (m === 'run_distance_s') {
       value = fastestOver(base.active, block.targetWindow);
       if (value === null) reasons.push('distance');
@@ -555,8 +599,17 @@ function gradeRideV2({ ride, fitBytes, sport, spec, athlete = {}, summary = null
     const reasons = [...base.reasons];
     const steps = block.steps ?? assets.workoutSteps ?? null;
     let scores = { compliance: /** @type {number | null} */ (null), completed: /** @type {number | null} */ (null) };
-    if (block.targetType !== 'power') reasons.push('pace-targets');   // running pace targets: Slice 4
-    else if (!steps?.length) reasons.push('workout-file');
+    if (!steps?.length) reasons.push('workout-file');
+    else if (block.targetType === 'pace') {
+      const pace = summary?.runningPace ?? athlete.runningPace ?? null;
+      if (sportOf(ride) !== 'running') reasons.push('sport');
+      else if (!paceComparable({ sport: summary?.sport ?? ride.sport, subSport: summary?.subSport ?? ride.subSport })) reasons.push('pace-not-comparable');
+      else if (block.scale === 'personal' && !(pace > 0)) reasons.push('threshold');
+      else {
+        scores = paceScoresOf(ride, steps, pace > 0 ? 1000 / pace : null);
+        if (scores.completed === null || scores.completed < (block.minCompletedPct ?? 85)) reasons.push('completed');
+      }
+    }
     else if (block.scale === 'personal' && !(frozenFtp > 0)) reasons.push('ftp');
     else {
       const expected = workoutFromSteps(steps, frozenFtp);

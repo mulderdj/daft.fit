@@ -308,10 +308,45 @@ test('workout: stopping after half the reps falls short of the completed share',
   assert.ok(g.reasons.includes('completed'), g.reasons.join());
 });
 
-test('workout: pace targets wait for Slice 4', () => {
-  const steps = [{ d: 600, from: 300, unit: 'spk' }];
-  const g = v2(workoutRide(), { v: 2, gv: 2, block: { kind: 'workout', scale: 'absolute', targetType: 'pace', steps, workoutSha256: workoutStepsSha256(steps), medals: { gold: 90 } } });
-  assert.ok(g.reasons.includes('pace-targets'));
+/** a flat run: 10 min easy at 3 m/s, then reps × 3 min at `fast` with 2 min at 3 m/s */
+function intervalRun({ reps = 4, fast = () => 4.5, sub = undefined } = {}) {
+  const speeds = [...Array(600).fill(3)];
+  for (let r = 0; r < reps; r++) speeds.push(...Array(180).fill(fast(r)), ...Array(120).fill(3));
+  let d = 0;
+  return { start: START, sport: 'running', ...(sub ? { subSport: sub } : {}), laps: [], pauses: [], workout: null,
+    samples: speeds.map((v, t) => ({ t, speed: v, distance: (d += v), altitude: 100, heartRate: 150 })) };
+}
+// threshold pace 240 s/km = 4.17 m/s; 4.5 m/s = 108 %
+const paceSteps = (reps = 4) => {
+  const steps = [{ d: 600, from: 72 }];
+  for (let r = 0; r < reps; r++) steps.push({ d: 180, from: 108 }, { d: 120, from: 72 });
+  return steps;
+};
+const paceSpec = (steps = paceSteps(), extra = {}) => ({
+  v: 2, gv: 2, block: { kind: 'workout', scale: 'personal', targetType: 'pace', steps, workoutSha256: workoutStepsSha256(steps), medals: { bronze: 50, gold: 90 }, ...extra },
+});
+
+test('pace workout: reps at the target pace (flat-adjusted) earn gold; only the harder steps count', () => {
+  const g = v2(intervalRun(), paceSpec(), {}, { runningPace: 240 });
+  assert.equal(g.pass, true, g.reasons.join());
+  assert.equal(g.medal, 'gold');
+  assert.equal(g.proof.completed_pct, 100);
+});
+
+test('pace workout: reps 10 % slow miss; s/km steps work without a threshold', () => {
+  const slow = v2(intervalRun({ fast: () => 4.05 }), paceSpec(), {}, { runningPace: 240 });
+  assert.equal(slow.medal, null);
+  assert.equal(slow.value, 0);
+  const abs = [{ d: 600, from: 333, unit: 'spk' }, { d: 180, from: 222, unit: 'spk' }];
+  const g = v2(intervalRun({ reps: 1 }), { v: 2, gv: 2, block: { kind: 'workout', scale: 'absolute', targetType: 'pace', steps: abs, workoutSha256: workoutStepsSha256(abs), medals: { gold: 90 } } }, {}, {});
+  assert.equal(g.medal, 'gold', g.reasons.join());
+});
+
+test('pace goals: no threshold fails closed; treadmill and trail runs do not count; a ride is not a run', () => {
+  assert.deepEqual(v2(intervalRun(), paceSpec(), {}, {}).reasons, ['threshold']);
+  assert.deepEqual(v2(intervalRun({ sub: 'treadmill' }), paceSpec(), {}, { runningPace: 240 }).reasons, ['pace-not-comparable']);
+  assert.deepEqual(v2(runRide(), effortSpec('run_distance_s', { gold: 240 }, 1000), {}, { runningPace: 240, subSport: 'trail' }).reasons, ['pace-not-comparable']);
+  assert.deepEqual(v2(workoutRide(), paceSpec(), {}, { runningPace: 240 }).reasons, ['sport']);
 });
 
 /** an hour at 200 W with five minutes at 350 W in the middle */

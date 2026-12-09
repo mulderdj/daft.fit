@@ -255,3 +255,12 @@ test('a shared run stays a run: the app\'s "run" and Garmin\'s names go to their
   const other = redactForShare(rideToShare({ ...RIDE, sport: 'yoga' }), track(), 'circle', s);
   assert.equal(readRide(new DataView(redactedFit(other).buffer)).samples.length > 0, true, 'a sport FIT has no name for still encodes');
 });
+
+test('a shared run keeps its workout (pace targets), so a circle partner can grade it again', () => {
+  const s = defaultShareSettings();
+  const run = redactForShare(rideToShare({ ...RIDE, sport: 'run' }), track().map((x) => ({ ...x, power: null })), 'circle', s);
+  const workout = { meta: { name: 'Track reps' }, intervals: [{ duration: 600, steps: [{ duration: 600, power: 0.75 }] }, { duration: 300, steps: [{ duration: 300, power: 1.05 }] }] };
+  const back = readRide(new DataView(redactedFit(run, { workout }).buffer));
+  assert.equal(back.sport, 'running');
+  assert.deepEqual(back.workout?.intervals.map((i) => i.duration), [600, 300]);
+});

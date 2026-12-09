@@ -91,9 +91,9 @@ export function redactedFit(ride, extra = {}) {
     ...pauses.flatMap((p) => [{ timestamp: at(p.start), event: 'timer', type: 'stop_all' }, { timestamp: at(p.end), event: 'timer', type: 'start' }]),
     { timestamp: at(end), event: 'timer', type: 'stop_all' }] : [];
   const laps = (ride.laps ?? []).map((l) => ({ start_time: at(l.start), timestamp: at(l.end), ...(l.trigger ? { lap_trigger: l.trigger } : {}) }));
-  const withPower = ride.samples.some((s) => s.power != null);
+  // the workout goes along for runs too (pace targets), so a circle partner can grade it again
   const view = localActivity.encode({ records, sport: FIT_SPORT[ride.summary.sport] ?? ride.summary.sport, events, laps,
-    ...(withPower && extra.workout ? { workout: extra.workout } : {}), ...(withPower && extra.ftp > 0 ? { ftp: extra.ftp } : {}) });
+    ...(extra.workout ? { workout: extra.workout } : {}), ...(extra.ftp > 0 ? { ftp: extra.ftp } : {}) });
   return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
 }
 

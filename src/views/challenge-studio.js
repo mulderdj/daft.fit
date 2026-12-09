@@ -51,13 +51,16 @@ const INLINE_STEPS_MAX = 4096;
  * of FTP or in watts) as challenge steps: one per interval, a ramp as its
  * first and last power; very short intervals join the one before.
  * @param {{intervals: Array<{duration: number, steps?: Array<{duration: number, power?: number}>}>}} parsed
+ * @param {{pace?: boolean}} [opts] pace: a running workout, its shares are of threshold pace
  * @returns {{steps: Array<{d: number, from: number, to?: number, unit?: 'w'}>, scale: 'personal' | 'absolute'}}
  */
-function stepsFromWorkout(parsed) {
+function stepsFromWorkout(parsed, { pace = false } = {}) {
   const intervals = (parsed?.intervals ?? []).filter((iv) => Number(iv?.duration) > 0);
   const powers = intervals.flatMap((iv) => (iv.steps ?? []).map((st) => Number(st.power))).filter((v) => Number.isFinite(v) && v > 0);
   if (!powers.length) throw new Error(t('ch.studio.workoutNoPower'));
   const watts = Math.max(...powers) > 5;
+  // a run's workout: the same shares, of threshold pace; a run in watts has no pace to follow
+  if (pace && watts) throw new Error(t('ch.studio.workoutNoPace'));
   const conv = (/** @type {number} */ v) => (watts ? Math.round(v) : Math.round(v * 100));
   /** @type {Array<{d: number, from: number, to?: number, unit?: 'w'}>} */
   const steps = [];
@@ -260,7 +263,7 @@ function defaultStudioState() {
     blockKind: /** @type {'totals' | 'segment' | 'best_effort' | 'workout' | 'quest'} */ ('totals'),
     effortMetric: 'power_w',
     effortWindow: '5',
-    /** @type {{steps: any[], scale: 'personal' | 'absolute', name: string} | null} */
+    /** @type {{steps: any[], scale: 'personal' | 'absolute', name: string, pace?: boolean} | null} */
     workout: null,
     minCompletedPct: '85',
     questMode: /** @type {'all' | 'any' | 'ordered'} */ ('all'),
@@ -423,7 +426,7 @@ class ChallengeStudio extends HTMLElement {
       block = {
         kind: 'workout',
         scale: s.workout.scale,
-        targetType: 'power',
+        targetType: s.workout.pace ? 'pace' : 'power',
         ...(inline ? { steps } : {}),
         workoutSha256: workoutStepsSha256(steps),
         medals,
@@ -611,12 +614,19 @@ class ChallengeStudio extends HTMLElement {
         </div>
       </details>`}
 
+      ${this.paceGoal() ? `<p class="rm--note">${esc(t('ch.studio.paceNote'))}</p>` : ''}
       ${built.error ? `<p class="rm--note" role="status">${esc(built.error)}</p>` : ''}
       <div class="ch-actions">
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-cs="back-1">${esc(t('ch.build.back'))}</button>
         <button type="submit" class="btn rm--btn" ${built.error ? 'disabled' : ''}>${esc(t('ch.studio.next'))}</button>
       </div>
     </form>`;
+  }
+
+  /** Whether the goal is about running pace (treadmill and trail runs don't count). */
+  paceGoal() {
+    const s = this._s;
+    return (s.blockKind === 'best_effort' && RUN_EFFORTS.includes(s.effortMetric)) || (s.blockKind === 'workout' && !!s.workout?.pace);
   }
 
   /** Metrics offered for the chosen sport. */
@@ -649,7 +659,7 @@ class ChallengeStudio extends HTMLElement {
           <small class="rm--note">${esc(t('ch.studio.workoutSummary', {
             n: s.workout.steps.length,
             min: Math.round(s.workout.steps.reduce((a, st) => a + st.d, 0) / 60),
-          }))} · ${esc(t(s.workout.scale === 'personal' ? 'ch.studio.workoutPersonal' : 'ch.studio.workoutWatts'))}</small>
+          }))} · ${esc(t(s.workout.pace ? 'ch.studio.workoutPace' : s.workout.scale === 'personal' ? 'ch.studio.workoutPersonal' : 'ch.studio.workoutWatts'))}</small>
         </div>` : ''}
       </div>
       <label class="field">${esc(t('ch.studio.minCompleted'))}
@@ -970,9 +980,10 @@ class ChallengeStudio extends HTMLElement {
       const file = el.files[0];
       try {
         const parsed = zwo.readToInterval(toZwo(await file.text(), file.name));
-        const { steps, scale } = stepsFromWorkout(parsed);
+        const pace = s.sport === 'running';
+        const { steps, scale } = stepsFromWorkout(parsed, { pace });
         const name = String(parsed?.meta?.name ?? '').trim() || file.name.replace(/\.[^.]+$/, '');
-        s.workout = { steps, scale, name };
+        s.workout = { steps, scale, name, pace };
         if (!s.title.trim() && name) s.title = name.slice(0, TITLE_MAX_CHARS);
         s.error = '';
       } catch (err) {
@@ -1006,6 +1017,7 @@ class ChallengeStudio extends HTMLElement {
     }
     if (name === 'sport') {
       s.sport = /** @type {any} */ (el.value);
+      if (s.workout && s.workout.pace !== (s.sport === 'running')) s.workout = null;   // a power file is no run, and back
       if (s.blockKind === 'best_effort' && !this.effortMetrics().includes(s.effortMetric)) {
         s.effortMetric = this.effortMetrics()[0];
         s.medalsInput = s.effortMetric === 'run_distance_s' ? { bronze: '25:00', silver: '22:30', gold: '20:00' } : { bronze: '250', silver: '300', gold: '350' };
