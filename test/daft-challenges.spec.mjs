@@ -366,3 +366,50 @@ test('quest: joining joins the stages; stage medals roll up locally; the next st
   assert.equal(ch.questStages()[0].next.length, 0);
   assert.equal(published.filter((e) => e.kind === 8).length, 0, 'nothing published without the rider');
 });
+
+test('phone signer: a Studio bundle publishes every challenge and posts the last one after one yes; a claim is graded again first', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { createSignRequests } = await import('../src/daft-backend/sign-requests.js');
+  const { studioBundle } = await import('../src/daft-backend/studio-bundle.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const published = [];
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { assertNoSecrets(v); m.set(k, String(v)); } }; };
+  const sharing = { async publish(t) { assertNoSecrets(t); const event = finalizeEvent(t, sk); published.push(event); return { event }; }, async query() { return []; } };
+  let clock = 1_765_300_000_000;
+  const ch = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  const posts = [];
+  const dropped = [];
+  const rides = new Map();
+  const signer = createSignRequests({
+    challenges: ch, circles: { post: async (p) => { posts.push(p); } }, witnessing: {},
+    loadRide: async (id) => rides.get(id) ?? null, athlete: () => ({ ftp: 250 }), drop: async (id) => { dropped.push(id); },
+  });
+
+  const totals = { id: '7'.repeat(16), title: 'Ten km', sport: 'cycling', spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { gold: 10_000 } } } };
+  const bundle = studioBundle({ input: totals, circles: ['d'.repeat(32)], noteText: 'Go' });
+  await signer.decline({ id: 'no1' });
+  assert.equal(published.length, 0, 'declining signs nothing');
+  const res = await signer.confirm({ id: 'yes1', type: 'studio-publish', bundle });
+  assert.equal(res.published, 1);
+  assert.equal(published.filter((e) => e.kind === 30009).length, 1);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].text, 'Go');
+  assert.deepEqual(dropped, ['no1', 'yes1']);
+
+  // a block claim: the phone's own rides, not the computer's numbers
+  const coordinate = res.challenge.coordinate;
+  const short = { ride: { start: clock + 5000, sport: 'cycling', pauses: [], samples: Array.from({ length: 1301 }, (_, t) => ({ t, distance: t * 4, power: 200 })) }, bytes: new TextEncoder().encode('short') };
+  rides.set('s1', short);
+  const miss = await signer.confirm({ id: 'c1', type: 'block-claim', coordinate, rideIds: ['s1', 'gone'] });
+  assert.equal(miss.passed, false);
+  assert.equal(published.filter((e) => e.kind === 8).length, 0);
+  rides.set('s2', { ...short, ride: { ...short.ride, start: clock + 10_000 }, bytes: new TextEncoder().encode('more') });
+  const hit = await signer.confirm({ id: 'c2', type: 'block-claim', coordinate, rideIds: ['s1', 's2'] });
+  assert.equal(hit.passed, true);
+  assert.equal(hit.award.proof.medal, 'gold');
+  assert.equal(published.filter((e) => e.kind === 8).length, 1);
+});

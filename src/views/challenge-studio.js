@@ -30,7 +30,7 @@ import { zwo } from '../workouts/zwo.js';
 import { toZwo } from '../workouts/formats.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
-import { dryRunDraft, publishStudioChallenge } from './challenge-actions.js';
+import { dryRunDraft, publishStudioChallenge, studioCircles } from './challenge-actions.js';
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({
@@ -305,6 +305,11 @@ class ChallengeStudio extends HTMLElement {
     const signal = { signal: this.abort.signal };
     this._s = defaultStudioState();
     if (this.dataset.circle) this._s.selectedCircles = [this.dataset.circle];
+    /** @type {Array<{id: string, name: string}> | null} the phone's circles, when the phone signs for this computer */
+    this._phoneCircles = null;
+    if (typeof studioCircles === 'function') {
+      studioCircles().then((list) => { this._phoneCircles = list; if (this._s.step === 4) this.render(); }, () => {});
+    }
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('input', (e) => this.onInput(e), signal);
     this.addEventListener('change', (e) => this.onChange(e), signal);
@@ -781,6 +786,12 @@ class ChallengeStudio extends HTMLElement {
 
   step4Html() {
     const s = this._s;
+    if (s.published?.state === 'asked') {
+      return `<p class="rm--note" role="status">${esc(t('ch.studio.askedPhone'))}</p>
+        <div class="ch-actions">
+          <button type="button" class="btn rm--btn" data-cs="close">${esc(t('ch.build.done'))}</button>
+        </div>`;
+    }
     if (s.published) {
       const ch = s.published.challenge;
       const link = inviteLink(ch.event);
@@ -801,7 +812,7 @@ class ChallengeStudio extends HTMLElement {
     }
 
     const me = daftBackend.identity.publicKey?.() ?? '';
-    const postableCircles = shareCircles.list()
+    const postableCircles = this._phoneCircles ?? shareCircles.list()
       .filter((c) => c.status === 'active' && me && shareCircles.may(c.id, me, 'challenges'));
     const chosen = new Set(s.selectedCircles);
 

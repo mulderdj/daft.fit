@@ -20,7 +20,7 @@ import { renderQrSvg } from '../daft-backend/qr-code.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { proofHeadline } from './challenge-check.js';
-import { publishChallenge, publishEarnedAward, refreshActiveProgress, verifyPost } from './challenge-actions.js';
+import { publishChallenge, publishEarnedAward, publishTrophies, refreshActiveProgress, verifyPost } from './challenge-actions.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
 import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
 import './challenge-studio.js';
@@ -621,8 +621,8 @@ class ChallengesPanel extends HTMLElement {
       case 'circles-check': this.run(async () => { await this.checkCircles(); }); return;
       case 'trophy-publish': this.run(async () => {
         const ids = challenges.trophySelection?.() ?? this._trophyPick ?? [];
-        await challenges.publishTrophyCase([...ids]);
-        return t('ch.trophy.published');
+        const how = await publishTrophies([...ids]);
+        return how === 'asked' ? t('ch.done.asked') : t('ch.trophy.published');
       }); return;
     }
   }

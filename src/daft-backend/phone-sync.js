@@ -76,6 +76,8 @@ const layer = createPhoneLayer({
   sharesNotes: () => (phoneConnection.linked()?.features ?? []).includes('notes'),
   sharesRequests: () => (phoneConnection.linked()?.features ?? []).includes('share') && (phoneConnection.linked()?.scopes ?? []).includes('share'),
   signsRequests: () => (phoneConnection.linked()?.features ?? []).includes('sign') && (phoneConnection.linked()?.scopes ?? []).includes('share'),
+  studioSigns: () => (phoneConnection.linked()?.features ?? []).includes('studio-sign'),
+  syncsChallenges: () => (phoneConnection.linked()?.features ?? []).includes('challenges'),
 });
 
 let started = false;

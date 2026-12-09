@@ -393,6 +393,90 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   }
 
   /**
+   * One challenge against some rides: what each passing ride (or block of
+   * rides) earned, and the progress. Null when a file it needs is missing.
+   * Quests are graded from their stages instead (gradeQuest).
+   * @param {Challenge} c @param {number | null} jAt when the rider joined
+   * @param {Array<{rideId: string, ride: any, fitBytes: Uint8Array, athlete?: any, summary?: any}>} entries
+   * @returns {Promise<{hits: Array<{medal: Tier, proof: Proof, rideIds: string[]}>, value: number | null, perRide: boolean, progress: {value: number | null, medal: Tier | null, next: {medal: Tier, target: number} | null}, reasons: string[]} | null>}
+   */
+  async function gradeChallenge(c, jAt, entries) {
+    /** @type {Array<{medal: Tier, proof: Proof, rideIds: string[]}>} */
+    const hits = [];
+    /** @type {string[]} */
+    const reasons = [];
+    if (c.version === 2 && c.spec) {
+      const spec = c.spec;
+      if (spec.block.kind === 'totals') {
+        const g = gradeTotalsV2({ sport: c.rules.sport, spec, entries, joinedAt: jAt });
+        if (g.pass && g.medal && g.proof) hits.push({ medal: g.medal, proof: g.proof, rideIds: g.rideIds });
+        else reasons.push(...(g.reasons ?? []));
+        return { hits, value: g.value, perRide: false, progress: { value: g.value, medal: g.medal, next: g.next }, reasons };
+      }
+      if (spec.block.kind === 'quest') return null;
+      const assets = await assetsOf(c);
+      if (!assets) return null;
+      const lowerIsBetter = spec.block.kind === 'segment'
+        || (spec.block.kind === 'best_effort' && spec.block.metric === 'run_distance_s');
+      let bestVal = null;
+      for (const item of entries) {
+        const g = gradeRideV2({
+          ride: item.ride, fitBytes: item.fitBytes, sport: c.rules.sport, spec,
+          athlete: item.athlete, summary: item.summary, joinedAt: jAt, assets,
+        });
+        if (g.value !== null && (bestVal === null || (lowerIsBetter ? g.value < bestVal : g.value > bestVal))) bestVal = g.value;
+        if (g.pass && g.medal && g.proof) hits.push({ medal: g.medal, proof: g.proof, rideIds: [item.rideId] });
+        else reasons.push(...g.reasons);
+      }
+      return { hits, value: bestVal, perRide: true, progress: { value: bestVal, medal: null, next: null }, reasons };
+    }
+    // v1 definitions joined by the rider
+    const eligible = jAt === null ? entries : entries.filter((e) => Number(e.ride?.start ?? e.summary?.start ?? 0) >= jAt);
+    if (c.rules.minSessions !== undefined) {
+      const graded = eligible.map((e) => ({ rideId: e.rideId, g: gradeRide({ ride: e.ride, fitBytes: e.fitBytes, rules: c.rules, athlete: e.athlete }) }));
+      const blk = gradeBlock(c.rules, graded.map((x) => x.g));
+      if (blk.pass && blk.proof) hits.push({ medal: c.rules.tier, proof: blk.proof, rideIds: graded.filter((x) => x.g.pass).map((x) => x.rideId) });
+      else reasons.push('sessions');
+      return {
+        hits, value: blk.sessions, perRide: false, reasons,
+        progress: { value: blk.sessions, medal: blk.pass ? c.rules.tier : null, next: blk.pass ? null : { medal: c.rules.tier, target: /** @type {number} */ (c.rules.minSessions) } },
+      };
+    }
+    for (const item of eligible) {
+      const g = gradeRide({ ride: item.ride, fitBytes: item.fitBytes, rules: c.rules, athlete: item.athlete });
+      if (g.pass) hits.push({ medal: c.rules.tier, proof: g.proof, rideIds: [item.rideId] });
+      else reasons.push(...g.reasons);
+    }
+    return { hits, value: null, perRide: false, progress: { value: null, medal: hits.length ? c.rules.tier : null, next: null }, reasons };
+  }
+
+  /**
+   * On the phone, once the rider said yes: grades the challenge again from
+   * the phone's own rides (or, for a quest, its own stage medals), keeps the
+   * best result and signs and publishes it. Nothing is signed when it fails.
+   * @param {string} coordinate
+   * @param {Array<{rideId: string, ride: any, fitBytes: Uint8Array, athlete?: any, summary?: any}>} entries
+   * @returns {Promise<{passed: false, reasons: string[]} | {passed: true, award: any}>}
+   */
+  async function claimRegraded(coordinate, entries) {
+    const c = definition(coordinate);
+    if (!c) throw new Error('This phone does not have that challenge yet');
+    if (c.version === 2 && c.spec?.block.kind === 'quest') {
+      const g = gradeQuest(c);
+      if (!g.pass || !g.medal || !g.proof) return { passed: false, reasons: g.reasons };
+      const ids = c.spec.block.parts.flatMap((p) => load().earned[p]?.rideIds ?? []);
+      recordEarned({ coordinate, medal: g.medal, proof: g.proof, rideIds: ids });
+      return { passed: true, award: await publishAward(coordinate) };
+    }
+    const g = await gradeChallenge(c, joinedAt(coordinate), entries);
+    if (!g) return { passed: false, reasons: ['file'] };
+    if (!g.hits.length) return { passed: false, reasons: [...new Set(g.reasons)] };
+    const best = g.hits.reduce((a, h) => (medalRankOf(h.medal) > medalRankOf(a.medal) ? h : a), g.hits[0]);
+    recordEarned({ coordinate, medal: best.medal, proof: best.proof, rideIds: best.rideIds });
+    return { passed: true, award: await publishAward(coordinate) };
+  }
+
+  /**
    * Automatically grades joined challenges locally against the rider's rides.
    * Never signs or publishes any outbound Nostr event.
    * @param {Array<{rideId: string, ride: any, fitBytes: Uint8Array, athlete?: any, summary?: any}>} entries
@@ -407,71 +491,19 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     if (!joinedList.length || !entries.length) return { newlyEarned, progress };
 
     for (const { challenge: c, joinedAt: jAt } of joinedList) {
-      if (c.version === 2 && c.spec) {
-        const spec = c.spec;
-        if (spec.block.kind === 'totals') {
-          const g = gradeTotalsV2({ sport: c.rules.sport, spec, entries, joinedAt: jAt });
-          progress[c.coordinate] = { value: g.value, medal: g.medal, next: g.next };
-          if (g.pass && g.medal && g.proof) {
-            const rec = recordEarned({ coordinate: c.coordinate, medal: g.medal, proof: g.proof, rideIds: g.rideIds });
-            if (rec.updated) newlyEarned.push(rec.completion);
-          }
-        } else if (spec.block.kind === 'segment' || spec.block.kind === 'best_effort' || spec.block.kind === 'workout') {
-          const assets = await assetsOf(c);
-          if (!assets) continue;
-          const lowerIsBetter = spec.block.kind === 'segment'
-            || (spec.block.kind === 'best_effort' && spec.block.metric === 'run_distance_s');
-          let bestVal = null;
-          for (const item of entries) {
-            const g = gradeRideV2({
-              ride: item.ride,
-              fitBytes: item.fitBytes,
-              sport: c.rules.sport,
-              spec,
-              athlete: item.athlete,
-              summary: item.summary,
-              joinedAt: jAt,
-              assets,
-            });
-            if (g.value !== null && (bestVal === null || (lowerIsBetter ? g.value < bestVal : g.value > bestVal))) bestVal = g.value;
-            if (g.pass && g.medal && g.proof) {
-              const rec = recordEarned({ coordinate: c.coordinate, medal: g.medal, proof: g.proof, rideIds: [item.rideId] });
-              if (rec.updated) newlyEarned.push(rec.completion);
-            }
-          }
-          const curEarned = load().earned[c.coordinate]?.medal ?? null;
-          progress[c.coordinate] = { value: bestVal, medal: curEarned, next: nextMedalTargetOf(spec.block.medals, curEarned) };
-        }
-      } else {
-        // v1 definitions joined by the rider
-        const eligible = entries.filter((e) => Number(e.ride?.start ?? e.summary?.start ?? 0) >= jAt);
-        if (c.rules.minSessions !== undefined) {
-          const graded = eligible.map((e) => ({
-            rideId: e.rideId,
-            g: gradeRide({ ride: e.ride, fitBytes: e.fitBytes, rules: c.rules, athlete: e.athlete }),
-          }));
-          const blk = gradeBlock(c.rules, graded.map((x) => x.g));
-          progress[c.coordinate] = {
-            value: blk.sessions,
-            medal: blk.pass ? c.rules.tier : null,
-            next: blk.pass ? null : { medal: c.rules.tier, target: c.rules.minSessions },
-          };
-          if (blk.pass && blk.proof) {
-            const ids = graded.filter((x) => x.g.pass).map((x) => x.rideId);
-            const rec = recordEarned({ coordinate: c.coordinate, medal: c.rules.tier, proof: blk.proof, rideIds: ids });
-            if (rec.updated) newlyEarned.push(rec.completion);
-          }
-        } else {
-          for (const item of eligible) {
-            const g = gradeRide({ ride: item.ride, fitBytes: item.fitBytes, rules: c.rules, athlete: item.athlete });
-            if (g.pass) {
-              const rec = recordEarned({ coordinate: c.coordinate, medal: c.rules.tier, proof: g.proof, rideIds: [item.rideId] });
-              if (rec.updated) newlyEarned.push(rec.completion);
-            }
-          }
-        }
+      if (c.version === 2 && c.spec?.block.kind === 'quest') continue;
+      const g = await gradeChallenge(c, jAt, entries);
+      if (!g) continue;
+      for (const hit of g.hits) {
+        const rec = recordEarned({ coordinate: c.coordinate, medal: hit.medal, proof: hit.proof, rideIds: hit.rideIds });
+        if (rec.updated) newlyEarned.push(rec.completion);
       }
+      const curEarned = load().earned[c.coordinate]?.medal ?? null;
+      progress[c.coordinate] = g.perRide
+        ? { value: g.value, medal: curEarned, next: nextMedalTargetOf(/** @type {any} */ (c.spec).block.medals, curEarned) }
+        : g.progress;
     }
+
     // quests last: they roll up the medals just earned on their parts
     for (const { challenge: c } of joinedList) {
       if (c.version !== 2 || c.spec?.block.kind !== 'quest') continue;
@@ -648,6 +680,58 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
       }));
   }
 
+  /**
+   * What a paired computer may read (phone -> computer, read-only): each kept
+   * definition with when the rider joined it, and each award. Signed public
+   * events only.
+   * @returns {Array<[string, Record<string, any>]>}
+   */
+  function replicaRecords() {
+    const s = load();
+    /** @type {Array<[string, Record<string, any>]>} */
+    const out = [];
+    for (const e of s.definitions) {
+      const c = parseChallenge(e);
+      if (c) out.push([`d:${c.coordinate}`, { event: e, joinedAt: s.joined[c.coordinate] ?? null }]);
+    }
+    for (const e of s.awards) out.push([`a:${e.id}`, { event: e, rideId: s.rides[e.id] ?? null }]);
+    assertNoSecrets(out);
+    return out;
+  }
+
+  /**
+   * Takes the phone's copy (computer side): keeps its definitions and awards
+   * (each checked by its signature) and its joined dates. Never signs.
+   * @param {Array<{id: string, data: Record<string, any>}>} records
+   * @returns {number} how many were new here
+   */
+  function adoptReplica(records) {
+    let added = 0;
+    for (const r of records) {
+      try {
+        if (r.id.startsWith('d:')) {
+          const before = definition(r.id.slice(2));
+          const c = keepDefinition(r.data.event, Number.isFinite(r.data.joinedAt) ? { join: true, joinedAt: r.data.joinedAt } : {});
+          if (!before || before.event.id !== c.event.id) added++;
+        } else if (r.id.startsWith('a:')) {
+          const s = load();
+          if (s.awards.some((e) => e.id === r.data.event?.id)) continue;
+          const a = keepAward(r.data.event);
+          const n = load();
+          if (typeof r.data.rideId === 'string') n.rides[a.id] = r.data.rideId;
+          // the phone published a medal earned here too: it no longer waits
+          const mine = n.earned[a.coordinate];
+          if (a.athlete === getPubkey() && mine && !mine.publishedEventId && a.proofJson === mine.proofJson) {
+            n.earned[a.coordinate] = { ...mine, publishedEventId: a.id, supersededEventId: null };
+          }
+          save(n);
+          added++;
+        }
+      } catch { /* not valid: skipped */ }
+    }
+    return added;
+  }
+
   /** Persisted Trophy Case selection IDs (up to 4). */
   const trophySelection = () => load().trophyPick;
   /** @param {string[]} ids */
@@ -788,6 +872,9 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     setTrophySelection,
     unlockedStages,
     questStages,
+    replicaRecords,
+    adoptReplica,
+    claimRegraded,
     publishTrophyCase,
     fetchFrom,
     takeWitness,

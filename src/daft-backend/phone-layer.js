@@ -10,6 +10,8 @@ import { sha256Hex } from '../daft-protocol/blob-sync.js';
 import { fieldsOf, healthOver, stable, withHealth } from './phone-records.js';
 
 const HEALTH_DAYS = 90;
+/** sign requests only a phone with the `studio-sign` feature takes */
+const STUDIO_TYPES = ['studio-publish', 'trophy-case', 'block-claim', 'quest-claim'];
 
 /**
  * @param {{
@@ -23,9 +25,11 @@ const HEALTH_DAYS = 90;
  *   sharesNotes?: () => boolean,
  *   sharesRequests?: () => boolean,
  *   signsRequests?: () => boolean,
+ *   studioSigns?: () => boolean,
+ *   syncsChallenges?: () => boolean,
  * }} o sharesRequests: the phone's app takes share requests and this computer has the share scope; signsRequests: the same for sign requests (phone feature `sign`); sharesHealth: the phone allows it; sharesShoes, sharesBikes, sharesNotes: the phone's app knows shoes, bikes, AI notes on rides; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
  */
-function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesBikes = () => false, sharesNotes = () => false, sharesRequests = () => false, signsRequests = () => false }) {
+function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesBikes = () => false, sharesNotes = () => false, sharesRequests = () => false, signsRequests = () => false, studioSigns = () => false, syncsChallenges = () => false }) {
   const who = () => /** @type {string} */ (rider());
 
   /** the copy with the unconfirmed changes on top @param {'plan' | 'ratings' | 'shoes' | 'bikes'} name @returns {Promise<{records: Map<string, any>, gone: Set<string>}>} */
@@ -124,16 +128,29 @@ function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => 
       await queue.put(who(), [{ collection: 'share-requests', id, record: { rideId, audience, ...(audience === 'circle' ? { circle } : {}), withFile } }]);
       return id;
     },
+    /** whether the phone sends its challenges, organisers and circle names (read-only) */
+    syncsChallenges: () => rider() !== null && syncsChallenges(),
+    /** the phone's challenge records: definitions ("d:<coordinate>") and awards ("a:<event id>") */
+    challengeRecords: async () => (syncsChallenges() ? view.list(who(), 'challenges') : []),
+    /** the phone's circles by name, and whether the rider may post a challenge in each */
+    circleDirectory: async () => (syncsChallenges()
+      ? (await view.list(who(), 'circle-directory')).map((v) => ({ id: v.id, name: String(v.data.name ?? ''), canPostChallenges: !!v.data.canPostChallenges }))
+      : []),
+    /** the organisers the phone follows */
+    clubs: async () => (syncsChallenges() ? (await view.list(who(), 'clubs')).map((v) => ({ pubkey: v.id, name: String(v.data.name ?? '') })) : []),
+    /** whether the phone takes Studio bundles, Trophy Case and block or quest claims (phone feature `studio-sign`) */
+    canAskStudio: () => rider() !== null && signsRequests() && studioSigns(),
     /** whether the phone signs challenges, awards and witness marks for this computer (Phase 9b) */
     canAskToSign: () => rider() !== null && signsRequests(),
     /**
      * Asks the phone to sign: a challenge to publish, an award to claim for
      * one of its rides, or a circle partner's award to witness. The rider says
      * yes on the phone, which grades the ride itself and signs.
-     * @param {{type: 'challenge', rules: Record<string, any>} | {type: 'claim', coordinate: string, rideId: string} | {type: 'witness', circle: string, post: string}} req
+     * @param {Record<string, any> & {type: string}} req
      */
     async askToSign(req) {
       if (!signsRequests()) throw new Error('Your phone does not sign for this computer');
+      if (STUDIO_TYPES.includes(req.type) && !studioSigns()) throw new Error('Update the app on your phone to publish this from here');
       const id = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
       await queue.put(who(), [{ collection: 'sign-requests', id, record: { ...req } }]);
       return id;

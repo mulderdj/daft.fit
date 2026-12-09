@@ -19,7 +19,7 @@ const FIELDS = {
   shoes: ['name', 'brand', 'startMeters', 'retireMeters', 'isDefault', 'defaults', 'retiredAt', 'addedAt'],
   wellness: [...METRIC_FIELDS, 'sources'],
   'share-requests': ['rideId', 'audience', 'circle', 'withFile'],
-  'sign-requests': ['type', 'rules', 'coordinate', 'rideId', 'circle', 'post'],
+  'sign-requests': ['type', 'rules', 'coordinate', 'rideId', 'circle', 'post', 'bundle', 'awardIds', 'rideIds', 'partAwardIds'],
 };
 const NOTES = new Set(['id', 'dirty', 'updatedAt', 'from']);
 

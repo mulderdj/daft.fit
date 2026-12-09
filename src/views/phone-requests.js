@@ -16,8 +16,19 @@ import { platform } from '../platform/index.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 import { signRequestsHere } from './challenge-actions.js';
+import { bundleSummary } from '../daft-backend/studio-bundle.js';
 
 const short = (/** @type {string} */ id) => `${id.slice(0, 8)}…${id.slice(-4)}`;
+
+/** What a Studio bundle holds, one challenge a line, for the card's details. @param {any} r */
+function bundleDetails(r) {
+    if(r?.type !== 'studio-publish') return '';
+    const defs = Array.isArray(r.bundle?.definitions) ? r.bundle.definitions : [];
+    if(defs.length < 2 && !r.bundle?.noteText) return '';
+    return `<details class="ch-details"><summary>${esc(t('ch.details.title'))}</summary><ul>
+        ${defs.map((/** @type {any} */ d) => `<li>${esc(String(d.title ?? ''))}</li>`).join('')}
+        ${r.bundle?.noteText ? `<li>${esc(r.bundle.noteText)}</li>` : ''}</ul></details>`;
+}
 
 /** One line for a request. @param {{kind: 'share' | 'sign', r: any}} x */
 function lineFor({kind, r}) {
@@ -26,6 +37,14 @@ function lineFor({kind, r}) {
         return t('share.requestLine', {to});
     }
     if(r.type === 'challenge') return t('ch.req.challenge', {title: r.rules?.title ?? ''});
+    if(r.type === 'studio-publish') {
+        const b = bundleSummary(r.bundle);
+        const line = b.stages ? t('ch.req.studioStages', {title: b.title, n: b.stages}) : t('ch.req.studio', {title: b.title});
+        const names = b.circles.map((/** @type {string} */ id) => shareCircles.get(id)?.name ?? short(id));
+        return names.length ? t('ch.req.studioTo', {line, circles: names.join(', ')}) : line;
+    }
+    if(r.type === 'trophy-case') return t('ch.req.trophy', {n: r.awardIds?.length ?? 0});
+    if(r.type === 'block-claim' || r.type === 'quest-claim') return t('ch.req.blockClaim', {title: challenges.definition(r.coordinate)?.rules.title ?? t('ch.unknownChallenge')});
     if(r.type === 'claim') return t('ch.req.claim', {title: challenges.definition(r.coordinate)?.rules.title ?? t('ch.unknownChallenge')});
     return t('ch.req.witness');
 }
@@ -101,7 +120,7 @@ class PhoneRequests extends HTMLElement {
                 const signer = await this.service.signer();
                 if(yes) {
                     const res = await signer.confirm(item.r);
-                    this._flash = res?.type === 'claim' && !res.passed ? t('ch.req.notMet') : t('ch.req.done');
+                    this._flash = ['claim', 'block-claim', 'quest-claim'].includes(res?.type) && !res.passed ? t('ch.req.notMet') : t('ch.req.done');
                 } else {
                     await signer.decline({id});
                 }
@@ -122,7 +141,7 @@ class PhoneRequests extends HTMLElement {
                 const arg = `${x.kind}:${esc(String(x.r.id))}`;
                 const yes = x.kind === 'share' ? t('share.shareBtn') : t('ch.req.confirm');
                 const no = x.kind === 'share' ? t('share.decline') : t('ch.req.decline');
-                return `<li>${esc(lineFor(x))}
+                return `<li>${esc(lineFor(x))}${x.kind === 'sign' ? bundleDetails(x.r) : ''}
                     <button type="button" class="btn rm--btn" data-req="yes" data-arg="${arg}">${esc(yes)}</button>
                     <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-req="no" data-arg="${arg}">${esc(no)}</button></li>`;
             }).join('')}</ul>`;

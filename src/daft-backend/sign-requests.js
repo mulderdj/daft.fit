@@ -6,6 +6,7 @@
 // rider's key. Declining drops the request without signing anything.
 
 import { gradeRide } from './challenge-grader.js';
+import { checkStudioBundle } from './studio-bundle.js';
 
 /**
  * @param {{
@@ -21,9 +22,49 @@ function createSignRequests({ challenges, circles, witnessing, loadRide, athlete
     switch (req.type) {
       case 'challenge':
         return { type: 'challenge', challenge: await challenges.create(req.rules) };
+      case 'studio-publish': {
+        // checked again here: the stored request is what gets signed
+        const b = checkStudioBundle(req.bundle);
+        const published = [];
+        for (const input of b.definitions) {
+          const assetBytes = input.blob ? b.assets.get(input.blob.sha256) ?? null : null;
+          const { blob: _blob, ...rest } = input;
+          published.push(await challenges.createV2(rest, { assetBytes }));
+        }
+        const main = published[published.length - 1];
+        const mainInput = b.definitions[b.definitions.length - 1];
+        for (const circle of b.circles) {
+          await circles.post({
+            circle, text: b.noteText, challenge: main.event,
+            challengeAsset: mainInput.blob ? b.assets.get(mainInput.blob.sha256) ?? null : null,
+          });
+        }
+        return { type: 'studio-publish', published: published.length, challenge: main };
+      }
+      case 'trophy-case':
+        await challenges.publishTrophyCase(req.awardIds);
+        return { type: 'trophy-case' };
+      case 'block-claim':
+      case 'quest-claim': {
+        /** @type {any[]} */
+        const entries = [];
+        for (const id of req.type === 'block-claim' ? req.rideIds : []) {
+          const loaded = await loadRide(id);
+          if (loaded) entries.push({ rideId: id, ride: loaded.ride, fitBytes: loaded.bytes, athlete: athlete() });
+        }
+        const res = await challenges.claimRegraded(req.coordinate, entries);
+        return { type: req.type, ...res };
+      }
       case 'claim': {
         const challenge = challenges.definition(req.coordinate);
         if (!challenge) throw new Error('This phone does not have that challenge yet');
+        if (challenge.version === 2) {
+          // a Studio challenge: graded again here, with the phone's own copy of the ride
+          const loaded2 = await loadRide(req.rideId);
+          if (!loaded2) throw new Error('This phone does not have that ride');
+          const res = await challenges.claimRegraded(req.coordinate, [{ rideId: req.rideId, ride: loaded2.ride, fitBytes: loaded2.bytes, athlete: athlete() }]);
+          return { type: 'claim', ...res };
+        }
         const loaded = await loadRide(req.rideId);
         if (!loaded) throw new Error('This phone does not have that ride');
         const graded = gradeRide({ ride: loaded.ride, fitBytes: loaded.bytes, rules: challenge.rules, athlete: athlete() });

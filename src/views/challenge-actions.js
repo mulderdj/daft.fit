@@ -15,6 +15,7 @@ import { readRide } from '../training/fit-records.js';
 import { familyOf } from '../training/sports.js';
 import { rideWorkout } from '../analysis/ride-workout.js';
 import { platform } from '../platform/index.js';
+import { studioBundle } from '../daft-backend/studio-bundle.js';
 
 const backend = () => import('../daft-backend/index.js');
 
@@ -268,7 +269,11 @@ async function completedBy(id) {
  */
 async function claimFor(id, coordinate) {
   const phone = await signingPhone();
-  if (phone) { await phone.askToSign({ type: 'claim', coordinate, rideId: id }); return 'asked'; }
+  if (phone) {
+    const def = (await backend()).challenges.definition(coordinate);
+    await phone.askToSign(def?.version === 2 ? { type: 'block-claim', coordinate, rideIds: [String(id)] } : { type: 'claim', coordinate, rideId: id });
+    return 'asked';
+  }
   const { challenges } = await backend();
   const existingEarned = challenges.earned().find((e) => e.coordinate === coordinate);
   if (existingEarned) {
@@ -292,10 +297,9 @@ async function publishEarnedAward(coordinate) {
   const { challenges } = await backend();
   const item = challenges.earned().find((e) => e.coordinate === coordinate);
   if (!item) throw new Error('No earned completion to publish');
-  const rideId = item.rideIds[item.rideIds.length - 1] ?? '';
   const phone = await signingPhone();
-  if (phone && rideId) {
-    await phone.askToSign({ type: 'claim', coordinate, rideId });
+  if (phone) {
+    await phone.askToSign(claimRequestFor(item, challenges));
     return 'asked';
   }
   await challenges.publishAward(coordinate);
@@ -323,6 +327,13 @@ async function publishChallenge(rules) {
  * @param {{assetBytes?: Uint8Array | null, circles?: string[], noteText?: string}} [opts]
  */
 async function publishStudioChallenge(input, opts = {}) {
+  const phone = await signingPhone();
+  if (phone) {
+    // one request, one yes on the phone: it signs, publishes and posts
+    const bundle = studioBundle({ input, assetBytes: opts.assetBytes ?? null, circles: opts.circles ?? [], noteText: opts.noteText ?? '' });
+    await phone.askToSign({ type: 'studio-publish', bundle });
+    return { state: /** @type {const} */ ('asked'), challenge: null };
+  }
   const { challenges, shareCircles } = await backend();
   const challenge = await challenges.createV2(input, { assetBytes: opts.assetBytes ?? null });
   for (const circleId of opts.circles ?? []) {
@@ -356,9 +367,62 @@ async function dryRunDraft({ sport, spec, assets = {} }) {
 }
 
 /**
+ * What to ask the phone for a medal earned here: a quest from its stages, a
+ * block of rides (totals, sessions) from those rides, else the one ride. The
+ * phone grades again from its own copy before it signs.
+ * @param {any} item an earned completion @param {any} challenges
+ */
+function claimRequestFor(item, challenges) {
+  const c = item.challenge ?? challenges.definition(item.coordinate);
+  const kind = c?.version === 2 ? c.spec?.block.kind : null;
+  if (kind === 'quest') {
+    const mine = challenges.earned();
+    const ids = c.spec.block.parts.map((/** @type {string} */ p) => mine.find((/** @type {any} */ e) => e.coordinate === p)?.publishedEventId).filter(Boolean);
+    return { type: 'quest-claim', coordinate: item.coordinate, partAwardIds: ids };
+  }
+  if (kind === 'totals' || (c?.version !== 2 && c?.rules?.minSessions !== undefined)) {
+    return { type: 'block-claim', coordinate: item.coordinate, rideIds: item.rideIds.slice(-120) };
+  }
+  const rideId = item.rideIds[item.rideIds.length - 1] ?? '';
+  if (!rideId) throw new Error('No ride to claim with');
+  return c?.version === 2 ? { type: 'block-claim', coordinate: item.coordinate, rideIds: [rideId] } : { type: 'claim', coordinate: item.coordinate, rideId };
+}
+
+/** Publishes the Trophy Case: on the paired phone when there is one. @param {string[]} awardIds */
+async function publishTrophies(awardIds) {
+  const { challenges } = await backend();
+  challenges.setTrophySelection(awardIds);
+  const phone = await signingPhone();
+  if (phone) { await phone.askToSign({ type: 'trophy-case', awardIds: [...awardIds] }); return 'asked'; }
+  await challenges.publishTrophyCase([...awardIds]);
+  return 'published';
+}
+
+/** The circles a Studio challenge can be posted to: the phone's, when it signs for this computer. */
+async function studioCircles() {
+  const phone = await signingPhone();
+  if (phone?.syncsChallenges?.()) {
+    return (await phone.circleDirectory()).filter((/** @type {any} */ c) => c.canPostChallenges).map((/** @type {any} */ c) => ({ id: c.id, name: c.name }));
+  }
+  return null;
+}
+
+/** Takes in the phone's challenges, awards and joined dates (read-only copy). */
+async function adoptPhoneChallenges() {
+  if (!platform.desktop) return 0;
+  const { phoneLayer } = await import('../daft-backend/phone-sync.js');
+  if (!phoneLayer.syncsChallenges()) return 0;
+  const { challenges } = await backend();
+  const added = challenges.adoptReplica(await phoneLayer.challengeRecords());
+  if (added) xf.dispatch('challenges:changed', Date.now());
+  return added;
+}
+
+/**
  * Re-evaluates all joined challenges locally and returns active progress map.
  */
 async function refreshActiveProgress() {
+  await adoptPhoneChallenges().catch(() => 0);
   const { challenges } = await backend();
   if (!challenges.joinedChallenges().length) return { newlyEarned: [], progress: {} };
   const entries = await loadEntriesForGrading({ maxRides: 100 });
@@ -487,4 +551,8 @@ export {
   signingPhone,
   libraryWorkoutOf,
   installQuestStages,
+  claimRequestFor,
+  publishTrophies,
+  studioCircles,
+  adoptPhoneChallenges,
 };

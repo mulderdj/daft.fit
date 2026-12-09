@@ -19,7 +19,7 @@ import { createPhoneDataSource } from './phone-data.js';
 import { createPhoneWrites } from './phone-writes.js';
 import { createPhoneGrantStore } from './phone-grants.js';
 import { idbKeyValue } from './device-sync.js';
-import { daftBackend } from './index.js';
+import { daftBackend, challenges, clubs, shareCircles } from './index.js';
 
 const PORT_KEY = 'daftfit:phone-port.v1';
 
@@ -46,6 +46,13 @@ function phoneHost() {
       ratings: () => idb.read('rideRatings'),
       shoes: () => idb.read('shoes'),
       bikes: () => idb.read('bikes'),
+      challenges: () => challenges.replicaRecords(),
+      clubs: () => clubs.list(),
+      circleDirectory: () => {
+        const me = riderPubkey();
+        return shareCircles.list().filter((c) => c.status === 'active')
+          .map((c) => ({ id: c.id, name: c.name, canPostChallenges: !!me && shareCircles.may(c.id, me, 'challenges') }));
+      },
       wellness: () => history.wellnessDays(),
       profile: () => ({ ftp: /** @type {any} */ (db).ftp, weight: /** @type {any} */ (db).weight, lthr: thresholds.effective() }),
       rideFile: (id) => history.rideFile(id),
