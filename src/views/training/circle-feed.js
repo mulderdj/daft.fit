@@ -28,6 +28,8 @@ const PAGE = 20;
 const feedChoice = LocalStorageItem({key: 'feed:view', fallback: 'mine'});
 const circleChoice = LocalStorageItem({key: 'feed:circle', fallback: 'all'});
 const activeCircles = () => shareCircles.list().filter(c => c.status === 'active');
+// a circle the rider left is no choice any more
+const chosenCircle = (/** @type {{id: string}[]} */ circles) => circles.some(c => c.id === circleChoice.get()) ? circleChoice.get() : 'all';
 /** @param {string} attr @param {string} value @param {string} label @param {boolean} on */
 const option = (attr, value, label, on) => `<button type="button" class="segmented__opt" ${attr}="${esc(value)}" aria-pressed="${on}">${esc(label)}</button>`;
 
@@ -43,6 +45,16 @@ class FeedSwitch extends HTMLElement {
             /** @type {HTMLElement | null} */ (this.querySelector('[aria-pressed="true"]'))?.focus();
             if(view === 'circles') refreshCircles();
         }, signal);
+        // which circle: the list behind the arrow on Circle feed
+        this.addEventListener('change', e => {
+            const el = /** @type {HTMLSelectElement} */ (e.target);
+            if(!el.matches?.('[data-circle-choose]')) return;
+            circleChoice.set(el.value);
+            feedChoice.set('circles');
+            this.render();
+            /** @type {HTMLElement | null} */ (this.querySelector('[data-circle-choose]'))?.focus();
+            xf.dispatch('feed:circle', el.value);
+        }, signal);
         for(const ev of ['db:page', 'circles:changed', 'daft:identity']) xf.sub(ev, () => this.render(), signal);
         this._offLocale = onLocaleChange(() => this.render());
         this.render();
@@ -55,12 +67,20 @@ class FeedSwitch extends HTMLElement {
     }
 
     render() {
-        const inCircle = activeCircles().length > 0;
+        const circles = activeCircles(), inCircle = circles.length > 0;
         const view = inCircle && feedChoice.get() === 'circles' ? 'circles' : 'mine';
         this.closest('training-page')?.setAttribute('data-feed', view);
         this.hidden = !inCircle;
+        const chosen = chosenCircle(circles);
+        const name = circles.find(c => c.id === chosen)?.name;
+        const opt = (/** @type {string} */ id, /** @type {string} */ label) => `<option value="${esc(id)}" ${chosen === id ? 'selected' : ''}>${esc(label)}</option>`;
         this.innerHTML = inCircle ? `<div class="segmented" role="group" aria-label="${esc(t('cfeed.which'))}">
-            ${option('data-feed-view', 'mine', t('cfeed.mine'), view === 'mine')}${option('data-feed-view', 'circles', t('cfeed.circles'), view === 'circles')}</div>` : '';
+            ${option('data-feed-view', 'mine', t('cfeed.mine'), view === 'mine')}
+            <span class="fs-circles">
+                ${option('data-feed-view', 'circles', name ?? t('cfeed.circles'), view === 'circles')}
+                <span class="fs-chev" aria-hidden="true"></span>
+                <select class="fs-pick" data-circle-choose aria-label="${esc(t('cfeed.choose'))}">${opt('all', t('cfeed.all'))}${circles.map(c => opt(c.id, c.name)).join('')}</select>
+            </span></div>` : '';
     }
 }
 
@@ -75,14 +95,7 @@ class CircleFeed extends HTMLElement {
             this.shown += PAGE;
             this.render();
         }, signal);
-        this.addEventListener('change', e => {
-            const el = /** @type {HTMLSelectElement} */ (e.target);
-            if(!el.matches?.('[data-circle-choose]')) return;
-            circleChoice.set(el.value);
-            this.shown = PAGE;
-            this.render();
-            /** @type {HTMLElement | null} */ (this.querySelector('[data-circle-choose]'))?.focus();
-        }, signal);
+        xf.sub('feed:circle', () => { this.shown = PAGE; this.render(); }, signal);
         this.addEventListener('df-select', e => {
             const i = /** @type {Element} */ (e.target).closest?.('[data-ride]')?.getAttribute('data-ride');
             const ride = i ? this.rides[Number(i)] : null;
@@ -110,16 +123,11 @@ class CircleFeed extends HTMLElement {
     render() {
         const circles = activeCircles();
         if(circles.length === 0) { this.rides = []; this.innerHTML = ''; return; }
-        // a circle the rider left is no choice any more
-        const chosen = circles.some(c => c.id === circleChoice.get()) ? circleChoice.get() : 'all';
+        const chosen = chosenCircle(circles);
         this.rides = shareCircles.rides().filter(r => chosen === 'all' || r.circle === chosen);
-        const opt = (/** @type {string} */ id, /** @type {string} */ name) => `<option value="${esc(id)}" ${chosen === id ? 'selected' : ''}>${esc(name)}</option>`;
         const comments = shareCircles.comments();
         const left = this.rides.length - (this.shown ?? PAGE);
-        // a list, not buttons: a rider can be in many circles
-        this.innerHTML = `<select class="input cf-choose" data-circle-choose aria-label="${esc(t('cfeed.choose'))}">
-            ${opt('all', t('cfeed.all'))}${circles.map(c => opt(c.id, c.name)).join('')}</select>
-            ${this.rides.length === 0 ? `<p class="card__note">${esc(t('cfeed.none'))}</p>` : `
+        this.innerHTML = `${this.rides.length === 0 ? `<p class="card__note">${esc(t('cfeed.none'))}</p>` : `
             <ol class="af-list list-reset">${this.rides.slice(0, this.shown).map((r, i) => this.rowHtml(r, i, commentsOn(r, comments))).join('')}</ol>`}
             ${left > 0 ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: left}))}</button>` : ''}`;
     }
