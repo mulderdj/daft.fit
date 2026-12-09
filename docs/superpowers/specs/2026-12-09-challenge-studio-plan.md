@@ -455,9 +455,20 @@ Slices 1–4 shipped on `feat/challenge-studio`, one commit per slice plus verif
   - Circle keys never cross the sync.
   - A block claim is graded again from the phone's own rides.
 
+### Real-ride check (2026-12-09)
+
+Segment grading was checked against 11 of the rider's own outdoor Garmin activities (7 rides, 4 runs on repeated routes), read from the phone and kept out of the repo:
+
+- 1.5 km and 2 km segments were cut from each activity and matched against all the others (44 segments).
+- The five rides on the same 28 km route all found every segment cut from each other. A ride's time agreed within 2–5 s whichever ride the segment came from.
+- Different routes matched only where they share the road.
+- No segment matched when ridden the opposite way.
+- The runs never matched each other. Both near misses, checked by hand, were right:
+  - one leaves the route for about 200 m (up to 120 m off), so it is off course;
+  - the other passes the start line the other way and joins partway, so it never starts the segment.
+
 ### Follow-ups
 
-- **Real-ride acceptance:** the `.fit` files on hand are indoor with no GPS. Segment grading on real outdoor rides should be checked in the app against the rider's own activities.
 - Pace guidance in Verification Details.
 - Chunked asset transfer for bundles over 256 KB, if ever needed.
 - Two-way sync of joined and left challenges between phone and computer.
