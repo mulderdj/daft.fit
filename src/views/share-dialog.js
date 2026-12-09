@@ -110,7 +110,10 @@ async function openShareDialog(rideId) {
       i.checked = !off && now[/** @type {keyof typeof now} */ (i.value)];
       /** @type {HTMLElement} */ (i.closest('label')).hidden = off || (i.value === 'notes' && !ride?.summary?.notes);
     }
-    /** @type {HTMLInputElement} */ (form.querySelector('input[name="withFile"]')).checked = !!now.file;
+    // a ride without its file on this device (an imported .fit) has nothing to attach
+    const file = /** @type {HTMLInputElement} */ (form.querySelector('input[name="withFile"]'));
+    file.disabled = !phone && !ride?.samples?.length;
+    file.checked = !file.disabled && !!now.file;
   };
   const describe = () => {
     const what = d.querySelector('[data-share-what]');
