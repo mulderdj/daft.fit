@@ -903,14 +903,15 @@ async function goalEvents() {
     return goalEventsFromPlan(await planEntries());
 }
 
-async function addGoalEvent(day, event) {
+// groupRide: the circle's group ride this entry stands for, if any
+async function addGoalEvent(day, event, groupRide = null) {
     if(typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
         throw new Error('Goal event requires a YYYY-MM-DD day.');
     }
     const norm = normalizeGoalEvent(event);
     return putEntry({
         id: uuid(), day, kind: 'event', event: norm, workout: null, zwo: null,
-        rideId: null, deleted: false, origin: 'auuki', name: norm.name,
+        rideId: null, deleted: false, origin: 'auuki', name: norm.name, ...(groupRide ? {groupRide} : {}),
     });
 }
 

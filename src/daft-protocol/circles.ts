@@ -63,24 +63,57 @@ export interface CirclePostFile { url: string; sha256: string; size: number; key
 export interface CirclePostClaim { coordinate: string; proof: string }
 /** A photo on a post: an encrypted image on the writer's file servers, and its size in pixels. */
 export interface CirclePostPhoto extends CirclePostFile { w: number; h: number }
-/** A post that isn't a ride: some text, a photo or both; an announcement stays on top. */
-export interface CircleNote { type: "post" | "announce"; text: string; photo: CirclePostPhoto | null }
+/** A route for a group ride: the organiser's .gpx, .tcx or .fit, encrypted, and what it measures. */
+export interface CircleRoute extends CirclePostFile { format: "gpx" | "tcx" | "fit"; name: string; distanceM: number; climbM: number | null }
+/** An invitation to ride together: when (ms), where to meet, and maybe a route. */
+export interface CircleGroupRide { title: string; startAt: number; place: string; route: CircleRoute | null }
+/** A post that isn't a ride: some text, a photo or both; an announcement stays on top; a group ride asks who comes. */
+export interface CircleNote { type: "post" | "announce" | "ride"; text: string; photo: CirclePostPhoto | null; ride?: CircleGroupRide }
+export type CircleRsvp = "going" | "no";
 /** A ride (summary) or a note. Versions before notes skip a post without a summary. */
 export interface CirclePostPayload { v: number; summary?: SharedSummary; file?: CirclePostFile | null; note?: CircleNote; claim?: CirclePostClaim; /** the rider's name, for the circle only */ by?: string }
 
 export const CIRCLE_NOTE_MAX = 4000;
 /** The most a photo may weigh, encrypted: the app shrinks one to well under this. */
 export const CIRCLE_PHOTO_MAX_BYTES = 600_000;
+/** The most a route file may weigh, encrypted. */
+export const CIRCLE_ROUTE_MAX_BYTES = 3_000_000;
+
+export type ReadRoute = { sha256: string; key: string; format: "gpx" | "tcx" | "fit"; name: string; distanceM: number; climbM: number | null };
+export type ReadNote = {
+  type: "post" | "announce" | "ride"; text: string; photo: { sha256: string; key: string; w: number; h: number } | null;
+  ride?: { title: string; startAt: number; place: string; route: ReadRoute | null };
+};
+
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+/** A group ride checked field by field, or null. */
+function readGroupRide(value: unknown): ReadNote["ride"] | null {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const title = str(v.title, 120), place = str(v.place, 200);
+  if (!title || !Number.isSafeInteger(v.startAt) || (v.startAt as number) <= 0) return null;
+  const r = (v.route && typeof v.route === "object" ? v.route : {}) as Record<string, unknown>;
+  const file = readCirclePostFile(r);
+  const metres = (n: unknown, max: number) => (typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n) : null);
+  const distanceM = metres(r.distanceM, 2_000_000);
+  const route = file && (r.format === "gpx" || r.format === "tcx" || r.format === "fit") && distanceM
+    ? { ...file, format: r.format, name: str(r.name, 120), distanceM, climbM: metres(r.climbM, 100_000) } as ReadRoute : null;
+  return { title, startAt: v.startAt as number, place, route };
+}
 
 /** A note checked field by field, or null. */
-export function readCircleNote(value: unknown): { type: "post" | "announce"; text: string; photo: { sha256: string; key: string; w: number; h: number } | null } | null {
+export function readCircleNote(value: unknown): ReadNote | null {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
-  if (v.type !== "post" && v.type !== "announce") return null;
-  const text = typeof v.text === "string" ? v.text.trim().slice(0, CIRCLE_NOTE_MAX) : "";
+  if (v.type !== "post" && v.type !== "announce" && v.type !== "ride") return null;
+  const text = str(v.text, CIRCLE_NOTE_MAX);
   const p = (v.photo && typeof v.photo === "object" ? v.photo : {}) as Record<string, unknown>;
   const file = readCirclePostFile(p);
   const size = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0 && (n as number) <= 8000;
   const photo = file && size(p.w) && size(p.h) ? { ...file, w: p.w as number, h: p.h as number } : null;
+  if (v.type === "ride") {
+    const ride = readGroupRide(v.ride);
+    return ride ? { type: "ride", text, photo, ride } : null;
+  }
   return text || photo ? { type: v.type, text, photo } : null;
 }
 
@@ -223,10 +256,11 @@ export const circlePostCoordinate = (r: { circle: string; post: string; author: 
 
 /** An encrypted comment on a circle post, ready to sign. Bound to that post. */
 export async function buildCircleComment(
-  { ride, epoch, key, text, by, nowS }: { ride: { circle: string; post: string; author: string }; epoch: string; key: string; text: string; by: string; nowS: number },
+  { ride, epoch, key, text, by, nowS, rsvp }: { ride: { circle: string; post: string; author: string }; epoch: string; key: string; text: string; by: string; nowS: number;
+    /** an answer to a group ride, without text: versions before group rides skip it */ rsvp?: CircleRsvp },
 ): Promise<Template> {
   const a = circlePostCoordinate(ride);
-  const body = JSON.stringify({ v: CIRCLE_POST_VERSION, text, ...(by ? { by } : {}) });
+  const body = JSON.stringify({ v: CIRCLE_POST_VERSION, text, ...(by ? { by } : {}), ...(rsvp ? { rsvp } : {}) });
   const { nonce, ciphertext } = await aesGcmEncrypt(enc.encode(body), base64ToBytes(key), enc.encode(a));
   return {
     kind: CIRCLE_COMMENT_KIND,
@@ -241,7 +275,7 @@ export async function openCircleComment<R extends { circle: string; post: string
   event: SignedEvent,
   rides: ReadonlyMap<string, R>,
   keyFor: (circle: string, epoch: string) => string | null,
-): Promise<{ on: string; author: string; createdAt: number; text: string; by: string } | null> {
+): Promise<{ on: string; author: string; createdAt: number; text: string; by: string; rsvp?: CircleRsvp } | null> {
   try {
     if (event.kind !== CIRCLE_COMMENT_KIND || !verifyEvent(event as never)) return null;
     const a = event.tags.find((t) => t[0] === "a")?.[1] ?? "";
@@ -252,8 +286,9 @@ export async function openCircleComment<R extends { circle: string; post: string
     const [n, c] = event.content.split(".");
     const p = JSON.parse(dec.decode(await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(a))));
     const text = typeof p?.text === "string" ? p.text.trim().slice(0, CIRCLE_COMMENT_MAX) : "";
-    if (p?.v !== CIRCLE_POST_VERSION || !text) return null;
-    return { on: a, author: event.pubkey, createdAt: event.created_at, text, by: typeof p.by === "string" ? p.by : "" };
+    const rsvp = p?.rsvp === "going" || p?.rsvp === "no" ? (p.rsvp as CircleRsvp) : null;
+    if (p?.v !== CIRCLE_POST_VERSION || (!text && !rsvp)) return null;
+    return { on: a, author: event.pubkey, createdAt: event.created_at, text: rsvp ? "" : text, by: typeof p.by === "string" ? p.by : "", ...(rsvp ? { rsvp } : {}) };
   } catch {
     return null;
   }

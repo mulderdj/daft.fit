@@ -16,6 +16,7 @@ import { t, onLocaleChange, dateLocale } from '../../i18n/index.js';
 import { esc, sportLabel } from '../training/format.js';
 import { findCircleRide, commentsOn, fmtDate, imperial, whoOf, circleOf, statsOf, isNote, photoUrl } from '../circle-rides.js';
 import { placeRiderMenu } from '../rider-pill.js';
+import { answer, readRoute, groupRideHtml, unplanGroupRide } from '../group-rides.js';
 import { confirmAction } from '../confirm.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
@@ -42,6 +43,11 @@ class CircleRidePage extends HTMLElement {
             const el = /** @type {Element} */ (e.target);
             if(el.closest?.('[data-cr-retry]')) this.load();
             if(el.closest?.('[data-cr-takeback]')) this.takeBack();
+            const rsvp = el.closest?.('[data-rsvp]'), ride = this.ride;
+            if(rsvp && isNote(ride)) {
+                const to = /** @type {'going' | 'no'} */ (rsvp.getAttribute('data-rsvp'));
+                this.act(rsvp, async () => { await answer(ride, to); xf.dispatch('ui:toast', t(to === 'going' ? 'cgroup.inCalendar' : 'cgroup.notGoingSaid')); });
+            }
             const del = el.closest?.('[data-cr-delete]');
             if(del) this.act(del, () => shareCircles.removeComment(del.getAttribute('data-cr-delete') ?? ''));
         }, signal);
@@ -53,7 +59,12 @@ class CircleRidePage extends HTMLElement {
             await this.act(form.querySelector('button'), async () => { await shareCircles.addComment(ride, box.value); box.value = ''; });
         }, signal);
         // opened from a link while the app starts: the rides can be read a moment later
-        for(const ev of ['daft:identity', 'circles:changed']) xf.sub(ev, () => { if(this.ride) this.renderComments(); else this.load(); }, signal);
+        for(const ev of ['daft:identity', 'circles:changed']) xf.sub(ev, () => {
+            if(!this.ride) return this.load();
+            this.renderComments();
+            const card = this.querySelector('.cg');
+            if(card && isNote(this.ride)) card.outerHTML = groupRideHtml(this.ride);
+        }, signal);
         this._offLocale = onLocaleChange(() => this.render());
         this.load();
         refreshCircles();
@@ -82,6 +93,7 @@ class CircleRidePage extends HTMLElement {
         if(!ride || !await confirmAction({title: t('cride.takeBackTitle'), message: t('cride.takeBackMsg'), confirmLabel: t('share.takeBack'), danger: true})) return;
         await this.act(this.querySelector('[data-cr-takeback]'), async () => {
             await shareCircles.takeBack(ride);
+            if(isNote(ride) && ride.type === 'ride') await unplanGroupRide(ride).catch(() => {});
             xf.dispatch('ui:toast', t('share.takenBack'));
             /** @type {HTMLElement | null} */ (this.querySelector('[data-rp-back]'))?.click();
         });
@@ -89,7 +101,10 @@ class CircleRidePage extends HTMLElement {
 
     async load() {
         const ride = this.ride = findCircleRide(this.rideId);
-        if(isNote(ride)) return this.loadPhoto(ride);
+        if(isNote(ride)) {
+            if(ride.ride?.route) this.loadRoute(ride.ride.route);
+            return this.loadPhoto(ride);
+        }
         this.state = ride?.file ? 'loading' : 'none';
         this.render();
         if(!ride?.file) return;
@@ -122,12 +137,40 @@ class CircleRidePage extends HTMLElement {
         if(this.isConnected) this.render();
     }
 
+    /** the route of a group ride, on a map @type {{lat: number, lon: number}[] | null} */
+    track = null;
+    /** @type {'loading' | 'ready' | 'failed'} */
+    routeState = 'loading';
+
+    /** @param {{sha256: string, key: string, format: string}} route */
+    async loadRoute(route) {
+        this.track = null;
+        this.routeState = 'loading';
+        try {
+            this.track = readRoute(await shareCircles.fetchFile(route), `route.${route.format}`).track;
+            this.routeState = 'ready';
+        } catch(err) {
+            console.warn(':circle-ride :route', err instanceof Error ? err.message : '');
+            this.routeState = 'failed';
+        }
+        if(this.isConnected && this.ride) this.render();
+    }
+
+    /** the route's map, or why there is none @param {import('../circle-rides.js').CircleNote} n */
+    routeHtml(n) {
+        if(!n.ride?.route) return '';
+        const body = this.routeState === 'ready' ? '<route-map class="rp-map"></route-map>'
+            : this.routeState === 'failed' ? `<div class="rp-problem"><p>${esc(t('cgroup.routeFailed'))}</p><button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`
+            : `<p class="card__note" role="status">${esc(t('cride.loading'))}</p>`;
+        return `<section class="card rp-route"><div class="card__head"><h2 class="card__title">${esc(t('analysis.route'))}</h2></div>${body}</section>`;
+    }
+
     /** @param {import('../circle-rides.js').CircleNote} n */
     noteHtml(n) {
         const photo = !n.photo ? '' : this.state === 'ready' ? `<img class="cr-photo" src="${esc(this.photo)}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who: whoOf(n)}))}">`
             : this.state === 'failed' ? `<div class="rp-problem"><p>${esc(t('cpost.photoFailed'))}</p><button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`
             : `<div class="cr-photo cr-photo--wait" style="aspect-ratio:${n.photo.w}/${n.photo.h}" role="status" aria-label="${esc(t('cride.loading'))}"></div>`;
-        return `<section class="card cr-note">${n.text ? `<p class="cr-note__text">${esc(n.text)}</p>` : ''}${photo}</section>`;
+        return `<section class="card cr-note">${n.ride ? groupRideHtml(n) : ''}${n.text ? `<p class="cr-note__text">${esc(n.text)}</p>` : ''}${photo}</section>${this.routeHtml(n)}`;
     }
 
     render() {
@@ -139,7 +182,7 @@ class CircleRidePage extends HTMLElement {
             this.innerHTML = `<div class="rp">
                 <div class="rp-head cluster">${back}
                     <div class="rp-titles">
-                        <h1 class="rp-title">${esc(t(r.type === 'announce' ? 'cpost.announcement' : 'cpost.post'))}</h1>
+                        <h1 class="rp-title">${esc(t(r.type === 'announce' ? 'cpost.announcement' : r.type === 'ride' ? 'cgroup.ride' : 'cpost.post'))}</h1>
                         <p class="rp-sub">${esc([whoOf(r), circleOf(r)].filter(Boolean).join(' · '))}<br>
                             ${esc(new Date(r.createdAt * 1000).toLocaleString(dateLocale(), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}))}</p>
                     </div>
@@ -149,6 +192,8 @@ class CircleRidePage extends HTMLElement {
             </div>`;
             /** @type {HTMLTextAreaElement} */ (this.querySelector('textarea')).value = typed;
             this.renderComments();
+            const map = /** @type {any} */ (this.querySelector('route-map'));
+            if(map && this.track) map.setTrack({points: this.track});
             if(this.closest('.page.active')) placeRiderMenu();
             return;
         }

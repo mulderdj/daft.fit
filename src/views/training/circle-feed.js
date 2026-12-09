@@ -22,6 +22,7 @@ import { LocalStorageItem } from '../../storage/local-storage.js';
 import { openRide } from '../analysis/open-ride.js';
 import { circleRideId, circleOf, commentsOn, fmtDate, fmtDistance, whoOf, isNote, photoUrl } from '../circle-rides.js';
 import { shrinkPhoto } from '../photo-shrink.js';
+import { answer, planGroupRide, readRoute, groupRideHtml } from '../group-rides.js';
 
 /** @typedef {import('../../daft-backend/share-circles.js').CircleRide} CircleRide */
 /** @typedef {import('../../daft-backend/share-circles.js').CircleNote} CircleNote */
@@ -98,7 +99,10 @@ class CircleFeed extends HTMLElement {
         this.addEventListener('click', e => {
             const el = /** @type {Element} */ (e.target);
             if(el.closest?.('[data-post-open]')) return this.compose(true);
+            if(el.closest?.('[data-ride-open]')) return this.compose(true, 'ride');
             if(el.closest?.('[data-post-cancel]')) return this.compose(false);
+            const rsvp = el.closest?.('[data-rsvp]');
+            if(rsvp) return this.answer(rsvp);
             const note = el.closest?.('[data-note]');
             if(note) return this.open(note.getAttribute('data-note'));
             if(!el.closest?.('[data-more]')) return;
@@ -107,7 +111,7 @@ class CircleFeed extends HTMLElement {
         }, signal);
         this.addEventListener('keydown', e => {
             const note = /** @type {Element} */ (e.target).closest?.('[data-note]');
-            if(note && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.open(note.getAttribute('data-note')); }
+            if(note && note === e.target && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.open(note.getAttribute('data-note')); }
         }, signal);
         this.addEventListener('change', e => {
             if(/** @type {HTMLSelectElement} */ (e.target).name === 'circle') this.showAnnounce();
@@ -136,6 +140,21 @@ class CircleFeed extends HTMLElement {
     /** the new-post box is open */
     writing = false;
 
+    /** Going or not, from the card. @param {Element} button */
+    async answer(button) {
+        const n = /** @type {CircleNote | undefined} */ (this.items[Number(button.closest('[data-note]')?.getAttribute('data-note'))]);
+        const to = /** @type {'going' | 'no'} */ (button.getAttribute('data-rsvp'));
+        if(!n) return;
+        button.setAttribute('disabled', '');
+        try {
+            await answer(n, to);
+            xf.dispatch('ui:toast', t(to === 'going' ? 'cgroup.inCalendar' : 'cgroup.notGoingSaid'));
+        } catch(err) {
+            xf.dispatch('ui:toast', {text: err instanceof Error ? err.message : String(err), tone: 'warn', duration: 8000});
+        }
+        xf.dispatch('circles:changed', Date.now());
+    }
+
     /** @param {string | null | undefined} i */
     open(i) {
         const item = i ? this.items[Number(i)] : null;
@@ -151,13 +170,17 @@ class CircleFeed extends HTMLElement {
         const chosen = chosenCircle(circles);
         const mine = (/** @type {{circle: string}} */ x) => chosen === 'all' || x.circle === chosen;
         const notes = shareCircles.notes().filter(mine);
-        const pinned = notes.filter(n => n.type === 'announce');
-        const rest = [...shareCircles.rides().filter(mine), ...notes.filter(n => n.type !== 'announce')].sort((a, b) => timeOf(b) - timeOf(a));
+        // announcements, then group rides still to come, soonest first; the rest by time
+        const ahead = (/** @type {CircleNote} */ n) => n.type === 'ride' && (n.ride?.startAt ?? 0) > Date.now() - 3 * 3600_000;
+        const coming = notes.filter(ahead).sort((a, b) => (a.ride?.startAt ?? 0) - (b.ride?.startAt ?? 0));
+        const pinned = [...notes.filter(n => n.type === 'announce'), ...coming];
+        const rest = [...shareCircles.rides().filter(mine), ...notes.filter(n => n.type !== 'announce' && !ahead(n))].sort((a, b) => timeOf(b) - timeOf(a));
         this.items = [...pinned, ...rest];
         const comments = shareCircles.comments();
         const shown = Math.max(this.shown ?? PAGE, pinned.length + PAGE);
         const left = this.items.length - shown;
-        if(!this.writing) box.innerHTML = `<button type="button" class="btn btn--secondary cf-new" data-post-open>${esc(t('cpost.new'))}</button>`;
+        if(!this.writing) box.innerHTML = `<div class="cluster"><button type="button" class="btn btn--secondary cf-new" data-post-open>${esc(t('cpost.new'))}</button>
+            ${this.mayIn(chosen === 'all' ? circles : circles.filter(c => c.id === chosen), 'rides').length ? `<button type="button" class="btn btn--secondary cf-new" data-ride-open>${esc(t('cgroup.new'))}</button>` : ''}</div>`;
         list.innerHTML = `${this.items.length === 0 ? `<p class="card__note">${esc(t('cfeed.none'))}</p>` : `
             <ol class="af-list list-reset">${this.items.slice(0, shown).map((r, i) => (isNote(r) ? this.noteHtml(r, i, commentsOn(r, comments)) : this.rowHtml(r, i, commentsOn(r, comments)))).join('')}</ol>`}
             ${left > 0 ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: left}))}</button>` : ''}`;
@@ -167,20 +190,31 @@ class CircleFeed extends HTMLElement {
         }
     }
 
-    /** A note in the list: text, photo, its comments. @param {CircleNote} n @param {number} i @param {import('../../daft-backend/share-circles.js').CircleComment[]} notes */
+    /**
+     * The circles of these where this rider may do this.
+     * @template {{id: string}} C @param {C[]} circles @param {'announce' | 'rides'} what @returns {C[]}
+     */
+    mayIn(circles, what) {
+        return circles.filter(c => {
+            const me = shareCircles.get(c.id)?.members?.find(m => m.status === 'member' && shareCircles.isMine({author: m.pubkey}))?.pubkey;
+            return !!me && shareCircles.may(c.id, me, what);
+        });
+    }
+
+    /** A note in the list: text, photo, its comments; a group ride with who comes. @param {CircleNote} n @param {number} i @param {import('../../daft-backend/share-circles.js').CircleComment[]} notes */
     noteHtml(n, i, notes) {
         const who = whoOf(n), count = notes.length, latest = notes.at(-1);
         const when = new Date(n.createdAt * 1000).toLocaleString(dateLocale(), {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
-        const kind = t(n.type === 'announce' ? 'cpost.announcement' : 'cpost.post');
-        return `<li><article class="card cf-post${n.type === 'announce' ? ' cf-post--pinned' : ''}" data-note="${i}" tabindex="0" role="link"
+        const kind = t(n.type === 'announce' ? 'cpost.announcement' : n.type === 'ride' ? 'cgroup.ride' : 'cpost.post');
+        return `<li><article class="card cf-post${n.type === 'announce' ? ' cf-post--pinned' : n.type === 'ride' ? ' cf-post--ride' : ''}" data-note="${i}" tabindex="0" role="link"
             aria-label="${esc(t('cpost.openAria', {kind, who, date: when}))}">
             <div class="af-head cluster">
                 <span class="af-avatar" aria-hidden="true">${esc(who.charAt(0).toUpperCase())}</span>
                 <span class="af-who">${esc(who)}</span>
-                ${n.type === 'announce' ? `<span class="cf-badge">${esc(kind)}</span>` : ''}
+                ${n.type !== 'post' ? `<span class="cf-badge">${esc(kind)}</span>` : ''}
                 <span class="cf-circle">${esc(circleOf(n))}</span>
             </div>
-            <p class="cf-post__when">${esc(when)}</p>
+            ${n.ride ? groupRideHtml(n, true) : `<p class="cf-post__when">${esc(when)}</p>`}
             ${n.text ? `<p class="cf-post__text">${esc(n.text)}</p>` : ''}
             ${n.photo ? `<img class="cf-post__photo" data-photo="${i}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who}))}">` : ''}
             ${count || latest ? `<p class="cf-post__foot">${count ? `<span class="cf-notes"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${count}</span>` : ''}
@@ -188,13 +222,38 @@ class CircleFeed extends HTMLElement {
         </article></li>`;
     }
 
-    /** Opens or closes the new-post box. @param {boolean} on */
-    compose(on) {
+    /** Opens or closes the new-post box, or the group ride one. @param {boolean} on @param {'post' | 'ride'} [kind] */
+    compose(on, kind = 'post') {
         this.writing = on;
         const box = /** @type {HTMLElement} */ (this.querySelector('[data-compose]'));
         if(!on) { this.render(); return; }
-        const circles = activeCircles(), chosen = chosenCircle(circles);
+        const active = activeCircles(), chosen = chosenCircle(active);
+        const circles = kind === 'ride' ? this.mayIn(active, 'rides') : active;
         const only = chosen !== 'all' ? circles.find(c => c.id === chosen) : circles.length === 1 ? circles[0] : null;
+        const where = only ? `<input type="hidden" name="circle" value="${esc(only.id)}"><p class="card__note">${esc(t('cpost.inCircle', {circle: only.name}))}</p>`
+            : `<label class="cf-compose__row"><span>${esc(t('cpost.circle'))}</span> <select class="input" name="circle">${circles.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>`;
+        const buttons = `<p class="card__note" data-post-status role="status"></p>
+            <div class="cluster">
+                <button type="submit" class="btn btn--primary">${esc(t(kind === 'ride' ? 'cgroup.send' : 'cpost.send'))}</button>
+                <button type="button" class="btn btn--secondary" data-post-cancel>${esc(t('common.cancel'))}</button>
+            </div>`;
+        if(kind === 'ride') {
+            const soon = new Date(Date.now() + 86400_000);
+            soon.setHours(9, 0, 0, 0);
+            const local = new Date(soon.getTime() - soon.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+            box.innerHTML = `<form class="card cf-compose" data-post-form data-kind="ride">
+                <h2 class="card__title">${esc(t('cgroup.new'))}</h2>
+                ${where}
+                <label class="cf-compose__row"><span>${esc(t('cgroup.title'))}</span> <input class="input" name="title" maxlength="120" required></label>
+                <label class="cf-compose__row"><span>${esc(t('cgroup.start'))}</span> <input class="input" type="datetime-local" name="start" value="${local}" required></label>
+                <label class="cf-compose__row"><span>${esc(t('cgroup.place'))}</span> <input class="input" name="place" maxlength="200"></label>
+                <textarea class="input" name="text" rows="2" maxlength="4000" aria-label="${esc(t('cgroup.note'))}" placeholder="${esc(t('cgroup.note'))}"></textarea>
+                <label class="cf-compose__row"><span>${esc(t('cgroup.route'))}</span> <input type="file" name="route" accept=".gpx,.tcx,.fit,application/gpx+xml,application/octet-stream"></label>
+                ${buttons}
+            </form>`;
+            /** @type {HTMLElement} */ (box.querySelector('[name=title]')).focus();
+            return;
+        }
         box.innerHTML = `<form class="card cf-compose" data-post-form>
             <h2 class="card__title">${esc(t('cpost.new'))}</h2>
             ${only ? `<input type="hidden" name="circle" value="${esc(only.id)}"><p class="card__note">${esc(t('cpost.inCircle', {circle: only.name}))}</p>`
@@ -214,7 +273,7 @@ class CircleFeed extends HTMLElement {
 
     /** The announcement switch, only where this rider may post one. */
     showAnnounce() {
-        const form = /** @type {HTMLFormElement | null} */ (this.querySelector('[data-post-form]'));
+        const form = /** @type {HTMLFormElement | null} */ (this.querySelector('[data-post-form]:not([data-kind])'));
         if(!form) return;
         const circle = String(new FormData(form).get('circle') ?? '');
         const me = shareCircles.get(circle)?.members.find(m => m.status === 'member' && shareCircles.isMine({author: m.pubkey}))?.pubkey;
@@ -226,6 +285,7 @@ class CircleFeed extends HTMLElement {
     /** @param {HTMLFormElement} form */
     async send(form) {
         if(!form.matches('[data-post-form]')) return;
+        if(form.matches('[data-kind=ride]')) return this.sendRide(form);
         const fd = new FormData(form);
         const file = /** @type {File | null} */ (fd.get('photo'));
         const status = /** @type {HTMLElement} */ (form.querySelector('[data-post-status]'));
@@ -240,6 +300,37 @@ class CircleFeed extends HTMLElement {
             this.writing = false;
             xf.dispatch('circles:changed', Date.now());
             xf.dispatch('ui:toast', t('cpost.sent'));
+        } catch(err) {
+            status.textContent = err instanceof Error ? err.message : String(err);
+            button.disabled = false;
+        }
+    }
+
+    /** A group ride: its route read here, then sent; the organiser's calendar has it. @param {HTMLFormElement} form */
+    async sendRide(form) {
+        const fd = new FormData(form);
+        const status = /** @type {HTMLElement} */ (form.querySelector('[data-post-status]'));
+        const button = /** @type {HTMLButtonElement} */ (form.querySelector('[type=submit]'));
+        const title = String(fd.get('title') ?? '').trim();
+        const startAt = new Date(String(fd.get('start') ?? '')).getTime();
+        if(!title || !Number.isFinite(startAt)) { status.textContent = t('cgroup.needs'); return; }
+        const file = /** @type {File | null} */ (fd.get('route'));
+        button.disabled = true;
+        try {
+            let route = null;
+            if(file?.size) {
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                const {format, name, distanceM, climbM} = readRoute(bytes, file.name);
+                route = {bytes, format, name, distanceM, climbM};
+            }
+            status.textContent = route ? t('cgroup.sendingRoute') : t('cpost.sending');
+            const circle = String(fd.get('circle') ?? '');
+            const ride = {title, startAt, place: String(fd.get('place') ?? '').trim(), route};
+            const made = await shareCircles.post({circle, text: String(fd.get('text') ?? '').trim(), ride});
+            await planGroupRide(made).catch(() => {});
+            this.writing = false;
+            xf.dispatch('circles:changed', Date.now());
+            xf.dispatch('ui:toast', t('cgroup.sent'));
         } catch(err) {
             status.textContent = err instanceof Error ? err.message : String(err);
             button.disabled = false;

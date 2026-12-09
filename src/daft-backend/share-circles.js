@@ -20,6 +20,7 @@ import {
   CIRCLE_MAX_MEMBERS,
   CIRCLE_NOTE_MAX,
   CIRCLE_PHOTO_MAX_BYTES,
+  CIRCLE_ROUTE_MAX_BYTES,
   GIFT_WRAP_KIND,
   buildCircleComment,
   buildCirclePost,
@@ -62,8 +63,8 @@ import { redactedFit } from './share-posts.js';
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
 /** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary, file: {sha256: string, key: string} | null}} CircleRide */
-/** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string}} CircleComment on: the ride's coordinate */
-/** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, type: 'post' | 'announce', text: string, photo: {sha256: string, key: string, w: number, h: number} | null}} CircleNote a post that isn't a ride */
+/** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string, rsvp?: 'going' | 'no'}} CircleComment on: the ride's coordinate; rsvp: an answer to a group ride, without text */
+/** @typedef {import('../daft-protocol/circles.js').ReadNote & {circle: string, post: string, author: string, by: string, eventId: string, createdAt: number}} CircleNote a post that isn't a ride: also a group ride */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
 
 const CIRCLES_KEY = 'daftfit:share:circles.v1';
@@ -471,19 +472,26 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   async function takeBack(r) {
     if (!isMine(r)) throw new Error('Not your ride');
     await retract({ ...r, fileSha256: ('file' in r ? r.file?.sha256 : r.photo?.sha256) ?? null });
+    const route = 'ride' in r ? r.ride?.route : null;
+    if (route) await sharing.removeBlob(route.sha256).catch(() => false);
   }
 
   /**
    * Posts a note in a circle: text, a photo (already made small) or both; an
    * announcement when `announce` and the circle lets this rider.
-   * @param {{circle: string, text?: string, photo?: {bytes: Uint8Array, w: number, h: number} | null, announce?: boolean}} args
+   * A group ride (`ride`) asks the circle who comes; its route file goes
+   * along encrypted, as the organiser made it.
+   * @param {{circle: string, text?: string, photo?: {bytes: Uint8Array, w: number, h: number} | null, announce?: boolean,
+   *   ride?: {title: string, startAt: number, place?: string, route?: {bytes: Uint8Array, format: 'gpx' | 'tcx' | 'fit', name?: string, distanceM: number, climbM?: number | null} | null}}} args
    */
-  async function post({ circle, text = '', photo = null, announce = false }) {
+  async function post({ circle, text = '', photo = null, announce = false, ride }) {
     const c = get(circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
     if (announce && !may(circle, getPubkey(), 'announce')) throw new Error('Only admins may post announcements here');
+    if (ride && !may(circle, getPubkey(), 'rides')) throw new Error('Only admins may invite to group rides here');
     const body = String(text).trim().slice(0, CIRCLE_NOTE_MAX);
-    if (!body && !photo) throw new Error('Nothing to post');
+    if (!body && !photo && !ride) throw new Error('Nothing to post');
+    if (ride && (!String(ride.title ?? '').trim() || !Number.isSafeInteger(ride.startAt))) throw new Error('A group ride needs a title and a start');
     const key = keyFor(c.id, c.epoch);
     if (!key) throw new Error('No key for this circle yet');
     let file = null;
@@ -493,12 +501,22 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       const [stored] = await sharing.uploadBlob(sealed.data);
       file = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key, w: photo.w, h: photo.h };
     }
+    let route = null;
+    if (ride?.route) {
+      const sealed = await encryptFile(ride.route.bytes);
+      if (sealed.data.byteLength > CIRCLE_ROUTE_MAX_BYTES) throw new Error('The route file is too large');
+      const [stored] = await sharing.uploadBlob(sealed.data);
+      route = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key, format: ride.route.format,
+        name: String(ride.route.name ?? '').slice(0, 120), distanceM: Math.round(ride.route.distanceM), climbM: ride.route.climbM == null ? null : Math.round(ride.route.climbM) };
+    }
     const id = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
     const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
-    const note = { type: /** @type {'post' | 'announce'} */ (announce ? 'announce' : 'post'), text: body, photo: file };
+    const type = /** @type {'post' | 'announce' | 'ride'} */ (ride ? 'ride' : announce ? 'announce' : 'post');
+    const note = { type, text: body, photo: file,
+      ...(ride ? { ride: { title: String(ride.title).trim().slice(0, 120), startAt: ride.startAt, place: String(ride.place ?? '').trim().slice(0, 200), route } } : {}) };
     const template = await buildCirclePost({ circle, post: id, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
-    write(POSTS_KEY, [...posts(), { rideId: `note:${id}`, circle, post: id, eventId: result.event.id, fileSha256: file?.sha256 ?? null }]);
+    write(POSTS_KEY, [...posts(), { rideId: `note:${id}`, circle, post: id, eventId: result.event.id, fileSha256: file?.sha256 ?? route?.sha256 ?? null }]);
     const kept = /** @type {CircleNote} */ ({ circle, post: id, author: getPubkey(), by, eventId: result.event.id, createdAt: result.event.created_at, ...readCircleNote(note) });
     saveNotes([...notesAll(), kept]);
     return kept;
@@ -605,7 +623,43 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    */
   function notes() {
     return notesAll().filter((n) => n.type === 'announce' ? may(n.circle, n.author, 'announce')
+      : n.type === 'ride' ? may(n.circle, n.author, 'rides')
       : (get(n.circle)?.members ?? []).some((m) => m.pubkey === n.author && m.status === 'member'));
+  }
+
+  /**
+   * Who answered each group ride, by its coordinate: the newest answer of
+   * each member counts.
+   * @returns {Map<string, {author: string, by: string, answer: 'going' | 'no', createdAt: number}[]>}
+   */
+  function rsvps() {
+    /** @type {Map<string, Map<string, {author: string, by: string, answer: 'going' | 'no', createdAt: number}>>} */
+    const by = new Map();
+    for (const c of allComments()) {
+      if (!c.rsvp) continue;
+      const of = by.get(c.on) ?? new Map();
+      if ((of.get(c.author)?.createdAt ?? -1) <= c.createdAt) of.set(c.author, { author: c.author, by: c.by, answer: c.rsvp, createdAt: c.createdAt });
+      by.set(c.on, of);
+    }
+    return new Map([...by].map(([k, v]) => [k, [...v.values()]]));
+  }
+
+  /** Going or not, to a group ride; an earlier answer of the rider's is taken back. @param {CircleNote} ride @param {'going' | 'no'} answer */
+  async function rsvp(ride, answer) {
+    if (ride.type !== 'ride' || (answer !== 'going' && answer !== 'no')) throw new Error('Not a group ride');
+    const c = get(ride.circle);
+    const key = c?.status === 'active' && c.epoch ? keyFor(c.id, c.epoch) : null;
+    if (!c?.epoch || !key) throw new Error('Not an active member of this circle');
+    const on = circlePostCoordinate(ride);
+    const before = allComments().filter((x) => x.on === on && x.rsvp && isMine(x));
+    const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
+    const { event } = await sharing.publish(await buildCircleComment({ ride, epoch: c.epoch, key, text: '', by, nowS: nowS(), rsvp: answer }));
+    saveComments([...allComments().filter((x) => !before.some((b) => b.id === x.id)),
+      { id: event.id, on, author: event.pubkey, by, createdAt: event.created_at, text: '', rsvp: answer }]);
+    for (const b of before) {
+      withdrawn.add(b.id);
+      await sharing.publish({ kind: 5, created_at: nowS(), content: 'Answer changed', tags: [['e', b.id], ['k', String(CIRCLE_COMMENT_KIND)]] }).catch(() => null);
+    }
   }
 
   /** @returns {CircleComment[]} all comments kept, oldest first */
@@ -618,7 +672,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   /** The comments on each ride last seen, oldest first, by the ride's coordinate. @returns {Map<string, CircleComment[]>} */
   function comments() {
     const by = new Map();
-    for (const c of allComments()) by.set(c.on, [...(by.get(c.on) ?? []), c]);
+    for (const c of allComments()) if (!c.rsvp) by.set(c.on, [...(by.get(c.on) ?? []), c]);
     return by;
   }
 
@@ -761,6 +815,6 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     rulesOf: (/** @type {string} */ id) => { const c = get(id); return c ? rulesOf(c) : defaultCircleRules(); },
     adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
-    sync, share, unshare, takeBack, isMine, feed, rides, notes, post, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    sync, share, unshare, takeBack, isMine, feed, rides, notes, post, rsvps, rsvp, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
   };
 }
