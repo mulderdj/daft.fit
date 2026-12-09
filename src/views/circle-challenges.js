@@ -17,6 +17,7 @@ import { esc } from './training/format.js';
 import { emblemSvg } from './emblem.js';
 import { goalsText } from './challenges-panel.js';
 import { whoOf } from './circle-rides.js';
+import { joinChallengeHere } from './challenge-actions.js';
 
 /** @typedef {import('../daft-backend/share-circles.js').CircleNote} CircleNote */
 
@@ -61,12 +62,20 @@ function challengeHtml(n, short = false) {
 /** Join: the challenge (and any encrypted circle asset / child definitions) kept & joined here, the circle told. @param {CircleNote} n */
 async function join(n) {
     if(!n.challenge) throw new Error('Not a challenge');
+    /** @type {string[]} */
+    const coords = [];
     if(Array.isArray(n.children)) {
         for(const child of n.children) {
-            try { challenges.keepDefinition(child, {join: true}); } catch { /* ignore invalid child */ }
+            try {
+                challenges.keepDefinition(child, {join: true});
+                const parsedChild = parseChallenge(child);
+                if(parsedChild?.coordinate) coords.push(parsedChild.coordinate);
+            } catch { /* ignore invalid child */ }
         }
     }
     challenges.keepDefinition(n.challenge, {join: true});
+    const parsed = challengeOf(n);
+    if(parsed?.coordinate) coords.push(parsed.coordinate);
     if(n.asset) {
         const bytes = await shareCircles.fetchFile({sha256: n.asset.sha256, key: n.asset.key});
         if(bytesToHex(sha256(bytes)) !== n.asset.plainSha256) {
@@ -75,6 +84,7 @@ async function join(n) {
         await challenges.putAsset(bytes);
     }
     await shareCircles.rsvp(n, 'joined');
+    for(const coord of coords) joinChallengeHere(coord).catch(() => null);
 }
 
 export { challengeOf, joinedTo, challengeHtml, join };

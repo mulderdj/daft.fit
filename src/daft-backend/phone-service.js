@@ -74,9 +74,11 @@ function phoneHost() {
       toZwo: (workout) => zwo.write(zwo.fromInterval(workout)),
       isDeleted: source.isDeleted,
       profile: () => riders.current().id,
+      challenges,
       onChange: (collection, id) => {
         if (collection === 'rides') xf.dispatch('activity:received');
         if (collection === 'workouts') xf.dispatch('workouts:received', id);
+        if (collection === 'challenges') xf.dispatch('challenges:changed', Date.now());
         if (collection === 'share-requests') { xf.dispatch('share:requested', id); return; }
         if (collection === 'sign-requests') { xf.dispatch('sign:requested', id); return; }
         xf.dispatch('training:changed', Date.now());

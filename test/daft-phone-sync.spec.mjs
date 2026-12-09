@@ -83,6 +83,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
       signsRequests: () => (connection.linked()?.features ?? []).includes('sign') && (connection.linked()?.scopes ?? []).includes('share'),
       studioSigns: () => (connection.linked()?.features ?? []).includes('studio-sign'),
       syncsChallenges: () => (connection.linked()?.features ?? []).includes('challenges'),
+      joinsChallenges: () => (connection.linked()?.features ?? []).includes('challenge-join') && (connection.linked()?.scopes ?? []).includes('share'),
       rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
     history.connect({ phone: layer, toZwo: null });
     return { queue, connection, layer };
@@ -710,7 +711,7 @@ test('shoes go both ways; the shoe of a run is the phone\'s rating; the phone\'s
   await p.there.put('rideSummaries', runOn('run1', '2026-12-06', 6000));
   await p.there.put('shoes', { id: 's1', name: 'Daily', startMeters: 0, retireMeters: 700000, isDefault: true, defaults: [{ from: '2026-12-01', to: null }], addedAt: '2026-12-01' });
   await p.connection.sync();
-  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign', 'bikes', 'notes', 'challenges', 'studio-sign']);
+  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign', 'bikes', 'notes', 'challenges', 'studio-sign', 'challenge-join']);
   let report = await history.shoeReport();
   assert.deepEqual(report.map((r) => [r.shoe.id, r.metres, r.runs]), [['s1', 6000, 1]]);
 
@@ -997,3 +998,81 @@ test('Studio: one bundle, one request; the phone refuses a changed file; trophie
   assert.equal(asked[0].bundle.assets.length, 1);
   assert.ok(p.notices.some((n) => n.kind === 'invalid' && n.collection === 'sign-requests'), 'the changed file was refused');
 });
+
+test('two-way challenge join & leave sync: joining or leaving on either computer or phone keeps both devices aligned (LWW, offline coalescing)', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { buildChallengeV2Template } = await import('../src/daft-protocol/challenges.js');
+  const { finalizeEvent, generateSecretKey } = await import('nostr-tools/pure');
+
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  const noopSharing = { publish: async () => { throw new Error('offline'); }, query: async () => [] };
+  let clockMs = 1_765_500_000_000;
+  const phoneChallenges = createChallenges({
+    storage: mem(),
+    sharing: noopSharing,
+    clubs: { trustOf: () => 'personal' },
+    getPubkey: () => 'a'.repeat(64),
+    now: () => (clockMs += 1000),
+  });
+  const deskChallenges = createChallenges({
+    storage: mem(),
+    sharing: noopSharing,
+    clubs: { trustOf: () => 'personal' },
+    getPubkey: () => 'a'.repeat(64),
+    now: () => (clockMs += 1000),
+  });
+
+  const orgSk = generateSecretKey();
+  const ev1 = finalizeEvent(buildChallengeV2Template({
+    id: 'a'.repeat(16), title: 'Hill Week', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'climb_m', medals: { bronze: 2000 } } },
+  }, 1_765_400_000), orgSk);
+  const ev2 = finalizeEvent(buildChallengeV2Template({
+    id: 'b'.repeat(16), title: 'Base Run', sport: 'running',
+    spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 30000 } } },
+  }, 1_765_400_010), orgSk);
+  const c1 = `30009:${ev1.pubkey}:daft.fit:challenge:${'a'.repeat(16)}`;
+  const c2 = `30009:${ev2.pubkey}:daft.fit:challenge:${'b'.repeat(16)}`;
+
+  // Phone initially has ev1 joined
+  phoneChallenges.keepDefinition(ev1, { join: true });
+  const p = await peers({
+    scopes: ['read', 'share'],
+    reads: { challenges: () => phoneChallenges.replicaRecords() },
+    writes: { challenges: phoneChallenges },
+  });
+
+  await p.connection.sync();
+  deskChallenges.adoptReplica(await p.layer.challengeRecords());
+  assert.equal(deskChallenges.isJoined(c1), true, 'phone join reached computer');
+
+  // 1. Computer leaves c1 and joins c2 (a challenge the phone had not seen yet) -> syncs to phone!
+  const left1 = deskChallenges.leaveChallenge(c1);
+  await p.layer.syncChallengeJoin(c1, { leftAt: left1 });
+  deskChallenges.keepDefinition(ev2);
+  const joined2 = deskChallenges.joinChallenge(c2);
+  await p.layer.syncChallengeJoin(c2, { event: ev2, joinedAt: joined2 });
+
+  await p.connection.sync();
+  assert.equal(phoneChallenges.isJoined(c1), false, 'leave on computer propagated to phone');
+  assert.equal(phoneChallenges.isJoined(c2), true, 'join + new definition on computer propagated to phone');
+  assert.deepEqual(await p.waiting(), [], 'accepted challenge membership writes clear from queue');
+
+  // 2. Phone leaves c2 -> syncs back to computer via adoptReplica!
+  phoneChallenges.leaveChallenge(c2);
+  await p.connection.sync();
+  deskChallenges.adoptReplica(await p.layer.challengeRecords());
+  assert.equal(deskChallenges.isJoined(c2), false, 'leave on phone propagated to computer');
+
+  // 3. Offline coalescing on computer: join then leave c1 while phone is unreachable -> only final leave lands
+  p.link.up = false;
+  const reJoin = deskChallenges.joinChallenge(c1);
+  await p.layer.syncChallengeJoin(c1, { event: ev1, joinedAt: reJoin });
+  const reLeave = deskChallenges.leaveChallenge(c1);
+  await p.layer.syncChallengeJoin(c1, { leftAt: reLeave });
+  assert.equal((await p.waiting()).length, 1, 'rapid join+leave coalesces into 1 queued item');
+  p.link.up = true;
+  await p.connection.sync();
+  assert.equal(phoneChallenges.isJoined(c1), false);
+});
+

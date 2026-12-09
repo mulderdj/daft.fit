@@ -199,6 +199,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
    *   awards: any[],
    *   rides: Record<string, string>,
    *   joined: Record<string, number>,
+   *   left: Record<string, number>,
    *   earned: Record<string, EarnedCompletion>,
    *   trophyPick: string[],
    *   withdrawn?: string[],
@@ -213,13 +214,14 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
           awards: s.awards,
           rides: s.rides && typeof s.rides === 'object' ? s.rides : {},
           joined: s.joined && typeof s.joined === 'object' ? s.joined : {},
+          left: s.left && typeof s.left === 'object' ? s.left : {},
           earned: s.earned && typeof s.earned === 'object' ? s.earned : {},
           trophyPick: Array.isArray(s.trophyPick) ? s.trophyPick : [],
           ...(Array.isArray(s.withdrawn) ? { withdrawn: s.withdrawn } : {}),
         };
       }
     } catch { /* start again */ }
-    return { definitions: [], awards: [], rides: {}, joined: {}, earned: {}, trophyPick: [] };
+    return { definitions: [], awards: [], rides: {}, joined: {}, left: {}, earned: {}, trophyPick: [] };
   }
 
   /** @param {ReturnType<typeof load>} s */
@@ -275,22 +277,30 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
       if (s.definitions.length > MAX_DEFINITIONS) throw new Error('Too many challenges');
     }
     if (opts.join && s.joined[chosen.coordinate] === undefined) {
-      s.joined[chosen.coordinate] = Number.isFinite(opts.joinedAt) ? /** @type {number} */ (opts.joinedAt) : now();
+      const at = Number.isFinite(opts.joinedAt) ? /** @type {number} */ (opts.joinedAt) : now();
+      s.joined[chosen.coordinate] = at;
+      if (s.left[chosen.coordinate] !== undefined && at >= s.left[chosen.coordinate]) delete s.left[chosen.coordinate];
     }
-    // a joined quest's parts are graded too: join those kept here
+    // a joined quest's parts are graded too: join those kept here (unless left after the quest was joined)
     if (s.joined[chosen.coordinate] !== undefined && chosen.spec?.block.kind === 'quest') {
+      const qJoin = s.joined[chosen.coordinate];
       const kept = new Set(s.definitions.map((e) => parseChallenge(e)?.coordinate));
       for (const part of chosen.spec.block.parts) {
-        if (kept.has(part) && s.joined[part] === undefined) s.joined[part] = s.joined[chosen.coordinate];
+        if (kept.has(part) && s.joined[part] === undefined && (s.left[part] ?? 0) < qJoin) {
+          s.joined[part] = qJoin;
+          delete s.left[part];
+        }
       }
     }
     // a stage that arrives after its quest was joined: joined with the quest (only when new here,
-    // so a stage the rider left stays left)
+    // so a stage the rider left after joining the quest stays left)
     if (!old && s.joined[chosen.coordinate] === undefined) {
       for (const e of s.definitions) {
         const q = parseChallenge(e);
-        if (q?.spec?.block.kind === 'quest' && s.joined[q.coordinate] !== undefined && q.spec.block.parts.includes(chosen.coordinate)) {
+        if (q?.spec?.block.kind === 'quest' && s.joined[q.coordinate] !== undefined
+          && q.spec.block.parts.includes(chosen.coordinate) && (s.left[chosen.coordinate] ?? 0) < s.joined[q.coordinate]) {
           s.joined[chosen.coordinate] = s.joined[q.coordinate];
+          delete s.left[chosen.coordinate];
           break;
         }
       }
@@ -301,26 +311,93 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
 
   /** Marks a challenge as joined (preserving existing joinedAt if already joined). @param {string} coordinate @param {number} [at] */
   function joinChallenge(coordinate, at = now()) {
-    if (!definition(coordinate)) throw new Error('Unknown challenge');
+    const c = definition(coordinate);
+    if (!c) throw new Error('Unknown challenge');
     const s = load();
     if (s.joined[coordinate] === undefined) {
       s.joined[coordinate] = at;
+      delete s.left[coordinate];
+      if (c.spec?.block.kind === 'quest') {
+        const kept = new Set(s.definitions.map((e) => parseChallenge(e)?.coordinate));
+        for (const part of c.spec.block.parts) {
+          if (kept.has(part) && s.joined[part] === undefined && (s.left[part] ?? 0) < at) {
+            s.joined[part] = at;
+            delete s.left[part];
+          }
+        }
+      }
       save(s);
     }
     return s.joined[coordinate];
   }
 
-  /** Leaves a challenge without deleting earned awards or rides. @param {string} coordinate */
-  function leaveChallenge(coordinate) {
+  /** Leaves a challenge without deleting earned awards or rides. @param {string} coordinate @param {number} [at] */
+  function leaveChallenge(coordinate, at = now()) {
     const s = load();
-    if (s.joined[coordinate] !== undefined) {
+    const prevLeft = s.left[coordinate] ?? 0;
+    if (s.joined[coordinate] !== undefined || at > prevLeft) {
       delete s.joined[coordinate];
+      s.left[coordinate] = Math.max(at, prevLeft);
       save(s);
     }
+    return s.left[coordinate];
+  }
+
+  /**
+   * LWW merge of challenge membership between phone and paired computer.
+   * @param {{coordinate: string, event?: any, joinedAt?: number | null, leftAt?: number | null}} input
+   * @returns {boolean} whether definition or membership changed
+   */
+  function applyMembership({ coordinate, event = null, joinedAt: jAt = null, leftAt: lAt = null }) {
+    let changed = false;
+    if (event) {
+      const before = definition(coordinate);
+      const kept = keepDefinition(event);
+      if (!before || before.event.id !== kept.event.id) changed = true;
+    }
+    const c = definition(coordinate);
+    if (!c) return changed;
+    const s = load();
+    const remoteJ = Number.isFinite(jAt) && Number(jAt) > 0 ? Number(jAt) : 0;
+    const remoteL = Number.isFinite(lAt) && Number(lAt) > 0 ? Number(lAt) : 0;
+    const localJ = s.joined[coordinate] ?? 0;
+    const localL = s.left[coordinate] ?? 0;
+    const remoteBest = Math.max(remoteJ, remoteL);
+    const localBest = Math.max(localJ, localL);
+
+    if (remoteBest > localBest) {
+      if (remoteJ >= remoteL && remoteJ > 0) {
+        if (s.joined[coordinate] !== remoteJ) {
+          s.joined[coordinate] = remoteJ;
+          delete s.left[coordinate];
+          if (c.spec?.block.kind === 'quest') {
+            const kept = new Set(s.definitions.map((e) => parseChallenge(e)?.coordinate));
+            for (const part of c.spec.block.parts) {
+              if (kept.has(part) && s.joined[part] === undefined && (s.left[part] ?? 0) < remoteJ) {
+                s.joined[part] = remoteJ;
+                delete s.left[part];
+              }
+            }
+          }
+          save(s);
+          changed = true;
+        }
+      } else if (remoteL > remoteJ) {
+        if (s.joined[coordinate] !== undefined || (s.left[coordinate] ?? 0) < remoteL) {
+          delete s.joined[coordinate];
+          s.left[coordinate] = remoteL;
+          save(s);
+          changed = true;
+        }
+      }
+    }
+    return changed;
   }
 
   /** @param {string} coordinate */
   const joinedAt = (coordinate) => load().joined[coordinate] ?? null;
+  /** @param {string} coordinate */
+  const leftAt = (coordinate) => load().left[coordinate] ?? null;
   /** @param {string} coordinate */
   const isJoined = (coordinate) => load().joined[coordinate] !== undefined;
   /** All challenges currently joined by the rider, with joinedAt. */
@@ -728,7 +805,13 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const out = [];
     for (const e of s.definitions) {
       const c = parseChallenge(e);
-      if (c) out.push([`d:${c.coordinate}`, { event: e, joinedAt: s.joined[c.coordinate] ?? null }]);
+      if (c) {
+        out.push([`d:${c.coordinate}`, {
+          event: e,
+          joinedAt: s.joined[c.coordinate] ?? null,
+          leftAt: s.left[c.coordinate] ?? null,
+        }]);
+      }
     }
     for (const e of s.awards) out.push([`a:${e.id}`, { event: e, rideId: s.rides[e.id] ?? null }]);
     assertNoSecrets(out);
@@ -737,18 +820,25 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
 
   /**
    * Takes the phone's copy (computer side): keeps its definitions and awards
-   * (each checked by its signature) and its joined dates. Never signs.
+   * (each checked by its signature) and merges joined/left timestamps via LWW.
+   * Never signs.
    * @param {Array<{id: string, data: Record<string, any>}>} records
-   * @returns {number} how many were new here
+   * @returns {number} how many were new or changed here
    */
   function adoptReplica(records) {
     let added = 0;
     for (const r of records) {
       try {
         if (r.id.startsWith('d:')) {
-          const before = definition(r.id.slice(2));
-          const c = keepDefinition(r.data.event, Number.isFinite(r.data.joinedAt) ? { join: true, joinedAt: r.data.joinedAt } : {});
-          if (!before || before.event.id !== c.event.id) added++;
+          const coord = r.id.slice(2);
+          if (applyMembership({
+            coordinate: coord,
+            event: r.data.event,
+            joinedAt: Number.isFinite(r.data.joinedAt) ? r.data.joinedAt : null,
+            leftAt: Number.isFinite(r.data.leftAt) ? r.data.leftAt : null,
+          })) {
+            added++;
+          }
         } else if (r.id.startsWith('a:')) {
           const s = load();
           if (s.awards.some((e) => e.id === r.data.event?.id)) continue;
@@ -847,6 +937,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const s = load();
     s.definitions = s.definitions.filter((e) => parseChallenge(e)?.coordinate !== coordinate);
     delete s.joined[coordinate];
+    delete s.left[coordinate];
     if (withdrawn) s.withdrawn = [...new Set([...(s.withdrawn ?? []), coordinate])].slice(-500);
     save(s);
   }
@@ -951,11 +1042,13 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     keepDefinition,
     joinChallenge,
     leaveChallenge,
+    applyMembership,
     forget,
     withdraw,
     standings,
     isJoined,
     joinedAt,
+    leftAt,
     joinedChallenges,
     create,
     createV2,

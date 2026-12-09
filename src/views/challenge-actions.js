@@ -497,15 +497,45 @@ async function studioCircles() {
   return null;
 }
 
-/** Takes in the phone's challenges, awards and joined dates (read-only copy). */
+/** Takes in the phone's challenges, awards, joined/left dates, and organisers. */
 async function adoptPhoneChallenges() {
   if (!platform.desktop) return 0;
   const { phoneLayer } = await import('../daft-backend/phone-sync.js');
   if (!phoneLayer.syncsChallenges()) return 0;
-  const { challenges } = await backend();
-  const added = challenges.adoptReplica(await phoneLayer.challengeRecords());
+  const { challenges, clubs } = await backend();
+  let added = challenges.adoptReplica(await phoneLayer.challengeRecords());
+  if (clubs.adoptReplica) added += clubs.adoptReplica(await phoneLayer.clubs());
   if (added) xf.dispatch('challenges:changed', Date.now());
   return added;
+}
+
+/** Joins a challenge locally and queues the join to a paired phone when connected. @param {string} coordinate */
+async function joinChallengeHere(coordinate) {
+  const { challenges } = await backend();
+  const at = challenges.joinChallenge(coordinate);
+  const def = challenges.definition(coordinate);
+  if (platform.desktop) {
+    const { phoneLayer } = await import('../daft-backend/phone-sync.js');
+    if (phoneLayer.canSyncChallengeJoin?.()) {
+      await phoneLayer.syncChallengeJoin(coordinate, { event: def?.event ?? null, joinedAt: at });
+    }
+  }
+  xf.dispatch('challenges:changed', Date.now());
+  return at;
+}
+
+/** Leaves a challenge locally and queues the leave to a paired phone when connected. @param {string} coordinate */
+async function leaveChallengeHere(coordinate) {
+  const { challenges } = await backend();
+  const at = challenges.leaveChallenge(coordinate);
+  if (platform.desktop) {
+    const { phoneLayer } = await import('../daft-backend/phone-sync.js');
+    if (phoneLayer.canSyncChallengeJoin?.()) {
+      await phoneLayer.syncChallengeJoin(coordinate, { leftAt: at });
+    }
+  }
+  xf.dispatch('challenges:changed', Date.now());
+  return at;
 }
 
 /**
@@ -657,4 +687,7 @@ export {
   publishTrophies,
   studioCircles,
   adoptPhoneChallenges,
+  joinChallengeHere,
+  leaveChallengeHere,
+  hasPairedPhone,
 };

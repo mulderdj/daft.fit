@@ -18,6 +18,7 @@ const FIELDS = {
   bikes: ['name', 'type', 'isDefault', 'startDate', 'initialKm', 'serviceKm', 'servicedAt', 'defaults', 'retiredAt', 'addedAt'],
   shoes: ['name', 'brand', 'startMeters', 'retireMeters', 'isDefault', 'defaults', 'retiredAt', 'addedAt'],
   wellness: [...METRIC_FIELDS, 'sources'],
+  challenges: ['event', 'joinedAt', 'leftAt'],
   'share-requests': ['rideId', 'audience', 'circle', 'withFile'],
   'sign-requests': ['type', 'rules', 'coordinate', 'rideId', 'circle', 'post', 'bundle', 'awardIds', 'rideIds', 'partAwardIds'],
 };

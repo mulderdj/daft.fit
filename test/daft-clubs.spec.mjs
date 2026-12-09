@@ -113,6 +113,23 @@ test('the clubs list syncs only when asked, encrypted; another device of the rid
   laptop.clubs.setSync(true);
   const list = await laptop.clubs.pull();
   assert.deepEqual(list.map((c) => [c.pubkey, c.name]), [[clubPk, 'Vercors Trail']]);
+
+  // Unfollowing on laptop propagates to phone via LWW removal tombstones while keeping newer additions
+  const secondPk = getPublicKey(generateSecretKey());
+  await new Promise((r) => setTimeout(r, 15));
+  laptop.clubs.unsubscribe(clubPk);
+  laptop.clubs.subscribe({ pubkey: secondPk, name: 'Chartreuse AC' });
+  await laptop.clubs.push();
+
+  const mergedOnPhone = await phone.clubs.pull();
+  assert.deepEqual(mergedOnPhone.map((c) => [c.pubkey, c.name]), [[secondPk, 'Chartreuse AC']], 'unfollowed organiser is removed on the other device');
+
+  // Paired computer adoptReplica mirrors removals too
+  const replica = w.person(memoryStorage(), generateSecretKey());
+  replica.clubs.subscribe({ pubkey: clubPk, name: 'Vercors Trail' });
+  assert.equal(replica.clubs.adoptReplica(mergedOnPhone), 2);
+  assert.deepEqual(replica.clubs.list().map((c) => [c.pubkey, c.name]), [[secondPk, 'Chartreuse AC']]);
+  assert.equal(replica.clubs.adoptReplica(mergedOnPhone), 0);
   await w.close();
 });
 

@@ -50,15 +50,28 @@ function trustOf(award, { isClub, knownPeers }) {
  *   getCircleLeaders?: () => Map<string, string>}} deps
  */
 function createClubs({ storage, sharing, getSecretKey = () => null, getPubkey = () => '', now = Date.now, getCircleLeaders = () => new Map() }) {
-  /** @returns {ClubsState} */
+  /** @returns {{clubs: Club[], removed: Record<string, number>, sync: boolean}} */
   function load() {
     try {
       const s = JSON.parse(storage.getItem(CLUBS_KEY) ?? 'null');
-      if (s && Array.isArray(s.clubs)) return { clubs: s.clubs.filter((/** @type {any} */ c) => HEX64.test(c?.pubkey)), sync: s.sync === true };
+      if (s && Array.isArray(s.clubs)) {
+        /** @type {Record<string, number>} */
+        const removed = {};
+        if (s.removed && typeof s.removed === 'object' && !Array.isArray(s.removed)) {
+          for (const [pk, at] of Object.entries(s.removed)) {
+            if (HEX64.test(pk) && Number.isFinite(at) && Number(at) > 0) removed[pk] = Number(at);
+          }
+        }
+        return {
+          clubs: s.clubs.filter((/** @type {any} */ c) => HEX64.test(c?.pubkey)),
+          removed,
+          sync: s.sync === true,
+        };
+      }
     } catch { /* start again */ }
-    return { clubs: [], sync: false };
+    return { clubs: [], removed: {}, sync: false };
   }
-  /** @param {ClubsState} s */
+  /** @param {{clubs: Club[], removed?: Record<string, number>, sync: boolean}} s */
   function save(s) {
     assertNoSecrets(s);
     storage.setItem(CLUBS_KEY, JSON.stringify(s));
@@ -75,26 +88,67 @@ function createClubs({ storage, sharing, getSecretKey = () => null, getPubkey = 
   /** what to call an organiser: its own name, else the circle it leads @param {string} pubkey */
   const nameOf = (pubkey) => load().clubs.find((c) => c.pubkey === pubkey)?.name || circleLeader(pubkey) || '';
 
-  /** @param {{pubkey: string, name?: string}} club */
-  function subscribe({ pubkey, name = '' }) {
+  /** @param {{pubkey: string, name?: string, addedAt?: number}} club */
+  function subscribe({ pubkey, name = '', addedAt }) {
     if (!HEX64.test(pubkey)) throw new Error('Not a club');
     const s = load();
+    const at = Number.isFinite(addedAt) && Number(addedAt) > 0 ? Number(addedAt) : now();
     const clean = String(name).trim().slice(0, NAME_MAX);
     const existing = s.clubs.find((c) => c.pubkey === pubkey);
-    if (existing) existing.name = clean || existing.name;
-    else {
+    if (existing) {
+      existing.name = clean || existing.name;
+      existing.addedAt = Math.max(existing.addedAt ?? 0, at);
+    } else {
       if (s.clubs.length >= MAX_CLUBS) throw new Error('Too many clubs');
-      s.clubs.push({ pubkey, name: clean, addedAt: now() });
+      s.clubs.push({ pubkey, name: clean, addedAt: at });
     }
+    if (s.removed[pubkey] !== undefined && at >= s.removed[pubkey]) delete s.removed[pubkey];
     save(s);
     return s.clubs.find((c) => c.pubkey === pubkey);
   }
 
-  /** @param {string} pubkey */
-  function unsubscribe(pubkey) {
+  /** @param {string} pubkey @param {number} [at] */
+  function unsubscribe(pubkey, at = now()) {
+    if (!HEX64.test(pubkey)) return;
     const s = load();
     s.clubs = s.clubs.filter((c) => c.pubkey !== pubkey);
+    s.removed[pubkey] = Math.max(at, s.removed[pubkey] ?? 0);
+    const keys = Object.keys(s.removed);
+    if (keys.length > MAX_CLUBS) {
+      const keep = Object.entries(s.removed).sort((a, b) => b[1] - a[1]).slice(0, MAX_CLUBS);
+      s.removed = Object.fromEntries(keep);
+    }
     save(s);
+  }
+
+  /**
+   * Mirrors the phone's followed organisers on a paired computer (including removals).
+   * @param {Array<{pubkey: string, name?: string}>} remoteClubs
+   * @returns {number} how many entries were added, renamed, or removed
+   */
+  function adoptReplica(remoteClubs) {
+    const s = load();
+    const wanted = new Map();
+    for (const c of Array.isArray(remoteClubs) ? remoteClubs : []) {
+      if (HEX64.test(c?.pubkey)) wanted.set(c.pubkey, String(c.name ?? '').trim().slice(0, NAME_MAX));
+    }
+    const prevMap = new Map(s.clubs.map((c) => [c.pubkey, c]));
+    let changed = 0;
+    /** @type {Club[]} */
+    const nextClubs = [];
+    for (const [pubkey, name] of wanted) {
+      const prev = prevMap.get(pubkey);
+      if (!prev || prev.name !== name) changed++;
+      nextClubs.push({ pubkey, name, addedAt: prev?.addedAt ?? now() });
+    }
+    for (const pk of prevMap.keys()) {
+      if (!wanted.has(pk)) changed++;
+    }
+    if (changed) {
+      s.clubs = nextClubs.slice(0, MAX_CLUBS);
+      save(s);
+    }
+    return changed;
   }
 
   /** @param {boolean} on */
@@ -106,32 +160,56 @@ function createClubs({ storage, sharing, getSecretKey = () => null, getPubkey = 
     return key;
   }
 
-  /** Publishes the list, encrypted to the rider; nothing when sync is off. */
+  let lastPushS = 0;
+
+  /** Publishes the list (with removal tombstones), encrypted to the rider; nothing when sync is off. */
   async function push() {
     const s = load();
     if (!s.sync || !sharing) return null;
-    const content = sealForSelf(s.clubs.map((c) => ['p', c.pubkey, c.name]), sk());
-    return sharing.publish({ kind: FOLLOW_SET_KIND, created_at: Math.floor(now() / 1000), tags: [['d', CLUBS_LIST_D]], content });
+    const payload = [
+      ...s.clubs.map((c) => ['p', c.pubkey, c.name, String(c.addedAt)]),
+      ...Object.entries(s.removed).map(([pk, at]) => ['r', pk, String(at)]),
+    ];
+    const content = sealForSelf(payload, sk());
+    const createdAt = Math.max(Math.floor(now() / 1000), lastPushS + 1);
+    lastPushS = createdAt;
+    return sharing.publish({ kind: FOLLOW_SET_KIND, created_at: createdAt, tags: [['d', CLUBS_LIST_D]], content });
   }
 
-  /** Merges the rider's newest synced list into this device's. */
+  /** Merges the rider's synced list(s) into this device's using LWW timestamps and removal tombstones. */
   async function pull() {
     const s = load();
     if (!s.sync || !sharing) return list();
     const events = await sharing.query([{ kinds: [FOLLOW_SET_KIND], authors: [getPubkey()], '#d': [CLUBS_LIST_D] }]);
-    const latest = events.filter((/** @type {any} */ e) => e.pubkey === getPubkey()).sort((/** @type {any} */ a, /** @type {any} */ b) => b.created_at - a.created_at)[0];
-    if (!latest) return list();
-    /** @type {any[]} */
-    let entries = [];
-    try { entries = openForSelf(latest.content, sk()); } catch { return list(); }
-    for (const e of Array.isArray(entries) ? entries : []) {
-      if (Array.isArray(e) && e[0] === 'p' && HEX64.test(e[1])) subscribe({ pubkey: e[1], name: typeof e[2] === 'string' ? e[2] : '' });
+    const mine = events
+      .filter((/** @type {any} */ e) => e.pubkey === getPubkey())
+      .sort((/** @type {any} */ a, /** @type {any} */ b) => a.created_at - b.created_at);
+    if (!mine.length) return list();
+    const key = sk();
+    for (const ev of mine) {
+      if (Number(ev.created_at) > lastPushS) lastPushS = Number(ev.created_at);
+      /** @type {any[]} */
+      let entries = [];
+      try { entries = openForSelf(ev.content, key); } catch { continue; }
+      const fallbackAt = (Number(ev.created_at) > 0 ? Number(ev.created_at) : 1) * 1000;
+      for (const e of Array.isArray(entries) ? entries : []) {
+        if (!Array.isArray(e) || !HEX64.test(e[1])) continue;
+        if (e[0] === 'r') {
+          const rAt = Number.isFinite(Number(e[2])) && Number(e[2]) > 0 ? Number(e[2]) : fallbackAt;
+          const cur = load().clubs.find((c) => c.pubkey === e[1]);
+          if (!cur || rAt >= (cur.addedAt ?? 0)) unsubscribe(e[1], rAt);
+        } else if (e[0] === 'p') {
+          const aAt = Number.isFinite(Number(e[3])) && Number(e[3]) > 0 ? Number(e[3]) : fallbackAt;
+          const remAt = load().removed[e[1]] ?? 0;
+          if (aAt > remAt) subscribe({ pubkey: e[1], name: typeof e[2] === 'string' ? e[2] : '', addedAt: aAt });
+        }
+      }
     }
     return list();
   }
 
   return {
-    list, isClub, nameOf, subscribe, unsubscribe, setSync, push, pull,
+    list, isClub, nameOf, subscribe, unsubscribe, adoptReplica, setSync, push, pull,
     sync: () => load().sync,
     /** @param {Award} award @param {Set<string>} [knownPeers] */
     trustOf: (award, knownPeers = new Set()) => trustOf(award, { isClub, knownPeers }),

@@ -71,7 +71,7 @@ test('scopes: read is always there, unknown ones never are', () => {
 
 test('the permission table: each scope lets through its own data and nothing else', () => {
   const device = 'a'.repeat(64);
-  const allowed = { rides: 'write:rides', ratings: 'write:rides', plan: 'write:plan', workouts: 'write:plan', wellness: 'write:wellness', shoes: 'write:rides', bikes: 'write:rides', 'share-requests': 'share', 'sign-requests': 'share' };
+  const allowed = { rides: 'write:rides', ratings: 'write:rides', plan: 'write:plan', workouts: 'write:plan', wellness: 'write:wellness', shoes: 'write:rides', bikes: 'write:rides', challenges: 'share', 'share-requests': 'share', 'sign-requests': 'share' };
   const grant = (scopes) => new Map([[device, { id: 'b'.repeat(32), device, name: 'x', scope: 'read', scopes, rider: 'c'.repeat(64), issuedAt: 1 }]]);
   for (const scope of GRANT_SCOPES) {
     const g = grant([scope]);

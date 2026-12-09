@@ -27,7 +27,7 @@ import { contentOf, healthOver, stable, versionOf } from './phone-records.js';
 /** @typedef {{at: number, kind: 'conflict' | 'deleted' | 'invalid', collection: string, id: string, name: string | null, day: string | null}} Notice */
 
 const MAX_NOTICES = 20;
-const ASKS = new Set(['share-requests', 'sign-requests']);   // Phase 9: asks the phone to share or sign; not a record of the copy
+const ASKS = new Set(['share-requests', 'sign-requests', 'challenges']);   // Phase 9: asks/syncs to the phone without a direct 1:1 replica id
 
 /**
  * @param {{

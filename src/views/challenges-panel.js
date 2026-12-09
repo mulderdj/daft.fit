@@ -20,7 +20,7 @@ import { renderQrSvg } from '../daft-backend/qr-code.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { proofHeadline } from './challenge-check.js';
-import { publishChallenge, publishEarnedAward, publishTrophies, refreshActiveProgress, verifyPost, withdrawChallenge, forgetChallenge } from './challenge-actions.js';
+import { publishChallenge, publishEarnedAward, publishTrophies, refreshActiveProgress, verifyPost, withdrawChallenge, forgetChallenge, joinChallengeHere, leaveChallengeHere } from './challenge-actions.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
 import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
 import './challenge-studio.js';
@@ -585,18 +585,18 @@ class ChallengesPanel extends HTMLElement {
       case 'scan-stop': this.stopScan(); return;
       case 'join-yes': this.run(async () => {
         const res = await challenges.acceptInvite(this._previewLink);
+        if (res.type === 'club' && clubs.sync?.()) clubs.push?.().catch(() => null);
+        if (res.type === 'challenge' && res.challenge?.coordinate) await joinChallengeHere(res.challenge.coordinate).catch(() => null);
         this._preview = challenges.openInvite(this._previewLink);
         await this.refreshProgress();
         return res.type === 'club' ? t('ch.join.joinedNote', { name: res.club.card.name }) : t('ch.join.added');
       }); return;
       case 'join-def':
-        challenges.joinChallenge(arg);
-        this.refreshProgress();
+        joinChallengeHere(arg).then(() => this.refreshProgress(), () => {});
         this.render();
         return;
       case 'leave':
-        challenges.leaveChallenge(arg);
-        this.render();
+        leaveChallengeHere(arg).then(() => this.render(), () => this.render());
         return;
       case 'publish-earned':
         this.run(async () => {
@@ -604,7 +604,11 @@ class ChallengesPanel extends HTMLElement {
           return how === 'asked' ? t('ch.done.asked') : t('ch.done.published');
         });
         return;
-      case 'club-remove': clubs.unsubscribe(arg); this.say(t('ch.clubs.removed')); return;
+      case 'club-remove':
+        clubs.unsubscribe(arg);
+        if (clubs.sync?.()) clubs.push?.().catch(() => null);
+        this.say(t('ch.clubs.removed'));
+        return;
       case 'qr': this._qrFor = this._qrFor === arg ? null : arg; this.render(); return;
       case 'details': this._detailsFor = this._detailsFor === arg ? null : arg; this.render(); return;
       case 'withdraw-ask': this._withdrawAsk = arg; this.render(); return;

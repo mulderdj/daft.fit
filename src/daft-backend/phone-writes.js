@@ -28,7 +28,7 @@ import { contentOf, fieldsOf, healthOf, healthOver, stable, versionOf } from './
 import { shoeProblem } from '../training/shoes.js';
 import { bikeProblem } from '../training/bikes.js';
 import { AI_NOTES_MAX, AI_NOTE_LENGTH } from '../training/ai-notes.js';
-import { checkRules, readCoordinate } from '../daft-protocol/challenges.js';
+import { checkRules, parseChallenge, readCoordinate } from '../daft-protocol/challenges.js';
 import { checkStudioBundle } from './studio-bundle.js';
 
 /** @typedef {import('../daft-protocol/device-relay').DeviceWrite} DeviceWrite */
@@ -86,13 +86,14 @@ function planProblem(d) {
  *   toZwo?: (workout: any) => string | null,
  *   isDeleted?: (collection: string, id: string) => Promise<boolean>,
  *   profile?: () => string,
+ *   challenges?: any,
  *   onChange?: (collection: string, id: string) => void,
  *   now?: () => number,
  *   filesPerDay?: number,
  * }} o isDeleted: the phone told computers that this record is gone; profile: whose health data
  * @returns {Required<import('./phone-host.js').Writes> & {shareRequests: () => Promise<any[]>, dropShareRequest: (id: string) => Promise<void>, signRequests: () => Promise<any[]>, dropSignRequest: (id: string) => Promise<void>}}
  */
-function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDeleted = async () => false, profile = () => 'default', onChange = () => {}, now = Date.now, filesPerDay = FILES_PER_DAY }) {
+function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDeleted = async () => false, profile = () => 'default', challenges = null, onChange = () => {}, now = Date.now, filesPerDay = FILES_PER_DAY }) {
   /** @type {Promise<unknown>} one after the other */
   let turn = Promise.resolve();
   /** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
@@ -385,6 +386,41 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
     return OK;
   }
 
+  /**
+   * A paired computer syncs a challenge join or leave back to the phone (LWW).
+   * Signed challenge definitions are verified before keeping; no secret key is touched.
+   * @param {DeviceWrite} w @param {() => boolean} allowed
+   */
+  async function challengeMembership(w, allowed) {
+    const d = w.data ?? {};
+    const keys = Object.keys(d).filter((k) => d[k] !== undefined && d[k] !== null);
+    if (w.op !== 'put' || !readCoordinate(w.id) || !keys.length || !keys.every((k) => k === 'event' || k === 'joinedAt' || k === 'leftAt')) {
+      return no('invalid', 'not a challenge membership change');
+    }
+    const jAt = d.joinedAt !== undefined && d.joinedAt !== null ? d.joinedAt : null;
+    const lAt = d.leftAt !== undefined && d.leftAt !== null ? d.leftAt : null;
+    if ((jAt !== null && (typeof jAt !== 'number' || !Number.isSafeInteger(jAt) || jAt <= 0))
+      || (lAt !== null && (typeof lAt !== 'number' || !Number.isSafeInteger(lAt) || lAt <= 0))
+      || (jAt === null && lAt === null)) {
+      return no('invalid', 'bad challenge membership timestamp');
+    }
+    let parsed = null;
+    if (d.event !== undefined && d.event !== null) {
+      parsed = parseChallenge(/** @type {any} */ (d.event));
+      if (!parsed || parsed.coordinate !== w.id) return no('invalid', 'bad challenge definition');
+    }
+    if (!challenges) return no('error', 'challenges unavailable');
+    if (jAt !== null && !parsed && !challenges.definition(w.id)) return no('deleted', 'no such challenge on the phone');
+    if (!allowed()) return no('revoked', 'access was taken away');
+    try {
+      challenges.applyMembership({ coordinate: w.id, event: parsed?.event ?? null, joinedAt: jAt, leftAt: lAt });
+    } catch {
+      return no('invalid', 'challenge was withdrawn');
+    }
+    onChange('challenges', w.id);
+    return OK;
+  }
+
   /** @param {DeviceWrite} w @param {() => boolean} allowed @returns {Promise<Answer>} */
   async function store(w, allowed) {
     switch (w.collection) {
@@ -395,6 +431,7 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
       case 'wellness': return wellness(w, allowed);
       case 'shoes': return equipment('shoes', w, allowed);
       case 'bikes': return equipment('bikes', w, allowed);
+      case 'challenges': return challengeMembership(w, allowed);
       case 'share-requests': return shareRequest(w, allowed);
       case 'sign-requests': return signRequest(w, allowed);
       default: return no('invalid', 'not supported');

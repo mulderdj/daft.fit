@@ -45,7 +45,7 @@ export const WRITE_KIND = 30078 as const;     // NIP-78, app data
 export const UPLOAD_KIND = 24242 as const;    // Blossom authorization
 export const WRITE_MAX_CONTENT = 512 * 1024;
 
-export const WRITE_COLLECTIONS = Object.freeze(["plan", "workouts", "rides", "ratings", "wellness", "shoes", "bikes", "share-requests", "sign-requests"] as const);
+export const WRITE_COLLECTIONS = Object.freeze(["plan", "workouts", "rides", "ratings", "wellness", "shoes", "bikes", "challenges", "share-requests", "sign-requests"] as const);
 export { PHONE_FEATURES, featuresOf };
 export type WriteCollection = (typeof WRITE_COLLECTIONS)[number];
 

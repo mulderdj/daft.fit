@@ -27,9 +27,10 @@ const STUDIO_TYPES = ['studio-publish', 'trophy-case', 'block-claim', 'quest-cla
  *   signsRequests?: () => boolean,
  *   studioSigns?: () => boolean,
  *   syncsChallenges?: () => boolean,
+ *   joinsChallenges?: () => boolean,
  * }} o sharesRequests: the phone's app takes share requests and this computer has the share scope; signsRequests: the same for sign requests (phone feature `sign`); sharesHealth: the phone allows it; sharesShoes, sharesBikes, sharesNotes: the phone's app knows shoes, bikes, AI notes on rides; rider: whose phone belongs to the profile in use; rideBytes: the file of a ride recorded here
  */
-function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesBikes = () => false, sharesNotes = () => false, sharesRequests = () => false, signsRequests = () => false, studioSigns = () => false, syncsChallenges = () => false }) {
+function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => false, sharesShoes = () => false, sharesBikes = () => false, sharesNotes = () => false, sharesRequests = () => false, signsRequests = () => false, studioSigns = () => false, syncsChallenges = () => false, joinsChallenges = () => false }) {
   const who = () => /** @type {string} */ (rider());
 
   /** the copy with the unconfirmed changes on top @param {'plan' | 'ratings' | 'shoes' | 'bikes'} name @returns {Promise<{records: Map<string, any>, gone: Set<string>}>} */
@@ -130,6 +131,20 @@ function createPhoneLayer({ rider, view, queue, rideBytes, sharesHealth = () => 
     },
     /** whether the phone sends its challenges, organisers and circle names (read-only) */
     syncsChallenges: () => rider() !== null && syncsChallenges(),
+    /** whether the phone takes two-way challenge join/leave changes from this computer */
+    canSyncChallengeJoin: () => rider() !== null && joinsChallenges(),
+    /** queues a join or leave change for the phone (coalesced per challenge coordinate) */
+    async syncChallengeJoin(/** @type {string} */ coordinate, /** @type {{event?: any, joinedAt?: number | null, leftAt?: number | null}} */ data) {
+      if (!rider() || !joinsChallenges()) return false;
+      /** @type {Record<string, any>} */
+      const record = {};
+      if (data.event) record.event = data.event;
+      if (Number.isFinite(data.joinedAt) && Number(data.joinedAt) > 0) record.joinedAt = Number(data.joinedAt);
+      if (Number.isFinite(data.leftAt) && Number(data.leftAt) > 0) record.leftAt = Number(data.leftAt);
+      if (!Object.keys(record).length) return false;
+      await queue.put(who(), [{ collection: 'challenges', id: coordinate, record }]);
+      return true;
+    },
     /** the phone's challenge records: definitions ("d:<coordinate>") and awards ("a:<event id>") */
     challengeRecords: async () => (syncsChallenges() ? view.list(who(), 'challenges') : []),
     /** the phone's circles by name, and whether the rider may post a challenge in each */
