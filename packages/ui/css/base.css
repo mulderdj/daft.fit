@@ -69,6 +69,13 @@ button {
     cursor: pointer;
 }
 
+/* Text boxes grow taller, never wider: a sideways drag breaks the layout on
+ * a phone. Every textarea, present and future, gets this from here; don't
+ * set resize to both/horizontal anywhere (test/textarea-resize.test.js). */
+textarea {
+    resize: vertical;
+}
+
 img,
 svg {
     display: block;
