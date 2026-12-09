@@ -505,6 +505,8 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .cs-quest-btns { display: flex; gap: var(--space-1); }
 .cs-wo-svg { max-width: 100%; height: auto; }
 .cs-crop { display: grid; gap: var(--space-2, 8px); }
+.cs-map { display: block; width: 100%; height: 220px; border-radius: 8px; overflow: hidden; }
+.elev-svg { display: block; width: 100%; height: 96px; color: var(--text-muted, inherit); margin-top: var(--space-2, 8px); }
 .cs-crop input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent, #2e86de); }
 .cs-crop output { font-variant-numeric: tabular-nums; color: var(--text-muted, inherit); }
 .ch-trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-2); }

@@ -189,11 +189,15 @@ describe('<challenge-studio> and <challenge-check>', () => {
     expect(el._s.title).toBe('Morning climb');
     const start = el.querySelector('input[name="cropStart"]');
     const end = el.querySelector('input[name="cropEnd"]');
+    const map = el.querySelector('route-map.cs-map');
+    expect(map).not.toBeNull();
     start.value = '1000';
     start.dispatchEvent(new Event('input', { bubbles: true }));
     end.value = '2000';
     end.dispatchEvent(new Event('input', { bubbles: true }));
     expect(el.querySelector('input[name="cropStart"]')).toBe(start);   // not redrawn: focus stays
+    expect(el.querySelector('route-map.cs-map')).toBe(map);            // the map stays: no reload
+    expect(el.querySelector('[data-cs-seg-figs] svg.elev-svg[aria-label="Elevation profile"]')).not.toBeNull();
     const info = el.querySelector('[data-cs-seg-preview]').textContent;
     expect(info).toMatch(/(0\.99|1\.0\d) km · (9[89]|10[01]) m climb · 3:(19|2\d) on this activity/);   // fixes fall either side of the marks
     const block = el.buildSpec().spec.block;

@@ -1286,6 +1286,7 @@ export const en = Object.freeze({
     'ch.studio.cropAt': '{km} km',
     'ch.studio.cropInfo': '{km} km · {climb} m climb · {time} on this activity',
     'ch.studio.cropNoGps': 'This activity has no GPS track to crop.',
+    'ch.studio.profile': 'Elevation profile',
     'ch.studio.dryRunTitle': 'Test on your rides',
     'ch.studio.dryRunBtn': 'Run test on my rides',
     'ch.studio.dryRunRunning': 'Checking your activities…',

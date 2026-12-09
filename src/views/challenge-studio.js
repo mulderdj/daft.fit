@@ -32,6 +32,8 @@ import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { dryRunDraft, publishStudioChallenge, studioCircles, cropCandidates, activityTrack } from './challenge-actions.js';
 import { cropTrack } from '../daft-backend/segment-crop.js';
+import { elevationProfileSvg } from './charts/elevation-profile.js';
+import './charts/route-map.js';
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({
@@ -545,6 +547,7 @@ class ChallengeStudio extends HTMLElement {
 
     if (s.step === 2) {
       this.innerHTML = `${head}${this.step2Html()}`;
+      this.syncSegmentMap();
       return;
     }
 
@@ -584,8 +587,18 @@ class ChallengeStudio extends HTMLElement {
       </div>` : ''}`;
   }
 
-  /** The segment's drawing and figures; with a crop, the whole activity faintly behind it. */
+  /** The segment on a map you can zoom (full screen), then its elevation profile and figures. */
   segmentPreviewHtml() {
+    const s = this._s;
+    if (!s.segment) return '';
+    return `<div class="cs-segment-preview">
+      <route-map class="cs-map"></route-map>
+      <div data-cs-seg-figs>${this.segmentFiguresHtml()}</div>
+    </div>`;
+  }
+
+  /** The elevation profile (with a crop: the whole activity, the stretch in colour) and the figures line. */
+  segmentFiguresHtml() {
     const s = this._s;
     if (!s.segment) return '';
     const c = s.crop;
@@ -593,10 +606,18 @@ class ChallengeStudio extends HTMLElement {
     const line = cut
       ? t('ch.studio.cropInfo', { km: (cut.lengthM / 1000).toFixed(2), climb: cut.climbM, time: cut.elapsedS === null ? '–' : formatElapsedS(cut.elapsedS) })
       : t('ch.studio.segmentSummary', { km: (s.segment.lengthM / 1000).toFixed(2), start: s.segment.startBearingDeg, finish: s.segment.finishBearingDeg });
-    return `<div class="cs-segment-preview">
-      ${renderSegmentSvg(s.segment.points, s.title || t('ch.studio.block.segment'), c ? c.track : null)}
-      <small class="rm--note">${esc(line)}</small>
-    </div>`;
+    const profile = c ? elevationProfileSvg(c.track, { from: c.from, to: c.to, label: t('ch.studio.profile') }) : '';
+    return `${profile}<small class="rm--note">${esc(line)}</small>`;
+  }
+
+  /** Puts the segment (and, when cropping, the whole activity under it) on the map. */
+  syncSegmentMap() {
+    const s = this._s;
+    const map = /** @type {any} */ (this.querySelector('route-map.cs-map'));
+    if (!map || !s.segment) return;
+    const c = s.crop;
+    map.setCourse?.(c ? thinned(c.track) : [], { muted: true });
+    map.setTrack?.({ points: c ? cropTrack(c.track, c.from, c.to).points : s.segment.points });
   }
 
   /** The cropped stretch as the segment; false when it is too short. */
@@ -1019,8 +1040,12 @@ class ChallengeStudio extends HTMLElement {
         const other = /** @type {HTMLInputElement | null} */ (this.querySelector(`input[name="${k === 'from' ? 'cropStart' : 'cropEnd'}"]`));
         if (other && other !== el) other.value = String(Math.round(s.crop[k]));
       }
+      // the map stays (no reload of its background); its track, the profile and figures follow
       const pv = this.querySelector('[data-cs-seg-preview]');
-      if (pv) pv.innerHTML = this.segmentPreviewHtml();
+      const figs = this.querySelector('[data-cs-seg-figs]');
+      if (figs && s.segment) figs.innerHTML = this.segmentFiguresHtml();
+      else if (pv) pv.innerHTML = this.segmentPreviewHtml();
+      this.syncSegmentMap();
     }
     if (name === 'title' || name === 'description' || name === 'circleNote' || name === 'minSessionMin' || name === 'windowFrom' || name === 'windowTo' || name === 'windowDays'
       || name === 'effortWindow' || name === 'minCompletedPct' || name === 'questMinParts') {
