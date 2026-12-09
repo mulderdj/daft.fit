@@ -94,6 +94,8 @@ export const en = Object.freeze({
     'cride.loading': 'Loading the ride file…',
     'cride.failed': 'The ride file could not be loaded, so there is no map or chart. Check your connection, and that you and {who} have a file server in common under Sharing.',
     'cride.noRoute': 'No route in this ride: it was not shared, or the ride was indoors.',
+    'cride.bike': 'Bike: {name}',
+    'cride.shoes': 'Shoes: {name}',
     'cride.notFound': 'This ride is no longer shared, or you are no longer in its circle.',
     'cride.commentHint': 'Write to everyone in {circle}',
     'cride.noComments': 'No comments yet.',

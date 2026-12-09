@@ -17,6 +17,11 @@ jest.mock('../../src/daft-backend/index.js', () => ({
 jest.mock('../../src/training/fit-records.js', () => ({readRide: () => ({samples: mockState.samples, pauses: []})}));
 jest.mock('../../src/views/analysis/ride-chart.js', () => {});
 jest.mock('../../src/views/charts/route-map.js', () => {});
+jest.mock('../../src/views/analysis/ride-insights.js', () => {});
+jest.mock('../../src/views/analysis/run-insights.js', () => {});
+jest.mock('../../src/views/analysis/interval-table.js', () => {});
+jest.mock('../../src/views/analysis/ride-cards.js', () => {});
+jest.mock('../../src/views/analysis/run-cards.js', () => {});
 jest.mock('../../src/views/confirm.js', () => ({confirmAction: async () => true}));
 jest.mock('../../src/views/rider-pill.js', () => ({placeRiderMenu: () => {}}));
 
@@ -71,6 +76,38 @@ describe('<circle-ride>', () => {
         expect(setTrack.mock.calls[0][0].points).toHaveLength(3);
         el.querySelector('ride-chart').dispatchEvent(new CustomEvent('ride-chart:cursor', {detail: {index: 1}}));
         expect(setCursor).toHaveBeenLastCalledWith({lat: 45, lon: 6});
+    });
+
+    test('with a file: the analysis of one\'s own ride page, read-only; zones and W\' only with the other\'s FTP', async () => {
+        mockState.samples = Array.from({length: 600}, (_, t) => ({t, power: t % 120 < 60 ? 320 : 150, heartRate: 150, cadence: 90, speed: 9, distance: t * 9}));
+        mockState.rides = [ride({file: FILE})];
+        let el = await mount();
+        expect(el.querySelector('interval-table').data.readOnly).toBe(true);
+        expect(el.querySelector('ride-insights').data.summaries).toEqual([]);
+        const cards = el.querySelector('ride-cards').data;
+        expect([cards.analysis.powerZones, cards.analysis.wbal, cards.ftp]).toEqual([null, null, null]);
+        expect(el.querySelector('run-cards')).toBeNull();
+        document.body.innerHTML = '';
+
+        mockState.rides = [ride({file: FILE}, {thresholds: {ftpW: 250, lthrBpm: 165}, gear: 'Grey gravel bike'})];
+        el = await mount();
+        const withFtp = el.querySelector('ride-cards').data;
+        expect(withFtp.ftp).toBe(250);
+        expect(withFtp.analysis.powerZones.length).toBeGreaterThan(0);
+        expect(withFtp.analysis.hrZones.length).toBeGreaterThan(0);
+        expect(el.textContent).toContain('Bike: Grey gravel bike');
+    });
+
+    test('a shared run: pace in the figures, its splits and dynamics, no power zones', async () => {
+        mockState.samples = Array.from({length: 600}, (_, t) => ({t, heartRate: 150, cadence: 85, speed: 3.3, distance: t * 3.3, stanceTime: 250}));
+        mockState.rides = [ride({file: FILE}, {sport: 'running', durationS: 600, distanceM: 1980, gear: 'Trail shoes'})];
+        const el = await mount();
+        expect(el.querySelector('.rp-facts').textContent).toMatch(/Pace5:0\d \/km/);
+        expect(el.querySelector('run-cards').data.run.pace).toBeGreaterThan(0);
+        expect(el.querySelector('run-insights')).not.toBeNull();
+        expect(el.querySelector('ride-chart').data.run).not.toBeNull();
+        expect(el.querySelector('ride-cards').data.analysis.powerZones).toBeNull();
+        expect(el.textContent).toContain('Shoes: Trail shoes');
     });
 
     test('a file without positions: the curves, no map', async () => {

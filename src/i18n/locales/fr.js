@@ -94,6 +94,8 @@ export const fr = Object.freeze({
     'cride.loading': 'Chargement du fichier de la sortie…',
     'cride.failed': 'Le fichier de la sortie n’a pas pu être chargé : ni carte ni graphique. Vérifiez votre connexion, et que vous et {who} avez un serveur de fichiers en commun dans Partage.',
     'cride.noRoute': 'Pas de parcours pour cette sortie : il n’a pas été partagé, ou la sortie était en intérieur.',
+    'cride.bike': 'Vélo : {name}',
+    'cride.shoes': 'Chaussures : {name}',
     'cride.notFound': 'Cette sortie n’est plus partagée, ou vous n’êtes plus dans son cercle.',
     'cride.commentHint': 'Écrire à tout le monde dans {circle}',
     'cride.noComments': 'Pas encore de commentaires.',

@@ -9,7 +9,7 @@
 
 import { xf } from '../../functions.js';
 import { analyseRide } from '../../analysis/ride.js';
-import { analyseRun, isRunSport, fmtPace } from '../../analysis/run.js';
+import { analyseRun, isRunSport, fmtPace, withPace } from '../../analysis/run.js';
 import { subSportName, familyOf } from '../../training/sports.js';
 import { esc, fmtDuration, fmtDay, sportLabel, linkedText } from '../training/format.js';
 import { openRide, rideFromHash } from './open-ride.js';
@@ -64,14 +64,6 @@ function problemText(reason, summary) {
 const RETRY = new Set(['', 'garmin-rate-limited', 'garmin-failed']);
 
 let lastFrom = 'training';
-
-// an interval's or climb's pace (s/km) from the distance it covered
-function withPace(iv, samples) {
-    if(!iv?.stats || iv.start === null || iv.start === undefined) return;
-    const at = i => { for(let k = i; k >= 0; k--) if(Number.isFinite(samples[k]?.distance)) return samples[k].distance; return null; };
-    const d0 = at(iv.start), d1 = at(Math.min(samples.length - 1, iv.end - 1));
-    if(d0 !== null && d1 !== null && d1 > d0 && iv.stats.duration > 0) iv.stats.pace = iv.stats.duration / (d1 - d0) * 1000;
-}
 
 class RidePage extends HTMLElement {
     static source = null;          // set by views.js (ride-source.js); replaced in tests
