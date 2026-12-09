@@ -42,7 +42,14 @@ function trustOf(award, { isClub, knownPeers }) {
 /**
  * @param {{storage: KV, sharing?: any, getSecretKey?: () => Uint8Array | null, getPubkey?: () => string, now?: () => number}} deps
  */
-function createClubs({ storage, sharing, getSecretKey = () => null, getPubkey = () => '', now = Date.now }) {
+/**
+ * getCircleLeaders: the owners and admins of the rider's circles, by pubkey,
+ * with the circle's name; they count as organisers the rider follows (never
+ * the rider themselves: nobody vouches for their own challenges).
+ * @param {{storage: any, sharing: any, getSecretKey?: () => any, getPubkey?: () => string, now?: () => number,
+ *   getCircleLeaders?: () => Map<string, string>}} deps
+ */
+function createClubs({ storage, sharing, getSecretKey = () => null, getPubkey = () => '', now = Date.now, getCircleLeaders = () => new Map() }) {
   /** @returns {ClubsState} */
   function load() {
     try {
@@ -59,7 +66,14 @@ function createClubs({ storage, sharing, getSecretKey = () => null, getPubkey = 
 
   const list = () => load().clubs;
   /** @param {string} pubkey */
-  const isClub = (pubkey) => load().clubs.some((c) => c.pubkey === pubkey);
+  const isClub = (pubkey) => load().clubs.some((c) => c.pubkey === pubkey) || circleLeader(pubkey) !== null;
+  /** the circle this pubkey leads (owner or admin), by name, or null @param {string} pubkey */
+  function circleLeader(pubkey) {
+    if (!pubkey || pubkey === getPubkey()) return null;
+    try { return getCircleLeaders().get(pubkey) ?? null; } catch { return null; }
+  }
+  /** what to call an organiser: its own name, else the circle it leads @param {string} pubkey */
+  const nameOf = (pubkey) => load().clubs.find((c) => c.pubkey === pubkey)?.name || circleLeader(pubkey) || '';
 
   /** @param {{pubkey: string, name?: string}} club */
   function subscribe({ pubkey, name = '' }) {
@@ -117,7 +131,7 @@ function createClubs({ storage, sharing, getSecretKey = () => null, getPubkey = 
   }
 
   return {
-    list, isClub, subscribe, unsubscribe, setSync, push, pull,
+    list, isClub, nameOf, subscribe, unsubscribe, setSync, push, pull,
     sync: () => load().sync,
     /** @param {Award} award @param {Set<string>} [knownPeers] */
     trustOf: (award, knownPeers = new Set()) => trustOf(award, { isClub, knownPeers }),

@@ -88,6 +88,12 @@ const clubs = createClubs({
   sharing,
   getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
   getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
+  // a circle's owner and admins count as organisers its members follow
+  getCircleLeaders: () => {
+    const leaders = new Map();
+    for (const c of shareCircles.list()) if (c.status === 'active') for (const pk of shareCircles.adminsOf(c.id)) if (!leaders.has(pk)) leaders.set(pk, c.name);
+    return leaders;
+  },
 });
 const challenges = createChallenges({
   storage: riderStorage,

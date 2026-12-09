@@ -45,7 +45,7 @@ describe('You page', () => {
         const el = mount();
         section('circles');
         expect(el.querySelector('.you__rows')).toBeNull();
-        expect(el.querySelector('.you__view-head .page-head__title').textContent).toBe('Circles & clubs');
+        expect(el.querySelector('.you__view-head .page-head__title').textContent).toBe('Circles');
         expect(el.querySelector('circles-panel')).not.toBeNull();
         expect(el.querySelector('challenges-panel').getAttribute('section')).toBe('clubs');
         expect(el.querySelector('.you__back').getAttribute('href')).toBe('#you');
