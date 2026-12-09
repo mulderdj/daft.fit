@@ -36,6 +36,7 @@ const EVENT_TYPES = [
     {key: 'gravel', label: 'Gravel'},
     {key: 'mtb', label: 'MTB'},
     {key: 'stage-race', label: 'Stage race'},
+    {key: 'group-ride', label: 'Group ride'},
     {key: 'other', label: 'Event'},
 ];
 

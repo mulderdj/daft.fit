@@ -5,6 +5,11 @@ const ID = 'c'.repeat(32);
 const mockState = {circles: [], rides: [], comments: new Map()};
 const mockRefresh = jest.fn(async () => {});
 const mockPost = jest.fn(async () => {});
+const mockRsvp = jest.fn(async () => {});
+const mockPlan = {entries: [], add: jest.fn(async () => {}), remove: jest.fn(async () => {})};
+jest.mock('../../src/training/history.js', () => ({history: {
+    planEntries: async () => mockPlan.entries, addGoalEvent: (...a) => mockPlan.add(...a), removeGoalEvent: id => mockPlan.remove(id),
+}}));
 jest.mock('../../src/daft-backend/index.js', () => ({
     get shareCircles() {
         return {
@@ -15,6 +20,8 @@ jest.mock('../../src/daft-backend/index.js', () => ({
             may: () => mockState.may,
             isMine: x => x.author === 'me',
             post: (...a) => mockPost(...a),
+            rsvps: () => mockState.rsvps ?? new Map(),
+            rsvp: (...a) => mockRsvp(...a),
             comments: () => mockState.comments,
         };
     },
@@ -68,6 +75,50 @@ describe('<circle-feed>', () => {
         window.addEventListener('ride:open', e => opened(e.detail.id), {once: true});
         el.querySelectorAll('[data-note]')[1].click();
         expect(opened).toHaveBeenCalledWith(`circle:${ID}:${'ab'.repeat(32)}:${'1'.repeat(32)}`);
+    });
+
+    test('a group ride: on top while to come, who comes, and Going puts it in the calendar', async () => {
+        const startAt = Date.now() + 2 * 86400_000;
+        const gr = {circle: ID, post: '4'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'x', createdAt: 1, type: 'ride', text: '', photo: null,
+            ride: {title: 'Sunday loop', startAt, place: 'The church', route: {sha256: 'a'.repeat(64), key: 'k', format: 'gpx', name: 'Loop', distanceM: 62400, climbM: 540}}};
+        mockState.rides = [ride({}, {startMs: Date.now() - 3600_000})];
+        mockState.notes = [gr];
+        mockState.rsvps = new Map([[`30078:${'ab'.repeat(32)}:daft.fit:circle:${ID}:${'4'.repeat(32)}`, [{author: 'cd'.repeat(32), by: 'Cas', answer: 'going', createdAt: 2}]]]);
+        const el = mount();
+        const card = el.querySelector('.af-list > li .cf-post--ride');
+        expect(card).not.toBeNull();
+        expect(card.querySelector('.cg-title').textContent).toBe('Sunday loop');
+        expect(card.querySelector('.cg-place').textContent).toBe('Meet at The church');
+        expect(card.querySelector('.cg-route').textContent).toBe('Loop · 62.4 km · ↑ 540 m');
+        expect(card.querySelector('.cg-count').textContent).toBe('2 going');
+        expect(card.querySelector('[data-rsvp=going]').getAttribute('aria-pressed')).toBe('false');
+        const opened = jest.fn();
+        window.addEventListener('ride:open', opened, {once: true});
+        card.querySelector('[data-rsvp=going]').click();
+        await new Promise(r => setTimeout(r, 0));
+        expect(opened).not.toHaveBeenCalled();
+        expect(mockRsvp).toHaveBeenCalledWith(gr, 'going');
+        expect(mockPlan.add).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+            expect.objectContaining({name: 'Sunday loop', priority: 'C', eventType: 'group-ride'}), `circle:${ID}:${'ab'.repeat(32)}:${'4'.repeat(32)}`);
+        mockPlan.entries = [{id: 'p1', groupRide: `circle:${ID}:${'ab'.repeat(32)}:${'4'.repeat(32)}`}];
+        el.querySelector('[data-rsvp=no]').click();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockRsvp).toHaveBeenLastCalledWith(gr, 'no');
+        expect(mockPlan.remove).toHaveBeenCalledWith('p1');
+        mockPlan.entries = [];
+        mockState.rsvps = undefined;
+    });
+
+    test('a group ride is offered only where the rider may invite', () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        expect(mount().querySelector('[data-ride-open]')).toBeNull();
+        document.body.innerHTML = '';
+        mockState.may = true;
+        const el = mount();
+        el.querySelector('[data-ride-open]').click();
+        const form = el.querySelector('[data-post-form][data-kind=ride]');
+        expect(form.querySelector('[name=start]').value).toMatch(/^\d{4}-\d{2}-\d{2}T09:00$/);
+        expect(form.querySelector('[name=route]').getAttribute('accept')).toContain('.gpx');
     });
 
     test('a new post: in the chosen circle, an announcement only where the rider may', async () => {

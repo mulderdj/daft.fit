@@ -70,4 +70,4 @@ function statsOf(s) {
     return all.flatMap(([key, n, fmt]) => (typeof n === 'number' ? [[t(key), fmt(n)]] : []));
 }
 
-export { circleRideId, isCircleRide, findCircleRide, isNote, photoUrl, commentsOn, imperial, fmtDistance, fmtDate, whoOf, circleOf, statsOf };
+export { circleRideId, isCircleRide, findCircleRide, isNote, photoUrl, commentsOn, imperial, fmtDistance, fmtClimb, fmtDate, whoOf, circleOf, statsOf };

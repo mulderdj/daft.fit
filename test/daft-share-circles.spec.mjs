@@ -355,6 +355,52 @@ test('rides of others: with their name, kept encrypted for offline, gone once ta
   await w.close();
 });
 
+test('group rides: a route along, encrypted; going or not, the newest answer counts; only where the rules allow', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob'), cas = w.rider('Cas');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  for (const r of [bob, cas]) await r.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.refresh();
+  for (const r of [bob, cas]) await r.circles.refresh();
+
+  const startAt = Date.UTC(2026, 11, 13, 8);
+  const gpx = new TextEncoder().encode('<gpx><trk><trkseg><trkpt lat="52.1" lon="5.1"/><trkpt lat="52.2" lon="5.2"/></trkseg></trk></gpx>');
+  await assert.rejects(bob.circles.post({ circle: circle.id, ride: { title: '  ', startAt } }), /title/);
+  const made = await bob.circles.post({ circle: circle.id, text: 'Coffee at km 40',
+    ride: { title: 'Sunday loop', startAt, place: 'The church', route: { bytes: gpx, format: 'gpx', name: 'Loop', distanceM: 13000.4, climbM: 120.6 } } });
+  assert.ok(!JSON.stringify(w.net.wire).includes('Sunday loop'), 'a group ride readable on the relay');
+
+  await owner.circles.refresh();
+  const seen = owner.circles.notes().find((n) => n.type === 'ride');
+  assert.deepEqual([seen.ride.title, seen.ride.startAt, seen.ride.place, seen.ride.route.distanceM, seen.ride.route.climbM, seen.text],
+    ['Sunday loop', startAt, 'The church', 13000, 121, 'Coffee at km 40']);
+  assert.deepEqual(await owner.circles.fetchFile(seen.ride.route), gpx);
+
+  // answers: the newest of each rider counts, and they are not comments
+  await owner.circles.rsvp(seen, 'going');
+  await cas.circles.refresh();
+  await cas.circles.rsvp(cas.circles.notes()[0], 'going');
+  await cas.circles.rsvp(cas.circles.notes()[0], 'no');
+  await bob.circles.refresh();
+  const answers = bob.circles.rsvps().get(`30078:${made.author}:daft.fit:circle:${circle.id}:${made.post}`);
+  assert.deepEqual(answers.map((a) => [a.by, a.answer]).sort(), [['Ann', 'going'], ['Cas', 'no']]);
+  assert.equal([...bob.circles.comments().values()].flat().length, 0, 'an answer is no comment');
+  await assert.rejects(bob.circles.rsvp(bob.circles.notes().find((n) => n.type !== 'ride') ?? { ...made, type: 'post' }, 'going'), /group ride/);
+
+  // only admins may invite: a member's ride is no longer shown, and a new one refused
+  await owner.circles.setRules(circle.id, { rides: 'admins' });
+  await bob.circles.refresh();
+  assert.ok(!owner.circles.notes().some((n) => n.type === 'ride'));
+  await assert.rejects(bob.circles.post({ circle: circle.id, ride: { title: 'Another', startAt } }), /admins/);
+
+  // taken back: the route goes too
+  await owner.circles.setRules(circle.id, { rides: 'all' });
+  await bob.circles.takeBack(made);
+  await owner.circles.refresh();
+  await assert.rejects(owner.circles.fetchFile(seen.ride.route));
+  await w.close();
+});
+
 test('a summary from someone else is checked field by field', () => {
   assert.equal(readSharedSummary(null), null);
   assert.equal(readSharedSummary({ startMs: 'x', durationS: 1 }), null);

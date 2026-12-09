@@ -1,0 +1,116 @@
+// @ts-check
+//
+// Group rides in a circle: who comes, the calendar entry of a rider who does
+// (a C event, so it counts like a training ride, never as a goal to taper
+// for), and an organiser's route file read for its distance, climb and map.
+//
+
+import { shareCircles } from '../daft-backend/index.js';
+import { circlePostCoordinate } from '../daft-protocol/circles.js';
+import { history } from '../training/history.js';
+import { routeFile } from '../workouts/route-file.js';
+import { localCourse } from '../fit/local-course.js';
+import { dateLocale, t } from '../i18n/index.js';
+import { circleRideId, circleOf, whoOf, fmtDistance, fmtClimb } from './circle-rides.js';
+import { esc } from './training/format.js';
+
+/** @typedef {import('./circle-rides.js').CircleNote} CircleNote */
+/** @typedef {{author: string, by: string}} Rider */
+
+/**
+ * Who comes: the organiser unless they said no, and each member whose newest
+ * answer is going; and the rider's own answer (the organiser's is going).
+ * @param {CircleNote} n
+ * @returns {{going: Rider[], mine: 'going' | 'no' | null}}
+ */
+function goingTo(n, all = shareCircles.rsvps()) {
+    const answers = all.get(circlePostCoordinate(n)) ?? [];
+    const said = new Map(answers.map(a => [a.author, a]));
+    /** @type {Rider[]} */
+    const going = said.get(n.author)?.answer === 'no' ? [] : [{author: n.author, by: n.by}];
+    for(const a of answers) if(a.answer === 'going' && a.author !== n.author) going.push({author: a.author, by: a.by});
+    const own = answers.find(a => shareCircles.isMine(a))?.answer;
+    return {going, mine: own ?? (shareCircles.isMine(n) ? 'going' : null)};
+}
+
+/** the day of a moment, where the rider is @param {number} ms */
+function dayOf(ms) {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Puts a group ride in the rider's calendar, once. @param {CircleNote} n */
+async function planGroupRide(n) {
+    const r = n.ride, id = circleRideId(n);
+    if(!r || (await history.planEntries()).some(e => e.groupRide === id)) return;
+    const time = new Date(r.startAt).toLocaleTimeString(dateLocale(), {hour: '2-digit', minute: '2-digit'});
+    await history.addGoalEvent(dayOf(r.startAt), {
+        name: r.title, priority: 'C', eventType: 'group-ride',
+        notes: [time, r.place, circleOf(n)].filter(Boolean).join(' · ').slice(0, 500),
+    }, id);
+}
+
+/** Takes a group ride out of the rider's calendar. @param {CircleNote} n */
+async function unplanGroupRide(n) {
+    const id = circleRideId(n);
+    for(const e of await history.planEntries()) if(e.groupRide === id) await history.removeGoalEvent(e.id);
+}
+
+/** Going or not: the answer goes to the circle, the ride in or out of the calendar. @param {CircleNote} n @param {'going' | 'no'} answer */
+async function answer(n, answer) {
+    await shareCircles.rsvp(n, answer);
+    await (answer === 'going' ? planGroupRide(n) : unplanGroupRide(n));
+}
+
+/** degrees, also from FIT semicircles @param {number} v */
+const degrees = v => (Math.abs(v) > 180 ? v * (180 / 2 ** 31) : v);
+
+/** @param {ReturnType<typeof localCourse.fromTrack>} course */
+function climbOf(course) {
+    let up = 0;
+    const pts = course.pointsSimplified?.length ? course.pointsSimplified : course.points;
+    for(let i = 1; i < pts.length; i++) up += Math.max(0, pts[i].y - pts[i - 1].y);
+    return up;
+}
+
+/**
+ * A route file read: its format, name, distance, climb and track.
+ * @param {Uint8Array} bytes @param {string} [fileName]
+ */
+function readRoute(bytes, fileName = '') {
+    const fit = /\.fit$/i.test(fileName) || (bytes.length > 12 && String.fromCharCode(...bytes.slice(8, 12)) === '.FIT');
+    const text = fit ? '' : new TextDecoder().decode(bytes);
+    if(!fit && !routeFile.isRoute(text, fileName)) throw new Error(t('cgroup.badRoute'));
+    const course = fit ? localCourse.decode(bytes, fileName) : routeFile.parse(text, fileName);
+    const track = course.points.filter(p => Number.isFinite(p.position_lat) && Number.isFinite(p.position_long))
+        .map(p => ({lat: degrees(p.position_lat), lon: degrees(p.position_long), altitude: p.y, distance: p.distance}));
+    if(!(course.meta.distance > 0) || track.length < 2) throw new Error(t('cgroup.badRoute'));
+    const format = /** @type {'gpx' | 'tcx' | 'fit'} */ (fit ? 'fit' : /<TrainingCenterDatabase[\s>]/.test(text.slice(0, 2000)) ? 'tcx' : 'gpx');
+    return {format, name: course.meta.name, distanceM: course.meta.distance, climbM: climbOf(course), track};
+}
+
+/**
+ * When, where, the route's figures, who comes and the rider's answer, with
+ * Going / Not going (a ride that has started takes no answers).
+ * @param {CircleNote} n @param {boolean} [short] the feed's card: who comes as a count
+ */
+function groupRideHtml(n, short = false) {
+    const r = n.ride;
+    if(!r) return '';
+    const {going, mine} = goingTo(n);
+    const when = new Date(r.startAt).toLocaleString(dateLocale(), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
+    const route = r.route ? [r.route.name, fmtDistance(r.route.distanceM), r.route.climbM ? `↑ ${fmtClimb(r.route.climbM)}` : ''].filter(Boolean).join(' · ') : '';
+    const open = r.startAt > Date.now();
+    const button = (/** @type {'going' | 'no'} */ to) => `<button type="button" class="btn ${mine === to ? 'btn--primary' : 'btn--secondary'} cg-answer"
+        data-rsvp="${to}" aria-pressed="${mine === to}">${esc(t(to === 'going' ? 'cgroup.going' : 'cgroup.notGoing'))}</button>`;
+    return `<div class="cg">
+        <p class="cg-title">${esc(r.title)}</p>
+        <p class="cg-when">${esc(when)}</p>
+        ${r.place ? `<p class="cg-place">${esc(t('cgroup.meet', {place: r.place}))}</p>` : ''}
+        ${route ? `<p class="cg-route">${esc(route)}</p>` : ''}
+        <p class="cg-count">${esc(t(going.length === 1 ? 'cgroup.oneGoing' : 'cgroup.nGoing', {n: going.length}))}${short || !going.length ? '' : `: ${esc(going.map(g => whoOf(g)).join(', '))}`}</p>
+        ${open ? `<div class="cluster cg-answers">${button('going')}${button('no')}</div>` : ''}
+    </div>`;
+}
+
+export { goingTo, groupRideHtml, planGroupRide, unplanGroupRide, answer, readRoute, dayOf };
