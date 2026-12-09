@@ -145,6 +145,25 @@ export const SHARE_CATEGORIES: readonly ShareCategory[] = ["power", "hr", "load"
   "cadence", "speed", "elevation", "laps", "dynamics", "sensors", "thresholds", "gear"];
 const SPORTS = new Set(["cycling", "running", "swimming", "walking", "hiking", "rowing", "skiing", "multisport", "other"]);
 
+/**
+ * A ride's sport as shared. The app calls a run "run" (and Garmin "trail_running",
+ * "treadmill_running", "virtual_ride", …): each goes to its family, so a shared run
+ * stays a run (its cadence in steps, its pace). No sport at all: a ride, as before.
+ */
+export function shareSport(value: unknown): string {
+  const v = String(value ?? "").toLowerCase().trim();
+  if (!v) return "cycling";
+  if (SPORTS.has(v)) return v;
+  if (/run|jog/.test(v)) return "running";
+  if (/walk/.test(v)) return "walking";
+  if (/hik/.test(v)) return "hiking";
+  if (/swim/.test(v)) return "swimming";
+  if (/row/.test(v)) return "rowing";
+  if (/ski/.test(v)) return "skiing";
+  if (/cycl|bik|ride/.test(v)) return "cycling";
+  return "other";
+}
+
 export function defaultShareSettings(): ShareSettings {
   return {
     defaultAudience: "private",
@@ -255,7 +274,7 @@ export function redactForShare(
   if (audience === "private") return null;
   const s = normalizeShareSettings(settings);
   const cats = s.categories[audience];
-  const sport = SPORTS.has(String(ride.sport ?? "").toLowerCase()) ? String(ride.sport).toLowerCase() : "cycling";
+  const sport = shareSport(ride.sport);
   const round = (x: unknown) => (num(x) === null ? null : Math.round(x as number));
   const summary: SharedSummary = {
     sport,
