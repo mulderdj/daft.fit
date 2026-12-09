@@ -144,13 +144,13 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
 }
 
 /**
- * This device's activities a segment can be cropped from: outdoor rides and runs, newest first.
- * Whether one has GPS shows only once its file is read (activityTrack).
+ * This device's activities a segment can be cropped from: outdoor rides and runs with a GPS
+ * track, newest first.
  * @returns {Promise<Array<{id: string, name: string, day: string, km: number, sport: string}>>}
  */
 async function cropCandidates() {
   const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
-  return all
+  const candidates = all
     .filter((s) => {
       const fam = familyOf(s);
       if (fam !== 'cycling' && fam !== 'running') return false;
@@ -158,9 +158,21 @@ async function cropCandidates() {
       return Number(s.distance) >= 500;
     })
     .sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
-    .slice(0, 60)
-    .map((s) => ({ id: String(s.id), name: String(s.name ?? ''), day: String(s.day ?? ''), km: Math.round(Number(s.distance) / 100) / 10, sport: familyOf(s) }));
+    .slice(0, 40);
+  // only those with a GPS track: known once the file is read, then remembered
+  const out = [];
+  for (const s of candidates) {
+    const id = String(s.id);
+    if (!gpsKnown.has(id)) {
+      const loaded = await loadForGrading(id, s).catch(() => null);
+      gpsKnown.set(id, Boolean(loaded?.ride.samples?.some((x) => Number.isFinite(x?.lat) && Number.isFinite(x?.lon) && !(x.lat === 0 && x.lon === 0))));
+    }
+    if (gpsKnown.get(id)) out.push({ id, name: String(s.name ?? ''), day: String(s.day ?? ''), km: Math.round(Number(s.distance) / 100) / 10, sport: familyOf(s) });
+  }
+  return out;
 }
+/** @type {Map<string, boolean>} whether a ride's file has GPS */
+const gpsKnown = new Map();
 
 /** An activity's GPS track, measured along the way; empty without GPS. @param {string} id */
 async function activityTrack(id) {
