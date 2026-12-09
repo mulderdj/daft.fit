@@ -61,7 +61,28 @@ export type CircleMessage =
 export interface CirclePostFile { url: string; sha256: string; size: number; key: string }
 /** Phase 9b: the athlete's claim for this ride, so circle members can witness it */
 export interface CirclePostClaim { coordinate: string; proof: string }
-export interface CirclePostPayload { v: number; summary: SharedSummary; file: CirclePostFile | null; claim?: CirclePostClaim; /** the rider's name, for the circle only */ by?: string }
+/** A photo on a post: an encrypted image on the writer's file servers, and its size in pixels. */
+export interface CirclePostPhoto extends CirclePostFile { w: number; h: number }
+/** A post that isn't a ride: some text, a photo or both; an announcement stays on top. */
+export interface CircleNote { type: "post" | "announce"; text: string; photo: CirclePostPhoto | null }
+/** A ride (summary) or a note. Versions before notes skip a post without a summary. */
+export interface CirclePostPayload { v: number; summary?: SharedSummary; file?: CirclePostFile | null; note?: CircleNote; claim?: CirclePostClaim; /** the rider's name, for the circle only */ by?: string }
+
+export const CIRCLE_NOTE_MAX = 4000;
+/** The most a photo may weigh, encrypted: the app shrinks one to well under this. */
+export const CIRCLE_PHOTO_MAX_BYTES = 600_000;
+
+/** A note checked field by field, or null. */
+export function readCircleNote(value: unknown): { type: "post" | "announce"; text: string; photo: { sha256: string; key: string; w: number; h: number } | null } | null {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  if (v.type !== "post" && v.type !== "announce") return null;
+  const text = typeof v.text === "string" ? v.text.trim().slice(0, CIRCLE_NOTE_MAX) : "";
+  const p = (v.photo && typeof v.photo === "object" ? v.photo : {}) as Record<string, unknown>;
+  const file = readCirclePostFile(p);
+  const size = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0 && (n as number) <= 8000;
+  const photo = file && size(p.w) && size(p.h) ? { ...file, w: p.w as number, h: p.h as number } : null;
+  return text || photo ? { type: v.type, text, photo } : null;
+}
 
 export interface Template { kind: number; created_at: number; tags: string[][]; content: string }
 interface SignedEvent extends Template { id: string; pubkey: string; sig: string }
@@ -190,7 +211,7 @@ export async function openCirclePost(
     const [n, c] = event.content.split(".");
     const plain = await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(d as string));
     const payload = JSON.parse(dec.decode(plain)) as CirclePostPayload;
-    if (payload?.v !== CIRCLE_POST_VERSION || !payload.summary) return null;
+    if (payload?.v !== CIRCLE_POST_VERSION || !(payload.summary || readCircleNote(payload.note))) return null;
     return { ...ids, author: event.pubkey, createdAt: event.created_at, payload };
   } catch {
     return null;

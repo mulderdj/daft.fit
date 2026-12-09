@@ -4,12 +4,17 @@
 const ID = 'c'.repeat(32);
 const mockState = {circles: [], rides: [], comments: new Map()};
 const mockRefresh = jest.fn(async () => {});
+const mockPost = jest.fn(async () => {});
 jest.mock('../../src/daft-backend/index.js', () => ({
     get shareCircles() {
         return {
             list: () => mockState.circles,
             get: id => mockState.circles.find(c => c.id === id) ?? null,
             rides: () => mockState.rides,
+            notes: () => mockState.notes,
+            may: () => mockState.may,
+            isMine: x => x.author === 'me',
+            post: (...a) => mockPost(...a),
             comments: () => mockState.comments,
         };
     },
@@ -31,6 +36,8 @@ beforeEach(() => {
     setLocale('en');
     mockState.circles = [{id: ID, name: 'Crew', status: 'active'}];
     mockState.rides = [];
+    mockState.notes = [];
+    mockState.may = false;
     mockState.comments = new Map();
     jest.clearAllMocks();
 });
@@ -39,7 +46,47 @@ afterEach(() => { document.body.innerHTML = ''; });
 describe('<circle-feed>', () => {
     test('nothing without an active circle', () => {
         mockState.circles = [{id: ID, name: 'Crew', status: 'joining'}];
-        expect(mount().innerHTML).toBe('');
+        const el = mount();
+        expect(el.textContent.trim()).toBe('');
+        expect(el.querySelector('[data-post-open]')).toBeNull();
+    });
+
+    test('posts: an announcement on top, the rest by time with the rides; text, never markup; a tap opens it', () => {
+        const note = (over) => ({circle: ID, post: 'e'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'x', type: 'post', text: 'Hi', photo: null, ...over});
+        mockState.rides = [ride()];   // started 7 Dec 2026, 09:00
+        mockState.notes = [
+            note({post: '1'.repeat(32), text: 'Newer than the ride <b>!</b>', createdAt: Date.UTC(2026, 11, 8) / 1000}),
+            note({post: '2'.repeat(32), text: 'Older', createdAt: Date.UTC(2026, 11, 1) / 1000}),
+            note({post: '3'.repeat(32), type: 'announce', text: 'Kit is in', createdAt: Date.UTC(2026, 10, 1) / 1000}),
+        ];
+        const el = mount();
+        const order = [...el.querySelectorAll('.af-list > li')].map(li => li.querySelector('.cf-post__text')?.textContent ?? 'ride');
+        expect(order).toEqual(['Kit is in', 'Newer than the ride <b>!</b>', 'ride', 'Older']);
+        expect(el.querySelector('.cf-post--pinned .cf-badge').textContent).toBe('Announcement');
+        expect(el.querySelector('.cf-post b')).toBeNull();
+        const opened = jest.fn();
+        window.addEventListener('ride:open', e => opened(e.detail.id), {once: true});
+        el.querySelectorAll('[data-note]')[1].click();
+        expect(opened).toHaveBeenCalledWith(`circle:${ID}:${'ab'.repeat(32)}:${'1'.repeat(32)}`);
+    });
+
+    test('a new post: in the chosen circle, an announcement only where the rider may', async () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        const el = mount();
+        el.querySelector('[data-post-open]').click();
+        const form = el.querySelector('[data-post-form]');
+        expect(form.querySelector('[data-announce]').hidden).toBe(true);
+        form.requestSubmit();
+        expect(form.querySelector('[data-post-status]').textContent).toBe('Write something or add a photo.');
+        form.querySelector('textarea').value = 'Who rides Sunday?';
+        form.requestSubmit();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockPost).toHaveBeenCalledWith({circle: ID, text: 'Who rides Sunday?', photo: null, announce: false});
+        expect(el.querySelector('[data-post-form]')).toBeNull();
+
+        mockState.may = true;
+        el.querySelector('[data-post-open]').click();
+        expect(el.querySelector('[data-announce]').hidden).toBe(false);
     });
 
     test('says so when nobody shared a ride yet, and shows one when it arrives', () => {
