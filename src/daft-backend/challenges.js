@@ -201,6 +201,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
    *   joined: Record<string, number>,
    *   earned: Record<string, EarnedCompletion>,
    *   trophyPick: string[],
+   *   withdrawn?: string[],
    * }}
    */
   function load() {
@@ -214,6 +215,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
           joined: s.joined && typeof s.joined === 'object' ? s.joined : {},
           earned: s.earned && typeof s.earned === 'object' ? s.earned : {},
           trophyPick: Array.isArray(s.trophyPick) ? s.trophyPick : [],
+          ...(Array.isArray(s.withdrawn) ? { withdrawn: s.withdrawn } : {}),
         };
       }
     } catch { /* start again */ }
@@ -264,6 +266,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const c = parseChallenge(event);
     if (!c) throw new Error('Not a valid challenge');
     const s = load();
+    if ((s.withdrawn ?? []).includes(c.coordinate)) throw new Error('This challenge was withdrawn');
     const old = s.definitions.map(parseChallenge).find((x) => x?.coordinate === c.coordinate);
     const chosen = old && old.event.created_at >= c.event.created_at ? old : c;
     if (!old || old.event.created_at < c.event.created_at) {
@@ -816,6 +819,68 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     return next;
   }
 
+  /**
+   * Takes a challenge off this device: its definition and joining go; medals already
+   * earned stay. @param {string} coordinate @param {{withdrawn?: boolean}} [opts]
+   */
+  function forget(coordinate, { withdrawn = false } = {}) {
+    const s = load();
+    s.definitions = s.definitions.filter((e) => parseChallenge(e)?.coordinate !== coordinate);
+    delete s.joined[coordinate];
+    if (withdrawn) s.withdrawn = [...new Set([...(s.withdrawn ?? []), coordinate])].slice(-500);
+    save(s);
+  }
+
+  /**
+   * The organiser withdraws their own challenge: a deletion is published, and the
+   * definition leaves this device for good. Members keep the medals they earned.
+   * @param {string} coordinate
+   */
+  async function withdraw(coordinate) {
+    const c = definition(coordinate);
+    if (!c) throw new Error('Unknown challenge');
+    if (c.issuer !== getPubkey()) throw new Error('Only the organiser can withdraw a challenge');
+    await sharing.publish({
+      kind: 5, created_at: nowS(), content: 'Withdrawn by the organiser',
+      tags: [['e', c.event.id], ['a', coordinate], ['k', String(c.event.kind)]],
+    });
+    forget(coordinate, { withdrawn: true });
+  }
+
+  /**
+   * A challenge's leaderboard among given riders (a circle's members): the medals they
+   * chose to publish for it, each rider's best, best first. Read-only.
+   * @param {string} coordinate @param {string[]} athletes
+   * @param {{spec?: any, tier?: Tier}} [about] the challenge, when it is not kept here
+   * @returns {Promise<Array<{athlete: string, medal: Tier | null, value: number | null, at: string, witnesses: number}>>}
+   */
+  async function standings(coordinate, athletes, about = {}) {
+    const who = [...new Set(athletes.filter((p) => /^[0-9a-f]{64}$/.test(p)))].slice(0, 200);
+    if (!who.length) return [];
+    const events = await sharing.query([{ kinds: [AWARD_KIND], authors: who, '#a': [coordinate] }]).catch(() => []);
+    const c = definition(coordinate);
+    const b = (c?.spec ?? about.spec)?.block;
+    const lower = b?.kind === 'segment' || (b?.kind === 'best_effort' && b.metric === 'run_distance_s');
+    /** @param {any} p */
+    const valueOf = (p) => p.segment_time_s ?? p.best_value ?? p.total_value ?? p.compliance_pct ?? null;
+    /** @type {Map<string, {athlete: string, medal: Tier | null, value: number | null, at: string, witnesses: number}>} */
+    const best = new Map();
+    const better = (/** @type {any} */ x, /** @type {any} */ y) => {
+      const r = medalRankOf(x.medal) - medalRankOf(y.medal);
+      if (r) return r > 0;
+      if (x.value !== null && y.value !== null && x.value !== y.value) return lower ? x.value < y.value : x.value > y.value;
+      return x.at < y.at;
+    };
+    for (const e of events) {
+      const a = parseAward(e);
+      if (!a || a.coordinate !== coordinate || !who.includes(a.athlete)) continue;
+      const row = { athlete: a.athlete, medal: /** @type {Tier | null} */ (a.proof.medal ?? c?.rules.tier ?? about.tier ?? null), value: valueOf(a.proof), at: a.proof.completed_at, witnesses: a.witnesses.length };
+      const prev = best.get(a.athlete);
+      if (!prev || better(row, prev)) best.set(a.athlete, row);
+    }
+    return [...best.values()].sort((x, y) => (better(x, y) ? -1 : better(y, x) ? 1 : 0));
+  }
+
   /** Makes and publishes a club card (name and emblem) for the rider's club. @param {{name: string, emblem?: any, id?: string}} card */
   async function createClub({ name, emblem, id }) {
     const template = buildClubCardTemplate({ id: id ?? newChallengeId(), name, ...(emblem ? { emblem } : {}) }, nowS());
@@ -866,6 +931,9 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     keepDefinition,
     joinChallenge,
     leaveChallenge,
+    forget,
+    withdraw,
+    standings,
     isJoined,
     joinedAt,
     joinedChallenges,

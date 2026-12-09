@@ -483,6 +483,7 @@ class RouteMap extends HTMLElement {
         this._points = [];
         /** @type {Array<{lat: number, lon: number}>} */
         this._course = [];
+        this._courseMuted = false;
         /** @type {Array<number | null>} */
         this._grades = [];
         /** @type {number | null} */
@@ -934,9 +935,11 @@ class RouteMap extends HTMLElement {
     /**
      * Set an optional planned course track drawn underneath the live track.
      * @param {Array<{lat: number, lon: number}>} [points]
+     * @param {{muted?: boolean}} [opts] muted: thin and grey, as context (the rest of an activity), not a route to ride
      */
-    setCourse(points = []) {
+    setCourse(points = [], {muted = false} = {}) {
         this._course = (points ?? []).filter(validPoint).map(p => ({lat: p.lat, lon: p.lon}));
+        this._courseMuted = muted;
         this.draw();
     }
 
@@ -1190,6 +1193,13 @@ class RouteMap extends HTMLElement {
             if(i === 0) ctx.moveTo(p.x, p.y);
             else ctx.lineTo(p.x, p.y);
         });
+        if(this._courseMuted) {
+            ctx.strokeStyle = 'rgba(128, 128, 128, 0.75)';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+            return;
+        }
         // the route to ride: a dark edge, then the accent, so it stands out on any map
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
         ctx.lineWidth = 7;

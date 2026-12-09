@@ -143,6 +143,78 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
   return entries;
 }
 
+/**
+ * This device's activities a segment can be cropped from: outdoor rides and runs with a GPS
+ * track, newest first.
+ * @returns {Promise<Array<{id: string, name: string, day: string, km: number, sport: string}>>}
+ */
+async function cropCandidates() {
+  const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
+  const candidates = all
+    .filter((s) => {
+      const fam = familyOf(s);
+      if (fam !== 'cycling' && fam !== 'running') return false;
+      if (/virtual|indoor|trainer|treadmill/i.test(`${s.sport ?? ''} ${s.subSport ?? ''}`)) return false;
+      return Number(s.distance) >= 500;
+    })
+    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
+    .slice(0, 40);
+  // only those with a GPS track: known once the file is read, then remembered
+  const out = [];
+  for (const s of candidates) {
+    const id = String(s.id);
+    if (!gpsKnown.has(id)) {
+      const loaded = await loadForGrading(id, s).catch(() => null);
+      gpsKnown.set(id, Boolean(loaded?.ride.samples?.some((x) => Number.isFinite(x?.lat) && Number.isFinite(x?.lon) && !(x.lat === 0 && x.lon === 0))));
+    }
+    if (gpsKnown.get(id)) out.push({ id, name: String(s.name ?? ''), day: String(s.day ?? ''), km: Math.round(Number(s.distance) / 100) / 10, sport: familyOf(s) });
+  }
+  return out;
+}
+/** @type {Map<string, boolean>} whether a ride's file has GPS */
+const gpsKnown = new Map();
+
+/** An activity's GPS track, measured along the way; empty without GPS. @param {string} id */
+async function activityTrack(id) {
+  const loaded = await loadForGrading(id);
+  if (!loaded) return [];
+  const { trackOf } = await import('../daft-backend/segment-crop.js');
+  return trackOf(loaded.ride.samples ?? []);
+}
+
+/**
+ * The organiser withdraws their own challenge: a deletion is published and their circle
+ * posts of it taken back. Members keep the medals they earned. On a paired computer
+ * the phone signs; the computer lets go of its copy now, and gets it back from the
+ * phone if the rider says no there.
+ * @param {string} coordinate
+ * @returns {Promise<'withdrawn' | 'asked'>}
+ */
+async function withdrawChallenge(coordinate) {
+  const { challenges, shareCircles } = await backend();
+  const phone = await signingPhone();
+  if (phone) {
+    await phone.askToSign({ type: 'challenge-withdraw', coordinate });
+    challenges.forget(coordinate);
+    xf.dispatch('challenges:changed', Date.now());
+    return 'asked';
+  }
+  const { retractPosts } = await import('../daft-backend/sign-requests.js');
+  await challenges.withdraw(coordinate);
+  await retractPosts(shareCircles, coordinate);
+  xf.dispatch('challenges:changed', Date.now());
+  xf.dispatch('circles:changed', Date.now());
+  return 'withdrawn';
+}
+
+/** Takes someone else's challenge off this device (one not joined). @param {string} coordinate */
+async function forgetChallenge(coordinate) {
+  const { challenges } = await backend();
+  if (challenges.isJoined(coordinate)) throw new Error('Leave the challenge first');
+  challenges.forget(coordinate);
+  xf.dispatch('challenges:changed', Date.now());
+}
+
 /** The phone layer when this is a computer that asks its phone to sign. */
 async function signingPhone() {
   if (!platform.desktop) return null;
@@ -542,6 +614,10 @@ async function signRequestsHere() {
 }
 
 export {
+  withdrawChallenge,
+  forgetChallenge,
+  cropCandidates,
+  activityTrack,
   athleteNow,
   athleteForSummary,
   loadForGrading,

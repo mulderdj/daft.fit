@@ -20,10 +20,11 @@ import { renderQrSvg } from '../daft-backend/qr-code.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { proofHeadline } from './challenge-check.js';
-import { publishChallenge, publishEarnedAward, publishTrophies, refreshActiveProgress, verifyPost } from './challenge-actions.js';
+import { publishChallenge, publishEarnedAward, publishTrophies, refreshActiveProgress, verifyPost, withdrawChallenge, forgetChallenge } from './challenge-actions.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
 import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
 import './challenge-studio.js';
+import './challenge-details.js';
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
@@ -105,6 +106,8 @@ class ChallengesPanel extends HTMLElement {
     /** @type {any} */ this._preview = null;
     this._previewLink = '';
     /** @type {string | null} */ this._qrFor = null;
+    /** @type {string | null} the challenge whose details are open */ this._detailsFor = null;
+    /** @type {string | null} the challenge asked to be withdrawn, waiting for a yes */ this._withdrawAsk = null;
     /** @type {any} */ this._builder = null;
     this._studio = false;
     /** @type {typeof TABS[number]} */ this._tab = 'active';
@@ -230,9 +233,11 @@ class ChallengesPanel extends HTMLElement {
           ${bar}${stages}
           <div class="ch-actions ch-active-actions">
             ${earn && !earn.publishedEventId ? `<button type="button" class="btn rm--btn" data-ch="publish-earned" data-arg="${esc(c.coordinate)}">${esc(t('ch.done.publishAward'))}</button>` : ''}
+            <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="details" data-arg="${esc(c.coordinate)}" aria-expanded="${this._detailsFor === c.coordinate}">${esc(t(this._detailsFor === c.coordinate ? 'ch.det.hide' : 'ch.det.show'))}</button>
             <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
             <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="leave" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.leave'))}</button>
           </div>
+          ${this._detailsFor === c.coordinate ? `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(memberName(c.issuer))}"></challenge-details>` : ''}
           ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}
         </article>`;
       }).join('')}</div>` : `<p class="rm--note">${esc(t('ch.active.none'))}</p>`}`;
@@ -368,6 +373,12 @@ class ChallengesPanel extends HTMLElement {
           <small>${esc(c.issuer === me ? t('ch.list.yours') : clubs.isClub(c.issuer) ? t('ch.list.club', { name: clubs.nameOf(c.issuer) }) : t('ch.list.other'))}</small></span>
         ${joined ? '' : `<button type="button" class="btn rm--btn" data-ch="join-def" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.join'))}</button>`}
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
+        ${c.issuer === me ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="withdraw-ask" data-arg="${esc(c.coordinate)}">${esc(t('ch.withdraw'))}</button>`
+          : joined ? '' : `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="forget" data-arg="${esc(c.coordinate)}">${esc(t('ch.forget'))}</button>`}
+        ${this._withdrawAsk === c.coordinate ? `<div class="ch-confirm" role="alertdialog" aria-label="${esc(t('ch.withdraw'))}">
+          <p>${esc(t('ch.withdrawAsk'))}</p>
+          <div class="ch-actions"><button type="button" class="btn rm--btn" data-ch="withdraw" data-arg="${esc(c.coordinate)}">${esc(t('ch.withdrawYes'))}</button>
+          <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="withdraw-no">${esc(t('ch.cancel'))}</button></div></div>` : ''}
         ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}</li>`;
       }).join('')}</ul>` : `<p class="rm--note">${esc(t('ch.list.none'))}</p>`}
       <div class="ch-actions ch-actions--start">
@@ -595,6 +606,16 @@ class ChallengesPanel extends HTMLElement {
         return;
       case 'club-remove': clubs.unsubscribe(arg); this.say(t('ch.clubs.removed')); return;
       case 'qr': this._qrFor = this._qrFor === arg ? null : arg; this.render(); return;
+      case 'details': this._detailsFor = this._detailsFor === arg ? null : arg; this.render(); return;
+      case 'withdraw-ask': this._withdrawAsk = arg; this.render(); return;
+      case 'withdraw-no': this._withdrawAsk = null; this.render(); return;
+      case 'withdraw':
+        this._withdrawAsk = null;
+        withdrawChallenge(arg).then((how) => { this.say(t(how === 'asked' ? 'ch.withdrawAsked' : 'ch.withdrawn')); this.render(); }, (e) => this.say(e?.message ?? String(e)));
+        return;
+      case 'forget':
+        forgetChallenge(arg).then(() => { this.say(t('ch.forgotten')); this.render(); }, (e) => this.say(e?.message ?? String(e)));
+        return;
       case 'copy': navigator.clipboard?.writeText(arg).then(() => this.say(t('ch.qr.copied')), () => this.say(arg)); return;
       case 'print': this.printQr(b); return;
       case 'studio': this._studio = true; this._builder = null; this._flash = ''; this.render(); return;

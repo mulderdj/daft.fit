@@ -30,7 +30,10 @@ import { zwo } from '../workouts/zwo.js';
 import { toZwo } from '../workouts/formats.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
-import { dryRunDraft, publishStudioChallenge, studioCircles } from './challenge-actions.js';
+import { dryRunDraft, publishStudioChallenge, studioCircles, cropCandidates, activityTrack } from './challenge-actions.js';
+import { cropTrack, elevationSamples } from '../daft-backend/segment-crop.js';
+import { elevationProfileSvg } from './charts/elevation-profile.js';
+import './charts/route-map.js';
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({
@@ -148,18 +151,27 @@ function formatBlockValue(blockKind, metric, raw) {
   }
 }
 
+/** At most ~600 points, for drawing a whole activity. @template T @param {ReadonlyArray<T>} pts @returns {T[]} */
+function thinned(pts) {
+  const step = Math.max(1, Math.ceil(pts.length / 600));
+  return pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+}
+
 /**
  * Pure offline SVG preview of a segment track (no map tiles, zero network calls).
  * @param {ReadonlyArray<{lat: number, lon: number}>} points
  * @param {string} [label]
+ * @param {ReadonlyArray<{lat: number, lon: number}> | null} [context] the whole activity, drawn faintly behind
  */
-function renderSegmentSvg(points, label = '') {
+function renderSegmentSvg(points, label = '', context = null) {
   if (!points || points.length < 2) return '';
-  const midLat = points[Math.floor(points.length / 2)].lat;
+  const frame = context && context.length >= 2 ? context : points;   // the whole activity, when cropping
+  const midLat = frame[Math.floor(frame.length / 2)].lat;
   const cos0 = Math.cos((midLat * Math.PI) / 180);
   const xy = points.map((p) => ({ x: p.lon * cos0, y: -p.lat }));
+  const frameXY = frame === points ? xy : thinned(frame).map((p) => ({ x: p.lon * cos0, y: -p.lat }));
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const p of xy) {
+  for (const p of frameXY) {
     if (p.x < minX) minX = p.x;
     if (p.x > maxX) maxX = p.x;
     if (p.y < minY) minY = p.y;
@@ -177,6 +189,7 @@ function renderSegmentSvg(points, label = '') {
   });
   const mapped = xy.map(mapPt);
   const d = mapped.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
+  const ctx = frame === points ? '' : frameXY.map(mapPt).map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
   const start = mapped[0];
   const finish = mapped[mapped.length - 1];
   const midIdx = Math.floor(mapped.length / 2);
@@ -187,6 +200,7 @@ function renderSegmentSvg(points, label = '') {
 
   return `<svg class="cs-seg-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${aria}>
     <rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="8" fill="var(--surface-2, #1b1f24)" stroke="var(--line, #2d333b)"/>
+    ${ctx ? `<path d="${ctx}" fill="none" stroke="var(--text-muted, #8b949e)" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
     <path d="${d}" fill="none" stroke="var(--accent, #2e86de)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     <g transform="translate(${midPt.x} ${midPt.y}) rotate(${ang.toFixed(1)})">
       <path d="M-4 -4 L4 0 L-4 4" fill="none" stroke="var(--text, #fff)" stroke-width="2" stroke-linecap="round"/>
@@ -290,6 +304,10 @@ function defaultStudioState() {
     limits: { minDurationMin: '', maxAvgHrBpm: '', maxAvgHrPctLthr: '', maxDriftPct: '', minWbalPct: '' },
     /** @type {ReturnType<typeof segmentFromTrack> | null} */
     segment: null,
+    /** @type {Array<{id: string, name: string, day: string, km: number, sport: string}> | null} activities to crop from */
+    cropList: null,
+    /** @type {{id: string, track: import('../daft-backend/segment-crop.js').TrackPoint[], from: number, to: number} | null} */
+    crop: null,
     /** @type {any} */
     dryRun: null,
     dryRunning: false,
@@ -400,6 +418,8 @@ class ChallengeStudio extends HTMLElement {
         gateM: s.segment.gateM,
         corridorM: s.segment.corridorM,
         minCoveragePct: s.segment.minCoveragePct,
+        // a cropped stretch carries its profile, so members see the climb too
+        ...(s.crop ? (() => { const e = elevationSamples(cropTrack(s.crop.track, s.crop.from, s.crop.to).points); return e ? { elevation: e } : {}; })() : {}),
         medals,
       };
       if (!s.segment.inline && s.segment.assetBytes) {
@@ -529,6 +549,7 @@ class ChallengeStudio extends HTMLElement {
 
     if (s.step === 2) {
       this.innerHTML = `${head}${this.step2Html()}`;
+      this.syncSegmentMap();
       return;
     }
 
@@ -538,6 +559,83 @@ class ChallengeStudio extends HTMLElement {
     }
 
     this.innerHTML = `${head}${this.step4Html()}`;
+  }
+
+  /** "Or crop one of my activities": the list, then two sliders along the chosen one. */
+  cropHtml() {
+    const s = this._s;
+    if (s.cropList === null) {
+      s.cropList = [];
+      cropCandidates().then((list) => { s.cropList = list; if (s.step === 2 && s.blockKind === 'segment') this.render(); }).catch(() => {});
+    }
+    if (!s.cropList.length && !s.crop) return '';
+    const c = s.crop;
+    const total = c && c.track.length ? Math.floor(c.track[c.track.length - 1].d) : 0;
+    const km = (/** @type {number} */ m) => t('ch.studio.cropAt', { km: (m / 1000).toFixed(2) });
+    return `<label class="field">${esc(t('ch.studio.cropFrom'))}
+        <select class="input" name="cropFrom">
+          <option value="">${esc(t('ch.studio.cropPick'))}</option>
+          ${s.cropList.map((a) => `<option value="${esc(a.id)}" ${c?.id === a.id ? 'selected' : ''}>${esc(`${a.day} · ${a.name} · ${a.km} km`)}</option>`).join('')}
+        </select>
+      </label>
+      ${c && total < 50 ? `<p class="rm--note" role="status">${esc(t('ch.studio.cropNoGps'))}</p>` : ''}
+      ${c && total >= 50 ? `<div class="cs-crop">
+        <label class="field"><span>${esc(t('ch.studio.cropStart'))} <output data-cs-crop-out="from">${esc(km(c.from))}</output></span>
+          <input type="range" name="cropStart" min="0" max="${total}" step="10" value="${Math.round(c.from)}">
+        </label>
+        <label class="field"><span>${esc(t('ch.studio.cropFinish'))} <output data-cs-crop-out="to">${esc(km(c.to))}</output></span>
+          <input type="range" name="cropEnd" min="0" max="${total}" step="10" value="${Math.round(c.to)}">
+        </label>
+      </div>` : ''}`;
+  }
+
+  /** The segment on a map you can zoom (full screen), then its elevation profile and figures. */
+  segmentPreviewHtml() {
+    const s = this._s;
+    if (!s.segment) return '';
+    return `<div class="cs-segment-preview">
+      <route-map class="cs-map"></route-map>
+      <div data-cs-seg-figs>${this.segmentFiguresHtml()}</div>
+    </div>`;
+  }
+
+  /** The elevation profile (with a crop: the whole activity, the stretch in colour) and the figures line. */
+  segmentFiguresHtml() {
+    const s = this._s;
+    if (!s.segment) return '';
+    const c = s.crop;
+    const cut = c ? cropTrack(c.track, c.from, c.to) : null;
+    const line = cut
+      ? t('ch.studio.cropInfo', { km: (cut.lengthM / 1000).toFixed(2), climb: cut.climbM, time: cut.elapsedS === null ? '–' : formatElapsedS(cut.elapsedS) })
+      : t('ch.studio.segmentSummary', { km: (s.segment.lengthM / 1000).toFixed(2), start: s.segment.startBearingDeg, finish: s.segment.finishBearingDeg });
+    const profile = c ? elevationProfileSvg(c.track, { from: c.from, to: c.to, label: t('ch.studio.profile') }) : '';
+    return `${profile}<small class="rm--note">${esc(line)}</small>`;
+  }
+
+  /** Puts the segment (and, when cropping, the whole activity under it) on the map. */
+  syncSegmentMap() {
+    const s = this._s;
+    const map = /** @type {any} */ (this.querySelector('route-map.cs-map'));
+    if (!map || !s.segment) return;
+    const c = s.crop;
+    map.setCourse?.(c ? thinned(c.track) : [], { muted: true });
+    map.setTrack?.({ points: c ? cropTrack(c.track, c.from, c.to).points : s.segment.points });
+  }
+
+  /** The cropped stretch as the segment; false when it is too short. */
+  applyCrop() {
+    const s = this._s;
+    const c = s.crop;
+    if (!c) return false;
+    try {
+      s.segment = segmentFromTrack(cropTrack(c.track, c.from, c.to).points);
+      s.error = '';
+    } catch (err) {
+      s.segment = null;
+      s.error = err instanceof Error ? err.message : String(err);
+    }
+    s.dryRun = null;
+    return Boolean(s.segment);
   }
 
   step2Html() {
@@ -564,14 +662,8 @@ class ChallengeStudio extends HTMLElement {
         <label class="field">${esc(t('ch.studio.segmentFile'))}
           <input class="input" type="file" name="segmentFile" accept=".gpx,.tcx,.fit,application/gpx+xml,application/octet-stream">
         </label>
-        ${s.segment ? `<div class="cs-segment-preview">
-          ${renderSegmentSvg(s.segment.points, s.title || t('ch.studio.block.segment'))}
-          <small class="rm--note">${esc(t('ch.studio.segmentSummary', {
-            km: (s.segment.lengthM / 1000).toFixed(2),
-            start: s.segment.startBearingDeg,
-            finish: s.segment.finishBearingDeg,
-          }))}</small>
-        </div>` : ''}
+        ${this.cropHtml()}
+        <div data-cs-seg-preview>${this.segmentPreviewHtml()}</div>
       </div>` : editor !== null ? editor : `<label class="field">${esc(t('ch.studio.metric'))}
         <select class="input" name="metric">
           ${TOTAL_METRICS.map((m) => `<option value="${m}" ${s.metric === m ? 'selected' : ''}>${esc(t(`ch.studio.metric.${m}`))}</option>`).join('')}
@@ -937,6 +1029,26 @@ class ChallengeStudio extends HTMLElement {
     const s = this._s;
     const name = el.name;
     if (!name) return;
+    if ((name === 'cropStart' || name === 'cropEnd') && s.crop) {
+      // in place, so the slider keeps focus under the keyboard
+      const v = Number(el.value);
+      if (name === 'cropStart') { s.crop.from = v; if (s.crop.to < v + 50) s.crop.to = v + 50; }
+      else { s.crop.to = v; if (s.crop.from > v - 50) s.crop.from = Math.max(0, v - 50); }
+      this.applyCrop();
+      const km = (/** @type {number} */ m) => t('ch.studio.cropAt', { km: (m / 1000).toFixed(2) });
+      for (const k of /** @type {const} */ (['from', 'to'])) {
+        const out = this.querySelector(`[data-cs-crop-out="${k}"]`);
+        if (out) out.textContent = km(s.crop[k]);
+        const other = /** @type {HTMLInputElement | null} */ (this.querySelector(`input[name="${k === 'from' ? 'cropStart' : 'cropEnd'}"]`));
+        if (other && other !== el) other.value = String(Math.round(s.crop[k]));
+      }
+      // the map stays (no reload of its background); its track, the profile and figures follow
+      const pv = this.querySelector('[data-cs-seg-preview]');
+      const figs = this.querySelector('[data-cs-seg-figs]');
+      if (figs && s.segment) figs.innerHTML = this.segmentFiguresHtml();
+      else if (pv) pv.innerHTML = this.segmentPreviewHtml();
+      this.syncSegmentMap();
+    }
     if (name === 'title' || name === 'description' || name === 'circleNote' || name === 'minSessionMin' || name === 'windowFrom' || name === 'windowTo' || name === 'windowDays'
       || name === 'effortWindow' || name === 'minCompletedPct' || name === 'questMinParts') {
       s[name] = el.value;
@@ -963,7 +1075,25 @@ class ChallengeStudio extends HTMLElement {
     const el = /** @type {HTMLInputElement} */ (e.target);
     const s = this._s;
     const name = el.name;
+    if (name === 'cropFrom') {
+      const id = el.value;
+      s.crop = null;
+      s.segment = null;
+      if (id) {
+        const track = await activityTrack(id).catch(() => []);
+        const total = track.length ? track[track.length - 1].d : 0;
+        // a first stretch to move from: the first 2 km, or all of a shorter one
+        s.crop = { id, track, from: 0, to: Math.min(total, 2000) };
+        // the activity's name as a first title, unless the rider typed one of their own
+        const names = new Set((s.cropList ?? []).map((x) => x.name.slice(0, TITLE_MAX_CHARS)));
+        const a = s.cropList?.find((x) => x.id === id);
+        if (total >= 50 && this.applyCrop() && a?.name && (!s.title.trim() || names.has(s.title))) s.title = a.name.slice(0, TITLE_MAX_CHARS);
+      }
+      this.render();
+      return;
+    }
     if (name === 'segmentFile' && el.files?.[0]) {
+      s.crop = null;
       try {
         const { points, name: trackName } = await readTrackFromFile(el.files[0]);
         s.segment = segmentFromTrack(points);

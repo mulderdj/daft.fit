@@ -205,6 +205,12 @@ test('v2 definitions: canonical JSON spec, scale & limits validation, <8 KB cap,
     v: 2, gv: 2,
     block: { kind: 'segment', polyline: poly, lengthM: 1000, startBearingDeg: 0, finishBearingDeg: 0, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { bronze: 600, gold: 900 } },
   }), /out of order/);
+  // a segment may carry its elevation profile: whole metres, 2..120 of them
+  const segBlock = { kind: 'segment', polyline: poly, lengthM: 1000, startBearingDeg: 0, finishBearingDeg: 0, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { gold: 300 } };
+  assert.deepEqual(checkSpecV2({ v: 2, gv: 2, block: { ...segBlock, elevation: [210, 250, 305] } }).block.elevation, [210, 250, 305]);
+  for (const elevation of [[200], Array(121).fill(1), [200, 200.5], [200, 9001], 'x']) {
+    assert.throws(() => checkSpecV2({ v: 2, gv: 2, block: { ...segBlock, elevation } }), /Bad segment elevation/);
+  }
 
   // CircleNote accepts v2 challenge + encrypted asset metadata
   const blobEv = finalizeEvent(buildChallengeV2Template({
@@ -451,4 +457,82 @@ test('phone signer: rides are graded again with the thresholds kept from their o
   await signer.confirm({ id: 'q', type: 'block-claim', coordinate: 'c', rideIds: ['r1'] });
   assert.equal(seen[0].summary.lthr, 160);
   assert.deepEqual([seen[0].athlete.lthr, seen[0].athlete.runningPace], [160, 250]);
+});
+
+test('withdraw: only the organiser; a deletion is published, the copy goes for good, medals stay; remove is local', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { createSignRequests } = await import('../src/daft-backend/sign-requests.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const published = [];
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { assertNoSecrets(v); m.set(k, String(v)); } }; };
+  const sharing = { async publish(t) { assertNoSecrets(t); const event = finalizeEvent(t, sk); published.push(event); return { event }; }, async query() { return []; } };
+  let clock = 1_765_300_000_000;
+  const ch = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  const mine = await ch.createV2({ id: '5'.repeat(16), title: 'Mine', sport: 'cycling', spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { gold: 10_000 } } } });
+  ch.joinChallenge(mine.coordinate);
+  const ride = { start: clock + 5000, sport: 'cycling', pauses: [], samples: Array.from({ length: 1301 }, (_, t) => ({ t, distance: t * 8, power: 200 })) };
+  await ch.autoGradeRides([{ rideId: 'r', ride, fitBytes: new TextEncoder().encode('ride'), athlete: {} }]);
+  assert.equal(ch.earned().find((e) => e.coordinate === mine.coordinate)?.medal, 'gold');
+  const other = finalizeEvent(buildChallengeTemplate(RULES, T), club);
+  const theirs = ch.keepDefinition(other);
+
+  await assert.rejects(() => ch.withdraw(theirs.coordinate), /Only the organiser/);
+
+  // through the phone: the rider's yes withdraws it and takes back only their own posts of it
+  const takenBack = [];
+  const notes = [
+    { circle: 'c1', post: 'p1', challenge: mine.event, mine: true },
+    { circle: 'c1', post: 'p2', challenge: mine.event, mine: false },
+    { circle: 'c1', post: 'p3', challenge: other, mine: true },
+  ];
+  const signer = createSignRequests({
+    challenges: ch, witnessing: {}, loadRide: async () => null, athlete: () => ({}), drop: async () => {},
+    circles: { notes: () => notes, isMine: (n) => n.mine, takeBack: async (n) => { takenBack.push(n.post); } },
+  });
+  await signer.confirm({ id: 'w', type: 'challenge-withdraw', coordinate: mine.coordinate });
+  const del = published.filter((e) => e.kind === 5).at(-1);
+  assert.deepEqual(del.tags.find((t) => t[0] === 'a'), ['a', mine.coordinate]);
+  assert.deepEqual(del.tags.find((t) => t[0] === 'e'), ['e', mine.event.id]);
+  assert.deepEqual(takenBack, ['p1']);
+  assert.equal(ch.definition(mine.coordinate), null);
+  assert.equal(ch.isJoined(mine.coordinate), false);
+  assert.equal(ch.earned().find((e) => e.coordinate === mine.coordinate)?.medal, 'gold', 'medals stay');
+  assert.throws(() => ch.keepDefinition(mine.event), /withdrawn/, 'never comes back');
+
+  // remove: someone else's, off this device only; it can be kept again later
+  const before = published.length;
+  ch.forget(theirs.coordinate);
+  assert.equal(ch.definition(theirs.coordinate), null);
+  assert.equal(published.length, before, 'nothing published');
+  assert.ok(ch.keepDefinition(other));
+});
+
+test('leaderboard: members\' published medals only, each one\'s best, fastest first for a segment', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { buildAwardTemplate, buildChallengeV2Template } = await import('../src/daft-protocol/challenges.js');
+  const org = generateSecretKey();
+  const line = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
+  const ev = finalizeEvent(buildChallengeV2Template({ id: '4'.repeat(16), title: 'Col', sport: 'cycling', spec: { v: 2, gv: 2,
+    block: { kind: 'segment', polyline: line, lengthM: 1200, startBearingDeg: 10, finishBearingDeg: 20, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { bronze: 600, silver: 480, gold: 360 } } } }, T), org);
+  const coordinate = parseChallenge(ev).coordinate;
+  const [ann, bob, cy, eve] = [1, 2, 3, 4].map(() => generateSecretKey());
+  const award = (sk, medal, time, day) => finalizeEvent(buildAwardTemplate({ athlete: getPublicKey(sk), coordinate, createdAt: T + day, proof: {
+    v: 2, gv: 2, medal, fit_sha256_prefix: 'abcdefabcdef', completed_at: `2026-12-0${day}T10:00:00Z`, duration_s: Math.round(time), compliance_pct: null,
+    cardiac_drift_pct: null, min_w_bal_pct: null, segment_time_s: time, start_offset_s: 10, finish_offset_s: 10 + time, coverage_pct: 100 } }), sk);
+  const relay = [award(ann, 'silver', 452.5, 1), award(ann, 'gold', 351, 3), award(bob, 'gold', 340.2, 2), award(cy, 'bronze', 590, 1), award(eve, 'gold', 300, 1)];
+  let asked = null;
+  const sharing = { async publish() { throw new Error('read-only'); }, async query(f) { asked = f; return relay.filter((e) => f[0].authors.includes(e.pubkey)); } };
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  const pk = getPublicKey(generateSecretKey());
+  const ch = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk });
+  const members = [ann, bob, cy].map(getPublicKey);
+  const rows = await ch.standings(coordinate, members, { spec: parseChallenge(ev).spec });
+  assert.deepEqual(asked[0]['#a'], [coordinate]);
+  assert.deepEqual(rows.map((r) => [r.athlete, r.medal, r.value]), [
+    [getPublicKey(bob), 'gold', 340.2], [getPublicKey(ann), 'gold', 351], [getPublicKey(cy), 'bronze', 590],
+  ], 'eve is not in the circle; ann counts once, with her best');
 });

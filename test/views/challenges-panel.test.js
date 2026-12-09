@@ -8,6 +8,9 @@ const mockFRIEND = 'b'.repeat(64);
 const mockCLUB = 'c'.repeat(64);
 const mockCoord = (n) => `30009:${mockCLUB}:daft.fit:challenge:${String(n).repeat(16)}`;
 let mockPick = [];
+let mockDefs = [];
+const mockWithdraw = jest.fn(async () => 'withdrawn');
+const mockForget = jest.fn(async () => {});
 const mockSetPick = jest.fn((ids) => { mockPick = ids; return ids; });
 const mockAward = {
   id: 'e'.repeat(64), issuer: mockCLUB, athlete: mockME, coordinate: mockCoord(1), trust: 'curated', createdAt: 1,
@@ -26,7 +29,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
     trophySelection: () => mockPick,
     setTrophySelection: (ids) => mockSetPick(ids),
     questStages: () => [{ quest: mockQuestDef, parts: [{ coordinate: mockCoord(1), challenge: mockStage(1, 'Stage one'), medal: 'silver' }, { coordinate: mockCoord(2), challenge: mockStage(2, 'Stage two'), medal: null }], next: [{ coordinate: mockCoord(2) }], medal: null }],
-    definitions: () => [],
+    definitions: () => mockDefs,
     openInvite: () => null,
   },
   clubs: { list: () => [], nameOf: () => '', isClub: () => true },
@@ -42,6 +45,7 @@ jest.mock('../../src/views/challenge-actions.js', () => ({
   publishChallenge: jest.fn(), publishEarnedAward: jest.fn(), verifyPost: jest.fn(),
   refreshActiveProgress: jest.fn(async () => ({ newlyEarned: [], progress: {} })),
   dryRunDraft: jest.fn(), publishStudioChallenge: jest.fn(), completedBy: jest.fn(), claimFor: jest.fn(),
+  withdrawChallenge: (...a) => mockWithdraw(...a), forgetChallenge: (...a) => mockForget(...a),
 }));
 
 import { setLocale } from '../../src/i18n/index.js';
@@ -51,6 +55,30 @@ const tab = (el, k) => el.querySelector(`[data-ch="tab"][data-arg="${k}"]`);
 
 describe('<challenges-panel> Athlete Hub', () => {
   beforeEach(() => { setLocale('en'); document.body.innerHTML = ''; mockPick = []; mockSetPick.mockClear(); });
+
+  test('your own challenge can be withdrawn after a yes; someone else\'s can be removed from this device', async () => {
+    const mine = { ...mockStage(7, 'My climb'), issuer: mockME, coordinate: `30009:${mockME}:daft.fit:challenge:${'7'.repeat(16)}`, event: {} };
+    const theirs = { ...mockStage(8, 'Club loop'), issuer: mockCLUB, event: {} };
+    mockDefs = [mine, theirs];
+    const el = document.createElement('challenges-panel');
+    el.setAttribute('section', 'challenges');
+    document.body.append(el);
+    tab(el, 'join').click();
+    const ask = el.querySelector(`[data-ch="withdraw-ask"][data-arg="${mine.coordinate}"]`);
+    expect(el.querySelector(`[data-ch="withdraw-ask"][data-arg="${theirs.coordinate}"]`)).toBeNull();
+    ask.click();
+    expect(el.textContent).toContain('Members keep the medals they earned.');
+    el.querySelector('[data-ch="withdraw-no"]').click();
+    expect(el.querySelector('[data-ch="withdraw"]')).toBeNull();
+    expect(mockWithdraw).not.toHaveBeenCalled();
+    el.querySelector(`[data-ch="withdraw-ask"][data-arg="${mine.coordinate}"]`).click();
+    el.querySelector('[data-ch="withdraw"]').click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockWithdraw).toHaveBeenCalledWith(mine.coordinate);
+    el.querySelector(`[data-ch="forget"][data-arg="${theirs.coordinate}"]`).click();
+    expect(mockForget).toHaveBeenCalledWith(theirs.coordinate);
+    mockDefs = [];
+  });
 
   test('three tabs; Active shows the quest mockStage map', () => {
     const el = document.createElement('challenges-panel');

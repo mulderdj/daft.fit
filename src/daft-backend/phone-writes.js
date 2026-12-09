@@ -367,7 +367,8 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
         || (d.type === 'block-claim' && keys === 'coordinate,rideIds,type' && !!readCoordinate(String(d.coordinate)) && Array.isArray(d.rideIds)
           && d.rideIds.length >= 1 && d.rideIds.length <= 120 && d.rideIds.every((/** @type {any} */ x) => typeof x === 'string' && !!x && x.length <= SYNC_MAX_ID_LENGTH))
         || (d.type === 'quest-claim' && keys === 'coordinate,partAwardIds,type' && !!readCoordinate(String(d.coordinate)) && Array.isArray(d.partAwardIds)
-          && d.partAwardIds.length <= 12 && d.partAwardIds.every((/** @type {any} */ x) => HEX64.test(String(x)))));
+          && d.partAwardIds.length <= 12 && d.partAwardIds.every((/** @type {any} */ x) => HEX64.test(String(x))))
+        || (d.type === 'challenge-withdraw' && keys === 'coordinate,type' && !!readCoordinate(String(d.coordinate))));
     } catch { ok = false; }
     if (!ok) return no('invalid', 'not a sign request');
     if (d.type === 'claim' && (await rideState(String(d.rideId))) !== 'here') return no('deleted', 'no such ride on the phone');
@@ -376,7 +377,8 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
     const list = (await kv.get(SIGN_REQUESTS)) ?? [];
     const key = (/** @type {any} */ r) => (r.type === 'challenge' ? `c:${r.rules.id}` : r.type === 'claim' ? `a:${r.coordinate}:${r.rideId}`
       : r.type === 'studio-publish' ? `s:${r.bundle.bundleId}` : r.type === 'trophy-case' ? 't'
-        : r.type === 'block-claim' || r.type === 'quest-claim' ? `b:${r.coordinate}` : `w:${r.circle}:${r.post}`);
+        : r.type === 'block-claim' || r.type === 'quest-claim' ? `b:${r.coordinate}`
+          : r.type === 'challenge-withdraw' ? `x:${r.coordinate}` : `w:${r.circle}:${r.post}`);
     const entry = { id: w.id, device: w.device, ...d, at: now() };
     await kv.set(SIGN_REQUESTS, [...list.filter((r) => key(r) !== key(entry)), entry].slice(-MAX_SHARE_REQUESTS));
     onChange('sign-requests', w.id);

@@ -7,6 +7,7 @@
 
 import { gradeRide } from './challenge-grader.js';
 import { checkStudioBundle } from './studio-bundle.js';
+import { parseChallenge } from '../daft-protocol/challenges.js';
 
 /**
  * @param {{
@@ -47,6 +48,11 @@ function createSignRequests({ challenges, circles, witnessing, loadRide, athlete
           });
         }
         return { type: 'studio-publish', published: published.length, challenge: main };
+      }
+      case 'challenge-withdraw': {
+        await challenges.withdraw(req.coordinate);
+        await retractPosts(circles, req.coordinate);
+        return { type: 'challenge-withdraw' };
       }
       case 'trophy-case':
         await challenges.publishTrophyCase(req.awardIds);
@@ -110,4 +116,15 @@ function questChildren(challenges, c) {
   return c.spec.block.parts.map((/** @type {string} */ p) => challenges.definition(p)?.event).filter(Boolean);
 }
 
-export { createSignRequests, questChildren };
+/**
+ * The rider's own circle posts of a challenge, taken back (a deletion each).
+ * @param {any} circles @param {string} coordinate
+ */
+async function retractPosts(circles, coordinate) {
+  const mine = (circles.notes?.() ?? []).filter((/** @type {any} */ n) => n.challenge && circles.isMine?.(n)
+    && parseChallenge(n.challenge)?.coordinate === coordinate);
+  for (const n of mine) await circles.takeBack(n).catch(() => null);
+  return mine.length;
+}
+
+export { createSignRequests, questChildren, retractPosts };

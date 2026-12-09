@@ -473,3 +473,84 @@ Segment grading was checked against 11 of the rider's own outdoor Garmin activit
 - Chunked asset transfer for bundles over 256 KB, if ever needed.
 - Two-way sync of joined and left challenges between phone and computer.
 - Tracks B, C and E as split out in §5.2.
+
+---
+
+## 7. Next: a segment cropped from an activity (2026-12-09)
+
+**Why:** organisers make segments from roads they ride. Today the Studio only takes a whole `.gpx`, `.tcx` or `.fit` track, so a stretch has to be trimmed in another tool first.
+
+**What:**
+1. **Pick the activity:** in the segment step, "From one of my activities" sits next to the file upload. It lists this device's rides and runs that have GPS, newest first.
+2. **Crop:**
+   - Two sliders set start and finish, in km along the activity.
+   - Below them: the stretch's length, its climb, and the time the rider took on it.
+3. **Preview:**
+   - The whole track is drawn faintly, the chosen stretch in the accent colour, with start and finish markers.
+   - Offline, no map tiles, as now.
+4. **Build:**
+   - The cropped points go through `segmentFromTrack`, exactly as an uploaded file does.
+   - The dry run then shows how the rider's other activities do on it.
+5. **Rules:**
+   - At least 50 m (the matcher's own minimum), and the finish after the start.
+   - en/fr/nl, clean at 412 px, sliders reachable by keyboard.
+   - Nothing leaves the device until the rider publishes.
+
+**Out of scope:** dragging on a map, and joining stretches from several activities.
+
+Branch `feat/segment-crop`, stacked on `feat/challenge-studio` (PR #53).
+
+## 8. Rider feedback after the first try (2026-12-09)
+
+1. **Segment maker: a zoomable map and an elevation profile.**
+   - The ride page's `<route-map>` is reused in the Studio: pinch and zoom, streets or terrain behind the track when online, a plain grid offline.
+   - This is the rider's choice over the offline-only drawing: the map provider sees which area is viewed.
+   - Below the map, an elevation profile of the whole activity, with the chosen stretch in the accent colour.
+2. **A details page for every challenge.** Tapping a challenge (Active tab, circle card) opens what it is about:
+   - the segment's map and elevation profile, or the workout's steps;
+   - the medal thresholds, the dates, and the rules (outdoor only, heart rate, limits);
+   - a quest's stages;
+   - the organiser, and who joined.
+3. **Withdraw and remove.**
+   - The organiser can withdraw their own challenge, with a yes: a deletion is published and the circle post removed.
+   - Members keep the medals they already earned.
+   - A challenge kept but never joined can be removed from this device.
+4. **Leaderboard, circle only.** Built only from the medals members chose to publish, and shown only inside the circle where the challenge was posted.
+   - Each row: rank, name (as they post in the circle), medal, and their time or value.
+   - Best first: the fastest time for a segment, the highest value otherwise.
+   - Nobody outside the circle sees it.
+
+Same branch and PR as §7, one commit per step.
+
+### Built (§7 and §8, 2026-12-09)
+
+PR #54, stacked on #53, one commit per step:
+
+| Commit | What |
+|---|---|
+| `9103662` | Crop a track out of an activity (`segment-crop.js`: track by distance, length, climb, time) |
+| `f7984bf` | Studio: pick one of your activities, set start and finish with sliders |
+| `c56fb08` | Only activities with a GPS track are listed |
+| `38fdaab` | Segment maker on the ride page's zoomable map, with an elevation profile |
+| `3310e7d` | Details view for every challenge; a cropped segment carries its elevation |
+| `437ede0` | Withdraw your own challenge; remove someone else's |
+| `21e7248` | Leaderboard inside each circle |
+
+**Choices and limits:**
+- **Map:** backgrounds load from the map provider when online, the rider's choice; it falls back to a plain grid offline. Zoom is in full screen, as on the ride page.
+- **Elevation:** segments gained an optional `elevation` field, up to 120 whole metres. This is safe because v2 is not released yet. Uploaded files carry no profile, only cropped activities do.
+- **Withdraw:**
+  - Publishes a deletion and takes back the organiser's own circle posts. Members keep their medals.
+  - Members who already kept the challenge keep it until they leave it.
+  - On a paired computer the phone signs. The computer lets go of its copy at once and gets it back from the phone if the rider says no there.
+- **Leaderboard:**
+  - Only medals members published, only the circle's current members.
+  - Ranked by medal, then by time (fastest first) or value, then by who finished first.
+  - Not shown outside the circle.
+- **Activity list:** reading each candidate's file once, to know whether it has GPS, costs a moment on first use (the newest 40 outdoor rides and runs).
+
+**Checks:**
+- Each step has its own tests.
+- The full local matrix passes: typecheck, build, jest, daft (342), Electron, Android.
+- At 412 px in en/fr/nl with a real 42 km ride: no overflow, no errors.
+- On the rider's own activities, the cropped length matches the watch within 0.04 km. A cropped stretch is matched back within 4 s of the time it took. A slider move costs under 1 ms.
