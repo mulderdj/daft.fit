@@ -2,14 +2,17 @@
 // one redact step every shared ride goes through, for every audience, before
 // it is encrypted, uploaded or signed.
 //
-// Defaults: nothing leaves (Private). A circle gets the summary with power and
-// heart rate; Public gets the summary only. The GPS route is off everywhere
+// Defaults: nothing leaves (Private). A circle gets the summary with power,
+// heart rate and training load (TSS), and the ride file; Public gets the
+// summary only. Each circle can have its own switches (share-circles.js).
+// The rider's own notes go only to a circle, and only when switched on. The GPS route is off everywhere
 // until the rider turns it on, and then the first and last `trimM` metres and
 // everything inside a privacy zone are cut. A ride's summary is always shared
 // once the rider shares it; the rest goes only where its switch is on.
 
 export type ShareAudience = "private" | "circle" | "public";
-export type ShareCategory = "powerHr" | "gps" | "wellness" | "plan";
+/** file: the default of "Include the ride file"; notes: the rider's own notes (circles only). wellness and plan are not used yet. */
+export type ShareCategory = "power" | "hr" | "load" | "gps" | "file" | "notes" | "wellness" | "plan";
 export type CategorySwitches = Record<ShareCategory, boolean>;
 
 export interface PrivacyZone { lat: number; lon: number; radiusM: number }
@@ -34,6 +37,7 @@ export interface RideToShare {
   avgHrBpm?: number | null;
   maxHrBpm?: number | null;
   tss?: number | null;
+  notes?: string | null;
 }
 
 /** One sample, 1 s apart, `t` in seconds from the start (training/fit-records.js shape). */
@@ -61,7 +65,10 @@ export interface SharedSummary {
   avgHrBpm?: number | null;
   maxHrBpm?: number | null;
   tss?: number | null;
+  notes?: string;
 }
+
+export const SHARE_NOTES_MAX = 2000;
 
 /** Checks a summary someone else shared, field by field; null when it isn't one. */
 export function readSharedSummary(value: unknown): SharedSummary | null {
@@ -77,6 +84,7 @@ export function readSharedSummary(value: unknown): SharedSummary | null {
     const n = num(v[k]);
     if (n !== null) out[k] = n;
   }
+  if (typeof v.notes === "string" && v.notes.trim()) out.notes = v.notes.trim().slice(0, SHARE_NOTES_MAX);
   return out;
 }
 
@@ -93,27 +101,33 @@ export const SHARE_MAX_ZONES = 10;
 const ZONE_MIN_M = 100;
 const ZONE_MAX_M = 5000;
 
-const CATEGORIES: readonly ShareCategory[] = ["powerHr", "gps", "wellness", "plan"];
+export const SHARE_CATEGORIES: readonly ShareCategory[] = ["power", "hr", "load", "gps", "file", "notes", "wellness", "plan"];
 const SPORTS = new Set(["cycling", "running", "swimming", "walking", "hiking", "rowing", "skiing", "multisport", "other"]);
 
 export function defaultShareSettings(): ShareSettings {
   return {
     defaultAudience: "private",
     categories: {
-      circle: { powerHr: true, gps: false, wellness: false, plan: false },
-      public: { powerHr: false, gps: false, wellness: false, plan: false },
+      circle: { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false },
+      public: { power: false, hr: false, load: false, gps: false, file: false, notes: false, wellness: false, plan: false },
     },
     zones: [],
     trimM: SHARE_TRIM_DEFAULT_M,
   };
 }
 
-function switches(value: unknown, base: CategorySwitches): CategorySwitches {
+/**
+ * Switches over `base`. An older version had one switch for power, heart rate
+ * and TSS (powerHr); it still sets all three.
+ */
+export function shareSwitches(value: unknown, base: CategorySwitches): CategorySwitches {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const out = { ...base };
-  for (const c of CATEGORIES) if (typeof v[c] === "boolean") out[c] = v[c] as boolean;
+  if (typeof v.powerHr === "boolean") out.power = out.hr = out.load = v.powerHr;
+  for (const c of SHARE_CATEGORIES) if (typeof v[c] === "boolean") out[c] = v[c] as boolean;
   return out;
 }
+const switches = shareSwitches;
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
 
@@ -207,23 +221,25 @@ export function redactForShare(
     distanceM: round(ride.distanceM),
     elevationGainM: round(ride.elevationGainM),
   };
-  if (cats.powerHr) {
+  if (cats.power) {
     summary.avgPowerW = round(ride.avgPowerW);
     summary.normalizedPowerW = round(ride.normalizedPowerW);
+  }
+  if (cats.hr) {
     summary.avgHrBpm = round(ride.avgHrBpm);
     summary.maxHrBpm = round(ride.maxHrBpm);
-    summary.tss = round(ride.tss);
   }
+  if (cats.load) summary.tss = round(ride.tss);
+  const notes = typeof ride.notes === "string" ? ride.notes.trim().slice(0, SHARE_NOTES_MAX) : "";
+  if (audience === "circle" && cats.notes && notes) summary.notes = notes;
 
   const list = samples.filter((x) => x && num(x.t) !== null);
   const mask = cats.gps ? routeMask(list, s.trimM, s.zones) : list.map(() => false);
   const out = list.map((x, i) => {
     const o: SampleToShare = { t: x.t };
     for (const k of ["cadence", "speed", "distance"] as const) if (num(x[k]) !== null) o[k] = x[k];
-    if (cats.powerHr) {
-      if (num(x.power) !== null) o.power = x.power;
-      if (num(x.heartRate) !== null) o.heartRate = x.heartRate;
-    }
+    if (cats.power && num(x.power) !== null) o.power = x.power;
+    if (cats.hr && num(x.heartRate) !== null) o.heartRate = x.heartRate;
     if (mask[i]) {
       o.lat = x.lat;
       o.lon = x.lon;

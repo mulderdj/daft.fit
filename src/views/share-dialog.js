@@ -11,6 +11,9 @@ import { xf } from '../functions.js';
 import { shareRide, isPhoneRide, loadRide, canAskPhone } from './share-actions.js';
 import { redactForShare } from '../daft-protocol/share-privacy.js';
 
+/** what can be switched for one ride; notes go to circles only */
+const ONE_RIDE = /** @type {const} */ ([['power', 'share.catPower'], ['hr', 'share.catHr'], ['load', 'share.catLoad'], ['gps', 'share.catGps'], ['notes', 'share.catNotes']]);
+
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 
@@ -22,7 +25,10 @@ function sharesText(r, withFile) {
   if (!r) return t('share.sharesNothing');
   const parts = [t('share.partSummary')];
   if (r.audience === 'circle') parts.unshift(t('share.partName'));
-  if (r.summary.avgPowerW !== undefined) parts.push(t('share.partPowerHr'));
+  if (r.summary.avgPowerW !== undefined) parts.push(t('share.partPower'));
+  if (r.summary.avgHrBpm !== undefined) parts.push(t('share.partHr'));
+  if (r.summary.tss !== undefined) parts.push(t('share.partLoad'));
+  if (r.summary.notes) parts.push(t('share.partNotes'));
   if (r.hasRoute) parts.push(t('share.partRoute'));
   if (withFile && r.samples.length) parts.push(t('share.partFile'));
   return t('share.shares', { what: parts.join(', ') });
@@ -66,6 +72,10 @@ async function openShareDialog(rideId) {
         <label class="rm--check"><input type="radio" name="to" value="public" checked> <span>${esc(t('share.public'))}</span></label>
         ${circles.map((c) => `<label class="rm--check"><input type="radio" name="to" value="circle:${esc(c.id)}"> <span>${esc(c.name)}</span></label>`).join('')}
       </fieldset>
+      ${phone ? '' : `<fieldset class="rm--choices" data-share-cats>
+        <legend>${esc(t('share.thisRide'))}</legend>
+        ${ONE_RIDE.map(([cat, label]) => `<label class="rm--check" data-cat-row="${cat}"><input type="checkbox" name="cat" value="${cat}"> <span>${esc(t(label))}</span></label>`).join('')}
+      </fieldset>`}
       <label class="rm--check">
         <input type="checkbox" name="withFile"> <span>${esc(t('share.withFile'))}</span>
       </label>
@@ -79,12 +89,28 @@ async function openShareDialog(rideId) {
     </div>`;
 
   const form = /** @type {HTMLFormElement | null} */ (d.querySelector('[data-share-form]'));
+  const cats = () => (form ? /** @type {HTMLInputElement[]} */ ([...form.querySelectorAll('input[name="cat"]')]) : []);
   const choice = () => {
     const fd = new FormData(/** @type {HTMLFormElement} */ (form));
     const to = String(fd.get('to') ?? 'public');
+    // phone rides: the phone uses the circle's own switches
+    const categories = phone ? undefined : Object.fromEntries(cats().filter((i) => !i.disabled).map((i) => [i.value, i.checked]));
     return to.startsWith('circle:')
-      ? { audience: /** @type {const} */ ('circle'), circle: to.slice(7), withFile: fd.get('withFile') === 'on' }
-      : { audience: /** @type {const} */ ('public'), withFile: fd.get('withFile') === 'on' };
+      ? { audience: /** @type {const} */ ('circle'), circle: to.slice(7), withFile: fd.get('withFile') === 'on', categories }
+      : { audience: /** @type {const} */ ('public'), withFile: fd.get('withFile') === 'on', categories };
+  };
+  // who sees it chosen: the switches as that circle (or Public) has them
+  const fill = () => {
+    if (!form) return;
+    const c = choice();
+    const now = c.circle ? shareCircles.categoriesOf(c.circle) : sharePosts.getSettings().categories.public;
+    for (const i of cats()) {
+      const off = c.audience === 'public' && i.value === 'notes';
+      i.disabled = off;
+      i.checked = !off && now[/** @type {keyof typeof now} */ (i.value)];
+      /** @type {HTMLElement} */ (i.closest('label')).hidden = off || (i.value === 'notes' && !ride?.summary?.notes);
+    }
+    /** @type {HTMLInputElement} */ (form.querySelector('input[name="withFile"]')).checked = !!now.file;
   };
   const describe = () => {
     const what = d.querySelector('[data-share-what]');
@@ -92,12 +118,16 @@ async function openShareDialog(rideId) {
     if (!ride) { what.textContent = ''; return; }
     const c = choice();
     const s = sharePosts.getSettings();
-    const circle = c.circle ? shareCircles.get(c.circle) : null;
-    const settings = circle?.categories ? { ...s, categories: { ...s.categories, circle: circle.categories } } : s;
+    const base = c.circle ? shareCircles.categoriesOf(c.circle) : s.categories.public;
+    const settings = { ...s, categories: { ...s.categories, [c.audience]: { ...base, ...c.categories } } };
     const r = redactForShare(rideToShare(ride.summary), ride.samples, c.audience, settings);
     what.textContent = sharesText(r, c.withFile);
   };
-  form?.addEventListener('change', describe);
+  form?.addEventListener('change', (e) => {
+    if (/** @type {HTMLInputElement} */ (e.target).name === 'to') fill();
+    describe();
+  });
+  fill();
   describe();
 
   return new Promise((resolve) => {

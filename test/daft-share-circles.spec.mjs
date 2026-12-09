@@ -173,6 +173,14 @@ test('per-circle categories: a circle can get GPS (trimmed) while others do not'
   assert.equal(res.redacted.hasRoute, true);
   assert.equal(res.redacted.summary.avgPowerW, undefined);
   assert.ok(!('lat' in res.redacted.samples[0]), 'the start is trimmed');
+  // for one ride, other switches; the circle's stay as they were
+  const once = await owner.circles.share({ circle: a.id, rideId: 'r2', ride: { ...rideToShare(RIDE), notes: 'Hard day' }, samples: samples(), categories: { power: true, notes: true, gps: false } });
+  assert.deepEqual([typeof once.redacted.summary.avgPowerW, once.redacted.summary.avgHrBpm, once.redacted.summary.notes, once.redacted.hasRoute], ['number', undefined, 'Hard day', false]);
+  const again = await owner.circles.share({ circle: a.id, rideId: 'r3', ride: rideToShare(RIDE), samples: samples() });
+  assert.deepEqual([again.redacted.summary.avgPowerW, again.redacted.hasRoute], [undefined, true]);
+  // a member reads the notes
+  const [mine] = owner.circles.rides().filter((r) => r.summary.notes);
+  assert.equal(mine.summary.notes, 'Hard day');
   await w.close();
 });
 

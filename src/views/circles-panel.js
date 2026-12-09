@@ -23,6 +23,14 @@ function esc(s) {
   })[c] ?? c);
 }
 
+// What a circle sees: the switches, and two ways to set them at once. Distance,
+// time and climbing always go along. The ride file carries the map and charts.
+const SEES = /** @type {const} */ ([['power', 'share.catPower'], ['hr', 'share.catHr'], ['load', 'share.catLoad'], ['gps', 'share.catGps'], ['file', 'share.catFile'], ['notes', 'share.catNotes']]);
+const PRESETS = {
+  coach: { power: true, hr: true, load: true, gps: true, file: true, notes: true },
+  buddies: { power: false, hr: false, load: false, gps: true, file: true, notes: false },
+};
+
 const short = (/** @type {string} */ pk) => `${pk.slice(0, 8)}…${pk.slice(-4)}`;
 
 class CirclesPanel extends HTMLElement {
@@ -36,6 +44,13 @@ class CirclesPanel extends HTMLElement {
 
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('submit', (e) => this.onSubmit(e), signal);
+    this.addEventListener('change', (e) => this.onChange(e), signal);
+    /** circles whose "What this circle sees" is open */
+    this._open = new Set();
+    this.addEventListener('toggle', (e) => {
+      const id = /** @type {Element} */ (e.target).getAttribute?.('data-circle-sees');
+      if (id) { if (/** @type {HTMLDetailsElement} */ (e.target).open) this._open.add(id); else this._open.delete(id); }
+    }, { capture: true, ...signal });
     xf.sub('daft:identity', () => { this.render(); this.check(); }, signal);
     xf.sub('circles:changed', () => this.renderUnlessTyping(), signal);
     this._offLocale = onLocaleChange(() => this.render());
@@ -120,8 +135,18 @@ class CirclesPanel extends HTMLElement {
         return inv ? this.run(circle, () => shareCircles.accept(inv), t('share.asked')) : undefined;
       }
       case 'invite-decline': shareCircles.decline(circle); return this.render();
+      case 'circle-preset': return this.run(circle, () => shareCircles.setCategories(circle, PRESETS[/** @type {'coach' | 'buddies'} */ (who)] ?? null));
       case 'circles-sync': return this.run('sync', () => shareCircles.sync(), t('share.checked'));
     }
+  }
+
+  /** a switch of what a circle sees @param {Event} e */
+  onChange(e) {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    const sw = el.getAttribute?.('data-circle-cat');
+    if (!sw) return;
+    const [circle, cat] = sw.split(':');
+    this.run(circle, () => shareCircles.setCategories(circle, { [cat]: el.checked }));
   }
 
   /** @param {Event} e */
@@ -170,6 +195,7 @@ class CirclesPanel extends HTMLElement {
             <input class="input" name="pubkey" placeholder="${esc(t('share.inviteKey'))}" pattern="[0-9a-fA-F]{64}" required>
             <button type="submit" class="btn rm--btn">${esc(t('share.invite'))}</button>
           </form>` : ''}
+        ${c.status === 'active' ? this.seesHtml(c) : ''}
         ${this.noteHtml(c.id)}
         ${this._inviteOutput && this._inviteFor === c.id ? `<input class="input" readonly value="${esc(this._inviteOutput)}" aria-label="${esc(t('share.copyLink'))}">` : ''}
       </li>`;
@@ -193,6 +219,23 @@ class CirclesPanel extends HTMLElement {
         ${this.noteHtml('join')}
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circles-sync">${esc(t('share.check'))}</button>
         ${this.noteHtml('sync')}`;
+  }
+
+  /** What this circle sees: for the rider's own rides. @param {any} c */
+  seesHtml(c) {
+    const now = shareCircles.categoriesOf?.(c.id);
+    if (!now) return '';
+    const id = esc(c.id);
+    return `<details class="rm--sees" data-circle-sees="${id}" ${this._open.has(c.id) ? 'open' : ''}>
+      <summary>${esc(t('share.circleSees'))}</summary>
+      <p class="rm--note">${esc(t(c.categories ? 'share.circleOwn' : 'share.circleDefault'))} ${esc(t('share.catsNote'))}</p>
+      ${SEES.map(([cat, label]) => `<label class="rm--check"><input type="checkbox" data-circle-cat="${id}:${cat}" ${now[cat] ? 'checked' : ''}> <span>${esc(t(label))}</span></label>`).join('')}
+      <div class="cluster">
+        <button type="button" class="btn rm--btn" data-daft-act="circle-preset" data-arg="${id}:coach">${esc(t('share.presetCoach'))}</button>
+        <button type="button" class="btn rm--btn" data-daft-act="circle-preset" data-arg="${id}:buddies">${esc(t('share.presetBuddies'))}</button>
+        ${c.categories ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circle-preset" data-arg="${id}:default">${esc(t('share.useDefault'))}</button>` : ''}
+      </div>
+    </details>`;
   }
 
   render() {
