@@ -499,3 +499,25 @@ Segment grading was checked against 11 of the rider's own outdoor Garmin activit
 **Out of scope:** dragging on a map, and joining stretches from several activities.
 
 Branch `feat/segment-crop`, stacked on `feat/challenge-studio` (PR #53).
+
+## 8. Rider feedback after the first try (2026-12-09)
+
+1. **Segment maker: a zoomable map and an elevation profile.**
+   - The ride page's `<route-map>` is reused in the Studio: pinch and zoom, streets or terrain behind the track when online, a plain grid offline.
+   - This is the rider's choice over the offline-only drawing: the map provider sees which area is viewed.
+   - Below the map, an elevation profile of the whole activity, with the chosen stretch in the accent colour.
+2. **A details page for every challenge.** Tapping a challenge (Active tab, circle card) opens what it is about:
+   - the segment's map and elevation profile, or the workout's steps;
+   - the medal thresholds, the dates, and the rules (outdoor only, heart rate, limits);
+   - a quest's stages;
+   - the organiser, and who joined.
+3. **Withdraw and remove.**
+   - The organiser can withdraw their own challenge, with a yes: a deletion is published and the circle post removed.
+   - Members keep the medals they already earned.
+   - A challenge kept but never joined can be removed from this device.
+4. **Leaderboard, circle only.** Built only from the medals members chose to publish, and shown only inside the circle where the challenge was posted.
+   - Each row: rank, name (as they post in the circle), medal, and their time or value.
+   - Best first: the fastest time for a segment, the highest value otherwise.
+   - Nobody outside the circle sees it.
+
+Same branch and PR as §7, one commit per step.
