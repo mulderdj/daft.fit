@@ -11,6 +11,7 @@
 
 import { history } from '../training/history.js';
 import { readRide } from '../training/fit-records.js';
+import { rideSource } from './analysis/ride-source.js';
 import { platform } from '../platform/index.js';
 
 /** @typedef {{audience: 'public' | 'circle', circle?: string, withFile: boolean, categories?: Record<string, boolean>}} ShareChoice categories: for this ride only */
@@ -26,11 +27,12 @@ const backend = () => import('../daft-backend/index.js');
  * @returns {Promise<LoadedRide | null>}
  */
 async function loadRide(id) {
-  const summary = (await history.summaries()).find((s) => s.id === id);
-  if (!summary) return null;
+  const own = (await history.summaries()).find((s) => s.id === id);
+  if (!own) return null;
   const file = await history.rideFile(id).catch(() => null);
   const read = file?.view ? readRide(file.view) : null;
-  const { rideSource } = await import('./analysis/ride-source.js');
+  // a synced ride's summary may not say its sport: its file does (as the ride page reads it)
+  const summary = own.sport || !read?.sport ? own : { ...own, sport: read.sport };
   const ctx = await rideSource.context(summary).catch(() => null);
   const ftp = summary.ftp > 0 ? summary.ftp : read?.ftp ?? ctx?.ftp ?? null;
   const thresholds = { ftpW: ftp, cpW: ctx?.cp, wPrimeJ: ctx?.wprime, lthrBpm: ctx?.lthr, paceSPerKm: ctx?.runningPace };
@@ -40,7 +42,6 @@ async function loadRide(id) {
 
 /** the bike or shoes of a ride, by name @param {string} id @param {Record<string, any>} summary */
 async function gearOf(id, summary) {
-  const { rideSource } = await import('./analysis/ride-source.js');
   if (/run|walk|hik/.test(String(summary.sport ?? ''))) {
     const s = await rideSource.shoes(id);
     return s.shoes.find((x) => x.id === s.counts)?.name ?? null;
