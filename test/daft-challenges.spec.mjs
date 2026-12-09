@@ -121,3 +121,334 @@ test('no built-in curator or club keys anywhere in the app', () => {
   walk('src');
   assert.deepEqual(hits, []);
 });
+
+test('v2 definitions: canonical JSON spec, scale & limits validation, <8 KB cap, and dual inline/pointer QR', async () => {
+  const {
+    buildChallengeV2Template, checkSpecV2, encodePolyline, decodePolyline,
+    inviteLink, readInviteLink, CHALLENGE_LINK, CHALLENGE_POINTER_LINK,
+  } = await import('../src/daft-protocol/challenges.js');
+  const { readCircleNote } = await import('../src/daft-protocol/circles.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+
+  const totalsSpec = {
+    v: 2,
+    gv: 2,
+    env: 'outdoor',
+    window: { kind: 'dates', from: '2026-03-01', to: '2026-03-31', countEarlierInWindow: true },
+    limits: { minDurationS: 1800, maxAvgHrPctLthr: 90 },
+    block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 200_000, silver: 400_000, gold: 600_000 }, minSessionS: 1800 },
+  };
+  const ev = finalizeEvent(buildChallengeV2Template({
+    id: '1122334455667788',
+    title: 'March Base Miles',
+    sport: 'cycling',
+    emblem: { shape: 'shield', color: '#27ae60' },
+    spec: totalsSpec,
+  }, T), club);
+  assertNoSecrets(ev);
+  const parsed = parseChallenge(ev);
+  assert.equal(parsed.version, 2);
+  assert.equal(parsed.graderVersion, 2);
+  assert.equal(parsed.rules.tier, 'gold');
+  assert.deepEqual(parsed.spec, totalsSpec);
+
+  // Simple v2 fits inline offline QR (`daftfit://challenge?...`) and round-trips byte-exact
+  const inlineQr = inviteLink(ev);
+  assert.ok(inlineQr.startsWith(CHALLENGE_LINK), inlineQr);
+  assert.ok(inlineQr.length <= 520);
+  const decodedInline = readInviteLink(inlineQr);
+  assert.equal(decodedInline.type, 'challenge');
+  assert.equal(decodedInline.challenge.event.id, ev.id);
+
+  // Rich segment v2 (>520 B inline) automatically uses content-pinned pointer QR (`daftfit://cp?...`)
+  const segPts = Array.from({ length: 140 }, (_, i) => ({ lat: 45.05 + i * 0.0005, lon: 6.02 + Math.sin(i * 0.2) * 0.0006 }));
+  const poly = encodePolyline(segPts);
+  assert.equal(decodePolyline(poly).length, 140);
+  const segEv = finalizeEvent(buildChallengeV2Template({
+    id: '8877665544332211',
+    title: 'Alpe Climb',
+    description: 'Elapsed time from the bottom hairpin to the summit line.',
+    sport: 'cycling',
+    spec: {
+      v: 2,
+      gv: 2,
+      block: {
+        kind: 'segment',
+        polyline: poly,
+        lengthM: 7800,
+        startBearingDeg: 35,
+        finishBearingDeg: 40,
+        gateM: 25,
+        corridorM: 40,
+        minCoveragePct: 90,
+        medals: { bronze: 3600, silver: 3000, gold: 2600 },
+      },
+    },
+  }, T), club);
+  assertNoSecrets(segEv);
+  const ptrQr = inviteLink(segEv, { relayHint: 'wss://relay.daft.test' });
+  assert.ok(ptrQr.startsWith(CHALLENGE_POINTER_LINK), ptrQr);
+  assert.ok(ptrQr.length <= 260, `pointer QR is compact: ${ptrQr.length} chars`);
+  const decodedPtr = readInviteLink(ptrQr);
+  assert.equal(decodedPtr.type, 'challenge-pointer');
+  assert.equal(decodedPtr.pointer.eventId, segEv.id);
+  assert.equal(decodedPtr.pointer.coordinate, parseChallenge(segEv).coordinate);
+  assert.equal(decodedPtr.pointer.blockKind, 'segment');
+
+  // Scale validation: top-level scale and personal scale on totals/segment are rejected
+  assert.throws(() => checkSpecV2({ ...totalsSpec, scale: 'personal' }), /Unknown spec field: scale/);
+  assert.throws(() => checkSpecV2({ ...totalsSpec, block: { ...totalsSpec.block, scale: 'personal' } }), /Unknown totals field: scale/);
+  // Reversed medal thresholds rejected
+  assert.throws(() => checkSpecV2({ ...totalsSpec, block: { ...totalsSpec.block, medals: { bronze: 500, silver: 300 } } }), /out of order/);
+  // Segment medals require lowerIsBetter (bronze > silver > gold)
+  assert.throws(() => checkSpecV2({
+    v: 2, gv: 2,
+    block: { kind: 'segment', polyline: poly, lengthM: 1000, startBearingDeg: 0, finishBearingDeg: 0, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { bronze: 600, gold: 900 } },
+  }), /out of order/);
+
+  // CircleNote accepts v2 challenge + encrypted asset metadata
+  const blobEv = finalizeEvent(buildChallengeV2Template({
+    id: '9988776655443322',
+    title: 'Long Mountain Pass',
+    sport: 'cycling',
+    blob: { sha256: 'a'.repeat(64), kind: 'segment' },
+    spec: {
+      v: 2, gv: 2,
+      block: { kind: 'segment', lengthM: 22_000, startBearingDeg: 10, finishBearingDeg: 25, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { gold: 3600 } },
+    },
+  }, T), club);
+  const note = readCircleNote({
+    type: 'challenge',
+    text: 'Try this climb!',
+    photo: null,
+    challenge: blobEv,
+    asset: { sha256: 'b'.repeat(64), key: Buffer.alloc(32, 7).toString('base64') },
+  });
+  assert.ok(note);
+  assert.equal(note.asset.plainSha256, 'a'.repeat(64));
+});
+
+test('local auto-awarding vs explicit publish: ride grades locally without outbound kind 8; confirm publishes and upgrades send kind 5', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+
+  const riderSk = generateSecretKey();
+  const riderPk = getPublicKey(riderSk);
+  const published = [];
+  const relayed = new Map();
+  const mem = () => {
+    const m = new Map();
+    return {
+      getItem: (k) => m.get(k) ?? null,
+      setItem: (k, v) => { assertNoSecrets(v); m.set(k, String(v)); },
+    };
+  };
+  const sharing = {
+    async publish(template) {
+      assertNoSecrets(template);
+      const event = finalizeEvent(template, riderSk);
+      published.push(event);
+      relayed.set(event.id, event);
+      return { event };
+    },
+    async query() { return [...relayed.values()]; },
+  };
+  const clubs = createClubs({ storage: mem(), sharing, getPubkey: () => riderPk });
+  let clock = 1_765_300_000_000;
+  const ch = createChallenges({
+    storage: mem(),
+    sharing,
+    clubs,
+    getPubkey: () => riderPk,
+    now: () => (clock += 2000),
+  });
+
+  const created = await ch.createV2({
+    title: 'Weekly Volume',
+    sport: 'cycling',
+    spec: {
+      v: 2,
+      gv: 2,
+      block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 50_000, silver: 100_000, gold: 150_000 } },
+    },
+  });
+  assert.equal(published.filter((e) => e.kind === 8).length, 0);
+
+  const mkRide = (km, idx) => ({
+    rideId: `r${idx}`,
+    ride: {
+      start: clock + idx * 3600_000,
+      sport: 'cycling',
+      pauses: [],
+      samples: Array.from({ length: 1800 }, (_, t) => ({ t, distance: (t / 1799) * km * 1000, power: 210, heartRate: 142 })),
+    },
+    fitBytes: new TextEncoder().encode(`fit-vol-${idx}`),
+  });
+
+  // 1. Auto-grading 60 km earns Bronze LOCALLY without publishing any kind 8 event!
+  const step1 = await ch.autoGradeRides([mkRide(60, 1)]);
+  assert.equal(step1.newlyEarned.length, 1);
+  assert.equal(step1.newlyEarned[0].medal, 'bronze');
+  assert.equal(published.filter((e) => e.kind === 8).length, 0, 'no silent outbound kind 8');
+  assert.equal(ch.earned()[0].publishedEventId, null);
+
+  // 2. Explicit rider confirmation signs and publishes the Bronze kind 8 award
+  const bronzeAward = await ch.publishAward(created.coordinate);
+  assert.equal(bronzeAward.proof.medal, 'bronze');
+  assert.equal(published.filter((e) => e.kind === 8).length, 1);
+  assert.equal(ch.earned()[0].publishedEventId, bronzeAward.id);
+
+  // 3. Adding a 100 km ride upgrades local completion to Gold (still unpublished until confirmed!)
+  const step2 = await ch.autoGradeRides([mkRide(60, 1), mkRide(100, 2)]);
+  assert.equal(step2.newlyEarned.length, 1);
+  assert.equal(step2.newlyEarned[0].medal, 'gold');
+  assert.equal(step2.newlyEarned[0].upgradedFrom, 'bronze');
+  assert.equal(published.filter((e) => e.kind === 8).length, 1, 'upgrade waits for confirmation');
+
+  // 4. Confirming the upgrade publishes Gold kind 8 AND NIP-09 kind 5 deletion for Bronze!
+  const goldAward = await ch.publishAward(created.coordinate);
+  assert.equal(goldAward.proof.medal, 'gold');
+  assert.equal(published.filter((e) => e.kind === 8).length, 2);
+  const deletions = published.filter((e) => e.kind === 5);
+  assert.equal(deletions.length, 1);
+  assert.deepEqual(deletions[0].tags.find((t) => t[0] === 'e'), ['e', bronzeAward.id]);
+});
+
+test('quest: joining joins the stages; stage medals roll up locally; the next stage is offered', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+  const { workoutStepsSha256 } = await import('../src/daft-protocol/challenges.js');
+
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const published = [];
+  const mem = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { assertNoSecrets(v); m.set(k, String(v)); } };
+  };
+  const sharing = {
+    async publish(template) { assertNoSecrets(template); const event = finalizeEvent(template, sk); published.push(event); return { event }; },
+    async query() { return []; },
+  };
+  let clock = 1_765_300_000_000;
+  const ch = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+
+  const steps = [{ d: 300, from: 60 }, { d: 240, from: 120 }, { d: 300, from: 60 }];
+  const stage = (id, title) => ch.createV2({
+    id, title, sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'workout', scale: 'personal', targetType: 'power', steps, workoutSha256: workoutStepsSha256(steps), medals: { bronze: 50, gold: 90 } } },
+  });
+  const one = await stage('1111111111111111', 'Stage one');
+  const two = await stage('2222222222222222', 'Stage two');
+  ch.leaveChallenge(one.coordinate);
+  ch.leaveChallenge(two.coordinate);
+  const quest = await ch.createV2({
+    id: '3333333333333333', title: 'Two stages', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'quest', mode: 'ordered', parts: [one.coordinate, two.coordinate], medalRule: 'lowest' } },
+  });
+  assert.ok(ch.isJoined(one.coordinate) && ch.isJoined(two.coordinate), 'stages joined with the quest');
+  // the ride's challenge card grades a workout goal with its own steps
+  assert.deepEqual(await ch.assetsOf(one), {});
+  assert.equal(await ch.assetsOf(quest).then(() => 'ok', () => 'threw'), 'ok');
+  // posted to a circle, the quest goes with its stages, signed as they are
+  const { questChildren } = await import('../src/daft-backend/sign-requests.js');
+  const kids = questChildren(ch, quest);
+  assert.deepEqual(kids.map((e) => e.id), [one.event.id, two.event.id]);
+  assert.deepEqual(questChildren(ch, one), []);
+  // on a member's device the quest can come first and its stages later: they are joined as they arrive
+  const member = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  member.keepDefinition(quest.event, { join: true });
+  member.keepDefinition(one.event);
+  member.keepDefinition(two.event);
+  assert.ok(member.isJoined(one.coordinate) && member.isJoined(two.coordinate), 'late stages joined with the quest');
+  member.leaveChallenge(two.coordinate);
+  member.keepDefinition(two.event);
+  assert.equal(member.isJoined(two.coordinate), false, 'a stage left stays left');
+  assert.deepEqual(ch.questStages()[0].next.map((x) => x.coordinate), [one.coordinate]);
+
+  // ride the workout (250 W FTP: 150 / 300 / 150 W)
+  const intervals = steps.map((st) => ({ duration: st.d, steps: [{ duration: st.d, power: Math.round((st.from / 100) * 250) }] }));
+  const ride = (n) => {
+    const samples = [];
+    for (const iv of intervals) for (let i = 0; i < iv.duration; i++) samples.push({ t: samples.length, power: iv.steps[0].power, heartRate: 140, speed: 9 });
+    return { rideId: `w${n}`, ride: { start: clock + 10_000 + n, sport: 'cycling', samples, pauses: [], laps: [], workout: { meta: {}, intervals } }, fitBytes: new TextEncoder().encode(`w${n}`), athlete: { ftp: 250 } };
+  };
+  const first = await ch.autoGradeRides([ride(1)]);
+  // both stages are the same workout, so one ride earns both; the quest follows from them
+  const coords = first.newlyEarned.map((e) => e.coordinate);
+  assert.ok(coords.includes(one.coordinate) && coords.includes(two.coordinate) && coords.includes(quest.coordinate), coords.join());
+  assert.equal(ch.earned().find((e) => e.coordinate === quest.coordinate).medal, 'gold');
+  assert.equal(ch.questStages()[0].next.length, 0);
+  assert.equal(published.filter((e) => e.kind === 8).length, 0, 'nothing published without the rider');
+});
+
+test('phone signer: a Studio bundle publishes every challenge and posts the last one after one yes; a claim is graded again first', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { createSignRequests } = await import('../src/daft-backend/sign-requests.js');
+  const { studioBundle } = await import('../src/daft-backend/studio-bundle.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const published = [];
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { assertNoSecrets(v); m.set(k, String(v)); } }; };
+  const sharing = { async publish(t) { assertNoSecrets(t); const event = finalizeEvent(t, sk); published.push(event); return { event }; }, async query() { return []; } };
+  let clock = 1_765_300_000_000;
+  const ch = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  const posts = [];
+  const dropped = [];
+  const rides = new Map();
+  const signer = createSignRequests({
+    challenges: ch, circles: { post: async (p) => { posts.push(p); } }, witnessing: {},
+    loadRide: async (id) => rides.get(id) ?? null, athlete: () => ({ ftp: 250 }), drop: async (id) => { dropped.push(id); },
+  });
+
+  const totals = { id: '7'.repeat(16), title: 'Ten km', sport: 'cycling', spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { gold: 10_000 } } } };
+  const bundle = studioBundle({ input: totals, circles: ['d'.repeat(32)], noteText: 'Go' });
+  await signer.decline({ id: 'no1' });
+  assert.equal(published.length, 0, 'declining signs nothing');
+  const res = await signer.confirm({ id: 'yes1', type: 'studio-publish', bundle });
+  assert.equal(res.published, 1);
+  assert.equal(published.filter((e) => e.kind === 30009).length, 1);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].text, 'Go');
+  assert.deepEqual(dropped, ['no1', 'yes1']);
+
+  // a block claim: the phone's own rides, not the computer's numbers
+  const coordinate = res.challenge.coordinate;
+  const short = { ride: { start: clock + 5000, sport: 'cycling', pauses: [], samples: Array.from({ length: 1301 }, (_, t) => ({ t, distance: t * 4, power: 200 })) }, bytes: new TextEncoder().encode('short') };
+  rides.set('s1', short);
+  const miss = await signer.confirm({ id: 'c1', type: 'block-claim', coordinate, rideIds: ['s1', 'gone'] });
+  assert.equal(miss.passed, false);
+  assert.equal(published.filter((e) => e.kind === 8).length, 0);
+  rides.set('s2', { ...short, ride: { ...short.ride, start: clock + 10_000 }, bytes: new TextEncoder().encode('more') });
+  const hit = await signer.confirm({ id: 'c2', type: 'block-claim', coordinate, rideIds: ['s1', 's2'] });
+  assert.equal(hit.passed, true);
+  assert.equal(hit.award.proof.medal, 'gold');
+  assert.equal(published.filter((e) => e.kind === 8).length, 1);
+
+  // an older challenge over several sessions: one ride never stands in for the block
+  const block = await ch.create({ id: '8'.repeat(16), title: 'Three rides', tier: 'silver', sport: 'cycling', minDistanceM: 5000, minSessions: 3, windowDays: 14 });
+  const one = await signer.confirm({ id: 'c3', type: 'claim', coordinate: block.coordinate, rideId: 's2' });
+  assert.equal(one.passed, false);
+  assert.deepEqual(one.reasons, ['sessions']);
+  assert.equal(published.filter((e) => e.kind === 8).length, 1, 'no award from one ride');
+});
+
+test('phone signer: rides are graded again with the thresholds kept from their own day', async () => {
+  const { createSignRequests } = await import('../src/daft-backend/sign-requests.js');
+  const seen = [];
+  const summary = { id: 'r1', day: '2026-03-01', lthr: 160, runningPace: 250 };
+  const signer = createSignRequests({
+    challenges: { claimRegraded: async (_c, entries) => { seen.push(...entries); return { passed: false, reasons: ['x'] }; } },
+    circles: {}, witnessing: {}, drop: async () => {},
+    loadRide: async (id) => ({ ride: { start: 1 }, bytes: new Uint8Array([1]), summary: { ...summary, id } }),
+    athlete: (s) => ({ ftp: 250, lthr: s?.lthr ?? null, runningPace: s?.runningPace ?? null }),
+  });
+  await signer.confirm({ id: 'q', type: 'block-claim', coordinate: 'c', rideIds: ['r1'] });
+  assert.equal(seen[0].summary.lthr, 160);
+  assert.deepEqual([seen[0].athlete.lthr, seen[0].athlete.runningPace], [160, 250]);
+});

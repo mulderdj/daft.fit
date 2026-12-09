@@ -492,6 +492,18 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .ch-dl dt { color: var(--muted); }
 .ch-dl dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .ch-sub { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-s); color: var(--muted); font-weight: var(--weight-medium); }
+.ch-tabs { display: flex; gap: var(--space-1); flex-wrap: wrap; border-bottom: var(--line-w) solid var(--line); margin-bottom: var(--space-3); }
+.ch-tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-2) var(--space-3); color: var(--text-2, inherit); font: inherit; cursor: pointer; min-height: 44px; }
+.ch-tab[aria-selected="true"] { color: var(--text, inherit); border-bottom-color: var(--accent, currentColor); font-weight: 600; }
+.ch-stages { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.ch-stages li { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-left: 3px solid var(--line); min-width: 0; }
+.ch-stages li > span { overflow-wrap: anywhere; }
+.ch-stages li.is-next { border-left-color: var(--accent, currentColor); }
+.ch-stages li.is-done { border-left-color: var(--ok, #27ae60); }
+.cs-quest-list { list-style: decimal inside; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: var(--space-1); }
+.cs-quest-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.cs-quest-btns { display: flex; gap: var(--space-1); }
+.cs-wo-svg { max-width: 100%; height: auto; }
 .ch-trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-2); }
 .ch-trophy { padding: var(--space-3); border: var(--line-w) solid var(--line); border-radius: var(--radius, 8px); min-width: 0; }
 .ch-trophy__head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
@@ -525,6 +537,30 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .ch-slider span { display: flex; justify-content: space-between; gap: var(--space-2); }
 .ch-slider input[type="range"] { width: 100%; min-height: var(--tap); }
 .ch-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+.ch-actions--start { justify-content: flex-start; margin-top: var(--space-2); }
+.ch-head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
+.ch-head-row .rm--h { margin: 0; }
+.ch-active-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-3); }
+.ch-active-card { display: grid; gap: var(--space-2); min-width: 0; }
+.ch-active-actions { justify-content: flex-start; }
+.ch-bar { margin-top: var(--space-1); }
+.ch-done { margin-top: var(--space-2); }
+.ch-done__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.ch-done__text { display: grid; flex: 1 1 11rem; min-width: 0; gap: 2px; }
+.ch-done__text span { color: var(--muted); font-size: var(--text-s); }
+
+/* Challenge Studio (<challenge-studio>) */
+challenge-studio { display: block; min-width: 0; }
+.cs-head { display: grid; gap: var(--space-2); margin-bottom: var(--space-2); }
+.cs-medals { border: var(--line-w) solid var(--line); border-radius: var(--radius, 8px); padding: var(--space-2) var(--space-3); margin: 0; min-width: 0; }
+.cs-medals legend { padding: 0 var(--space-1); color: var(--muted); font-size: var(--text-s); }
+.cs-medal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.cs-two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--space-2); }
+.cs-limits-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.cs-segment-box { display: grid; gap: var(--space-2); min-width: 0; }
+.cs-segment-preview { display: grid; gap: var(--space-1); justify-items: start; min-width: 0; }
+.cs-seg-svg { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.cs-dryrun { display: grid; gap: var(--space-1); width: 100%; padding: var(--space-2); border: var(--line-w) solid var(--line); border-radius: var(--radius, 8px); text-align: left; min-width: 0; }
 
 /* ---------- share switches, grouped ---------- */
 

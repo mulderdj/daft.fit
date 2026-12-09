@@ -1,0 +1,218 @@
+/**
+ * @jest-environment jsdom
+ */
+const mockDryRun = jest.fn();
+const mockPublishStudio = jest.fn();
+const mockCompletedBy = jest.fn();
+const mockClaimFor = jest.fn();
+
+jest.mock('../../src/views/challenge-actions.js', () => ({
+  dryRunDraft: (...args) => mockDryRun(...args),
+  publishStudioChallenge: (...args) => mockPublishStudio(...args),
+  completedBy: (...args) => mockCompletedBy(...args),
+  claimFor: (...args) => mockClaimFor(...args),
+  publishChallenge: jest.fn(),
+  publishEarnedAward: jest.fn(),
+  refreshActiveProgress: jest.fn(async () => ({ newlyEarned: [], progress: {} })),
+  verifyPost: jest.fn(),
+}));
+
+import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
+import { buildChallengeV2Template } from '../../src/daft-protocol/challenges.js';
+import { setLocale } from '../../src/i18n/index.js';
+import { stepsFromWorkout, v2GoalsText } from '../../src/views/challenge-studio.js';
+import '../../src/views/challenge-check.js';
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const EMOJI_RE = /\p{Extended_Pictographic}/u;
+const JARGON_RE = /\b(npub|pubkey|NIP-\d+|SHA-256|LTHR|Blossom)\b/i;
+
+describe('<challenge-studio> and <challenge-check>', () => {
+  beforeEach(() => {
+    setLocale('en');
+    document.body.innerHTML = '';
+    mockDryRun.mockReset();
+    mockPublishStudio.mockReset();
+    mockCompletedBy.mockReset();
+    mockClaimFor.mockReset();
+  });
+
+  test('4-step Totals authoring, dry-run calibration, QR render, and zero jargon/emoji in en, fr, nl', async () => {
+    const sk = generateSecretKey();
+    const signedEv = finalizeEvent(buildChallengeV2Template({
+      id: '1122334455667788',
+      title: 'Spring Base',
+      sport: 'cycling',
+      spec: {
+        v: 2,
+        gv: 2,
+        block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 100_000, silver: 250_000, gold: 500_000 } },
+      },
+    }, 1_765_300_000), sk);
+
+    mockDryRun.mockResolvedValue({
+      kind: 'totals',
+      totalChecked: 8,
+      passed: true,
+      medal: 'silver',
+      value: 280_000,
+      qualifyingSessions: 6,
+    });
+    mockPublishStudio.mockResolvedValue({
+      state: 'published',
+      challenge: {
+        issuer: signedEv.pubkey,
+        d: 'daft.fit:challenge:1122334455667788',
+        coordinate: `30009:${signedEv.pubkey}:daft.fit:challenge:1122334455667788`,
+        rules: { id: '1122334455667788', title: 'Spring Base', tier: 'gold', sport: 'cycling' },
+        version: 2,
+        graderVersion: 2,
+        event: signedEv,
+      },
+    });
+
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+
+    for (const lang of ['en', 'fr', 'nl']) {
+      setLocale(lang);
+      expect(EMOJI_RE.test(el.textContent)).toBe(false);
+      expect(JARGON_RE.test(el.textContent)).toBe(false);
+    }
+    setLocale('en');
+
+    // Step 1 -> pick Totals
+    el.querySelector('[data-cs="pick-block"][data-arg="totals"]').click();
+    expect(el.querySelector('[data-cs-form="step2"]')).not.toBeNull();
+    expect(JARGON_RE.test(el.textContent)).toBe(false);
+
+    // Step 2 -> submit to Step 3 (triggers automatic dry-run)
+    el.querySelector('[data-cs-form="step2"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick();
+    expect(mockDryRun).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain('Silver');
+    expect(el.textContent).toContain('280 km');
+
+    // Step 3 -> fill name and advance to Step 4
+    const nameInput = el.querySelector('input[name="title"]');
+    nameInput.value = 'Spring Base';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('[data-cs-form="step3"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(el.querySelector('[data-cs-form="step4"]')).not.toBeNull();
+
+    // Step 4 -> publish -> renders offline Invite QR
+    el.querySelector('[data-cs-form="step4"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick();
+    expect(mockPublishStudio).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('.ch-qr svg')).not.toBeNull();
+    expect(el.textContent).toContain('Offline Invite QR');
+  });
+
+  test('<challenge-check> shows local unpublished medal vs explicit Publish award confirmation', async () => {
+    mockCompletedBy.mockResolvedValue([{
+      challenge: {
+        coordinate: '30009:aa:daft.fit:challenge:1122334455667788',
+        rules: { title: 'Alpe Climb', tier: 'gold' },
+        spec: { block: { kind: 'segment' } },
+      },
+      medal: 'silver',
+      upgradedFrom: 'bronze',
+      graded: { proof: { segment_time_s: 738 } },
+      claimed: false,
+    }]);
+    mockClaimFor.mockResolvedValue('claimed');
+
+    const el = document.createElement('challenge-check');
+    el.setAttribute('ride', 'ride-42');
+    document.body.append(el);
+    await tick(); await tick();
+
+    expect(el.textContent).toContain('Upgraded from Bronze to Silver');
+    expect(el.textContent).toContain('12:18');
+    const btn = el.querySelector('[data-claim]');
+    expect(btn.textContent).toBe('Publish award');
+  });
+
+  const submitStep2 = async (el) => {
+    el.querySelector('[data-cs-form="step2"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick();
+  };
+  const change = (el, name, value) => {
+    const input = el.querySelector(`[name="${name}"]`);
+    input.value = value;
+    input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  };
+
+  test('workout files become challenge steps: FTP share or watts, ramps kept as from/to', () => {
+    const pct = stepsFromWorkout({ intervals: [
+      { duration: 300, steps: [{ duration: 150, power: 0.5 }, { duration: 150, power: 0.75 }] },
+      { duration: 60, steps: [{ duration: 60, power: 1.2 }] },
+      { duration: 2, steps: [{ duration: 2, power: 0.5 }] },
+    ] });
+    expect(pct.scale).toBe('personal');
+    expect(pct.steps).toEqual([{ d: 300, from: 50, to: 75 }, { d: 62, from: 120 }]);
+    const w = stepsFromWorkout({ intervals: [{ duration: 600, steps: [{ duration: 600, power: 250 }] }] });
+    expect(w).toEqual({ scale: 'absolute', steps: [{ d: 600, from: 250, unit: 'w' }] });
+    expect(() => stepsFromWorkout({ intervals: [{ duration: 60, steps: [] }] })).toThrow();
+    // a run's workout: shares of threshold pace; in watts it has no pace
+    expect(stepsFromWorkout({ intervals: [{ duration: 300, steps: [{ duration: 300, power: 1.05 }] }] }, { pace: true }).steps).toEqual([{ d: 300, from: 105 }]);
+    expect(() => stepsFromWorkout({ intervals: [{ duration: 300, steps: [{ duration: 300, power: 300 }] }] }, { pace: true })).toThrow();
+  });
+
+  test('a running workout becomes pace targets; running bests say treadmill and trail runs do not count', () => {
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    el.querySelector('[data-cs="pick-block"][data-arg="workout"]').click();
+    const running = el.querySelector('input[name="sport"][value="running"]');
+    running.checked = true;
+    running.dispatchEvent(new Event('change', { bubbles: true }));
+    el._s.workout = { ...stepsFromWorkout({ intervals: [{ duration: 600, steps: [{ duration: 600, power: 0.8 }] }, { duration: 300, steps: [{ duration: 300, power: 1.05 }] }] }, { pace: true }), name: 'Reps', pace: true };
+    el.render();
+    expect(el.buildSpec().spec.block).toMatchObject({ kind: 'workout', scale: 'personal', targetType: 'pace', steps: [{ d: 600, from: 80 }, { d: 300, from: 105 }] });
+    expect(el.textContent).not.toContain('Treadmill and trail runs don’t count');
+    el.querySelector('[data-cs="back-1"]').click();
+    el.querySelector('[data-cs="pick-block"][data-arg="best_effort"]').click();
+    expect(el.textContent).toContain('Treadmill and trail runs don’t count');
+  });
+
+  test('best effort: metrics follow the sport and the spec reaches the dry run', async () => {
+    mockDryRun.mockResolvedValue({ kind: 'per-ride', totalChecked: 3, passedCount: 1, bestHit: { medal: 'gold', day: '2026-12-01', value: 352 } });
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    el.querySelector('[data-cs="pick-block"][data-arg="best_effort"]').click();
+    const metrics = [...el.querySelectorAll('select[name="effortMetric"] option')].map((o) => o.value);
+    expect(metrics).toEqual(['power_w', 'power_wkg', 'power_pct_ftp']);
+    change(el, 'effortWindow', '20');
+    await submitStep2(el);
+    const { spec } = mockDryRun.mock.calls[0][0];
+    expect(spec.block).toEqual({ kind: 'best_effort', scale: 'absolute', metric: 'power_w', targetWindow: 1200, medals: { bronze: 250, silver: 300, gold: 350 } });
+    expect(el.textContent).toContain('352 W');
+    expect(v2GoalsText(spec)).toContain('20 min');
+  });
+
+  test('quest: stages added, reordered with the arrows, and the medal rule', async () => {
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    const P = (n) => `30009:${'a'.repeat(64)}:daft.fit:challenge:${String(n).repeat(16)}`;
+    el.questCandidates = () => [1, 2, 3].map((n) => ({ coordinate: P(n), rules: { title: `Stage ${n}` } }));
+    el.querySelector('[data-cs="pick-block"][data-arg="quest"]').click();
+    expect(el.querySelector('[name="medal_gold"]')).toBeNull();
+    expect(el.querySelector('[data-cs-form="step2"] [type="submit"]').disabled).toBe(true);
+    change(el, 'questAdd', P(1));
+    change(el, 'questAdd', P(2));
+    change(el, 'questAdd', P(3));
+    el.querySelector('[data-cs="part-up"][data-arg="2"]').click();
+    expect([...el.querySelectorAll('.cs-quest-list li > span:first-child')].map((x) => x.textContent)).toEqual(['Stage 1', 'Stage 3', 'Stage 2']);
+    change(el, 'questMode', 'ordered');
+    change(el, 'questRule', 'fixed:silver');
+    const built = el.buildSpec();
+    expect(built.error).toBe('');
+    expect(built.spec.block).toEqual({ kind: 'quest', mode: 'ordered', parts: [P(1), P(3), P(2)], medalRule: 'fixed', fixedTier: 'silver' });
+    for (const lang of ['en', 'fr', 'nl']) {
+      setLocale(lang);
+      el.render();
+      expect(EMOJI_RE.test(el.textContent)).toBe(false);
+      expect(JARGON_RE.test(el.textContent)).toBe(false);
+    }
+  });
+});

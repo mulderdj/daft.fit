@@ -9,7 +9,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
 }));
 
 import { setLocale } from '../../src/i18n/index.js';
-import '../../src/views/phone-requests.js';
+import { lineFor } from '../../src/views/phone-requests.js';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 
@@ -116,5 +116,18 @@ describe('<phone-requests>', () => {
         await click(el, '[data-arg="sign:g2"][data-req="no"]');
         expect(s.declined).toEqual(['g2']);
         expect(s.confirmed).toEqual([]);
+    });
+
+    test('a Studio bundle is one line: the quest, its stages and the circle; trophies and claims say what they publish', () => {
+        setLocale('en');
+        const quest = {id: '1'.repeat(16), title: 'Spring Classics', sport: 'cycling', spec: {v: 2, gv: 2, block: {kind: 'quest', mode: 'all', parts: ['a', 'b', 'c', 'd'], medalRule: 'lowest'}}};
+        const r = {type: 'studio-publish', bundle: {bundleId: 'x', definitions: [quest], circles: ['c1'], noteText: '', assets: []}};
+        expect(lineFor({kind: 'sign', r})).toBe('Publish “Spring Classics” (4 stages) to Tuesday crew');
+        expect(lineFor({kind: 'sign', r: {type: 'trophy-case', awardIds: ['a', 'b']}})).toBe('Update your Trophy Case (2)');
+        expect(lineFor({kind: 'sign', r: {type: 'block-claim', coordinate: 'known', rideIds: ['r1']}})).toBe('Publish your medal for “Col du Test”');
+        for (const lang of ['fr', 'nl']) {
+            setLocale(lang);
+            expect(lineFor({kind: 'sign', r})).not.toMatch(/ch\.req/);
+        }
     });
 });

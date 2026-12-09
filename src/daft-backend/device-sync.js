@@ -51,6 +51,9 @@ import {
   validateBlobMessage,
 } from '../daft-protocol/blob-sync.js';
 
+/** what a phone with the `challenges` feature also syncs (read-only) */
+const CHALLENGE_COLLECTIONS = ['challenges', 'clubs', 'circle-directory'];
+
 const DEVICE_KEY = 'daftfit:device:identity.v1';
 const PHONES_KEY = 'daftfit:paired-phones.v1';
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -383,7 +386,7 @@ async function useScopes({ phones, replica, rider, scopes, features }) {
   const has = scopes.includes('write:wellness');
   // a phone that just learnt shoes or bikes (its app was updated): everything again, so older records come too
   const knew = phones.get(rider)?.features ?? [];
-  const learnt = features !== undefined && ['shoes', 'bikes', 'notes'].some((f) => features.includes(f) && !knew.includes(f));
+  const learnt = features !== undefined && ['shoes', 'bikes', 'notes', 'challenges'].some((f) => features.includes(f) && !knew.includes(f));
   phones.update(rider, { scopes, ...(features !== undefined ? { features } : {}), ...((has && !had) || learnt ? { cursor: 0 } : {}) });
   if (had && !has) await replica.drop(rider, 'wellness');
 }
@@ -601,7 +604,8 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
   const api = Object.freeze({
     /** ask for everything since the last sync */
     request(collections = Object.keys(SYNC_COLLECTIONS).filter((c) => (c !== 'wellness' || (phones.get(rider)?.scopes ?? []).includes('write:wellness'))
-        && (!['shoes', 'bikes'].includes(c) || (phones.get(rider)?.features ?? []).includes(c)))) {
+        && (!['shoes', 'bikes'].includes(c) || (phones.get(rider)?.features ?? []).includes(c))
+        && (!CHALLENGE_COLLECTIONS.includes(c) || (phones.get(rider)?.features ?? []).includes('challenges')))) {
       const since = phones.get(rider)?.cursor ?? 0;
       send({ type: 'req', since, collections });
       onStatus({ state: 'syncing', since });

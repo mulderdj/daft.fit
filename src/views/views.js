@@ -154,6 +154,7 @@ function start() {
     console.log('start views.');
     startNavigation();
     startYouBadge();
+    import('./challenge-actions.js').then(m => m.startAutoChallengeGrading()).catch(() => {});
     // a tap on a figure's label explains it (glossary.js)
     if(typeof document !== 'undefined') startTermTips(document);
     if(typeof document !== 'undefined') startDaftPickers(document);

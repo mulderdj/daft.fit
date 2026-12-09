@@ -125,6 +125,10 @@ function rideSummary(samples, meta = {}) {
         maxHr:      hrN ? hrMax : null,
         ftp:        sum.ftp,
         weight:     sum.weight,
+        ...(typeof meta.sport === 'string' && meta.sport ? {sport: meta.sport} : {}),
+        ...(typeof meta.subSport === 'string' && meta.subSport ? {subSport: meta.subSport} : {}),
+        ...(Number.isFinite(meta.lthr) && meta.lthr > 0 ? {lthr: Math.round(meta.lthr)} : {}),
+        ...(Number.isFinite(meta.runningPace) && meta.runningPace > 0 ? {runningPace: Math.round(meta.runningPace)} : {}),
     };
 }
 

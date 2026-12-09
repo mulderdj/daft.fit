@@ -476,6 +476,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     await retract({ ...r, fileSha256: ('file' in r ? r.file?.sha256 : r.photo?.sha256) ?? null });
     const route = 'ride' in r ? r.ride?.route : null;
     if (route) await sharing.removeBlob(route.sha256).catch(() => false);
+    const asset = 'asset' in r ? r.asset : null;
+    if (asset) await sharing.removeBlob(asset.sha256).catch(() => false);
   }
 
   /**
@@ -485,15 +487,16 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * along encrypted, as the organiser made it.
    * @param {{circle: string, text?: string, photo?: {bytes: Uint8Array, w: number, h: number} | null, announce?: boolean,
    *   ride?: {title: string, startAt: number, place?: string, route?: {bytes: Uint8Array, format: 'gpx' | 'tcx' | 'fit', name?: string, distanceM: number, climbM?: number | null} | null},
-   *   challenge?: any}} args challenge: a signed challenge definition (kind 30009) for the circle to join
+   *   challenge?: any, challengeAsset?: Uint8Array | null, challengeChildren?: any[]}} args challenge: a signed challenge definition (kind 30009) for the circle to join
    */
-  async function post({ circle, text = '', photo = null, announce = false, ride, challenge }) {
+  async function post({ circle, text = '', photo = null, announce = false, ride, challenge, challengeAsset = null, challengeChildren }) {
     const c = get(circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
     if (announce && !may(circle, getPubkey(), 'announce')) throw new Error('Only admins may post announcements here');
     if (ride && !may(circle, getPubkey(), 'rides')) throw new Error('Only admins may invite to group rides here');
     if (challenge && !may(circle, getPubkey(), 'challenges')) throw new Error('Only admins may post challenges here');
-    if (challenge && !parseChallenge(challenge)) throw new Error('Not a valid challenge');
+    const parsedChallenge = challenge ? parseChallenge(challenge) : null;
+    if (challenge && !parsedChallenge) throw new Error('Not a valid challenge');
     const body = String(text).trim().slice(0, CIRCLE_NOTE_MAX);
     if (!body && !photo && !ride && !challenge) throw new Error('Nothing to post');
     if (ride && (!String(ride.title ?? '').trim() || !Number.isSafeInteger(ride.startAt))) throw new Error('A group ride needs a title and a start');
@@ -514,14 +517,24 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       route = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key, format: ride.route.format,
         name: String(ride.route.name ?? '').slice(0, 120), distanceM: Math.round(ride.route.distanceM), climbM: ride.route.climbM == null ? null : Math.round(ride.route.climbM) };
     }
+    let asset = null;
+    if (challengeAsset && parsedChallenge?.blob) {
+      const sealed = await encryptFile(challengeAsset);
+      if (sealed.data.byteLength > CIRCLE_ROUTE_MAX_BYTES) throw new Error('The challenge file is too large');
+      const [stored] = await sharing.uploadBlob(sealed.data);
+      asset = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key };
+    }
+    const children = Array.isArray(challengeChildren)
+      ? challengeChildren.slice(0, 12).map((ch) => parseChallenge(ch)?.event).filter(Boolean)
+      : undefined;
     const id = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
     const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
     const type = /** @type {'post' | 'announce' | 'ride' | 'challenge'} */ (ride ? 'ride' : challenge ? 'challenge' : announce ? 'announce' : 'post');
-    const note = { type, text: body, photo: file, ...(challenge ? { challenge } : {}),
+    const note = { type, text: body, photo: file, ...(challenge ? { challenge } : {}), ...(asset ? { asset } : {}), ...(children?.length ? { children } : {}),
       ...(ride ? { ride: { title: String(ride.title).trim().slice(0, 120), startAt: ride.startAt, place: String(ride.place ?? '').trim().slice(0, 200), route } } : {}) };
     const template = await buildCirclePost({ circle, post: id, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
-    write(POSTS_KEY, [...posts(), { rideId: `note:${id}`, circle, post: id, eventId: result.event.id, fileSha256: file?.sha256 ?? route?.sha256 ?? null }]);
+    write(POSTS_KEY, [...posts(), { rideId: `note:${id}`, circle, post: id, eventId: result.event.id, fileSha256: file?.sha256 ?? route?.sha256 ?? asset?.sha256 ?? null }]);
     const kept = /** @type {CircleNote} */ ({ circle, post: id, author: getPubkey(), by, eventId: result.event.id, createdAt: result.event.created_at, ...readCircleNote(note) });
     saveNotes([...notesAll(), kept]);
     return kept;

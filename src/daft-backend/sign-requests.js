@@ -6,27 +6,74 @@
 // rider's key. Declining drops the request without signing anything.
 
 import { gradeRide } from './challenge-grader.js';
+import { checkStudioBundle } from './studio-bundle.js';
 
 /**
  * @param {{
  *   challenges: any, circles: any, witnessing: any,
- *   loadRide: (id: string) => Promise<{ride: any, bytes: Uint8Array} | null>,
- *   athlete: () => {ftp?: number, cp?: number | null, wprime?: number},
+ *   loadRide: (id: string) => Promise<{ride: any, bytes: Uint8Array, summary?: any} | null>,
+ *   athlete: (summary?: any) => {ftp?: number, cp?: number | null, wprime?: number, lthr?: number | null, runningPace?: number | null},
  *   drop: (id: string) => Promise<void>,
  * }} deps
  */
 function createSignRequests({ challenges, circles, witnessing, loadRide, athlete, drop }) {
+  /** A ride read for grading again, with the thresholds kept from its own day. @param {string} id */
+  async function entryFor(id) {
+    const loaded = await loadRide(id);
+    return loaded ? { rideId: id, ride: loaded.ride, fitBytes: loaded.bytes, summary: loaded.summary ?? null, athlete: athlete(loaded.summary) } : null;
+  }
   /** @param {any} req */
   async function run(req) {
     switch (req.type) {
       case 'challenge':
         return { type: 'challenge', challenge: await challenges.create(req.rules) };
+      case 'studio-publish': {
+        // checked again here: the stored request is what gets signed
+        const b = checkStudioBundle(req.bundle);
+        const published = [];
+        for (const input of b.definitions) {
+          const assetBytes = input.blob ? b.assets.get(input.blob.sha256) ?? null : null;
+          const { blob: _blob, ...rest } = input;
+          published.push(await challenges.createV2(rest, { assetBytes }));
+        }
+        const main = published[published.length - 1];
+        const mainInput = b.definitions[b.definitions.length - 1];
+        const challengeChildren = questChildren(challenges, main);
+        for (const circle of b.circles) {
+          await circles.post({
+            circle, text: b.noteText, challenge: main.event,
+            challengeAsset: mainInput.blob ? b.assets.get(mainInput.blob.sha256) ?? null : null,
+            ...(challengeChildren.length ? { challengeChildren } : {}),
+          });
+        }
+        return { type: 'studio-publish', published: published.length, challenge: main };
+      }
+      case 'trophy-case':
+        await challenges.publishTrophyCase(req.awardIds);
+        return { type: 'trophy-case' };
+      case 'block-claim':
+      case 'quest-claim': {
+        /** @type {any[]} */
+        const entries = [];
+        for (const id of req.type === 'block-claim' ? req.rideIds : []) {
+          const entry = await entryFor(id);
+          if (entry) entries.push(entry);
+        }
+        const res = await challenges.claimRegraded(req.coordinate, entries);
+        return { type: req.type, ...res };
+      }
       case 'claim': {
         const challenge = challenges.definition(req.coordinate);
         if (!challenge) throw new Error('This phone does not have that challenge yet');
-        const loaded = await loadRide(req.rideId);
-        if (!loaded) throw new Error('This phone does not have that ride');
-        const graded = gradeRide({ ride: loaded.ride, fitBytes: loaded.bytes, rules: challenge.rules, athlete: athlete() });
+        const entry = await entryFor(req.rideId);
+        if (!entry) throw new Error('This phone does not have that ride');
+        if (challenge.version === 2 || challenge.rules?.minSessions !== undefined) {
+          // a Studio challenge, or one over several sessions: graded again here as a whole,
+          // so one ride never stands in for a block
+          const res = await challenges.claimRegraded(req.coordinate, [entry]);
+          return { type: 'claim', ...res };
+        }
+        const graded = gradeRide({ ride: entry.ride, fitBytes: entry.fitBytes, rules: challenge.rules, athlete: entry.athlete });
         if (!graded.pass) return { type: 'claim', passed: false, reasons: graded.reasons };
         return { type: 'claim', passed: true, award: await challenges.claim({ coordinate: req.coordinate, graded, rideId: req.rideId }) };
       }
@@ -52,4 +99,15 @@ function createSignRequests({ challenges, circles, witnessing, loadRide, athlete
   };
 }
 
-export { createSignRequests };
+/**
+ * A quest's stages, as signed definitions kept on this device, so a circle member who joins
+ * the quest gets them too.
+ * @param {any} challenges @param {any} c
+ * @returns {any[]}
+ */
+function questChildren(challenges, c) {
+  if (c?.spec?.block?.kind !== 'quest') return [];
+  return c.spec.block.parts.map((/** @type {string} */ p) => challenges.definition(p)?.event).filter(Boolean);
+}
+
+export { createSignRequests, questChildren };

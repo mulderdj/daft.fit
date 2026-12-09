@@ -32,7 +32,7 @@ const workout = (name, seconds = 600) => ({ id: `w-${name}`, meta: { name }, int
 const samples = (n = 600) => Array.from({ length: n }, () => ({ power: 200, heartRate: 140, cadence: 90 }));
 const bytesOf = async (store, id) => { const r = await store.get('activity', id); return r?.blob ? new Uint8Array(await r.blob.arrayBuffer()) : null; };
 
-async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: more = {}, features } = {}) {
+async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: more = {}, features, reads = {} } = {}) {
   const n = ++seq;
   const there = createIdbManager();
   await there.start(`phone-${n}`, 8, DEFAULT_STORES);
@@ -48,6 +48,7 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
       shoes: () => there.read('shoes'),
       bikes: () => there.read('bikes'),
       profile: () => ({ ftp: 260 }),
+      ...reads,
       rideFile: async (id) => { const b = await bytesOf(there, id); return b ? { view: new DataView(b.buffer, b.byteOffset, b.byteLength) } : {}; },
     },
   });
@@ -80,6 +81,8 @@ async function peers({ scopes = ['read', 'write:rides', 'write:plan'], writes: m
       sharesNotes: () => (connection.linked()?.features ?? []).includes('notes'),
       sharesRequests: () => (connection.linked()?.features ?? []).includes('share') && (connection.linked()?.scopes ?? []).includes('share'),
       signsRequests: () => (connection.linked()?.features ?? []).includes('sign') && (connection.linked()?.scopes ?? []).includes('share'),
+      studioSigns: () => (connection.linked()?.features ?? []).includes('studio-sign'),
+      syncsChallenges: () => (connection.linked()?.features ?? []).includes('challenges'),
       rider: () => { const p = connection.linked(); return p && !p.revokedAt ? p.rider : null; }, view: computer.replica.view, queue, rideBytes });
     history.connect({ phone: layer, toZwo: null });
     return { queue, connection, layer };
@@ -707,7 +710,7 @@ test('shoes go both ways; the shoe of a run is the phone\'s rating; the phone\'s
   await p.there.put('rideSummaries', runOn('run1', '2026-12-06', 6000));
   await p.there.put('shoes', { id: 's1', name: 'Daily', startMeters: 0, retireMeters: 700000, isDefault: true, defaults: [{ from: '2026-12-01', to: null }], addedAt: '2026-12-01' });
   await p.connection.sync();
-  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign', 'bikes', 'notes']);
+  assert.deepEqual(p.computer.phones.get(p.who.pubkey).features, ['shoes', 'share', 'sign', 'bikes', 'notes', 'challenges', 'studio-sign']);
   let report = await history.shoeReport();
   assert.deepEqual(report.map((r) => [r.shoe.id, r.metres, r.runs]), [['s1', 6000, 1]]);
 
@@ -925,4 +928,70 @@ test('sign requests need the share permission and a phone that signs', async () 
   const old = await peers({ scopes: ['read', 'share'], features: ['shoes', 'share'] });
   await old.connection.sync();
   assert.equal(old.layer.canAskToSign(), false);
+});
+
+
+// --- Challenge Studio Slice 3: the phone signs for the computer's Studio ---
+
+test('Studio: the phone\'s challenges, organisers and circle names reach the computer, read-only and without keys', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { buildChallengeV2Template } = await import('../src/daft-protocol/challenges.js');
+  const { finalizeEvent, generateSecretKey } = await import('nostr-tools/pure');
+  const event = finalizeEvent(buildChallengeV2Template({
+    id: '1'.repeat(16), title: 'Spring km', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { gold: 100000 } } },
+  }, 1_765_300_000), generateSecretKey());
+  const coordinate = `30009:${event.pubkey}:daft.fit:challenge:${'1'.repeat(16)}`;
+  const p = await peers({
+    scopes: ['read', 'share'],
+    reads: {
+      challenges: () => [[`d:${coordinate}`, { event, joinedAt: 1_765_000_000_000 }]],
+      clubs: () => [{ pubkey: 'c'.repeat(64), name: 'Sunday Club' }],
+      circleDirectory: () => [{ id: 'd'.repeat(32), name: 'Crew', canPostChallenges: true, epochKey: 'never sent' }],
+    },
+  });
+  await p.connection.sync();
+  assert.equal(p.layer.syncsChallenges(), true);
+  assert.equal(p.layer.canAskStudio(), true);
+  assert.deepEqual(await p.layer.circleDirectory(), [{ id: 'd'.repeat(32), name: 'Crew', canPostChallenges: true }]);
+  assert.deepEqual(await p.layer.clubs(), [{ pubkey: 'c'.repeat(64), name: 'Sunday Club' }]);
+  const records = await p.layer.challengeRecords();
+  assert.doesNotMatch(JSON.stringify(records), /never sent/);
+
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  const desk = createChallenges({ storage: mem(), sharing: { publish: async () => { throw new Error('the computer never signs'); }, query: async () => [] },
+    clubs: { trustOf: () => 'personal' }, getPubkey: () => p.who.pubkey, getKnownPeers: () => new Set() });
+  assert.equal(desk.adoptReplica(records), 1);
+  assert.equal(desk.isJoined(coordinate), true);
+  assert.equal(desk.adoptReplica(records), 0, 'once');
+
+  // an older phone app: nothing of it is asked for
+  const old = await peers({ scopes: ['read', 'share'], features: ['shoes', 'share', 'sign'], reads: { challenges: () => [[`d:${coordinate}`, { event, joinedAt: null }]] } });
+  await old.connection.sync();
+  assert.deepEqual(await old.layer.challengeRecords(), []);
+  await assert.rejects(old.layer.askToSign({ type: 'trophy-case', awardIds: ['e'.repeat(64)] }), /Update the app/);
+});
+
+test('Studio: one bundle, one request; the phone refuses a changed file; trophies and claims wait for the rider', async () => {
+  const { studioBundle } = await import('../src/daft-backend/studio-bundle.js');
+  const p = await peers({ scopes: ['read', 'share'] });
+  await p.addRide('r1', T0, 'Climb');
+  await p.connection.sync();
+  const seg = new TextEncoder().encode('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+  const input = { id: '5'.repeat(16), title: 'Col', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'segment', lengthM: 1200, startBearingDeg: 10, finishBearingDeg: 20, gateM: 25, corridorM: 30, minCoveragePct: 90, medals: { gold: 300 } } } };
+  const bundle = studioBundle({ input, assetBytes: seg, circles: ['d'.repeat(32)], noteText: 'Sunday' });
+  await p.layer.askToSign({ type: 'studio-publish', bundle });
+  const changed = structuredClone(studioBundle({ input: { ...input, id: '6'.repeat(16) }, assetBytes: seg }));
+  changed.assets[0].base64 = btoa('other bytes');
+  await p.layer.askToSign({ type: 'studio-publish', bundle: changed });
+  await p.layer.askToSign({ type: 'trophy-case', awardIds: ['e'.repeat(64)] });
+  const coordinate = `30009:${'a'.repeat(64)}:daft.fit:challenge:${'1'.repeat(16)}`;
+  await p.layer.askToSign({ type: 'block-claim', coordinate, rideIds: ['r1'] });
+  await p.layer.askToSign({ type: 'quest-claim', coordinate, partAwardIds: [] });
+  await p.connection.sync();
+  const asked = await p.writesKv.get('sign-requests');
+  assert.deepEqual(asked.map((r) => r.type), ['studio-publish', 'trophy-case', 'quest-claim'], 'two claims for one challenge: only the newer waits');
+  assert.equal(asked[0].bundle.assets.length, 1);
+  assert.ok(p.notices.some((n) => n.kind === 'invalid' && n.collection === 'sign-requests'), 'the changed file was refused');
 });

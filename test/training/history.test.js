@@ -3,7 +3,7 @@
  */
 import './fake-idb.js';
 import { idb } from '../../src/storage/idb.js';
-import { history } from '../../src/training/history.js';
+import { history, summaryFromFit } from '../../src/training/history.js';
 import { fit } from '../../src/fit/fit.js';
 import { xf } from '../../src/functions.js';
 import { countable } from '../../src/training/merge.js';
@@ -244,6 +244,25 @@ describe('a load for every workout', () => {
         expect((await history.summaries()).find(s => s.id === 'gym').loadSource).toBe('estimate');
     });
 
+});
+
+describe('thresholds kept with a ride', () => {
+    afterEach(() => history.connect({api: null, linked: () => false, thresholds: () => ({cycling: null, running: null})}));
+    const file = (start) => {
+        const records = Array.from({length: 120}, (_, i) => ({timestamp: start + i * 1000, power: 200, speed: 8, heart_rate: 135, distance: i * 8}));
+        return new Blob([fit.localActivity.encode({records, laps: [], events: [], ftp: 250}).buffer]);
+    };
+
+    test('today\'s LTHR goes only on a recent ride; an older one keeps its own, or none', async () => {
+        history.connect({thresholds: () => ({cycling: 172, running: 180})});
+        const now = Date.now();
+        const recent = await summaryFromFit(file(now - 3600_000), {id: 'a', name: 'a'});
+        expect(recent.lthr).toBe(172);
+        const old = await summaryFromFit(file(now - 200 * 86_400_000), {id: 'b', name: 'b'});
+        expect(old.lthr).toBeUndefined();
+        const kept = await summaryFromFit(file(now - 200 * 86_400_000), {id: 'c', name: 'c', lthr: 160});
+        expect(kept.lthr).toBe(160);
+    });
 });
 
 describe('riding a planned workout from any day', () => {

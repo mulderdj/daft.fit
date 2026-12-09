@@ -83,6 +83,9 @@ function clean(r) {
  *     wellness?: () => Promise<any[]>,
  *     shoes?: () => Promise<any[]>,
  *     bikes?: () => Promise<any[]>,
+ *     challenges?: () => Promise<Array<[string, Record<string, any>]>> | Array<[string, Record<string, any>]>,
+ *     clubs?: () => Promise<any[]> | any[],
+ *     circleDirectory?: () => Promise<any[]> | any[],
  *     profile: () => Promise<Record<string, any>> | Record<string, any>,
  *     rideFile?: (id: string) => Promise<{view?: DataView, reason?: string}>,
  *   },
@@ -127,6 +130,12 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
       }));
       case 'shoes': return pairs((await read.shoes?.()) ?? [], (v) => contentOf('shoes', v));
       case 'bikes': return pairs((await read.bikes?.()) ?? [], (v) => contentOf('bikes', v));
+      // Challenge Studio: public signed events and plain names, never a key
+      case 'challenges': return ((await read.challenges?.()) ?? []).map(([id, data]) => /** @type {[string, Record<string, any>]} */ ([id, clean(data)]));
+      case 'clubs': return ((await read.clubs?.()) ?? []).filter((c) => /^[0-9a-f]{64}$/.test(String(c?.pubkey)))
+        .map((c) => /** @type {[string, Record<string, any>]} */ ([c.pubkey, { name: String(c.name ?? '') }]));
+      case 'circle-directory': return ((await read.circleDirectory?.()) ?? []).filter((c) => typeof c?.id === 'string' && c.id)
+        .map((c) => /** @type {[string, Record<string, any>]} */ ([c.id, { name: String(c.name ?? ''), canPostChallenges: !!c.canPostChallenges }]));
       case 'wellness':
         return ((await read.wellness?.()) ?? [])
           .map((d) => /** @type {[string, Record<string, any>]} */ ([String(d?.day), healthOf(d)]))

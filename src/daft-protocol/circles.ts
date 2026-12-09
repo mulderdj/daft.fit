@@ -74,7 +74,17 @@ export interface CircleGroupRide { title: string; startAt: number; place: string
  * on top; a group ride asks who comes; a challenge carries its signed
  * definition (kind 30009), for members to join.
  */
-export interface CircleNote { type: "post" | "announce" | "ride" | "challenge"; text: string; photo: CirclePostPhoto | null; ride?: CircleGroupRide; challenge?: NostrEvent }
+export interface CircleNote {
+  type: "post" | "announce" | "ride" | "challenge";
+  text: string;
+  photo: CirclePostPhoto | null;
+  ride?: CircleGroupRide;
+  challenge?: NostrEvent;
+  /** Optional encrypted segment/workout asset matching the challenge's `blob` tag. */
+  asset?: CirclePostFile | null;
+  /** Optional signed child definitions when `challenge` is a multi-part quest. */
+  children?: NostrEvent[];
+}
 /** An answer without text: to a group ride, going or not; to a challenge, joined. */
 export type CircleRsvp = "going" | "no" | "joined";
 /** A ride (summary) or a note. Versions before notes skip a post without a summary. */
@@ -87,10 +97,13 @@ export const CIRCLE_PHOTO_MAX_BYTES = 600_000;
 export const CIRCLE_ROUTE_MAX_BYTES = 3_000_000;
 
 export type ReadRoute = { sha256: string; key: string; format: "gpx" | "tcx" | "fit"; name: string; distanceM: number; climbM: number | null };
+export type ReadChallengeAsset = { sha256: string; key: string; kind: "segment" | "workout"; plainSha256: string };
 export type ReadNote = {
   type: "post" | "announce" | "ride" | "challenge"; text: string; photo: { sha256: string; key: string; w: number; h: number } | null;
   ride?: { title: string; startAt: number; place: string; route: ReadRoute | null };
   challenge?: NostrEvent;
+  asset?: ReadChallengeAsset | null;
+  children?: NostrEvent[];
 };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -123,8 +136,24 @@ export function readCircleNote(value: unknown): ReadNote | null {
     return ride ? { type: "ride", text, photo, ride } : null;
   }
   if (v.type === "challenge") {
-    const c = parseChallenge(v.challenge as NostrEvent);   // signed by its issuer, checked here
-    return c ? { type: "challenge", text, photo, challenge: c.event } : null;
+    const c = parseChallenge(v.challenge as NostrEvent);   // signed by its issuer, checked here (v1 or v2)
+    if (!c) return null;
+    let asset: ReadChallengeAsset | null = null;
+    if (v.asset && typeof v.asset === "object") {
+      const af = readCirclePostFile(v.asset);
+      if (af && c.blob) asset = { ...af, kind: c.blob.kind, plainSha256: c.blob.sha256 };
+    }
+    const children = Array.isArray(v.children)
+      ? v.children.slice(0, 12).map((ch) => parseChallenge(ch as NostrEvent)?.event ?? null).filter((ch): ch is NostrEvent => ch !== null)
+      : undefined;
+    return {
+      type: "challenge",
+      text,
+      photo,
+      challenge: c.event,
+      ...(asset ? { asset } : {}),
+      ...(children?.length ? { children } : {}),
+    };
   }
   return text || photo ? { type: v.type, text, photo } : null;
 }

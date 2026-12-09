@@ -24,6 +24,7 @@ import { circleRideId, circleOf, commentsOn, fmtDate, fmtDistance, whoOf, isNote
 import { shrinkPhoto } from '../photo-shrink.js';
 import { answer, planGroupRide, readRoute, groupRideHtml } from '../group-rides.js';
 import { challengeHtml, join } from '../circle-challenges.js';
+import '../challenge-studio.js';
 
 /** @typedef {import('../../daft-backend/share-circles.js').CircleRide} CircleRide */
 /** @typedef {import('../../daft-backend/share-circles.js').CircleNote} CircleNote */
@@ -97,6 +98,8 @@ class CircleFeed extends HTMLElement {
         this.abort = new AbortController();
         const signal = {signal: this.abort.signal};
         this.innerHTML = '<div data-compose></div><div data-list></div>';
+        this.addEventListener('studio:close', () => this.compose(false), signal);
+        this.addEventListener('studio:classic', () => this.compose(false), signal);
         this.addEventListener('click', e => {
             const el = /** @type {Element} */ (e.target);
             if(el.closest?.('[data-post-open]')) return this.compose(true);
@@ -105,6 +108,7 @@ class CircleFeed extends HTMLElement {
             const joining = el.closest?.('[data-join]');
             if(joining) return this.join(joining);
             if(el.closest?.('[data-post-cancel]')) return this.compose(false);
+            if(el.closest?.('[data-challenge-studio]')) return this.studio();
             const rsvp = el.closest?.('[data-rsvp]');
             if(rsvp) return this.answer(rsvp);
             const note = el.closest?.('[data-note]');
@@ -243,6 +247,14 @@ class CircleFeed extends HTMLElement {
         </article></li>`;
     }
 
+    /** Opens the Challenge Studio in the compose box, posting to the chosen circle. */
+    studio() {
+        const box = /** @type {HTMLElement} */ (this.querySelector('[data-compose]'));
+        const picked = /** @type {HTMLSelectElement | null} */ (box.querySelector('[name="circle"]'));
+        const circle = picked?.value || chosenCircle(this.mayIn(activeCircles(), 'challenges'))?.id || '';
+        box.innerHTML = `<div class="card cf-compose"><challenge-studio data-circle="${esc(circle)}"></challenge-studio></div>`;
+    }
+
     /** Opens or closes the new-post box, or the group ride or challenge one. @param {boolean} on @param {'post' | 'ride' | 'challenge'} [kind] */
     compose(on, kind = 'post') {
         this.writing = on;
@@ -260,8 +272,10 @@ class CircleFeed extends HTMLElement {
             </div>`;
         if(kind === 'challenge') {
             const defs = challenges.definitions();
+            const make = `<button type="button" class="btn btn--secondary" data-challenge-studio>${esc(t('ccha.make'))}</button>`;
             box.innerHTML = `<form class="card cf-compose" data-post-form data-kind="challenge">
                 <h2 class="card__title">${esc(t('ccha.new'))}</h2>
+                ${circles.length ? `<div class="cluster">${make}</div>` : ''}
                 ${where}
                 ${defs.length ? `<label class="cf-compose__row"><span>${esc(t('ccha.which'))}</span> <select class="input" name="challenge">${defs.map(c =>
                     `<option value="${esc(c.coordinate)}">${esc(`${c.rules.title} · ${t(`ch.tier.${c.rules.tier}`)}`)}</option>`).join('')}</select></label>

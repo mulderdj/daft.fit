@@ -63,6 +63,10 @@ export const SYNC_COLLECTIONS: Readonly<Record<string, CollectionRule>> = Object
   wellness: { deletable: false, singleton: false },  // health data, by day; only with write:wellness
   shoes: { deletable: true, singleton: false },      // running shoes; only asked of a phone that names "shoes" in its features
   bikes: { deletable: true, singleton: false },      // bikes; only asked of a phone that names "bikes" in its features
+  // Challenge Studio (Slice 3): read-only, only asked of a phone that names "challenges"
+  challenges: { deletable: true, singleton: false }, // signed public definitions and awards, with when the rider joined
+  clubs: { deletable: true, singleton: false },      // followed organisers: pubkey and name
+  "circle-directory": { deletable: true, singleton: false }, // circle id, name, may post challenges; never a key
 });
 
 export type CollectionName = keyof typeof SYNC_COLLECTIONS & string;

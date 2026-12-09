@@ -129,3 +129,332 @@ test('distance and climb goals: from the file, only in the proof when the challe
   const plain = gradeRide({ ride, fitBytes: fit(), rules: { ...RULES, minDurationS: 600 }, athlete: { ftp: FTP } });
   assert.ok(!('distance_m' in plain.proof) && !('climb_m' in plain.proof));
 });
+
+test('gv=2 totals, despiked climb, countEarlierInWindow, and sliding rolling windows filtered by joinedAt', async () => {
+  const { gradeTotalsV2, despikedClimbOf } = await import('../src/daft-backend/challenge-grader.js');
+  const { dryRunChallenge } = await import('../src/daft-backend/challenges.js');
+
+  // Barometric spike (+45 m for 1 sample) is ignored by despikedClimbOf (gv=2)
+  const spiked = Array.from({ length: 601 }, (_, t) => ({
+    t,
+    altitude: 100 + t * 0.2 + (t === 200 ? 45 : 0),
+  }));
+  assert.equal(despikedClimbOf(spiked), 120);
+
+  const mkEntry = (dayStr, km, idx) => {
+    const startMs = Date.parse(`${dayStr}T09:00:00Z`);
+    return {
+      rideId: `e${idx}`,
+      day: dayStr,
+      ride: {
+        start: startMs,
+        sport: 'cycling',
+        pauses: [],
+        samples: Array.from({ length: 1800 }, (_, t) => ({ t, distance: (t / 1799) * km * 1000, power: 200, heartRate: 140 })),
+      },
+      fitBytes: fit(100 + idx),
+      summary: { id: `e${idx}`, start: startMs, day: dayStr, tss: 60 },
+      athlete: { ftp: 250, lthr: 170 },
+    };
+  };
+
+  const entries = [
+    mkEntry('2026-03-02', 80, 1),
+    mkEntry('2026-03-10', 90, 2),
+    mkEntry('2026-03-11', 90, 3),
+    mkEntry('2026-03-12', 90, 4),
+  ];
+  const joinedMidMarch = Date.parse('2026-03-05T00:00:00Z');
+
+  // Default countEarlierInWindow = false -> March 2 ride (80 km) excluded -> 270 km -> Silver (250 km)
+  const specDefault = {
+    v: 2,
+    gv: 2,
+    window: { kind: 'dates', from: '2026-03-01', to: '2026-03-31' },
+    block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 100_000, silver: 250_000, gold: 340_000 } },
+  };
+  const resAfterJoin = gradeTotalsV2({ sport: 'cycling', spec: specDefault, entries, joinedAt: joinedMidMarch });
+  assert.equal(resAfterJoin.medal, 'silver');
+  assert.equal(resAfterJoin.value, 270_000);
+
+  // countEarlierInWindow = true -> March 2 ride included -> 350 km -> Gold (340 km)
+  const specCountEarlier = {
+    ...specDefault,
+    window: { ...specDefault.window, countEarlierInWindow: true },
+  };
+  const resWithEarlier = gradeTotalsV2({ sport: 'cycling', spec: specCountEarlier, entries, joinedAt: joinedMidMarch });
+  assert.equal(resWithEarlier.medal, 'gold');
+  assert.equal(resWithEarlier.value, 350_000);
+
+  // Streak days: March 10, 11, 12 = 3-day streak
+  const streakSpec = {
+    v: 2,
+    gv: 2,
+    window: { kind: 'rolling', days: 14 },
+    block: { kind: 'totals', metric: 'streak_days', medals: { bronze: 2, gold: 3 } },
+  };
+  const streakRes = gradeTotalsV2({ sport: 'cycling', spec: streakSpec, entries, joinedAt: joinedMidMarch });
+  assert.equal(streakRes.medal, 'gold');
+  assert.equal(streakRes.value, 3);
+
+  // Dry-run calibration reports cumulative medal & session count ignoring joinedAt
+  const dr = dryRunChallenge({ sport: 'cycling', spec: specDefault, entries });
+  assert.equal(dr.kind, 'totals');
+  assert.equal(dr.medal, 'gold');
+  assert.equal(dr.qualifyingSessions, 4);
+});
+
+test('gv=2 per-ride limits and segment grading: maxAvgHrPctLthr fails closed when frozen LTHR is unset', async () => {
+  const { gradeRideV2 } = await import('../src/daft-backend/challenge-grader.js');
+  const { segmentFromTrack } = await import('../src/daft-backend/segment-matcher.js');
+
+  const pts = Array.from({ length: 41 }, (_, i) => ({ lat: 45.1 + (i * 25) / 111_195, lon: 5.7 }));
+  const seg = segmentFromTrack(pts);
+  const samples = Array.from({ length: 130 }, (_, t) => ({
+    t,
+    lat: 45.1 + (-40 + t * 10) / 111_195,
+    lon: 5.7,
+    power: 240,
+    heartRate: 150,
+  }));
+  const ride = { start: START, sport: 'cycling', samples, pauses: [], laps: [] };
+  const spec = {
+    v: 2,
+    gv: 2,
+    limits: { maxAvgHrPctLthr: 90 },
+    block: {
+      kind: 'segment',
+      polyline: seg.polyline,
+      lengthM: seg.lengthM,
+      startBearingDeg: seg.startBearingDeg,
+      finishBearingDeg: seg.finishBearingDeg,
+      gateM: seg.gateM,
+      corridorM: seg.corridorM,
+      minCoveragePct: seg.minCoveragePct,
+      medals: { bronze: 150, silver: 120, gold: 105 },
+    },
+  };
+
+  // Unset LTHR -> MUST fail closed with reason 'lthr'
+  const noLthr = gradeRideV2({ ride, fitBytes: fit(201), sport: 'cycling', spec, athlete: { ftp: 250, lthr: null } });
+  assert.equal(noLthr.pass, false);
+  assert.ok(noLthr.reasons.includes('lthr'));
+
+  // LTHR = 160 -> 90% = 144 bpm < 150 bpm -> fails with 'hr'
+  const tooHighHr = gradeRideV2({ ride, fitBytes: fit(201), sport: 'cycling', spec, athlete: { ftp: 250, lthr: 160 } });
+  assert.equal(tooHighHr.pass, false);
+  assert.ok(tooHighHr.reasons.includes('hr'));
+
+  // LTHR = 170 -> 90% = 153 bpm >= 150 bpm -> passes and earns Gold (~100s <= 105s)
+  const ok = gradeRideV2({ ride, fitBytes: fit(201), sport: 'cycling', spec, athlete: { ftp: 250, lthr: 170 } });
+  assert.equal(ok.pass, true);
+  assert.equal(ok.medal, 'gold');
+  assert.equal(ok.proof.avg_hr_bpm, 150);
+  assert.equal(ok.proof.segment_time_s, 100);
+});
+
+// ==================== Slice 2: best effort, workout, quest (gv = 2) ====================
+
+import { gradeRideV2, gradeQuestV2 } from '../src/daft-backend/challenge-grader.js';
+import { workoutStepsSha256 } from '../src/daft-protocol/challenges.js';
+
+/** the workoutRide above as %FTP steps at FTP 250 (150 W = 60 %, 300 W = 120 %) */
+function workoutSteps(reps = 4) {
+  const steps = [{ d: 300, from: 60 }];
+  for (let r = 0; r < reps; r++) steps.push({ d: 240, from: 120 }, { d: 120, from: 60 });
+  steps.push({ d: 300, from: 60 });
+  return steps;
+}
+const workoutSpec = (steps = workoutSteps(), extra = {}) => ({
+  v: 2, gv: 2,
+  block: { kind: 'workout', scale: 'personal', targetType: 'power', steps, workoutSha256: workoutStepsSha256(steps), medals: { bronze: 80, silver: 90, gold: 95 }, ...extra },
+});
+const v2 = (ride, spec, athlete = { ftp: FTP }, summary = null) =>
+  gradeRideV2({ ride, fitBytes: fit(), sport: ride.sport === 'running' ? 'running' : 'cycling', spec, athlete, summary });
+
+test('workout: the challenge\'s own steps, ridden on target, earn gold with a completed share', () => {
+  const g = v2(workoutRide(), workoutSpec());
+  assert.equal(g.pass, true, g.reasons.join());
+  assert.equal(g.medal, 'gold');
+  assert.equal(g.proof.compliance_pct, 100);
+  assert.equal(g.proof.completed_pct, 100);
+  assert.equal(g.proof.gv, 2);
+  canonicalProof(g.proof);
+});
+
+test('workout: more than 16 steps grade the same way', () => {
+  const steps = workoutSteps(8);
+  assert.ok(steps.length > 16);
+  const g = v2(workoutRide({ reps: 8 }), workoutSpec(steps));
+  assert.equal(g.medal, 'gold');
+});
+
+test('workout: reps 10 % under target earn no medal', () => {
+  const g = v2(workoutRide({ rideWatts: () => 270 }), workoutSpec());
+  assert.equal(g.pass, false);
+  assert.deepEqual(g.reasons, ['medals']);
+  assert.equal(g.value, 0);
+});
+
+test('workout: a ride that followed a different workout does not count', () => {
+  const g = v2(workoutRide({ reps: 3 }), workoutSpec());
+  assert.deepEqual(g.reasons, ['workout']);
+});
+
+test('workout: stopping after half the reps falls short of the completed share', () => {
+  const ride = workoutRide();
+  ride.samples = ride.samples.slice(0, 300 + 2 * 360);
+  const g = v2(ride, workoutSpec());
+  assert.ok(g.reasons.includes('completed'), g.reasons.join());
+});
+
+/** a flat run: 10 min easy at 3 m/s, then reps × 3 min at `fast` with 2 min at 3 m/s */
+function intervalRun({ reps = 4, fast = () => 4.5, sub = undefined } = {}) {
+  const speeds = [...Array(600).fill(3)];
+  for (let r = 0; r < reps; r++) speeds.push(...Array(180).fill(fast(r)), ...Array(120).fill(3));
+  let d = 0;
+  return { start: START, sport: 'running', ...(sub ? { subSport: sub } : {}), laps: [], pauses: [], workout: null,
+    samples: speeds.map((v, t) => ({ t, speed: v, distance: (d += v), altitude: 100, heartRate: 150 })) };
+}
+// threshold pace 240 s/km = 4.17 m/s; 4.5 m/s = 108 %
+const paceSteps = (reps = 4) => {
+  const steps = [{ d: 600, from: 72 }];
+  for (let r = 0; r < reps; r++) steps.push({ d: 180, from: 108 }, { d: 120, from: 72 });
+  return steps;
+};
+const paceSpec = (steps = paceSteps(), extra = {}) => ({
+  v: 2, gv: 2, block: { kind: 'workout', scale: 'personal', targetType: 'pace', steps, workoutSha256: workoutStepsSha256(steps), medals: { bronze: 50, gold: 90 }, ...extra },
+});
+
+test('pace workout: reps at the target pace (flat-adjusted) earn gold; only the harder steps count', () => {
+  const g = v2(intervalRun(), paceSpec(), {}, { runningPace: 240 });
+  assert.equal(g.pass, true, g.reasons.join());
+  assert.equal(g.medal, 'gold');
+  assert.equal(g.proof.completed_pct, 100);
+});
+
+test('pace workout: reps 10 % slow miss; s/km steps work without a threshold', () => {
+  const slow = v2(intervalRun({ fast: () => 4.05 }), paceSpec(), {}, { runningPace: 240 });
+  assert.equal(slow.medal, null);
+  assert.equal(slow.value, 0);
+  const abs = [{ d: 600, from: 333, unit: 'spk' }, { d: 180, from: 222, unit: 'spk' }];
+  const g = v2(intervalRun({ reps: 1 }), { v: 2, gv: 2, block: { kind: 'workout', scale: 'absolute', targetType: 'pace', steps: abs, workoutSha256: workoutStepsSha256(abs), medals: { gold: 90 } } }, {}, {});
+  assert.equal(g.medal, 'gold', g.reasons.join());
+});
+
+test('pace goals: no threshold fails closed; a treadmill workout counts, a treadmill best does not; a ride is not a run', () => {
+  assert.deepEqual(v2(intervalRun(), paceSpec(), {}, {}).reasons, ['threshold']);
+  assert.equal(v2(intervalRun({ sub: 'treadmill' }), paceSpec(), {}, { runningPace: 240 }).medal, 'gold');
+  assert.deepEqual(v2(runRide(), effortSpec('run_distance_s', { gold: 240 }, 1000), {}, { runningPace: 240, subSport: 'treadmill' }).reasons, ['pace-not-comparable']);
+  assert.deepEqual(v2(runRide(), effortSpec('run_distance_s', { gold: 240 }, 1000), {}, { runningPace: 240, subSport: 'trail' }).reasons, ['pace-not-comparable']);
+  assert.deepEqual(v2(workoutRide(), paceSpec(), {}, { runningPace: 240 }).reasons, ['sport']);
+});
+
+/** an hour at 200 W with five minutes at 350 W in the middle */
+const effortRide = (extra = {}) => ({
+  start: START, sport: 'cycling', laps: [], pauses: [], workout: null, ...extra,
+  samples: Array.from({ length: 3600 }, (_, t) => ({ t, power: t >= 1800 && t < 2100 ? 350 : 200, heartRate: 140, speed: 9 })),
+});
+const effortSpec = (metric, medals, targetWindow = 300) => ({
+  v: 2, gv: 2,
+  block: { kind: 'best_effort', scale: metric === 'power_pct_ftp' || metric === 'run_gap_pct_cs' ? 'personal' : 'absolute', metric, targetWindow, medals },
+});
+
+test('best effort: best 5 min power in watts', () => {
+  const g = v2(effortRide(), effortSpec('power_w', { bronze: 300, silver: 340, gold: 360 }));
+  assert.equal(g.value, 350);
+  assert.equal(g.medal, 'silver');
+  assert.equal(g.proof.best_value, 350);
+});
+
+test('best effort: % of FTP uses the FTP of the ride\'s day, not today\'s', () => {
+  const g = v2(effortRide({ ftp: 280 }), effortSpec('power_pct_ftp', { gold: 130 }), { ftp: 250 });
+  assert.equal(g.value, 125);
+  assert.equal(g.medal, null);
+  const today = v2(effortRide(), effortSpec('power_pct_ftp', { gold: 130 }), { ftp: 250 });
+  assert.equal(today.value, 140);
+  assert.equal(today.medal, 'gold');
+});
+
+test('best effort: W/kg without a weight fails closed', () => {
+  const g = v2(effortRide(), effortSpec('power_wkg', { gold: 4 }), { ftp: 250 });
+  assert.deepEqual(g.reasons, ['weight']);
+  const kg = v2(effortRide(), effortSpec('power_wkg', { gold: 4 }), { ftp: 250, weight: 70 });
+  assert.equal(kg.value, 5);
+  assert.equal(kg.medal, 'gold');
+});
+
+test('best effort: two-decimal W/kg that floats cannot hold exactly (4.35) still build and grade', () => {
+  const g = v2(effortRide(), effortSpec('power_wkg', { silver: 4.15, gold: 4.35 }), { ftp: 250, weight: 350 / 4.35 });
+  assert.equal(g.value, 4.35);
+  assert.equal(g.medal, 'gold', g.reasons.join());
+  assert.equal(g.proof.best_value, 4.35);
+});
+
+/** a flat run at 4 m/s (4:10 /km), distance from the watch */
+const runRide = (seconds = 1500) => ({
+  start: START, sport: 'running', laps: [], pauses: [], workout: null,
+  samples: Array.from({ length: seconds }, (_, t) => ({ t, speed: 4, distance: t * 4, heartRate: 150, altitude: 200 })),
+});
+
+test('best effort: fastest 1 km on foot, lower is better', () => {
+  const g = v2(runRide(), effortSpec('run_distance_s', { bronze: 300, silver: 270, gold: 240 }, 1000));
+  assert.equal(g.value, 250);
+  assert.equal(g.medal, 'silver');
+});
+
+test('best effort: grade-adjusted pace as a share of threshold pace', () => {
+  const g = v2(runRide(), effortSpec('run_gap_pct_cs', { gold: 95 }, 600), {}, { runningPace: 250 });
+  assert.ok(g.value > 95 && g.value <= 101, String(g.value));
+  assert.equal(g.medal, 'gold');
+  const none = v2(runRide(), effortSpec('run_gap_pct_cs', { gold: 95 }, 600), {}, {});
+  assert.deepEqual(none.reasons, ['threshold']);
+});
+
+// quests roll up their parts' medals
+const P = (n) => `30009:${'a'.repeat(64)}:daft.fit:challenge:${String(n).repeat(16)}`;
+const proofAt = (iso, prefix = 'aaaaaaaaaaaa') => ({ v: 2, gv: 2, medal: 'gold', fit_sha256_prefix: prefix, completed_at: iso, duration_s: 600, compliance_pct: null, cardiac_drift_pct: null, min_w_bal_pct: null });
+const questSpec = (block) => ({ v: 2, gv: 2, block: { kind: 'quest', medalRule: 'lowest', parts: [P(1), P(2), P(3)], ...block } });
+
+test('quest all: every part earned, medal is the lowest of them', () => {
+  const parts = [
+    { coordinate: P(1), medal: 'gold', proof: proofAt('2026-12-01T10:00:00Z', '111111111111') },
+    { coordinate: P(2), medal: 'bronze', proof: proofAt('2026-12-02T10:00:00Z', '222222222222') },
+    { coordinate: P(3), medal: 'silver', proof: proofAt('2026-12-03T10:00:00Z', '333333333333') },
+  ];
+  const g = gradeQuestV2({ spec: questSpec({ mode: 'all' }), parts });
+  assert.equal(g.medal, 'bronze');
+  assert.equal(g.proof.sessions, 3);
+  assert.equal(g.proof.session_hashes.length, 3);
+  canonicalProof(g.proof);
+  const missing = gradeQuestV2({ spec: questSpec({ mode: 'all' }), parts: parts.slice(0, 2) });
+  assert.deepEqual(missing.reasons, ['parts']);
+  assert.deepEqual(missing.progress, { done: 2, of: 3 });
+});
+
+test('quest any: the best N parts count', () => {
+  const parts = [
+    { coordinate: P(1), medal: 'gold', proof: proofAt('2026-12-01T10:00:00Z') },
+    { coordinate: P(3), medal: 'bronze', proof: proofAt('2026-12-03T10:00:00Z') },
+  ];
+  assert.equal(gradeQuestV2({ spec: questSpec({ mode: 'any', minParts: 1 }), parts }).medal, 'gold');
+  assert.equal(gradeQuestV2({ spec: questSpec({ mode: 'any', minParts: 2 }), parts }).medal, 'bronze');
+});
+
+test('quest ordered: parts out of order do not complete it', () => {
+  const at = ['2026-12-01T10:00:00Z', '2026-12-03T10:00:00Z', '2026-12-02T10:00:00Z'];
+  const parts = [1, 2, 3].map((n, i) => ({ coordinate: P(n), medal: 'gold', proof: proofAt(at[i]) }));
+  assert.deepEqual(gradeQuestV2({ spec: questSpec({ mode: 'ordered' }), parts }).reasons, ['order']);
+  parts[2].proof = proofAt('2026-12-04T10:00:00Z');
+  assert.equal(gradeQuestV2({ spec: questSpec({ mode: 'ordered' }), parts }).pass, true);
+});
+
+test('quest sameRide: every part on one file; fixed medal', () => {
+  const same = [1, 2, 3].map((n) => ({ coordinate: P(n), medal: 'silver', proof: proofAt('2026-12-01T10:00:00Z', 'abcdefabcdef') }));
+  const g = gradeQuestV2({ spec: questSpec({ mode: 'all', sameRide: true, medalRule: 'fixed', fixedTier: 'gold' }), parts: same });
+  assert.equal(g.medal, 'gold');
+  assert.equal(g.proof.fit_sha256_prefix, 'abcdefabcdef');
+  assert.equal(g.proof.sessions, 1);
+  same[1].proof = proofAt('2026-12-01T10:00:00Z', '999999999999');
+  assert.deepEqual(gradeQuestV2({ spec: questSpec({ mode: 'all', sameRide: true }), parts: same }).reasons, ['same-ride']);
+});

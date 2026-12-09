@@ -29,6 +29,7 @@ import { shoeProblem } from '../training/shoes.js';
 import { bikeProblem } from '../training/bikes.js';
 import { AI_NOTES_MAX, AI_NOTE_LENGTH } from '../training/ai-notes.js';
 import { checkRules, readCoordinate } from '../daft-protocol/challenges.js';
+import { checkStudioBundle } from './studio-bundle.js';
 
 /** @typedef {import('../daft-protocol/device-relay').DeviceWrite} DeviceWrite */
 /** @typedef {import('../daft-protocol/device-relay').WriteCode} WriteCode */
@@ -45,6 +46,7 @@ const SHARE_REQUESTS = 'share-requests';   // [{id, device, rideId, audience, ci
 const MAX_SHARE_REQUESTS = 50;
 const SIGN_REQUESTS = 'sign-requests';     // [{id, device, type, ..., at}], newest last
 const HEX32 = /^[0-9a-f]{32}$/;
+const HEX64 = /^[0-9a-f]{64}$/;
 
 /** @type {Answer} */
 const OK = { ok: true };
@@ -357,14 +359,24 @@ function createPhoneWrites({ idb, kv, summaryFromFit, toZwo = () => null, isDele
         (d.type === 'challenge' && keys === 'rules,type' && !!checkRules(/** @type {any} */ (d.rules)))
         || (d.type === 'claim' && keys === 'coordinate,rideId,type' && !!readCoordinate(String(d.coordinate))
           && typeof d.rideId === 'string' && !!d.rideId && d.rideId.length <= SYNC_MAX_ID_LENGTH)
-        || (d.type === 'witness' && keys === 'circle,post,type' && HEX32.test(String(d.circle)) && HEX32.test(String(d.post))));
+        || (d.type === 'witness' && keys === 'circle,post,type' && HEX32.test(String(d.circle)) && HEX32.test(String(d.post)))
+        // Challenge Studio (Slice 3)
+        || (d.type === 'studio-publish' && keys === 'bundle,type' && !!checkStudioBundle(d.bundle))
+        || (d.type === 'trophy-case' && keys === 'awardIds,type' && Array.isArray(d.awardIds) && d.awardIds.length >= 1 && d.awardIds.length <= 4
+          && d.awardIds.every((/** @type {any} */ x) => HEX64.test(String(x))))
+        || (d.type === 'block-claim' && keys === 'coordinate,rideIds,type' && !!readCoordinate(String(d.coordinate)) && Array.isArray(d.rideIds)
+          && d.rideIds.length >= 1 && d.rideIds.length <= 120 && d.rideIds.every((/** @type {any} */ x) => typeof x === 'string' && !!x && x.length <= SYNC_MAX_ID_LENGTH))
+        || (d.type === 'quest-claim' && keys === 'coordinate,partAwardIds,type' && !!readCoordinate(String(d.coordinate)) && Array.isArray(d.partAwardIds)
+          && d.partAwardIds.length <= 12 && d.partAwardIds.every((/** @type {any} */ x) => HEX64.test(String(x)))));
     } catch { ok = false; }
     if (!ok) return no('invalid', 'not a sign request');
     if (d.type === 'claim' && (await rideState(String(d.rideId))) !== 'here') return no('deleted', 'no such ride on the phone');
     if (!allowed()) return no('revoked', 'access was taken away');
     /** @type {any[]} */
     const list = (await kv.get(SIGN_REQUESTS)) ?? [];
-    const key = (/** @type {any} */ r) => (r.type === 'challenge' ? `c:${r.rules.id}` : r.type === 'claim' ? `a:${r.coordinate}:${r.rideId}` : `w:${r.circle}:${r.post}`);
+    const key = (/** @type {any} */ r) => (r.type === 'challenge' ? `c:${r.rules.id}` : r.type === 'claim' ? `a:${r.coordinate}:${r.rideId}`
+      : r.type === 'studio-publish' ? `s:${r.bundle.bundleId}` : r.type === 'trophy-case' ? 't'
+        : r.type === 'block-claim' || r.type === 'quest-claim' ? `b:${r.coordinate}` : `w:${r.circle}:${r.post}`);
     const entry = { id: w.id, device: w.device, ...d, at: now() };
     await kv.set(SIGN_REQUESTS, [...list.filter((r) => key(r) !== key(entry)), entry].slice(-MAX_SHARE_REQUESTS));
     onChange('sign-requests', w.id);
