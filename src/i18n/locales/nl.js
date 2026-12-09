@@ -94,6 +94,8 @@ export const nl = Object.freeze({
     'cride.loading': 'Ritbestand laden…',
     'cride.failed': 'Het ritbestand kon niet worden geladen, dus er is geen kaart of grafiek. Controleer je verbinding, en of jij en {who} bij Delen een bestandsserver gemeen hebben.',
     'cride.noRoute': 'Geen route bij deze rit: die is niet gedeeld, of de rit was binnen.',
+    'cride.bike': 'Fiets: {name}',
+    'cride.shoes': 'Schoenen: {name}',
     'cride.notFound': 'Deze rit wordt niet meer gedeeld, of je zit niet meer in de kring.',
     'cride.commentHint': 'Schrijf aan iedereen in {circle}',
     'cride.noComments': 'Nog geen opmerkingen.',

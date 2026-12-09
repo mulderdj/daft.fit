@@ -4,14 +4,17 @@
 // page (#ride=circle:…). Its figures show at once; with a file, the file is
 // fetched from the rider's own file servers and opened here: its curves and
 // its route, as far as they were shared. Under it the circle's comments; on
-// the rider's own ride also Take back. No zones or W′: those would be
-// worked out with this rider's FTP, not the other's.
+// the rider's own ride also Take back. The file gets the analysis of the
+// rider's own ride page, read-only: intervals, insights, a run's splits and
+// dynamics, the cards. Zones, IF and W′ only with the thresholds the other
+// shared (never this rider's own); nothing compared with this rider's history.
 //
 
 import { xf } from '../../functions.js';
 import { shareCircles, refreshCircles } from '../../daft-backend/index.js';
 import { readRide } from '../../training/fit-records.js';
-import { analyseRun, isRunSport } from '../../analysis/run.js';
+import { analyseRun, isRunSport, withPace, fmtPace } from '../../analysis/run.js';
+import { analyseRide } from '../../analysis/ride.js';
 import { t, onLocaleChange, dateLocale } from '../../i18n/index.js';
 import { esc, sportLabel } from '../training/format.js';
 import { findCircleRide, commentsOn, fmtDate, imperial, whoOf, circleOf, statsOf, isNote, photoUrl } from '../circle-rides.js';
@@ -21,6 +24,11 @@ import { challengeHtml, join } from '../circle-challenges.js';
 import { confirmAction } from '../confirm.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
+import './ride-insights.js';
+import './run-insights.js';
+import './interval-table.js';
+import './ride-cards.js';
+import './run-cards.js';
 
 /** @param {any} s */
 const hasFix = (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon);
@@ -36,6 +44,8 @@ class CircleRidePage extends HTMLElement {
     state = 'none';
     /** @type {any} */
     file = null;
+    /** a run's analysis, once its file is read @type {any} */
+    run = null;
 
     connectedCallback() {
         this.abort = new AbortController();
@@ -215,7 +225,8 @@ class CircleRidePage extends HTMLElement {
                     </div>
                     <span class="page-head__rider" data-rider-slot></span>
                 </div>
-                <dl class="df-stat-grid rp-facts">${statsOf(s).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+                <dl class="df-stat-grid rp-facts">${this.facts(s).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+                ${s.gear ? `<p class="card__note cr-gear">${esc(t(isRunSport(s.sport) ? 'cride.shoes' : 'cride.bike', {name: s.gear}))}</p>` : ''}
                 ${s.notes ? `<section class="card cr-notes"><h2 class="card__title">${esc(t('cride.notes', {who: whoOf(r)}))}</h2><p class="dd-comment__text">${esc(s.notes)}</p></section>` : ''}
                 <div class="rp-body">${this.bodyHtml(r)}${this.commentsHtml(r)}</div>
             </div>`;
@@ -253,6 +264,46 @@ class CircleRidePage extends HTMLElement {
             </li>`).join('')}</ul>`;
     }
 
+    /**
+     * The figures under the title: what was shared; a run's pace (moving, from its
+     * file once read) after its distance.
+     * @param {any} s
+     * @returns {Array<[string, string]>}
+     */
+    facts(s) {
+        const list = /** @type {Array<[string, string]>} */ (statsOf(s));
+        if(!isRunSport(s.sport)) return list;
+        const pace = this.run?.pace ?? (s.distanceM > 0 && s.durationS > 0 ? s.durationS / s.distanceM * 1000 : null);
+        const out = [...list];
+        if(Number.isFinite(pace)) out.splice(Math.min(2, out.length), 0, [t('analysis.pace'), `${fmtPace(/** @type {number} */ (pace))} /km`]);
+        if(Number.isFinite(this.run?.gapPace)) out.splice(Math.min(3, out.length), 0, [t('analysis.gap'), `${fmtPace(this.run.gapPace)} /km`]);
+        return out;
+    }
+
+    /**
+     * The analysis of the file, as on the rider's own ride page; with the other's
+     * thresholds when shared, else without zones, IF and W′.
+     * @param {import('../circle-rides.js').CircleRide} r
+     */
+    analyse(r) {
+        const {samples, pauses = [], laps = []} = this.file;
+        const th = r.summary.thresholds ?? {};
+        const ftp = th.ftpW ?? (this.file.ftp > 0 ? this.file.ftp : null);
+        const run = isRunSport(r.summary.sport) || isRunSport(this.file.sport)
+            ? analyseRun(samples, {pauses, thresholdSpeed: th.paceSPerKm > 0 ? 1000 / th.paceSPerKm : null}) : null;
+        const day = r.summary.startMs ? new Date(r.summary.startMs).toISOString().slice(0, 10) : null;
+        const a = analyseRide({samples, pauses, laps, workout: this.file.workout ?? null, ftp, weight: null,
+            wprime: th.wPrimeJ ?? null, cp: th.cpW ?? null, lthr: th.lthrBpm ?? null,
+            summaries: [], day, id: this.rideId, gap: run?.series?.gap ?? null, choice: null});
+        if(run) for(const iv of [...a.intervals, ...(a.climbs ?? [])]) withPace(iv, samples);
+        // worked out from a guess, not the other's FTP or threshold heart rate: left out
+        const analysis = {...a,
+            ...(ftp ? {} : {powerZones: null, wbal: null, target: null}),
+            ...(th.lthrBpm ? {} : {hrZones: null}),
+            ...(run ? {wbal: null, powerZones: null, bests: [], durability: [], decoupling: null, ef: null} : {})};
+        return {analysis, run, ftp, day};
+    }
+
     /** @param {import('../circle-rides.js').CircleRide} r */
     bodyHtml(r) {
         if(this.state === 'none') return `<p class="card__note">${esc(t('cride.noFile'))}</p>`;
@@ -260,23 +311,61 @@ class CircleRidePage extends HTMLElement {
         if(this.state === 'failed') return `<div class="rp-problem card"><p>${esc(t('cride.failed', {who: whoOf(r)}))}</p>
             <button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`;
         const route = this.file.samples.filter(hasFix).length >= 2;
-        return `${route ? `<section class="card rp-route"><div class="card__head"><h2 class="card__title">${esc(t('analysis.route'))}</h2></div><route-map class="rp-map"></route-map></section>`
+        const run = isRunSport(r.summary.sport) || isRunSport(this.file.sport);
+        return `<section class="card rp-chart"><ride-chart></ride-chart></section>
+            <section class="rp-intervals"></section>
+            ${route ? `<section class="card rp-route"><div class="card__head"><h2 class="card__title">${esc(t('analysis.route'))}</h2></div><route-map class="rp-map"></route-map></section>`
             : `<p class="card__note">${esc(t('cride.noRoute'))}</p>`}
-            <section class="card rp-chart"><ride-chart></ride-chart></section>`;
+            <ride-insights class="rp-insights"></ride-insights>
+            ${run ? '<run-insights class="rp-insights"></run-insights>' : ''}
+            <section class="rp-cards"></section>`;
     }
 
     /** @param {import('../circle-rides.js').CircleRide} r */
     draw(r) {
         const {samples, pauses = []} = this.file;
-        const run = isRunSport(r.summary.sport) ? analyseRun(samples, {pauses, thresholdSpeed: null}) : null;
-        const hasPower = samples.some((/** @type {any} */ s) => s.power > 0);
+        const {analysis: a, run, ftp, day} = this.analyse(r);
+        this.run = run;
+        const unit = imperial() ? 'mile' : 'km';
         /** @type {any} */
         const chart = this.querySelector('ride-chart');
-        chart.data = {samples, analysis: {hasPower, intervals: [], climbs: [], target: null, wbal: null}, ftp: null, run, unit: imperial() ? 'mile' : 'km'};
+        chart.data = {samples, analysis: a, ftp, run, unit};
+        // a run's moving pace and GAP, now that the file is read
+        if(run) this.querySelector('.rp-facts')?.replaceChildren(...this.facts(r.summary).map(([k, v]) =>
+            Object.assign(document.createElement('div'), {innerHTML: `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`})));
+        /** @type {any} */
+        const table = document.createElement('interval-table');
+        this.querySelector('.rp-intervals')?.append(table);
+        table.data = {analysis: a, ftp, run: !!run, readOnly: true};
+        table.addEventListener('interval-zoom', (/** @type {CustomEvent} */ e) => chart.zoomTo(e.detail.start, e.detail.end));
+        chart.addEventListener('ride-chart:pick', (/** @type {CustomEvent} */ e) => table.openAt(e.detail.index));
+        // nothing from this rider's own history: it isn't the other's
+        /** @type {any} */
+        const insights = this.querySelector('ride-insights');
+        if(insights) insights.data = {samples, pauses, analysis: a, ftp, summaries: [], day, id: this.rideId, run};
+        /** @type {any} */
+        const runInsights = this.querySelector('run-insights');
+        if(runInsights) runInsights.data = {samples, pauses, run, summaries: [], day, id: this.rideId};
+        const cardsAt = this.querySelector('.rp-cards');
+        if(run && cardsAt) {
+            /** @type {any} */
+            const runCards = document.createElement('run-cards');
+            runCards.className = 'rp-run-cards';
+            cardsAt.append(runCards);
+            runCards.data = {run, unit, shoes: null};
+            runCards.addEventListener('interval-zoom', (/** @type {CustomEvent} */ e) => chart.zoomTo(e.detail.start, e.detail.end));
+        }
+        if(cardsAt) {
+            /** @type {any} */
+            const cards = document.createElement('ride-cards');
+            cardsAt.append(cards);
+            cards.data = {analysis: a, ftp, wbalSource: null};
+            cards.addEventListener('interval-zoom', (/** @type {CustomEvent} */ e) => chart.zoomTo(e.detail.start, e.detail.end));
+        }
         /** @type {any} */
         const map = this.querySelector('route-map');
         if(!map) return;
-        map.setTrack({points: samples.filter(hasFix)});
+        map.setTrack({points: samples.filter(hasFix), ftp});
         chart.addEventListener('ride-chart:cursor', (/** @type {CustomEvent} */ e) => {
             const s = samples[e.detail?.index];
             map.setCursor(s && hasFix(s) ? {lat: s.lat, lon: s.lon} : null);

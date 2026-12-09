@@ -331,4 +331,15 @@ function bestEfforts(samples = [], distances = [1000, 5000, 10000, 21097]) {
     return out;
 }
 
-export { analyseRun, bestEfforts, bestMeans, gapFactor, paceOf, fmtPace, isRunSport, isOnFoot, RUN_DURATIONS, EFFORT_DISTANCES, RUN_VERSION };
+/**
+ * An interval's or climb's pace (s/km) from the distance it covered, into its stats.
+ * @param {any} iv @param {Array<Record<string, any>>} samples
+ */
+function withPace(iv, samples) {
+    if(!iv?.stats || iv.start === null || iv.start === undefined) return;
+    const at = (/** @type {number} */ i) => { for(let k = i; k >= 0; k--) if(Number.isFinite(samples[k]?.distance)) return samples[k].distance; return null; };
+    const d0 = at(iv.start), d1 = at(Math.min(samples.length - 1, iv.end - 1));
+    if(d0 !== null && d1 !== null && d1 > d0 && iv.stats.duration > 0) iv.stats.pace = iv.stats.duration / (d1 - d0) * 1000;
+}
+
+export { withPace, analyseRun, bestEfforts, bestMeans, gapFactor, paceOf, fmtPace, isRunSport, isOnFoot, RUN_DURATIONS, EFFORT_DISTANCES, RUN_VERSION };
