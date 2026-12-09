@@ -593,6 +593,9 @@
             <div id="settings-page" class="page" page="settings">
                 <header class="page-head page-content">
                     <span class="page-head__rider" data-rider-slot></span>
+                    <a class="btn btn--icon settings__back" href="#settings" data-i18n-aria="you.back" aria-label="Back">
+                        <svg width="22" height="22" aria-hidden="true"><use href="#icon-arrow_back"></use></svg>
+                    </a>
                     <h1 class="page-head__title" data-i18n="nav.settings">Settings</h1>
                 </header>
 
@@ -616,14 +619,14 @@
                 </ant-device-request> <!-- end ant-device-request -->
                 <div id="view--settings-settings" class="sub-tab active settings page-content">
                     <nav class="settings__index" data-i18n-aria="settings.sectionsAria" aria-label="Settings sections">
-                        <a class="settings__index-link" href="#settings/connectors" data-i18n="connectors.title">Connectors</a>
-                        <a class="settings__index-link" href="#settings/devices" data-i18n="settings.devicesSync">Devices &amp; sync</a>
-                        <a class="settings__index-link" href="#settings/ride" data-i18n="settings.rideBehaviour">Ride behaviour</a>
-                        <a class="settings__index-link" href="#settings/sharing" data-i18n="settings.sharingPrivacy">Sharing &amp; privacy</a>
-                        <a class="settings__index-link" href="#settings/account" data-i18n="settings.accountBackup">Account &amp; backup</a>
-                        <a class="settings__index-link" href="#settings/appearance" data-i18n="settings.appearance">Appearance</a>
-                        <a class="settings__index-link" href="#settings/storage" data-i18n="settings.storage">Storage</a>
-                        <a class="settings__index-link" href="#settings/about" data-i18n="settings.about">About</a>
+                        <a class="card you__row settings__index-link" href="#settings/connectors" data-settings-link="connectors"><span class="you__row-text"><b class="you__row-title" data-i18n="connectors.title">Connectors</b><small class="you__row-hint" data-i18n="settings.hint.connectors">Garmin, intervals.icu and AI apps</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
+                        <a class="card you__row settings__index-link" href="#settings/devices" data-settings-link="devices"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.devicesSync">Devices &amp; sync</b><small class="you__row-hint" data-i18n="settings.hint.devices">Your phone and computer, sensors</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
+                        <a class="card you__row settings__index-link" href="#settings/ride" data-settings-link="ride"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.rideBehaviour">Ride behaviour</b><small class="you__row-hint" data-i18n="settings.hint.ride">What happens while you ride</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
+                        <a class="card you__row settings__index-link" href="#settings/sharing" data-settings-link="sharing"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.sharingPrivacy">Sharing &amp; privacy</b><small class="you__row-hint" data-i18n="settings.hint.sharing">Who sees your rides, privacy zones</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
+                        <a class="card you__row settings__index-link" href="#settings/account" data-settings-link="account"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.accountBackup">Account &amp; backup</b><small class="you__row-hint" data-i18n="settings.hint.account">Your key, backup and restore</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
+                        <a class="card you__row settings__index-link" href="#settings/appearance" data-settings-link="appearance"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.appearance">Appearance</b><small class="you__row-hint" data-i18n="settings.hint.appearance">Theme and display</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
+                        <a class="card you__row settings__index-link" href="#settings/storage" data-settings-link="storage"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.storage">Storage</b><small class="you__row-hint" data-i18n="settings.hint.storage">What is kept on this device</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
+                        <a class="card you__row settings__index-link" href="#settings/about" data-settings-link="about"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.about">About</b><small class="you__row-hint" data-i18n="settings.hint.about">Version and help</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
                     </nav>
 
                     <section class="card list--sub-section settings__options settings__connectors" data-settings-section="connectors" aria-labelledby="settings-connectors-title">
@@ -1506,18 +1509,6 @@
                             <use href="#icon-trending_up"></use>
                         </svg>
                         <span class="app-bar__tab-label" data-i18n="nav.progress">Progress</span>
-                    </page-btn>
-                    <page-btn id="you-tab-btn"
-                              class="app-bar__tab"
-                              prop="page"
-                              effect="page-set"
-                              param="you"
-                              also="settings">
-                        <svg class="app-bar__tab-icon" width="24" height="24">
-                            <use href="#icon-person"></use>
-                        </svg>
-                        <span class="app-bar__tab-label" data-i18n="nav.you">You</span>
-                        <span class="app-bar__badge" data-you-badge hidden></span>
                     </page-btn>
                     <!-- desktop rail only: Settings pinned at the bottom -->
                     <page-btn id="settings-tab-btn"

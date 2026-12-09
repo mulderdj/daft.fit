@@ -21,13 +21,14 @@ const PAGES = {
     training: '#training-tab-btn',
     plan:     '#plan-tab-btn',
     progress: '#progress-tab-btn',
-    you:      '#you-tab-btn',
-    'you-profile':    ['#you-tab-btn', '#you-page [data-you-row="profile"]'],
-    'you-challenges': ['#you-tab-btn', '#you-page [data-you-row="challenges"]'],
+    // the photo pill opens You; it hides on You itself, so from the Feed
+    you:      ['#training-tab-btn', 'rider-menu .rm--pill'],
+    'you-profile':    ['#training-tab-btn', 'rider-menu .rm--pill', '#you-page [data-you-row="profile"]'],
+    'you-challenges': ['#training-tab-btn', 'rider-menu .rm--pill', '#you-page [data-you-row="challenges"]'],
     'training-day': '#plan-tab-btn', // today's day dialog on the Plan page's calendar
     // pages without a tab of their own: reached in steps
     workouts: ['#plan-tab-btn', '#plan-page [data-go="workouts"]'],          // Plan → Library
-    settings: ['#you-tab-btn', '#you-page [data-you="settings"]'],  // the gear in the You header
+    settings: ['#training-tab-btn', 'rider-menu .rm--pill', '#you-page [data-you="settings"]'],  // the gear in the You header
     // the ride page (#ride=<id>), for the seeded workout ride and the outdoor ride without power
     'ride-analysis': 'ride:seed-2',
     'ride-analysis-outdoor': 'ride:seed-outdoor',
@@ -222,6 +223,8 @@ async function main() {
 
             await page.goto(`${url}/?simulate&history`, {waitUntil: 'networkidle'});
             await page.waitForTimeout(800);
+            // past the welcome screen: the photo pill (the way to You) is under it
+            await page.evaluate(() => /** @type {HTMLDialogElement | null} */ (document.querySelector('welcome-screen dialog[open]'))?.close());
             // the theme switch in Settings cycles DARK → WHITE → OUTDOOR → AUTO
             for(let i = THEMES.indexOf(theme); i > 0; i--) {
                 await page.evaluate(() => document.querySelector('theme-layout')?.dispatchEvent(new PointerEvent('pointerup')));

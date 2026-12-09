@@ -192,7 +192,7 @@ class YouPage extends HTMLElement {
     }
 }
 
-/** Show the waiting count on the You tab and tell an open You page. @param {number} n */
+/** Show the waiting count on the photo pill and tell an open You page. @param {number} n */
 function setWaiting(n) {
     waiting = Math.max(0, Number(n) || 0);
     const badge = /** @type {HTMLElement | null} */ (document.querySelector('[data-you-badge]'));

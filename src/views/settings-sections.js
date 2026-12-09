@@ -10,7 +10,11 @@
 //   <sync-settings>                the phone and computer link for this
 //                                  platform (requests and computers on the
 //                                  phone, "Your phone" everywhere else)
-//   showSettingsSection(name)      scrolls to a section (#settings/devices)
+//   showSettingsSection(name)      opens a section (#settings/devices), like a
+//                                  row on You: on a phone the list, or one
+//                                  section with a back arrow; from 900 px the
+//                                  list is a sidebar beside the open section
+//                                  (the first one when none is chosen)
 //   [data-reopen-welcome]          the welcome screen again
 //
 import { xf } from '../functions.js';
@@ -62,19 +66,45 @@ class SyncSettings extends HTMLElement {
     }
 }
 
-/** @param {string} name */
+const WIDE = '(min-width: 900px)';
+const wide = () => typeof matchMedia === 'function' && matchMedia(WIDE).matches;
+/** the section the rider chose ('' for the list) */
+let chosen = '';
+
+/** Opens a section, or the list for ''. @param {string} name */
 function showSettingsSection(name) {
-    if(!SECTIONS.includes(name)) return false;
-    const el = document.querySelector(`#settings-page [data-settings-section="${name}"]`);
-    if(!el) return false;
-    requestAnimationFrame(() => el.scrollIntoView?.({block: 'start'}));
+    if(name && !SECTIONS.includes(name)) return false;
+    chosen = name;
+    const view = /** @type {HTMLElement | null} */ (document.querySelector('#settings-page .settings'));
+    if(!view) return false;
+    // beside the sidebar there is always a section to show: the first in it
+    const first = view.querySelector('[data-settings-link]')?.getAttribute('data-settings-link') ?? SECTIONS[0];
+    const open = name || (wide() ? first : '');
+    view.dataset.open = open;
+    for(const el of view.querySelectorAll('[data-settings-section]')) {
+        /** @type {HTMLElement} */ (el).hidden = el.getAttribute('data-settings-section') !== open;
+    }
+    for(const a of view.querySelectorAll('[data-settings-link]')) {
+        if(a.getAttribute('data-settings-link') === open) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+    }
+    if(typeof window.scrollTo === 'function') { try { window.scrollTo({top: 0}); } catch(_) { /* jsdom */ } }
     return true;
 }
+
+/** the section in a hash, '' for #settings itself @param {string} hash */
+const sectionOf = (hash) => /^#settings\/([a-z]+)/i.exec(hash)?.[1]?.toLowerCase() ?? '';
 
 if(typeof window !== 'undefined') {
     if(!customElements.get('page-mount')) customElements.define('page-mount', PageMount);
     if(!customElements.get('sync-settings')) customElements.define('sync-settings', SyncSettings);
     window.addEventListener('settings:section', e => showSettingsSection(String(/** @type {CustomEvent} */ (e).detail ?? '')));
+    // Settings opened from the gear or the rail: the section in its address, else the list
+    xf.sub('db:page', p => { if((typeof p === 'string' ? p : p?.page) === 'settings') showSettingsSection(sectionOf(location.hash)); });
+    // from phone to wide and back: the sidebar needs a section beside it, the list doesn't
+    if(typeof matchMedia === 'function') matchMedia(WIDE).addEventListener?.('change', () => showSettingsSection(chosen));
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => showSettingsSection(sectionOf(location.hash)), {once: true});
+    else showSettingsSection(sectionOf(location.hash));
     document.addEventListener('click', e => {
         const b = e.target instanceof Element ? e.target.closest('[data-reopen-welcome]') : null;
         if(b) /** @type {any} */ (document.querySelector('welcome-screen'))?.reopen?.();
