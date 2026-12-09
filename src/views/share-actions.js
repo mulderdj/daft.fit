@@ -13,7 +13,7 @@ import { history } from '../training/history.js';
 import { readRide } from '../training/fit-records.js';
 import { platform } from '../platform/index.js';
 
-/** @typedef {{audience: 'public' | 'circle', circle?: string, withFile: boolean}} ShareChoice */
+/** @typedef {{audience: 'public' | 'circle', circle?: string, withFile: boolean, categories?: Record<string, boolean>}} ShareChoice categories: for this ride only */
 
 const backend = () => import('../daft-backend/index.js');
 
@@ -44,7 +44,7 @@ async function isPhoneRide(id) {
 async function shareHere({ summary, samples, workout = null, ftp = null }, choice) {
   const { sharePosts, shareCircles, challenges } = await backend();
   const { rideToShare } = await import('../daft-backend/share-posts.js');
-  const args = { rideId: String(summary.id), ride: rideToShare(summary), samples, withFile: choice.withFile };
+  const args = { rideId: String(summary.id), ride: rideToShare(summary), samples, withFile: choice.withFile, ...(choice.categories ? { categories: choice.categories } : {}) };
   if (choice.audience === 'public') return sharePosts.sharePublic(args);
   if (!choice.circle) throw new Error('Pick a circle');
   // Phase 9b: a challenge claimed for this ride goes with it, so circle members can witness it
@@ -61,7 +61,8 @@ async function shareHere({ summary, samples, workout = null, ftp = null }, choic
 async function shareRide(id, choice, ride = null) {
   if (await isPhoneRide(id)) {
     const { phoneLayer } = await import('../daft-backend/phone-sync.js');
-    await phoneLayer.askToShare({ rideId: id, ...choice });
+    const { categories, ...ask } = choice;   // the phone uses the circle's own switches
+    await phoneLayer.askToShare({ rideId: id, ...ask });
     return 'asked';
   }
   const loaded = ride ?? await loadRide(id);

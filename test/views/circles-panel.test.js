@@ -10,6 +10,8 @@ const mockCircles = {
     inviteLink: jest.fn(),
     invite: jest.fn(async () => {}),
     sync: jest.fn(async () => mockState.fresh),
+    categoriesOf: () => mockState.cats,
+    setCategories: jest.fn((id, cats) => { mockState.cats = cats ? {...mockState.cats, ...cats} : {power: true, hr: true, load: true, gps: false, file: true, notes: false}; }),
 };
 jest.mock('../../src/daft-backend/index.js', () => ({
     get daftBackend() {
@@ -30,12 +32,33 @@ const settle = () => new Promise(r => setTimeout(r, 0));
 
 beforeEach(() => {
     setLocale('en');
-    Object.assign(mockState, {locked: false, invites: [], fresh: 0});
+    Object.assign(mockState, {locked: false, invites: [], fresh: 0, cats: {power: true, hr: true, load: true, gps: false, file: true, notes: false}});
     jest.clearAllMocks();
 });
 afterEach(() => { document.body.innerHTML = ''; });
 
 describe('<circles-panel>', () => {
+    test('what a circle sees: a switch, the presets; it stays open', async () => {
+        const el = mount();
+        await settle();
+        el.querySelector(`[data-circle-sees="${ID}"]`).open = true;
+        el.querySelector(`[data-circle-sees="${ID}"]`).dispatchEvent(new Event('toggle'));
+        const box = el.querySelector(`[data-circle-cat="${ID}:gps"]`);
+        box.checked = true;
+        box.dispatchEvent(new Event('change', {bubbles: true}));
+        await settle();
+        expect(mockCircles.setCategories).toHaveBeenLastCalledWith(ID, {gps: true});
+        expect(el.querySelector(`[data-circle-sees="${ID}"]`).open).toBe(true);
+        el.querySelector(`[data-arg="${ID}:buddies"]`).click();
+        await settle();
+        expect(mockCircles.setCategories).toHaveBeenLastCalledWith(ID, {power: false, hr: false, load: false, gps: true, file: true, notes: false});
+        expect(el.querySelector(`[data-circle-cat="${ID}:power"]`).checked).toBe(false);
+        el.querySelector(`[data-arg="${ID}:coach"]`).click();
+        await settle();
+        expect(Object.values(mockState.cats).every(Boolean)).toBe(true);
+        el.querySelector(`[data-arg="${ID}:default"]`)?.click();
+    });
+
     test('a link that can\'t be made says why, in that circle', async () => {
         mockCircles.inviteLink.mockImplementation(() => { throw new Error('Circle has no invite code'); });
         const el = mount();

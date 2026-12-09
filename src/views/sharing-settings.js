@@ -10,7 +10,9 @@ import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
 const AUDIENCES = /** @type {const} */ (['private', 'circle', 'public']);
-const SWITCHES = /** @type {const} */ ([['powerHr', 'share.catPowerHr'], ['gps', 'share.catGps']]);
+const SWITCHES = /** @type {const} */ ([['power', 'share.catPower'], ['hr', 'share.catHr'], ['load', 'share.catLoad'], ['gps', 'share.catGps'], ['file', 'share.catFile'], ['notes', 'share.catNotes']]);
+// the rider's notes go to circles only
+const CIRCLE_ONLY = new Set(['notes']);
 
 class SharingSettings extends HTMLElement {
     connectedCallback() {
@@ -129,7 +131,7 @@ class SharingSettings extends HTMLElement {
                 <tbody>
                     <tr><td>${esc(t('share.catSummary'))}</td><td><input type="checkbox" checked disabled aria-label="${esc(t('share.catSummary'))}, ${esc(t('share.audience.circle'))}"></td><td><input type="checkbox" checked disabled aria-label="${esc(t('share.catSummary'))}, ${esc(t('share.audience.public'))}"></td></tr>
                     ${SWITCHES.map(([cat, label]) => `<tr><td>${esc(t(label))}</td>${['circle', 'public'].map(a => `
-                        <td><input type="checkbox" data-share-switch="${a}:${cat}" aria-label="${esc(t(label))}, ${esc(t(`share.audience.${a}`))}" ${s.categories[/** @type {'circle' | 'public'} */ (a)][cat] ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}
+                        <td>${a === 'public' && CIRCLE_ONLY.has(cat) ? '' : `<input type="checkbox" data-share-switch="${a}:${cat}" aria-label="${esc(t(label))}, ${esc(t(`share.audience.${a}`))}" ${s.categories[/** @type {'circle' | 'public'} */ (a)][cat] ? 'checked' : ''}>`}</td>`).join('')}</tr>`).join('')}
                 </tbody>
             </table>
             <form class="rm--form rm--inline" data-sharing-form="trim">

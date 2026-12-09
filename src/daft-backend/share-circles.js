@@ -36,7 +36,7 @@ import {
   wrapCircleMessage,
 } from '../daft-protocol/circles.js';
 import { CIRCLE_POST_KIND } from '../daft-protocol/share-endpoints.js';
-import { normalizeShareSettings, readSharedSummary, redactForShare } from '../daft-protocol/share-privacy.js';
+import { readSharedSummary, redactForShare, shareSwitches } from '../daft-protocol/share-privacy.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
 import { redactedFit } from './share-posts.js';
 
@@ -253,12 +253,17 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     await send({ t: 'leave', circle: id }, c.owner);
   }
 
-  /** Per-circle category switches; null goes back to the share settings. @param {string} id @param {Partial<CategorySwitches> | null} cats */
+  /** What a circle gets: its own switches, else those of the share settings. @param {{categories?: unknown}} c */
+  function categoriesOf(c) {
+    const base = getSettings().categories.circle;
+    return c.categories ? shareSwitches(c.categories, base) : base;
+  }
+
+  /** Per-circle category switches; null goes back to the share settings. @param {string} id @param {Partial<CategorySwitches> & {powerHr?: boolean} | null} cats */
   function setCategories(id, cats) {
     const c = get(id);
     if (!c) throw new Error('No such circle');
-    const base = getSettings().categories.circle;
-    const next = cats ? normalizeShareSettings({ categories: { circle: { ...base, ...cats } } }).categories.circle : null;
+    const next = cats ? shareSwitches(cats, categoriesOf(c)) : null;
     return save({ ...c, categories: next });
   }
 
@@ -365,13 +370,14 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * A claim (Phase 9b) lets members witness the award; the workout and FTP
    * go into the file so they can re-grade it.
    * @param {{circle: string, rideId: string, ride: import('../daft-protocol/share-privacy.js').RideToShare, samples?: import('../daft-protocol/share-privacy.js').SampleToShare[], withFile?: boolean,
-   *   claim?: {coordinate: string, proof: string}, workout?: any, ftp?: number}} args
+   *   claim?: {coordinate: string, proof: string}, workout?: any, ftp?: number, categories?: Partial<CategorySwitches>}} args
    */
-  async function share({ circle, rideId, ride, samples = [], withFile = false, claim, workout, ftp }) {
+  async function share({ circle, rideId, ride, samples = [], withFile = false, claim, workout, ftp, categories }) {
+    // categories: for this ride only, over the circle's
     const c = get(circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
     const settings = getSettings();
-    const cats = c.categories ?? settings.categories.circle;
+    const cats = categories ? shareSwitches(categories, categoriesOf(c)) : categoriesOf(c);
     const redacted = redactForShare(ride, samples, 'circle', { ...settings, categories: { ...settings.categories, circle: cats } });
     if (!redacted) throw new Error('Nothing to share');
     const key = keyFor(c.id, c.epoch);
@@ -632,6 +638,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   return {
     list, get, create, inviteLink, invite, invites, accept, decline, approve, remove, leave,
-    setCategories, sync, share, unshare, takeBack, isMine, feed, rides, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
+    sync, share, unshare, takeBack, isMine, feed, rides, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
   };
 }

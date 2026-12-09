@@ -124,6 +124,7 @@ class CircleRidePage extends HTMLElement {
                     <span class="page-head__rider" data-rider-slot></span>
                 </div>
                 <dl class="df-stat-grid rp-facts">${statsOf(s).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+                ${s.notes ? `<section class="card cr-notes"><h2 class="card__title">${esc(t('cride.notes', {who: whoOf(r)}))}</h2><p class="dd-comment__text">${esc(s.notes)}</p></section>` : ''}
                 <div class="rp-body">${this.bodyHtml(r)}
                     <section class="card">
                         <h2 class="card__title">${esc(t('dialog.comments'))}</h2>

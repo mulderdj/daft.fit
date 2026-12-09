@@ -11,7 +11,7 @@
 //
 
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { normalizeShareSettings, redactForShare } from '../daft-protocol/share-privacy.js';
+import { normalizeShareSettings, redactForShare, shareSwitches } from '../daft-protocol/share-privacy.js';
 import { buildWorkoutRecord, parseWorkoutRecord } from '../daft-protocol/workout-record.js';
 import { WORKOUT_RECORD_KIND } from '../daft-protocol/share-endpoints.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
@@ -47,6 +47,7 @@ export function rideToShare(s) {
     avgHrBpm: s.avgHr ?? null,
     maxHrBpm: s.maxHr ?? null,
     tss: s.tss ?? null,
+    notes: typeof s.notes === 'string' ? s.notes : null,
   };
 }
 
@@ -128,10 +129,11 @@ export function createSharePosts({ sharing, storage, getFollows = () => [], now 
    * Shares a ride publicly: redacts, optionally uploads a fresh .fit, signs a
    * kind 1301 and puts it in the outbox. Sharing the same ride again replaces
    * the post (the old one is deleted).
-   * @param {{rideId: string, ride: RideToShare, samples?: SampleToShare[], withFile?: boolean}} args
+   * @param {{rideId: string, ride: RideToShare, samples?: SampleToShare[], withFile?: boolean, categories?: Partial<import('../daft-protocol/share-privacy.js').CategorySwitches>}} args categories: for this ride only
    */
-  async function sharePublic({ rideId, ride, samples = [], withFile = false }) {
-    const redacted = redactForShare(ride, samples, 'public', getSettings());
+  async function sharePublic({ rideId, ride, samples = [], withFile = false, categories }) {
+    const s = getSettings();
+    const redacted = redactForShare(ride, samples, 'public', categories ? { ...s, categories: { ...s.categories, public: shareSwitches(categories, s.categories.public) } } : s);
     if (!redacted) throw new Error('Nothing to share');
     let file = null;
     if (withFile && redacted.samples.length > 0) {

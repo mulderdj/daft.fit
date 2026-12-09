@@ -44,11 +44,14 @@ function setup({ follows = [] } = {}) {
   return { sk, storage, net, store, sharing, posts };
 }
 
-test('settings: private by default; circles get power and heart rate, public the summary; GPS off', () => {
+test('settings: private by default; circles get power, heart rate, TSS and the file, public the summary; GPS and notes off', () => {
   const d = defaultShareSettings();
   assert.equal(d.defaultAudience, 'private');
-  assert.deepEqual(d.categories.circle, { powerHr: true, gps: false, wellness: false, plan: false });
-  assert.deepEqual(d.categories.public, { powerHr: false, gps: false, wellness: false, plan: false });
+  assert.deepEqual(d.categories.circle, { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false });
+  assert.deepEqual(d.categories.public, { power: false, hr: false, load: false, gps: false, file: false, notes: false, wellness: false, plan: false });
+  // the one switch of an older version still counts
+  const old = normalizeShareSettings({ categories: { circle: { powerHr: false, gps: true }, public: { powerHr: true } } }).categories;
+  assert.deepEqual([old.circle.power, old.circle.hr, old.circle.load, old.circle.gps, old.public.power, old.public.load], [false, false, false, true, true, true]);
   assert.equal(d.trimM, 300);
   assert.deepEqual(normalizeShareSettings({ defaultAudience: 'everyone', trimM: 99999, categories: { public: { gps: 'yes' } } }), { ...d, trimM: 2000 });
   const z = normalizeShareSettings({ zones: [{ lat: 45, lon: 5, radiusM: 10 }, { lat: 200, lon: 5, radiusM: 500 }] }).zones;
@@ -67,6 +70,20 @@ test('redact: Private shares nothing; Public by default has no power, heart rate
   assert.equal(c.summary.avgPowerW, 203);
   assert.ok('power' in c.samples[0] && 'heartRate' in c.samples[0]);
   assert.ok(!('lat' in c.samples[0]) && !('smo2' in c.samples[0]) && !('temperature' in c.samples[0]));
+  assert.equal(c.summary.notes, undefined, 'notes only when switched on');
+});
+
+test('redact: power, heart rate and TSS each have their own switch; notes go to a circle only', () => {
+  const ride = { ...rideToShare(RIDE), tss: 80, notes: '  Windy. ' };
+  const s = defaultShareSettings();
+  const only = (cats, audience = 'circle') => redactForShare(ride, track(), audience, { ...s, categories: { ...s.categories, [audience]: { ...s.categories[audience], ...cats } } });
+  const hr = only({ power: false, load: false });
+  assert.deepEqual([hr.summary.avgPowerW, hr.summary.normalizedPowerW, hr.summary.tss, typeof hr.summary.avgHrBpm], [undefined, undefined, undefined, 'number']);
+  assert.ok(!('power' in hr.samples[0]) && 'heartRate' in hr.samples[0]);
+  const power = only({ hr: false, load: false });
+  assert.ok('power' in power.samples[0] && !('heartRate' in power.samples[0]));
+  assert.equal(only({ notes: true }).summary.notes, 'Windy.');
+  assert.equal(only({ notes: true }, 'public').summary.notes, undefined);
 });
 
 test('redact: with GPS on, the first and last 300 m and privacy zones are cut', () => {
