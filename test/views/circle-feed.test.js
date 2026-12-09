@@ -32,6 +32,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
     },
 }));
 jest.mock('../../src/daft-protocol/challenges.ts', () => ({parseChallenge: e => (e?.kind === 30009 ? {coordinate: '30009:x:y', event: e, rules: {title: 'Hill week', tier: 'silver', minClimbM: 800}} : null)}));
+jest.mock('../../src/views/challenge-studio.js', () => ({}));
 jest.mock('../../src/views/challenges-panel.js', () => ({goalsText: c => `climb ${(c.rules ?? c).minClimbM} m`}));
 
 import { xf } from '../../src/functions.js';
@@ -151,7 +152,8 @@ describe('<circle-feed>', () => {
         mockState.may = true;
         const el = mount();
         el.querySelector('[data-challenge-open]').click();
-        expect(el.querySelector('[data-kind=challenge]').textContent).toContain('Make one under You → Challenges');
+        expect(el.querySelector('[data-kind=challenge]').textContent).toContain('Make one here, or under You → Challenges');
+        expect(el.querySelector('[data-challenge-studio]')).not.toBeNull();
         el.querySelector('[data-post-cancel]').click();
         mockCh.defs = [{coordinate: '30009:x:y', rules: {title: 'Hill week', tier: 'silver'}, event: {id: 'ev'}}];
         el.querySelector('[data-challenge-open]').click();
@@ -159,6 +161,20 @@ describe('<circle-feed>', () => {
         el.querySelector('[data-kind=challenge]').requestSubmit();
         expect(mockPost).toHaveBeenCalledWith({circle: ID, text: '', challenge: {id: 'ev'}});
         mockCh.defs = [];
+    });
+
+    test('New challenge opens the Studio here, posting to this circle; closing it closes the box', async () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        mockState.may = true;
+        const el = mount();
+        customElements.get('challenge-studio') || customElements.define('challenge-studio', class extends HTMLElement {});
+        el.querySelector('[data-challenge-open]').click();
+        el.querySelector('[data-challenge-studio]').click();
+        await new Promise(r => setTimeout(r, 0));
+        const studio = el.querySelector('challenge-studio');
+        expect(studio.dataset.circle).toBe(ID);
+        studio.dispatchEvent(new CustomEvent('studio:close', {bubbles: true}));
+        expect(el.querySelector('challenge-studio')).toBeNull();
     });
 
     test('a new post: in the chosen circle, an announcement only where the rider may', async () => {

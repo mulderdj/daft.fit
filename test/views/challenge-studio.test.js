@@ -20,7 +20,7 @@ jest.mock('../../src/views/challenge-actions.js', () => ({
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
 import { buildChallengeV2Template } from '../../src/daft-protocol/challenges.js';
 import { setLocale } from '../../src/i18n/index.js';
-import '../../src/views/challenge-studio.js';
+import { stepsFromWorkout, v2GoalsText } from '../../src/views/challenge-studio.js';
 import '../../src/views/challenge-check.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -131,5 +131,69 @@ describe('<challenge-studio> and <challenge-check>', () => {
     expect(el.textContent).toContain('12:18');
     const btn = el.querySelector('[data-claim]');
     expect(btn.textContent).toBe('Publish award');
+  });
+
+  const submitStep2 = async (el) => {
+    el.querySelector('[data-cs-form="step2"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick();
+  };
+  const change = (el, name, value) => {
+    const input = el.querySelector(`[name="${name}"]`);
+    input.value = value;
+    input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  };
+
+  test('workout files become challenge steps: FTP share or watts, ramps kept as from/to', () => {
+    const pct = stepsFromWorkout({ intervals: [
+      { duration: 300, steps: [{ duration: 150, power: 0.5 }, { duration: 150, power: 0.75 }] },
+      { duration: 60, steps: [{ duration: 60, power: 1.2 }] },
+      { duration: 2, steps: [{ duration: 2, power: 0.5 }] },
+    ] });
+    expect(pct.scale).toBe('personal');
+    expect(pct.steps).toEqual([{ d: 300, from: 50, to: 75 }, { d: 62, from: 120 }]);
+    const w = stepsFromWorkout({ intervals: [{ duration: 600, steps: [{ duration: 600, power: 250 }] }] });
+    expect(w).toEqual({ scale: 'absolute', steps: [{ d: 600, from: 250, unit: 'w' }] });
+    expect(() => stepsFromWorkout({ intervals: [{ duration: 60, steps: [] }] })).toThrow();
+  });
+
+  test('best effort: metrics follow the sport and the spec reaches the dry run', async () => {
+    mockDryRun.mockResolvedValue({ kind: 'per-ride', totalChecked: 3, passedCount: 1, bestHit: { medal: 'gold', day: '2026-12-01', value: 352 } });
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    el.querySelector('[data-cs="pick-block"][data-arg="best_effort"]').click();
+    const metrics = [...el.querySelectorAll('select[name="effortMetric"] option')].map((o) => o.value);
+    expect(metrics).toEqual(['power_w', 'power_wkg', 'power_pct_ftp']);
+    change(el, 'effortWindow', '20');
+    await submitStep2(el);
+    const { spec } = mockDryRun.mock.calls[0][0];
+    expect(spec.block).toEqual({ kind: 'best_effort', scale: 'absolute', metric: 'power_w', targetWindow: 1200, medals: { bronze: 250, silver: 300, gold: 350 } });
+    expect(el.textContent).toContain('352 W');
+    expect(v2GoalsText(spec)).toContain('20 min');
+  });
+
+  test('quest: stages added, reordered with the arrows, and the medal rule', async () => {
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    const P = (n) => `30009:${'a'.repeat(64)}:daft.fit:challenge:${String(n).repeat(16)}`;
+    el.questCandidates = () => [1, 2, 3].map((n) => ({ coordinate: P(n), rules: { title: `Stage ${n}` } }));
+    el.querySelector('[data-cs="pick-block"][data-arg="quest"]').click();
+    expect(el.querySelector('[name="medal_gold"]')).toBeNull();
+    expect(el.querySelector('[data-cs-form="step2"] [type="submit"]').disabled).toBe(true);
+    change(el, 'questAdd', P(1));
+    change(el, 'questAdd', P(2));
+    change(el, 'questAdd', P(3));
+    el.querySelector('[data-cs="part-up"][data-arg="2"]').click();
+    expect([...el.querySelectorAll('.cs-quest-list li > span:first-child')].map((x) => x.textContent)).toEqual(['Stage 1', 'Stage 3', 'Stage 2']);
+    change(el, 'questMode', 'ordered');
+    change(el, 'questRule', 'fixed:silver');
+    const built = el.buildSpec();
+    expect(built.error).toBe('');
+    expect(built.spec.block).toEqual({ kind: 'quest', mode: 'ordered', parts: [P(1), P(3), P(2)], medalRule: 'fixed', fixedTier: 'silver' });
+    for (const lang of ['en', 'fr', 'nl']) {
+      setLocale(lang);
+      el.render();
+      expect(EMOJI_RE.test(el.textContent)).toBe(false);
+      expect(JARGON_RE.test(el.textContent)).toBe(false);
+    }
   });
 });

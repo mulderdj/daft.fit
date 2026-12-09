@@ -344,6 +344,13 @@ async function publishStudioChallenge(input, opts = {}) {
  */
 async function dryRunDraft({ sport, spec, assets = {} }) {
   const { challenges } = await backend();
+  if (spec?.block?.kind === 'quest') {
+    const mine = new Map(challenges.earned().map((e) => [e.coordinate, e]));
+    const parts = spec.block.parts.map((/** @type {string} */ coordinate) => ({
+      coordinate, medal: mine.get(coordinate)?.medal ?? null, proof: mine.get(coordinate)?.proof ?? null,
+    }));
+    return challenges.dryRun({ sport, spec, parts });
+  }
   const entries = await loadEntriesForGrading({ sport, window: spec?.window ?? null, maxRides: 80 });
   return challenges.dryRun({ sport, spec, entries, assets });
 }
@@ -357,7 +364,64 @@ async function refreshActiveProgress() {
   const entries = await loadEntriesForGrading({ maxRides: 100 });
   const res = await challenges.autoGradeRides(entries);
   if (res.newlyEarned.length) xf.dispatch('challenges:changed', Date.now());
+  await installQuestStages(challenges).catch(() => 0);
   return res;
+}
+
+/**
+ * A challenge workout's steps as a library workout: power as a share of FTP
+ * (watt steps divided by the rider's FTP), a ramp as two halves, so a ride of
+ * it has the intervals the grader expects.
+ * @param {Array<{d: number, from: number, to?: number, unit?: string}>} steps
+ * @param {number} ftp @param {{id: string, name: string, description?: string}} meta
+ */
+function libraryWorkoutOf(steps, ftp, meta) {
+  const share = (/** @type {number} */ v, /** @type {string | undefined} */ unit) =>
+    Math.round((unit === 'w' ? v / ftp : v / 100) * 100) / 100;
+  return {
+    id: meta.id,
+    meta: { name: meta.name, description: meta.description ?? '', category: 'challenge' },
+    intervals: steps.map((st) => {
+      const from = share(st.from, st.unit);
+      const to = st.to !== undefined ? share(st.to, st.unit) : from;
+      const half = Math.floor(st.d / 2);
+      return {
+        duration: st.d,
+        steps: from === to ? [{ duration: st.d, power: from }] : [{ duration: half, power: from }, { duration: st.d - half, power: to }],
+      };
+    }),
+  };
+}
+
+/**
+ * Puts the workout of each quest stage the rider can ride next into the
+ * workout library (once; never replaces one already there).
+ * @param {any} challenges
+ * @returns {Promise<number>} how many were added
+ */
+async function installQuestStages(challenges) {
+  const ftp = Number(db.ftp) > 0 ? Number(db.ftp) : 0;
+  if (!ftp) return 0;
+  const have = new Set((db.workouts ?? []).map((/** @type {any} */ w) => String(w.id)));
+  let added = 0;
+  for (const q of challenges.questStages()) {
+    for (const part of q.next) {
+      const c = part.challenge;
+      const block = c?.version === 2 ? c.spec?.block : null;
+      if (block?.kind !== 'workout' || block.targetType !== 'power') continue;
+      const id = `challenge-${c.issuer.slice(0, 8)}-${c.rules.id}`;
+      if (have.has(id)) continue;
+      let steps = block.steps;
+      if (!steps && c.blob?.kind === 'workout') {
+        try { steps = JSON.parse((await challenges.getAsset(c.blob.sha256)) ?? 'null'); } catch { steps = null; }
+      }
+      if (!Array.isArray(steps) || !steps.length) continue;
+      xf.dispatch('ui:workout:save', libraryWorkoutOf(steps, ftp, { id, name: c.rules.title, description: c.rules.description }));
+      have.add(id);
+      added++;
+    }
+  }
+  return added;
 }
 
 let autoGradeStarted = false;
@@ -421,4 +485,6 @@ export {
   verifyPost,
   signRequestsHere,
   signingPhone,
+  libraryWorkoutOf,
+  installQuestStages,
 };

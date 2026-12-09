@@ -29,9 +29,10 @@ import {
   parseChallenge,
   readInviteLink,
   verifyWitness,
+  workoutStepsSha256,
 } from '../daft-protocol/challenges.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
-import { gradeBlock, gradeRide, gradeRideV2, gradeTotalsV2, medalRankOf, nextMedalTargetOf } from './challenge-grader.js';
+import { gradeBlock, gradeQuestV2, gradeRide, gradeRideV2, gradeTotalsV2, medalRankOf, nextMedalTargetOf, workoutFromSteps } from './challenge-grader.js';
 
 /** @typedef {import('../daft-protocol/challenges.js').Challenge} Challenge */
 /** @typedef {import('../daft-protocol/challenges.js').ChallengeRules} ChallengeRules */
@@ -77,20 +78,7 @@ function newChallengeId() {
  */
 function stageWorkout(stage, ftp) {
   if (stage.version === 2 && stage.spec?.block.kind === 'workout' && stage.spec.block.steps?.length && ftp > 0) {
-    return {
-      meta: { name: stage.rules.title, description: stage.rules.description ?? '' },
-      intervals: stage.spec.block.steps.map((s) => {
-        const unit = s.unit ?? 'pct';
-        const pFrom = unit === 'w' ? Math.round(s.from) : Math.round((s.from / 100) * ftp);
-        const pTo = s.to !== undefined ? (unit === 'w' ? Math.round(s.to) : Math.round((s.to / 100) * ftp)) : pFrom;
-        return {
-          duration: s.d,
-          steps: pFrom === pTo
-            ? [{ duration: s.d, power: pFrom }]
-            : [{ duration: Math.floor(s.d / 2), power: pFrom }, { duration: s.d - Math.floor(s.d / 2), power: pTo }],
-        };
-      }),
-    };
+    return workoutFromSteps(stage.spec.block.steps, ftp, { name: stage.rules.title, description: stage.rules.description ?? '' });
   }
   const steps = stage.rules.steps ?? [];
   if (!steps.length || !(ftp > 0)) return null;
@@ -107,11 +95,16 @@ function stageWorkout(stage, ftp) {
  *   sport: 'cycling' | 'running' | 'multisport',
  *   spec?: ChallengeSpecV2 | null,
  *   rules?: ChallengeRules | null,
- *   entries: Array<{rideId: string, name?: string, day?: string, ride: any, fitBytes: Uint8Array, athlete?: any, summary?: any}>,
- *   assets?: {segmentPolyline?: string, segmentPoints?: Array<{lat: number, lon: number}>},
+ *   entries?: Array<{rideId: string, name?: string, day?: string, ride: any, fitBytes: Uint8Array, athlete?: any, summary?: any}>,
+ *   assets?: {segmentPolyline?: string, segmentPoints?: Array<{lat: number, lon: number}>, workoutSteps?: any[]},
+ *   parts?: Array<{coordinate: string, medal: Tier | null, proof: Proof | null}>,
  * }} input
  */
-function dryRunChallenge({ sport, spec = null, rules = null, entries = [], assets = {} }) {
+function dryRunChallenge({ sport, spec = null, rules = null, entries = [], assets = {}, parts = [] }) {
+  if (spec && spec.block.kind === 'quest') {
+    const g = gradeQuestV2({ spec, parts });
+    return { kind: /** @type {const} */ ('quest'), totalChecked: parts.length, medal: g.medal, done: g.progress.done, of: g.progress.of };
+  }
   if (spec && spec.block.kind === 'totals') {
     const res = gradeTotalsV2({ sport, spec, entries, joinedAt: null });
     return {
@@ -281,6 +274,13 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     if (opts.join && s.joined[chosen.coordinate] === undefined) {
       s.joined[chosen.coordinate] = Number.isFinite(opts.joinedAt) ? /** @type {number} */ (opts.joinedAt) : now();
     }
+    // a joined quest's parts are graded too: join those kept here
+    if (s.joined[chosen.coordinate] !== undefined && chosen.spec?.block.kind === 'quest') {
+      const kept = new Set(s.definitions.map((e) => parseChallenge(e)?.coordinate));
+      for (const part of chosen.spec.block.parts) {
+        if (kept.has(part) && s.joined[part] === undefined) s.joined[part] = s.joined[chosen.coordinate];
+      }
+    }
     save(s);
     return chosen;
   }
@@ -416,12 +416,11 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
             const rec = recordEarned({ coordinate: c.coordinate, medal: g.medal, proof: g.proof, rideIds: g.rideIds });
             if (rec.updated) newlyEarned.push(rec.completion);
           }
-        } else if (spec.block.kind === 'segment') {
-          let segmentPolyline = spec.block.polyline;
-          if (!segmentPolyline && c.blob?.kind === 'segment') {
-            segmentPolyline = (await getAsset(c.blob.sha256)) ?? undefined;
-          }
-          if (!segmentPolyline) continue;
+        } else if (spec.block.kind === 'segment' || spec.block.kind === 'best_effort' || spec.block.kind === 'workout') {
+          const assets = await assetsOf(c);
+          if (!assets) continue;
+          const lowerIsBetter = spec.block.kind === 'segment'
+            || (spec.block.kind === 'best_effort' && spec.block.metric === 'run_distance_s');
           let bestVal = null;
           for (const item of entries) {
             const g = gradeRideV2({
@@ -432,9 +431,9 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
               athlete: item.athlete,
               summary: item.summary,
               joinedAt: jAt,
-              assets: { segmentPolyline },
+              assets,
             });
-            if (g.value !== null && (bestVal === null || g.value < bestVal)) bestVal = g.value;
+            if (g.value !== null && (bestVal === null || (lowerIsBetter ? g.value < bestVal : g.value > bestVal))) bestVal = g.value;
             if (g.pass && g.medal && g.proof) {
               const rec = recordEarned({ coordinate: c.coordinate, medal: g.medal, proof: g.proof, rideIds: [item.rideId] });
               if (rec.updated) newlyEarned.push(rec.completion);
@@ -473,7 +472,79 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
         }
       }
     }
+    // quests last: they roll up the medals just earned on their parts
+    for (const { challenge: c } of joinedList) {
+      if (c.version !== 2 || c.spec?.block.kind !== 'quest') continue;
+      const g = gradeQuest(c);
+      progress[c.coordinate] = { value: g.value, medal: g.medal, next: null };
+      if (g.pass && g.medal && g.proof) {
+        const ids = c.spec.block.parts.flatMap((p) => load().earned[p]?.rideIds ?? []);
+        const rec = recordEarned({ coordinate: c.coordinate, medal: g.medal, proof: g.proof, rideIds: ids });
+        if (rec.updated) newlyEarned.push(rec.completion);
+      }
+    }
     return { newlyEarned, progress };
+  }
+
+  /**
+   * What a per-ride v2 challenge needs besides its definition: a segment's
+   * line or a workout's steps, from the definition or its stored file.
+   * Null when the file is missing here.
+   * @param {Challenge} c
+   * @returns {Promise<{segmentPolyline?: string, workoutSteps?: any[]} | null>}
+   */
+  async function assetsOf(c) {
+    const block = /** @type {ChallengeSpecV2} */ (c.spec).block;
+    if (block.kind === 'segment') {
+      const line = block.polyline ?? (c.blob?.kind === 'segment' ? await getAsset(c.blob.sha256) : null);
+      return line ? { segmentPolyline: line } : null;
+    }
+    if (block.kind === 'workout' && !block.steps?.length) {
+      const text = c.blob?.kind === 'workout' ? await getAsset(c.blob.sha256) : null;
+      try {
+        const steps = text ? JSON.parse(text) : null;
+        return Array.isArray(steps) && workoutStepsSha256(steps) === block.workoutSha256 ? { workoutSteps: steps } : null;
+      } catch { return null; }
+    }
+    return {};
+  }
+
+  /** A quest graded from the rider's local completions of its parts. @param {Challenge} c */
+  function gradeQuest(c) {
+    const s = load();
+    const block = /** @type {any} */ (c.spec).block;
+    const parts = block.parts.map((/** @type {string} */ coordinate) => ({
+      coordinate,
+      medal: s.earned[coordinate]?.medal ?? null,
+      proof: s.earned[coordinate]?.proof ?? null,
+    }));
+    return gradeQuestV2({ spec: /** @type {ChallengeSpecV2} */ (c.spec), parts });
+  }
+
+  /**
+   * The rider's joined quests with each part's state, and the next part to
+   * ride (for an ordered quest, the first not yet earned; else every part
+   * not yet earned).
+   */
+  function questStages() {
+    const s = load();
+    return joinedChallenges()
+      .filter(({ challenge: c }) => c.version === 2 && c.spec?.block.kind === 'quest')
+      .map(({ challenge: c }) => {
+        const block = /** @type {any} */ (c.spec).block;
+        const parts = block.parts.map((/** @type {string} */ coordinate) => ({
+          coordinate,
+          challenge: definition(coordinate),
+          medal: s.earned[coordinate]?.medal ?? null,
+        }));
+        const open = parts.filter((/** @type {any} */ x) => !x.medal);
+        return {
+          quest: c,
+          parts,
+          next: block.mode === 'ordered' ? open.slice(0, 1) : open,
+          medal: s.earned[c.coordinate]?.medal ?? null,
+        };
+      });
   }
 
   /**
@@ -716,6 +787,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     trophySelection,
     setTrophySelection,
     unlockedStages,
+    questStages,
     publishTrophyCase,
     fetchFrom,
     takeWitness,

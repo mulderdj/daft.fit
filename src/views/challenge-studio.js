@@ -16,8 +16,9 @@ import {
   TOTAL_METRICS,
   checkSpecV2,
   inviteLink,
+  workoutStepsSha256,
 } from '../daft-protocol/challenges.js';
-import { shareCircles, daftBackend } from '../daft-backend/index.js';
+import { shareCircles, daftBackend, challenges as challengeStore } from '../daft-backend/index.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
 import { renderQrSvg } from '../daft-backend/qr-code.js';
 import { segmentFromTrack } from '../daft-backend/segment-matcher.js';
@@ -25,6 +26,8 @@ import { localCourse } from '../fit/local-course.js';
 import { readRide } from '../training/fit-records.js';
 import { today, addDays } from '../training/dates.js';
 import { routeFile } from '../workouts/route-file.js';
+import { zwo } from '../workouts/zwo.js';
+import { toZwo } from '../workouts/formats.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { dryRunDraft, publishStudioChallenge } from './challenge-actions.js';
@@ -38,6 +41,59 @@ const utf8Len = (/** @type {string} */ s) => new TextEncoder().encode(s).length;
 const COLORS = ['#d4a017', '#e4572e', '#2e86de', '#27ae60', '#8e44ad', '#ecf0f1'];
 const MEDALS = /** @type {const} */ (['bronze', 'silver', 'gold']);
 const SEMICIRCLE_TO_DEG = 180 / 2147483648;
+const CYCLE_EFFORTS = ['power_w', 'power_wkg', 'power_pct_ftp'];
+const RUN_EFFORTS = ['run_distance_s', 'run_gap_pct_cs'];
+/** Inline steps above this many bytes travel as a separate file. */
+const INLINE_STEPS_MAX = 4096;
+
+/**
+ * A workout file (as the app reads it: intervals of steps, power as a share
+ * of FTP or in watts) as challenge steps: one per interval, a ramp as its
+ * first and last power; very short intervals join the one before.
+ * @param {{intervals: Array<{duration: number, steps?: Array<{duration: number, power?: number}>}>}} parsed
+ * @returns {{steps: Array<{d: number, from: number, to?: number, unit?: 'w'}>, scale: 'personal' | 'absolute'}}
+ */
+function stepsFromWorkout(parsed) {
+  const intervals = (parsed?.intervals ?? []).filter((iv) => Number(iv?.duration) > 0);
+  const powers = intervals.flatMap((iv) => (iv.steps ?? []).map((st) => Number(st.power))).filter((v) => Number.isFinite(v) && v > 0);
+  if (!powers.length) throw new Error(t('ch.studio.workoutNoPower'));
+  const watts = Math.max(...powers) > 5;
+  const conv = (/** @type {number} */ v) => (watts ? Math.round(v) : Math.round(v * 100));
+  /** @type {Array<{d: number, from: number, to?: number, unit?: 'w'}>} */
+  const steps = [];
+  for (const iv of intervals) {
+    const ps = (iv.steps ?? []).map((st) => Number(st.power)).filter((v) => Number.isFinite(v) && v > 0);
+    const d = Math.round(iv.duration);
+    if (!ps.length) continue;
+    if (d < 5 && steps.length) { steps[steps.length - 1].d += d; continue; }
+    const from = conv(ps[0]);
+    const to = conv(ps[ps.length - 1]);
+    steps.push({ d: Math.max(5, d), from, ...(to !== from ? { to } : {}), ...(watts ? { unit: /** @type {const} */ ('w') } : {}) });
+  }
+  if (!steps.length) throw new Error(t('ch.studio.workoutNoPower'));
+  return { steps, scale: watts ? 'absolute' : 'personal' };
+}
+
+/**
+ * Offline bar profile of challenge steps (height = target).
+ * @param {ReadonlyArray<{d: number, from: number, to?: number}>} steps @param {string} [label]
+ */
+function renderWorkoutSvg(steps, label = '') {
+  if (!steps?.length) return '';
+  const W = 240, H = 72;
+  const total = steps.reduce((a, st) => a + st.d, 0);
+  const top = Math.max(...steps.map((st) => Math.max(st.from, st.to ?? st.from)));
+  let x = 0;
+  const bars = steps.map((st) => {
+    const w = (st.d / total) * W;
+    const h0 = (st.from / top) * (H - 4), h1 = ((st.to ?? st.from) / top) * (H - 4);
+    const pts = `${x.toFixed(1)},${H} ${x.toFixed(1)},${(H - h0).toFixed(1)} ${(x + w).toFixed(1)},${(H - h1).toFixed(1)} ${(x + w).toFixed(1)},${H}`;
+    x += w;
+    return `<polygon points="${pts}" fill="var(--accent, #2e86de)" opacity="${(0.45 + 0.55 * (Math.max(st.from, st.to ?? st.from) / top)).toFixed(2)}"/>`;
+  }).join('');
+  const aria = label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"';
+  return `<svg class="cs-seg-svg cs-wo-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${aria}>${bars}</svg>`;
+}
 
 /** @param {number} s seconds -> "12:30" or "12:30.4" */
 function formatElapsedS(s) {
@@ -69,6 +125,15 @@ function parseElapsedInput(raw) {
 function formatBlockValue(blockKind, metric, raw) {
   if (raw === null || raw === undefined || !Number.isFinite(raw)) return '–';
   if (blockKind === 'segment') return formatElapsedS(raw);
+  if (blockKind === 'workout') return t('ch.unit.pct', { n: Math.round(raw) });
+  if (blockKind === 'best_effort') {
+    switch (metric) {
+      case 'power_w': return t('ch.unit.w', { n: Math.round(raw) });
+      case 'power_wkg': return t('ch.unit.wkg', { n: raw.toFixed(2) });
+      case 'run_distance_s': return formatElapsedS(raw);
+      default: return t('ch.unit.pct', { n: Math.round(raw) });
+    }
+  }
   switch (metric) {
     case 'distance_m': return t('ch.unit.km', { n: (raw / 1000).toFixed(raw % 1000 === 0 ? 0 : 1) });
     case 'duration_s': return t('ch.unit.min', { n: Math.round(raw / 60) });
@@ -167,6 +232,14 @@ function v2GoalsText(spec) {
     parts.push(t('ch.goal.segment', { km: (b.lengthM / 1000).toFixed(1) }));
   } else if (b.kind === 'totals') {
     parts.push(t(`ch.studio.metric.${b.metric}`));
+  } else if (b.kind === 'best_effort') {
+    parts.push(t(`ch.studio.effort.${b.metric}`), b.metric === 'run_distance_s'
+      ? t('ch.unit.km', { n: String(b.targetWindow / 1000) })
+      : t('ch.unit.min', { n: String(Math.round((b.targetWindow / 60) * 10) / 10) }));
+  } else if (b.kind === 'workout') {
+    parts.push(t('ch.goal.workout', { n: b.steps?.length ?? '' }).trim());
+  } else if (b.kind === 'quest') {
+    parts.push(t(`ch.studio.quest.mode.${b.mode}`, { n: b.minParts ?? b.parts.length, of: b.parts.length }));
   }
   if (b.medals) {
     const mList = (['gold', 'silver', 'bronze', 'signature']).filter((k) => b.medals[k] !== undefined)
@@ -184,7 +257,19 @@ function defaultStudioState() {
   const to = addDays(from, 29);
   return {
     step: 1,
-    blockKind: /** @type {'totals' | 'segment'} */ ('totals'),
+    blockKind: /** @type {'totals' | 'segment' | 'best_effort' | 'workout' | 'quest'} */ ('totals'),
+    effortMetric: 'power_w',
+    effortWindow: '5',
+    /** @type {{steps: any[], scale: 'personal' | 'absolute', name: string} | null} */
+    workout: null,
+    minCompletedPct: '85',
+    questMode: /** @type {'all' | 'any' | 'ordered'} */ ('all'),
+    /** @type {string[]} */
+    questParts: [],
+    questSameRide: false,
+    questMinParts: '1',
+    questRule: /** @type {'lowest' | 'fixed'} */ ('lowest'),
+    questFixed: 'gold',
     id: newChallengeId(),
     title: '',
     description: '',
@@ -219,6 +304,7 @@ class ChallengeStudio extends HTMLElement {
     this.abort = new AbortController();
     const signal = { signal: this.abort.signal };
     this._s = defaultStudioState();
+    if (this.dataset.circle) this._s.selectedCircles = [this.dataset.circle];
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('input', (e) => this.onInput(e), signal);
     this.addEventListener('change', (e) => this.onChange(e), signal);
@@ -235,12 +321,22 @@ class ChallengeStudio extends HTMLElement {
   /** Converts UI inputs into raw protocol medal numbers. */
   parsedMedals() {
     const s = this._s;
+    if (s.blockKind === 'quest') return {};
+    const elapsed = s.blockKind === 'segment' || (s.blockKind === 'best_effort' && s.effortMetric === 'run_distance_s');
     /** @type {Record<string, number>} */
     const out = {};
     for (const k of MEDALS) {
       const raw = String(s.medalsInput[k] ?? '').trim();
       if (!raw) continue;
-      if (s.blockKind === 'segment') {
+      if (s.blockKind === 'best_effort' && !elapsed) {
+        const n = Number(raw.replace(',', '.'));
+        if (!Number.isFinite(n) || n <= 0) return null;
+        out[k] = s.effortMetric === 'power_wkg' ? Math.round(n * 100) / 100 : Math.round(n * 10) / 10;
+      } else if (s.blockKind === 'workout') {
+        const n = Math.round(Number(raw));
+        if (!Number.isFinite(n) || n < 1 || n > 100) return null;
+        out[k] = n;
+      } else if (elapsed) {
         const sec = parseElapsedInput(raw);
         if (sec === undefined) continue;
         if (!Number.isFinite(sec) || sec <= 0) return null;
@@ -303,6 +399,46 @@ class ChallengeStudio extends HTMLElement {
         // placeholder valid 64-hex for dry-run checkSpecV2; createV2 replaces with exact sha256(assetBytes)
         blob = { sha256: '0'.repeat(64), kind: 'segment' };
       }
+    } else if (s.blockKind === 'best_effort') {
+      const n = Number(String(s.effortWindow).replace(',', '.'));
+      if (!(n > 0)) return { error: t('ch.studio.effortBadWindow') };
+      const personal = s.effortMetric === 'power_pct_ftp' || s.effortMetric === 'run_gap_pct_cs';
+      block = {
+        kind: 'best_effort',
+        scale: personal ? 'personal' : 'absolute',
+        metric: s.effortMetric,
+        targetWindow: Math.round(s.effortMetric === 'run_distance_s' ? n * 1000 : n * 60),
+        medals,
+      };
+    } else if (s.blockKind === 'workout') {
+      if (!s.workout) return { error: t('ch.studio.workoutNeedFile') };
+      const steps = s.workout.steps;
+      const json = JSON.stringify(steps);
+      const inline = utf8Len(json) <= INLINE_STEPS_MAX;
+      block = {
+        kind: 'workout',
+        scale: s.workout.scale,
+        targetType: 'power',
+        ...(inline ? { steps } : {}),
+        workoutSha256: workoutStepsSha256(steps),
+        medals,
+        ...(s.minCompletedPct.trim() ? { minCompletedPct: Math.round(Number(s.minCompletedPct)) } : {}),
+      };
+      if (!inline) {
+        assetBytes = new TextEncoder().encode(json);
+        blob = { sha256: '0'.repeat(64), kind: 'workout' };
+      }
+    } else if (s.blockKind === 'quest') {
+      if (s.questParts.length < 2) return { error: t('ch.studio.questNeedParts') };
+      block = {
+        kind: 'quest',
+        mode: s.questMode,
+        ...(s.questMode === 'all' && s.questSameRide ? { sameRide: true } : {}),
+        ...(s.questMode === 'any' ? { minParts: Math.min(s.questParts.length, Math.max(1, Math.round(Number(s.questMinParts) || 1))) } : {}),
+        parts: [...s.questParts],
+        medalRule: s.questRule,
+        ...(s.questRule === 'fixed' ? { fixedTier: s.questFixed } : {}),
+      };
     } else {
       const minSess = s.minSessionMin.trim() ? Math.round(Number(s.minSessionMin) * 60) : undefined;
       block = {
@@ -313,13 +449,14 @@ class ChallengeStudio extends HTMLElement {
       };
     }
 
+    const quest = s.blockKind === 'quest';
     /** @type {any} */
     const spec = {
       v: 2,
       gv: 2,
-      ...(s.env !== 'any' ? { env: s.env } : {}),
-      ...(window ? { window } : {}),
-      ...(Object.keys(lim).length ? { limits: lim } : {}),
+      ...(!quest && s.env !== 'any' ? { env: s.env } : {}),
+      ...(!quest && window ? { window } : {}),
+      ...(!quest && Object.keys(lim).length ? { limits: lim } : {}),
       block,
     };
 
@@ -359,6 +496,18 @@ class ChallengeStudio extends HTMLElement {
             <b>${esc(t('ch.studio.block.segment'))}</b>
             <small>${esc(t('ch.studio.block.segmentNote'))}</small>
           </button>
+          <button type="button" class="ch-template" data-cs="pick-block" data-arg="best_effort">
+            <b>${esc(t('ch.studio.block.best_effort'))}</b>
+            <small>${esc(t('ch.studio.block.best_effortNote'))}</small>
+          </button>
+          <button type="button" class="ch-template" data-cs="pick-block" data-arg="workout">
+            <b>${esc(t('ch.studio.block.workout'))}</b>
+            <small>${esc(t('ch.studio.block.workoutNote'))}</small>
+          </button>
+          <button type="button" class="ch-template" data-cs="pick-block" data-arg="quest">
+            <b>${esc(t('ch.studio.block.quest'))}</b>
+            <small>${esc(t('ch.studio.block.questNote'))}</small>
+          </button>
           <button type="button" class="ch-template" data-cs="classic">
             <b>${esc(t('ch.studio.block.classic'))}</b>
             <small>${esc(t('ch.studio.block.classicNote'))}</small>
@@ -386,18 +535,22 @@ class ChallengeStudio extends HTMLElement {
   step2Html() {
     const s = this._s;
     const isSeg = s.blockKind === 'segment';
+    const kind = s.blockKind;
+    const quest = kind === 'quest';
+    const lowerMedals = isSeg || (kind === 'best_effort' && s.effortMetric === 'run_distance_s');
     const built = this.buildSpec();
+    const editor = isSeg ? null : kind === 'best_effort' ? this.effortHtml() : kind === 'workout' ? this.workoutHtml() : quest ? this.questHtml() : null;
     return `<form class="rm--form ch-form cs-form" data-cs-form="step2">
       <fieldset class="rm--choices"><legend>${esc(t('ch.build.sport'))}</legend>
         ${(['cycling', 'running', 'multisport']).map((sp) => `
           <label class="rm--check"><input type="radio" name="sport" value="${sp}" ${s.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}
       </fieldset>
 
-      <label class="field">${esc(t('ch.studio.env'))}
+      ${quest ? '' : `<label class="field">${esc(t('ch.studio.env'))}
         <select class="input" name="env">
           ${(['any', 'outdoor', 'indoor']).map((env) => `<option value="${env}" ${s.env === env ? 'selected' : ''}>${esc(t(`ch.studio.env.${env}`))}</option>`).join('')}
         </select>
-      </label>
+      </label>`}
 
       ${isSeg ? `<div class="cs-segment-box">
         <label class="field">${esc(t('ch.studio.segmentFile'))}
@@ -411,7 +564,7 @@ class ChallengeStudio extends HTMLElement {
             finish: s.segment.finishBearingDeg,
           }))}</small>
         </div>` : ''}
-      </div>` : `<label class="field">${esc(t('ch.studio.metric'))}
+      </div>` : editor !== null ? editor : `<label class="field">${esc(t('ch.studio.metric'))}
         <select class="input" name="metric">
           ${TOTAL_METRICS.map((m) => `<option value="${m}" ${s.metric === m ? 'selected' : ''}>${esc(t(`ch.studio.metric.${m}`))}</option>`).join('')}
         </select>
@@ -420,16 +573,16 @@ class ChallengeStudio extends HTMLElement {
         <input class="input" type="number" name="minSessionMin" min="1" max="1440" value="${esc(s.minSessionMin)}">
       </label>`}
 
-      <fieldset class="cs-medals"><legend>${esc(t('ch.studio.medalsTitle'))}</legend>
-        <p class="rm--note">${esc(t(isSeg ? 'ch.studio.medalsHintLower' : 'ch.studio.medalsHintHigher'))}</p>
+      ${quest ? '' : `<fieldset class="cs-medals"><legend>${esc(t('ch.studio.medalsTitle'))}</legend>
+        <p class="rm--note">${esc(t(lowerMedals ? 'ch.studio.medalsHintLower' : kind === 'workout' ? 'ch.studio.medalsHintWorkout' : 'ch.studio.medalsHintHigher'))}</p>
         <div class="cs-medal-grid">
           ${MEDALS.map((m) => `<label class="field"><span>${esc(t(`ch.tier.${m}`))}</span>
-            <input class="input" name="medal_${m}" value="${esc(s.medalsInput[m])}" placeholder="${isSeg ? '12:30' : ''}">
+            <input class="input" name="medal_${m}" value="${esc(s.medalsInput[m])}" placeholder="${lowerMedals ? '12:30' : ''}">
           </label>`).join('')}
         </div>
-      </fieldset>
+      </fieldset>`}
 
-      <label class="field">${esc(t('ch.studio.window'))}
+      ${quest ? '' : `<label class="field">${esc(t('ch.studio.window'))}
         <select class="input" name="windowMode">
           ${(['none', 'dates', 'rolling']).map((wm) => `<option value="${wm}" ${s.windowMode === wm ? 'selected' : ''}>${esc(t(`ch.studio.window.${wm}`))}</option>`).join('')}
         </select>
@@ -451,7 +604,7 @@ class ChallengeStudio extends HTMLElement {
           <label class="field">${esc(t('ch.studio.limitDrift'))}<input class="input" type="number" step="0.5" name="lim_maxDriftPct" min="0" max="50" value="${esc(s.limits.maxDriftPct)}"></label>
           ${s.sport !== 'running' ? `<label class="field">${esc(t('ch.studio.limitWbal'))}<input class="input" type="number" name="lim_minWbalPct" min="0" max="100" value="${esc(s.limits.minWbalPct)}"></label>` : ''}
         </div>
-      </details>
+      </details>`}
 
       ${built.error ? `<p class="rm--note" role="status">${esc(built.error)}</p>` : ''}
       <div class="ch-actions">
@@ -459,6 +612,93 @@ class ChallengeStudio extends HTMLElement {
         <button type="submit" class="btn rm--btn" ${built.error ? 'disabled' : ''}>${esc(t('ch.studio.next'))}</button>
       </div>
     </form>`;
+  }
+
+  /** Metrics offered for the chosen sport. */
+  effortMetrics() {
+    const sp = this._s.sport;
+    return sp === 'cycling' ? CYCLE_EFFORTS : sp === 'running' ? RUN_EFFORTS : [...CYCLE_EFFORTS, ...RUN_EFFORTS];
+  }
+
+  effortHtml() {
+    const s = this._s;
+    const dist = s.effortMetric === 'run_distance_s';
+    return `<label class="field">${esc(t('ch.studio.metric'))}
+        <select class="input" name="effortMetric">
+          ${this.effortMetrics().map((m) => `<option value="${m}" ${s.effortMetric === m ? 'selected' : ''}>${esc(t(`ch.studio.effort.${m}`))}</option>`).join('')}
+        </select>
+      </label>
+      <label class="field">${esc(t(dist ? 'ch.studio.effortKm' : 'ch.studio.effortMin'))}
+        <input class="input" type="number" step="any" min="0" name="effortWindow" value="${esc(s.effortWindow)}">
+      </label>`;
+  }
+
+  workoutHtml() {
+    const s = this._s;
+    return `<div class="cs-segment-box">
+        <label class="field">${esc(t('ch.studio.workoutFile'))}
+          <input class="input" type="file" name="workoutFile" accept=".zwo,.mrc,.erg,.txt">
+        </label>
+        ${s.workout ? `<div class="cs-segment-preview">
+          ${renderWorkoutSvg(s.workout.steps, s.workout.name || t('ch.studio.block.workout'))}
+          <small class="rm--note">${esc(t('ch.studio.workoutSummary', {
+            n: s.workout.steps.length,
+            min: Math.round(s.workout.steps.reduce((a, st) => a + st.d, 0) / 60),
+          }))} · ${esc(t(s.workout.scale === 'personal' ? 'ch.studio.workoutPersonal' : 'ch.studio.workoutWatts'))}</small>
+        </div>` : ''}
+      </div>
+      <label class="field">${esc(t('ch.studio.minCompleted'))}
+        <input class="input" type="number" min="50" max="100" name="minCompletedPct" value="${esc(s.minCompletedPct)}">
+      </label>`;
+  }
+
+  /** Challenges the organiser can put in a quest (kept here, not quests). */
+  questCandidates() {
+    try {
+      return challengeStore.definitions().filter((c) => !(c.version === 2 && c.spec?.block.kind === 'quest'));
+    } catch {
+      return [];
+    }
+  }
+
+  questHtml() {
+    const s = this._s;
+    const all = this.questCandidates();
+    const byCoord = new Map(all.map((c) => [c.coordinate, c]));
+    const chosen = s.questParts;
+    const rest = all.filter((c) => !chosen.includes(c.coordinate));
+    return `<label class="field">${esc(t('ch.studio.questMode'))}
+        <select class="input" name="questMode">
+          ${(['all', 'ordered', 'any']).map((m) => `<option value="${m}" ${s.questMode === m ? 'selected' : ''}>${esc(t(`ch.studio.questMode.${m}`))}</option>`).join('')}
+        </select>
+      </label>
+      ${s.questMode === 'any' ? `<label class="field">${esc(t('ch.studio.questMinParts'))}
+        <input class="input" type="number" min="1" max="12" name="questMinParts" value="${esc(s.questMinParts)}">
+      </label>` : ''}
+      ${s.questMode === 'all' ? `<label class="rm--check"><input type="checkbox" name="questSameRide" ${s.questSameRide ? 'checked' : ''}>
+        <span>${esc(t('ch.studio.questSameRide'))}</span></label>` : ''}
+      <fieldset class="rm--choices cs-quest"><legend>${esc(t('ch.studio.questParts'))}</legend>
+        ${chosen.length ? `<ol class="cs-quest-list">${chosen.map((coord, i) => `<li>
+          <span>${esc(byCoord.get(coord)?.rules.title ?? t('ch.build.untitled'))}</span>
+          <span class="cs-quest-btns">
+            <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-cs="part-up" data-arg="${i}" ${i === 0 ? 'disabled' : ''} aria-label="${esc(t('ch.studio.questUp'))}">↑</button>
+            <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-cs="part-down" data-arg="${i}" ${i === chosen.length - 1 ? 'disabled' : ''} aria-label="${esc(t('ch.studio.questDown'))}">↓</button>
+            <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-cs="part-remove" data-arg="${i}">${esc(t('ch.studio.questRemove'))}</button>
+          </span>
+        </li>`).join('')}</ol>` : ''}
+        ${rest.length ? `<label class="field">${esc(t('ch.studio.questAdd'))}
+          <select class="input" name="questAdd">
+            <option value="">${esc(t('ch.studio.questPick'))}</option>
+            ${rest.map((c) => `<option value="${esc(c.coordinate)}">${esc(c.rules.title)}</option>`).join('')}
+          </select>
+        </label>` : chosen.length ? '' : `<p class="rm--note">${esc(t('ch.studio.questNone'))}</p>`}
+      </fieldset>
+      <label class="field">${esc(t('ch.studio.questRule'))}
+        <select class="input" name="questRule">
+          <option value="lowest" ${s.questRule === 'lowest' ? 'selected' : ''}>${esc(t('ch.studio.questRule.lowest'))}</option>
+          ${MEDALS.map((m) => `<option value="fixed:${m}" ${s.questRule === 'fixed' && s.questFixed === m ? 'selected' : ''}>${esc(t('ch.studio.questRule.fixed', { medal: t(`ch.tier.${m}`) }))}</option>`).join('')}
+        </select>
+      </label>`;
   }
 
   dryRunHtml(spec) {
@@ -470,6 +710,10 @@ class ChallengeStudio extends HTMLElement {
       const dr = s.dryRun;
       if (!dr.totalChecked) {
         status = `<p class="rm--note">${esc(t('ch.studio.dryRunEmpty'))}</p>`;
+      } else if (dr.kind === 'quest') {
+        status = `<p class="rm--note">${esc(dr.medal
+          ? t('ch.studio.dryRunQuestPass', { medal: t(`ch.tier.${dr.medal}`) })
+          : t('ch.studio.dryRunQuestMiss', { done: dr.done, of: dr.of }))}</p>`;
       } else if (dr.kind === 'totals') {
         const val = formatBlockValue('totals', spec?.block?.metric, dr.value);
         status = `<p class="rm--note">${esc(dr.passed && dr.medal
@@ -588,11 +832,14 @@ class ChallengeStudio extends HTMLElement {
     const s = this._s;
     switch (act) {
       case 'pick-block':
-        s.blockKind = arg === 'segment' ? 'segment' : 'totals';
+        s.blockKind = /** @type {any} */ (['segment', 'best_effort', 'workout', 'quest'].includes(arg) ? arg : 'totals');
         s.medalsInput = s.blockKind === 'segment'
           ? { bronze: '15:00', silver: '13:30', gold: '12:00' }
-          : { bronze: '100', silver: '250', gold: '500' };
-        s.windowMode = s.blockKind === 'segment' ? 'none' : 'dates';
+          : s.blockKind === 'best_effort' ? { bronze: '250', silver: '300', gold: '350' }
+            : s.blockKind === 'workout' ? { bronze: '70', silver: '85', gold: '95' }
+              : { bronze: '100', silver: '250', gold: '500' };
+        if (s.blockKind === 'best_effort') { s.effortMetric = this.effortMetrics()[0]; s.effortWindow = '5'; }
+        s.windowMode = s.blockKind === 'totals' ? 'dates' : 'none';
         s.dryRun = null;
         s.error = '';
         s.step = 2;
@@ -608,6 +855,22 @@ class ChallengeStudio extends HTMLElement {
       case 'back-2': s.step = 2; s.error = ''; this.render(); return;
       case 'back-3': s.step = 3; s.error = ''; this.render(); return;
       case 'dry-run': this.runDryRun(); return;
+      case 'part-up':
+      case 'part-down': {
+        const i = Number(arg), j = act === 'part-up' ? i - 1 : i + 1;
+        const list = [...s.questParts];
+        if (j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        s.questParts = list;
+        s.dryRun = null;
+        this.render();
+        return;
+      }
+      case 'part-remove':
+        s.questParts = s.questParts.filter((_, i) => i !== Number(arg));
+        s.dryRun = null;
+        this.render();
+        return;
       case 'copy':
         navigator.clipboard?.writeText(arg).then(
           () => { s.error = t('ch.qr.copied'); this.render(); },
@@ -636,7 +899,8 @@ class ChallengeStudio extends HTMLElement {
       s.dryRun = await dryRunDraft({
         sport: s.sport,
         spec: built.spec,
-        assets: s.segment ? { segmentPoints: s.segment.points, segmentPolyline: s.segment.polyline } : {},
+        assets: s.blockKind === 'segment' && s.segment ? { segmentPoints: s.segment.points, segmentPolyline: s.segment.polyline }
+          : s.blockKind === 'workout' && s.workout ? { workoutSteps: s.workout.steps } : {},
       });
     } catch (err) {
       s.error = err instanceof Error ? err.message : String(err);
@@ -652,7 +916,8 @@ class ChallengeStudio extends HTMLElement {
     const s = this._s;
     const name = el.name;
     if (!name) return;
-    if (name === 'title' || name === 'description' || name === 'circleNote' || name === 'minSessionMin' || name === 'windowFrom' || name === 'windowTo' || name === 'windowDays') {
+    if (name === 'title' || name === 'description' || name === 'circleNote' || name === 'minSessionMin' || name === 'windowFrom' || name === 'windowTo' || name === 'windowDays'
+      || name === 'effortWindow' || name === 'minCompletedPct' || name === 'questMinParts') {
       s[name] = el.value;
     } else if (name.startsWith('medal_')) {
       const m = /** @type {'bronze' | 'silver' | 'gold'} */ (name.slice(6));
@@ -690,7 +955,52 @@ class ChallengeStudio extends HTMLElement {
       this.render();
       return;
     }
-    if (name === 'sport') { s.sport = /** @type {any} */ (el.value); s.dryRun = null; this.render(); return; }
+    if (name === 'workoutFile' && el.files?.[0]) {
+      const file = el.files[0];
+      try {
+        const parsed = zwo.readToInterval(toZwo(await file.text(), file.name));
+        const { steps, scale } = stepsFromWorkout(parsed);
+        const name = String(parsed?.meta?.name ?? '').trim() || file.name.replace(/\.[^.]+$/, '');
+        s.workout = { steps, scale, name };
+        if (!s.title.trim() && name) s.title = name.slice(0, TITLE_MAX_CHARS);
+        s.error = '';
+      } catch (err) {
+        s.workout = null;
+        s.error = err instanceof Error && err.message ? err.message : t('ch.studio.workoutNoPower');
+      }
+      s.dryRun = null;
+      this.render();
+      return;
+    }
+    if (name === 'effortMetric') {
+      s.effortMetric = el.value;
+      s.effortWindow = '5';
+      s.medalsInput = el.value === 'run_distance_s' ? { bronze: '25:00', silver: '22:30', gold: '20:00' }
+        : el.value === 'power_wkg' ? { bronze: '3', silver: '3.5', gold: '4' }
+          : el.value === 'power_w' ? { bronze: '250', silver: '300', gold: '350' }
+            : { bronze: '100', silver: '105', gold: '110' };
+      s.dryRun = null; this.render(); return;
+    }
+    if (name === 'questMode') { s.questMode = /** @type {any} */ (el.value); s.dryRun = null; this.render(); return; }
+    if (name === 'questSameRide') { s.questSameRide = el.checked; s.dryRun = null; this.render(); return; }
+    if (name === 'questRule') {
+      const [rule, tier] = el.value.split(':');
+      s.questRule = rule === 'fixed' ? 'fixed' : 'lowest';
+      if (tier) s.questFixed = tier;
+      this.render(); return;
+    }
+    if (name === 'questAdd' && el.value) {
+      if (s.questParts.length < 12 && !s.questParts.includes(el.value)) s.questParts = [...s.questParts, el.value];
+      s.dryRun = null; this.render(); return;
+    }
+    if (name === 'sport') {
+      s.sport = /** @type {any} */ (el.value);
+      if (s.blockKind === 'best_effort' && !this.effortMetrics().includes(s.effortMetric)) {
+        s.effortMetric = this.effortMetrics()[0];
+        s.medalsInput = s.effortMetric === 'run_distance_s' ? { bronze: '25:00', silver: '22:30', gold: '20:00' } : { bronze: '250', silver: '300', gold: '350' };
+      }
+      s.dryRun = null; this.render(); return;
+    }
     if (name === 'env') { s.env = /** @type {any} */ (el.value); s.dryRun = null; this.render(); return; }
     if (name === 'metric') { s.metric = el.value; s.dryRun = null; this.render(); return; }
     if (name === 'windowMode') { s.windowMode = /** @type {any} */ (el.value); s.dryRun = null; this.render(); return; }
@@ -757,4 +1067,4 @@ class ChallengeStudio extends HTMLElement {
 
 if (!customElements.get('challenge-studio')) customElements.define('challenge-studio', ChallengeStudio);
 
-export { ChallengeStudio, renderSegmentSvg, v2GoalsText, formatBlockValue, formatElapsedS, parseElapsedInput };
+export { ChallengeStudio, renderSegmentSvg, renderWorkoutSvg, stepsFromWorkout, v2GoalsText, formatBlockValue, formatElapsedS, parseElapsedInput };

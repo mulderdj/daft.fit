@@ -314,3 +314,55 @@ test('local auto-awarding vs explicit publish: ride grades locally without outbo
   assert.equal(deletions.length, 1);
   assert.deepEqual(deletions[0].tags.find((t) => t[0] === 'e'), ['e', bronzeAward.id]);
 });
+
+test('quest: joining joins the stages; stage medals roll up locally; the next stage is offered', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+  const { workoutStepsSha256 } = await import('../src/daft-protocol/challenges.js');
+
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const published = [];
+  const mem = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { assertNoSecrets(v); m.set(k, String(v)); } };
+  };
+  const sharing = {
+    async publish(template) { assertNoSecrets(template); const event = finalizeEvent(template, sk); published.push(event); return { event }; },
+    async query() { return []; },
+  };
+  let clock = 1_765_300_000_000;
+  const ch = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+
+  const steps = [{ d: 300, from: 60 }, { d: 240, from: 120 }, { d: 300, from: 60 }];
+  const stage = (id, title) => ch.createV2({
+    id, title, sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'workout', scale: 'personal', targetType: 'power', steps, workoutSha256: workoutStepsSha256(steps), medals: { bronze: 50, gold: 90 } } },
+  });
+  const one = await stage('1111111111111111', 'Stage one');
+  const two = await stage('2222222222222222', 'Stage two');
+  ch.leaveChallenge(one.coordinate);
+  ch.leaveChallenge(two.coordinate);
+  const quest = await ch.createV2({
+    id: '3333333333333333', title: 'Two stages', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'quest', mode: 'ordered', parts: [one.coordinate, two.coordinate], medalRule: 'lowest' } },
+  });
+  assert.ok(ch.isJoined(one.coordinate) && ch.isJoined(two.coordinate), 'stages joined with the quest');
+  assert.deepEqual(ch.questStages()[0].next.map((x) => x.coordinate), [one.coordinate]);
+
+  // ride the workout (250 W FTP: 150 / 300 / 150 W)
+  const intervals = steps.map((st) => ({ duration: st.d, steps: [{ duration: st.d, power: Math.round((st.from / 100) * 250) }] }));
+  const ride = (n) => {
+    const samples = [];
+    for (const iv of intervals) for (let i = 0; i < iv.duration; i++) samples.push({ t: samples.length, power: iv.steps[0].power, heartRate: 140, speed: 9 });
+    return { rideId: `w${n}`, ride: { start: clock + 10_000 + n, sport: 'cycling', samples, pauses: [], laps: [], workout: { meta: {}, intervals } }, fitBytes: new TextEncoder().encode(`w${n}`), athlete: { ftp: 250 } };
+  };
+  const first = await ch.autoGradeRides([ride(1)]);
+  // both stages are the same workout, so one ride earns both; the quest follows from them
+  const coords = first.newlyEarned.map((e) => e.coordinate);
+  assert.ok(coords.includes(one.coordinate) && coords.includes(two.coordinate) && coords.includes(quest.coordinate), coords.join());
+  assert.equal(ch.earned().find((e) => e.coordinate === quest.coordinate).medal, 'gold');
+  assert.equal(ch.questStages()[0].next.length, 0);
+  assert.equal(published.filter((e) => e.kind === 8).length, 0, 'nothing published without the rider');
+});

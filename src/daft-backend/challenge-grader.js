@@ -103,6 +103,97 @@ function complianceOf(ride, ftp) {
   return Math.round((on / planned) * 100);
 }
 
+/**
+ * gv=2 workout scores against a given workout (the challenge's own, not the
+ * one in the file): compliance as v1 (share of planned work time within ±5 %
+ * of target) and the share of planned work time ridden at all.
+ * @param {any} ride @param {any} workout @param {number} ftp
+ * @returns {{compliance: number | null, completed: number | null}}
+ */
+function workoutScoresOf(ride, workout, ftp) {
+  if (!workout?.intervals?.length) return { compliance: null, completed: null };
+  const { intervals } = intervalsFromSteps(workout, ride.samples, { ftp, pauses: ride.pauses ?? [], laps: ride.laps ?? [] });
+  const reps = plannedVsActual(intervals, ride.samples);
+  const planned = reps.reduce((sum, r) => sum + r.planned, 0);
+  if (!(planned > 0)) return { compliance: null, completed: null };
+  const on = reps.filter((r) => r.status === 'done' && r.diffPct !== null && Math.abs(r.diffPct) <= ON_TARGET_PCT)
+    .reduce((sum, r) => sum + Math.min(r.duration, r.planned), 0);
+  const ridden = reps.reduce((sum, r) => sum + Math.min(Math.max(0, r.duration), r.planned), 0);
+  return { compliance: Math.round((on / planned) * 100), completed: Math.round((ridden / planned) * 100) };
+}
+
+/**
+ * A v2 workout's steps in the app's workout shape: %FTP steps at `ftp`, watt
+ * steps as they are; a ramp is ridden as two halves (its start, then its end).
+ * @param {ReadonlyArray<{d: number, from: number, to?: number, unit?: string}>} steps
+ * @param {number} ftp @param {{name?: string, description?: string}} [meta]
+ */
+function workoutFromSteps(steps, ftp, meta = {}) {
+  const watts = (/** @type {number} */ v, /** @type {string} */ unit) => (unit === 'w' ? Math.round(v) : Math.round((v / 100) * ftp));
+  return {
+    meta: { name: meta.name ?? '', description: meta.description ?? '' },
+    intervals: steps.map((st) => {
+      const unit = st.unit ?? 'pct';
+      const pFrom = watts(st.from, unit);
+      const pTo = st.to !== undefined ? watts(st.to, unit) : pFrom;
+      return {
+        duration: st.d,
+        steps: pFrom === pTo
+          ? [{ duration: st.d, power: pFrom }]
+          : [{ duration: Math.floor(st.d / 2), power: pFrom }, { duration: st.d - Math.floor(st.d / 2), power: pTo }],
+      };
+    }),
+  };
+}
+
+/**
+ * Whether the ride followed this workout: the file's own workout has the same
+ * intervals, each within 1 s. (The file keeps watts, so the durations are what
+ * can be compared across FTP changes.)
+ * @param {any} ride @param {{intervals: Array<{duration: number}>}} expected
+ */
+function followedWorkout(ride, expected) {
+  const got = ride.workout?.intervals;
+  if (!Array.isArray(got) || got.length !== expected.intervals.length) return false;
+  return got.every((iv, i) => Math.abs(Number(iv?.duration) - expected.intervals[i].duration) <= 1);
+}
+
+/** Best mean of `values` over `window` consecutive seconds (missing counts as 0). @param {Array<number | null | undefined>} values @param {number} window */
+function bestMeanOver(values, window) {
+  if (values.length < window) return null;
+  let sum = 0, best = -Infinity;
+  for (let i = 0; i < values.length; i++) {
+    sum += Number.isFinite(values[i]) ? /** @type {number} */ (values[i]) : 0;
+    if (i >= window) sum -= Number.isFinite(values[i - window]) ? /** @type {number} */ (values[i - window]) : 0;
+    if (i >= window - 1 && sum > best) best = sum;
+  }
+  return Number.isFinite(best) ? best / window : null;
+}
+
+/**
+ * Fastest time over `metres`, from one sample per second (pauses removed):
+ * the file's distance, else speed summed; the start interpolated between
+ * samples, so the time has tenths.
+ * @param {any[]} active @param {number} metres
+ */
+function fastestOver(active, metres) {
+  const fromFile = active.map((x) => x?.distance);
+  const dist = fromFile.filter((x) => Number.isFinite(x)).length > active.length / 2
+    ? (() => { let last = 0; return fromFile.map((x) => (Number.isFinite(x) ? (last = x) : last)); })()
+    : (() => { let d = 0; return active.map((x) => (d += Number.isFinite(x?.speed) && x.speed > 0 ? x.speed : 0)); })();
+  let best = null, i = 0;
+  for (let j = 1; j < dist.length; j++) {
+    if (dist[j] - dist[0] < metres) continue;
+    while (i + 1 < j && dist[j] - dist[i + 1] >= metres) i++;
+    const startAt = dist[j] - metres;
+    const span = dist[i + 1] - dist[i];
+    const frac = span > 0 ? Math.min(1, Math.max(0, (startAt - dist[i]) / span)) : 0;
+    const t = j - (i + frac);
+    if (best === null || t < best) best = t;
+  }
+  return best === null ? null : Math.round(best * 10) / 10;
+}
+
 /** @param {any[]} active @param {number} cp @param {number} wprime */
 function minWbalPct(active, cp, wprime) {
   if (!(cp > 0) || !(wprime > 0) || !active.some((s) => s.power > 0)) return null;
@@ -364,7 +455,7 @@ function evaluateRideBaseV2({ ride, fitBytes, sport: ruleSport, spec, athlete = 
  * @param {{
  *   ride: any, fitBytes: Uint8Array, sport: 'cycling' | 'running' | 'multisport',
  *   spec: ChallengeSpecV2, athlete?: Athlete, summary?: any, joinedAt?: number | null,
- *   assets?: {segmentPolyline?: string, segmentPoints?: Array<{lat: number, lon: number}>}
+ *   assets?: {segmentPolyline?: string, segmentPoints?: Array<{lat: number, lon: number}>, workoutSteps?: Array<{d: number, from: number, to?: number, unit?: string}>}
  * }} input
  */
 function gradeRideV2({ ride, fitBytes, sport, spec, athlete = {}, summary = null, joinedAt = null, assets = {} }) {
@@ -408,7 +499,147 @@ function gradeRideV2({ ride, fitBytes, sport, spec, athlete = {}, summary = null
     return { pass: true, medal, value, next, reasons: [], proof, fitSha256: base.fitSha256 };
   }
 
+  // thresholds as they were on the ride's day: the file's FTP, else the one
+  // kept with the ride, else today's
+  const frozenFtp = ride.ftp ?? summary?.ftp ?? athlete.ftp ?? 0;
+
+  if (block.kind === 'best_effort') {
+    const reasons = [...base.reasons];
+    let value = null;
+    const m = block.metric;
+    if (m === 'power_w' || m === 'power_wkg' || m === 'power_pct_ftp') {
+      const watts = base.active.some((x) => x?.power > 0) ? bestMeanOver(base.active.map((x) => x?.power), block.targetWindow) : null;
+      if (watts === null) reasons.push('power');
+      else if (m === 'power_w') value = Math.round(watts * 10) / 10;
+      else if (m === 'power_wkg') {
+        const kg = summary?.weight ?? athlete.weight ?? null;
+        if (!(kg > 0)) reasons.push('weight');
+        else value = Math.round((watts / kg) * 100) / 100;
+      } else if (!(frozenFtp > 0)) reasons.push('ftp');
+      else value = Math.round((watts / frozenFtp) * 1000) / 10;
+    } else if (m === 'run_distance_s') {
+      value = fastestOver(base.active, block.targetWindow);
+      if (value === null) reasons.push('distance');
+    } else {
+      const pace = summary?.runningPace ?? athlete.runningPace ?? null;
+      const gaps = analyseRun(ride.samples ?? [], { pauses: ride.pauses ?? [] })?.series?.gap ?? null;
+      const gap = gaps ? bestMeanOver(gaps, block.targetWindow) : null;
+      if (!(pace > 0)) reasons.push('threshold');
+      else if (gap === null || !(gap > 0)) reasons.push('pace');
+      else value = Math.round((gap / (1000 / pace)) * 1000) / 10;
+    }
+    const lowerIsBetter = m === 'run_distance_s';
+    const medal = reasons.length === 0 ? earnedMedalOf(block.medals, value, { lowerIsBetter }) : null;
+    if (reasons.length === 0 && !medal) reasons.push('medals');
+    const next = nextMedalTargetOf(block.medals, medal);
+    if (!medal || value === null) return { pass: false, medal: null, value, next, reasons, proof: null, fitSha256: base.fitSha256 };
+    /** @type {Proof} */
+    const proof = {
+      v: PROOF_V2,
+      gv: GRADER_V2,
+      medal,
+      fit_sha256_prefix: base.fitSha256.slice(0, 12),
+      completed_at: base.completedAt,
+      duration_s: base.active.length,
+      compliance_pct: null,
+      cardiac_drift_pct: base.cardiacDriftPct,
+      min_w_bal_pct: base.minWbal,
+      best_value: value,
+      ...(base.hasHrLimit && base.avgHr !== null ? { avg_hr_bpm: base.avgHr } : {}),
+    };
+    canonicalProof(proof);
+    return { pass: true, medal, value, next, reasons: [], proof, fitSha256: base.fitSha256 };
+  }
+
+  if (block.kind === 'workout') {
+    const reasons = [...base.reasons];
+    const steps = block.steps ?? assets.workoutSteps ?? null;
+    let scores = { compliance: /** @type {number | null} */ (null), completed: /** @type {number | null} */ (null) };
+    if (block.targetType !== 'power') reasons.push('pace-targets');   // running pace targets: Slice 4
+    else if (!steps?.length) reasons.push('workout-file');
+    else if (block.scale === 'personal' && !(frozenFtp > 0)) reasons.push('ftp');
+    else {
+      const expected = workoutFromSteps(steps, frozenFtp);
+      if (!followedWorkout(ride, expected)) reasons.push('workout');
+      else {
+        scores = workoutScoresOf(ride, expected, frozenFtp);
+        if (scores.completed === null || scores.completed < (block.minCompletedPct ?? 85)) reasons.push('completed');
+      }
+    }
+    const value = scores.compliance;
+    const medal = reasons.length === 0 ? earnedMedalOf(block.medals, value) : null;
+    if (reasons.length === 0 && !medal) reasons.push('medals');
+    const next = nextMedalTargetOf(block.medals, medal);
+    if (!medal || value === null) return { pass: false, medal: null, value, next, reasons, proof: null, fitSha256: base.fitSha256 };
+    /** @type {Proof} */
+    const proof = {
+      v: PROOF_V2,
+      gv: GRADER_V2,
+      medal,
+      fit_sha256_prefix: base.fitSha256.slice(0, 12),
+      completed_at: base.completedAt,
+      duration_s: base.active.length,
+      compliance_pct: value,
+      cardiac_drift_pct: base.cardiacDriftPct,
+      min_w_bal_pct: base.minWbal,
+      completed_pct: /** @type {number} */ (scores.completed),
+      ...(base.hasHrLimit && base.avgHr !== null ? { avg_hr_bpm: base.avgHr } : {}),
+    };
+    canonicalProof(proof);
+    return { pass: true, medal, value, next, reasons: [], proof, fitSha256: base.fitSha256 };
+  }
+
   throw new Error(`Unsupported single-ride block in gradeRideV2: ${block.kind}`);
+}
+
+/**
+ * A quest from the medals earned on its parts (never from rides directly):
+ *   all       every part earned
+ *   any       at least `minParts` parts earned (the best ones count)
+ *   ordered   every part earned, each no earlier than the one before it
+ *   sameRide  (with all) every part earned on the same file
+ * The medal is the lowest of the counted parts, or the quest's fixed tier.
+ * @param {{spec: ChallengeSpecV2, parts: Array<{coordinate: string, medal: Tier | null, proof: Proof | null}>}} input
+ */
+function gradeQuestV2({ spec, parts }) {
+  if (spec.block.kind !== 'quest') throw new Error('Not a quest');
+  const block = spec.block;
+  const byCoord = new Map(parts.map((x) => [x.coordinate, x]));
+  const earnedParts = block.parts.map((c) => byCoord.get(c)).filter((x) => x?.medal && x.proof);
+  const need = block.mode === 'any' ? /** @type {number} */ (block.minParts) : block.parts.length;
+  const progress = { done: earnedParts.length, of: need };
+  const fail = (/** @type {string} */ reason) => ({ pass: false, medal: null, value: earnedParts.length, next: null, reasons: [reason], proof: null, progress });
+  if (earnedParts.length < need) return fail('parts');
+
+  let counted = /** @type {Array<{coordinate: string, medal: Tier, proof: Proof}>} */ (earnedParts);
+  if (block.mode === 'any') counted = [...counted].sort((a, b) => medalRankOf(b.medal) - medalRankOf(a.medal)).slice(0, need);
+  if (block.mode === 'ordered') {
+    const times = block.parts.map((c) => Date.parse(/** @type {Proof} */ (byCoord.get(c)?.proof).completed_at));
+    if (times.some((t, i) => i > 0 && t < times[i - 1])) return fail('order');
+  }
+  if (block.sameRide && new Set(counted.map((x) => x.proof.fit_sha256_prefix)).size !== 1) return fail('same-ride');
+
+  const medal = block.medalRule === 'fixed'
+    ? /** @type {Tier} */ (block.fixedTier)
+    : counted.reduce((low, x) => (medalRankOf(x.medal) < medalRankOf(low) ? x.medal : low), counted[0].medal);
+  const prefixes = counted.map((x) => x.proof.fit_sha256_prefix);
+  const last = counted.reduce((a, x) => (Date.parse(x.proof.completed_at) > Date.parse(a.proof.completed_at) ? x : a), counted[0]);
+  /** @type {Proof} */
+  const proof = {
+    v: PROOF_V2,
+    gv: GRADER_V2,
+    medal,
+    fit_sha256_prefix: block.sameRide ? prefixes[0] : sha256Hex(new TextEncoder().encode([...prefixes].sort().join('\n'))).slice(0, 12),
+    completed_at: last.proof.completed_at,
+    duration_s: block.sameRide ? last.proof.duration_s : counted.reduce((sum, x) => sum + x.proof.duration_s, 0),
+    compliance_pct: null,
+    cardiac_drift_pct: null,
+    min_w_bal_pct: null,
+    sessions: block.sameRide ? 1 : counted.length,
+    session_hashes: [...new Set(prefixes)].slice(0, 60),
+  };
+  canonicalProof(proof);
+  return { pass: true, medal, value: counted.length, next: null, reasons: [], proof, progress };
 }
 
 /** @param {string[]} days sorted YYYY-MM-DD */
@@ -569,6 +800,8 @@ export {
   gradeBlock,
   gradeRideV2,
   gradeTotalsV2,
+  gradeQuestV2,
+  workoutFromSteps,
   evaluateRideBaseV2,
   earnedMedalOf,
   nextMedalTargetOf,

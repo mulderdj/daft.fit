@@ -252,3 +252,166 @@ test('gv=2 per-ride limits and segment grading: maxAvgHrPctLthr fails closed whe
   assert.equal(ok.proof.avg_hr_bpm, 150);
   assert.equal(ok.proof.segment_time_s, 100);
 });
+
+// ==================== Slice 2: best effort, workout, quest (gv = 2) ====================
+
+import { gradeRideV2, gradeQuestV2 } from '../src/daft-backend/challenge-grader.js';
+import { workoutStepsSha256 } from '../src/daft-protocol/challenges.js';
+
+/** the workoutRide above as %FTP steps at FTP 250 (150 W = 60 %, 300 W = 120 %) */
+function workoutSteps(reps = 4) {
+  const steps = [{ d: 300, from: 60 }];
+  for (let r = 0; r < reps; r++) steps.push({ d: 240, from: 120 }, { d: 120, from: 60 });
+  steps.push({ d: 300, from: 60 });
+  return steps;
+}
+const workoutSpec = (steps = workoutSteps(), extra = {}) => ({
+  v: 2, gv: 2,
+  block: { kind: 'workout', scale: 'personal', targetType: 'power', steps, workoutSha256: workoutStepsSha256(steps), medals: { bronze: 80, silver: 90, gold: 95 }, ...extra },
+});
+const v2 = (ride, spec, athlete = { ftp: FTP }, summary = null) =>
+  gradeRideV2({ ride, fitBytes: fit(), sport: ride.sport === 'running' ? 'running' : 'cycling', spec, athlete, summary });
+
+test('workout: the challenge\'s own steps, ridden on target, earn gold with a completed share', () => {
+  const g = v2(workoutRide(), workoutSpec());
+  assert.equal(g.pass, true, g.reasons.join());
+  assert.equal(g.medal, 'gold');
+  assert.equal(g.proof.compliance_pct, 100);
+  assert.equal(g.proof.completed_pct, 100);
+  assert.equal(g.proof.gv, 2);
+  canonicalProof(g.proof);
+});
+
+test('workout: more than 16 steps grade the same way', () => {
+  const steps = workoutSteps(8);
+  assert.ok(steps.length > 16);
+  const g = v2(workoutRide({ reps: 8 }), workoutSpec(steps));
+  assert.equal(g.medal, 'gold');
+});
+
+test('workout: reps 10 % under target earn no medal', () => {
+  const g = v2(workoutRide({ rideWatts: () => 270 }), workoutSpec());
+  assert.equal(g.pass, false);
+  assert.deepEqual(g.reasons, ['medals']);
+  assert.equal(g.value, 0);
+});
+
+test('workout: a ride that followed a different workout does not count', () => {
+  const g = v2(workoutRide({ reps: 3 }), workoutSpec());
+  assert.deepEqual(g.reasons, ['workout']);
+});
+
+test('workout: stopping after half the reps falls short of the completed share', () => {
+  const ride = workoutRide();
+  ride.samples = ride.samples.slice(0, 300 + 2 * 360);
+  const g = v2(ride, workoutSpec());
+  assert.ok(g.reasons.includes('completed'), g.reasons.join());
+});
+
+test('workout: pace targets wait for Slice 4', () => {
+  const steps = [{ d: 600, from: 300, unit: 'spk' }];
+  const g = v2(workoutRide(), { v: 2, gv: 2, block: { kind: 'workout', scale: 'absolute', targetType: 'pace', steps, workoutSha256: workoutStepsSha256(steps), medals: { gold: 90 } } });
+  assert.ok(g.reasons.includes('pace-targets'));
+});
+
+/** an hour at 200 W with five minutes at 350 W in the middle */
+const effortRide = (extra = {}) => ({
+  start: START, sport: 'cycling', laps: [], pauses: [], workout: null, ...extra,
+  samples: Array.from({ length: 3600 }, (_, t) => ({ t, power: t >= 1800 && t < 2100 ? 350 : 200, heartRate: 140, speed: 9 })),
+});
+const effortSpec = (metric, medals, targetWindow = 300) => ({
+  v: 2, gv: 2,
+  block: { kind: 'best_effort', scale: metric === 'power_pct_ftp' || metric === 'run_gap_pct_cs' ? 'personal' : 'absolute', metric, targetWindow, medals },
+});
+
+test('best effort: best 5 min power in watts', () => {
+  const g = v2(effortRide(), effortSpec('power_w', { bronze: 300, silver: 340, gold: 360 }));
+  assert.equal(g.value, 350);
+  assert.equal(g.medal, 'silver');
+  assert.equal(g.proof.best_value, 350);
+});
+
+test('best effort: % of FTP uses the FTP of the ride\'s day, not today\'s', () => {
+  const g = v2(effortRide({ ftp: 280 }), effortSpec('power_pct_ftp', { gold: 130 }), { ftp: 250 });
+  assert.equal(g.value, 125);
+  assert.equal(g.medal, null);
+  const today = v2(effortRide(), effortSpec('power_pct_ftp', { gold: 130 }), { ftp: 250 });
+  assert.equal(today.value, 140);
+  assert.equal(today.medal, 'gold');
+});
+
+test('best effort: W/kg without a weight fails closed', () => {
+  const g = v2(effortRide(), effortSpec('power_wkg', { gold: 4 }), { ftp: 250 });
+  assert.deepEqual(g.reasons, ['weight']);
+  const kg = v2(effortRide(), effortSpec('power_wkg', { gold: 4 }), { ftp: 250, weight: 70 });
+  assert.equal(kg.value, 5);
+  assert.equal(kg.medal, 'gold');
+});
+
+/** a flat run at 4 m/s (4:10 /km), distance from the watch */
+const runRide = (seconds = 1500) => ({
+  start: START, sport: 'running', laps: [], pauses: [], workout: null,
+  samples: Array.from({ length: seconds }, (_, t) => ({ t, speed: 4, distance: t * 4, heartRate: 150, altitude: 200 })),
+});
+
+test('best effort: fastest 1 km on foot, lower is better', () => {
+  const g = v2(runRide(), effortSpec('run_distance_s', { bronze: 300, silver: 270, gold: 240 }, 1000));
+  assert.equal(g.value, 250);
+  assert.equal(g.medal, 'silver');
+});
+
+test('best effort: grade-adjusted pace as a share of threshold pace', () => {
+  const g = v2(runRide(), effortSpec('run_gap_pct_cs', { gold: 95 }, 600), {}, { runningPace: 250 });
+  assert.ok(g.value > 95 && g.value <= 101, String(g.value));
+  assert.equal(g.medal, 'gold');
+  const none = v2(runRide(), effortSpec('run_gap_pct_cs', { gold: 95 }, 600), {}, {});
+  assert.deepEqual(none.reasons, ['threshold']);
+});
+
+// quests roll up their parts' medals
+const P = (n) => `30009:${'a'.repeat(64)}:daft.fit:challenge:${String(n).repeat(16)}`;
+const proofAt = (iso, prefix = 'aaaaaaaaaaaa') => ({ v: 2, gv: 2, medal: 'gold', fit_sha256_prefix: prefix, completed_at: iso, duration_s: 600, compliance_pct: null, cardiac_drift_pct: null, min_w_bal_pct: null });
+const questSpec = (block) => ({ v: 2, gv: 2, block: { kind: 'quest', medalRule: 'lowest', parts: [P(1), P(2), P(3)], ...block } });
+
+test('quest all: every part earned, medal is the lowest of them', () => {
+  const parts = [
+    { coordinate: P(1), medal: 'gold', proof: proofAt('2026-12-01T10:00:00Z', '111111111111') },
+    { coordinate: P(2), medal: 'bronze', proof: proofAt('2026-12-02T10:00:00Z', '222222222222') },
+    { coordinate: P(3), medal: 'silver', proof: proofAt('2026-12-03T10:00:00Z', '333333333333') },
+  ];
+  const g = gradeQuestV2({ spec: questSpec({ mode: 'all' }), parts });
+  assert.equal(g.medal, 'bronze');
+  assert.equal(g.proof.sessions, 3);
+  assert.equal(g.proof.session_hashes.length, 3);
+  canonicalProof(g.proof);
+  const missing = gradeQuestV2({ spec: questSpec({ mode: 'all' }), parts: parts.slice(0, 2) });
+  assert.deepEqual(missing.reasons, ['parts']);
+  assert.deepEqual(missing.progress, { done: 2, of: 3 });
+});
+
+test('quest any: the best N parts count', () => {
+  const parts = [
+    { coordinate: P(1), medal: 'gold', proof: proofAt('2026-12-01T10:00:00Z') },
+    { coordinate: P(3), medal: 'bronze', proof: proofAt('2026-12-03T10:00:00Z') },
+  ];
+  assert.equal(gradeQuestV2({ spec: questSpec({ mode: 'any', minParts: 1 }), parts }).medal, 'gold');
+  assert.equal(gradeQuestV2({ spec: questSpec({ mode: 'any', minParts: 2 }), parts }).medal, 'bronze');
+});
+
+test('quest ordered: parts out of order do not complete it', () => {
+  const at = ['2026-12-01T10:00:00Z', '2026-12-03T10:00:00Z', '2026-12-02T10:00:00Z'];
+  const parts = [1, 2, 3].map((n, i) => ({ coordinate: P(n), medal: 'gold', proof: proofAt(at[i]) }));
+  assert.deepEqual(gradeQuestV2({ spec: questSpec({ mode: 'ordered' }), parts }).reasons, ['order']);
+  parts[2].proof = proofAt('2026-12-04T10:00:00Z');
+  assert.equal(gradeQuestV2({ spec: questSpec({ mode: 'ordered' }), parts }).pass, true);
+});
+
+test('quest sameRide: every part on one file; fixed medal', () => {
+  const same = [1, 2, 3].map((n) => ({ coordinate: P(n), medal: 'silver', proof: proofAt('2026-12-01T10:00:00Z', 'abcdefabcdef') }));
+  const g = gradeQuestV2({ spec: questSpec({ mode: 'all', sameRide: true, medalRule: 'fixed', fixedTier: 'gold' }), parts: same });
+  assert.equal(g.medal, 'gold');
+  assert.equal(g.proof.fit_sha256_prefix, 'abcdefabcdef');
+  assert.equal(g.proof.sessions, 1);
+  same[1].proof = proofAt('2026-12-01T10:00:00Z', '999999999999');
+  assert.deepEqual(gradeQuestV2({ spec: questSpec({ mode: 'all', sameRide: true }), parts: same }).reasons, ['same-ride']);
+});
