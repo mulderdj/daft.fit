@@ -345,3 +345,120 @@ Ordered as vertical slices so **real rides can be tested immediately after Slice
 | Running workout redaction | 4 | `test/daft-share-posts.spec.mjs` | `redactedFit()` preserves pace-target running workouts without power stream |
 | Secrets guard | 1–4 | Every spec above | `assertNoSecrets` on every outbound Nostr event, circle payload, replica message, and storage write |
 | UI & 412 px responsive | 1, 2, 4 | `test/views/challenge-studio.test.js`, `test/views/challenges-panel.test.js`, visual check | Minimal Studio (Slice 1) → full 4-step Studio (Slice 2), dry-run render, Athlete Hub tabs, Ride Page auto-award strip, zero emojis, zero jargon words, no horizontal scroll at 412 px in `en`/`fr`/`nl` |
+
+---
+
+## 6. Built (2026-12-09)
+
+Slices 1–4 shipped on `feat/challenge-studio`, one commit per slice plus verification fixes:
+
+| Commit | What |
+|---|---|
+| `5fe0fd2` | Slice 1: segment and totals grading, dry run, minimal Studio, dual QR, local auto-award |
+| `8f4948a` | Slice 2: best effort, workout, quest; full Studio; Athlete Hub tabs; Circle Feed → New challenge |
+| `cf3ccc4` | Slice 3: phone signs for the computer's Studio; read-only challenge sync |
+| `5d00b7c` | Slice 4: running pace targets; `withPower` gate removed |
+| `f0672e2` | Pace workouts count on a treadmill (aligns Slice 4 with §5.1) |
+
+### What shipped
+
+- **Grader (gv 2)** `src/daft-backend/challenge-grader.js`:
+  - `gradeRideV2`: segment, best effort, workout.
+  - `gradeTotalsV2`.
+  - `gradeQuestV2`: all / any / ordered, `sameRide`, lowest or fixed medal.
+  - Best effort covers W, W/kg, % FTP at the ride's FTP, fastest distance on foot, and flat-adjusted pace against threshold pace.
+  - Workouts are scored against the challenge's own steps, of any length and bound by `workoutSha256`, with a completed share.
+  - Pace workouts use flat-adjusted pace within ±5 % on the harder steps.
+- **Backend** `src/daft-backend/challenges.js`:
+  - Joining a quest joins its stages.
+  - Stages are graded before the quest, and the quest rolls up from their medals.
+  - The next workout stage goes into the workout library (`installQuestStages`).
+  - `gradeChallenge` holds the per-challenge grading, shared by auto-grading and the phone.
+  - `claimRegraded` is the phone grading again from its own rides before it signs.
+- **Studio** `src/views/challenge-studio.js`:
+  - Editors for all five kinds.
+  - Workout file import (`.zwo`, `.mrc`, `.erg`, `.txt`) with a profile preview; with running chosen, the file becomes pace targets.
+  - Quest stages with up and down buttons, and a medal rule.
+  - A dry run for each kind, including a quest's current stage medals.
+- **Athlete Hub** `src/views/challenges-panel.js`:
+  - Tabs: Active, Trophies, Organisers & join.
+  - Quest stage map.
+  - Trophy pick kept across visits.
+  - Witnesses shown by the name they post under in circles.
+- **Circle Feed:** New challenge opens the Studio in place, with that circle chosen.
+- **Phone as signer:**
+  - Features `challenges` and `studio-sign`.
+  - Read-only sync of `challenges`, `clubs` and `circle-directory`.
+  - Requests `studio-publish`, `trophy-case`, `block-claim` and `quest-claim`, with one card on the phone per bundle.
+  - The computer routes publishing, claims and the Trophy Case to the phone, and takes in the phone's records.
+- **Sharing:** a shared run keeps its workout and FTP.
+- **i18n:** every new string in en, fr and nl, with no emojis and no jargon. Tests check en/fr/nl for the Studio, the Hub and the phone card.
+
+### Verification
+
+- **Gate 1 (after Slice 1)** passed:
+  - Typecheck 0, build 0.
+  - Jest: 1384 passed, 2 skipped.
+  - `test:daft`: 312 passed, 0 failed.
+  - Electron and Android unit tests.
+  - The visual check overlapped with Slice 2 edits. The Slice 2 tab issues it flagged (tap target, string keys mid-edit) were rechecked at Gate 2.
+- **Gate 2 (after Slice 4)** passed:
+  - Typecheck 0, build 0.
+  - Jest: 1392 passed, 2 skipped.
+  - `test:daft`: 334 passed, 0 failed.
+  - Electron (12/12) and Android unit tests.
+  - Visual check of you-challenges, training, workouts and settings in en, fr and nl, at every size (including 412 px) and in every theme: no problems.
+- **Flaky test:** `daft-phone-grants` "a connection that never signs in makes way" depends on timing. It fails when run on its own, with or without these changes, and passes as part of its file.
+
+### Deviations (safest default taken)
+
+- **Storage:** challenge records stay in the rider's key-vault storage, like circles and posts (definitions capped at 8 KB × 500). Only assets (segment lines, long workout steps) are in IndexedDB (`daftfit-challenge-assets`). That store is not scoped per rider. Its contents are public, content-addressed and hash-checked on read.
+- **Large files to the phone:** Studio bundles carry their files inline, up to 256 KB in total, and anything larger is refused with a message. There is no chunked `blob-put` path. Segment lines are simplified and workout steps are capped at 200, so real files stay far below that limit.
+- **Read-only sync is one way and additive:**
+  - Leaving a challenge on the phone doesn't leave it on the computer.
+  - Phone tombstones aren't applied to kept definitions.
+  - A medal the phone published stops waiting on the computer when the proofs match.
+- **Quests in the Studio** are built from challenges already kept on the device. A bundle can carry up to 13 definitions, but the Studio sends one.
+- **Quests have no window, place or limits of their own.** Their stages carry those.
+- **Pace:**
+  - Pace workouts are laid over the run from its first moving second rather than matched to a watch workout file.
+  - Only the harder steps count: those above the easiest target, or all steps when every target is the same.
+  - Running bests leave out treadmill and trail runs (`paceComparable`).
+  - The Studio shows this. Verification Details don't yet.
+  - `intervals.js` and `ride.js` are unchanged: pace scoring lives in the grader.
+- **Quest stage auto-install** covers power workouts only, because the library format is power-based. Pace stages aren't installed.
+- **Member names** come from the name each member posts under in shared circles, since circles hold no names of their own. Otherwise the organiser's name is used, then a short code.
+- **Formatting:** the progress commit had re-indented `circle-challenges.js`. Its 4-space style was restored, with behaviour unchanged.
+- **Correction:** during Slice 1 a failing circle-feed test ("climb undefined m") was reported as a real bug. It was a stale test mock (the card now passes the whole challenge). Only the mock was fixed.
+
+### Edge cases covered by tests
+
+- **Segments:** wrong direction, hairpin shortcut, GPS noise, a stop counted in elapsed time, best of two passes, quitting halfway, start or finish at the file edge.
+- **Workouts:**
+  - More than 16 steps.
+  - A different workout ridden.
+  - Stopping halfway falls short of the completed share.
+  - Reps 10 % under target.
+- **Best effort:**
+  - % FTP uses the ride-date FTP.
+  - W/kg without a weight fails closed.
+- **Running pace:**
+  - Threshold pace missing fails closed.
+  - A treadmill best is refused.
+  - A ride is not a run.
+- **Quests:** out of order, not on the same ride, missing a stage, best N of "any".
+- **Phone:**
+  - Declining signs nothing.
+  - A changed file is refused.
+  - An older phone app gets nothing new and a clear "update the app" message.
+  - The phone's copy is adopted once.
+  - Circle keys never cross the sync.
+  - A block claim is graded again from the phone's own rides.
+
+### Follow-ups
+
+- **Real-ride acceptance:** the `.fit` files on hand are indoor with no GPS. Segment grading on real outdoor rides should be checked in the app against the rider's own activities.
+- Pace guidance in Verification Details.
+- Chunked asset transfer for bundles over 256 KB, if ever needed.
+- Two-way sync of joined and left challenges between phone and computer.
+- Tracks B, C and E as split out in §5.2.
