@@ -521,3 +521,36 @@ Branch `feat/segment-crop`, stacked on `feat/challenge-studio` (PR #53).
    - Nobody outside the circle sees it.
 
 Same branch and PR as §7, one commit per step.
+
+### Built (§7 and §8, 2026-12-09)
+
+PR #54, stacked on #53, one commit per step:
+
+| Commit | What |
+|---|---|
+| `9103662` | Crop a track out of an activity (`segment-crop.js`: track by distance, length, climb, time) |
+| `f7984bf` | Studio: pick one of your activities, set start and finish with sliders |
+| `c56fb08` | Only activities with a GPS track are listed |
+| `38fdaab` | Segment maker on the ride page's zoomable map, with an elevation profile |
+| `3310e7d` | Details view for every challenge; a cropped segment carries its elevation |
+| `437ede0` | Withdraw your own challenge; remove someone else's |
+| `21e7248` | Leaderboard inside each circle |
+
+**Choices and limits:**
+- **Map:** backgrounds load from the map provider when online, the rider's choice; it falls back to a plain grid offline. Zoom is in full screen, as on the ride page.
+- **Elevation:** segments gained an optional `elevation` field, up to 120 whole metres. This is safe because v2 is not released yet. Uploaded files carry no profile, only cropped activities do.
+- **Withdraw:**
+  - Publishes a deletion and takes back the organiser's own circle posts. Members keep their medals.
+  - Members who already kept the challenge keep it until they leave it.
+  - On a paired computer the phone signs. The computer lets go of its copy at once and gets it back from the phone if the rider says no there.
+- **Leaderboard:**
+  - Only medals members published, only the circle's current members.
+  - Ranked by medal, then by time (fastest first) or value, then by who finished first.
+  - Not shown outside the circle.
+- **Activity list:** reading each candidate's file once, to know whether it has GPS, costs a moment on first use (the newest 40 outdoor rides and runs).
+
+**Checks:**
+- Each step has its own tests.
+- The full local matrix passes: typecheck, build, jest, daft (342), Electron, Android.
+- At 412 px in en/fr/nl with a real 42 km ride: no overflow, no errors.
+- On the rider's own activities, the cropped length matches the watch within 0.04 km. A cropped stretch is matched back within 4 s of the time it took. A slider move costs under 1 ms.
