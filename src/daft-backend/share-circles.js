@@ -23,6 +23,7 @@ import {
   buildCirclePost,
   circlePostCoordinate,
   decryptFile,
+  defaultCircleRules,
   encryptFile,
   newCircleId,
   newEpochId,
@@ -31,6 +32,7 @@ import {
   openCirclePost,
   openForSelf,
   readCirclePostFile,
+  readCircleRules,
   sealForSelf,
   unwrapCircleMessage,
   wrapCircleMessage,
@@ -51,7 +53,8 @@ import { redactedFit } from './share-posts.js';
  *   mutual: boolean, members: Member[], epoch: string | null,
  *   categories: CategorySwitches | null, createdAt: number,
  *   epochAt?: number,
- * }} Circle
+ *   admins?: string[], rules?: import('../daft-protocol/circles.js').CircleRules, rulesAt?: number,
+ * }} Circle admins: besides the owner, who is always one
  */
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
@@ -159,8 +162,51 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const at = Math.max(now(), (circle.epochAt ?? 0) + 1);
     save({ ...circle, epoch, epochAt: at });
     const members = activeMembers(circle);
-    for (const m of members) await send({ t: 'key', circle: circle.id, name: circle.name, epoch, key, members, at }, m);
+    const admins = adminsOf(circle).filter((a) => a !== circle.owner);
+    for (const m of members) await send({ t: 'key', circle: circle.id, name: circle.name, epoch, key, members, at, admins, rules: rulesOf(circle) }, m);
     return epoch;
+  }
+
+  /** @param {Circle} c */
+  const rulesOf = (c) => readCircleRules(c.rules ?? defaultCircleRules());
+  /** The owner and the admins they chose, while members. @param {Circle} c */
+  const adminsOf = (c) => [c.owner, ...(c.admins ?? []).filter((a) => a !== c.owner && c.members.some((m) => m.pubkey === a && m.status === 'member'))];
+
+  /**
+   * Whether a rider may post this in a circle: announcements, group rides,
+   * challenges. Checked by every member's app when a post arrives.
+   * @param {string} id @param {string} pubkey @param {keyof import('../daft-protocol/circles.js').CircleRules} what
+   */
+  function may(id, pubkey, what) {
+    const c = get(id);
+    if (!c || !c.members.some((m) => m.pubkey === pubkey && m.status === 'member')) return false;
+    return rulesOf(c)[what] === 'all' || adminsOf(c).includes(pubkey);
+  }
+
+  /** Owner: sends admins and rules to every member; no new key. @param {Circle} c */
+  async function sendRules(c) {
+    const at = Math.max(now(), (c.rulesAt ?? 0) + 1);
+    const saved = save({ ...c, rulesAt: at });
+    const admins = adminsOf(saved).filter((a) => a !== c.owner);
+    for (const m of activeMembers(saved)) await send({ t: 'rules', circle: c.id, admins, rules: rulesOf(saved), at }, m);
+    return saved;
+  }
+
+  /** Owner: makes a member an admin, or not. @param {string} id @param {string} pubkey @param {boolean} on */
+  async function setAdmin(id, pubkey, on) {
+    const c = get(id);
+    if (!c || c.role !== 'owner') throw new Error('Only the circle owner can choose admins');
+    if (pubkey === c.owner) return c;
+    if (on && !c.members.some((m) => m.pubkey === pubkey && m.status === 'member')) throw new Error('Not a member of this circle');
+    const admins = (c.admins ?? []).filter((a) => a !== pubkey);
+    return sendRules({ ...c, admins: on ? [...admins, pubkey] : admins });
+  }
+
+  /** Owner: who may post what. @param {string} id @param {Partial<import('../daft-protocol/circles.js').CircleRules>} patch */
+  async function setRules(id, patch) {
+    const c = get(id);
+    if (!c || c.role !== 'owner') throw new Error('Only the circle owner can change this');
+    return sendRules({ ...c, rules: readCircleRules({ ...rulesOf(c), ...patch }) });
   }
 
   /**
@@ -299,10 +345,15 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
         // an older key that came late only opens what was written with it
         const at = msg.at ?? sentAt * 1000;
         if (at < (c.epochAt ?? 0)) return;
-        save({ ...c, name: msg.name || c.name, status: 'active', epoch: msg.epoch, epochAt: at,
+        const rules = msg.rules && at >= (c.rulesAt ?? 0) ? { admins: msg.admins ?? [], rules: msg.rules, rulesAt: at } : {};
+        save({ ...c, name: msg.name || c.name, status: 'active', epoch: msg.epoch, epochAt: at, ...rules,
           members: msg.members.map((p) => ({ pubkey: p, status: /** @type {MemberStatus} */ ('member'), at: now() })) });
         return;
       }
+      case 'rules':
+        // the newest counts, whatever order they arrive in
+        if (c && c.role === 'member' && from === c.owner && msg.at >= (c.rulesAt ?? 0)) save({ ...c, admins: msg.admins, rules: msg.rules, rulesAt: msg.at });
+        return;
       case 'leave': {
         if (!c || c.role !== 'owner') return;
         const m = c.members.find((x) => x.pubkey === from && x.status !== 'removed');
@@ -638,6 +689,9 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   return {
     list, get, create, inviteLink, invite, invites, accept, decline, approve, remove, leave,
+    may, setAdmin, setRules,
+    rulesOf: (/** @type {string} */ id) => { const c = get(id); return c ? rulesOf(c) : defaultCircleRules(); },
+    adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
     sync, share, unshare, takeBack, isMine, feed, rides, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
   };

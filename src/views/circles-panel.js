@@ -26,6 +26,7 @@ function esc(s) {
 // What a circle sees: the switches, and two ways to set them at once. Distance,
 // time and climbing always go along. The ride file carries the map and charts.
 const SEES = /** @type {const} */ ([['power', 'share.catPower'], ['hr', 'share.catHr'], ['load', 'share.catLoad'], ['gps', 'share.catGps'], ['file', 'share.catFile'], ['notes', 'share.catNotes']]);
+const RULES = /** @type {const} */ ([['announce', 'share.ruleAnnounce'], ['rides', 'share.ruleRides'], ['challenges', 'share.ruleChallenges']]);
 const PRESETS = {
   coach: { power: true, hr: true, load: true, gps: true, file: true, notes: true },
   buddies: { power: false, hr: false, load: false, gps: true, file: true, notes: false },
@@ -135,6 +136,7 @@ class CirclesPanel extends HTMLElement {
         return inv ? this.run(circle, () => shareCircles.accept(inv), t('share.asked')) : undefined;
       }
       case 'invite-decline': shareCircles.decline(circle); return this.render();
+      case 'circle-admin': return this.run(circle, () => shareCircles.setAdmin(circle, who, btn.getAttribute('data-on') === '1'));
       case 'circle-preset': return this.run(circle, () => shareCircles.setCategories(circle, PRESETS[/** @type {'coach' | 'buddies'} */ (who)] ?? null));
       case 'circles-sync': return this.run('sync', () => shareCircles.sync(), t('share.checked'));
     }
@@ -143,6 +145,12 @@ class CirclesPanel extends HTMLElement {
   /** a switch of what a circle sees @param {Event} e */
   onChange(e) {
     const el = /** @type {HTMLInputElement} */ (e.target);
+    const rule = el.getAttribute?.('data-circle-rule');
+    if (rule) {
+      const [id, what] = rule.split(':');
+      this.run(id, () => shareCircles.setRules(id, { [what]: el.value }));
+      return;
+    }
     const sw = el.getAttribute?.('data-circle-cat');
     if (!sw) return;
     const [circle, cat] = sw.split(':');
@@ -182,6 +190,7 @@ class CirclesPanel extends HTMLElement {
       const members = c.members.filter((/** @type {any} */ m) => m.status === 'member');
       const pending = c.members.filter((/** @type {any} */ m) => m.status === 'pending');
       const owner = c.role === 'owner';
+      const admins = shareCircles.adminsOf?.(c.id) ?? [];
       return `<li class="rm--circle">
         <b>${esc(c.name)}</b> · ${esc(t(`share.circleStatus.${c.status}`))} · ${esc(t('share.members', { n: members.length }))}
         ${owner ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circle-link" data-arg="${esc(c.id)}">${esc(t('share.copyLink'))}</button>` : ''}
@@ -190,12 +199,15 @@ class CirclesPanel extends HTMLElement {
           <button type="button" class="btn rm--btn" data-daft-act="circle-approve" data-arg="${esc(c.id)}:${esc(m.pubkey)}">${esc(t('share.approve'))}</button>
           <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circle-remove" data-arg="${esc(c.id)}:${esc(m.pubkey)}">${esc(t('share.decline'))}</button></li>`).join('')}</ul>` : ''}
         ${owner ? `<ul>${members.filter((/** @type {any} */ m) => m.pubkey !== me).map((/** @type {any} */ m) => `<li>${esc(short(m.pubkey))}
+          ${admins.includes(m.pubkey) ? `<span class="rm--tag">${esc(t('share.admin'))}</span>` : ''}
+          <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circle-admin" data-arg="${esc(c.id)}:${esc(m.pubkey)}" data-on="${admins.includes(m.pubkey) ? '0' : '1'}">${esc(t(admins.includes(m.pubkey) ? 'share.unAdmin' : 'share.makeAdmin'))}</button>
           <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circle-remove" data-arg="${esc(c.id)}:${esc(m.pubkey)}">${esc(t('share.remove'))}</button></li>`).join('')}</ul>
           <form class="rm--form rm--inline" data-daft-form="circle-invite" data-arg="${esc(c.id)}">
             <input class="input" name="pubkey" placeholder="${esc(t('share.inviteKey'))}" pattern="[0-9a-fA-F]{64}" required>
             <button type="submit" class="btn rm--btn">${esc(t('share.invite'))}</button>
           </form>` : ''}
         ${c.status === 'active' ? this.seesHtml(c) : ''}
+        ${c.status === 'active' ? this.rulesHtml(c, owner, admins.includes(me)) : ''}
         ${this.noteHtml(c.id)}
         ${this._inviteOutput && this._inviteFor === c.id ? `<input class="input" readonly value="${esc(this._inviteOutput)}" aria-label="${esc(t('share.copyLink'))}">` : ''}
       </li>`;
@@ -219,6 +231,22 @@ class CirclesPanel extends HTMLElement {
         ${this.noteHtml('join')}
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="circles-sync">${esc(t('share.check'))}</button>
         ${this.noteHtml('sync')}`;
+  }
+
+  /** Who may post what: the owner sets it, members read it. @param {any} c @param {boolean} owner @param {boolean} admin */
+  rulesHtml(c, owner, admin) {
+    const rules = shareCircles.rulesOf?.(c.id);
+    if (!rules) return '';
+    const id = esc(c.id);
+    const who = (/** @type {string} */ v) => t(v === 'all' ? 'share.whoAll' : 'share.whoAdmins');
+    return `<details class="rm--sees" data-circle-sees="${id}:rules" ${this._open.has(`${c.id}:rules`) ? 'open' : ''}>
+      <summary>${esc(t('share.whoPosts'))}</summary>
+      <p class="rm--note">${esc(t(owner ? 'share.rulesNote' : 'share.rulesByOwner'))}${!owner && admin ? ` ${esc(t('share.youAdmin'))}` : ''}</p>
+      ${RULES.map(([what, label]) => owner
+        ? `<label class="rm--rule"><span>${esc(t(label))}</span> <select class="input" data-circle-rule="${id}:${what}">
+            ${['admins', 'all'].map((v) => `<option value="${v}" ${rules[what] === v ? 'selected' : ''}>${esc(who(v))}</option>`).join('')}</select></label>`
+        : `<p class="rm--rule"><span>${esc(t(label))}</span> <b>${esc(who(rules[what]))}</b></p>`).join('')}
+    </details>`;
   }
 
   /** What this circle sees: for the rider's own rides. @param {any} c */

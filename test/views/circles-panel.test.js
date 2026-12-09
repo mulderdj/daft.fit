@@ -5,7 +5,11 @@ const mockMe = 'ab'.repeat(32);
 const ID = 'c'.repeat(32);
 const mockState = {locked: false, invites: [], fresh: 0};
 const mockCircles = {
-    list: () => [{id: ID, name: 'Crew', role: 'owner', status: 'active', members: [{pubkey: mockMe, status: 'member'}]}],
+    list: () => [{id: ID, name: 'Crew', role: mockState.role ?? 'owner', status: 'active', members: [{pubkey: mockMe, status: 'member'}, {pubkey: 'cd'.repeat(32), status: 'member'}]}],
+    adminsOf: () => mockState.admins ?? [mockMe],
+    rulesOf: () => ({announce: 'admins', rides: 'all', challenges: 'all'}),
+    setAdmin: jest.fn(async () => {}),
+    setRules: jest.fn(async () => {}),
     invites: () => mockState.invites,
     inviteLink: jest.fn(),
     invite: jest.fn(async () => {}),
@@ -32,12 +36,34 @@ const settle = () => new Promise(r => setTimeout(r, 0));
 
 beforeEach(() => {
     setLocale('en');
-    Object.assign(mockState, {locked: false, invites: [], fresh: 0, cats: {power: true, hr: true, load: true, gps: false, file: true, notes: false}});
+    Object.assign(mockState, {role: 'owner', admins: null, locked: false, invites: [], fresh: 0, cats: {power: true, hr: true, load: true, gps: false, file: true, notes: false}});
     jest.clearAllMocks();
 });
 afterEach(() => { document.body.innerHTML = ''; });
 
 describe('<circles-panel>', () => {
+    test('the owner makes a member admin and sets who may post; a member only reads it', async () => {
+        const other = 'cd'.repeat(32);
+        let el = mount();
+        await settle();
+        el.querySelector(`[data-daft-act="circle-admin"][data-arg="${ID}:${other}"]`).click();
+        await settle();
+        expect(mockCircles.setAdmin).toHaveBeenCalledWith(ID, other, true);
+        const rides = el.querySelector(`[data-circle-rule="${ID}:rides"]`);
+        rides.value = 'admins';
+        rides.dispatchEvent(new Event('change', {bubbles: true}));
+        await settle();
+        expect(mockCircles.setRules).toHaveBeenCalledWith(ID, {rides: 'admins'});
+
+        document.body.innerHTML = '';
+        Object.assign(mockState, {role: 'member', admins: [other, mockMe]});
+        el = mount();
+        await settle();
+        expect(el.querySelector('[data-circle-rule]')).toBeNull();
+        expect(el.querySelector('[data-daft-act="circle-admin"]')).toBeNull();
+        expect(el.querySelector(`[data-circle-sees="${ID}:rules"]`).textContent).toMatch(/You are an admin here[\s\S]*Announcements\s*Admins/);
+    });
+
     test('what a circle sees: a switch, the presets; it stays open', async () => {
         const el = mount();
         await settle();

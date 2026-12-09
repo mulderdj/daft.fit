@@ -123,6 +123,54 @@ test('no mutual approval: accepting a link is enough; a wrong code is ignored', 
   await w.close();
 });
 
+test('admins and who may post: set by the owner, known to every member, also to one who joins later', async () => {
+  const w = world();
+  const owner = w.rider(), carol = w.rider(), dan = w.rider(), eve = w.rider();
+  const circle = await owner.circles.create({ name: 'Club', mutual: false });
+  const link = owner.circles.inviteLink(circle.id);
+  await carol.circles.accept(link);
+  await dan.circles.accept(link);
+  await owner.circles.sync();
+  await carol.circles.sync();
+  await dan.circles.sync();
+  const may = (who, pk, what) => who.circles.may(circle.id, pk, what);
+  // by default: announcements by admins (the owner), group rides and challenges by all
+  assert.deepEqual([may(dan, owner.pk, 'announce'), may(dan, carol.pk, 'announce'), may(dan, carol.pk, 'rides'), may(dan, carol.pk, 'challenges')], [true, false, true, true]);
+  await assert.rejects(carol.circles.setAdmin(circle.id, dan.pk, true), /owner/);
+  await assert.rejects(carol.circles.setRules(circle.id, { announce: 'all' }), /owner/);
+
+  await owner.circles.setAdmin(circle.id, carol.pk, true);
+  await owner.circles.setRules(circle.id, { rides: 'admins' });
+  await dan.circles.sync();
+  assert.deepEqual(dan.circles.adminsOf(circle.id), [owner.pk, carol.pk]);
+  assert.deepEqual([may(dan, carol.pk, 'announce'), may(dan, dan.pk, 'rides'), may(dan, carol.pk, 'rides')], [true, false, true]);
+  assert.equal(may(dan, eve.pk, 'challenges'), false, 'not a member');
+
+  await eve.circles.accept(link);
+  await owner.circles.sync();
+  await eve.circles.sync();
+  assert.deepEqual(eve.circles.adminsOf(circle.id), [owner.pk, carol.pk]);
+  assert.equal(eve.circles.rulesOf(circle.id).rides, 'admins');
+
+  // taken out: no admin any more
+  await owner.circles.remove(circle.id, carol.pk);
+  await dan.circles.sync();
+  assert.deepEqual(dan.circles.adminsOf(circle.id), [owner.pk]);
+  await w.close();
+});
+
+test('rules messages: checked field by field', () => {
+  const circle = 'a'.repeat(32), pk = 'b'.repeat(64);
+  assert.deepEqual(readCircleMessage({ t: 'rules', circle, admins: [pk, pk], rules: { announce: 'all', rides: 'nobody' }, at: 5 }),
+    { t: 'rules', circle, admins: [pk], rules: { announce: 'all', rides: 'all', challenges: 'all' }, at: 5 });
+  assert.equal(readCircleMessage({ t: 'rules', circle, admins: ['x'], rules: {}, at: 5 }), null);
+  assert.equal(readCircleMessage({ t: 'rules', circle, admins: [], rules: {}, at: 0 }), null);
+  // a key from an older version: no admins or rules
+  const key = readCircleMessage({ t: 'key', circle, epoch: 'c'.repeat(16), key: Buffer.alloc(32).toString('base64'), members: [pk], admins: [pk, 'd'.repeat(64)], rules: { announce: 'all' } });
+  assert.deepEqual([key.admins, key.rules.announce], [[pk], 'all'], 'admins are members');
+  assert.equal('admins' in readCircleMessage({ t: 'key', circle, epoch: 'c'.repeat(16), key: Buffer.alloc(32).toString('base64'), members: [pk] }), false);
+});
+
 test('removal and leaving make a new key: old posts stay readable, new ones do not', async () => {
   const w = world();
   const owner = w.rider(), bob = w.rider(), carol = w.rider();

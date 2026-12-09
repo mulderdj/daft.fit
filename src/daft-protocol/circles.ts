@@ -31,10 +31,28 @@ const HEX16 = /^[0-9a-f]{16}$/;
 const HEX32 = /^[0-9a-f]{32}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 
+/** Who may post what in a circle: its admins only, or every member. */
+export type CircleWho = "admins" | "all";
+export interface CircleRules { announce: CircleWho; rides: CircleWho; challenges: CircleWho }
+export const CIRCLE_RULES: readonly (keyof CircleRules)[] = ["announce", "rides", "challenges"];
+/** Announcements by admins; group rides and challenges by anyone. */
+export const defaultCircleRules = (): CircleRules => ({ announce: "admins", rides: "all", challenges: "all" });
+
+/** Rules over the defaults; anything else is ignored. */
+export function readCircleRules(value: unknown): CircleRules {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const out = defaultCircleRules();
+  for (const k of CIRCLE_RULES) if (v[k] === "admins" || v[k] === "all") out[k] = v[k] as CircleWho;
+  return out;
+}
+
 export type CircleMessage =
   | { t: "invite"; circle: string; name: string; code: string; mutual: boolean }
   | { t: "accept"; circle: string; code: string }
-  | { t: "key"; circle: string; name: string; epoch: string; key: string; members: string[]; /** when the owner made it (ms): the newest key counts, whatever order they arrive in */ at?: number }
+  | { t: "key"; circle: string; name: string; epoch: string; key: string; members: string[]; /** when the owner made it (ms): the newest key counts, whatever order they arrive in */ at?: number;
+      /** admins besides the owner, and the rules; older versions send neither */ admins?: string[]; rules?: CircleRules }
+  // the owner changed admins or rules; no new key
+  | { t: "rules"; circle: string; admins: string[]; rules: CircleRules; at: number }
   | { t: "leave"; circle: string }
   | { t: "removed"; circle: string }
   // Phase 9b: a member witnessed the athlete's award after re-grading the circle's .fit
@@ -52,6 +70,13 @@ const isKey = (s: unknown) => {
   try { return typeof s === "string" && base64ToBytes(s).byteLength === 32; } catch { return false; }
 };
 
+/** A list of admin keys (members only, when the members are known), or null. */
+function readAdmins(value: unknown, members: string[] | null): string[] | null {
+  if (!Array.isArray(value) || value.length > CIRCLE_MAX_MEMBERS) return null;
+  if (!value.every((m) => typeof m === "string" && HEX64.test(m))) return null;
+  return [...new Set(value as string[])].filter((m) => !members || members.includes(m));
+}
+
 /** Checks a decrypted control message field by field; anything else is null. */
 export function readCircleMessage(value: unknown): CircleMessage | null {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
@@ -67,8 +92,15 @@ export function readCircleMessage(value: unknown): CircleMessage | null {
       const members = Array.isArray(v.members) ? v.members : [];
       if (typeof v.epoch !== "string" || !HEX16.test(v.epoch) || !isKey(v.key)) return null;
       if (members.length > CIRCLE_MAX_MEMBERS || !members.every((m) => typeof m === "string" && HEX64.test(m))) return null;
+      const admins = readAdmins(v.admins, members as string[]);
       return { t: "key", circle: v.circle, name, epoch: v.epoch, key: v.key as string, members: members as string[],
-        ...(Number.isSafeInteger(v.at) && (v.at as number) > 0 ? { at: v.at as number } : {}) };
+        ...(Number.isSafeInteger(v.at) && (v.at as number) > 0 ? { at: v.at as number } : {}),
+        ...(admins && v.rules && typeof v.rules === "object" ? { admins, rules: readCircleRules(v.rules) } : {}) };
+    }
+    case "rules": {
+      const admins = readAdmins(v.admins, null);
+      if (!admins || !v.rules || typeof v.rules !== "object" || !Number.isSafeInteger(v.at) || (v.at as number) <= 0) return null;
+      return { t: "rules", circle: v.circle, admins, rules: readCircleRules(v.rules), at: v.at as number };
     }
     case "leave":
     case "removed":

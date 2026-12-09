@@ -236,6 +236,25 @@ athlete-profile hr-thresholds {
     margin-top: 0;
 }
 
+.rm--rule {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: var(--tap);
+    margin: var(--space-2) 0 0;
+}
+.rm--rule .input { width: auto; }
+
+.rm--tag {
+    display: inline-block;
+    padding: 0 var(--space-2);
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.8em;
+    opacity: 0.8;
+}
+
 .rm--check {
     display: flex;
     align-items: center;
