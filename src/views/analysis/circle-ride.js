@@ -17,6 +17,7 @@ import { esc, sportLabel } from '../training/format.js';
 import { findCircleRide, commentsOn, fmtDate, imperial, whoOf, circleOf, statsOf, isNote, photoUrl } from '../circle-rides.js';
 import { placeRiderMenu } from '../rider-pill.js';
 import { answer, readRoute, groupRideHtml, unplanGroupRide } from '../group-rides.js';
+import { challengeHtml, join } from '../circle-challenges.js';
 import { confirmAction } from '../confirm.js';
 import './ride-chart.js';
 import '../charts/route-map.js';
@@ -44,6 +45,8 @@ class CircleRidePage extends HTMLElement {
             if(el.closest?.('[data-cr-retry]')) this.load();
             if(el.closest?.('[data-cr-takeback]')) this.takeBack();
             const rsvp = el.closest?.('[data-rsvp]'), ride = this.ride;
+            const joining = el.closest?.('[data-join]');
+            if(joining && isNote(ride)) this.act(joining, async () => { await join(ride); xf.dispatch('challenges:changed', Date.now()); xf.dispatch('ui:toast', t('ccha.joinedToast')); });
             if(rsvp && isNote(ride)) {
                 const to = /** @type {'going' | 'no'} */ (rsvp.getAttribute('data-rsvp'));
                 this.act(rsvp, async () => { await answer(ride, to); xf.dispatch('ui:toast', t(to === 'going' ? 'cgroup.inCalendar' : 'cgroup.notGoingSaid')); });
@@ -62,8 +65,8 @@ class CircleRidePage extends HTMLElement {
         for(const ev of ['daft:identity', 'circles:changed']) xf.sub(ev, () => {
             if(!this.ride) return this.load();
             this.renderComments();
-            const card = this.querySelector('.cg');
-            if(card && isNote(this.ride)) card.outerHTML = groupRideHtml(this.ride);
+            const card = this.querySelector('.cg, .cc');
+            if(card && isNote(this.ride)) card.outerHTML = this.ride.type === 'challenge' ? challengeHtml(this.ride) : groupRideHtml(this.ride);
         }, signal);
         this._offLocale = onLocaleChange(() => this.render());
         this.load();
@@ -170,7 +173,7 @@ class CircleRidePage extends HTMLElement {
         const photo = !n.photo ? '' : this.state === 'ready' ? `<img class="cr-photo" src="${esc(this.photo)}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who: whoOf(n)}))}">`
             : this.state === 'failed' ? `<div class="rp-problem"><p>${esc(t('cpost.photoFailed'))}</p><button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`
             : `<div class="cr-photo cr-photo--wait" style="aspect-ratio:${n.photo.w}/${n.photo.h}" role="status" aria-label="${esc(t('cride.loading'))}"></div>`;
-        return `<section class="card cr-note">${n.ride ? groupRideHtml(n) : ''}${n.text ? `<p class="cr-note__text">${esc(n.text)}</p>` : ''}${photo}</section>${this.routeHtml(n)}`;
+        return `<section class="card cr-note">${n.ride ? groupRideHtml(n) : ''}${n.type === 'challenge' ? challengeHtml(n) : ''}${n.text ? `<p class="cr-note__text">${esc(n.text)}</p>` : ''}${photo}</section>${this.routeHtml(n)}`;
     }
 
     render() {
@@ -182,7 +185,7 @@ class CircleRidePage extends HTMLElement {
             this.innerHTML = `<div class="rp">
                 <div class="rp-head cluster">${back}
                     <div class="rp-titles">
-                        <h1 class="rp-title">${esc(t(r.type === 'announce' ? 'cpost.announcement' : r.type === 'ride' ? 'cgroup.ride' : 'cpost.post'))}</h1>
+                        <h1 class="rp-title">${esc(t(r.type === 'announce' ? 'cpost.announcement' : r.type === 'ride' ? 'cgroup.ride' : r.type === 'challenge' ? 'ccha.challenge' : 'cpost.post'))}</h1>
                         <p class="rp-sub">${esc([whoOf(r), circleOf(r)].filter(Boolean).join(' · '))}<br>
                             ${esc(new Date(r.createdAt * 1000).toLocaleString(dateLocale(), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}))}</p>
                     </div>

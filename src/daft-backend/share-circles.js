@@ -41,6 +41,7 @@ import {
   unwrapCircleMessage,
   wrapCircleMessage,
 } from '../daft-protocol/circles.js';
+import { parseChallenge } from '../daft-protocol/challenges.js';
 import { CIRCLE_POST_KIND } from '../daft-protocol/share-endpoints.js';
 import { readSharedSummary, redactForShare, shareSwitches } from '../daft-protocol/share-privacy.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
@@ -63,7 +64,7 @@ import { redactedFit } from './share-posts.js';
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
 /** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary, file: {sha256: string, key: string} | null}} CircleRide */
-/** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string, rsvp?: 'going' | 'no'}} CircleComment on: the ride's coordinate; rsvp: an answer to a group ride, without text */
+/** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string, rsvp?: 'going' | 'no' | 'joined'}} CircleComment on: the ride's coordinate; rsvp: an answer to a group ride or a challenge, without text */
 /** @typedef {import('../daft-protocol/circles.js').ReadNote & {circle: string, post: string, author: string, by: string, eventId: string, createdAt: number}} CircleNote a post that isn't a ride: also a group ride */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
 
@@ -482,15 +483,18 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * A group ride (`ride`) asks the circle who comes; its route file goes
    * along encrypted, as the organiser made it.
    * @param {{circle: string, text?: string, photo?: {bytes: Uint8Array, w: number, h: number} | null, announce?: boolean,
-   *   ride?: {title: string, startAt: number, place?: string, route?: {bytes: Uint8Array, format: 'gpx' | 'tcx' | 'fit', name?: string, distanceM: number, climbM?: number | null} | null}}} args
+   *   ride?: {title: string, startAt: number, place?: string, route?: {bytes: Uint8Array, format: 'gpx' | 'tcx' | 'fit', name?: string, distanceM: number, climbM?: number | null} | null},
+   *   challenge?: any}} args challenge: a signed challenge definition (kind 30009) for the circle to join
    */
-  async function post({ circle, text = '', photo = null, announce = false, ride }) {
+  async function post({ circle, text = '', photo = null, announce = false, ride, challenge }) {
     const c = get(circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
     if (announce && !may(circle, getPubkey(), 'announce')) throw new Error('Only admins may post announcements here');
     if (ride && !may(circle, getPubkey(), 'rides')) throw new Error('Only admins may invite to group rides here');
+    if (challenge && !may(circle, getPubkey(), 'challenges')) throw new Error('Only admins may post challenges here');
+    if (challenge && !parseChallenge(challenge)) throw new Error('Not a valid challenge');
     const body = String(text).trim().slice(0, CIRCLE_NOTE_MAX);
-    if (!body && !photo && !ride) throw new Error('Nothing to post');
+    if (!body && !photo && !ride && !challenge) throw new Error('Nothing to post');
     if (ride && (!String(ride.title ?? '').trim() || !Number.isSafeInteger(ride.startAt))) throw new Error('A group ride needs a title and a start');
     const key = keyFor(c.id, c.epoch);
     if (!key) throw new Error('No key for this circle yet');
@@ -511,8 +515,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     }
     const id = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
     const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
-    const type = /** @type {'post' | 'announce' | 'ride'} */ (ride ? 'ride' : announce ? 'announce' : 'post');
-    const note = { type, text: body, photo: file,
+    const type = /** @type {'post' | 'announce' | 'ride' | 'challenge'} */ (ride ? 'ride' : challenge ? 'challenge' : announce ? 'announce' : 'post');
+    const note = { type, text: body, photo: file, ...(challenge ? { challenge } : {}),
       ...(ride ? { ride: { title: String(ride.title).trim().slice(0, 120), startAt: ride.startAt, place: String(ride.place ?? '').trim().slice(0, 200), route } } : {}) };
     const template = await buildCirclePost({ circle, post: id, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
@@ -624,16 +628,17 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   function notes() {
     return notesAll().filter((n) => n.type === 'announce' ? may(n.circle, n.author, 'announce')
       : n.type === 'ride' ? may(n.circle, n.author, 'rides')
+      : n.type === 'challenge' ? may(n.circle, n.author, 'challenges')
       : (get(n.circle)?.members ?? []).some((m) => m.pubkey === n.author && m.status === 'member'));
   }
 
   /**
    * Who answered each group ride, by its coordinate: the newest answer of
    * each member counts.
-   * @returns {Map<string, {author: string, by: string, answer: 'going' | 'no', createdAt: number}[]>}
+   * @returns {Map<string, {author: string, by: string, answer: 'going' | 'no' | 'joined', createdAt: number}[]>}
    */
   function rsvps() {
-    /** @type {Map<string, Map<string, {author: string, by: string, answer: 'going' | 'no', createdAt: number}>>} */
+    /** @type {Map<string, Map<string, {author: string, by: string, answer: 'going' | 'no' | 'joined', createdAt: number}>>} */
     const by = new Map();
     for (const c of allComments()) {
       if (!c.rsvp) continue;
@@ -644,9 +649,14 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return new Map([...by].map(([k, v]) => [k, [...v.values()]]));
   }
 
-  /** Going or not, to a group ride; an earlier answer of the rider's is taken back. @param {CircleNote} ride @param {'going' | 'no'} answer */
+  /**
+   * Going or not, to a group ride; joined, to a challenge. An earlier answer
+   * of the rider's is taken back.
+   * @param {CircleNote} ride @param {'going' | 'no' | 'joined'} answer
+   */
   async function rsvp(ride, answer) {
-    if (ride.type !== 'ride' || (answer !== 'going' && answer !== 'no')) throw new Error('Not a group ride');
+    const fits = ride.type === 'ride' ? answer === 'going' || answer === 'no' : ride.type === 'challenge' && answer === 'joined';
+    if (!fits) throw new Error(ride.type === 'challenge' ? 'Not an answer to a challenge' : 'Not a group ride');
     const c = get(ride.circle);
     const key = c?.status === 'active' && c.epoch ? keyFor(c.id, c.epoch) : null;
     if (!c?.epoch || !key) throw new Error('Not an active member of this circle');

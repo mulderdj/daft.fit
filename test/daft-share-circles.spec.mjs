@@ -3,7 +3,8 @@
 // members, and nothing readable on the relay or in storage.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { buildChallengeTemplate } from '../src/daft-protocol/challenges.js';
 import { bytesToHex } from 'nostr-tools/utils';
 import { createSharingController } from '../src/daft-backend/sharing.js';
 import { createSharePosts, rideToShare } from '../src/daft-backend/share-posts.js';
@@ -398,6 +399,37 @@ test('group rides: a route along, encrypted; going or not, the newest answer cou
   await bob.circles.takeBack(made);
   await owner.circles.refresh();
   await assert.rejects(owner.circles.fetchFile(seen.ride.route));
+  await w.close();
+});
+
+test('challenges: the signed definition goes along; joined is an answer; only where the rules allow', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  await bob.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.refresh();
+  await bob.circles.refresh();
+
+  const rules = { id: '0123456789abcdef', title: 'Hill week', tier: 'silver', sport: 'cycling', minClimbM: 800 };
+  const challenge = finalizeEvent(buildChallengeTemplate(rules, 1_800_000_000), generateSecretKey());
+  await assert.rejects(owner.circles.post({ circle: circle.id, challenge: { ...challenge, sig: '0'.repeat(128) } }), /valid challenge/);
+  const made = await owner.circles.post({ circle: circle.id, text: 'Who is in?', challenge });
+  assert.ok(!JSON.stringify(w.net.wire).includes('Hill week'), 'a challenge readable on the relay');
+
+  await bob.circles.refresh();
+  const seen = bob.circles.notes().find((n) => n.type === 'challenge');
+  assert.deepEqual([seen.challenge.id, seen.text], [challenge.id, 'Who is in?']);
+  await assert.rejects(bob.circles.rsvp(seen, 'going'), /challenge/);
+  await bob.circles.rsvp(seen, 'joined');
+  await owner.circles.refresh();
+  const on = `30078:${made.author}:daft.fit:circle:${circle.id}:${made.post}`;
+  assert.deepEqual(owner.circles.rsvps().get(on).map((a) => [a.by, a.answer]), [['Bob', 'joined']]);
+
+  // only admins may post challenges: Bob's is refused
+  await owner.circles.setRules(circle.id, { challenges: 'admins' });
+  await bob.circles.refresh();
+  await assert.rejects(bob.circles.post({ circle: circle.id, challenge }), /admins/);
+  assert.ok(bob.circles.notes().some((n) => n.type === 'challenge'), "the owner's still shows");
   await w.close();
 });
 
