@@ -32,7 +32,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
     },
 }));
 jest.mock('../../src/daft-protocol/challenges.ts', () => ({parseChallenge: e => (e?.kind === 30009 ? {coordinate: '30009:x:y', event: e, rules: {title: 'Hill week', tier: 'silver', minClimbM: 800}} : null)}));
-jest.mock('../../src/views/challenges-panel.js', () => ({goalsText: r => `climb ${r.minClimbM} m`}));
+jest.mock('../../src/views/challenges-panel.js', () => ({goalsText: c => `climb ${(c.rules ?? c).minClimbM} m`}));
 
 import { xf } from '../../src/functions.js';
 import { setLocale } from '../../src/i18n/index.js';
