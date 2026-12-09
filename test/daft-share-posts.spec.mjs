@@ -241,3 +241,17 @@ test('the shared file carries pauses, laps and the extra streams, and reads back
   assert.equal(back.samples[100].temperature, 18);
   assert.equal(back.samples[100].cadence, 90);
 });
+
+test('a shared run stays a run: the app\'s "run" and Garmin\'s names go to their sport, in the summary and the file', async () => {
+  const { shareSport } = await import('../src/daft-protocol/share-privacy.js');
+  assert.deepEqual(['run', 'trail_running', 'Treadmill Running', 'virtual_ride', 'walk', 'open_water_swimming', '', 'yoga'].map(shareSport),
+    ['running', 'running', 'running', 'cycling', 'walking', 'swimming', 'cycling', 'other']);
+  const s = defaultShareSettings();
+  const run = redactForShare(rideToShare({ ...RIDE, sport: 'run' }), track().map((x) => ({ ...x, cadence: 85 })), 'circle', s);
+  assert.equal(run.summary.sport, 'running');
+  const back = readRide(new DataView(redactedFit(run).buffer));
+  assert.equal(back.sport, 'running', 'the file says running too');
+  assert.equal(back.samples[10].cadence, 85, 'cadence stays in the file\'s own unit (strides a minute)');
+  const other = redactForShare(rideToShare({ ...RIDE, sport: 'yoga' }), track(), 'circle', s);
+  assert.equal(readRide(new DataView(redactedFit(other).buffer)).samples.length > 0, true, 'a sport FIT has no name for still encodes');
+});

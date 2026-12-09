@@ -72,6 +72,8 @@ export function rideToShare(s, more = {}) {
  */
 /** a sample's name where the .fit writer calls it otherwise @type {Record<string, string>} */
 const FIT_NAME = { smo2: 'saturatedHemoglobinPercent', thb: 'totalHemoglobinConc' };
+/** a shared sport where FIT names it otherwise @type {Record<string, string>} */
+const FIT_SPORT = { skiing: 'cross_country_skiing', multisport: 'generic', other: 'generic' };
 
 export function redactedFit(ride, extra = {}) {
   const start = ride.summary.startMs;
@@ -90,7 +92,7 @@ export function redactedFit(ride, extra = {}) {
     { timestamp: at(end), event: 'timer', type: 'stop_all' }] : [];
   const laps = (ride.laps ?? []).map((l) => ({ start_time: at(l.start), timestamp: at(l.end), ...(l.trigger ? { lap_trigger: l.trigger } : {}) }));
   const withPower = ride.samples.some((s) => s.power != null);
-  const view = localActivity.encode({ records, sport: ride.summary.sport, events, laps,
+  const view = localActivity.encode({ records, sport: FIT_SPORT[ride.summary.sport] ?? ride.summary.sport, events, laps,
     ...(withPower && extra.workout ? { workout: extra.workout } : {}), ...(withPower && extra.ftp > 0 ? { ftp: extra.ftp } : {}) });
   return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
 }
