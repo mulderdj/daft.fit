@@ -33,7 +33,7 @@ const SECTIONS = Object.freeze({
     profile:    {title: 'settings.profileThresholds', body: '<athlete-profile></athlete-profile>'},
     equipment:  {title: 'equipment.title', hint: 'you.equipmentHint', body: '<shoes-panel></shoes-panel><bikes-panel></bikes-panel>'},
     challenges: {title: 'you.challenges', hint: 'you.challengesHint', body: '<challenges-panel section="challenges"></challenges-panel>'},
-    circles:    {title: 'you.circles', hint: 'you.circlesHint', body: '<circles-panel></circles-panel><challenges-panel section="clubs"></challenges-panel>'},
+    circles:    {title: 'you.circles', hint: 'you.circlesHint', body: '<circles-panel></circles-panel><challenges-panel section="clubs"></challenges-panel>'},   // section clubs: Verify only
     athletes:   {title: 'rider.athletesOnDevice', body: '<athletes-panel></athletes-panel>'},
 });
 const ALIASES = {shoes: 'equipment', bikes: 'equipment', riders: 'athletes', users: 'athletes'};

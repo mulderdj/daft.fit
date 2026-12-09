@@ -121,10 +121,9 @@ class ChallengesPanel extends HTMLElement {
     const section = this.getAttribute('section');
     const challengesPart = section !== 'clubs';
     const clubsPart = section !== 'challenges';
+    // organisers (clubs) sit with the challenges they issue; circles keep only Verify
     this.innerHTML = `${this.flashHtml()}
-      ${challengesPart ? this.joinHtml() : ''}
-      ${clubsPart ? this.clubsHtml() : ''}
-      ${challengesPart ? this.challengesHtml() + this.trophyHtml() : ''}
+      ${challengesPart ? this.joinHtml() + this.challengesHtml() + this.trophyHtml() + this.clubsHtml() : ''}
       ${clubsPart ? this.circlesHtml() : ''}`;
   }
 
@@ -248,7 +247,7 @@ class ChallengesPanel extends HTMLElement {
       ${defs.length ? `<ul class="rm--list">${defs.map((c) => `<li class="ch-row">
         ${emblemSvg(c.rules, { size: 36 })}
         <span class="ch-row__text"><b>${esc(c.rules.title)}</b><small>${esc(t(`ch.tier.${c.rules.tier}`))} · ${esc(goalsText(c.rules))}</small>
-          <small>${esc(c.issuer === me ? t('ch.list.yours') : clubs.isClub(c.issuer) ? t('ch.list.club', { name: clubs.list().find((x) => x.pubkey === c.issuer)?.name || '' }) : t('ch.list.other'))}</small></span>
+          <small>${esc(c.issuer === me ? t('ch.list.yours') : clubs.isClub(c.issuer) ? t('ch.list.club', { name: clubs.nameOf(c.issuer) }) : t('ch.list.other'))}</small></span>
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
         ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}</li>`).join('')}</ul>` : `<p class="rm--note">${esc(t('ch.list.none'))}</p>`}
       <button type="button" class="btn rm--btn" data-ch="build">${esc(t('ch.build.new'))}</button>`;
@@ -386,7 +385,7 @@ class ChallengesPanel extends HTMLElement {
     const day = p.completed_at.slice(0, 10);
     const metric = proofHeadline(a.challenge?.rules, p);
     const row = (/** @type {string} */ k, /** @type {unknown} */ v) => (v === null || v === undefined ? '' : `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`);
-    const clubName = clubs.list().find((c) => c.pubkey === a.issuer)?.name;
+    const clubName = clubs.nameOf(a.issuer) || undefined;
     return `<article class="ch-trophy">
       <div class="ch-trophy__head">${emblemSvg(r, { size: 48, label: r.title })}
         <div><b>${esc(r.title)}</b><small>${esc(t(`ch.tier.${r.tier}`))} · ${esc(day)} · ${esc(metric)}</small>

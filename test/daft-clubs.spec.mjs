@@ -152,3 +152,18 @@ test('secrets: nothing with a key in it is signed or stored', async () => {
   assert.ok(!stored.includes(bytesToHex(ana.sk)));
   await w.close();
 });
+
+test("a circle's owner and admins count as organisers the rider follows; never the rider themselves", () => {
+  const me = 'a'.repeat(64), owner = 'b'.repeat(64), stranger = 'c'.repeat(64);
+  let leaders = new Map([[owner, 'Sunday crew'], [me, 'My circle']]);
+  const clubs = createClubs({ storage: memoryStorage(), sharing: null, getPubkey: () => me, getCircleLeaders: () => leaders });
+  assert.equal(clubs.isClub(owner), true);
+  assert.equal(clubs.nameOf(owner), 'Sunday crew');
+  assert.equal(clubs.isClub(me), false, 'nobody vouches for their own challenges');
+  assert.equal(clubs.isClub(stranger), false);
+  const award = { issuer: owner, athlete: me, witnesses: [] };
+  assert.equal(clubs.trustOf(award), 'curated');
+  leaders = new Map();   // left the circle, or no longer an admin
+  assert.equal(clubs.trustOf(award), 'personal');
+  assert.deepEqual(clubs.list(), [], 'circle leaders are not added to the followed list');
+});
