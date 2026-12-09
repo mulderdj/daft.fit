@@ -316,7 +316,7 @@ body:has(#home-page.active)::before { display: none; }
 .app-bar__tab:nth-child(4) { order: 5; }
 .app-bar__tab:nth-child(5) { order: 6; }
 
-/* non-Ride pages while idle (< 900 px): clean 5-tab bar, zero idle Play button */
+/* non-Ride pages while idle (< 900 px): clean 4-tab bar, zero idle Play button */
 @media (max-width: 899px), (max-height: 599px) {
     .app-bar:not([data-page="home"])[data-mode="idle"] {
         grid-template-columns: minmax(0, 1fr);
@@ -328,7 +328,9 @@ body:has(#home-page.active)::before { display: none; }
 
     .app-bar:not([data-page="home"])[data-mode="idle"] .app-bar__tabs {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        /* one equal column per visible tab (Settings is hidden here) */
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         gap: var(--space-1);
     }
 
@@ -338,7 +340,7 @@ body:has(#home-page.active)::before { display: none; }
 }
 
 /* portrait phone/tablet (< 900 px, height >= 600 px), riding on non-Ride pages:
-   Active Session Mini-Bar stacked above the 5-tab navigation bar */
+   Active Session Mini-Bar stacked above the tab bar */
 @media (max-width: 899px) and (min-height: 600px) {
     body:not([data-shell-page="home"])[data-shell-mode="riding"] {
         --app-bar-h: 112px;
@@ -385,7 +387,9 @@ body:has(#home-page.active)::before { display: none; }
 
     .app-bar:not([data-page="home"])[data-mode="riding"] .app-bar__tabs {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        /* one equal column per visible tab (Settings is hidden here) */
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         align-items: center;
         gap: var(--space-1);
     }
@@ -613,7 +617,9 @@ body:has(#home-page.active)::before { display: none; }
         position: absolute;
         inset: auto var(--space-2) calc(100% + var(--space-2)) var(--space-2);
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        /* one equal column per visible tab (Settings is hidden here) */
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         padding: var(--space-2);
         background-color: var(--surface);
         border: var(--line-w) solid var(--line);
@@ -663,7 +669,9 @@ body:has(#home-page.active)::before { display: none; }
         position: absolute;
         inset: auto var(--space-2) calc(100% + var(--space-2)) var(--space-2);
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        /* one equal column per visible tab (Settings is hidden here) */
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         padding: var(--space-2);
         background-color: var(--surface);
         border: var(--line-w) solid var(--line);
