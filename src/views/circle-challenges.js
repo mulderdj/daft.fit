@@ -6,6 +6,7 @@
 // and tells the circle.
 
 import './challenge-details.js';
+import './challenge-standings.js';
 import {sha256} from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { shareCircles, challenges } from '../daft-backend/index.js';
@@ -53,7 +54,8 @@ function challengeHtml(n, short = false) {
         </div>
         ${mine ? `<p class="cc-joined">${esc(t('ccha.youJoined'))}</p>`
             : `<button type="button" class="btn btn--primary cc-join" data-join>${esc(t('ccha.join'))}</button>`}
-    </div>${short ? '' : `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"></challenge-details>`}`;
+    </div>${short ? '' : `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"></challenge-details>
+    <challenge-standings data-circle="${esc(n.circle)}" data-event="${esc(JSON.stringify(c.event))}"></challenge-standings>`}`;
 }
 
 /** Join: the challenge (and any encrypted circle asset / child definitions) kept & joined here, the circle told. @param {CircleNote} n */

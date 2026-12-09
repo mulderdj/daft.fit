@@ -847,6 +847,40 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     forget(coordinate, { withdrawn: true });
   }
 
+  /**
+   * A challenge's leaderboard among given riders (a circle's members): the medals they
+   * chose to publish for it, each rider's best, best first. Read-only.
+   * @param {string} coordinate @param {string[]} athletes
+   * @param {{spec?: any, tier?: Tier}} [about] the challenge, when it is not kept here
+   * @returns {Promise<Array<{athlete: string, medal: Tier | null, value: number | null, at: string, witnesses: number}>>}
+   */
+  async function standings(coordinate, athletes, about = {}) {
+    const who = [...new Set(athletes.filter((p) => /^[0-9a-f]{64}$/.test(p)))].slice(0, 200);
+    if (!who.length) return [];
+    const events = await sharing.query([{ kinds: [AWARD_KIND], authors: who, '#a': [coordinate] }]).catch(() => []);
+    const c = definition(coordinate);
+    const b = (c?.spec ?? about.spec)?.block;
+    const lower = b?.kind === 'segment' || (b?.kind === 'best_effort' && b.metric === 'run_distance_s');
+    /** @param {any} p */
+    const valueOf = (p) => p.segment_time_s ?? p.best_value ?? p.total_value ?? p.compliance_pct ?? null;
+    /** @type {Map<string, {athlete: string, medal: Tier | null, value: number | null, at: string, witnesses: number}>} */
+    const best = new Map();
+    const better = (/** @type {any} */ x, /** @type {any} */ y) => {
+      const r = medalRankOf(x.medal) - medalRankOf(y.medal);
+      if (r) return r > 0;
+      if (x.value !== null && y.value !== null && x.value !== y.value) return lower ? x.value < y.value : x.value > y.value;
+      return x.at < y.at;
+    };
+    for (const e of events) {
+      const a = parseAward(e);
+      if (!a || a.coordinate !== coordinate || !who.includes(a.athlete)) continue;
+      const row = { athlete: a.athlete, medal: /** @type {Tier | null} */ (a.proof.medal ?? c?.rules.tier ?? about.tier ?? null), value: valueOf(a.proof), at: a.proof.completed_at, witnesses: a.witnesses.length };
+      const prev = best.get(a.athlete);
+      if (!prev || better(row, prev)) best.set(a.athlete, row);
+    }
+    return [...best.values()].sort((x, y) => (better(x, y) ? -1 : better(y, x) ? 1 : 0));
+  }
+
   /** Makes and publishes a club card (name and emblem) for the rider's club. @param {{name: string, emblem?: any, id?: string}} card */
   async function createClub({ name, emblem, id }) {
     const template = buildClubCardTemplate({ id: id ?? newChallengeId(), name, ...(emblem ? { emblem } : {}) }, nowS());
@@ -899,6 +933,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     leaveChallenge,
     forget,
     withdraw,
+    standings,
     isJoined,
     joinedAt,
     joinedChallenges,

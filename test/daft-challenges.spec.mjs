@@ -509,3 +509,30 @@ test('withdraw: only the organiser; a deletion is published, the copy goes for g
   assert.equal(published.length, before, 'nothing published');
   assert.ok(ch.keepDefinition(other));
 });
+
+test('leaderboard: members\' published medals only, each one\'s best, fastest first for a segment', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { buildAwardTemplate, buildChallengeV2Template } = await import('../src/daft-protocol/challenges.js');
+  const org = generateSecretKey();
+  const line = '_p~iF~ps|U_ulLnnqC_mqNvxq`@';
+  const ev = finalizeEvent(buildChallengeV2Template({ id: '4'.repeat(16), title: 'Col', sport: 'cycling', spec: { v: 2, gv: 2,
+    block: { kind: 'segment', polyline: line, lengthM: 1200, startBearingDeg: 10, finishBearingDeg: 20, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { bronze: 600, silver: 480, gold: 360 } } } }, T), org);
+  const coordinate = parseChallenge(ev).coordinate;
+  const [ann, bob, cy, eve] = [1, 2, 3, 4].map(() => generateSecretKey());
+  const award = (sk, medal, time, day) => finalizeEvent(buildAwardTemplate({ athlete: getPublicKey(sk), coordinate, createdAt: T + day, proof: {
+    v: 2, gv: 2, medal, fit_sha256_prefix: 'abcdefabcdef', completed_at: `2026-12-0${day}T10:00:00Z`, duration_s: Math.round(time), compliance_pct: null,
+    cardiac_drift_pct: null, min_w_bal_pct: null, segment_time_s: time, start_offset_s: 10, finish_offset_s: 10 + time, coverage_pct: 100 } }), sk);
+  const relay = [award(ann, 'silver', 452.5, 1), award(ann, 'gold', 351, 3), award(bob, 'gold', 340.2, 2), award(cy, 'bronze', 590, 1), award(eve, 'gold', 300, 1)];
+  let asked = null;
+  const sharing = { async publish() { throw new Error('read-only'); }, async query(f) { asked = f; return relay.filter((e) => f[0].authors.includes(e.pubkey)); } };
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  const pk = getPublicKey(generateSecretKey());
+  const ch = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk });
+  const members = [ann, bob, cy].map(getPublicKey);
+  const rows = await ch.standings(coordinate, members, { spec: parseChallenge(ev).spec });
+  assert.deepEqual(asked[0]['#a'], [coordinate]);
+  assert.deepEqual(rows.map((r) => [r.athlete, r.medal, r.value]), [
+    [getPublicKey(bob), 'gold', 340.2], [getPublicKey(ann), 'gold', 351], [getPublicKey(cy), 'bronze', 590],
+  ], 'eve is not in the circle; ann counts once, with her best');
+});
