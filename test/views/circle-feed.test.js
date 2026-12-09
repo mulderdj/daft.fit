@@ -93,16 +93,17 @@ describe('<circle-feed>', () => {
         expect(el.querySelector('[data-more]')).toBeNull();
     });
 
-    test('with more circles: all, or one, remembered; a circle that is gone falls back to all', () => {
+    test('a list of circles: all, or one, remembered; a circle that is gone falls back to all', () => {
         const other = 'f'.repeat(32);
         mockState.rides = [ride(), ride({circle: other, by: 'Cas'})];
-        expect(mount().querySelector('.cf-choose')).toBeNull();
+        const pick = (x, id) => { const s = x.querySelector('[data-circle-choose]'); s.value = id; s.dispatchEvent(new Event('change', {bubbles: true})); };
+        expect([...mount().querySelectorAll('[data-circle-choose] option')].map(o => o.textContent)).toEqual(['All circles', 'Crew']);
         mockState.circles = [...mockState.circles, {id: other, name: '<b>Club</b>', status: 'active'}];
         document.body.innerHTML = '';
         const el = mount(), names = x => [...x.querySelectorAll('.af-who')].map(w => w.textContent);
-        expect([...el.querySelectorAll('[data-circle]')].map(b => b.textContent)).toEqual(['All circles', 'Crew', '<b>Club</b>']);
+        expect([...el.querySelectorAll('[data-circle-choose] option')].map(b => b.textContent)).toEqual(['All circles', 'Crew', '<b>Club</b>']);
         expect(names(el)).toEqual(['Bob', 'Cas']);
-        el.querySelector(`[data-circle="${other}"]`).click();
+        pick(el, other);
         expect(names(el)).toEqual(['Cas']);
         expect(names(mount())).toEqual(['Cas']);
         const opened = jest.fn();
@@ -111,7 +112,7 @@ describe('<circle-feed>', () => {
         expect(opened.mock.calls[0][0]).toContain(other);
         mockState.circles = [mockState.circles[0], {id: 'e'.repeat(32), name: 'New', status: 'active'}];
         xf.dispatch('circles:changed', 1);
-        expect(el.querySelector('[data-circle][aria-pressed="true"]').textContent).toBe('All circles');
+        expect(el.querySelector('[data-circle-choose]').value).toBe('all');
     });
 });
 

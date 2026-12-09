@@ -71,12 +71,17 @@ class CircleFeed extends HTMLElement {
         const signal = {signal: this.abort.signal};
         this.addEventListener('click', e => {
             const el = /** @type {Element} */ (e.target);
-            const circle = el.closest?.('[data-circle]')?.getAttribute('data-circle');
-            if(circle) { circleChoice.set(circle); this.shown = PAGE; }
-            else if(el.closest?.('[data-more]')) this.shown += PAGE;
-            else return;
+            if(!el.closest?.('[data-more]')) return;
+            this.shown += PAGE;
             this.render();
-            if(circle) /** @type {HTMLElement | null} */ (this.querySelector('[data-circle][aria-pressed="true"]'))?.focus();
+        }, signal);
+        this.addEventListener('change', e => {
+            const el = /** @type {HTMLSelectElement} */ (e.target);
+            if(!el.matches?.('[data-circle-choose]')) return;
+            circleChoice.set(el.value);
+            this.shown = PAGE;
+            this.render();
+            /** @type {HTMLElement | null} */ (this.querySelector('[data-circle-choose]'))?.focus();
         }, signal);
         this.addEventListener('df-select', e => {
             const i = /** @type {Element} */ (e.target).closest?.('[data-ride]')?.getAttribute('data-ride');
@@ -106,18 +111,17 @@ class CircleFeed extends HTMLElement {
         const circles = activeCircles();
         if(circles.length === 0) { this.rides = []; this.innerHTML = ''; return; }
         // a circle the rider left is no choice any more
-        const chosen = circles.length > 1 && circles.some(c => c.id === circleChoice.get()) ? circleChoice.get() : 'all';
+        const chosen = circles.some(c => c.id === circleChoice.get()) ? circleChoice.get() : 'all';
         this.rides = shareCircles.rides().filter(r => chosen === 'all' || r.circle === chosen);
-        const scrolled = this.querySelector('.cf-choose')?.scrollLeft ?? 0;
+        const opt = (/** @type {string} */ id, /** @type {string} */ name) => `<option value="${esc(id)}" ${chosen === id ? 'selected' : ''}>${esc(name)}</option>`;
         const comments = shareCircles.comments();
         const left = this.rides.length - (this.shown ?? PAGE);
-        this.innerHTML = `${circles.length > 1 ? `<div class="segmented cf-choose" role="group" aria-label="${esc(t('cfeed.choose'))}">
-            ${option('data-circle', 'all', t('cfeed.all'), chosen === 'all')}${circles.map(c => option('data-circle', c.id, c.name, chosen === c.id)).join('')}</div>` : ''}
+        // a list, not buttons: a rider can be in many circles
+        this.innerHTML = `<select class="input cf-choose" data-circle-choose aria-label="${esc(t('cfeed.choose'))}">
+            ${opt('all', t('cfeed.all'))}${circles.map(c => opt(c.id, c.name)).join('')}</select>
             ${this.rides.length === 0 ? `<p class="card__note">${esc(t('cfeed.none'))}</p>` : `
             <ol class="af-list list-reset">${this.rides.slice(0, this.shown).map((r, i) => this.rowHtml(r, i, commentsOn(r, comments))).join('')}</ol>`}
             ${left > 0 ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: left}))}</button>` : ''}`;
-        const choose = this.querySelector('.cf-choose');
-        if(choose) choose.scrollLeft = scrolled;
     }
 
     /** @param {CircleRide} r @param {number} i @param {import('../../daft-backend/share-circles.js').CircleComment[]} notes */
