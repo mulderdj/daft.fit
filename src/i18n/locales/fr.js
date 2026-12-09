@@ -1164,7 +1164,7 @@ export const fr = Object.freeze({
     'ch.done.published': 'Publié',
     'ch.sport.multisport': 'Cyclisme et course',
     'ch.active.title': 'Défis actifs',
-    'ch.active.note': 'Vérifié automatiquement sur cet appareil ; rien n’est publié sans votre accord.',
+    'ch.active.note': 'Vérifié automatiquement sur vos sorties ; les médailles des défis rejoints sont attribuées automatiquement.',
     'ch.active.none': 'Aucun défi actif. Rejoignez-en un dans un cercle, scannez une invitation ou ouvrez l’Atelier de défis.',
     'ch.active.target': 'Suivant : {medal} à {target}',
     'ch.active.leave': 'Quitter',

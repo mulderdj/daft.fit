@@ -1164,7 +1164,7 @@ export const nl = Object.freeze({
     'ch.done.published': 'Gepubliceerd',
     'ch.sport.multisport': 'Fietsen en hardlopen',
     'ch.active.title': 'Actieve uitdagingen',
-    'ch.active.note': 'Automatisch gecontroleerd op dit apparaat; niets wordt gepubliceerd zonder jouw bevestiging.',
+    'ch.active.note': 'Automatisch gecontroleerd op je ritten; medailles voor gevolgde uitdagingen worden automatisch toegekend.',
     'ch.active.none': 'Nog geen actieve uitdagingen. Doe mee in een kring, scan een uitnodiging of open Challenge Studio.',
     'ch.active.target': 'Volgende: {medal} bij {target}',
     'ch.active.leave': 'Verlaten',

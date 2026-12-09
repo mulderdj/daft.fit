@@ -1164,7 +1164,7 @@ export const en = Object.freeze({
     'ch.done.published': 'Published',
     'ch.sport.multisport': 'Cycling & running',
     'ch.active.title': 'Active challenges',
-    'ch.active.note': 'Checked automatically on this device; nothing is published until you confirm.',
+    'ch.active.note': 'Checked automatically against your rides; medals for joined challenges are awarded automatically.',
     'ch.active.none': 'No active challenges yet. Join one in a circle, scan an invite, or open Challenge Studio.',
     'ch.active.target': 'Next: {medal} at {target}',
     'ch.active.leave': 'Leave',

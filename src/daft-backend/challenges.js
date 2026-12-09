@@ -491,18 +491,24 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   }
 
   /**
-   * Automatically grades joined challenges locally against the rider's rides.
-   * Never signs or publishes any outbound Nostr event.
+   * Automatically grades joined challenges against the rider's rides. When
+   * `autoPublish` is true (on the phone / device holding the rider's own key),
+   * newly earned or upgraded medals for joined challenges are signed and
+   * published automatically without an extra tap; on a paired computer
+   * (`autoPublish: false`), grading stays local until the phone signs.
    * @param {Array<{rideId: string, ride: any, fitBytes: Uint8Array, athlete?: any, summary?: any}>} entries
-   * @returns {Promise<{newlyEarned: EarnedCompletion[], progress: Record<string, {value: number | null, medal: Tier | null, next: {medal: Tier, target: number} | null}>}>}
+   * @param {{autoPublish?: boolean}} [opts]
+   * @returns {Promise<{newlyEarned: EarnedCompletion[], autoPublished: Award[], progress: Record<string, {value: number | null, medal: Tier | null, next: {medal: Tier, target: number} | null}>}>}
    */
-  async function autoGradeRides(entries) {
+  async function autoGradeRides(entries, { autoPublish = false } = {}) {
     const joinedList = joinedChallenges();
     /** @type {EarnedCompletion[]} */
     const newlyEarned = [];
+    /** @type {Award[]} */
+    const autoPublished = [];
     /** @type {Record<string, {value: number | null, medal: Tier | null, next: {medal: Tier, target: number} | null}>} */
     const progress = {};
-    if (!joinedList.length || !entries.length) return { newlyEarned, progress };
+    if (!joinedList.length || !entries.length) return { newlyEarned, autoPublished, progress };
 
     for (const { challenge: c, joinedAt: jAt } of joinedList) {
       if (c.version === 2 && c.spec?.block.kind === 'quest') continue;
@@ -512,6 +518,10 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
       for (const hit of g.hits) {
         const rec = recordEarned({ coordinate: c.coordinate, medal: hit.medal, proof: hit.proof, rideIds: hit.rideIds });
         if (rec.updated) newlyEarned.push(rec.completion);
+      }
+      if (autoPublish && load().earned[c.coordinate] && !load().earned[c.coordinate].publishedEventId) {
+        const award = await publishAward(c.coordinate).catch(() => null);
+        if (award) autoPublished.push(award);
       }
       const curEarned = load().earned[c.coordinate]?.medal ?? null;
       progress[c.coordinate] = g.perRide
@@ -529,9 +539,19 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
         const ids = c.spec.block.parts.flatMap((p) => load().earned[p]?.rideIds ?? []);
         const rec = recordEarned({ coordinate: c.coordinate, medal: g.medal, proof: g.proof, rideIds: ids });
         if (rec.updated) newlyEarned.push(rec.completion);
+        if (autoPublish && load().earned[c.coordinate] && !load().earned[c.coordinate].publishedEventId) {
+          const award = await publishAward(c.coordinate).catch(() => null);
+          if (award) autoPublished.push(award);
+        }
       }
     }
-    return { newlyEarned, progress };
+    if (autoPublished.length) {
+      const latest = load().earned;
+      for (let i = 0; i < newlyEarned.length; i++) {
+        if (latest[newlyEarned[i].coordinate]) newlyEarned[i] = latest[newlyEarned[i].coordinate];
+      }
+    }
+    return { newlyEarned, autoPublished, progress };
   }
 
   /**

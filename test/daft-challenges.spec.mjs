@@ -536,3 +536,77 @@ test('leaderboard: members\' published medals only, each one\'s best, fastest fi
     [getPublicKey(bob), 'gold', 340.2], [getPublicKey(ann), 'gold', 351], [getPublicKey(cy), 'bronze', 590],
   ], 'eve is not in the circle; ann counts once, with her best');
 });
+
+test('phone automatic awarding: joined challenges grade, sign, publish kind 8, and upgrade with kind 5 automatically (no extra tap)', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+
+  const riderSk = generateSecretKey();
+  const riderPk = getPublicKey(riderSk);
+  const published = [];
+  const mem = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { assertNoSecrets(v); m.set(k, String(v)); } };
+  };
+  const sharing = {
+    async publish(template) {
+      assertNoSecrets(template);
+      const event = finalizeEvent(template, riderSk);
+      published.push(event);
+      return { event };
+    },
+    async query() { return [...published]; },
+  };
+  let clock = 1_765_400_000_000;
+  const ch = createChallenges({
+    storage: mem(),
+    sharing,
+    clubs: createClubs({ storage: mem(), sharing, getPubkey: () => riderPk }),
+    getPubkey: () => riderPk,
+    now: () => (clock += 2000),
+  });
+
+  // Joined challenge vs unjoined challenge
+  const joinedDef = await ch.createV2({
+    title: 'Auto Volume',
+    sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 50_000, silver: 100_000, gold: 150_000 } } },
+  });
+  const unjoinedEv = finalizeEvent((await import('../src/daft-protocol/challenges.js')).buildChallengeV2Template({
+    id: '5'.repeat(16),
+    title: 'Browsed Only',
+    sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 20_000 } } },
+  }, T), generateSecretKey());
+  ch.keepDefinition(unjoinedEv);
+
+  const mkRide = (km, idx) => ({
+    rideId: `auto-${idx}`,
+    ride: {
+      start: clock + idx * 3600_000,
+      sport: 'cycling',
+      pauses: [],
+      samples: Array.from({ length: 1800 }, (_, t) => ({ t, distance: (t / 1799) * km * 1000, power: 215, heartRate: 145 })),
+    },
+    fitBytes: new TextEncoder().encode(`fit-auto-${idx}`),
+  });
+
+  // 1. First 60 km ride grades AND signs/publishes Bronze kind 8 immediately on the phone!
+  const step1 = await ch.autoGradeRides([mkRide(60, 1)], { autoPublish: true });
+  assert.equal(step1.autoPublished.length, 1);
+  assert.equal(step1.autoPublished[0].proof.medal, 'bronze');
+  assert.ok(step1.newlyEarned[0].publishedEventId);
+  assert.equal(published.filter((e) => e.kind === 8).length, 1, 'joined challenge auto-published kind 8; unjoined stayed untouched');
+
+  // 2. Second 100 km ride upgrades to Gold AND automatically publishes Gold kind 8 + NIP-09 kind 5 deletion for Bronze!
+  const bronzeId = step1.autoPublished[0].id;
+  const step2 = await ch.autoGradeRides([mkRide(60, 1), mkRide(100, 2)], { autoPublish: true });
+  assert.equal(step2.autoPublished.length, 1);
+  assert.equal(step2.autoPublished[0].proof.medal, 'gold');
+  assert.equal(published.filter((e) => e.kind === 8).length, 2);
+  const deletions = published.filter((e) => e.kind === 5);
+  assert.equal(deletions.length, 1);
+  assert.deepEqual(deletions[0].tags.find((t) => t[0] === 'e'), ['e', bronzeId]);
+});
+

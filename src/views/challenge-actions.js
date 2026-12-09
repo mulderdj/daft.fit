@@ -222,10 +222,18 @@ async function signingPhone() {
   return phoneLayer.canAskToSign() ? phoneLayer : null;
 }
 
+/** Whether a paired phone holds the rider's identity for this computer. */
+async function hasPairedPhone() {
+  if (!platform.desktop) return false;
+  const { phoneLayer } = await import('../daft-backend/phone-sync.js');
+  return phoneLayer.active();
+}
+
 /**
  * The challenges this ride completes (both v1 and Studio v2, including Totals
- * or Block completions finished by this ride). Grades locally and records
- * local completions without publishing any outbound Nostr event.
+ * or Block completions finished by this ride). On the phone (or standalone
+ * device with its own key), joined challenges sign and publish automatically;
+ * on a paired computer, grading stays local.
  * @param {string} id
  */
 async function completedBy(id) {
@@ -238,11 +246,12 @@ async function completedBy(id) {
   const loaded = await loadForGrading(id, summary);
   if (!loaded) return [];
   const athlete = athleteForSummary(loaded.summary, countable(allSummaries), await athleteNow());
+  const autoPublish = !(await hasPairedPhone());
 
   // Ensure joined multi-ride totals/blocks are up to date first
   if (challenges.joinedChallenges().some((j) => j.challenge.spec?.block.kind === 'totals' || j.challenge.rules.minSessions !== undefined)) {
     const entries = await loadEntriesForGrading({ maxRides: 90 });
-    await challenges.autoGradeRides(entries);
+    await challenges.autoGradeRides(entries, { autoPublish });
   }
 
   const publishedCoords = new Set(
@@ -284,6 +293,9 @@ async function completedBy(id) {
         if (g.pass && g.medal && g.proof) {
           if (challenges.isJoined(challenge.coordinate)) {
             challenges.recordEarned({ coordinate: challenge.coordinate, medal: g.medal, proof: g.proof, rideIds: [String(id)] });
+            if (autoPublish && !challenges.earned().find((x) => x.coordinate === challenge.coordinate)?.publishedEventId) {
+              await challenges.publishAward(challenge.coordinate).catch(() => null);
+            }
           }
           const e = challenges.earned().find((x) => x.coordinate === challenge.coordinate);
           out.push({
@@ -316,6 +328,9 @@ async function completedBy(id) {
     if (graded.pass) {
       if (challenges.isJoined(challenge.coordinate)) {
         challenges.recordEarned({ coordinate: challenge.coordinate, medal: challenge.rules.tier, proof: graded.proof, rideIds: [String(id)] });
+        if (autoPublish && !challenges.earned().find((x) => x.coordinate === challenge.coordinate)?.publishedEventId) {
+          await challenges.publishAward(challenge.coordinate).catch(() => null);
+        }
       }
       const e = challenges.earned().find((x) => x.coordinate === challenge.coordinate);
       out.push({
@@ -494,15 +509,18 @@ async function adoptPhoneChallenges() {
 }
 
 /**
- * Re-evaluates all joined challenges locally and returns active progress map.
+ * Re-evaluates all joined challenges and returns active progress map; on the
+ * phone (or standalone device with its own key), signs and publishes newly
+ * earned or upgraded medals automatically.
  */
 async function refreshActiveProgress() {
   await adoptPhoneChallenges().catch(() => 0);
   const { challenges } = await backend();
-  if (!challenges.joinedChallenges().length) return { newlyEarned: [], progress: {} };
+  if (!challenges.joinedChallenges().length) return { newlyEarned: [], autoPublished: [], progress: {} };
   const entries = await loadEntriesForGrading({ maxRides: 100 });
-  const res = await challenges.autoGradeRides(entries);
-  if (res.newlyEarned.length) xf.dispatch('challenges:changed', Date.now());
+  const autoPublish = !(await hasPairedPhone());
+  const res = await challenges.autoGradeRides(entries, { autoPublish });
+  if (res.newlyEarned.length || res.autoPublished.length) xf.dispatch('challenges:changed', Date.now());
   await installQuestStages(challenges).catch(() => 0);
   return res;
 }
