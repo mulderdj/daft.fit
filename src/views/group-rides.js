@@ -29,7 +29,7 @@ function goingTo(n, all = shareCircles.rsvps()) {
     /** @type {Rider[]} */
     const going = said.get(n.author)?.answer === 'no' ? [] : [{author: n.author, by: n.by}];
     for(const a of answers) if(a.answer === 'going' && a.author !== n.author) going.push({author: a.author, by: a.by});
-    const own = answers.find(a => shareCircles.isMine(a))?.answer;
+    const own = /** @type {'going' | 'no' | undefined} */ (answers.find(a => shareCircles.isMine(a) && a.answer !== 'joined')?.answer);
     return {going, mine: own ?? (shareCircles.isMine(n) ? 'going' : null)};
 }
 

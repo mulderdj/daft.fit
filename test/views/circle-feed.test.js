@@ -6,6 +6,7 @@ const mockState = {circles: [], rides: [], comments: new Map()};
 const mockRefresh = jest.fn(async () => {});
 const mockPost = jest.fn(async () => {});
 const mockRsvp = jest.fn(async () => {});
+const mockCh = {defs: [], kept: jest.fn()};
 const mockPlan = {entries: [], add: jest.fn(async () => {}), remove: jest.fn(async () => {})};
 jest.mock('../../src/training/history.js', () => ({history: {
     planEntries: async () => mockPlan.entries, addGoalEvent: (...a) => mockPlan.add(...a), removeGoalEvent: id => mockPlan.remove(id),
@@ -26,7 +27,12 @@ jest.mock('../../src/daft-backend/index.js', () => ({
         };
     },
     refreshCircles: () => mockRefresh(),
+    get challenges() {
+        return {definitions: () => mockCh.defs, definition: c => mockCh.defs.find(d => d.coordinate === c) ?? null, keepDefinition: e => mockCh.kept(e)};
+    },
 }));
+jest.mock('../../src/daft-protocol/challenges.ts', () => ({parseChallenge: e => (e?.kind === 30009 ? {coordinate: '30009:x:y', event: e, rules: {title: 'Hill week', tier: 'silver', minClimbM: 800}} : null)}));
+jest.mock('../../src/views/challenges-panel.js', () => ({goalsText: r => `climb ${r.minClimbM} m`}));
 
 import { xf } from '../../src/functions.js';
 import { setLocale } from '../../src/i18n/index.js';
@@ -119,6 +125,40 @@ describe('<circle-feed>', () => {
         const form = el.querySelector('[data-post-form][data-kind=ride]');
         expect(form.querySelector('[name=start]').value).toMatch(/^\d{4}-\d{2}-\d{2}T09:00$/);
         expect(form.querySelector('[name=route]').getAttribute('accept')).toContain('.gpx');
+    });
+
+    test('a challenge: its goals, who joined, and Join keeps it and tells the circle', async () => {
+        const event = {id: 'ev', kind: 30009};
+        const ch = {circle: ID, post: '5'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'x', createdAt: 5, type: 'challenge', text: 'Who is in?', photo: null, challenge: event};
+        mockState.notes = [ch];
+        const el = mount();
+        const card = el.querySelector('.cf-post--challenge');
+        expect(card.querySelector('.cf-badge').textContent).toBe('Challenge');
+        expect(card.querySelector('.cc-title').textContent).toBe('Hill week');
+        expect(card.querySelector('.cc-goals').textContent).toBe('Silver · climb 800 m');
+        expect(card.querySelector('.cc-count').textContent).toBe('1 joined');
+        const opened = jest.fn();
+        window.addEventListener('ride:open', opened, {once: true});
+        card.querySelector('[data-join]').click();
+        await new Promise(r => setTimeout(r, 0));
+        expect(opened).not.toHaveBeenCalled();
+        expect(mockCh.kept).toHaveBeenCalledWith(event);
+        expect(mockRsvp).toHaveBeenCalledWith(ch, 'joined');
+    });
+
+    test('a challenge is offered where the rider may post one; without any, says where to make one', () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        mockState.may = true;
+        const el = mount();
+        el.querySelector('[data-challenge-open]').click();
+        expect(el.querySelector('[data-kind=challenge]').textContent).toContain('Make one under You → Challenges');
+        el.querySelector('[data-post-cancel]').click();
+        mockCh.defs = [{coordinate: '30009:x:y', rules: {title: 'Hill week', tier: 'silver'}, event: {id: 'ev'}}];
+        el.querySelector('[data-challenge-open]').click();
+        expect(el.querySelector('[name=challenge] option').textContent).toBe('Hill week · Silver');
+        el.querySelector('[data-kind=challenge]').requestSubmit();
+        expect(mockPost).toHaveBeenCalledWith({circle: ID, text: '', challenge: {id: 'ev'}});
+        mockCh.defs = [];
     });
 
     test('a new post: in the chosen circle, an announcement only where the rider may', async () => {

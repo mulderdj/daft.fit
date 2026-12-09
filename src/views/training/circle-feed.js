@@ -14,7 +14,7 @@
 import './feed.css';
 import '@daft/ui/components/activity-row.js';
 import { xf } from '../../functions.js';
-import { shareCircles, refreshCircles } from '../../daft-backend/index.js';
+import { shareCircles, refreshCircles, challenges } from '../../daft-backend/index.js';
 import { familyOf } from '../../training/sports.js';
 import { t, onLocaleChange, dateLocale } from '../../i18n/index.js';
 import { esc, fmtDuration, sportLabelFor } from './format.js';
@@ -23,6 +23,7 @@ import { openRide } from '../analysis/open-ride.js';
 import { circleRideId, circleOf, commentsOn, fmtDate, fmtDistance, whoOf, isNote, photoUrl } from '../circle-rides.js';
 import { shrinkPhoto } from '../photo-shrink.js';
 import { answer, planGroupRide, readRoute, groupRideHtml } from '../group-rides.js';
+import { challengeHtml, join } from '../circle-challenges.js';
 
 /** @typedef {import('../../daft-backend/share-circles.js').CircleRide} CircleRide */
 /** @typedef {import('../../daft-backend/share-circles.js').CircleNote} CircleNote */
@@ -100,6 +101,9 @@ class CircleFeed extends HTMLElement {
             const el = /** @type {Element} */ (e.target);
             if(el.closest?.('[data-post-open]')) return this.compose(true);
             if(el.closest?.('[data-ride-open]')) return this.compose(true, 'ride');
+            if(el.closest?.('[data-challenge-open]')) return this.compose(true, 'challenge');
+            const joining = el.closest?.('[data-join]');
+            if(joining) return this.join(joining);
             if(el.closest?.('[data-post-cancel]')) return this.compose(false);
             const rsvp = el.closest?.('[data-rsvp]');
             if(rsvp) return this.answer(rsvp);
@@ -155,6 +159,21 @@ class CircleFeed extends HTMLElement {
         xf.dispatch('circles:changed', Date.now());
     }
 
+    /** Join, from the card. @param {Element} button */
+    async join(button) {
+        const n = /** @type {CircleNote | undefined} */ (this.items[Number(button.closest('[data-note]')?.getAttribute('data-note'))]);
+        if(!n) return;
+        button.setAttribute('disabled', '');
+        try {
+            await join(n);
+            xf.dispatch('challenges:changed', Date.now());
+            xf.dispatch('ui:toast', t('ccha.joinedToast'));
+        } catch(err) {
+            xf.dispatch('ui:toast', {text: err instanceof Error ? err.message : String(err), tone: 'warn', duration: 8000});
+        }
+        xf.dispatch('circles:changed', Date.now());
+    }
+
     /** @param {string | null | undefined} i */
     open(i) {
         const item = i ? this.items[Number(i)] : null;
@@ -180,7 +199,8 @@ class CircleFeed extends HTMLElement {
         const shown = Math.max(this.shown ?? PAGE, pinned.length + PAGE);
         const left = this.items.length - shown;
         if(!this.writing) box.innerHTML = `<div class="cluster"><button type="button" class="btn btn--secondary cf-new" data-post-open>${esc(t('cpost.new'))}</button>
-            ${this.mayIn(chosen === 'all' ? circles : circles.filter(c => c.id === chosen), 'rides').length ? `<button type="button" class="btn btn--secondary cf-new" data-ride-open>${esc(t('cgroup.new'))}</button>` : ''}</div>`;
+            ${this.mayIn(chosen === 'all' ? circles : circles.filter(c => c.id === chosen), 'rides').length ? `<button type="button" class="btn btn--secondary cf-new" data-ride-open>${esc(t('cgroup.new'))}</button>` : ''}
+            ${this.mayIn(chosen === 'all' ? circles : circles.filter(c => c.id === chosen), 'challenges').length ? `<button type="button" class="btn btn--secondary cf-new" data-challenge-open>${esc(t('ccha.new'))}</button>` : ''}</div>`;
         list.innerHTML = `${this.items.length === 0 ? `<p class="card__note">${esc(t('cfeed.none'))}</p>` : `
             <ol class="af-list list-reset">${this.items.slice(0, shown).map((r, i) => (isNote(r) ? this.noteHtml(r, i, commentsOn(r, comments)) : this.rowHtml(r, i, commentsOn(r, comments)))).join('')}</ol>`}
             ${left > 0 ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: left}))}</button>` : ''}`;
@@ -192,7 +212,7 @@ class CircleFeed extends HTMLElement {
 
     /**
      * The circles of these where this rider may do this.
-     * @template {{id: string}} C @param {C[]} circles @param {'announce' | 'rides'} what @returns {C[]}
+     * @template {{id: string}} C @param {C[]} circles @param {'announce' | 'rides' | 'challenges'} what @returns {C[]}
      */
     mayIn(circles, what) {
         return circles.filter(c => {
@@ -205,8 +225,8 @@ class CircleFeed extends HTMLElement {
     noteHtml(n, i, notes) {
         const who = whoOf(n), count = notes.length, latest = notes.at(-1);
         const when = new Date(n.createdAt * 1000).toLocaleString(dateLocale(), {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
-        const kind = t(n.type === 'announce' ? 'cpost.announcement' : n.type === 'ride' ? 'cgroup.ride' : 'cpost.post');
-        return `<li><article class="card cf-post${n.type === 'announce' ? ' cf-post--pinned' : n.type === 'ride' ? ' cf-post--ride' : ''}" data-note="${i}" tabindex="0" role="link"
+        const kind = t(n.type === 'announce' ? 'cpost.announcement' : n.type === 'ride' ? 'cgroup.ride' : n.type === 'challenge' ? 'ccha.challenge' : 'cpost.post');
+        return `<li><article class="card cf-post${n.type === 'announce' ? ' cf-post--pinned' : n.type === 'ride' ? ' cf-post--ride' : n.type === 'challenge' ? ' cf-post--challenge' : ''}" data-note="${i}" tabindex="0" role="link"
             aria-label="${esc(t('cpost.openAria', {kind, who, date: when}))}">
             <div class="af-head cluster">
                 <span class="af-avatar" aria-hidden="true">${esc(who.charAt(0).toUpperCase())}</span>
@@ -215,6 +235,7 @@ class CircleFeed extends HTMLElement {
                 <span class="cf-circle">${esc(circleOf(n))}</span>
             </div>
             ${n.ride ? groupRideHtml(n, true) : `<p class="cf-post__when">${esc(when)}</p>`}
+            ${n.type === 'challenge' ? challengeHtml(n, true) : ''}
             ${n.text ? `<p class="cf-post__text">${esc(n.text)}</p>` : ''}
             ${n.photo ? `<img class="cf-post__photo" data-photo="${i}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who}))}">` : ''}
             ${count || latest ? `<p class="cf-post__foot">${count ? `<span class="cf-notes"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${count}</span>` : ''}
@@ -222,21 +243,34 @@ class CircleFeed extends HTMLElement {
         </article></li>`;
     }
 
-    /** Opens or closes the new-post box, or the group ride one. @param {boolean} on @param {'post' | 'ride'} [kind] */
+    /** Opens or closes the new-post box, or the group ride or challenge one. @param {boolean} on @param {'post' | 'ride' | 'challenge'} [kind] */
     compose(on, kind = 'post') {
         this.writing = on;
         const box = /** @type {HTMLElement} */ (this.querySelector('[data-compose]'));
         if(!on) { this.render(); return; }
         const active = activeCircles(), chosen = chosenCircle(active);
-        const circles = kind === 'ride' ? this.mayIn(active, 'rides') : active;
+        const circles = kind === 'ride' ? this.mayIn(active, 'rides') : kind === 'challenge' ? this.mayIn(active, 'challenges') : active;
         const only = chosen !== 'all' ? circles.find(c => c.id === chosen) : circles.length === 1 ? circles[0] : null;
         const where = only ? `<input type="hidden" name="circle" value="${esc(only.id)}"><p class="card__note">${esc(t('cpost.inCircle', {circle: only.name}))}</p>`
             : `<label class="cf-compose__row"><span>${esc(t('cpost.circle'))}</span> <select class="input" name="circle">${circles.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>`;
         const buttons = `<p class="card__note" data-post-status role="status"></p>
             <div class="cluster">
-                <button type="submit" class="btn btn--primary">${esc(t(kind === 'ride' ? 'cgroup.send' : 'cpost.send'))}</button>
+                <button type="submit" class="btn btn--primary">${esc(t(kind === 'ride' ? 'cgroup.send' : kind === 'challenge' ? 'ccha.send' : 'cpost.send'))}</button>
                 <button type="button" class="btn btn--secondary" data-post-cancel>${esc(t('common.cancel'))}</button>
             </div>`;
+        if(kind === 'challenge') {
+            const defs = challenges.definitions();
+            box.innerHTML = `<form class="card cf-compose" data-post-form data-kind="challenge">
+                <h2 class="card__title">${esc(t('ccha.new'))}</h2>
+                ${where}
+                ${defs.length ? `<label class="cf-compose__row"><span>${esc(t('ccha.which'))}</span> <select class="input" name="challenge">${defs.map(c =>
+                    `<option value="${esc(c.coordinate)}">${esc(`${c.rules.title} · ${t(`ch.tier.${c.rules.tier}`)}`)}</option>`).join('')}</select></label>
+                <textarea class="input" name="text" rows="2" maxlength="4000" aria-label="${esc(t('ccha.note'))}" placeholder="${esc(t('ccha.note'))}"></textarea>
+                ${buttons}` : `<p class="card__note">${esc(t('ccha.none'))}</p>
+                <div class="cluster"><button type="button" class="btn btn--secondary" data-post-cancel>${esc(t('common.cancel'))}</button></div>`}
+            </form>`;
+            return;
+        }
         if(kind === 'ride') {
             const soon = new Date(Date.now() + 86400_000);
             soon.setHours(9, 0, 0, 0);
@@ -286,6 +320,7 @@ class CircleFeed extends HTMLElement {
     async send(form) {
         if(!form.matches('[data-post-form]')) return;
         if(form.matches('[data-kind=ride]')) return this.sendRide(form);
+        if(form.matches('[data-kind=challenge]')) return this.sendChallenge(form);
         const fd = new FormData(form);
         const file = /** @type {File | null} */ (fd.get('photo'));
         const status = /** @type {HTMLElement} */ (form.querySelector('[data-post-status]'));
@@ -307,6 +342,26 @@ class CircleFeed extends HTMLElement {
     }
 
     /** A group ride: its route read here, then sent; the organiser's calendar has it. @param {HTMLFormElement} form */
+    async sendChallenge(form) {
+        const fd = new FormData(form);
+        const status = /** @type {HTMLElement} */ (form.querySelector('[data-post-status]'));
+        const button = /** @type {HTMLButtonElement} */ (form.querySelector('[type=submit]'));
+        const chosen = challenges.definition(String(fd.get('challenge') ?? ''));
+        if(!chosen) return;
+        button.disabled = true;
+        try {
+            status.textContent = t('cpost.sending');
+            await shareCircles.post({circle: String(fd.get('circle') ?? ''), text: String(fd.get('text') ?? '').trim(), challenge: chosen.event});
+            this.writing = false;
+            xf.dispatch('circles:changed', Date.now());
+            xf.dispatch('ui:toast', t('ccha.sent'));
+        } catch(err) {
+            status.textContent = err instanceof Error ? err.message : String(err);
+            button.disabled = false;
+        }
+    }
+
+    /** @param {HTMLFormElement} form */
     async sendRide(form) {
         const fd = new FormData(form);
         const status = /** @type {HTMLElement} */ (form.querySelector('[data-post-status]'));

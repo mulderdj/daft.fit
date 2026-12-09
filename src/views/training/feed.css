@@ -394,3 +394,14 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cg-place, .cg-route, .cg-count { color: var(--muted); }
 .cg-answers { margin-top: .5rem; gap: .5rem; }
 .cg-answer { flex: 1; }
+
+/* a challenge: its emblem, goals, who joined, and Join */
+.cf-post--challenge { border-left: var(--stripe-w, 4px) solid var(--accent); }
+.cc { display: grid; grid-template-columns: auto 1fr; gap: .25rem .75rem; align-items: center; margin: .5rem 0; }
+.cc p { margin: 0; }
+.cc-emblem { grid-row: span 1; }
+.cc-text { display: grid; gap: .2rem; }
+.cc-title { font-weight: 700; font-size: var(--text-l, 1.1rem); }
+.cc-goals, .cc-desc, .cc-count { color: var(--muted); }
+.cc-join, .cc-joined { grid-column: 1 / -1; margin-top: .5rem; }
+.cc-joined { color: var(--good); font-weight: 600; }
