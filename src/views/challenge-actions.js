@@ -182,6 +182,39 @@ async function activityTrack(id) {
   return trackOf(loaded.ride.samples ?? []);
 }
 
+/**
+ * The organiser withdraws their own challenge: a deletion is published and their circle
+ * posts of it taken back. Members keep the medals they earned. On a paired computer
+ * the phone signs; the computer lets go of its copy now, and gets it back from the
+ * phone if the rider says no there.
+ * @param {string} coordinate
+ * @returns {Promise<'withdrawn' | 'asked'>}
+ */
+async function withdrawChallenge(coordinate) {
+  const { challenges, shareCircles } = await backend();
+  const phone = await signingPhone();
+  if (phone) {
+    await phone.askToSign({ type: 'challenge-withdraw', coordinate });
+    challenges.forget(coordinate);
+    xf.dispatch('challenges:changed', Date.now());
+    return 'asked';
+  }
+  const { retractPosts } = await import('../daft-backend/sign-requests.js');
+  await challenges.withdraw(coordinate);
+  await retractPosts(shareCircles, coordinate);
+  xf.dispatch('challenges:changed', Date.now());
+  xf.dispatch('circles:changed', Date.now());
+  return 'withdrawn';
+}
+
+/** Takes someone else's challenge off this device (one not joined). @param {string} coordinate */
+async function forgetChallenge(coordinate) {
+  const { challenges } = await backend();
+  if (challenges.isJoined(coordinate)) throw new Error('Leave the challenge first');
+  challenges.forget(coordinate);
+  xf.dispatch('challenges:changed', Date.now());
+}
+
 /** The phone layer when this is a computer that asks its phone to sign. */
 async function signingPhone() {
   if (!platform.desktop) return null;
@@ -581,6 +614,8 @@ async function signRequestsHere() {
 }
 
 export {
+  withdrawChallenge,
+  forgetChallenge,
   cropCandidates,
   activityTrack,
   athleteNow,

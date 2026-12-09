@@ -989,9 +989,11 @@ test('Studio: one bundle, one request; the phone refuses a changed file; trophie
   const coordinate = `30009:${'a'.repeat(64)}:daft.fit:challenge:${'1'.repeat(16)}`;
   await p.layer.askToSign({ type: 'block-claim', coordinate, rideIds: ['r1'] });
   await p.layer.askToSign({ type: 'quest-claim', coordinate, partAwardIds: [] });
+  await p.layer.askToSign({ type: 'challenge-withdraw', coordinate });
+  await p.layer.askToSign({ type: 'challenge-withdraw', coordinate: 'not a challenge' });
   await p.connection.sync();
   const asked = await p.writesKv.get('sign-requests');
-  assert.deepEqual(asked.map((r) => r.type), ['studio-publish', 'trophy-case', 'quest-claim'], 'two claims for one challenge: only the newer waits');
+  assert.deepEqual(asked.map((r) => r.type), ['studio-publish', 'trophy-case', 'quest-claim', 'challenge-withdraw'], 'two claims for one challenge: only the newer waits');
   assert.equal(asked[0].bundle.assets.length, 1);
   assert.ok(p.notices.some((n) => n.kind === 'invalid' && n.collection === 'sign-requests'), 'the changed file was refused');
 });

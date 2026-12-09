@@ -458,3 +458,54 @@ test('phone signer: rides are graded again with the thresholds kept from their o
   assert.equal(seen[0].summary.lthr, 160);
   assert.deepEqual([seen[0].athlete.lthr, seen[0].athlete.runningPace], [160, 250]);
 });
+
+test('withdraw: only the organiser; a deletion is published, the copy goes for good, medals stay; remove is local', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { createSignRequests } = await import('../src/daft-backend/sign-requests.js');
+  const { assertNoSecrets } = await import('../src/daft-protocol/device-sync.js');
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const published = [];
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { assertNoSecrets(v); m.set(k, String(v)); } }; };
+  const sharing = { async publish(t) { assertNoSecrets(t); const event = finalizeEvent(t, sk); published.push(event); return { event }; }, async query() { return []; } };
+  let clock = 1_765_300_000_000;
+  const ch = createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  const mine = await ch.createV2({ id: '5'.repeat(16), title: 'Mine', sport: 'cycling', spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { gold: 10_000 } } } });
+  ch.joinChallenge(mine.coordinate);
+  const ride = { start: clock + 5000, sport: 'cycling', pauses: [], samples: Array.from({ length: 1301 }, (_, t) => ({ t, distance: t * 8, power: 200 })) };
+  await ch.autoGradeRides([{ rideId: 'r', ride, fitBytes: new TextEncoder().encode('ride'), athlete: {} }]);
+  assert.equal(ch.earned().find((e) => e.coordinate === mine.coordinate)?.medal, 'gold');
+  const other = finalizeEvent(buildChallengeTemplate(RULES, T), club);
+  const theirs = ch.keepDefinition(other);
+
+  await assert.rejects(() => ch.withdraw(theirs.coordinate), /Only the organiser/);
+
+  // through the phone: the rider's yes withdraws it and takes back only their own posts of it
+  const takenBack = [];
+  const notes = [
+    { circle: 'c1', post: 'p1', challenge: mine.event, mine: true },
+    { circle: 'c1', post: 'p2', challenge: mine.event, mine: false },
+    { circle: 'c1', post: 'p3', challenge: other, mine: true },
+  ];
+  const signer = createSignRequests({
+    challenges: ch, witnessing: {}, loadRide: async () => null, athlete: () => ({}), drop: async () => {},
+    circles: { notes: () => notes, isMine: (n) => n.mine, takeBack: async (n) => { takenBack.push(n.post); } },
+  });
+  await signer.confirm({ id: 'w', type: 'challenge-withdraw', coordinate: mine.coordinate });
+  const del = published.filter((e) => e.kind === 5).at(-1);
+  assert.deepEqual(del.tags.find((t) => t[0] === 'a'), ['a', mine.coordinate]);
+  assert.deepEqual(del.tags.find((t) => t[0] === 'e'), ['e', mine.event.id]);
+  assert.deepEqual(takenBack, ['p1']);
+  assert.equal(ch.definition(mine.coordinate), null);
+  assert.equal(ch.isJoined(mine.coordinate), false);
+  assert.equal(ch.earned().find((e) => e.coordinate === mine.coordinate)?.medal, 'gold', 'medals stay');
+  assert.throws(() => ch.keepDefinition(mine.event), /withdrawn/, 'never comes back');
+
+  // remove: someone else's, off this device only; it can be kept again later
+  const before = published.length;
+  ch.forget(theirs.coordinate);
+  assert.equal(ch.definition(theirs.coordinate), null);
+  assert.equal(published.length, before, 'nothing published');
+  assert.ok(ch.keepDefinition(other));
+});

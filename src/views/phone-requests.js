@@ -43,6 +43,7 @@ function lineFor({kind, r}) {
         const names = b.circles.map((/** @type {string} */ id) => shareCircles.get(id)?.name ?? short(id));
         return names.length ? t('ch.req.studioTo', {line, circles: names.join(', ')}) : line;
     }
+    if(r.type === 'challenge-withdraw') return t('ch.req.withdraw', {title: challenges.definition(r.coordinate)?.rules.title ?? t('ch.unknownChallenge')});
     if(r.type === 'trophy-case') return t('ch.req.trophy', {n: r.awardIds?.length ?? 0});
     if(r.type === 'block-claim' || r.type === 'quest-claim') return t('ch.req.blockClaim', {title: challenges.definition(r.coordinate)?.rules.title ?? t('ch.unknownChallenge')});
     if(r.type === 'claim') return t('ch.req.claim', {title: challenges.definition(r.coordinate)?.rules.title ?? t('ch.unknownChallenge')});

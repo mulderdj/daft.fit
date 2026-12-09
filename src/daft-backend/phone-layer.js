@@ -11,7 +11,7 @@ import { fieldsOf, healthOver, stable, withHealth } from './phone-records.js';
 
 const HEALTH_DAYS = 90;
 /** sign requests only a phone with the `studio-sign` feature takes */
-const STUDIO_TYPES = ['studio-publish', 'trophy-case', 'block-claim', 'quest-claim'];
+const STUDIO_TYPES = ['studio-publish', 'trophy-case', 'block-claim', 'quest-claim', 'challenge-withdraw'];
 
 /**
  * @param {{
