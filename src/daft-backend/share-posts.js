@@ -34,8 +34,16 @@ const DELETION_KIND = 5;
  * @param {Record<string, any>} s
  * @returns {RideToShare}
  */
-export function rideToShare(s) {
+/**
+ * @param {Record<string, any>} s a ride summary
+ * @param {{laps?: any[], pauses?: any[], thresholds?: any, gear?: string | null}} [more] from its file and the rider's profile
+ */
+export function rideToShare(s, more = {}) {
   return {
+    laps: more.laps ?? [],
+    pauses: more.pauses ?? [],
+    thresholds: more.thresholds ?? null,
+    gear: more.gear ?? null,
     sport: s.sport ?? 'cycling',
     name: s.name ?? '',
     startMs: Number(s.start),
@@ -56,25 +64,33 @@ export function rideToShare(s) {
  * start, only the fields redaction kept. A circle copy may also carry the
  * workout's steps and the FTP they were set from, so members can re-grade
  * a challenge (Phase 9b); never without power, which they describe.
+ * Pauses go in as timer stops (no records inside them), laps as laps, so the
+ * file reads back with the ride's own moving time and laps.
  * @param {RedactedRide} ride
  * @param {{workout?: any, ftp?: number}} [extra]
  * @returns {Uint8Array}
  */
+/** a sample's name where the .fit writer calls it otherwise @type {Record<string, string>} */
+const FIT_NAME = { smo2: 'saturatedHemoglobinPercent', thb: 'totalHemoglobinConc' };
+
 export function redactedFit(ride, extra = {}) {
   const start = ride.summary.startMs;
-  const records = ride.samples.map((s) => ({
-    timestamp: start + s.t * 1000,
-    power: s.power ?? undefined,
-    heartRate: s.heartRate ?? undefined,
-    cadence: s.cadence ?? undefined,
-    speed: s.speed ?? undefined,
-    distance: s.distance ?? undefined,
-    altitude: s.altitude ?? undefined,
-    lat: s.lat ?? undefined,
-    lon: s.lon ?? undefined,
-  }));
+  const at = (/** @type {number} */ t) => start + t * 1000;
+  const pauses = ride.pauses ?? [];
+  const paused = (/** @type {number} */ t) => pauses.some((p) => t >= p.start && t < p.end);
+  const records = ride.samples.filter((s) => !paused(s.t)).map((s) => {
+    /** @type {Record<string, any>} */
+    const r = { timestamp: at(s.t) };
+    for (const [k, v] of Object.entries(s)) if (k !== 't' && v != null) r[FIT_NAME[k] ?? k] = v;
+    return r;
+  });
+  const end = ride.samples.length ? ride.samples[ride.samples.length - 1].t + 1 : 0;
+  const events = pauses.length ? [{ timestamp: at(0), event: 'timer', type: 'start' },
+    ...pauses.flatMap((p) => [{ timestamp: at(p.start), event: 'timer', type: 'stop_all' }, { timestamp: at(p.end), event: 'timer', type: 'start' }]),
+    { timestamp: at(end), event: 'timer', type: 'stop_all' }] : [];
+  const laps = (ride.laps ?? []).map((l) => ({ start_time: at(l.start), timestamp: at(l.end), ...(l.trigger ? { lap_trigger: l.trigger } : {}) }));
   const withPower = ride.samples.some((s) => s.power != null);
-  const view = localActivity.encode({ records, sport: ride.summary.sport,
+  const view = localActivity.encode({ records, sport: ride.summary.sport, events, laps,
     ...(withPower && extra.workout ? { workout: extra.workout } : {}), ...(withPower && extra.ftp > 0 ? { ftp: extra.ftp } : {}) });
   return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
 }

@@ -77,7 +77,7 @@ describe('<circles-panel>', () => {
         expect(el.querySelector(`[data-circle-sees="${ID}"]`).open).toBe(true);
         el.querySelector(`[data-arg="${ID}:buddies"]`).click();
         await settle();
-        expect(mockCircles.setCategories).toHaveBeenLastCalledWith(ID, {power: false, hr: false, load: false, gps: true, file: true, notes: false});
+        expect(mockCircles.setCategories).toHaveBeenLastCalledWith(ID, expect.objectContaining({power: false, hr: false, load: false, gps: true, file: true, notes: false, gear: true, sensors: false}));
         expect(el.querySelector(`[data-circle-cat="${ID}:power"]`).checked).toBe(false);
         el.querySelector(`[data-arg="${ID}:coach"]`).click();
         await settle();

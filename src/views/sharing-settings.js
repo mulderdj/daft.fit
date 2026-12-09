@@ -10,9 +10,7 @@ import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
 const AUDIENCES = /** @type {const} */ (['private', 'circle', 'public']);
-const SWITCHES = /** @type {const} */ ([['power', 'share.catPower'], ['hr', 'share.catHr'], ['load', 'share.catLoad'], ['gps', 'share.catGps'], ['file', 'share.catFile'], ['notes', 'share.catNotes']]);
-// the rider's notes go to circles only
-const CIRCLE_ONLY = new Set(['notes']);
+import { GROUPS, CIRCLE_ONLY } from './share-switches.js';
 
 class SharingSettings extends HTMLElement {
     connectedCallback() {
@@ -118,6 +116,8 @@ class SharingSettings extends HTMLElement {
     render() {
         const s = sharePosts.getSettings();
         const ep = sharing.getEndpoints();
+        const row = (/** @type {string} */ cat, /** @type {string} */ label) => `<tr><td>${esc(t(label))}</td>${['circle', 'public'].map(a => `
+                        <td>${a === 'public' && CIRCLE_ONLY.has(cat) ? '' : `<input type="checkbox" data-share-switch="${a}:${cat}" aria-label="${esc(t(label))}, ${esc(t(`share.audience.${a}`))}" ${s.categories[/** @type {'circle' | 'public'} */ (a)][/** @type {import('../daft-protocol/share-privacy.js').ShareCategory} */ (cat)] ? 'checked' : ''}>`}</td>`).join('')}</tr>`;
         this.innerHTML = `
             ${this._flash ? `<p class="rm--note" role="status"><b>${esc(this._flash)}</b></p>` : ''}
             ${this.outboxHtml()}
@@ -130,8 +130,8 @@ class SharingSettings extends HTMLElement {
                 <thead><tr><th></th><th>${esc(t('share.audience.circle'))}</th><th>${esc(t('share.audience.public'))}</th></tr></thead>
                 <tbody>
                     <tr><td>${esc(t('share.catSummary'))}</td><td><input type="checkbox" checked disabled aria-label="${esc(t('share.catSummary'))}, ${esc(t('share.audience.circle'))}"></td><td><input type="checkbox" checked disabled aria-label="${esc(t('share.catSummary'))}, ${esc(t('share.audience.public'))}"></td></tr>
-                    ${SWITCHES.map(([cat, label]) => `<tr><td>${esc(t(label))}</td>${['circle', 'public'].map(a => `
-                        <td>${a === 'public' && CIRCLE_ONLY.has(cat) ? '' : `<input type="checkbox" data-share-switch="${a}:${cat}" aria-label="${esc(t(label))}, ${esc(t(`share.audience.${a}`))}" ${s.categories[/** @type {'circle' | 'public'} */ (a)][cat] ? 'checked' : ''}>`}</td>`).join('')}</tr>`).join('')}
+                    ${row('file', 'share.catFile')}
+                    ${GROUPS.map(g => `<tr class="rm--group"><th colspan="3" scope="rowgroup">${esc(t(g.label))}</th></tr>${g.cats.map(([cat, label]) => row(cat, label)).join('')}`).join('')}
                 </tbody>
             </table>
             <form class="rm--form rm--inline" data-sharing-form="trim">

@@ -444,7 +444,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     if (!key) throw new Error('No key for this circle yet');
     let file = null;
     if (withFile && redacted.samples.length > 0) {
-      const sealed = await encryptFile(redactedFit(redacted, { workout, ftp }));
+      // the workout with laps on, the FTP with thresholds on; both with a claim, so members can re-grade it
+      const sealed = await encryptFile(redactedFit(redacted, { workout: claim || cats.laps ? workout : undefined, ftp: claim || cats.thresholds ? ftp : undefined }));
       const [stored] = await sharing.uploadBlob(sealed.data);
       file = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key };
     }
