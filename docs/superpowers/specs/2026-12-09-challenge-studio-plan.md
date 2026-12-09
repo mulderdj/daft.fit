@@ -352,3 +352,33 @@ Only the product decisions that genuinely need your call before Batch 1 starts (
 3. **Absolute vs. personal medal scales** *(notes Q3)*: Include **both** absolute ("under 12:00", "500 km") and personal ("105% of your FTP", "90% compliance") in Studio v1, or keep v1 to absolute + workout compliance? *(Recommended: both, clearly tagged and never mixed on ordered boards.)*
 4. **Quest branching & group totals scope** *(notes Q4 & Q5)*: Confirm keeping **conditional quest branching UI** (harder/easier next stage) and **group collective goals** (e.g. *"together 10,000 km in March"*) out of Batches 1–5 (with the schema hooks reserved for a clean Batch 6), or should either move into v1? *(Recommended: reserve schema hooks now, ship UI in Batch 6.)*
 5. **Paired-desktop silent auto-awarding on phone**: When a ride recorded on a paired desktop syncs to the phone, should the phone **silently auto-sign** earned awards for already-joined challenges (matching *"signs the award without asking"*), while keeping explicit phone confirmation for publishing challenges, witnessing peers, club confirmations, and opting into public standings? *(Recommended: yes — joining the challenge is the consent.)*
+
+### 6.1 Gaps found in review (against the notes)
+
+6. **Conditions on the same ride:** `ChallengeSpecV2` holds exactly one `block`, so one challenge can't combine conditions that must hold on **one ride**:
+   - "this segment under 12:00 with average HR under 150 bpm";
+   - "this workout, outdoors, on this segment".
+   
+   The modifiers (sport, `env`, `window`) cover some cases. A `quest` with `mode: "all"` joins blocks, but its parts may be met on **different** rides. The brainstorm spoke of creators "combining building blocks", so decide one of:
+   - **(a)** allow a list of blocks that must all pass on the same ride (`block: BlockSpec[]` or `sameRide: true` on an `all` quest);
+   - **(b)** accept one block per challenge and say so in the Studio.
+   
+   *(Suggested: (a), as `sameRide: true` on quests, so the schema stays one block per definition.)*
+7. **What "personal" means, per block:**
+   - `scale` appears both on `ChallengeSpecV2` and inside `best_effort` and `workout`. Keep one place, either top level or per block.
+   - Define personal for every block, or rule it out where it has no meaning:
+     - `totals`: relative to what? Your own average over the past N weeks?
+     - `segment`: your own best time on it?
+   - Define which threshold personal medals use and when it is read: FTP, CP or threshold pace, taken at the ride's date (not today's), so the result stays fixed.
+8. **Rides before joining:** with automatic awarding, decide whether rides inside the challenge's dates but from **before** the rider joined count. Options:
+   - **(a)** only rides after joining;
+   - **(b)** every ride in the window, so joining late can award gold at once;
+   - **(c)** the creator chooses.
+   
+   For `rolling` windows, also define when the window starts: at joining, or a sliding window ending at each ride. *(Suggested: (a) by default, with (c) as a Studio option.)*
+
+### 6.2 Calls this plan makes that need confirming
+
+- **Stops on a segment count as time:** the segment time runs from start crossing to finish crossing, stops included (elapsed, not moving time), as the "stop in middle (elapsed time)" fixture implies. This is the usual segment rule; confirm it's wanted.
+- **Scope beyond the notes:** the plan adds club-confirmed awards, the clubs-list sync fix (LWW), running pace targets, zero-server standings, and phone-as-signer publishing. Each is sound, but together they grow the project well past the brainstorm. Decide which belong in this project and which become their own.
+- **Order of batches:** all UI lands in Batches 4–5, so nothing can be seen or tried until the end. Consider an earlier thin slice: protocol v2 plus the segment matcher plus medals, with a minimal Studio for segment and totals only, to try on real rides before building the rest.
