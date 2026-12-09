@@ -280,13 +280,45 @@ training-page[data-feed="circles"] .tp-empty,
 training-page[data-feed="circles"] .training--feed > :not(circle-feed),
 training-page:not([data-feed="circles"]) circle-feed { display: none; }
 
-/* which circle */
-.cf-choose {
-    display: block;
-    width: auto;
-    min-width: 12rem;
-    max-width: 100%;
-    margin-bottom: var(--space-2);
+/* which circle: a list behind the arrow on Circle feed; the native picker
+   opens on a tap, and takes any number of circles */
+.fs-circles {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+}
+.fs-circles .segmented__opt {
+    min-width: 0;
+    padding-inline-end: 2.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.fs-chev {
+    position: absolute;
+    inset-inline-end: 1rem;
+    top: 50%;
+    width: 0.55rem;
+    height: 0.55rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-70%) rotate(45deg);
+    pointer-events: none;
+    opacity: 0.8;
+}
+.fs-pick {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 2.75rem;
+    opacity: 0;
+    cursor: pointer;
+}
+.fs-circles:has(.fs-pick:focus-visible) {
+    outline: 2px solid var(--color-focus, currentColor);
+    outline-offset: 2px;
+    border-radius: inherit;
 }
 
 /* the latest comment, on a phone too */

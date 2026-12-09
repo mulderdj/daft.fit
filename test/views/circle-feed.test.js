@@ -96,15 +96,20 @@ describe('<circle-feed>', () => {
     test('a list of circles: all, or one, remembered; a circle that is gone falls back to all', () => {
         const other = 'f'.repeat(32);
         mockState.rides = [ride(), ride({circle: other, by: 'Cas'})];
+        const sw = () => { const s = document.createElement('feed-switch'); document.body.append(s); return s; };
         const pick = (x, id) => { const s = x.querySelector('[data-circle-choose]'); s.value = id; s.dispatchEvent(new Event('change', {bubbles: true})); };
-        expect([...mount().querySelectorAll('[data-circle-choose] option')].map(o => o.textContent)).toEqual(['All circles', 'Crew']);
+        expect([...sw().querySelectorAll('[data-circle-choose] option')].map(o => o.textContent)).toEqual(['All circles', 'Crew']);
         mockState.circles = [...mockState.circles, {id: other, name: '<b>Club</b>', status: 'active'}];
         document.body.innerHTML = '';
-        const el = mount(), names = x => [...x.querySelectorAll('.af-who')].map(w => w.textContent);
-        expect([...el.querySelectorAll('[data-circle-choose] option')].map(b => b.textContent)).toEqual(['All circles', 'Crew', '<b>Club</b>']);
+        const s = sw(), el = mount(), names = x => [...x.querySelectorAll('.af-who')].map(w => w.textContent);
+        expect([...s.querySelectorAll('[data-circle-choose] option')].map(b => b.textContent)).toEqual(['All circles', 'Crew', '<b>Club</b>']);
         expect(names(el)).toEqual(['Bob', 'Cas']);
-        pick(el, other);
+        expect(s.querySelector('[data-feed-view="circles"]').textContent).toBe('Circle feed');
+        pick(s, other);
         expect(names(el)).toEqual(['Cas']);
+        // the button names the circle, and picking one opens Circle feed
+        expect(s.querySelector('[data-feed-view="circles"]').textContent).toBe('<b>Club</b>');
+        expect(s.querySelector('[data-feed-view="circles"]').getAttribute('aria-pressed')).toBe('true');
         expect(names(mount())).toEqual(['Cas']);
         const opened = jest.fn();
         window.addEventListener('ride:open', e => opened(e.detail.id), {once: true});
@@ -112,7 +117,8 @@ describe('<circle-feed>', () => {
         expect(opened.mock.calls[0][0]).toContain(other);
         mockState.circles = [mockState.circles[0], {id: 'e'.repeat(32), name: 'New', status: 'active'}];
         xf.dispatch('circles:changed', 1);
-        expect(el.querySelector('[data-circle-choose]').value).toBe('all');
+        expect(s.querySelector('[data-circle-choose]').value).toBe('all');
+        expect(s.querySelector('[data-feed-view="circles"]').textContent).toBe('Circle feed');
     });
 });
 
