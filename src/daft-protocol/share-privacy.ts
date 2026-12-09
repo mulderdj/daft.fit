@@ -11,8 +11,16 @@
 // once the rider shares it; the rest goes only where its switch is on.
 
 export type ShareAudience = "private" | "circle" | "public";
-/** file: the default of "Include the ride file"; notes: the rider's own notes (circles only). wellness and plan are not used yet. */
-export type ShareCategory = "power" | "hr" | "load" | "gps" | "file" | "notes" | "wellness" | "plan";
+/**
+ * file: the default of "Include the ride file"; notes: the rider's own notes (circles only).
+ * In the file, each stream has its own switch: cadence; speed (speed and distance); elevation
+ * (altitude, also without the route); laps (laps and the workout followed); dynamics (running
+ * dynamics); sensors (temperature, muscle oxygen, breathing, left/right balance).
+ * thresholds: FTP, CP and W′, threshold heart rate and pace, so others see zones, IF and W′bal.
+ * gear: the bike or shoes ridden. wellness and plan are not used yet.
+ */
+export type ShareCategory = "power" | "hr" | "load" | "gps" | "file" | "notes" | "wellness" | "plan"
+  | "cadence" | "speed" | "elevation" | "laps" | "dynamics" | "sensors" | "thresholds" | "gear";
 export type CategorySwitches = Record<ShareCategory, boolean>;
 
 export interface PrivacyZone { lat: number; lon: number; radiusM: number }
@@ -38,7 +46,18 @@ export interface RideToShare {
   maxHrBpm?: number | null;
   tss?: number | null;
   notes?: string | null;
+  /** seconds from the start, as training/fit-records.js reads them */
+  laps?: { start: number; end: number; trigger?: string | null }[];
+  pauses?: { start: number; end: number }[];
+  thresholds?: SharedThresholds | null;
+  gear?: string | null;
 }
+/** What zones, IF and W′bal are worked out from. */
+export interface SharedThresholds { ftpW?: number; cpW?: number; wPrimeJ?: number; lthrBpm?: number; paceSPerKm?: number }
+/** running dynamics, in the file only with `dynamics` on */
+export const DYNAMICS_KEYS = ["stanceTime", "verticalOscillation", "stepLength", "verticalRatio", "stanceTimeBalance"] as const;
+/** other sensors, in the file only with `sensors` on */
+export const SENSOR_KEYS = ["leftRightBalance", "smo2", "thb", "coreTemperature", "temperature", "respirationRate"] as const;
 
 /** One sample, 1 s apart, `t` in seconds from the start (training/fit-records.js shape). */
 export interface SampleToShare {
@@ -51,6 +70,7 @@ export interface SampleToShare {
   altitude?: number | null;
   lat?: number | null;
   lon?: number | null;
+  [extra: string]: number | null | undefined;
 }
 
 export interface SharedSummary {
@@ -66,6 +86,8 @@ export interface SharedSummary {
   maxHrBpm?: number | null;
   tss?: number | null;
   notes?: string;
+  thresholds?: SharedThresholds;
+  gear?: string;
 }
 
 export const SHARE_NOTES_MAX = 2000;
@@ -85,7 +107,22 @@ export function readSharedSummary(value: unknown): SharedSummary | null {
     if (n !== null) out[k] = n;
   }
   if (typeof v.notes === "string" && v.notes.trim()) out.notes = v.notes.trim().slice(0, SHARE_NOTES_MAX);
+  const th = readThresholds(v.thresholds);
+  if (th) out.thresholds = th;
+  if (typeof v.gear === "string" && v.gear.trim()) out.gear = v.gear.trim().slice(0, 80);
   return out;
+}
+
+/** Thresholds checked field by field, within what a body does; null when none is left. */
+function readThresholds(value: unknown): SharedThresholds | null {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const out: SharedThresholds = {};
+  const keep = (k: keyof SharedThresholds, min: number, max: number) => {
+    const n = num(v[k]);
+    if (n !== null && n >= min && n <= max) out[k] = Math.round(n);
+  };
+  keep("ftpW", 30, 2500); keep("cpW", 30, 2500); keep("wPrimeJ", 1000, 100_000); keep("lthrBpm", 60, 230); keep("paceSPerKm", 90, 1200);
+  return Object.keys(out).length ? out : null;
 }
 
 export interface RedactedRide {
@@ -93,6 +130,9 @@ export interface RedactedRide {
   summary: SharedSummary;
   samples: SampleToShare[];
   hasRoute: boolean;
+  /** seconds from the start; laps only with `laps` on, pauses always (they are time, not a place) */
+  laps: { start: number; end: number; trigger?: string | null }[];
+  pauses: { start: number; end: number }[];
 }
 
 export const SHARE_TRIM_DEFAULT_M = 300;
@@ -101,15 +141,19 @@ export const SHARE_MAX_ZONES = 10;
 const ZONE_MIN_M = 100;
 const ZONE_MAX_M = 5000;
 
-export const SHARE_CATEGORIES: readonly ShareCategory[] = ["power", "hr", "load", "gps", "file", "notes", "wellness", "plan"];
+export const SHARE_CATEGORIES: readonly ShareCategory[] = ["power", "hr", "load", "gps", "file", "notes", "wellness", "plan",
+  "cadence", "speed", "elevation", "laps", "dynamics", "sensors", "thresholds", "gear"];
 const SPORTS = new Set(["cycling", "running", "swimming", "walking", "hiking", "rowing", "skiing", "multisport", "other"]);
 
 export function defaultShareSettings(): ShareSettings {
   return {
     defaultAudience: "private",
     categories: {
-      circle: { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false },
-      public: { power: false, hr: false, load: false, gps: false, file: false, notes: false, wellness: false, plan: false },
+      // cadence, speed, elevation and laps went with every file before they had switches
+      circle: { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false,
+        cadence: true, speed: true, elevation: false, laps: true, dynamics: true, sensors: false, thresholds: false, gear: false },
+      public: { power: false, hr: false, load: false, gps: false, file: false, notes: false, wellness: false, plan: false,
+        cadence: true, speed: true, elevation: false, laps: false, dynamics: false, sensors: false, thresholds: false, gear: false },
     },
     zones: [],
     trimM: SHARE_TRIM_DEFAULT_M,
@@ -232,20 +276,43 @@ export function redactForShare(
   if (cats.load) summary.tss = round(ride.tss);
   const notes = typeof ride.notes === "string" ? ride.notes.trim().slice(0, SHARE_NOTES_MAX) : "";
   if (audience === "circle" && cats.notes && notes) summary.notes = notes;
+  if (cats.thresholds) {
+    // only the thresholds of what is shared: no FTP without power, no threshold heart rate without it
+    const th = readThresholds({ ...ride.thresholds, ...(cats.power ? {} : { ftpW: null, cpW: null, wPrimeJ: null }), ...(cats.hr ? {} : { lthrBpm: null }) });
+    if (th) summary.thresholds = th;
+  }
+  const gear = typeof ride.gear === "string" ? ride.gear.trim().slice(0, 80) : "";
+  if (cats.gear && gear) summary.gear = gear;
 
   const list = samples.filter((x) => x && num(x.t) !== null);
   const mask = cats.gps ? routeMask(list, s.trimM, s.zones) : list.map(() => false);
+  const copy = (o: SampleToShare, x: SampleToShare, keys: readonly string[]) => { for (const k of keys) if (num(x[k]) !== null) o[k] = x[k]; };
   const out = list.map((x, i) => {
     const o: SampleToShare = { t: x.t };
-    for (const k of ["cadence", "speed", "distance"] as const) if (num(x[k]) !== null) o[k] = x[k];
-    if (cats.power && num(x.power) !== null) o.power = x.power;
-    if (cats.hr && num(x.heartRate) !== null) o.heartRate = x.heartRate;
+    if (cats.cadence) copy(o, x, ["cadence"]);
+    if (cats.speed) copy(o, x, ["speed", "distance"]);
+    if (cats.power) copy(o, x, ["power"]);
+    if (cats.hr) copy(o, x, ["heartRate"]);
+    if (cats.dynamics) copy(o, x, DYNAMICS_KEYS);
+    if (cats.sensors) copy(o, x, SENSOR_KEYS);
+    // altitude goes where the position goes; without the route, everywhere with its own switch.
+    // Never in the cut start and finish: a height there narrows down where it is.
+    if (cats.gps ? mask[i] : cats.elevation) copy(o, x, ["altitude"]);
     if (mask[i]) {
       o.lat = x.lat;
       o.lon = x.lon;
-      if (num(x.altitude) !== null) o.altitude = x.altitude;
     }
     return o;
   });
-  return { audience, summary, samples: out, hasRoute: mask.some(Boolean) };
+  const span = (p: unknown) => {
+    const v = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+    const a = num(v.start), b = num(v.end);
+    return a !== null && b !== null && b > a && a >= 0 ? { start: Math.round(a), end: Math.round(b) } : null;
+  };
+  const pauses = (ride.pauses ?? []).map(span).filter((p): p is { start: number; end: number } => p !== null);
+  const laps = !cats.laps ? [] : (ride.laps ?? []).map((l) => {
+    const p = span(l);
+    return p ? { ...p, trigger: typeof l.trigger === "string" ? l.trigger.slice(0, 40) : null } : null;
+  }).filter((l): l is { start: number; end: number; trigger: string | null } => l !== null);
+  return { audience, summary, samples: out, hasRoute: mask.some(Boolean), laps, pauses };
 }

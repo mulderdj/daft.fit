@@ -12,7 +12,7 @@ import {
 } from '../src/daft-protocol/share-privacy.js';
 import { buildWorkoutRecord, parseWorkoutRecord, hms } from '../src/daft-protocol/workout-record.js';
 import { createSharingController } from '../src/daft-backend/sharing.js';
-import { createSharePosts, rideToShare } from '../src/daft-backend/share-posts.js';
+import { createSharePosts, rideToShare, redactedFit } from '../src/daft-backend/share-posts.js';
 import { readRide } from '../src/training/fit-records.js';
 import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
 
@@ -47,8 +47,10 @@ function setup({ follows = [] } = {}) {
 test('settings: private by default; circles get power, heart rate, TSS and the file, public the summary; GPS and notes off', () => {
   const d = defaultShareSettings();
   assert.equal(d.defaultAudience, 'private');
-  assert.deepEqual(d.categories.circle, { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false });
-  assert.deepEqual(d.categories.public, { power: false, hr: false, load: false, gps: false, file: false, notes: false, wellness: false, plan: false });
+  assert.deepEqual(d.categories.circle, { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false,
+    cadence: true, speed: true, elevation: false, laps: true, dynamics: true, sensors: false, thresholds: false, gear: false });
+  assert.deepEqual(d.categories.public, { power: false, hr: false, load: false, gps: false, file: false, notes: false, wellness: false, plan: false,
+    cadence: true, speed: true, elevation: false, laps: false, dynamics: false, sensors: false, thresholds: false, gear: false });
   // the one switch of an older version still counts
   const old = normalizeShareSettings({ categories: { circle: { powerHr: false, gps: true }, public: { powerHr: true } } }).categories;
   assert.deepEqual([old.circle.power, old.circle.hr, old.circle.load, old.circle.gps, old.public.power, old.public.load], [false, false, false, true, true, true]);
@@ -195,4 +197,47 @@ test('feed: followed riders and self, newest first, deleted posts left out', asy
   assert.deepEqual(await nobody.feed(), []);
   await bob.close();
   await alice.sharing.close();
+});
+
+test('redact: each stream of the file has its own switch; thresholds and gear only with theirs', () => {
+  const ride = rideToShare(RIDE, {
+    laps: [{ start: 0, end: 600, trigger: 'manual' }, { start: 600, end: 1800 }], pauses: [{ start: 900, end: 960 }],
+    thresholds: { ftpW: 250, cpW: 240, wPrimeJ: 20000, lthrBpm: 165, paceSPerKm: 999999 }, gear: 'Grey gravel bike',
+  });
+  const s = defaultShareSettings();
+  const as = (cats) => redactForShare(ride, track(), 'circle', { ...s, categories: { ...s.categories, circle: { ...s.categories.circle, ...cats } } });
+  const def = as({});
+  assert.equal(def.summary.thresholds, undefined, 'thresholds are off by default');
+  assert.equal(def.summary.gear, undefined, 'and so is the bike');
+  assert.equal(def.laps.length, 2, 'laps go to circles by default');
+  assert.deepEqual(def.pauses, [{ start: 900, end: 960 }]);
+  assert.ok(!('altitude' in def.samples[0]), 'elevation is off by default');
+
+  const all = as({ thresholds: true, gear: true, sensors: true, elevation: true });
+  assert.deepEqual(all.summary.thresholds, { ftpW: 250, cpW: 240, wPrimeJ: 20000, lthrBpm: 165 }, 'an impossible pace is dropped');
+  assert.equal(all.summary.gear, 'Grey gravel bike');
+  assert.deepEqual([all.samples[5].smo2, all.samples[5].temperature, all.samples[5].altitude], [60, 18, 300.05]);
+  assert.ok(!('lat' in all.samples[5]), 'elevation without the route');
+
+  const noPower = as({ thresholds: true, power: false });
+  assert.deepEqual(noPower.summary.thresholds, { lthrBpm: 165 }, 'no FTP without power');
+  const bare = as({ cadence: false, speed: false, laps: false });
+  assert.deepEqual(Object.keys(bare.samples[0]).sort(), ['heartRate', 'power', 't']);
+  assert.deepEqual(bare.laps, []);
+  // with the route on, altitude is cut where the position is
+  const route = as({ gps: true, elevation: true });
+  assert.ok(!('altitude' in route.samples[0]) && 'altitude' in route.samples[900]);
+});
+
+test('the shared file carries pauses, laps and the extra streams, and reads back with them', () => {
+  const ride = rideToShare(RIDE, { laps: [{ start: 0, end: 600, trigger: 'manual' }, { start: 600, end: 1800 }], pauses: [{ start: 900, end: 960 }] });
+  const s = defaultShareSettings();
+  const r = redactForShare(ride, track(), 'circle', { ...s, categories: { ...s.categories, circle: { ...s.categories.circle, sensors: true } } });
+  const back = readRide(new DataView(redactedFit(r).buffer));
+  assert.deepEqual(back.pauses.map((p) => [p.start, p.end]), [[900, 960]]);
+  assert.equal(back.laps.length, 2);
+  assert.equal(back.laps[0].trigger, 'manual');
+  assert.equal(back.samples[100].smo2, 60);
+  assert.equal(back.samples[100].temperature, 18);
+  assert.equal(back.samples[100].cadence, 90);
 });

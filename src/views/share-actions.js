@@ -14,20 +14,39 @@ import { readRide } from '../training/fit-records.js';
 import { platform } from '../platform/index.js';
 
 /** @typedef {{audience: 'public' | 'circle', circle?: string, withFile: boolean, categories?: Record<string, boolean>}} ShareChoice categories: for this ride only */
+/** @typedef {{summary: Record<string, any>, samples: any[], laps?: any[], pauses?: any[], workout?: any, ftp?: number | null, thresholds?: any, gear?: string | null}} LoadedRide */
 
 const backend = () => import('../daft-backend/index.js');
 
 /**
  * A ride's summary and its 1 s samples, from this device's own history.
  * @param {string} id
- * @returns {Promise<{summary: Record<string, any>, samples: any[], workout?: any, ftp?: number | null} | null>}
+ * With its laps and pauses, the thresholds it was ridden at and the bike or
+ * shoes: what the share switches may let go along.
+ * @returns {Promise<LoadedRide | null>}
  */
 async function loadRide(id) {
   const summary = (await history.summaries()).find((s) => s.id === id);
   if (!summary) return null;
   const file = await history.rideFile(id).catch(() => null);
   const read = file?.view ? readRide(file.view) : null;
-  return { summary, samples: read?.samples ?? [], workout: read?.workout ?? null, ftp: read?.ftp ?? null };
+  const { rideSource } = await import('./analysis/ride-source.js');
+  const ctx = await rideSource.context(summary).catch(() => null);
+  const ftp = summary.ftp > 0 ? summary.ftp : read?.ftp ?? ctx?.ftp ?? null;
+  const thresholds = { ftpW: ftp, cpW: ctx?.cp, wPrimeJ: ctx?.wprime, lthrBpm: ctx?.lthr, paceSPerKm: ctx?.runningPace };
+  return { summary, samples: read?.samples ?? [], laps: read?.laps ?? [], pauses: read?.pauses ?? [], workout: read?.workout ?? null,
+    ftp: read?.ftp ?? null, thresholds, gear: await gearOf(id, summary).catch(() => null) };
+}
+
+/** the bike or shoes of a ride, by name @param {string} id @param {Record<string, any>} summary */
+async function gearOf(id, summary) {
+  const { rideSource } = await import('./analysis/ride-source.js');
+  if (/run|walk|hik/.test(String(summary.sport ?? ''))) {
+    const s = await rideSource.shoes(id);
+    return s.shoes.find((x) => x.id === s.counts)?.name ?? null;
+  }
+  const b = await rideSource.bikes(id);
+  return b.bikes.find((x) => x.id === b.counts)?.name ?? null;
 }
 
 /** Whether this ride lives on the rider's phone, seen from a computer. @param {string} id */
@@ -39,12 +58,12 @@ async function isPhoneRide(id) {
 
 /**
  * Shares a ride of this device: redacted, signed here, sent to the rider's relays.
- * @param {{summary: Record<string, any>, samples: any[], workout?: any, ftp?: number | null}} ride @param {ShareChoice} choice
+ * @param {LoadedRide} ride @param {ShareChoice} choice
  */
-async function shareHere({ summary, samples, workout = null, ftp = null }, choice) {
+async function shareHere({ summary, samples, workout = null, ftp = null, laps, pauses, thresholds, gear }, choice) {
   const { sharePosts, shareCircles, challenges } = await backend();
   const { rideToShare } = await import('../daft-backend/share-posts.js');
-  const args = { rideId: String(summary.id), ride: rideToShare(summary), samples, withFile: choice.withFile, ...(choice.categories ? { categories: choice.categories } : {}) };
+  const args = { rideId: String(summary.id), ride: rideToShare(summary, { laps, pauses, thresholds, gear }), samples, withFile: choice.withFile, ...(choice.categories ? { categories: choice.categories } : {}) };
   if (choice.audience === 'public') return sharePosts.sharePublic(args);
   if (!choice.circle) throw new Error('Pick a circle');
   // Phase 9b: a challenge claimed for this ride goes with it, so circle members can witness it

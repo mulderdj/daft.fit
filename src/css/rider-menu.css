@@ -505,3 +505,59 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .ch-slider span { display: flex; justify-content: space-between; gap: var(--space-2); }
 .ch-slider input[type="range"] { width: 100%; min-height: var(--tap); }
 .ch-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+
+/* ---------- share switches, grouped ---------- */
+
+.rm--table .rm--group th,
+.rm--group-title,
+.share-dialog__group-title {
+    margin: var(--space-3) 0 0;
+    padding-top: var(--space-2);
+    font-size: var(--text-s);
+    font-weight: 600;
+    color: var(--muted);
+    text-align: start;
+}
+
+.share-dialog {
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.share-dialog__group {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    column-gap: var(--space-3);
+}
+
+.share-dialog__group-title {
+    grid-column: 1 / -1;
+}
+
+.share-dialog .rm--check {
+    align-items: flex-start;
+    margin-top: var(--space-1);
+}
+
+.share-dialog .rm--check input {
+    flex: none;
+    margin-top: 2px;
+}
+
+.share-dialog .rm--check input:disabled + span {
+    opacity: 0.5;
+}
+
+.share-dialog__hint {
+    display: block;
+    font-size: var(--text-s);
+    color: var(--muted);
+}
+
+.share-dialog__shares {
+    margin-top: var(--space-3);
+}
+
+.share-dialog__shares .rm--note {
+    margin: var(--space-1) 0 0;
+}

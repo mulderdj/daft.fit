@@ -1,18 +1,26 @@
 // @ts-check
 //
-// The Share dialog of a ride (Phase 9): who sees it (Public or one of the
-// rider's circles), whether its file goes along, and in plain words what that
-// shares, before anything leaves. Settings, circles and servers are in
-// Account, Sharing.
+// The Share dialog of a ride (Phase 9): who sees it (Public and any of the
+// rider's circles, several at once), what goes along, and in plain words what
+// each of them gets, before anything leaves. Settings, circles and servers
+// are in Account, Sharing.
+//
+// Each audience starts from its own switches. A switch all of them have the
+// same way shows that; one they differ on shows a dash ("as each has it")
+// until the rider sets it for this ride, for all of them.
 //
 
 import { t } from '../i18n/index.js';
 import { xf } from '../functions.js';
 import { shareRide, isPhoneRide, loadRide, canAskPhone } from './share-actions.js';
-import { redactForShare } from '../daft-protocol/share-privacy.js';
+import { redactForShare, DYNAMICS_KEYS, SENSOR_KEYS } from '../daft-protocol/share-privacy.js';
+import { GROUPS, FILE_ONLY, CIRCLE_ONLY, HINTS } from './share-switches.js';
+// the dialog is itself loaded on demand, so the backend can come along statically
+import { sharing, sharePosts, shareCircles } from '../daft-backend/index.js';
+import { rideToShare } from '../daft-backend/share-posts.js';
 
-/** what can be switched for one ride; notes go to circles only */
-const ONE_RIDE = /** @type {const} */ ([['power', 'share.catPower'], ['hr', 'share.catHr'], ['load', 'share.catLoad'], ['gps', 'share.catGps'], ['notes', 'share.catNotes']]);
+/** the audiences chosen last time, so a rider who always shares with the same circle doesn't choose again */
+const LAST_KEY = 'daft.share.lastTo';
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
@@ -28,10 +36,47 @@ function sharesText(r, withFile) {
   if (r.summary.avgPowerW !== undefined) parts.push(t('share.partPower'));
   if (r.summary.avgHrBpm !== undefined) parts.push(t('share.partHr'));
   if (r.summary.tss !== undefined) parts.push(t('share.partLoad'));
+  if (r.summary.thresholds) parts.push(t('share.partThresholds'));
+  if (r.summary.gear) parts.push(t('share.partGear'));
   if (r.summary.notes) parts.push(t('share.partNotes'));
   if (r.hasRoute) parts.push(t('share.partRoute'));
-  if (withFile && r.samples.length) parts.push(t('share.partFile'));
+  if (withFile && r.samples.length) {
+    const has = (/** @type {readonly string[]} */ keys) => r.samples.some((s) => keys.some((k) => s[k] != null));
+    const streams = /** @type {Array<[readonly string[], string]>} */ ([[['power'], 'share.partPower'], [['heartRate'], 'share.partHr'],
+      [['cadence'], 'share.partCadence'], [['speed', 'distance'], 'share.partSpeed'], [['altitude'], 'share.partElevation'],
+      [DYNAMICS_KEYS, 'share.partDynamics'], [SENSOR_KEYS, 'share.partSensors']])
+      .filter(([keys]) => has(keys)).map(([, label]) => t(label));
+    if (r.laps.length) streams.push(t('share.partLaps'));
+    parts.push(streams.length ? t('share.partFileWith', { what: streams.join(', ') }) : t('share.partFile'));
+  }
   return t('share.shares', { what: parts.join(', ') });
+}
+
+/**
+ * Which switches mean something for this ride: no "running dynamics" on a
+ * ride without them. Null: not known (a phone's ride), all of them.
+ * @param {Awaited<ReturnType<typeof loadRide>>} ride
+ * @returns {Set<string> | null}
+ */
+function relevant(ride) {
+  if (!ride) return null;
+  const s = ride.samples ?? [];
+  const has = (/** @type {readonly string[]} */ keys) => s.some((x) => keys.some((k) => x[k] != null));
+  const out = new Set(['load']);
+  if (s.length) out.add('file');
+  if (has(['power']) || ride.summary.avgPowerW > 0 || ride.summary.avgPower > 0) out.add('power');
+  if (has(['heartRate']) || ride.summary.avgHr > 0 || ride.summary.avgHrBpm > 0) out.add('hr');
+  if (has(['cadence'])) out.add('cadence');
+  if (has(['speed', 'distance'])) out.add('speed');
+  if (has(['altitude'])) out.add('elevation');
+  if (has(['lat'])) out.add('gps');
+  if ((ride.laps ?? []).length || ride.workout) out.add('laps');
+  if (has(DYNAMICS_KEYS)) out.add('dynamics');
+  if (has(SENSOR_KEYS)) out.add('sensors');
+  if (out.has('power') || out.has('hr')) out.add('thresholds');
+  if (ride.gear) out.add('gear');
+  if (String(ride.summary.notes ?? '').trim()) out.add('notes');
+  return out;
 }
 
 /**
@@ -40,8 +85,6 @@ function sharesText(r, withFile) {
  */
 async function openShareDialog(rideId) {
   if (typeof document === 'undefined') return;
-  const { sharing, sharePosts, shareCircles } = await import('../daft-backend/index.js');
-  const { rideToShare } = await import('../daft-backend/share-posts.js');
   const phone = await isPhoneRide(rideId);
   if (phone && !(await canAskPhone())) {
     xf.dispatch('ui:toast', { text: t('share.phoneNoScope'), tone: 'warn', duration: 8000 });
@@ -51,35 +94,47 @@ async function openShareDialog(rideId) {
   const servers = sharing.getEndpoints();
   const circles = shareCircles.list().filter((c) => c.status === 'active');
   const shared = sharePosts.posts().some((p) => p.rideId === rideId);
+  const shows = relevant(ride);
+  const audiences = [{ key: 'public', name: t('share.public') }, ...circles.map((c) => ({ key: `circle:${c.id}`, name: c.name }))];
+  /** @type {string[]} */
+  let last = [];
+  try { last = JSON.parse(localStorage.getItem(LAST_KEY) ?? '[]'); } catch { /* none yet */ }
+  const startWith = new Set((Array.isArray(last) ? last : []).filter((k) => audiences.some((a) => a.key === k)));
+  if (!startWith.size && !circles.length) startWith.add('public');
 
   /** @type {HTMLDialogElement | null} */
   let dlg = document.querySelector('#dialog--share');
   if (!dlg) {
     dlg = document.createElement('dialog');
     dlg.id = 'dialog--share';
-    dlg.className = 'dialog confirm-dialog';
+    dlg.className = 'dialog confirm-dialog share-dialog';
     dlg.setAttribute('aria-labelledby', 'share-dialog-title');
     document.body.append(dlg);
   }
   const d = dlg;
   const noServers = !phone && servers.relays.length === 0;
+  const box = (/** @type {string} */ cat, /** @type {string} */ label) => {
+    const hint = HINTS[/** @type {keyof typeof HINTS} */ (cat)];
+    return `<label class="rm--check" data-cat-row="${cat}"><input type="checkbox" name="cat" value="${cat}"> <span>${esc(t(label))}${hint ? `<small class="share-dialog__hint">${esc(t(hint))}</small>` : ''}</span></label>`;
+  };
   d.innerHTML = `
     <h2 id="share-dialog-title" class="card__title">${esc(t('share.title'))}</h2>
     ${noServers ? `<p class="confirm-dialog__msg">${esc(t('share.noRelays'))}</p>` : `
     <form method="dialog" class="rm--form" data-share-form>
-      <fieldset class="rm--choices">
+      <fieldset class="rm--choices share-dialog__who">
         <legend>${esc(t('share.who'))}</legend>
-        <label class="rm--check"><input type="radio" name="to" value="public" checked> <span>${esc(t('share.public'))}</span></label>
-        ${circles.map((c) => `<label class="rm--check"><input type="radio" name="to" value="circle:${esc(c.id)}"> <span>${esc(c.name)}</span></label>`).join('')}
+        ${audiences.map((a) => `<label class="rm--check"><input type="checkbox" name="to" value="${esc(a.key)}" ${startWith.has(a.key) ? 'checked' : ''}> <span>${esc(a.name)}</span></label>`).join('')}
       </fieldset>
-      ${phone ? '' : `<fieldset class="rm--choices" data-share-cats>
+      <fieldset class="rm--choices share-dialog__what" data-share-cats>
         <legend>${esc(t('share.thisRide'))}</legend>
-        ${ONE_RIDE.map(([cat, label]) => `<label class="rm--check" data-cat-row="${cat}"><input type="checkbox" name="cat" value="${cat}"> <span>${esc(t(label))}</span></label>`).join('')}
-      </fieldset>`}
-      <label class="rm--check">
-        <input type="checkbox" name="withFile"> <span>${esc(t('share.withFile'))}</span>
-      </label>
-      <p class="rm--note" data-share-what role="status"></p>
+        ${box('file', 'share.catFile')}
+        ${phone ? '' : GROUPS.map((g) => `<div class="share-dialog__group" data-share-group="${g.id}">
+          <p class="share-dialog__group-title">${esc(t(g.label))}</p>
+          ${g.cats.map(([cat, label]) => box(cat, label)).join('')}
+        </div>`).join('')}
+        <p class="rm--note" data-share-mixed hidden>${esc(t('share.mixedNote'))}</p>
+      </fieldset>
+      <div class="share-dialog__shares" data-share-what role="status" aria-live="polite"></div>
       <p class="rm--note">${esc(phone ? t('share.viaPhone') : t('share.copiesNote'))}</p>
     </form>`}
     <div class="confirm-dialog__actions">
@@ -89,49 +144,82 @@ async function openShareDialog(rideId) {
     </div>`;
 
   const form = /** @type {HTMLFormElement | null} */ (d.querySelector('[data-share-form]'));
+  const okBtn = /** @type {HTMLButtonElement | null} */ (d.querySelector('[data-share="ok"]'));
   const cats = () => (form ? /** @type {HTMLInputElement[]} */ ([...form.querySelectorAll('input[name="cat"]')]) : []);
-  const choice = () => {
-    const fd = new FormData(/** @type {HTMLFormElement} */ (form));
-    const to = String(fd.get('to') ?? 'public');
-    // phone rides: the phone uses the circle's own switches
-    const categories = phone ? undefined : Object.fromEntries(cats().filter((i) => !i.disabled).map((i) => [i.value, i.checked]));
-    return to.startsWith('circle:')
-      ? { audience: /** @type {const} */ ('circle'), circle: to.slice(7), withFile: fd.get('withFile') === 'on', categories }
-      : { audience: /** @type {const} */ ('public'), withFile: fd.get('withFile') === 'on', categories };
+  /** what the rider set for this ride, for all chosen audiences */
+  /** @type {Map<string, boolean>} */
+  const set = new Map();
+  const chosen = () => (form ? /** @type {HTMLInputElement[]} */ ([...form.querySelectorAll('input[name="to"]:checked')]).map((i) => i.value) : []);
+  /** an audience's switches for this ride: its own, then what was set here @param {string} key */
+  const effective = (key) => {
+    const base = key.startsWith('circle:') ? shareCircles.categoriesOf(key.slice(7)) : sharePosts.getSettings().categories.public;
+    /** @type {Record<string, boolean>} */
+    const out = { ...base, ...Object.fromEntries(set) };
+    if (!key.startsWith('circle:')) for (const c of CIRCLE_ONLY) out[c] = false;
+    if (shows && !shows.has('file')) out.file = false;   // an imported ride without its file here
+    return out;
   };
-  // who sees it chosen: the switches as that circle (or Public) has them
-  const fill = () => {
+  /** one share per chosen audience @param {string} key */
+  const choiceFor = (key) => {
+    const e = effective(key);
+    const categories = phone ? undefined : e;   // phone rides: the phone uses the circle's own switches
+    return key.startsWith('circle:')
+      ? { audience: /** @type {const} */ ('circle'), circle: key.slice(7), withFile: !!e.file, categories }
+      : { audience: /** @type {const} */ ('public'), withFile: !!e.file, categories };
+  };
+
+  const sync = () => {
     if (!form) return;
-    const c = choice();
-    const now = c.circle ? shareCircles.categoriesOf(c.circle) : sharePosts.getSettings().categories.public;
+    const keys = chosen();
+    const all = keys.map(effective);
+    let mixed = false;
     for (const i of cats()) {
-      const off = c.audience === 'public' && i.value === 'notes';
-      i.disabled = off;
-      i.checked = !off && now[/** @type {keyof typeof now} */ (i.value)];
-      /** @type {HTMLElement} */ (i.closest('label')).hidden = off || (i.value === 'notes' && !ride?.summary?.notes);
+      const cat = i.value;
+      const vals = all.map((e) => !!e[cat]);
+      const on = vals.length > 0 && vals.every(Boolean), off = vals.every((v) => !v);
+      i.checked = on;
+      i.indeterminate = !on && !off;
+      if (i.indeterminate) mixed = true;
+      const onlyPublic = keys.length > 0 && keys.every((k) => !k.startsWith('circle:'));
+      const fileOff = all.length > 0 && all.every((e) => !e.file);
+      i.disabled = !keys.length || (CIRCLE_ONLY.has(cat) && onlyPublic) || (FILE_ONLY.has(cat) && fileOff) || (cat === 'file' && !!shows && !shows.has('file'));
+      const row = /** @type {HTMLElement} */ (i.closest('label'));
+      if (cat === 'file' && shows && !shows.has('file') && !row.querySelector('small')) {
+        row.querySelector('span')?.insertAdjacentHTML('beforeend', `<small class="share-dialog__hint">${esc(t('share.hintNoFile'))}</small>`);
+      }
+      row.hidden = (!!shows && !shows.has(cat) && cat !== 'file') || (CIRCLE_ONLY.has(cat) && onlyPublic);
     }
-    // a ride without its file on this device (an imported .fit) has nothing to attach
-    const file = /** @type {HTMLInputElement} */ (form.querySelector('input[name="withFile"]'));
-    file.disabled = !phone && !ride?.samples?.length;
-    file.checked = !file.disabled && !!now.file;
+    for (const g of form.querySelectorAll('[data-share-group]')) {
+      /** @type {HTMLElement} */ (g).hidden = ![...g.querySelectorAll('[data-cat-row]')].some((r) => !/** @type {HTMLElement} */ (r).hidden);
+    }
+    const note = /** @type {HTMLElement | null} */ (form.querySelector('[data-share-mixed]'));
+    if (note) note.hidden = !mixed;
+    if (okBtn) {
+      okBtn.disabled = !keys.length;
+      okBtn.textContent = phone ? t('share.askPhone') : keys.length > 1 ? t('share.shareWith', { n: keys.length }) : t('share.shareBtn');
+    }
+    describe(keys);
   };
-  const describe = () => {
+  const describe = (/** @type {string[]} */ keys) => {
     const what = d.querySelector('[data-share-what]');
-    if (!what || !form) return;
-    if (!ride) { what.textContent = ''; return; }
-    const c = choice();
+    if (!what) return;
+    if (!keys.length) { what.innerHTML = `<p class="rm--note">${esc(t('share.chooseWho'))}</p>`; return; }
+    if (!ride) { what.innerHTML = ''; return; }
     const s = sharePosts.getSettings();
-    const base = c.circle ? shareCircles.categoriesOf(c.circle) : s.categories.public;
-    const settings = { ...s, categories: { ...s.categories, [c.audience]: { ...base, ...c.categories } } };
-    const r = redactForShare(rideToShare(ride.summary), ride.samples, c.audience, settings);
-    what.textContent = sharesText(r, c.withFile);
+    what.innerHTML = keys.map((key) => {
+      const c = choiceFor(key);
+      const settings = { ...s, categories: { ...s.categories, [c.audience]: { ...s.categories[c.audience], ...c.categories } } };
+      const r = redactForShare(rideToShare(ride.summary, ride), ride.samples, c.audience, settings);
+      const name = audiences.find((a) => a.key === key)?.name ?? '';
+      return `<p class="rm--note"><strong>${esc(name)}</strong>: ${esc(sharesText(r, c.withFile))}</p>`;
+    }).join('');
   };
   form?.addEventListener('change', (e) => {
-    if (/** @type {HTMLInputElement} */ (e.target).name === 'to') fill();
-    describe();
+    const i = /** @type {HTMLInputElement} */ (e.target);
+    if (i.name === 'cat') set.set(i.value, i.checked);
+    sync();
   });
-  fill();
-  describe();
+  sync();
 
   return new Promise((resolve) => {
     const done = () => { d.removeEventListener('click', onClick); if (d.open) d.close(); resolve(undefined); };
@@ -139,16 +227,36 @@ async function openShareDialog(rideId) {
       const act = /** @type {Element} */ (e.target).closest?.('[data-share]')?.getAttribute('data-share');
       if (!act) return;
       if (act === 'cancel') return done();
-      try {
-        if (act === 'unshare') {
+      if (act === 'unshare') {
+        try {
           await sharePosts.unshare(rideId);
           xf.dispatch('ui:toast', t('share.takenBack'));
-        } else {
-          const result = await shareRide(rideId, choice(), ride);
-          xf.dispatch('ui:toast', t(`share.result.${result}`));
+        } catch (err) {
+          xf.dispatch('ui:toast', { text: err instanceof Error ? err.message : String(err), tone: 'warn', duration: 8000 });
         }
-      } catch (err) {
-        xf.dispatch('ui:toast', { text: err instanceof Error ? err.message : String(err), tone: 'warn', duration: 8000 });
+        return done();
+      }
+      const keys = chosen();
+      if (!keys.length) return;
+      if (okBtn) okBtn.disabled = true;
+      try { localStorage.setItem(LAST_KEY, JSON.stringify(keys)); } catch { /* private mode */ }
+      /** @type {string[]} */
+      const results = [];
+      /** @type {string[]} */
+      const failed = [];
+      // one after the other: each circle's copy is sealed with its own key
+      for (const key of keys) {
+        try {
+          results.push(await shareRide(rideId, choiceFor(key), ride));
+        } catch (err) {
+          const name = audiences.find((a) => a.key === key)?.name ?? key;
+          failed.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (failed.length) xf.dispatch('ui:toast', { text: t('share.failedFor', { what: failed.join('; ') }), tone: 'warn', duration: 10000 });
+      if (results.length) {
+        const one = results.every((r) => r === results[0]) ? results[0] : 'waiting';
+        xf.dispatch('ui:toast', results.length > 1 && one === 'shared' ? t('share.result.sharedMany', { n: results.length }) : t(`share.result.${one}`));
       }
       done();
     };
@@ -158,4 +266,4 @@ async function openShareDialog(rideId) {
   });
 }
 
-export { openShareDialog, sharesText };
+export { openShareDialog, sharesText, relevant };

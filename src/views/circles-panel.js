@@ -11,6 +11,7 @@ import { daftBackend, shareCircles } from '../daft-backend/index.js';
 import { circleInviteUrl, parseCircleInviteUrl } from '../daft-protocol/circles.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { xf } from '../functions.js';
+import { GROUPS } from './share-switches.js';
 
 /** @param {unknown} s */
 function esc(s) {
@@ -25,11 +26,12 @@ function esc(s) {
 
 // What a circle sees: the switches, and two ways to set them at once. Distance,
 // time and climbing always go along. The ride file carries the map and charts.
-const SEES = /** @type {const} */ ([['power', 'share.catPower'], ['hr', 'share.catHr'], ['load', 'share.catLoad'], ['gps', 'share.catGps'], ['file', 'share.catFile'], ['notes', 'share.catNotes']]);
 const RULES = /** @type {const} */ ([['announce', 'share.ruleAnnounce'], ['rides', 'share.ruleRides'], ['challenges', 'share.ruleChallenges']]);
 const PRESETS = {
-  coach: { power: true, hr: true, load: true, gps: true, file: true, notes: true },
-  buddies: { power: false, hr: false, load: false, gps: true, file: true, notes: false },
+  coach: { power: true, hr: true, load: true, gps: true, file: true, notes: true,
+    cadence: true, speed: true, elevation: true, laps: true, dynamics: true, sensors: true, thresholds: true, gear: true },
+  buddies: { power: false, hr: false, load: false, gps: true, file: true, notes: false,
+    cadence: true, speed: true, elevation: true, laps: true, dynamics: false, sensors: false, thresholds: false, gear: true },
 };
 
 const short = (/** @type {string} */ pk) => `${pk.slice(0, 8)}…${pk.slice(-4)}`;
@@ -254,10 +256,13 @@ class CirclesPanel extends HTMLElement {
     const now = shareCircles.categoriesOf?.(c.id);
     if (!now) return '';
     const id = esc(c.id);
+    const check = (/** @type {string} */ cat, /** @type {string} */ label) =>
+      `<label class="rm--check"><input type="checkbox" data-circle-cat="${id}:${cat}" ${now[cat] ? 'checked' : ''}> <span>${esc(t(label))}</span></label>`;
     return `<details class="rm--sees" data-circle-sees="${id}" ${this._open.has(c.id) ? 'open' : ''}>
       <summary>${esc(t('share.circleSees'))}</summary>
       <p class="rm--note">${esc(t(c.categories ? 'share.circleOwn' : 'share.circleDefault'))} ${esc(t('share.catsNote'))}</p>
-      ${SEES.map(([cat, label]) => `<label class="rm--check"><input type="checkbox" data-circle-cat="${id}:${cat}" ${now[cat] ? 'checked' : ''}> <span>${esc(t(label))}</span></label>`).join('')}
+      ${check('file', 'share.catFile')}
+      ${GROUPS.map((g) => `<p class="rm--group-title">${esc(t(g.label))}</p>${g.cats.map(([cat, label]) => check(cat, label)).join('')}`).join('')}
       <div class="cluster">
         <button type="button" class="btn rm--btn" data-daft-act="circle-preset" data-arg="${id}:coach">${esc(t('share.presetCoach'))}</button>
         <button type="button" class="btn rm--btn" data-daft-act="circle-preset" data-arg="${id}:buddies">${esc(t('share.presetBuddies'))}</button>
