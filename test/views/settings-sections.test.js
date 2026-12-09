@@ -14,7 +14,7 @@ jest.mock('../../src/views/account-backup.js', () => ({}));
 
 import { xf } from '../../src/functions.js';
 import { showSettingsSection } from '../../src/views/settings-sections.js';
-import { pageFromHash, settingsSectionFromHash } from '../../src/views/navigation.js';
+import { pageFromHash, settingsSectionFromHash, navigateBack, startNavigation } from '../../src/views/navigation.js';
 
 afterEach(() => { document.body.innerHTML = ''; mockPlatform.android = false; });
 
@@ -86,5 +86,28 @@ describe('Settings sections', () => {
         showSettingsSection('');
         expect([view.dataset.open, devices.hidden]).toEqual(['devices', false]);
         delete window.matchMedia;
+    });
+
+    test('Back on a phone steps out of a section to the list, then leaves Settings', () => {
+        startNavigation();
+        document.body.innerHTML = `<div id="settings-page" class="page active" page="settings"><div class="settings">
+            <nav class="settings__index"><a data-settings-link="devices"></a></nav>
+            <section data-settings-section="devices"></section></div></div>`;
+        xf.dispatch('db:page', {page: 'progress'});
+        xf.dispatch('db:page', {page: 'settings'});
+        history.replaceState(null, '', '#settings/devices');
+        showSettingsSection('devices');
+        const pages = [];
+        const ac = new AbortController();
+        xf.sub('ui:page-set', p => pages.push(p), {signal: ac.signal});
+
+        expect(navigateBack()).toBe(true);
+        expect(location.hash).toBe('#settings');
+        expect(document.querySelector('.settings').dataset.open).toBe('');
+        expect(pages).toEqual([]);
+
+        expect(navigateBack()).toBe(true);
+        expect(pages).toEqual(['progress']);
+        ac.abort();
     });
 });

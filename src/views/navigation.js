@@ -158,6 +158,14 @@ function navigateBack() {
         showYouSection('');
         return true;
     }
+    // an open Settings section on a phone steps back to the Settings list
+    // (from 900 px the list is a sidebar beside it: Back leaves Settings)
+    if(currentPage === 'settings' && typeof location !== 'undefined' && settingsSectionFromHash(location.hash)
+        && !(typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches)) {
+        try { history.replaceState({page: 'settings'}, '', '#settings'); } catch(_) {}
+        window.dispatchEvent(new CustomEvent('settings:section', {detail: ''}));
+        return true;
+    }
     if(pageStack.length > 1) {
         pageStack.pop();
         const prev = pageStack[pageStack.length - 1];
