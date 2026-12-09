@@ -1,16 +1,16 @@
 // @ts-check
 //
-// <challenges-panel>: Clubs, Challenges, the builder, Verify in Training
-// Circles and the Trophy Case (Phase 9b Batch 3).
+// <challenges-panel>: Active challenges, Challenge Studio, Clubs & Organisers,
+// Verify in Training Circles, and the Trophy Case (Phase 9b + Challenge Studio
+// Slice 1).
 //
-//   section="challenges"   You > Challenges & Trophy Case: join or add,
-//                          challenges, the builder, the Trophy Case
-//   section="clubs"        You > Circles & clubs: your clubs and Verify
+//   section="challenges"   You > Challenges & Trophy Case
+//   section="clubs"        You > Circles & clubs: Verify in Training Circles
 //   (no section)           all of it
 //
-// Plain words on every line: clubs, challenges, Invite QR, DAFT.fit ID. No
-// keys, event kinds or server names. A club counts only because the rider
-// added it; removing it never deletes a ride.
+// Plain words on every line: zero Nostr/crypto jargon, zero emojis, clean 412 px
+// mobile layout. Local completions are checked automatically; outbound Nostr
+// awards (kind 8) are published only on explicit rider confirmation.
 
 import { xf } from '../functions.js';
 import jsQR from 'jsqr';
@@ -20,8 +20,10 @@ import { renderQrSvg } from '../daft-backend/qr-code.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { proofHeadline } from './challenge-check.js';
-import { publishChallenge, verifyPost } from './challenge-actions.js';
+import { publishChallenge, publishEarnedAward, refreshActiveProgress, verifyPost } from './challenge-actions.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
+import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
+import './challenge-studio.js';
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
@@ -31,13 +33,12 @@ const TIERS = /** @type {const} */ (['bronze', 'silver', 'gold']);
 const TROPHY_MAX = 4;
 const SCAN_EVERY_MS = 250;
 
-/** Goal templates: the sliders each one shows. */
+/** Goal templates for the classic 1-goal offline builder. */
 const TEMPLATES = {
   distance: { sport: 'cycling', goals: { minDistanceM: 60_000, minClimbM: 800 } },
   pacing: { sport: 'cycling', goals: { minDurationS: 5400, minCompliancePct: 85, maxDriftTenths: 50 } },
   block: { sport: 'cycling', goals: { minSessions: 4, windowDays: 28, minDurationS: 3600 } },
 };
-/** slider: [min, max, step, unit scale] */
 const SLIDERS = {
   minDistanceM: [10_000, 300_000, 5_000],
   minClimbM: [0, 5_000, 100],
@@ -48,8 +49,12 @@ const SLIDERS = {
   windowDays: [7, 84, 7],
 };
 
-/** What a challenge asks, in one line. @param {any} r */
-function goalsText(r) {
+/** What a challenge asks, in one line (supports both v1 rules and v2 challenges). @param {any} cOrRules */
+function goalsText(cOrRules) {
+  if (!cOrRules) return '';
+  if (cOrRules.spec) return v2GoalsText(cOrRules.spec);
+  if (cOrRules.block) return v2GoalsText(cOrRules);
+  const r = cOrRules.rules ?? cOrRules;
   const parts = [];
   if (r.minDistanceM) parts.push(t('ch.goal.distance', { km: Math.round(r.minDistanceM / 1000) }));
   if (r.minClimbM) parts.push(t('ch.goal.climb', { m: r.minClimbM }));
@@ -84,6 +89,8 @@ class ChallengesPanel extends HTMLElement {
     this._previewLink = '';
     /** @type {string | null} */ this._qrFor = null;
     /** @type {any} */ this._builder = null;
+    this._studio = false;
+    /** @type {Record<string, any>} */ this._progress = {};
     /** @type {any[] | null} */ this._circlePosts = null;
     this._verified = new Set();
     /** @type {any} */ this._clubCard = null;
@@ -91,15 +98,26 @@ class ChallengesPanel extends HTMLElement {
     this.addEventListener('submit', (e) => this.onSubmit(e), signal);
     this.addEventListener('input', (e) => this.onInput(e), signal);
     this.addEventListener('change', (e) => this.onInput(e), signal);
+    this.addEventListener('studio:close', () => { this._studio = false; this.refreshProgress(); this.render(); }, signal);
+    this.addEventListener('studio:classic', () => { this._studio = false; this._builder = { step: 1 }; this.render(); }, signal);
     xf.sub('challenges:changed', () => this.render(), signal);
     this._offLocale = onLocaleChange(() => this.render());
     this.render();
+    if (this.getAttribute('section') !== 'clubs') this.refreshProgress();
   }
 
   disconnectedCallback() {
     this.abort?.abort();
     this._offLocale?.();
     this.stopScan();
+  }
+
+  async refreshProgress() {
+    try {
+      const res = await refreshActiveProgress();
+      this._progress = res.progress ?? {};
+      if (!this._studio && !this._builder) this.render();
+    } catch { /* ignore when db not open */ }
   }
 
   /** @param {string} text */
@@ -117,18 +135,77 @@ class ChallengesPanel extends HTMLElement {
   }
 
   render() {
+    if (this._studio) {
+      if (!this.querySelector('challenge-studio')) {
+        this.innerHTML = `${this.flashHtml()}<challenge-studio></challenge-studio>`;
+      }
+      return;
+    }
     if (this._builder) { this.innerHTML = this.flashHtml() + this.builderHtml(); return; }
     const section = this.getAttribute('section');
     const challengesPart = section !== 'clubs';
     const clubsPart = section !== 'challenges';
-    // organisers (clubs) sit with the challenges they issue; circles keep only Verify
     this.innerHTML = `${this.flashHtml()}
-      ${challengesPart ? this.joinHtml() + this.challengesHtml() + this.trophyHtml() + this.clubsHtml() : ''}
+      ${challengesPart ? this.activeHtml() + this.joinHtml() + this.challengesHtml() + this.trophyHtml() + this.clubsHtml() : ''}
       ${clubsPart ? this.circlesHtml() : ''}`;
   }
 
   flashHtml() {
     return this._flash ? `<p class="rm--flash" role="status">${esc(this._flash)}</p>` : '';
+  }
+
+  // ---------- active challenges & progress ----------
+
+  activeHtml() {
+    const joined = challenges.joinedChallenges?.() ?? [];
+    const earnedMap = new Map((challenges.earned?.() ?? []).map((e) => [e.coordinate, e]));
+    return `<div class="ch-head-row">
+        <h4 class="rm--h">${esc(t('ch.active.title'))}</h4>
+        <button type="button" class="btn rm--btn" data-ch="studio">${esc(t('ch.studio.open'))}</button>
+      </div>
+      <p class="rm--note">${esc(t('ch.active.note'))}</p>
+      ${joined.length ? `<div class="ch-active-grid">${joined.map(({ challenge: c }) => {
+        const earn = earnedMap.get(c.coordinate) ?? null;
+        const prog = this._progress[c.coordinate] ?? null;
+        const medal = earn?.medal ?? prog?.medal ?? null;
+        const rimTier = medal ?? c.rules.tier;
+        const blockKind = c.spec?.block?.kind ?? 'classic';
+        const metric = c.spec?.block?.kind === 'totals' ? c.spec.block.metric : undefined;
+        let bar = '';
+        let targetNote = '';
+        if (prog?.next && blockKind === 'totals') {
+          const val = Number(prog.value ?? 0);
+          const pct = Math.max(0, Math.min(100, Math.round((val / Math.max(1, prog.next.target)) * 100)));
+          bar = `<div class="sp-bar ch-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`;
+          targetNote = `${formatBlockValue('totals', metric, val)} · ${t('ch.active.target', {
+            medal: t(`ch.tier.${prog.next.medal}`),
+            target: formatBlockValue('totals', metric, prog.next.target),
+          })}`;
+        } else if (prog?.next && blockKind === 'segment') {
+          targetNote = t('ch.active.target', {
+            medal: t(`ch.tier.${prog.next.medal}`),
+            target: formatBlockValue('segment', undefined, prog.next.target),
+          });
+        }
+        return `<article class="ch-trophy ch-active-card">
+          <div class="ch-trophy__head">
+            ${emblemSvg({ tier: rimTier, emblem: c.rules.emblem }, { size: 44, label: c.rules.title })}
+            <div>
+              <b>${esc(c.rules.title)}</b>
+              <small>${esc(goalsText(c))}</small>
+              ${targetNote ? `<small>${esc(targetNote)}</small>` : ''}
+              ${earn ? `<span class="ch-tag">${esc(earn.publishedEventId ? `${t(`ch.tier.${earn.medal}`)} · ${t('ch.done.published')}` : t('ch.done.earnedLocal', { medal: t(`ch.tier.${earn.medal}`) }))}</span>` : ''}
+            </div>
+          </div>
+          ${bar}
+          <div class="ch-actions ch-active-actions">
+            ${earn && !earn.publishedEventId ? `<button type="button" class="btn rm--btn" data-ch="publish-earned" data-arg="${esc(c.coordinate)}">${esc(t('ch.done.publishAward'))}</button>` : ''}
+            <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
+            <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="leave" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.leave'))}</button>
+          </div>
+          ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}
+        </article>`;
+      }).join('')}</div>` : `<p class="rm--note">${esc(t('ch.active.none'))}</p>`}`;
   }
 
   // ---------- join a club or add a challenge ----------
@@ -145,11 +222,20 @@ class ChallengesPanel extends HTMLElement {
         <button type="button" class="btn rm--btn" data-ch="join-yes">${esc(clubs.isClub(p.club.issuer) ? t('ch.join.joined') : t('ch.join.joinClub'))}</button>
       </div>`;
     } else if (p?.type === 'challenge') {
-      const r = p.challenge.rules;
+      const c = p.challenge;
+      const r = c.rules;
       card = `<div class="ch-card ch-join">
         ${emblemSvg(r, { size: 56, label: r.title })}
-        <div class="ch-card__body"><b>${esc(r.title)}</b><span class="rm--note">${esc(t(`ch.tier.${r.tier}`))} · ${esc(goalsText(r))}</span>
-          <span class="rm--note">${esc(clubs.isClub(p.challenge.issuer) ? t('ch.join.fromYourClub') : t('ch.join.notFromClub'))}</span></div>
+        <div class="ch-card__body"><b>${esc(r.title)}</b><span class="rm--note">${esc(t(`ch.tier.${r.tier}`))} · ${esc(goalsText(c))}</span>
+          <span class="rm--note">${esc(clubs.isClub(c.issuer) ? t('ch.join.fromYourClub') : t('ch.join.notFromClub'))}</span></div>
+        <button type="button" class="btn rm--btn" data-ch="join-yes">${esc(t('ch.join.addChallenge'))}</button>
+      </div>`;
+    } else if (p?.type === 'challenge-pointer') {
+      const ptr = p.pointer;
+      card = `<div class="ch-card ch-join">
+        ${emblemSvg({ tier: 'gold' }, { size: 56, label: ptr.title })}
+        <div class="ch-card__body"><b>${esc(ptr.title)}</b><span class="rm--note">${esc(t(`ch.sport.${ptr.sport}`))}</span>
+          <span class="rm--note">${esc(t('ch.join.pointerNote'))}</span></div>
         <button type="button" class="btn rm--btn" data-ch="join-yes">${esc(t('ch.join.addChallenge'))}</button>
       </div>`;
     }
@@ -244,16 +330,22 @@ class ChallengesPanel extends HTMLElement {
     const defs = challenges.definitions();
     const me = daftBackend.identity.publicKey?.() ?? '';
     return `<h4 class="rm--h">${esc(t('ch.list.title'))}</h4>
-      ${defs.length ? `<ul class="rm--list">${defs.map((c) => `<li class="ch-row">
+      ${defs.length ? `<ul class="rm--list">${defs.map((c) => {
+        const joined = challenges.isJoined?.(c.coordinate) ?? false;
+        return `<li class="ch-row">
         ${emblemSvg(c.rules, { size: 36 })}
-        <span class="ch-row__text"><b>${esc(c.rules.title)}</b><small>${esc(t(`ch.tier.${c.rules.tier}`))} · ${esc(goalsText(c.rules))}</small>
+        <span class="ch-row__text"><b>${esc(c.rules.title)}</b><small>${esc(t(`ch.tier.${c.rules.tier}`))} · ${esc(goalsText(c))}</small>
           <small>${esc(c.issuer === me ? t('ch.list.yours') : clubs.isClub(c.issuer) ? t('ch.list.club', { name: clubs.nameOf(c.issuer) }) : t('ch.list.other'))}</small></span>
+        ${joined ? '' : `<button type="button" class="btn rm--btn" data-ch="join-def" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.join'))}</button>`}
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
-        ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}</li>`).join('')}</ul>` : `<p class="rm--note">${esc(t('ch.list.none'))}</p>`}
-      <button type="button" class="btn rm--btn" data-ch="build">${esc(t('ch.build.new'))}</button>`;
+        ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}</li>`;
+      }).join('')}</ul>` : `<p class="rm--note">${esc(t('ch.list.none'))}</p>`}
+      <div class="ch-actions ch-actions--start">
+        <button type="button" class="btn rm--btn" data-ch="studio">${esc(t('ch.build.new'))}</button>
+      </div>`;
   }
 
-  // ---------- builder ----------
+  // ---------- classic 3-step builder ----------
 
   builderHtml() {
     const b = this._builder;
@@ -280,7 +372,8 @@ class ChallengesPanel extends HTMLElement {
             <fieldset class="rm--choices"><legend>${esc(t('ch.build.rim'))}</legend>
               ${TIERS.map((tier) => `<label class="rm--check"><input type="radio" name="tier" value="${tier}" ${r.tier === tier ? 'checked' : ''}> <span>${esc(t(`ch.tier.${tier}`))}</span></label>`).join('')}</fieldset>
             <fieldset class="rm--choices ch-shapes"><legend>${esc(t('ch.build.emblem'))}</legend>
-              ${EMBLEMS.map((sh) => `<label class="ch-shape"><input type="radio" name="shape" value="${sh}" ${r.emblem.shape === sh ? 'checked' : ''} aria-label="${esc(t(`ch.shape.${sh}`))}">${emblemSvg({ tier: r.tier, emblem: { shape: sh, color: r.emblem.color } }, { size: 36 })}</label>`).join('')}</fieldset>
+              ${EMBLEMS.map((sh) => `<label class="ch-shape"><input type="radio" name="shape" value="${sh}" ${r.emblem.shape === sh ? 'checked' : ''} aria-label="${esc(t(`ch.shape.${sh}`))}">${emblemSvg({ tier: r.tier, emblem: { shape: sh, color: r.emblem.color } }, { size: 36 })}</label>`).join('')}
+            </fieldset>
             <fieldset class="rm--choices ch-colors"><legend>${esc(t('ch.build.color'))}</legend>
               ${COLORS.map((c, i) => `<label class="ch-color" style="--c:${c}"><input type="radio" name="color" value="${c}" ${r.emblem.color === c ? 'checked' : ''} aria-label="${esc(t('ch.build.colorN', { n: i + 1 }))}"></label>`).join('')}</fieldset>
             ${Object.keys(b.goals).filter((k) => !(r.sport === 'running' && k === 'minCompliancePct')).map((k) => {
@@ -302,7 +395,6 @@ class ChallengesPanel extends HTMLElement {
       <button type="button" class="btn rm--btn" data-ch="build-cancel">${esc(t('ch.build.done'))}</button>`;
   }
 
-  /** The rules as the builder has them now. */
   builderRules() {
     const b = this._builder;
     const goals = { ...b.goals };
@@ -345,7 +437,7 @@ class ChallengesPanel extends HTMLElement {
       ${posts === null ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="circles-check">${esc(t('ch.verify.check'))}</button>`
         : posts.length ? `<ul class="rm--list">${posts.map((x) => `<li class="ch-row">
           <span class="ch-row__text"><b>${esc(challenges.definition(x.post.payload.claim.coordinate)?.rules.title ?? t('ch.unknownChallenge'))}</b>
-          <small>${esc(t('ch.verify.by', { who: short(x.post.author), circle: shareCircles.get(x.post.circle)?.name ?? '' }))}</small></span>
+          <small>${esc(t('ch.verify.by', { who: x.post.payload?.by || short(x.post.author), circle: shareCircles.get(x.post.circle)?.name ?? '' }))}</small></span>
           ${status(x)}</li>`).join('')}</ul>` : `<p class="rm--note">${esc(t('ch.verify.none'))}</p>`}`;
   }
 
@@ -366,29 +458,58 @@ class ChallengesPanel extends HTMLElement {
   trophyHtml() {
     const me = daftBackend.identity.publicKey?.() ?? '';
     const mine = challenges.awards({ athlete: me });
+    const localUnpublished = (challenges.earned?.() ?? []).filter((e) => !e.publishedEventId);
     const groups = [['curated', 'ch.trophy.club'], ['peer_witnessed', 'ch.trophy.circle'], ['personal', 'ch.trophy.personal']];
-    const shown = new Set(this._trophyPick ?? []);
+    const shown = new Set(challenges.trophySelection?.() ?? this._trophyPick ?? []);
+    if (!mine.length && !localUnpublished.length) {
+      return `<h4 class="rm--h">${esc(t('ch.trophy.title'))}</h4><p class="rm--note">${esc(t('ch.trophy.none'))}</p>`;
+    }
     return `<h4 class="rm--h">${esc(t('ch.trophy.title'))}</h4>
-      ${mine.length ? groups.map(([trust, label]) => {
+      ${groups.map(([trust, label]) => {
         const list = mine.filter((a) => a.trust === trust);
-        if (!list.length) return '';
-        return `<h5 class="ch-sub">${esc(t(label))}</h5><div class="ch-trophies">${list.map((a) => this.awardHtml(a, trust === 'curated', shown.has(a.id))).join('')}</div>
-          ${trust === 'curated' ? `<p class="rm--note">${esc(t('ch.trophy.pickNote', { n: TROPHY_MAX }))}</p>
+        const locals = trust === 'personal' ? localUnpublished : [];
+        if (!list.length && !locals.length) return '';
+        return `<h5 class="ch-sub">${esc(t(label))}</h5>
+          <div class="ch-trophies">
+            ${list.map((a) => this.awardHtml(a, trust === 'curated', shown.has(a.id))).join('')}
+            ${locals.map((e) => this.localEarnedHtml(e)).join('')}
+          </div>
+          ${trust === 'curated' && list.length ? `<p class="rm--note">${esc(t('ch.trophy.pickNote', { n: TROPHY_MAX }))}</p>
             <button type="button" class="btn rm--btn" data-ch="trophy-publish" ${shown.size ? '' : 'disabled'}>${esc(t('ch.trophy.publish'))}</button>` : ''}`;
-      }).join('') : `<p class="rm--note">${esc(t('ch.trophy.none'))}</p>`}`;
+      }).join('')}`;
+  }
+
+  /** @param {any} e */
+  localEarnedHtml(e) {
+    const c = e.challenge;
+    const title = c?.rules?.title ?? t('ch.unknownChallenge');
+    const day = e.proof?.completed_at?.slice(0, 10) ?? '';
+    const metric = proofHeadline(c ?? { tier: e.medal }, e.proof);
+    return `<article class="ch-trophy">
+      <div class="ch-trophy__head">
+        ${emblemSvg({ tier: e.medal, emblem: c?.rules?.emblem }, { size: 48, label: title })}
+        <div>
+          <b>${esc(title)}</b>
+          <small>${esc(t(`ch.tier.${e.medal}`))} · ${esc(day)} · ${esc(metric)}</small>
+          <span class="ch-tag ch-tag--quiet">${esc(t('ch.done.earnedLocal', { medal: t(`ch.tier.${e.medal}`) }))}</span>
+        </div>
+        <button type="button" class="btn rm--btn" data-ch="publish-earned" data-arg="${esc(e.coordinate)}">${esc(t('ch.done.publishAward'))}</button>
+      </div>
+    </article>`;
   }
 
   /** @param {any} a @param {boolean} pickable @param {boolean} picked */
   awardHtml(a, pickable, picked) {
     const r = a.challenge?.rules ?? { title: t('ch.unknownChallenge'), tier: 'bronze' };
     const p = a.proof;
+    const medal = p.medal ?? r.tier;
     const day = p.completed_at.slice(0, 10);
-    const metric = proofHeadline(a.challenge?.rules, p);
+    const metric = proofHeadline(a.challenge ?? r, p);
     const row = (/** @type {string} */ k, /** @type {unknown} */ v) => (v === null || v === undefined ? '' : `<dt>${esc(t(k))}</dt><dd>${esc(v)}</dd>`);
     const clubName = clubs.nameOf(a.issuer) || undefined;
     return `<article class="ch-trophy">
-      <div class="ch-trophy__head">${emblemSvg(r, { size: 48, label: r.title })}
-        <div><b>${esc(r.title)}</b><small>${esc(t(`ch.tier.${r.tier}`))} · ${esc(day)} · ${esc(metric)}</small>
+      <div class="ch-trophy__head">${emblemSvg({ tier: medal, emblem: r.emblem }, { size: 48, label: r.title })}
+        <div><b>${esc(r.title)}</b><small>${esc(t(`ch.tier.${medal}`))} · ${esc(day)} · ${esc(metric)}</small>
         ${a.trust === 'peer_witnessed' ? `<span class="ch-tag">${esc(t('ch.trophy.circleVerified', { n: a.witnesses.length }))}</span>` : a.trust === 'personal' ? `<span class="ch-tag ch-tag--quiet">${esc(t('ch.trophy.personalTag'))}</span>` : ''}</div>
         ${pickable ? `<label class="rm--check rm--small"><input type="checkbox" data-ch-pick="${esc(a.id)}" ${picked ? 'checked' : ''}> <span>${esc(t('ch.trophy.show'))}</span></label>` : ''}
       </div>
@@ -423,19 +544,40 @@ class ChallengesPanel extends HTMLElement {
       case 'join-yes': this.run(async () => {
         const res = await challenges.acceptInvite(this._previewLink);
         this._preview = challenges.openInvite(this._previewLink);
+        await this.refreshProgress();
         return res.type === 'club' ? t('ch.join.joinedNote', { name: res.club.card.name }) : t('ch.join.added');
       }); return;
+      case 'join-def':
+        challenges.joinChallenge(arg);
+        this.refreshProgress();
+        this.render();
+        return;
+      case 'leave':
+        challenges.leaveChallenge(arg);
+        this.render();
+        return;
+      case 'publish-earned':
+        this.run(async () => {
+          const how = await publishEarnedAward(arg);
+          return how === 'asked' ? t('ch.done.asked') : t('ch.done.published');
+        });
+        return;
       case 'club-remove': clubs.unsubscribe(arg); this.say(t('ch.clubs.removed')); return;
       case 'qr': this._qrFor = this._qrFor === arg ? null : arg; this.render(); return;
       case 'copy': navigator.clipboard?.writeText(arg).then(() => this.say(t('ch.qr.copied')), () => this.say(arg)); return;
       case 'print': this.printQr(b); return;
-      case 'build': this._builder = { step: 1 }; this._flash = ''; this.render(); return;
+      case 'studio': this._studio = true; this._builder = null; this._flash = ''; this.render(); return;
+      case 'build': this._builder = { step: 1 }; this._studio = false; this._flash = ''; this.render(); return;
       case 'build-cancel': this._builder = null; this.render(); return;
       case 'build-back': this._builder.step = 1; this.render(); return;
       case 'template': {
         const tpl = TEMPLATES[/** @type {keyof typeof TEMPLATES} */ (arg)];
-        this._builder = { step: 2, template: arg, goals: { ...tpl.goals },
-          rules: { id: newChallengeId(), title: '', description: '', tier: 'bronze', sport: tpl.sport, emblem: { shape: 'hexagon', color: COLORS[0] } } };
+        this._builder = {
+          step: 2,
+          template: arg,
+          goals: { ...tpl.goals },
+          rules: { id: newChallengeId(), title: '', description: '', tier: 'bronze', sport: tpl.sport, emblem: { shape: 'hexagon', color: COLORS[0] } },
+        };
         this.render();
         return;
       }
@@ -446,7 +588,11 @@ class ChallengesPanel extends HTMLElement {
         return;
       }
       case 'circles-check': this.run(async () => { await this.checkCircles(); }); return;
-      case 'trophy-publish': this.run(async () => { await challenges.publishTrophyCase([...(this._trophyPick ?? [])]); return t('ch.trophy.published'); }); return;
+      case 'trophy-publish': this.run(async () => {
+        const ids = challenges.trophySelection?.() ?? this._trophyPick ?? [];
+        await challenges.publishTrophyCase([...ids]);
+        return t('ch.trophy.published');
+      }); return;
     }
   }
 
@@ -464,10 +610,11 @@ class ChallengesPanel extends HTMLElement {
   onInput(e) {
     const el = /** @type {HTMLInputElement} */ (e.target);
     if (el.dataset.chPick) {
-      const picked = new Set(this._trophyPick ?? []);
+      const picked = new Set(challenges.trophySelection?.() ?? this._trophyPick ?? []);
       if (el.checked && picked.size >= TROPHY_MAX) { el.checked = false; this.say(t('ch.trophy.max', { n: TROPHY_MAX })); return; }
       if (el.checked) picked.add(el.dataset.chPick); else picked.delete(el.dataset.chPick);
       this._trophyPick = [...picked];
+      challenges.setTrophySelection?.(this._trophyPick);
       const btn = /** @type {HTMLButtonElement | null} */ (this.querySelector('[data-ch="trophy-publish"]'));
       if (btn) btn.disabled = picked.size === 0;
       return;
@@ -485,7 +632,6 @@ class ChallengesPanel extends HTMLElement {
       const out = this.querySelector(`[data-ch-val="${name}"]`);
       if (out) out.textContent = sliderText(name, b.goals[name]);
     }
-    // re-render only on a choice that changes the form; typing and sliding keep focus
     if (e.type === 'change' && ['sport', 'tier', 'shape', 'color'].includes(name)) { this.render(); return; }
     const preview = this.querySelector('[data-ch-preview]');
     if (preview) preview.innerHTML = `${emblemSvg(b.rules, { size: 96, label: b.rules.title })}<b>${esc(b.rules.title || t('ch.build.untitled'))}</b><small>${esc(goalsText(this.builderRules()))}</small>`;
@@ -517,5 +663,5 @@ class ChallengesPanel extends HTMLElement {
   }
 }
 
-customElements.define('challenges-panel', ChallengesPanel);
+if (!customElements.get('challenges-panel')) customElements.define('challenges-panel', ChallengesPanel);
 export { ChallengesPanel, goalsText };

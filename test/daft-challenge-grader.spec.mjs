@@ -129,3 +129,126 @@ test('distance and climb goals: from the file, only in the proof when the challe
   const plain = gradeRide({ ride, fitBytes: fit(), rules: { ...RULES, minDurationS: 600 }, athlete: { ftp: FTP } });
   assert.ok(!('distance_m' in plain.proof) && !('climb_m' in plain.proof));
 });
+
+test('gv=2 totals, despiked climb, countEarlierInWindow, and sliding rolling windows filtered by joinedAt', async () => {
+  const { gradeTotalsV2, despikedClimbOf } = await import('../src/daft-backend/challenge-grader.js');
+  const { dryRunChallenge } = await import('../src/daft-backend/challenges.js');
+
+  // Barometric spike (+45 m for 1 sample) is ignored by despikedClimbOf (gv=2)
+  const spiked = Array.from({ length: 601 }, (_, t) => ({
+    t,
+    altitude: 100 + t * 0.2 + (t === 200 ? 45 : 0),
+  }));
+  assert.equal(despikedClimbOf(spiked), 120);
+
+  const mkEntry = (dayStr, km, idx) => {
+    const startMs = Date.parse(`${dayStr}T09:00:00Z`);
+    return {
+      rideId: `e${idx}`,
+      day: dayStr,
+      ride: {
+        start: startMs,
+        sport: 'cycling',
+        pauses: [],
+        samples: Array.from({ length: 1800 }, (_, t) => ({ t, distance: (t / 1799) * km * 1000, power: 200, heartRate: 140 })),
+      },
+      fitBytes: fit(100 + idx),
+      summary: { id: `e${idx}`, start: startMs, day: dayStr, tss: 60 },
+      athlete: { ftp: 250, lthr: 170 },
+    };
+  };
+
+  const entries = [
+    mkEntry('2026-03-02', 80, 1),
+    mkEntry('2026-03-10', 90, 2),
+    mkEntry('2026-03-11', 90, 3),
+    mkEntry('2026-03-12', 90, 4),
+  ];
+  const joinedMidMarch = Date.parse('2026-03-05T00:00:00Z');
+
+  // Default countEarlierInWindow = false -> March 2 ride (80 km) excluded -> 270 km -> Silver (250 km)
+  const specDefault = {
+    v: 2,
+    gv: 2,
+    window: { kind: 'dates', from: '2026-03-01', to: '2026-03-31' },
+    block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 100_000, silver: 250_000, gold: 340_000 } },
+  };
+  const resAfterJoin = gradeTotalsV2({ sport: 'cycling', spec: specDefault, entries, joinedAt: joinedMidMarch });
+  assert.equal(resAfterJoin.medal, 'silver');
+  assert.equal(resAfterJoin.value, 270_000);
+
+  // countEarlierInWindow = true -> March 2 ride included -> 350 km -> Gold (340 km)
+  const specCountEarlier = {
+    ...specDefault,
+    window: { ...specDefault.window, countEarlierInWindow: true },
+  };
+  const resWithEarlier = gradeTotalsV2({ sport: 'cycling', spec: specCountEarlier, entries, joinedAt: joinedMidMarch });
+  assert.equal(resWithEarlier.medal, 'gold');
+  assert.equal(resWithEarlier.value, 350_000);
+
+  // Streak days: March 10, 11, 12 = 3-day streak
+  const streakSpec = {
+    v: 2,
+    gv: 2,
+    window: { kind: 'rolling', days: 14 },
+    block: { kind: 'totals', metric: 'streak_days', medals: { bronze: 2, gold: 3 } },
+  };
+  const streakRes = gradeTotalsV2({ sport: 'cycling', spec: streakSpec, entries, joinedAt: joinedMidMarch });
+  assert.equal(streakRes.medal, 'gold');
+  assert.equal(streakRes.value, 3);
+
+  // Dry-run calibration reports cumulative medal & session count ignoring joinedAt
+  const dr = dryRunChallenge({ sport: 'cycling', spec: specDefault, entries });
+  assert.equal(dr.kind, 'totals');
+  assert.equal(dr.medal, 'gold');
+  assert.equal(dr.qualifyingSessions, 4);
+});
+
+test('gv=2 per-ride limits and segment grading: maxAvgHrPctLthr fails closed when frozen LTHR is unset', async () => {
+  const { gradeRideV2 } = await import('../src/daft-backend/challenge-grader.js');
+  const { segmentFromTrack } = await import('../src/daft-backend/segment-matcher.js');
+
+  const pts = Array.from({ length: 41 }, (_, i) => ({ lat: 45.1 + (i * 25) / 111_195, lon: 5.7 }));
+  const seg = segmentFromTrack(pts);
+  const samples = Array.from({ length: 130 }, (_, t) => ({
+    t,
+    lat: 45.1 + (-40 + t * 10) / 111_195,
+    lon: 5.7,
+    power: 240,
+    heartRate: 150,
+  }));
+  const ride = { start: START, sport: 'cycling', samples, pauses: [], laps: [] };
+  const spec = {
+    v: 2,
+    gv: 2,
+    limits: { maxAvgHrPctLthr: 90 },
+    block: {
+      kind: 'segment',
+      polyline: seg.polyline,
+      lengthM: seg.lengthM,
+      startBearingDeg: seg.startBearingDeg,
+      finishBearingDeg: seg.finishBearingDeg,
+      gateM: seg.gateM,
+      corridorM: seg.corridorM,
+      minCoveragePct: seg.minCoveragePct,
+      medals: { bronze: 150, silver: 120, gold: 105 },
+    },
+  };
+
+  // Unset LTHR -> MUST fail closed with reason 'lthr'
+  const noLthr = gradeRideV2({ ride, fitBytes: fit(201), sport: 'cycling', spec, athlete: { ftp: 250, lthr: null } });
+  assert.equal(noLthr.pass, false);
+  assert.ok(noLthr.reasons.includes('lthr'));
+
+  // LTHR = 160 -> 90% = 144 bpm < 150 bpm -> fails with 'hr'
+  const tooHighHr = gradeRideV2({ ride, fitBytes: fit(201), sport: 'cycling', spec, athlete: { ftp: 250, lthr: 160 } });
+  assert.equal(tooHighHr.pass, false);
+  assert.ok(tooHighHr.reasons.includes('hr'));
+
+  // LTHR = 170 -> 90% = 153 bpm >= 150 bpm -> passes and earns Gold (~100s <= 105s)
+  const ok = gradeRideV2({ ride, fitBytes: fit(201), sport: 'cycling', spec, athlete: { ftp: 250, lthr: 170 } });
+  assert.equal(ok.pass, true);
+  assert.equal(ok.medal, 'gold');
+  assert.equal(ok.proof.avg_hr_bpm, 150);
+  assert.equal(ok.proof.segment_time_s, 100);
+});

@@ -1,17 +1,26 @@
 // @ts-check
 //
-// Challenges seen from the screens (Phase 9b Batch 3): grading this device's
-// rides, claiming, publishing a challenge and witnessing. On a computer paired
-// with the rider's phone, signing is the phone's: these ask it (share
-// permission, phone feature `sign`) and the rider confirms there.
+// Challenges seen from the screens (Phase 9b + Challenge Studio Slice 1):
+// automatic local grading on this device's rides, explicit phone-confirmed
+// award publishing, dry-run calibration against historical .fit files,
+// Studio v2 publishing, and circle witnessing.
 
+import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { history } from '../training/history.js';
+import { countable } from '../training/merge.js';
+import { currentModel } from '../training/rider-model.js';
+import { modelSettings } from '../training/rider-model-settings.js';
 import { readRide } from '../training/fit-records.js';
+import { familyOf } from '../training/sports.js';
 import { rideWorkout } from '../analysis/ride-workout.js';
 import { platform } from '../platform/index.js';
 
 const backend = () => import('../daft-backend/index.js');
+
+const MAX_DECODED_CACHE = 80;
+/** @type {Map<string, {ride: any, bytes: Uint8Array}>} */
+const decodedCache = new Map();
 
 /** The rider's FTP, CP and W' in use now, for grading. */
 async function athleteNow() {
@@ -19,27 +28,118 @@ async function athleteNow() {
   const { session } = await import('./training-dashboard.js');
   const model = await modelNow().catch(() => null);
   const eff = model?.effective ?? { cp: db.ftp, wprime: session.wprime, source: 'settings' };
-  return { ftp: db.ftp, cp: eff.cp ?? db.ftp, wprime: eff.wprime };
+  return { ftp: db.ftp, weight: db.weight, cp: eff.cp ?? db.ftp, wprime: eff.wprime };
 }
 
 /**
- * A ride of this device, read for grading: its file, and the workout it
- * followed (from the file, else from the plan or library).
+ * Resolves frozen ride-date thresholds (FTP, LTHR, runningPace, weight, CP/W'
+ * as of summary.day) so later threshold edits never rewrite historical grades.
+ * @param {any} summary
+ * @param {any[]} allCountable
+ * @param {{ftp?: number, weight?: number, cp?: number | null, wprime?: number}} fallback
+ */
+function athleteForSummary(summary, allCountable, fallback) {
+  const ftp = summary?.ftp > 0 ? summary.ftp : (fallback.ftp ?? 0);
+  const weight = summary?.weight > 0 ? summary.weight : (fallback.weight ?? 75);
+  let cp = fallback.cp ?? ftp;
+  let wprime = fallback.wprime ?? 0;
+  if (summary?.day && allCountable.length) {
+    try {
+      const m = currentModel({
+        summaries: allCountable.filter((s) => !s.day || s.day <= summary.day),
+        today: summary.day,
+        ftp,
+        typedWprime: wprime || 20_000,
+        settings: modelSettings.get(),
+      });
+      if (m?.effective) {
+        cp = m.effective.cp ?? cp;
+        wprime = m.effective.wprime ?? wprime;
+      }
+    } catch { /* fallback to current */ }
+  }
+  return {
+    ftp,
+    weight,
+    cp,
+    wprime,
+    lthr: summary?.lthr > 0 ? summary.lthr : null,
+    runningPace: summary?.runningPace > 0 ? summary.runningPace : null,
+  };
+}
+
+/**
+ * A ride of this device, read for grading: its file (cached), and the workout
+ * it followed (from the file, else from the plan or library).
  * @param {string} id
+ * @param {any} [knownSummary]
  * @returns {Promise<{ride: any, bytes: Uint8Array, summary: any} | null>}
  */
-async function loadForGrading(id) {
-  const summary = (await history.summaries()).find((s) => s.id === id);
-  const file = summary ? await history.rideFile(id).catch(() => null) : null;
-  if (!summary || !file?.view) return null;
-  const v = file.view;
-  const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
-  const ride = readRide(v);
-  if (!ride.workout) {
-    const entries = await history.planEntries().catch(() => []);
-    ride.workout = rideWorkout(summary, entries, db.workouts ?? []) ?? null;
+async function loadForGrading(id, knownSummary = null) {
+  const summary = knownSummary ?? (await history.summaries()).find((s) => String(s.id) === String(id));
+  if (!summary) return null;
+  const key = String(summary.id);
+  let cached = decodedCache.get(key);
+  if (!cached) {
+    const file = await history.rideFile(summary.id).catch(() => null);
+    if (!file?.view) return null;
+    const v = file.view;
+    const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
+    const ride = readRide(v);
+    if (!ride.workout) {
+      const entries = await history.planEntries().catch(() => []);
+      ride.workout = rideWorkout(summary, entries, db.workouts ?? []) ?? null;
+    }
+    if (!ride.sport && summary.sport) ride.sport = summary.sport;
+    if (!ride.subSport && summary.subSport) ride.subSport = summary.subSport;
+    cached = { ride, bytes };
+    decodedCache.set(key, cached);
+    if (decodedCache.size > MAX_DECODED_CACHE) {
+      const oldest = decodedCache.keys().next().value;
+      if (oldest !== undefined) decodedCache.delete(oldest);
+    }
   }
-  return { ride, bytes, summary };
+  return { ride: cached.ride, bytes: cached.bytes, summary };
+}
+
+/**
+ * Loads historical ride entries pre-filtered by sport and date window, for
+ * dry-run calibration and automatic local grading.
+ * @param {{sport?: 'cycling' | 'running' | 'multisport', window?: any, maxRides?: number}} [filter]
+ */
+async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120 } = {}) {
+  const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
+  const allCountable = countable(all);
+  const baseAthlete = await athleteNow();
+
+  const candidates = all
+    .filter((s) => {
+      if (sport !== 'multisport') {
+        const fam = familyOf(s);
+        if (sport === 'cycling' && fam !== 'cycling') return false;
+        if (sport === 'running' && fam !== 'running') return false;
+      }
+      if (win?.kind === 'dates' && s.day && (s.day < win.from || s.day > win.to)) return false;
+      return true;
+    })
+    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
+    .slice(0, maxRides);
+
+  const entries = [];
+  for (const s of candidates) {
+    const loaded = await loadForGrading(s.id, s);
+    if (!loaded) continue;
+    entries.push({
+      rideId: String(s.id),
+      name: s.name ?? '',
+      day: s.day ?? '',
+      ride: loaded.ride,
+      fitBytes: loaded.bytes,
+      summary: s,
+      athlete: athleteForSummary(s, allCountable, baseAthlete),
+    });
+  }
+  return entries;
 }
 
 /** The phone layer when this is a computer that asks its phone to sign. */
@@ -50,40 +150,161 @@ async function signingPhone() {
 }
 
 /**
- * The challenges this ride completes and hasn't claimed yet.
+ * The challenges this ride completes (both v1 and Studio v2, including Totals
+ * or Block completions finished by this ride). Grades locally and records
+ * local completions without publishing any outbound Nostr event.
  * @param {string} id
  */
 async function completedBy(id) {
   const { challenges } = await backend();
-  const { gradeRide } = await import('../daft-backend/challenge-grader.js');
-  const defs = challenges.definitions().filter((c) => c.rules.minSessions === undefined);
+  const { gradeRide, gradeRideV2 } = await import('../daft-backend/challenge-grader.js');
+  const defs = challenges.definitions();
   if (!defs.length) return [];
-  const loaded = await loadForGrading(id);
+  const allSummaries = await history.summaries().catch(() => []);
+  const summary = allSummaries.find((s) => String(s.id) === String(id));
+  const loaded = await loadForGrading(id, summary);
   if (!loaded) return [];
-  const athlete = await athleteNow();
-  const claimed = new Set(challenges.awards().filter((a) => a.rideId === id).map((a) => a.coordinate));
-  return defs.map((challenge) => ({ challenge, graded: gradeRide({ ride: loaded.ride, fitBytes: loaded.bytes, rules: challenge.rules, athlete }) }))
-    .filter((x) => x.graded.pass)
-    .map((x) => ({ ...x, claimed: claimed.has(x.challenge.coordinate) }));
+  const athlete = athleteForSummary(loaded.summary, countable(allSummaries), await athleteNow());
+
+  // Ensure joined multi-ride totals/blocks are up to date first
+  if (challenges.joinedChallenges().some((j) => j.challenge.spec?.block.kind === 'totals' || j.challenge.rules.minSessions !== undefined)) {
+    const entries = await loadEntriesForGrading({ maxRides: 90 });
+    await challenges.autoGradeRides(entries);
+  }
+
+  const publishedCoords = new Set(
+    challenges.awards().filter((a) => a.rideId === String(id)).map((a) => a.coordinate),
+  );
+  const earnedByCoord = new Map(challenges.earned().map((e) => [e.coordinate, e]));
+  const out = [];
+
+  for (const challenge of defs) {
+    if (challenge.version === 2 && challenge.spec) {
+      if (challenge.spec.block.kind === 'totals') {
+        const e = earnedByCoord.get(challenge.coordinate);
+        if (e && e.rideIds.includes(String(id))) {
+          out.push({
+            challenge,
+            medal: e.medal,
+            upgradedFrom: e.upgradedFrom ?? null,
+            graded: { pass: true, proof: e.proof, medal: e.medal },
+            claimed: Boolean(e.publishedEventId) || publishedCoords.has(challenge.coordinate),
+          });
+        }
+        continue;
+      }
+      if (challenge.spec.block.kind === 'segment') {
+        let segmentPolyline = challenge.spec.block.polyline;
+        if (!segmentPolyline && challenge.blob?.kind === 'segment') {
+          segmentPolyline = (await challenges.getAsset(challenge.blob.sha256)) ?? undefined;
+        }
+        if (!segmentPolyline) continue;
+        const jAt = challenges.joinedAt(challenge.coordinate);
+        const g = gradeRideV2({
+          ride: loaded.ride,
+          fitBytes: loaded.bytes,
+          sport: challenge.rules.sport,
+          spec: challenge.spec,
+          athlete,
+          summary: loaded.summary,
+          joinedAt: jAt,
+          assets: { segmentPolyline },
+        });
+        if (g.pass && g.medal && g.proof) {
+          if (challenges.isJoined(challenge.coordinate)) {
+            challenges.recordEarned({ coordinate: challenge.coordinate, medal: g.medal, proof: g.proof, rideIds: [String(id)] });
+          }
+          const e = challenges.earned().find((x) => x.coordinate === challenge.coordinate);
+          out.push({
+            challenge,
+            medal: g.medal,
+            upgradedFrom: e?.upgradedFrom ?? null,
+            graded: g,
+            claimed: Boolean(e?.publishedEventId) || publishedCoords.has(challenge.coordinate),
+          });
+        }
+      }
+      continue;
+    }
+
+    if (challenge.rules.minSessions !== undefined) {
+      const e = earnedByCoord.get(challenge.coordinate);
+      if (e && e.rideIds.includes(String(id))) {
+        out.push({
+          challenge,
+          medal: e.medal,
+          upgradedFrom: null,
+          graded: { pass: true, proof: e.proof },
+          claimed: Boolean(e.publishedEventId) || publishedCoords.has(challenge.coordinate),
+        });
+      }
+      continue;
+    }
+
+    const graded = gradeRide({ ride: loaded.ride, fitBytes: loaded.bytes, rules: challenge.rules, athlete });
+    if (graded.pass) {
+      if (challenges.isJoined(challenge.coordinate)) {
+        challenges.recordEarned({ coordinate: challenge.coordinate, medal: challenge.rules.tier, proof: graded.proof, rideIds: [String(id)] });
+      }
+      const e = challenges.earned().find((x) => x.coordinate === challenge.coordinate);
+      out.push({
+        challenge,
+        medal: challenge.rules.tier,
+        upgradedFrom: null,
+        graded,
+        claimed: Boolean(e?.publishedEventId) || publishedCoords.has(challenge.coordinate),
+      });
+    }
+  }
+  return out;
 }
 
 /**
- * Claims a completed challenge for a ride: signed here, or asked of the phone.
- * @param {string} id @param {string} coordinate
+ * Explicitly publishes an earned award (kind 8) after user confirmation, or
+ * queues a confirmation request on the paired phone.
+ * @param {string} id rideId (or primary rideId)
+ * @param {string} coordinate
  * @returns {Promise<'claimed' | 'asked'>}
  */
 async function claimFor(id, coordinate) {
   const phone = await signingPhone();
   if (phone) { await phone.askToSign({ type: 'claim', coordinate, rideId: id }); return 'asked'; }
   const { challenges } = await backend();
+  const existingEarned = challenges.earned().find((e) => e.coordinate === coordinate);
+  if (existingEarned) {
+    await challenges.publishAward(coordinate);
+    xf.dispatch('challenges:changed', Date.now());
+    return 'claimed';
+  }
   const done = (await completedBy(id)).find((x) => x.challenge.coordinate === coordinate);
   if (!done) throw new Error('This ride does not meet the challenge');
   await challenges.claim({ coordinate, graded: done.graded, rideId: id });
+  xf.dispatch('challenges:changed', Date.now());
   return 'claimed';
 }
 
 /**
- * Publishes a challenge: here, or asked of the phone.
+ * Explicitly publishes a local earned completion from the Active / Trophy tab.
+ * @param {string} coordinate
+ * @returns {Promise<'claimed' | 'asked'>}
+ */
+async function publishEarnedAward(coordinate) {
+  const { challenges } = await backend();
+  const item = challenges.earned().find((e) => e.coordinate === coordinate);
+  if (!item) throw new Error('No earned completion to publish');
+  const rideId = item.rideIds[item.rideIds.length - 1] ?? '';
+  const phone = await signingPhone();
+  if (phone && rideId) {
+    await phone.askToSign({ type: 'claim', coordinate, rideId });
+    return 'asked';
+  }
+  await challenges.publishAward(coordinate);
+  xf.dispatch('challenges:changed', Date.now());
+  return 'claimed';
+}
+
+/**
+ * Publishes a v1 challenge: here, or asked of the phone.
  * @param {any} rules
  * @returns {Promise<{state: 'published', challenge: any} | {state: 'asked'}>}
  */
@@ -91,7 +312,74 @@ async function publishChallenge(rules) {
   const phone = await signingPhone();
   if (phone) { await phone.askToSign({ type: 'challenge', rules }); return { state: 'asked' }; }
   const { challenges } = await backend();
-  return { state: 'published', challenge: await challenges.create(rules) };
+  const challenge = await challenges.create(rules);
+  xf.dispatch('challenges:changed', Date.now());
+  return { state: 'published', challenge };
+}
+
+/**
+ * Publishes a v2 Studio challenge and optionally posts it to selected circles.
+ * @param {any} input
+ * @param {{assetBytes?: Uint8Array | null, circles?: string[], noteText?: string}} [opts]
+ */
+async function publishStudioChallenge(input, opts = {}) {
+  const { challenges, shareCircles } = await backend();
+  const challenge = await challenges.createV2(input, { assetBytes: opts.assetBytes ?? null });
+  for (const circleId of opts.circles ?? []) {
+    await shareCircles.post({
+      circle: circleId,
+      text: opts.noteText ?? '',
+      challenge: challenge.event,
+      challengeAsset: opts.assetBytes ?? null,
+    });
+  }
+  xf.dispatch('challenges:changed', Date.now());
+  if ((opts.circles ?? []).length) xf.dispatch('circles:changed', Date.now());
+  return { state: /** @type {const} */ ('published'), challenge };
+}
+
+/**
+ * Dry-run calibration against the organizer's historical rides on this device.
+ * @param {{sport: 'cycling' | 'running' | 'multisport', spec: any, assets?: any}} draft
+ */
+async function dryRunDraft({ sport, spec, assets = {} }) {
+  const { challenges } = await backend();
+  const entries = await loadEntriesForGrading({ sport, window: spec?.window ?? null, maxRides: 80 });
+  return challenges.dryRun({ sport, spec, entries, assets });
+}
+
+/**
+ * Re-evaluates all joined challenges locally and returns active progress map.
+ */
+async function refreshActiveProgress() {
+  const { challenges } = await backend();
+  if (!challenges.joinedChallenges().length) return { newlyEarned: [], progress: {} };
+  const entries = await loadEntriesForGrading({ maxRides: 100 });
+  const res = await challenges.autoGradeRides(entries);
+  if (res.newlyEarned.length) xf.dispatch('challenges:changed', Date.now());
+  return res;
+}
+
+let autoGradeStarted = false;
+/** @type {any} */
+let autoGradeTimer = null;
+
+/**
+ * Hooks automatic local grading to ride saves and syncs (debounced, never
+ * signs or publishes outbound Nostr events).
+ */
+function startAutoChallengeGrading() {
+  if (autoGradeStarted) return;
+  autoGradeStarted = true;
+  const schedule = () => {
+    if (autoGradeTimer) clearTimeout(autoGradeTimer);
+    autoGradeTimer = setTimeout(() => {
+      autoGradeTimer = null;
+      refreshActiveProgress().catch(() => {});
+    }, 400);
+  };
+  xf.sub('training:changed', schedule);
+  xf.sub('activity:received', schedule);
 }
 
 /**
@@ -117,4 +405,20 @@ async function signRequestsHere() {
   return createSignRequests({ challenges, circles: shareCircles, witnessing, loadRide: loadForGrading, athlete: () => athlete, drop: dropSignRequest });
 }
 
-export { athleteNow, loadForGrading, completedBy, claimFor, publishChallenge, verifyPost, signRequestsHere, signingPhone };
+export {
+  athleteNow,
+  athleteForSummary,
+  loadForGrading,
+  loadEntriesForGrading,
+  completedBy,
+  claimFor,
+  publishEarnedAward,
+  publishChallenge,
+  publishStudioChallenge,
+  dryRunDraft,
+  refreshActiveProgress,
+  startAutoChallengeGrading,
+  verifyPost,
+  signRequestsHere,
+  signingPhone,
+};

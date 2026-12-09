@@ -60,6 +60,35 @@ function ftpOf(decoded) {
     return null;
 }
 
+/** @type {Array<[RegExp, string]>} */
+const FIT_SUB_SPORTS = [
+    [/virtual_activity|virtual_ride|virtual/, 'virtual'],
+    [/treadmill/, 'treadmill'],
+    [/indoor_cycling|indoor_running|indoor|spin/, 'indoor'],
+    [/gravel/, 'gravel'],
+    [/mountain|downhill|bmx/, 'mtb'],
+    [/cyclocross/, 'cx'],
+    [/track_cycling|track/, 'track'],
+    [/e_bike/, 'ebike'],
+    [/trail/, 'trail'],
+    [/road|street/, 'road'],
+];
+
+/**
+ * Normalizes a FIT `sub_sport` field to DAFT.fit's subSport vocabulary.
+ * @param {unknown} rawSub
+ * @param {unknown} rawSport
+ * @returns {string | null}
+ */
+function fitSubSportOf(rawSub, rawSport) {
+    const sub = String(rawSub ?? '').toLowerCase().trim();
+    if(!sub || sub === 'generic' || sub === 'all') return null;
+    if(sub === 'indoor_running') return 'treadmill';
+    const hit = FIT_SUB_SPORTS.find(([re]) => re.test(sub))?.[1] ?? null;
+    if(hit === 'indoor' && /run/.test(String(rawSport ?? '').toLowerCase())) return 'treadmill';
+    return hit;
+}
+
 /**
  * @param {ArrayBuffer | ArrayBufferView} view
  */
@@ -73,11 +102,13 @@ function fitToSamples(view) {
     const data = decoded.filter(r => r?.type === 'data' && r.fields);
     const of = name => data.filter(r => r.name === name).map(r => r.fields);
     const rawSport = of('session')[0]?.sport ?? of('sport')[0]?.sport ?? null;
+    const rawSub = of('session')[0]?.sub_sport ?? of('sport')[0]?.sub_sport ?? null;
     const sport = typeof rawSport === 'string' ? (rawSport === 'running' ? 'run' : rawSport) : null;
+    const subSport = fitSubSportOf(rawSub, rawSport);
     const ftp = ftpOf(decoded);
 
     const out = samplesFromRecords(of('record'), [], of('event'));
-    if(out.samples.length === 0) return {start: null, distance: null, ftp, ...(sport ? {sport} : {}), samples: []};
+    if(out.samples.length === 0) return {start: null, distance: null, ftp, ...(sport ? {sport} : {}), ...(subSport ? {subSport} : {}), samples: []};
 
     const paused = new Uint8Array(out.samples.length);
     for(const p of out.pauses) {
@@ -100,7 +131,7 @@ function fitToSamples(view) {
         });
     }
 
-    return {start: out.start, distance: lastDistance, ftp, ...(sport ? {sport} : {}), samples};
+    return {start: out.start, distance: lastDistance, ftp, ...(sport ? {sport} : {}), ...(subSport ? {subSport} : {}), samples};
 }
 
 // --- ride analysis ---------------------------------------------------------
@@ -357,10 +388,12 @@ function readRide(view) {
     const of = name => data.filter(r => r.name === name).map(r => r.fields);
     const out = samplesFromRecords(of('record'), of('lap'), of('event'));
     const sport = of('session')[0]?.sport ?? of('sport')[0]?.sport ?? null;
+    const rawSub = of('session')[0]?.sub_sport ?? of('sport')[0]?.sub_sport ?? null;
+    const subSport = fitSubSportOf(rawSub, sport);
     // the recording device, so power from different devices isn't compared
     const id = of('file_id')[0];
     const device = id && (id.manufacturer != null || id.product != null) ? `${id.manufacturer ?? '?'}:${id.product ?? '?'}` : null;
-    return {...out, sport: typeof sport === 'string' ? sport : null, device, ftp: ftpOf(decoded), workout: workoutOf(of('workout'), of('workout_step'))};
+    return {...out, sport: typeof sport === 'string' ? sport : null, ...(subSport ? {subSport} : {}), device, ftp: ftpOf(decoded), workout: workoutOf(of('workout'), of('workout_step'))};
 }
 
-export { fitToSamples, readRide, samplesFromRecords, workoutOf, HOLD_S };
+export { fitToSamples, readRide, samplesFromRecords, workoutOf, fitSubSportOf, HOLD_S };

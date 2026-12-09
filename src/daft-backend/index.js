@@ -101,6 +101,7 @@ const challenges = createChallenges({
   clubs,
   getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
   getKnownPeers: () => new Set([...shareCircles.peers(), ...daftBackend.getFollows().map((f) => f.pubkey)]),
+  assetStore: idbKeyValue('daftfit-challenge-assets'),
 });
 const witnessing = createWitnessing({
   circles: shareCircles,

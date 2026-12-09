@@ -1,29 +1,68 @@
 // @ts-check
 //
-// The rider's challenges: definitions they made or picked up, the awards they
-// claimed, and the quest stages those awards unlock (Phase 9b Batch 1).
+// The rider's challenges: definitions they made or picked up (v1 and Studio v2),
+// which challenges they joined, automatic local completions, explicit
+// phone-confirmed outbound awards (kind 8), dry-run calibration against past
+// rides, and quest stages (Phase 9b + Challenge Studio Slice 1).
 //
-// Claiming signs an award (kind 8) with the rider's own key, citing the
-// definition and carrying the proof the grader made from the .fit. Every
-// event is checked for secrets before it is signed. How much an award counts
-// is never stored: it is worked out each time from the clubs list and the
-// peers this device knows, so removing a club takes effect at once.
+// Locked rule: grading runs automatically on this device for joined challenges
+// and records local completions immediately, without signing or publishing any
+// outbound event. Publishing a kind 8 award always requires explicit rider
+// confirmation. Every stored record and outbound event passes assertNoSecrets.
 
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  AWARD_KIND, CHALLENGE_KIND, buildAwardTemplate, buildChallengeTemplate, buildClubCardTemplate, buildTrophyCaseTemplate,
-  inviteLink, parseAward, parseChallenge, readInviteLink, verifyWitness,
+  AWARD_KIND,
+  CHALLENGE_KIND,
+  PROOF_V2,
+  GRADER_V2,
+  buildAwardTemplate,
+  buildChallengeTemplate,
+  buildChallengeV2Template,
+  buildClubCardTemplate,
+  buildTrophyCaseTemplate,
+  canonicalProof,
+  decodePolyline,
+  inviteLink,
+  parseAward,
+  parseChallenge,
+  readInviteLink,
+  verifyWitness,
 } from '../daft-protocol/challenges.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
+import { gradeBlock, gradeRide, gradeRideV2, gradeTotalsV2, medalRankOf, nextMedalTargetOf } from './challenge-grader.js';
 
 /** @typedef {import('../daft-protocol/challenges.js').Challenge} Challenge */
 /** @typedef {import('../daft-protocol/challenges.js').ChallengeRules} ChallengeRules */
+/** @typedef {import('../daft-protocol/challenges.js').ChallengeV2Input} ChallengeV2Input */
+/** @typedef {import('../daft-protocol/challenges.js').ChallengeSpecV2} ChallengeSpecV2 */
+/** @typedef {import('../daft-protocol/challenges.js').Tier} Tier */
+/** @typedef {import('../daft-protocol/challenges.js').Proof} Proof */
 /** @typedef {import('../daft-protocol/challenges.js').Award} Award */
 /** @typedef {import('./challenge-grader.js').Graded} Graded */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void}} KV */
+/** @typedef {{get: (k: string) => Promise<any>, set: (k: string, v: any) => Promise<void>}} AsyncKV */
+/**
+ * @typedef {{
+ *   coordinate: string,
+ *   medal: Tier,
+ *   proof: Proof,
+ *   proofJson: string,
+ *   rideIds: string[],
+ *   earnedAt: number,
+ *   publishedEventId: string | null,
+ *   supersededEventId?: string | null,
+ *   upgradedFrom?: Tier | null,
+ * }} EarnedCompletion
+ */
 
 const STORE_KEY = 'daftfit:challenges.v1';
 const MAX_DEFINITIONS = 500;
 const MAX_AWARDS = 2000;
+
+/** @param {Uint8Array} bytes */
+const sha256Hex = (bytes) => bytesToHex(sha256(bytes));
 
 /** @returns {string} 16 hex */
 function newChallengeId() {
@@ -37,6 +76,22 @@ function newChallengeId() {
  * @param {Challenge} stage @param {number} ftp
  */
 function stageWorkout(stage, ftp) {
+  if (stage.version === 2 && stage.spec?.block.kind === 'workout' && stage.spec.block.steps?.length && ftp > 0) {
+    return {
+      meta: { name: stage.rules.title, description: stage.rules.description ?? '' },
+      intervals: stage.spec.block.steps.map((s) => {
+        const unit = s.unit ?? 'pct';
+        const pFrom = unit === 'w' ? Math.round(s.from) : Math.round((s.from / 100) * ftp);
+        const pTo = s.to !== undefined ? (unit === 'w' ? Math.round(s.to) : Math.round((s.to / 100) * ftp)) : pFrom;
+        return {
+          duration: s.d,
+          steps: pFrom === pTo
+            ? [{ duration: s.d, power: pFrom }]
+            : [{ duration: Math.floor(s.d / 2), power: pFrom }, { duration: s.d - Math.floor(s.d / 2), power: pTo }],
+        };
+      }),
+    };
+  }
   const steps = stage.rules.steps ?? [];
   if (!steps.length || !(ftp > 0)) return null;
   return {
@@ -46,24 +101,159 @@ function stageWorkout(stage, ftp) {
 }
 
 /**
- * @param {{storage: KV, sharing: any, clubs: ReturnType<typeof import('./clubs.js').createClubs>,
- *   getPubkey: () => string, getKnownPeers?: () => Set<string>, now?: () => number}} deps
+ * Dry-run calibration: tests a draft challenge against historical ride entries
+ * without saving or signing anything.
+ * @param {{
+ *   sport: 'cycling' | 'running' | 'multisport',
+ *   spec?: ChallengeSpecV2 | null,
+ *   rules?: ChallengeRules | null,
+ *   entries: Array<{rideId: string, name?: string, day?: string, ride: any, fitBytes: Uint8Array, athlete?: any, summary?: any}>,
+ *   assets?: {segmentPolyline?: string, segmentPoints?: Array<{lat: number, lon: number}>},
+ * }} input
  */
-function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = () => new Set(), now = Date.now }) {
-  const nowS = () => Math.floor(now() / 1000);
+function dryRunChallenge({ sport, spec = null, rules = null, entries = [], assets = {} }) {
+  if (spec && spec.block.kind === 'totals') {
+    const res = gradeTotalsV2({ sport, spec, entries, joinedAt: null });
+    return {
+      kind: /** @type {const} */ ('totals'),
+      totalChecked: entries.length,
+      passed: res.pass,
+      medal: res.medal,
+      value: res.value,
+      next: res.next,
+      qualifyingSessions: res.rideIds.length,
+      rideIds: res.rideIds,
+    };
+  }
 
-  /** @returns {{definitions: any[], awards: any[], rides: Record<string, string>}} rides: award id -> the ride it was claimed for */
+  /** @type {Record<Tier, number>} */
+  const medalCounts = { bronze: 0, silver: 0, gold: 0, signature: 0 };
+  const hits = [];
+
+  for (const item of entries) {
+    if (spec) {
+      const g = gradeRideV2({
+        ride: item.ride,
+        fitBytes: item.fitBytes,
+        sport,
+        spec,
+        athlete: item.athlete,
+        summary: item.summary,
+        joinedAt: null,
+        assets,
+      });
+      if (g.pass && g.medal) {
+        medalCounts[g.medal]++;
+        hits.push({
+          rideId: item.rideId,
+          name: item.name ?? item.summary?.name ?? '',
+          day: item.day ?? item.summary?.day ?? g.proof?.completed_at?.slice(0, 10) ?? '',
+          medal: g.medal,
+          value: g.value,
+          proof: g.proof,
+        });
+      }
+    } else if (rules) {
+      const g = gradeRide({ ride: item.ride, fitBytes: item.fitBytes, rules, athlete: item.athlete });
+      if (g.pass) {
+        medalCounts[rules.tier]++;
+        hits.push({
+          rideId: item.rideId,
+          name: item.name ?? item.summary?.name ?? '',
+          day: item.day ?? item.summary?.day ?? g.proof.completed_at.slice(0, 10),
+          medal: rules.tier,
+          value: g.proof.distance_m ?? g.proof.climb_m ?? g.proof.compliance_pct ?? g.proof.duration_s,
+          proof: g.proof,
+        });
+      }
+    }
+  }
+
+  const lowerIsBetter = spec?.block.kind === 'segment'
+    || (spec?.block.kind === 'best_effort' && spec.block.metric === 'run_distance_s');
+  hits.sort((a, b) => {
+    const mr = medalRankOf(b.medal) - medalRankOf(a.medal);
+    if (mr !== 0) return mr;
+    if (a.value != null && b.value != null && a.value !== b.value) {
+      return lowerIsBetter ? a.value - b.value : b.value - a.value;
+    }
+    return String(b.day).localeCompare(String(a.day));
+  });
+
+  return {
+    kind: /** @type {const} */ ('per-ride'),
+    totalChecked: entries.length,
+    passedCount: hits.length,
+    medalCounts,
+    bestHit: hits[0] ?? null,
+    hits,
+  };
+}
+
+/**
+ * @param {{storage: KV, sharing: any, clubs: ReturnType<typeof import('./clubs.js').createClubs>,
+ *   getPubkey: () => string, getKnownPeers?: () => Set<string>, now?: () => number,
+ *   assetStore?: AsyncKV | null}} deps
+ */
+function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = () => new Set(), now = Date.now, assetStore = null }) {
+  const nowS = () => Math.floor(now() / 1000);
+  /** @type {Map<string, string>} sha256 -> utf8 text mirror for synchronous access after load/put */
+  const memoryAssets = new Map();
+
+  /**
+   * @returns {{
+   *   definitions: any[],
+   *   awards: any[],
+   *   rides: Record<string, string>,
+   *   joined: Record<string, number>,
+   *   earned: Record<string, EarnedCompletion>,
+   *   trophyPick: string[],
+   * }}
+   */
   function load() {
     try {
       const s = JSON.parse(storage.getItem(STORE_KEY) ?? 'null');
-      if (s && Array.isArray(s.definitions) && Array.isArray(s.awards)) return { ...s, rides: s.rides ?? {} };
+      if (s && Array.isArray(s.definitions) && Array.isArray(s.awards)) {
+        return {
+          definitions: s.definitions,
+          awards: s.awards,
+          rides: s.rides && typeof s.rides === 'object' ? s.rides : {},
+          joined: s.joined && typeof s.joined === 'object' ? s.joined : {},
+          earned: s.earned && typeof s.earned === 'object' ? s.earned : {},
+          trophyPick: Array.isArray(s.trophyPick) ? s.trophyPick : [],
+        };
+      }
     } catch { /* start again */ }
-    return { definitions: [], awards: [], rides: {} };
+    return { definitions: [], awards: [], rides: {}, joined: {}, earned: {}, trophyPick: [] };
   }
-  /** @param {{definitions: any[], awards: any[], rides: Record<string, string>}} s */
+
+  /** @param {ReturnType<typeof load>} s */
   function save(s) {
     assertNoSecrets(s);
     storage.setItem(STORE_KEY, JSON.stringify(s));
+  }
+
+  /** Stores a large segment/workout text asset in IndexedDB (and memory cache), keyed by SHA-256. @param {string | Uint8Array} raw */
+  async function putAsset(raw) {
+    const bytes = typeof raw === 'string' ? new TextEncoder().encode(raw) : raw;
+    const text = typeof raw === 'string' ? raw : new TextDecoder('utf-8').decode(raw);
+    assertNoSecrets(text);
+    const hash = sha256Hex(bytes);
+    memoryAssets.set(hash, text);
+    if (assetStore) await assetStore.set(hash, text);
+    return { sha256: hash, bytes, text };
+  }
+
+  /** @param {string} hash @returns {Promise<string | null>} */
+  async function getAsset(hash) {
+    if (memoryAssets.has(hash)) return memoryAssets.get(hash) ?? null;
+    if (!assetStore) return null;
+    const found = await assetStore.get(hash).catch(() => null);
+    if (typeof found === 'string') {
+      memoryAssets.set(hash, found);
+      return found;
+    }
+    return null;
   }
 
   /** @returns {Challenge[]} */
@@ -72,43 +262,292 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   const definition = (coordinate) => definitions().find((c) => c.coordinate === coordinate) ?? null;
 
   /**
-   * Keeps a signed definition (from a QR code, a club, a relay): the newest
-   * version of each wins.
+   * Keeps a signed definition (from a QR code, a club, a circle, a relay): the
+   * newest version of each wins.
    * @param {any} event
+   * @param {{join?: boolean, joinedAt?: number}} [opts]
    */
-  function keepDefinition(event) {
+  function keepDefinition(event, opts = {}) {
     const c = parseChallenge(event);
     if (!c) throw new Error('Not a valid challenge');
     const s = load();
     const old = s.definitions.map(parseChallenge).find((x) => x?.coordinate === c.coordinate);
-    if (old && old.event.created_at >= c.event.created_at) return old;
-    s.definitions = s.definitions.filter((e) => parseChallenge(e)?.coordinate !== c.coordinate);
-    s.definitions.push(event);
-    if (s.definitions.length > MAX_DEFINITIONS) throw new Error('Too many challenges');
+    const chosen = old && old.event.created_at >= c.event.created_at ? old : c;
+    if (!old || old.event.created_at < c.event.created_at) {
+      s.definitions = s.definitions.filter((e) => parseChallenge(e)?.coordinate !== c.coordinate);
+      s.definitions.push(event);
+      if (s.definitions.length > MAX_DEFINITIONS) throw new Error('Too many challenges');
+    }
+    if (opts.join && s.joined[chosen.coordinate] === undefined) {
+      s.joined[chosen.coordinate] = Number.isFinite(opts.joinedAt) ? /** @type {number} */ (opts.joinedAt) : now();
+    }
     save(s);
-    return c;
+    return chosen;
   }
 
-  /** Makes and publishes a challenge. @param {Omit<ChallengeRules, 'id'> & {id?: string}} rules */
+  /** Marks a challenge as joined (preserving existing joinedAt if already joined). @param {string} coordinate @param {number} [at] */
+  function joinChallenge(coordinate, at = now()) {
+    if (!definition(coordinate)) throw new Error('Unknown challenge');
+    const s = load();
+    if (s.joined[coordinate] === undefined) {
+      s.joined[coordinate] = at;
+      save(s);
+    }
+    return s.joined[coordinate];
+  }
+
+  /** Leaves a challenge without deleting earned awards or rides. @param {string} coordinate */
+  function leaveChallenge(coordinate) {
+    const s = load();
+    if (s.joined[coordinate] !== undefined) {
+      delete s.joined[coordinate];
+      save(s);
+    }
+  }
+
+  /** @param {string} coordinate */
+  const joinedAt = (coordinate) => load().joined[coordinate] ?? null;
+  /** @param {string} coordinate */
+  const isJoined = (coordinate) => load().joined[coordinate] !== undefined;
+  /** All challenges currently joined by the rider, with joinedAt. */
+  function joinedChallenges() {
+    const s = load();
+    return definitions()
+      .filter((c) => s.joined[c.coordinate] !== undefined)
+      .map((c) => ({ challenge: c, joinedAt: s.joined[c.coordinate] }));
+  }
+
+  /** Makes and publishes a v1 challenge. @param {Omit<ChallengeRules, 'id'> & {id?: string}} rules */
   async function create(rules) {
     const template = buildChallengeTemplate({ ...rules, id: rules.id ?? newChallengeId() }, nowS());
     assertNoSecrets(template);
     const { event } = await sharing.publish(template);
-    return keepDefinition(event);
+    return keepDefinition(event, { join: true });
   }
 
   /**
-   * Signs and publishes an award for a ride (or block) that passed.
-   * @param {{coordinate: string, graded: {pass: boolean, proof: any}, rideId?: string}} input
+   * Makes and publishes a v2 Studio challenge (with optional large asset stored locally).
+   * @param {Omit<ChallengeV2Input, 'id'> & {id?: string}} input
+   * @param {{assetBytes?: Uint8Array | string | null}} [opts]
+   */
+  async function createV2(input, opts = {}) {
+    let blob = input.blob;
+    if (opts.assetBytes) {
+      const stored = await putAsset(opts.assetBytes);
+      const kind = input.spec.block.kind === 'segment' ? 'segment' : 'workout';
+      blob = { sha256: stored.sha256, kind };
+    }
+    const full = { ...input, id: input.id ?? newChallengeId(), ...(blob ? { blob } : {}) };
+    const template = buildChallengeV2Template(full, nowS());
+    assertNoSecrets(template);
+    const { event } = await sharing.publish(template);
+    return keepDefinition(event, { join: true });
+  }
+
+  /**
+   * Records a local earned completion (or upgrades to a higher medal) without
+   * signing or publishing an outbound Nostr event.
+   * @param {{coordinate: string, medal: Tier, proof: Proof, rideIds: string[]}} input
+   * @returns {{updated: boolean, completion: EarnedCompletion}}
+   */
+  function recordEarned({ coordinate, medal, proof, rideIds }) {
+    if (!definition(coordinate)) throw new Error('Unknown challenge');
+    const proofJson = canonicalProof(proof);
+    const s = load();
+    const prev = s.earned[coordinate];
+    if (prev && medalRankOf(medal) <= medalRankOf(prev.medal)) {
+      return { updated: false, completion: prev };
+    }
+    /** @type {EarnedCompletion} */
+    const next = {
+      coordinate,
+      medal,
+      proof,
+      proofJson,
+      rideIds: [...new Set(rideIds.map(String))],
+      earnedAt: now(),
+      publishedEventId: null,
+      ...(prev?.publishedEventId ? { supersededEventId: prev.publishedEventId } : prev?.supersededEventId ? { supersededEventId: prev.supersededEventId } : {}),
+      ...(prev ? { upgradedFrom: prev.medal } : {}),
+    };
+    s.earned[coordinate] = next;
+    save(s);
+    return { updated: true, completion: next };
+  }
+
+  /** All local earned completions, enriched with their challenge definition and trust. */
+  function earned() {
+    const s = load();
+    const published = new Map(awards({ athlete: getPubkey() }).map((a) => [a.id, a]));
+    return Object.values(s.earned).map((e) => ({
+      ...e,
+      challenge: definition(e.coordinate),
+      publishedAward: e.publishedEventId ? (published.get(e.publishedEventId) ?? null) : null,
+    }));
+  }
+
+  /** Local completions associated with a specific ride id. @param {string} rideId */
+  function earnedForRide(rideId) {
+    const id = String(rideId);
+    return earned().filter((e) => e.rideIds.includes(id));
+  }
+
+  /**
+   * Automatically grades joined challenges locally against the rider's rides.
+   * Never signs or publishes any outbound Nostr event.
+   * @param {Array<{rideId: string, ride: any, fitBytes: Uint8Array, athlete?: any, summary?: any}>} entries
+   * @returns {Promise<{newlyEarned: EarnedCompletion[], progress: Record<string, {value: number | null, medal: Tier | null, next: {medal: Tier, target: number} | null}>}>}
+   */
+  async function autoGradeRides(entries) {
+    const joinedList = joinedChallenges();
+    /** @type {EarnedCompletion[]} */
+    const newlyEarned = [];
+    /** @type {Record<string, {value: number | null, medal: Tier | null, next: {medal: Tier, target: number} | null}>} */
+    const progress = {};
+    if (!joinedList.length || !entries.length) return { newlyEarned, progress };
+
+    for (const { challenge: c, joinedAt: jAt } of joinedList) {
+      if (c.version === 2 && c.spec) {
+        const spec = c.spec;
+        if (spec.block.kind === 'totals') {
+          const g = gradeTotalsV2({ sport: c.rules.sport, spec, entries, joinedAt: jAt });
+          progress[c.coordinate] = { value: g.value, medal: g.medal, next: g.next };
+          if (g.pass && g.medal && g.proof) {
+            const rec = recordEarned({ coordinate: c.coordinate, medal: g.medal, proof: g.proof, rideIds: g.rideIds });
+            if (rec.updated) newlyEarned.push(rec.completion);
+          }
+        } else if (spec.block.kind === 'segment') {
+          let segmentPolyline = spec.block.polyline;
+          if (!segmentPolyline && c.blob?.kind === 'segment') {
+            segmentPolyline = (await getAsset(c.blob.sha256)) ?? undefined;
+          }
+          if (!segmentPolyline) continue;
+          let bestVal = null;
+          for (const item of entries) {
+            const g = gradeRideV2({
+              ride: item.ride,
+              fitBytes: item.fitBytes,
+              sport: c.rules.sport,
+              spec,
+              athlete: item.athlete,
+              summary: item.summary,
+              joinedAt: jAt,
+              assets: { segmentPolyline },
+            });
+            if (g.value !== null && (bestVal === null || g.value < bestVal)) bestVal = g.value;
+            if (g.pass && g.medal && g.proof) {
+              const rec = recordEarned({ coordinate: c.coordinate, medal: g.medal, proof: g.proof, rideIds: [item.rideId] });
+              if (rec.updated) newlyEarned.push(rec.completion);
+            }
+          }
+          const curEarned = load().earned[c.coordinate]?.medal ?? null;
+          progress[c.coordinate] = { value: bestVal, medal: curEarned, next: nextMedalTargetOf(spec.block.medals, curEarned) };
+        }
+      } else {
+        // v1 definitions joined by the rider
+        const eligible = entries.filter((e) => Number(e.ride?.start ?? e.summary?.start ?? 0) >= jAt);
+        if (c.rules.minSessions !== undefined) {
+          const graded = eligible.map((e) => ({
+            rideId: e.rideId,
+            g: gradeRide({ ride: e.ride, fitBytes: e.fitBytes, rules: c.rules, athlete: e.athlete }),
+          }));
+          const blk = gradeBlock(c.rules, graded.map((x) => x.g));
+          progress[c.coordinate] = {
+            value: blk.sessions,
+            medal: blk.pass ? c.rules.tier : null,
+            next: blk.pass ? null : { medal: c.rules.tier, target: c.rules.minSessions },
+          };
+          if (blk.pass && blk.proof) {
+            const ids = graded.filter((x) => x.g.pass).map((x) => x.rideId);
+            const rec = recordEarned({ coordinate: c.coordinate, medal: c.rules.tier, proof: blk.proof, rideIds: ids });
+            if (rec.updated) newlyEarned.push(rec.completion);
+          }
+        } else {
+          for (const item of eligible) {
+            const g = gradeRide({ ride: item.ride, fitBytes: item.fitBytes, rules: c.rules, athlete: item.athlete });
+            if (g.pass) {
+              const rec = recordEarned({ coordinate: c.coordinate, medal: c.rules.tier, proof: g.proof, rideIds: [item.rideId] });
+              if (rec.updated) newlyEarned.push(rec.completion);
+            }
+          }
+        }
+      }
+    }
+    return { newlyEarned, progress };
+  }
+
+  /**
+   * Explicitly signs and publishes an earned local completion as a Nostr kind 8
+   * award (replacing any superseded lower-medal award via NIP-09 kind 5).
+   * @param {string} coordinate
+   */
+  async function publishAward(coordinate) {
+    const s = load();
+    const item = s.earned[coordinate];
+    if (!item) throw new Error('No earned completion to publish');
+    if (item.publishedEventId) {
+      const existing = awards({ athlete: getPubkey() }).find((a) => a.id === item.publishedEventId);
+      if (existing) return existing;
+    }
+    const oldEvent = item.supersededEventId ? s.awards.find((e) => e.id === item.supersededEventId) : null;
+    const createdAt = oldEvent ? Math.max(nowS(), (oldEvent.created_at ?? 0) + 1) : nowS();
+    const template = buildAwardTemplate({ athlete: getPubkey(), coordinate, proof: item.proof, createdAt });
+    assertNoSecrets(template);
+    const { event } = await sharing.publish(template);
+    const award = keepAward(event);
+
+    const next = load();
+    const lastRideId = item.rideIds[item.rideIds.length - 1];
+    if (lastRideId) next.rides[award.id] = String(lastRideId);
+    if (item.supersededEventId) {
+      next.awards = next.awards.filter((e) => e.id !== item.supersededEventId);
+      delete next.rides[item.supersededEventId];
+    }
+    if (next.earned[coordinate]) {
+      next.earned[coordinate] = {
+        ...next.earned[coordinate],
+        publishedEventId: award.id,
+        supersededEventId: null,
+      };
+    }
+    save(next);
+
+    if (item.supersededEventId) {
+      await sharing.publish({
+        kind: 5,
+        created_at: Math.max(nowS(), createdAt),
+        content: '',
+        tags: [['e', item.supersededEventId], ['k', String(AWARD_KIND)]],
+      }).catch(() => null);
+    }
+    return award;
+  }
+
+  /**
+   * Signs and publishes an award for a ride (or block) that passed (Phase 9b v1 API + v2 bridge).
+   * @param {{coordinate: string, graded: {pass: boolean, proof: any, medal?: Tier}, rideId?: string}} input
    */
   async function claim({ coordinate, graded, rideId }) {
     if (!graded?.pass) throw new Error('This ride does not meet the challenge');
-    if (!definition(coordinate)) throw new Error('Unknown challenge');
+    const def = definition(coordinate);
+    if (!def) throw new Error('Unknown challenge');
     const template = buildAwardTemplate({ athlete: getPubkey(), coordinate, proof: graded.proof, createdAt: nowS() });
     assertNoSecrets(template);
     const { event } = await sharing.publish(template);
     const award = keepAward(event);
-    if (rideId) { const s = load(); s.rides[award.id] = String(rideId); save(s); }
+    const s = load();
+    if (rideId) s.rides[award.id] = String(rideId);
+    const medal = graded.proof?.medal ?? graded.medal ?? def.rules.tier;
+    s.earned[coordinate] = {
+      coordinate,
+      medal,
+      proof: graded.proof,
+      proofJson: canonicalProof(graded.proof),
+      rideIds: rideId ? [String(rideId)] : [],
+      earnedAt: now(),
+      publishedEventId: award.id,
+    };
+    save(s);
     return award;
   }
 
@@ -130,11 +569,25 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const peers = getKnownPeers();
     const { rides } = load();
     return load().awards.map(parseAward).filter((a) => a !== null && (!athlete || a.athlete === athlete))
-      .map((a) => ({ ...a, trust: clubs.trustOf(/** @type {Award} */ (a), peers), challenge: definition(/** @type {Award} */ (a).coordinate),
-        rideId: rides[/** @type {Award} */ (a).id] ?? null }));
+      .map((a) => ({
+        ...a,
+        trust: clubs.trustOf(/** @type {Award} */ (a), peers),
+        challenge: definition(/** @type {Award} */ (a).coordinate),
+        rideId: rides[/** @type {Award} */ (a).id] ?? null,
+      }));
   }
 
-  /** The rider's own awards that unlock a next stage, with that stage when known. */
+  /** Persisted Trophy Case selection IDs (up to 4). */
+  const trophySelection = () => load().trophyPick;
+  /** @param {string[]} ids */
+  function setTrophySelection(ids) {
+    const s = load();
+    s.trophyPick = [...new Set(ids.map(String))].slice(0, 4);
+    save(s);
+    return s.trophyPick;
+  }
+
+  /** The rider's own awards (or local completions) that unlock a next stage, with that stage when known. */
   function unlockedStages() {
     const me = getPubkey();
     const out = [];
@@ -154,6 +607,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   async function publishTrophyCase(awardIds) {
     const mine = awards({ athlete: getPubkey() }).filter((a) => awardIds.includes(a.id));
     if (mine.some((a) => a.trust !== 'curated')) throw new Error('Only club challenges go in the Trophy Case');
+    setTrophySelection(awardIds);
     const template = buildTrophyCaseTemplate(mine, nowS());
     assertNoSecrets(template);
     return sharing.publish(template);
@@ -168,8 +622,6 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   /**
    * A circle partner witnessed one of the rider's awards: add the mark,
    * publish the award again with every witness, and delete the older copy.
-   * Marks that don't check out, or for an award the rider doesn't have, are
-   * ignored.
    * @param {{from: string, coordinate: string, proof: string, sig: string}} mark
    */
   async function takeWitness({ from, coordinate, proof, sig }) {
@@ -178,13 +630,19 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
       .sort((a, b) => b.createdAt - a.createdAt)[0];
     if (!mine || !verifyWitness({ pubkey: from, sig }, me, coordinate, proof)) return null;
     if (mine.witnesses.some((w) => w.pubkey === from)) return mine;
-    const template = buildAwardTemplate({ athlete: me, coordinate, proof: mine.proof, witnesses: [...mine.witnesses, { pubkey: from, sig }],
-      createdAt: Math.max(nowS(), mine.createdAt + 1) });
+    const template = buildAwardTemplate({
+      athlete: me,
+      coordinate,
+      proof: mine.proof,
+      witnesses: [...mine.witnesses, { pubkey: from, sig }],
+      createdAt: Math.max(nowS(), mine.createdAt + 1),
+    });
     const { event } = await sharing.publish(template);
     const next = keepAward(event);
     const s = load();
     s.awards = s.awards.filter((e) => e.id !== mine.id);
     if (s.rides[mine.id]) { s.rides[next.id] = s.rides[mine.id]; delete s.rides[mine.id]; }
+    if (s.earned[coordinate]?.publishedEventId === mine.id) s.earned[coordinate].publishedEventId = next.id;
     save(s);
     await sharing.publish({ kind: 5, created_at: nowS(), content: '', tags: [['e', mine.id], ['k', String(AWARD_KIND)]] });
     return next;
@@ -197,19 +655,37 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     return { event, link: inviteLink(event) };
   }
 
-  /** What an Invite QR or link holds, without acting on it. @param {string} link */
-  const openInvite = (link) => readInviteLink(link);
+  /** What an Invite QR or link holds, without acting on it (resolves local pointer hits offline). @param {string} link */
+  function openInvite(link) {
+    const inv = readInviteLink(link);
+    if (inv?.type === 'challenge-pointer') {
+      const local = definition(inv.pointer.coordinate);
+      if (local && local.event.id === inv.pointer.eventId) return { type: /** @type {const} */ ('challenge'), challenge: local };
+    }
+    return inv;
+  }
 
   /**
-   * Acts on an invite: a challenge is kept; a club is added to the rider's
-   * clubs and its challenges are fetched when the rider's servers answer.
-   * Works offline: the link carries the signed event.
+   * Acts on an invite: a challenge is kept and joined; a content-pinned pointer
+   * is fetched and hash-checked against `pointer.eventId` (respecting onlyMyHosts);
+   * a club is added and its challenges fetched when online.
    * @param {string} link
    */
   async function acceptInvite(link) {
-    const invite = readInviteLink(link);
+    const invite = openInvite(link);
     if (!invite) throw new Error('This invite is not valid');
-    if (invite.type === 'challenge') return { ...invite, challenge: keepDefinition(invite.challenge.event) };
+    if (invite.type === 'challenge') {
+      return { ...invite, challenge: keepDefinition(invite.challenge.event, { join: true }) };
+    }
+    if (invite.type === 'challenge-pointer') {
+      const ptr = invite.pointer;
+      const events = await sharing.query([{ kinds: [CHALLENGE_KIND], authors: [ptr.issuer], '#d': [ptr.d] }]);
+      const exact = events.find((/** @type {any} */ e) => e?.id === ptr.eventId);
+      if (!exact) throw new Error('Challenge could not be fetched from your connected servers');
+      const parsed = parseChallenge(exact);
+      if (!parsed || parsed.event.id !== ptr.eventId) throw new Error('Challenge signature or content hash did not match the invite');
+      return { type: /** @type {const} */ ('challenge'), challenge: keepDefinition(parsed.event, { join: true }) };
+    }
     clubs.subscribe({ pubkey: invite.club.issuer, name: invite.club.card.name });
     let fetched = [];
     try { fetched = await fetchFrom(invite.club.issuer); } catch { /* offline: fetched later */ }
@@ -217,9 +693,41 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   }
 
   return {
-    definitions, definition, keepDefinition, create, claim, keepAward, awards, unlockedStages, publishTrophyCase, fetchFrom,
-    takeWitness, createClub, openInvite, acceptInvite, AWARD_KIND,
+    definitions,
+    definition,
+    keepDefinition,
+    joinChallenge,
+    leaveChallenge,
+    isJoined,
+    joinedAt,
+    joinedChallenges,
+    create,
+    createV2,
+    putAsset,
+    getAsset,
+    recordEarned,
+    earned,
+    earnedForRide,
+    autoGradeRides,
+    publishAward,
+    claim,
+    keepAward,
+    awards,
+    trophySelection,
+    setTrophySelection,
+    unlockedStages,
+    publishTrophyCase,
+    fetchFrom,
+    takeWitness,
+    createClub,
+    openInvite,
+    acceptInvite,
+    dryRun: dryRunChallenge,
+    AWARD_KIND,
+    PROOF_V2,
+    GRADER_V2,
+    decodePolyline,
   };
 }
 
-export { createChallenges, stageWorkout, newChallengeId };
+export { createChallenges, stageWorkout, newChallengeId, dryRunChallenge };

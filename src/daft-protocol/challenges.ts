@@ -25,20 +25,142 @@ export const FOLLOW_SET_KIND = 30000;
 export const CHALLENGE_D_PREFIX = "daft.fit:challenge:";
 export const CLUBS_LIST_D = "daft.fit:clubs";
 export const PROOF_VERSION = 1;
+export const PROOF_V2 = 2;
+export const CHALLENGE_V2 = 2;
+export const GRADER_V2 = 2;
+export const CONTENT_MAX_BYTES = 8192;      // INVARIANTS.md #7 hard limit (< 8 KB)
+export const INLINE_ASSET_MAX_BYTES = 4096; // INVARIANTS.md #7 target (< 4 KB); larger assets spill to `blob` tag
 export const TIERS = ["bronze", "silver", "gold", "signature"] as const;
 export const SPORTS = ["cycling", "running", "multisport"] as const;
+export const ENVS = ["any", "indoor", "outdoor"] as const;
 export const EMBLEMS = ["circle", "hexagon", "shield", "diamond", "chevron", "triangle"] as const;
+export const BLOCK_KINDS = ["totals", "segment", "best_effort", "workout", "quest"] as const;
+export const TOTAL_METRICS = ["distance_m", "duration_s", "climb_m", "work_kj", "tss", "sessions", "streak_days"] as const;
+export const BEST_METRICS = ["power_w", "power_wkg", "power_pct_ftp", "run_distance_s", "run_gap_pct_cs"] as const;
+export const SCALES = ["absolute", "personal"] as const;
+export const QUEST_MODES = ["all", "any", "ordered"] as const;
+export const MEDAL_RULES = ["lowest", "fixed"] as const;
 export const TITLE_MAX_BYTES = 64;
 export const TITLE_MAX_CHARS = 32;
-export const DESCRIPTION_MAX_BYTES = 120;   // with every other field at its limit, the Invite QR link stays under 520 bytes
+export const DESCRIPTION_MAX_BYTES = 120;   // v1: with every other field at its limit, the Invite QR link stays under 520 bytes
+export const DESCRIPTION_V2_MAX_BYTES = 240;
 export const MAX_STEPS = 16;
+export const MAX_V2_STEPS = 200;
 
 export type Tier = (typeof TIERS)[number];
 export type Sport = (typeof SPORTS)[number];
+export type EnvFilter = (typeof ENVS)[number];
 export type EmblemShape = (typeof EMBLEMS)[number];
+export type BlockKind = (typeof BLOCK_KINDS)[number];
+export type TotalMetric = (typeof TOTAL_METRICS)[number];
+export type BestMetric = (typeof BEST_METRICS)[number];
+export type Scale = (typeof SCALES)[number];
+export type QuestMode = (typeof QUEST_MODES)[number];
+export type MedalRule = (typeof MEDAL_RULES)[number];
 
-/** A stage workout step: seconds at a share of FTP (percent). */
+/** A stage workout step (v1): seconds at a share of FTP (percent). */
 export interface StageStep { durationS: number; pct: number }
+
+export interface MedalThresholds {
+  bronze?: number;
+  silver?: number;
+  gold?: number;
+  signature?: number;
+}
+
+export type DateWindow =
+  | { kind: "dates"; from: string; to: string; countEarlierInWindow?: boolean }
+  | { kind: "rolling"; days: number; countEarlierInWindow?: boolean };
+
+export interface RideLimits {
+  minDurationS?: number;
+  maxAvgHrBpm?: number;
+  maxAvgHrPctLthr?: number;
+  maxDriftTenths?: number;
+  minWbalPct?: number;
+}
+
+export interface WorkoutStepV2 {
+  d: number;
+  from: number;
+  to?: number;
+  unit?: "pct" | "w" | "spk";
+}
+
+export interface QuestBranch {
+  after: string;
+  when: Tier[];
+  unlocks: string;
+}
+
+export type BlockSpec =
+  | {
+      kind: "totals";
+      metric: TotalMetric;
+      medals: MedalThresholds;
+      minSessionS?: number;
+    }
+  | {
+      kind: "segment";
+      polyline?: string;
+      lengthM: number;
+      startBearingDeg: number;
+      finishBearingDeg: number;
+      gateM: number;
+      corridorM: number;
+      minCoveragePct: number;
+      medals: MedalThresholds;
+    }
+  | {
+      kind: "best_effort";
+      scale: Scale;
+      metric: BestMetric;
+      targetWindow: number;
+      medals: MedalThresholds;
+    }
+  | {
+      kind: "workout";
+      scale: Scale;
+      targetType: "power" | "pace";
+      steps?: WorkoutStepV2[];
+      workoutSha256: string;
+      medals: MedalThresholds;
+      minCompletedPct?: number;
+    }
+  | {
+      kind: "quest";
+      mode: QuestMode;
+      sameRide?: boolean;
+      minParts?: number;
+      parts: string[];
+      medalRule: MedalRule;
+      fixedTier?: Tier;
+      branches?: QuestBranch[];
+    };
+
+export interface ChallengeSpecV2 {
+  v: 2;
+  gv: 2;
+  env?: EnvFilter;
+  window?: DateWindow;
+  limits?: RideLimits;
+  block: BlockSpec;
+}
+
+export interface ChallengeBlobRef {
+  sha256: string;
+  kind: "segment" | "workout";
+}
+
+export interface ChallengeV2Input {
+  id: string;
+  title: string;
+  description?: string;
+  sport: Sport;
+  emblem?: { shape: EmblemShape; color: string };
+  blob?: ChallengeBlobRef;
+  spec: ChallengeSpecV2;
+}
 
 export interface ChallengeRules {
   id: string;                      // 16 hex, the definition's own id (`d` = prefix + id)
@@ -58,10 +180,22 @@ export interface ChallengeRules {
   steps?: StageStep[];             // the stage's workout, %FTP
 }
 
-export interface Challenge { issuer: string; d: string; coordinate: string; rules: ChallengeRules; event: Event }
+export interface Challenge {
+  issuer: string;
+  d: string;
+  coordinate: string;
+  rules: ChallengeRules;
+  event: Event;
+  version?: 2;
+  graderVersion?: 2;
+  spec?: ChallengeSpecV2;
+  blob?: ChallengeBlobRef;
+}
 
 export interface Proof {
   v: number;
+  gv?: number;
+  medal?: Tier;
   fit_sha256_prefix: string;       // 12 hex (48 bits) of the graded file, or of the block's files
   completed_at: string;            // ISO 8601, seconds, UTC
   duration_s: number;
@@ -71,6 +205,15 @@ export interface Proof {
   distance_m?: number | null;      // only when the challenge sets a distance goal
   climb_m?: number | null;         // only when the challenge sets a climb goal
   sessions?: number;               // only for a block
+  segment_time_s?: number;         // v2 segment: elapsed seconds (tenths)
+  start_offset_s?: number;         // v2 segment: start crossing offset (tenths)
+  finish_offset_s?: number;        // v2 segment: finish crossing offset (tenths)
+  coverage_pct?: number;           // v2 segment: 0..100 integer
+  best_value?: number;             // v2 best_effort: measured value (up to hundredths)
+  total_value?: number;            // v2 totals: cumulative value (tenths or integer)
+  completed_pct?: number;          // v2 workout: 0..100 integer
+  avg_hr_bpm?: number;             // v2 limits: integer bpm when HR limit set
+  session_hashes?: string[];       // v2 totals/blocks: up to 60 12-hex file prefixes
 }
 
 export interface Witness { pubkey: string; sig: string }
@@ -84,11 +227,18 @@ const COLOR = /^#[0-9a-f]{6}$/;
 const UINT = /^(0|[1-9][0-9]*)$/;
 const DRIFT = /^(0|[1-9][0-9]*)(\.[1-9])?$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const COORD_RE = /^30009:([0-9a-f]{64}):(daft\.fit:challenge:[0-9a-f]{16})$/;
 
 class ChallengeError extends Error {}
 const bad = (m: string): never => { throw new ChallengeError(m); };
 const bytes = (s: string) => utf8ToBytes(s).length;
 const intIn = (x: unknown, lo: number, hi: number) => Number.isInteger(x) && (x as number) >= lo && (x as number) <= hi;
+const numIn = (x: unknown, lo: number, hi: number, scale = 10) =>
+  typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi && Math.round(x * scale) === x * scale;
+const onlyKeys = (o: Record<string, unknown>, allowed: readonly string[], label: string) => {
+  for (const k of Object.keys(o)) if (!allowed.includes(k)) bad(`Unknown ${label} field: ${k}`);
+};
 
 // verifyEvent remembers a result on the object it checked, so a copy that was
 // changed afterwards would pass: always check a fresh plain copy
@@ -98,7 +248,7 @@ function verified(e: Event): Event | null {
   return verifyEvent(plain) ? plain : null;
 }
 
-/** Throws when rules are out of range; the builder, the parser and the QR form share it. */
+/** Throws when v1 rules are out of range; the builder, the parser and the QR form share it. */
 export function checkRules(r: ChallengeRules): ChallengeRules {
   if (!HEX16.test(r.id)) bad("Bad challenge id");
   if (typeof r.title !== "string" || !r.title.trim() || r.title !== r.title.trim() || bytes(r.title) > TITLE_MAX_BYTES || [...r.title].length > TITLE_MAX_CHARS) bad("Bad title");
@@ -124,7 +274,7 @@ export function checkRules(r: ChallengeRules): ChallengeRules {
 
 const driftText = (tenths: number) => (tenths % 10 === 0 ? String(tenths / 10) : (tenths / 10).toFixed(1));
 
-/** The unsigned definition, tags in one fixed order. */
+/** The unsigned v1 definition, tags in one fixed order. */
 export function buildChallengeTemplate(rules: ChallengeRules, createdAt: number): EventTemplate {
   const r = checkRules(rules);
   if (!intIn(createdAt, 0, 0xffffffff)) bad("Bad time");
@@ -143,12 +293,396 @@ export function buildChallengeTemplate(rules: ChallengeRules, createdAt: number)
   return { kind: CHALLENGE_KIND, created_at: createdAt, tags, content: "" };
 }
 
-/** Reads a signed definition; null when it isn't one of ours or doesn't check out. */
+// ---------- v2 rich definitions & polylines ----------
+
+/** Encodes [{lat, lon}] with the standard 1e-5 degree delta polyline format. */
+export function encodePolyline(points: ReadonlyArray<{ lat: number; lon: number }>): string {
+  if (!Array.isArray(points) || points.length < 2) bad("Segment needs at least 2 points");
+  let prevLat = 0, prevLon = 0, out = "";
+  const put = (delta: number) => {
+    let v = delta < 0 ? ~(delta << 1) : (delta << 1);
+    while (v >= 0x20) {
+      out += String.fromCharCode((0x20 | (v & 0x1f)) + 63);
+      v >>>= 5;
+    }
+    out += String.fromCharCode(v + 63);
+  };
+  for (const p of points) {
+    if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180 || (p.lat === 0 && p.lon === 0)) bad("Bad coordinate");
+    const lat = Math.round(p.lat * 1e5), lon = Math.round(p.lon * 1e5);
+    put(lat - prevLat);
+    put(lon - prevLon);
+    prevLat = lat;
+    prevLon = lon;
+  }
+  return out;
+}
+
+/** Decodes a 1e-5 degree polyline string back into [{lat, lon}]. */
+export function decodePolyline(encoded: string): Array<{ lat: number; lon: number }> {
+  if (typeof encoded !== "string" || encoded.length < 2) bad("Bad polyline");
+  const out: Array<{ lat: number; lon: number }> = [];
+  let i = 0, lat = 0, lon = 0;
+  const next = () => {
+    let result = 0, shift = 0, b = 0;
+    do {
+      if (i >= encoded.length) bad("Truncated polyline");
+      b = encoded.charCodeAt(i++) - 63;
+      if (b < 0 || b > 63) bad("Bad polyline character");
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+      if (shift > 35) bad("Polyline overflow");
+    } while (b >= 0x20);
+    return (result & 1) ? ~(result >>> 1) : (result >>> 1);
+  };
+  while (i < encoded.length) {
+    lat += next();
+    lon += next();
+    const pLat = lat / 1e5, pLon = lon / 1e5;
+    if (Math.abs(pLat) > 90 || Math.abs(pLon) > 180 || (pLat === 0 && pLon === 0)) bad("Out-of-range polyline point");
+    out.push({ lat: pLat, lon: pLon });
+  }
+  if (out.length < 2) bad("Segment needs at least 2 points");
+  return out;
+}
+
+/** Initial compass bearing (0..359 deg clockwise from North) from a -> b. */
+export function bearingDeg(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const rad = Math.PI / 180;
+  const dLon = (b.lon - a.lon) * rad;
+  const y = Math.sin(dLon) * Math.cos(b.lat * rad);
+  const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos(dLon);
+  return Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360) % 360;
+}
+
+/** Canonical SHA-256 over a workout's steps so grading binds to the exact workout. */
+export function workoutStepsSha256(steps: ReadonlyArray<WorkoutStepV2>): string {
+  const clean = steps.map((s) => {
+    const o: Record<string, unknown> = { d: s.d, from: s.from };
+    if (s.to !== undefined && s.to !== s.from) o.to = s.to;
+    if (s.unit !== undefined && s.unit !== "pct") o.unit = s.unit;
+    return o;
+  });
+  return bytesToHex(sha256(utf8ToBytes(JSON.stringify(clean))));
+}
+
+function canonicalMedals(m: MedalThresholds, { lowerIsBetter = false, scale = 1 }: { lowerIsBetter?: boolean; scale?: number } = {}): MedalThresholds {
+  if (!m || typeof m !== "object" || Array.isArray(m)) bad("Bad medals");
+  const keys = ["bronze", "silver", "gold", "signature"] as const;
+  onlyKeys(m as Record<string, unknown>, keys, "medals");
+  const out: MedalThresholds = {};
+  for (const k of keys) {
+    if (m[k] !== undefined) {
+      if (!numIn(m[k], scale === 1 ? 1 : 1 / scale, 100_000_000, scale)) bad(`Bad ${k} threshold`);
+      out[k] = m[k];
+    }
+  }
+  const present = Object.keys(out) as Tier[];
+  if (present.length === 0) bad("At least one medal threshold is required");
+  if (out.signature !== undefined && present.length > 1) bad("Signature medal stands alone");
+  const ordered = (["bronze", "silver", "gold"] as const).map((k) => out[k]).filter((v): v is number => v !== undefined);
+  for (let i = 1; i < ordered.length; i++) {
+    if (lowerIsBetter ? !(ordered[i] < ordered[i - 1]) : !(ordered[i] > ordered[i - 1])) bad("Medal thresholds out of order");
+  }
+  return out;
+}
+
+function canonicalWindow(w: DateWindow): DateWindow {
+  if (!w || typeof w !== "object" || Array.isArray(w)) bad("Bad window");
+  if (w.kind === "dates") {
+    onlyKeys(w as Record<string, unknown>, ["kind", "from", "to", "countEarlierInWindow"], "window");
+    if (!DAY_RE.test(w.from) || !DAY_RE.test(w.to) || Number.isNaN(Date.parse(w.from)) || Number.isNaN(Date.parse(w.to)) || w.to < w.from) bad("Bad date range");
+    return { kind: "dates", from: w.from, to: w.to, ...(w.countEarlierInWindow === true ? { countEarlierInWindow: true } : {}) };
+  }
+  if (w.kind === "rolling") {
+    onlyKeys(w as Record<string, unknown>, ["kind", "days", "countEarlierInWindow"], "window");
+    if (!intIn(w.days, 1, 365)) bad("Bad rolling window");
+    return { kind: "rolling", days: w.days, ...(w.countEarlierInWindow === true ? { countEarlierInWindow: true } : {}) };
+  }
+  return bad("Bad window kind");
+}
+
+function canonicalLimits(l: RideLimits): RideLimits {
+  if (!l || typeof l !== "object" || Array.isArray(l)) bad("Bad limits");
+  onlyKeys(l as Record<string, unknown>, ["minDurationS", "maxAvgHrBpm", "maxAvgHrPctLthr", "maxDriftTenths", "minWbalPct"], "limits");
+  const out: RideLimits = {};
+  if (l.minDurationS !== undefined) { if (!intIn(l.minDurationS, 60, 86_400)) bad("Bad minDurationS"); out.minDurationS = l.minDurationS; }
+  if (l.maxAvgHrBpm !== undefined) { if (!intIn(l.maxAvgHrBpm, 60, 230)) bad("Bad maxAvgHrBpm"); out.maxAvgHrBpm = l.maxAvgHrBpm; }
+  if (l.maxAvgHrPctLthr !== undefined) { if (!intIn(l.maxAvgHrPctLthr, 50, 120)) bad("Bad maxAvgHrPctLthr"); out.maxAvgHrPctLthr = l.maxAvgHrPctLthr; }
+  if (l.maxDriftTenths !== undefined) { if (!intIn(l.maxDriftTenths, 0, 500)) bad("Bad maxDriftTenths"); out.maxDriftTenths = l.maxDriftTenths; }
+  if (l.minWbalPct !== undefined) { if (!intIn(l.minWbalPct, 0, 100)) bad("Bad minWbalPct"); out.minWbalPct = l.minWbalPct; }
+  if (Object.keys(out).length === 0) bad("Empty limits");
+  return out;
+}
+
+function canonicalBlock(b: BlockSpec, blob?: ChallengeBlobRef): BlockSpec {
+  if (!b || typeof b !== "object" || Array.isArray(b)) bad("Bad block");
+  switch (b.kind) {
+    case "totals": {
+      onlyKeys(b as unknown as Record<string, unknown>, ["kind", "metric", "medals", "minSessionS"], "totals");
+      if (!TOTAL_METRICS.includes(b.metric)) bad("Bad totals metric");
+      const out: Extract<BlockSpec, { kind: "totals" }> = {
+        kind: "totals",
+        metric: b.metric,
+        medals: canonicalMedals(b.medals, { lowerIsBetter: false, scale: 1 }),
+      };
+      if (b.minSessionS !== undefined) {
+        if (!intIn(b.minSessionS, 60, 86_400)) bad("Bad minSessionS");
+        out.minSessionS = b.minSessionS;
+      }
+      return out;
+    }
+    case "segment": {
+      onlyKeys(b as unknown as Record<string, unknown>, ["kind", "polyline", "lengthM", "startBearingDeg", "finishBearingDeg", "gateM", "corridorM", "minCoveragePct", "medals"], "segment");
+      if (b.polyline !== undefined) {
+        if (bytes(b.polyline) > INLINE_ASSET_MAX_BYTES) bad("Inline polyline exceeds 4 KB budget: use blob reference");
+        decodePolyline(b.polyline);
+      } else if (blob?.kind !== "segment") {
+        bad("Segment needs inline polyline or segment blob");
+      }
+      if (!intIn(b.lengthM, 50, 200_000)) bad("Bad segment length");
+      if (!intIn(b.startBearingDeg, 0, 359) || !intIn(b.finishBearingDeg, 0, 359)) bad("Bad segment bearing");
+      if (!intIn(b.gateM, 15, 50) || !intIn(b.corridorM, 20, 80) || !intIn(b.minCoveragePct, 80, 100)) bad("Bad segment tolerances");
+      return {
+        kind: "segment",
+        ...(b.polyline !== undefined ? { polyline: b.polyline } : {}),
+        lengthM: b.lengthM,
+        startBearingDeg: b.startBearingDeg,
+        finishBearingDeg: b.finishBearingDeg,
+        gateM: b.gateM,
+        corridorM: b.corridorM,
+        minCoveragePct: b.minCoveragePct,
+        medals: canonicalMedals(b.medals, { lowerIsBetter: true, scale: 10 }),
+      };
+    }
+    case "best_effort": {
+      onlyKeys(b as unknown as Record<string, unknown>, ["kind", "scale", "metric", "targetWindow", "medals"], "best_effort");
+      if (!SCALES.includes(b.scale) || !BEST_METRICS.includes(b.metric)) bad("Bad best_effort scale or metric");
+      const personalMetric = b.metric === "power_pct_ftp" || b.metric === "run_gap_pct_cs";
+      if ((b.scale === "personal") !== personalMetric) bad("Scale does not match best_effort metric");
+      if (!intIn(b.targetWindow, b.metric === "run_distance_s" ? 100 : 5, b.metric === "run_distance_s" ? 100_000 : 86_400)) bad("Bad targetWindow");
+      const lowerIsBetter = b.metric === "run_distance_s";
+      const decScale = b.metric === "power_wkg" ? 100 : 10;
+      return {
+        kind: "best_effort",
+        scale: b.scale,
+        metric: b.metric,
+        targetWindow: b.targetWindow,
+        medals: canonicalMedals(b.medals, { lowerIsBetter, scale: decScale }),
+      };
+    }
+    case "workout": {
+      onlyKeys(b as unknown as Record<string, unknown>, ["kind", "scale", "targetType", "steps", "workoutSha256", "medals", "minCompletedPct"], "workout");
+      if (!SCALES.includes(b.scale) || (b.targetType !== "power" && b.targetType !== "pace")) bad("Bad workout scale or targetType");
+      if (!HEX64.test(b.workoutSha256)) bad("Bad workoutSha256");
+      let steps: WorkoutStepV2[] | undefined;
+      if (b.steps !== undefined) {
+        if (!Array.isArray(b.steps) || b.steps.length === 0 || b.steps.length > MAX_V2_STEPS) bad("Bad workout steps");
+        steps = b.steps.map((s) => {
+          if (!s || typeof s !== "object") bad("Bad workout step");
+          onlyKeys(s as unknown as Record<string, unknown>, ["d", "from", "to", "unit"], "step");
+          const unit = s.unit ?? "pct";
+          if (unit !== "pct" && unit !== "w" && unit !== "spk") bad("Bad step unit");
+          if ((b.scale === "personal") !== (unit === "pct")) bad("Step unit does not match workout scale");
+          if (unit === "w" && b.targetType !== "power") bad("Watt step requires power workout");
+          if (unit === "spk" && b.targetType !== "pace") bad("Pace step requires pace workout");
+          const hi = unit === "pct" ? 250 : unit === "w" ? 2500 : 1200;
+          const lo = unit === "pct" ? 20 : unit === "w" ? 20 : 90;
+          if (!intIn(s.d, 5, 14_400) || !numIn(s.from, lo, hi, 10)) bad("Step out of range");
+          if (s.to !== undefined && !numIn(s.to, lo, hi, 10)) bad("Ramp target out of range");
+          return {
+            d: s.d,
+            from: s.from,
+            ...(s.to !== undefined && s.to !== s.from ? { to: s.to } : {}),
+            ...(unit !== "pct" ? { unit } : {}),
+          };
+        });
+        if (bytes(JSON.stringify(steps)) > INLINE_ASSET_MAX_BYTES) bad("Inline workout steps exceed 4 KB budget: use blob reference");
+        if (workoutStepsSha256(steps) !== b.workoutSha256) bad("workoutSha256 does not match steps");
+      } else if (blob?.kind !== "workout") {
+        bad("Workout needs inline steps or workout blob");
+      }
+      if (b.minCompletedPct !== undefined && !intIn(b.minCompletedPct, 50, 100)) bad("Bad minCompletedPct");
+      const medals = canonicalMedals(b.medals, { lowerIsBetter: false, scale: 1 });
+      for (const v of Object.values(medals)) if (v !== undefined && !intIn(v, 1, 100)) bad("Workout compliance medal must be 1..100");
+      return {
+        kind: "workout",
+        scale: b.scale,
+        targetType: b.targetType,
+        ...(steps ? { steps } : {}),
+        workoutSha256: b.workoutSha256,
+        medals,
+        ...(b.minCompletedPct !== undefined ? { minCompletedPct: b.minCompletedPct } : {}),
+      };
+    }
+    case "quest": {
+      onlyKeys(b as unknown as Record<string, unknown>, ["kind", "mode", "sameRide", "minParts", "parts", "medalRule", "fixedTier", "branches"], "quest");
+      if (!QUEST_MODES.includes(b.mode) || !MEDAL_RULES.includes(b.medalRule)) bad("Bad quest mode or medalRule");
+      if (!Array.isArray(b.parts) || b.parts.length < 2 || b.parts.length > 12 || new Set(b.parts).size !== b.parts.length || b.parts.some((c) => !COORD_RE.test(c))) {
+        bad("Bad quest parts");
+      }
+      if (b.sameRide !== undefined && (b.sameRide !== true || b.mode !== "all")) bad("sameRide is only valid on mode=all quests");
+      if (b.mode === "any") {
+        if (!intIn(b.minParts, 1, b.parts.length)) bad("Quest mode=any needs minParts");
+      } else if (b.minParts !== undefined) {
+        bad("minParts only allowed on mode=any");
+      }
+      if (b.medalRule === "fixed") {
+        if (!b.fixedTier || !TIERS.includes(b.fixedTier)) bad("fixed medalRule requires fixedTier");
+      } else if (b.fixedTier !== undefined) {
+        bad("fixedTier only allowed when medalRule=fixed");
+      }
+      let branches: QuestBranch[] | undefined;
+      if (b.branches !== undefined) {
+        if (!Array.isArray(b.branches) || b.branches.length === 0 || b.branches.length > 24) bad("Bad quest branches");
+        branches = b.branches.map((br) => {
+          if (!br || typeof br !== "object") bad("Bad branch");
+          onlyKeys(br as unknown as Record<string, unknown>, ["after", "when", "unlocks"], "branch");
+          if (!b.parts.includes(br.after) || !COORD_RE.test(br.unlocks)) bad("Bad branch target");
+          if (!Array.isArray(br.when) || br.when.length === 0 || br.when.some((w) => !TIERS.includes(w))) bad("Bad branch condition");
+          return { after: br.after, when: [...new Set(br.when)], unlocks: br.unlocks };
+        });
+      }
+      return {
+        kind: "quest",
+        mode: b.mode,
+        ...(b.sameRide ? { sameRide: true } : {}),
+        ...(b.minParts !== undefined ? { minParts: b.minParts } : {}),
+        parts: [...b.parts],
+        medalRule: b.medalRule,
+        ...(b.fixedTier !== undefined ? { fixedTier: b.fixedTier } : {}),
+        ...(branches ? { branches } : {}),
+      };
+    }
+    default:
+      return bad("Bad block kind");
+  }
+}
+
+/** Validates and normalizes a v2 challenge spec into canonical field order. */
+export function checkSpecV2(spec: ChallengeSpecV2, blob?: ChallengeBlobRef): ChallengeSpecV2 {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) bad("Bad v2 spec");
+  onlyKeys(spec as unknown as Record<string, unknown>, ["v", "gv", "env", "window", "limits", "block"], "spec");
+  if (spec.v !== CHALLENGE_V2 || spec.gv !== GRADER_V2) bad("Bad spec version");
+  if (spec.env !== undefined && !ENVS.includes(spec.env)) bad("Bad env");
+  if (spec.limits !== undefined && spec.block?.kind === "quest") bad("Quests cannot carry per-ride limits");
+  const out: ChallengeSpecV2 = {
+    v: 2,
+    gv: 2,
+    ...(spec.env !== undefined && spec.env !== "any" ? { env: spec.env } : {}),
+    ...(spec.window !== undefined ? { window: canonicalWindow(spec.window) } : {}),
+    ...(spec.limits !== undefined ? { limits: canonicalLimits(spec.limits) } : {}),
+    block: canonicalBlock(spec.block, blob),
+  };
+  return out;
+}
+
+export function canonicalSpecV2(spec: ChallengeSpecV2, blob?: ChallengeBlobRef): string {
+  const s = JSON.stringify(checkSpecV2(spec, blob));
+  if (bytes(s) >= CONTENT_MAX_BYTES) bad("Challenge definition exceeds 8 KB content limit");
+  return s;
+}
+
+/** Representative rim tier for a v2 spec (highest achievable medal, or fixed quest tier). */
+export function primaryTierOf(spec: ChallengeSpecV2): Tier {
+  if (spec.block.kind === "quest") return spec.block.medalRule === "fixed" && spec.block.fixedTier ? spec.block.fixedTier : "gold";
+  const m = spec.block.medals;
+  if (m.signature !== undefined) return "signature";
+  if (m.gold !== undefined) return "gold";
+  if (m.silver !== undefined) return "silver";
+  return "bronze";
+}
+
+/** Builds an unsigned v2 challenge event (kind 30009) with canonical JSON content and deterministic summary tags. */
+export function buildChallengeV2Template(input: ChallengeV2Input, createdAt: number): EventTemplate {
+  if (!HEX16.test(input.id)) bad("Bad challenge id");
+  if (typeof input.title !== "string" || !input.title.trim() || input.title !== input.title.trim()
+    || bytes(input.title) > TITLE_MAX_BYTES || [...input.title].length > TITLE_MAX_CHARS) bad("Bad title");
+  if (input.description !== undefined && (typeof input.description !== "string" || !input.description || bytes(input.description) > DESCRIPTION_V2_MAX_BYTES)) {
+    bad("Bad description");
+  }
+  if (!SPORTS.includes(input.sport)) bad("Bad sport");
+  if (input.emblem !== undefined && (!EMBLEMS.includes(input.emblem.shape) || !COLOR.test(input.emblem.color))) bad("Bad emblem");
+  if (input.blob !== undefined && (!HEX64.test(input.blob.sha256) || (input.blob.kind !== "segment" && input.blob.kind !== "workout"))) bad("Bad blob reference");
+  if (!intIn(createdAt, 0, 0xffffffff)) bad("Bad time");
+  const normalized = checkSpecV2(input.spec, input.blob);
+  const content = canonicalSpecV2(normalized, input.blob);
+  const tags: string[][] = [
+    ["d", CHALLENGE_D_PREFIX + input.id],
+    ["v", "2"],
+    ["grader_v", "2"],
+    ["name", input.title],
+  ];
+  if (input.description !== undefined) tags.push(["description", input.description]);
+  tags.push(["block", normalized.block.kind], ["sport", input.sport]);
+  if (normalized.env) tags.push(["env", normalized.env]);
+  if (input.emblem) tags.push(["emblem", input.emblem.shape, input.emblem.color]);
+  if (input.blob) tags.push(["blob", input.blob.sha256, input.blob.kind]);
+  return { kind: CHALLENGE_KIND, created_at: createdAt, tags, content };
+}
+
+function parseChallengeV2(checked: Event): Challenge | null {
+  if (!checked.content || bytes(checked.content) >= CONTENT_MAX_BYTES) return null;
+  const one = (name: string) => { const t = checked.tags.filter((x) => x[0] === name); return t.length > 1 ? bad("Repeated tag") : t[0]; };
+  const d = one("d")?.[1] ?? "";
+  if (!d.startsWith(CHALLENGE_D_PREFIX)) return null;
+  if (one("v")?.[1] !== "2" || one("grader_v")?.[1] !== "2") return null;
+  const blobTag = one("blob");
+  const blob = blobTag
+    ? (blobTag.length === 3 && HEX64.test(blobTag[1]) && (blobTag[2] === "segment" || blobTag[2] === "workout")
+      ? { sha256: blobTag[1], kind: blobTag[2] as "segment" | "workout" } : bad("Bad blob tag"))
+    : undefined;
+  let parsedSpec: ChallengeSpecV2;
+  try { parsedSpec = JSON.parse(checked.content); } catch { return null; }
+  const normalized = checkSpecV2(parsedSpec, blob);
+  if (canonicalSpecV2(normalized, blob) !== checked.content) return null;
+  const id = d.slice(CHALLENGE_D_PREFIX.length);
+  if (normalized.block.kind === "quest" && normalized.block.parts.includes(`${CHALLENGE_KIND}:${checked.pubkey}:${d}`)) return null;
+  const title = one("name")?.[1] ?? "";
+  const description = one("description")?.[1];
+  const sport = one("sport")?.[1] as Sport;
+  const emblemTag = one("emblem");
+  const emblem = emblemTag ? { shape: emblemTag[1] as EmblemShape, color: emblemTag[2] } : undefined;
+  const input: ChallengeV2Input = {
+    id,
+    title,
+    ...(description !== undefined ? { description } : {}),
+    sport,
+    ...(emblem ? { emblem } : {}),
+    ...(blob ? { blob } : {}),
+    spec: normalized,
+  };
+  const again = buildChallengeV2Template(input, checked.created_at);
+  if (JSON.stringify(again.tags) !== JSON.stringify(checked.tags) || again.content !== checked.content) return null;
+  const rules: ChallengeRules = {
+    id,
+    title,
+    ...(description !== undefined ? { description } : {}),
+    tier: primaryTierOf(normalized),
+    sport,
+    ...(emblem ? { emblem } : {}),
+  };
+  return {
+    issuer: checked.pubkey,
+    d,
+    coordinate: `${CHALLENGE_KIND}:${checked.pubkey}:${d}`,
+    rules,
+    version: 2,
+    graderVersion: 2,
+    spec: normalized,
+    ...(blob ? { blob } : {}),
+    event: checked,
+  };
+}
+
+/** Reads a signed v1 or v2 definition; null when it isn't one of ours or doesn't check out. */
 export function parseChallenge(event: Event): Challenge | null {
   try {
-    if (event?.kind !== CHALLENGE_KIND || event.content !== "") return null;
+    if (event?.kind !== CHALLENGE_KIND) return null;
     const checked = verified(event);
     if (!checked) return null;
+    if (checked.tags.some((t) => t[0] === "v" && t[1] === "2")) return parseChallengeV2(checked);
+    if (checked.content !== "") return null;
     event = checked;
     const one = (name: string) => { const t = event.tags.filter((x) => x[0] === name); return t.length > 1 ? bad("Repeated tag") : t[0]; };
     const num = (name: string) => { const t = one(name); if (!t) return undefined; return t.length === 2 && UINT.test(t[1]) ? Number(t[1]) : bad(`Bad ${name}`); };
@@ -187,11 +721,17 @@ export function parseChallenge(event: Event): Challenge | null {
 
 // ---------- proofs ----------
 
-const PROOF_KEYS = ["v", "fit_sha256_prefix", "completed_at", "duration_s", "compliance_pct", "cardiac_drift_pct", "min_w_bal_pct", "distance_m", "climb_m", "sessions"] as const;
+const PROOF_V1_KEYS = ["v", "fit_sha256_prefix", "completed_at", "duration_s", "compliance_pct", "cardiac_drift_pct", "min_w_bal_pct", "distance_m", "climb_m", "sessions"] as const;
+const PROOF_KEYS = [
+  "v", "gv", "medal", "fit_sha256_prefix", "completed_at", "duration_s",
+  "compliance_pct", "cardiac_drift_pct", "min_w_bal_pct", "distance_m", "climb_m", "sessions",
+  "segment_time_s", "start_offset_s", "finish_offset_s", "coverage_pct",
+  "best_value", "total_value", "completed_pct", "avg_hr_bpm", "session_hashes",
+] as const;
 
 /** Checks a proof's fields; throws when one is off. */
 export function checkProof(p: Proof): Proof {
-  if (p?.v !== PROOF_VERSION) bad("Bad proof version");
+  if (p?.v !== PROOF_VERSION && p?.v !== PROOF_V2) bad("Bad proof version");
   if (!HEX12.test(p.fit_sha256_prefix)) bad("Bad file fingerprint");
   if (!ISO.test(p.completed_at) || Number.isNaN(Date.parse(p.completed_at))) bad("Bad time");
   if (!intIn(p.duration_s, 0, 60 * 86_400)) bad("Bad duration");
@@ -199,9 +739,29 @@ export function checkProof(p: Proof): Proof {
   if (p.cardiac_drift_pct !== null && !(typeof p.cardiac_drift_pct === "number" && Number.isFinite(p.cardiac_drift_pct)
     && Math.abs(p.cardiac_drift_pct) <= 100 && Math.round(p.cardiac_drift_pct * 10) === p.cardiac_drift_pct * 10)) bad("Bad drift");
   if (p.min_w_bal_pct !== null && !intIn(p.min_w_bal_pct, 0, 100)) bad("Bad W'bal");
-  if (p.sessions !== undefined && !intIn(p.sessions, 2, 60)) bad("Bad sessions");
+  if (p.sessions !== undefined && !intIn(p.sessions, p.v === PROOF_V2 ? 1 : 2, 365)) bad("Bad sessions");
   if (p.distance_m !== undefined && p.distance_m !== null && !intIn(p.distance_m, 0, 60_000_000)) bad("Bad distance");
   if (p.climb_m !== undefined && p.climb_m !== null && !intIn(p.climb_m, 0, 1_000_000)) bad("Bad climb");
+  if (p.v === PROOF_VERSION) {
+    if (p.sessions !== undefined && !intIn(p.sessions, 2, 60)) bad("Bad sessions");
+    const extraV1 = Object.keys(p).filter((k) => !(PROOF_V1_KEYS as readonly string[]).includes(k));
+    if (extraV1.length) bad("Unknown proof field");
+    return p;
+  }
+  if (p.gv !== GRADER_V2) bad("Bad grader version");
+  if (!p.medal || !TIERS.includes(p.medal)) bad("Bad proof medal");
+  if (p.segment_time_s !== undefined && !numIn(p.segment_time_s, 1, 86_400, 10)) bad("Bad segment_time_s");
+  if (p.start_offset_s !== undefined && !numIn(p.start_offset_s, 0, 60 * 86_400, 10)) bad("Bad start_offset_s");
+  if (p.finish_offset_s !== undefined && (!numIn(p.finish_offset_s, 0, 60 * 86_400, 10) || (p.start_offset_s !== undefined && p.finish_offset_s <= p.start_offset_s))) {
+    bad("Bad finish_offset_s");
+  }
+  if (p.coverage_pct !== undefined && !intIn(p.coverage_pct, 0, 100)) bad("Bad coverage_pct");
+  if (p.best_value !== undefined && !numIn(p.best_value, 0, 100_000_000, 100)) bad("Bad best_value");
+  if (p.total_value !== undefined && !numIn(p.total_value, 0, 100_000_000, 10)) bad("Bad total_value");
+  if (p.completed_pct !== undefined && !intIn(p.completed_pct, 0, 100)) bad("Bad completed_pct");
+  if (p.avg_hr_bpm !== undefined && !intIn(p.avg_hr_bpm, 30, 250)) bad("Bad avg_hr_bpm");
+  if (p.session_hashes !== undefined && (!Array.isArray(p.session_hashes) || p.session_hashes.length === 0 || p.session_hashes.length > 60
+    || p.session_hashes.some((h) => !HEX12.test(h)))) bad("Bad session_hashes");
   const extra = Object.keys(p).filter((k) => !(PROOF_KEYS as readonly string[]).includes(k));
   if (extra.length) bad("Unknown proof field");
   return p;
@@ -262,7 +822,7 @@ export function buildAwardTemplate({ athlete, coordinate, proof, witnesses = [],
 }
 
 export function readCoordinate(coordinate: string): { issuer: string; d: string } | null {
-  const m = /^30009:([0-9a-f]{64}):(daft\.fit:challenge:[0-9a-f]{16})$/.exec(coordinate ?? "");
+  const m = COORD_RE.exec(coordinate ?? "");
   return m ? { issuer: m[1], d: m[2] } : null;
 }
 
@@ -296,16 +856,101 @@ export function buildTrophyCaseTemplate(awards: Award[], createdAt: number): Eve
 
 // ---------- compact form, for QR codes ----------
 //
-// version(1) pubkey(32) sig(64) created_at(4) id(8) tier(1) sport(1) flags(2)
-// then, by flag: minDuration(4) sessions(1)+window(2) compliance(1) drift(2)
-// unlocks(8) emblem(1+3) steps(1+3n) description(1+n); title(rest).
+// v1 (0x01): version(1) pubkey(32) sig(64) created_at(4) id(8) tier(1) sport(1) flags(2)
+//   then, by flag: minDuration(4) sessions(1)+window(2) compliance(1) drift(2)
+//   unlocks(8) emblem(1+3) steps(1+3n) description(1+n); title(rest).
+// v2 (0x02): version(1) pubkey(32) sig(64) created_at(4) id(8) sport(1) flags(1: emblem=1, desc=2)
+//   [emblem(1+3)] [desc(1+n)] title(1+n) canonicalSpecUtf8(rest).
 
 const COMPACT_VERSION = 1;
+const COMPACT_V2_VERSION = 2;
+const POINTER_VERSION = 1;
 const F = { duration: 1, sessions: 2, compliance: 4, drift: 8, unlocks: 16, emblem: 32, steps: 64, description: 128, distance: 256, climb: 512 };
+const F2 = { emblem: 1, description: 2, rawJson: 4, env: 8, windowDates: 16, windowRolling: 32, countEarlier: 64, limits: 128 };
+const FLIM = { duration: 1, hrBpm: 2, hrLthr: 4, drift: 8, wbal: 16 };
+
+function writeDay(u: (v: number, n: number) => void, day: string) {
+  const [y, m, d] = day.split("-").map(Number);
+  u(y, 2); u(m, 1); u(d, 1);
+}
+function readDay(u: (n: number) => number): string {
+  const y = String(u(2)).padStart(4, "0");
+  const m = String(u(1)).padStart(2, "0");
+  const d = String(u(1)).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 export function encodeChallenge(event: Event): Uint8Array {
   const c = parseChallenge(event);
   if (!c) bad("Not a challenge");
+  if (c.version === 2 && c.spec) {
+    if (c.blob) bad("Blob-backed challenge uses a pointer link");
+    const r = c.rules;
+    const sp = c.spec;
+    const out: number[] = [COMPACT_V2_VERSION, ...hexToBytes(event.pubkey), ...hexToBytes(event.sig)];
+    const u = (v: number, n: number) => { for (let i = n - 1; i >= 0; i--) out.push((v >>> (8 * i)) & 0xff); };
+    u(event.created_at, 4);
+    out.push(...hexToBytes(r.id), SPORTS.indexOf(r.sport));
+    const binaryBlock = sp.block.kind === "totals" || sp.block.kind === "best_effort";
+    let flags = 0;
+    if (r.emblem !== undefined) flags |= F2.emblem;
+    if (r.description !== undefined) flags |= F2.description;
+    if (!binaryBlock) {
+      flags |= F2.rawJson;
+      u(flags, 1);
+      if (r.emblem !== undefined) out.push(EMBLEMS.indexOf(r.emblem.shape), ...hexToBytes(r.emblem.color.slice(1)));
+      if (r.description !== undefined) { const b = utf8ToBytes(r.description); u(b.length, 1); out.push(...b); }
+      const titleBytes = utf8ToBytes(r.title);
+      u(titleBytes.length, 1);
+      out.push(...titleBytes, ...utf8ToBytes(event.content));
+      return Uint8Array.from(out);
+    }
+    if (sp.env !== undefined) flags |= F2.env;
+    if (sp.window?.kind === "dates") flags |= F2.windowDates;
+    if (sp.window?.kind === "rolling") flags |= F2.windowRolling;
+    if (sp.window?.countEarlierInWindow === true) flags |= F2.countEarlier;
+    if (sp.limits !== undefined) flags |= F2.limits;
+    u(flags, 1);
+    if (r.emblem !== undefined) out.push(EMBLEMS.indexOf(r.emblem.shape), ...hexToBytes(r.emblem.color.slice(1)));
+    if (r.description !== undefined) { const b = utf8ToBytes(r.description); u(b.length, 1); out.push(...b); }
+    if (sp.env !== undefined) u(ENVS.indexOf(sp.env), 1);
+    if (sp.window?.kind === "dates") { writeDay(u, sp.window.from); writeDay(u, sp.window.to); }
+    else if (sp.window?.kind === "rolling") u(sp.window.days, 2);
+    if (sp.limits !== undefined) {
+      const l = sp.limits;
+      let lf = 0;
+      if (l.minDurationS !== undefined) lf |= FLIM.duration;
+      if (l.maxAvgHrBpm !== undefined) lf |= FLIM.hrBpm;
+      if (l.maxAvgHrPctLthr !== undefined) lf |= FLIM.hrLthr;
+      if (l.maxDriftTenths !== undefined) lf |= FLIM.drift;
+      if (l.minWbalPct !== undefined) lf |= FLIM.wbal;
+      u(lf, 1);
+      if (l.minDurationS !== undefined) u(l.minDurationS, 4);
+      if (l.maxAvgHrBpm !== undefined) u(l.maxAvgHrBpm, 1);
+      if (l.maxAvgHrPctLthr !== undefined) u(l.maxAvgHrPctLthr, 1);
+      if (l.maxDriftTenths !== undefined) u(l.maxDriftTenths, 2);
+      if (l.minWbalPct !== undefined) u(l.minWbalPct, 1);
+    }
+    if (sp.block.kind === "totals") {
+      u(0, 1);
+      u(TOTAL_METRICS.indexOf(sp.block.metric), 1);
+      let mm = sp.block.minSessionS !== undefined ? 16 : 0;
+      TIERS.forEach((tier, idx) => { if (sp.block.kind === "totals" && sp.block.medals[tier] !== undefined) mm |= (1 << idx); });
+      u(mm, 1);
+      for (const tier of TIERS) if (sp.block.medals[tier] !== undefined) u(sp.block.medals[tier]!, 4);
+      if (sp.block.minSessionS !== undefined) u(sp.block.minSessionS, 4);
+    } else if (sp.block.kind === "best_effort") {
+      u(1, 1);
+      u((SCALES.indexOf(sp.block.scale) << 4) | BEST_METRICS.indexOf(sp.block.metric), 1);
+      u(sp.block.targetWindow, 4);
+      let mm = 0;
+      TIERS.forEach((tier, idx) => { if (sp.block.kind === "best_effort" && sp.block.medals[tier] !== undefined) mm |= (1 << idx); });
+      u(mm, 1);
+      for (const tier of TIERS) if (sp.block.medals[tier] !== undefined) u(Math.round(sp.block.medals[tier]! * 100), 4);
+    }
+    out.push(...utf8ToBytes(r.title));
+    return Uint8Array.from(out);
+  }
   const r = c!.rules;
   const out: number[] = [COMPACT_VERSION, ...hexToBytes(event.pubkey), ...hexToBytes(event.sig)];
   const u = (v: number, n: number) => { for (let i = n - 1; i >= 0; i--) out.push((v >>> (8 * i)) & 0xff); };
@@ -343,7 +988,75 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
     let i = 0;
     const take = (n: number) => { if (i + n > data.length) bad("Short"); const b = data.subarray(i, i + n); i += n; return b; };
     const u = (n: number) => take(n).reduce((v, b) => v * 256 + b, 0);
-    if (u(1) !== COMPACT_VERSION) return null;
+    const ver = u(1);
+    if (ver === COMPACT_V2_VERSION) {
+      const pubkey = bytesToHex(take(32)), sig = bytesToHex(take(64)), createdAt = u(4);
+      const id = bytesToHex(take(8)), sport = SPORTS[u(1)], flags = u(1);
+      const dec = new TextDecoder("utf-8", { fatal: true });
+      const emblem = (flags & F2.emblem) ? { shape: EMBLEMS[u(1)], color: "#" + bytesToHex(take(3)) } : undefined;
+      const description = (flags & F2.description) ? dec.decode(take(u(1))) : undefined;
+      if (flags & F2.rawJson) {
+        const title = dec.decode(take(u(1)));
+        const content = dec.decode(data.subarray(i));
+        const spec = JSON.parse(content) as ChallengeSpecV2;
+        const t = buildChallengeV2Template({ id, title, ...(description !== undefined ? { description } : {}), sport, ...(emblem ? { emblem } : {}), spec }, createdAt);
+        if (t.content !== content) return null;
+        const eventId = bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, pubkey, t.created_at, t.kind, t.tags, t.content]))));
+        return parseChallenge({ ...t, pubkey, id: eventId, sig } as Event);
+      }
+      const env = (flags & F2.env) ? ENVS[u(1)] : undefined;
+      let window: DateWindow | undefined;
+      if (flags & F2.windowDates) {
+        const from = readDay(u), to = readDay(u);
+        window = { kind: "dates", from, to, ...((flags & F2.countEarlier) ? { countEarlierInWindow: true } : {}) };
+      } else if (flags & F2.windowRolling) {
+        window = { kind: "rolling", days: u(2), ...((flags & F2.countEarlier) ? { countEarlierInWindow: true } : {}) };
+      }
+      let limits: RideLimits | undefined;
+      if (flags & F2.limits) {
+        const lf = u(1);
+        limits = {};
+        if (lf & FLIM.duration) limits.minDurationS = u(4);
+        if (lf & FLIM.hrBpm) limits.maxAvgHrBpm = u(1);
+        if (lf & FLIM.hrLthr) limits.maxAvgHrPctLthr = u(1);
+        if (lf & FLIM.drift) limits.maxDriftTenths = u(2);
+        if (lf & FLIM.wbal) limits.minWbalPct = u(1);
+      }
+      const bKind = u(1);
+      let block: BlockSpec;
+      if (bKind === 0) {
+        const metric = TOTAL_METRICS[u(1)];
+        const mm = u(1);
+        const medals: MedalThresholds = {};
+        TIERS.forEach((tier, idx) => { if (mm & (1 << idx)) medals[tier] = u(4); });
+        const minSessionS = (mm & 16) ? u(4) : undefined;
+        block = { kind: "totals", metric, medals, ...(minSessionS !== undefined ? { minSessionS } : {}) };
+      } else if (bKind === 1) {
+        const sm = u(1);
+        const scale = SCALES[sm >>> 4];
+        const metric = BEST_METRICS[sm & 0x0f];
+        const targetWindow = u(4);
+        const mm = u(1);
+        const medals: MedalThresholds = {};
+        TIERS.forEach((tier, idx) => { if (mm & (1 << idx)) medals[tier] = u(4) / 100; });
+        block = { kind: "best_effort", scale, metric, targetWindow, medals };
+      } else {
+        return null;
+      }
+      const title = dec.decode(data.subarray(i));
+      const spec: ChallengeSpecV2 = {
+        v: 2,
+        gv: 2,
+        ...(env !== undefined ? { env } : {}),
+        ...(window !== undefined ? { window } : {}),
+        ...(limits !== undefined ? { limits } : {}),
+        block,
+      };
+      const t = buildChallengeV2Template({ id, title, ...(description !== undefined ? { description } : {}), sport, ...(emblem ? { emblem } : {}), spec }, createdAt);
+      const eventId = bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, pubkey, t.created_at, t.kind, t.tags, t.content]))));
+      return parseChallenge({ ...t, pubkey, id: eventId, sig } as Event);
+    }
+    if (ver !== COMPACT_VERSION) return null;
     const pubkey = bytesToHex(take(32)), sig = bytesToHex(take(64)), createdAt = u(4);
     const rules: ChallengeRules = { id: bytesToHex(take(8)), tier: TIERS[u(1)], sport: SPORTS[u(1)], title: "" };
     const flags = u(2);
@@ -367,21 +1080,28 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
 }
 
 // ---------- club cards and invite links ----------
-//
-// A club card is the organizer's signed name and emblem for one club (NIP-78
-// app data, kind 30078). Scanning a club's Invite QR shows the card and Join
-// Club; a challenge's Invite QR carries the whole signed challenge. Both work
-// offline: the link holds the signed event, checked on a fresh copy.
 
 export const CLUB_CARD_KIND = 30078;
 export const CLUB_CARD_D_PREFIX = "daft.fit:club:";
 export const CHALLENGE_LINK = "daftfit://challenge?";
+export const CHALLENGE_POINTER_LINK = "daftfit://cp?";
 export const CLUB_LINK = "daftfit://club?";
 export const INVITE_LINK_MAX = 520;
 const CLUB_COMPACT_VERSION = 1;
 
 export interface ClubCardFields { id: string; name: string; emblem?: { shape: EmblemShape; color: string } }
 export interface ClubCard { issuer: string; d: string; card: ClubCardFields; event: Event }
+export interface ChallengePointer {
+  issuer: string;
+  id: string;
+  d: string;
+  coordinate: string;
+  eventId: string;       // 64 hex Nostr event id (SHA-256 commitment over exact signed definition)
+  title: string;
+  sport: Sport;
+  blockKind: BlockKind;
+  relayHint?: string;
+}
 
 function checkClubCard(c: ClubCardFields): ClubCardFields {
   if (!HEX16.test(c.id)) bad("Bad club id");
@@ -448,6 +1168,74 @@ export function decodeClubCard(data: Uint8Array): ClubCard | null {
   }
 }
 
+/**
+ * Content-pinned pointer binary form for rich v2 definitions:
+ * version(1=0x01) | pubkey(32) | id(8) | event_id_sha256(32) | flags(1)
+ * | [relay_hint_len(1) + utf8] | title(rest)
+ */
+export function encodeChallengePointer(event: Event, { relayHint }: { relayHint?: string } = {}): Uint8Array {
+  const c = parseChallenge(event);
+  if (!c) bad("Not a challenge");
+  const blockKind: BlockKind = c.spec ? c.spec.block.kind : "totals";
+  let cleanRelay = "";
+  if (relayHint) {
+    const trimmed = relayHint.trim();
+    if (!/^wss?:\/\/[^\s/?#]+$/i.test(trimmed) || bytes(trimmed) > 120) bad("Bad relay hint");
+    cleanRelay = trimmed;
+  }
+  const sportIdx = SPORTS.indexOf(c.rules.sport);
+  const blockIdx = BLOCK_KINDS.indexOf(blockKind);
+  const flags = (cleanRelay ? 1 : 0) | ((sportIdx & 0x03) << 1) | ((blockIdx & 0x07) << 3);
+  const out: number[] = [POINTER_VERSION, ...hexToBytes(event.pubkey), ...hexToBytes(c.rules.id), ...hexToBytes(event.id), flags];
+  if (cleanRelay) {
+    const rb = utf8ToBytes(cleanRelay);
+    out.push(rb.length, ...rb);
+  }
+  out.push(...utf8ToBytes(c.rules.title));
+  return Uint8Array.from(out);
+}
+
+export function decodeChallengePointer(data: Uint8Array): ChallengePointer | null {
+  try {
+    let i = 0;
+    const take = (n: number) => { if (i + n > data.length) bad("Short"); const b = data.subarray(i, i + n); i += n; return b; };
+    if (take(1)[0] !== POINTER_VERSION) return null;
+    const issuer = bytesToHex(take(32));
+    const id = bytesToHex(take(8));
+    const eventId = bytesToHex(take(32));
+    const flags = take(1)[0];
+    if (flags & 0xc0) return null;
+    const hasRelay = (flags & 1) === 1;
+    const sport = SPORTS[(flags >>> 1) & 0x03];
+    const blockKind = BLOCK_KINDS[(flags >>> 3) & 0x07];
+    if (!sport || !blockKind) return null;
+    const dec = new TextDecoder("utf-8", { fatal: true });
+    let relayHint: string | undefined;
+    if (hasRelay) {
+      const rLen = take(1)[0];
+      if (rLen === 0 || rLen > 120) return null;
+      relayHint = dec.decode(take(rLen));
+      if (!/^wss?:\/\/[^\s/?#]+$/i.test(relayHint)) return null;
+    }
+    const title = dec.decode(data.subarray(i));
+    if (!title.trim() || title !== title.trim() || bytes(title) > TITLE_MAX_BYTES || [...title].length > TITLE_MAX_CHARS) return null;
+    const d = CHALLENGE_D_PREFIX + id;
+    return {
+      issuer,
+      id,
+      d,
+      coordinate: `${CHALLENGE_KIND}:${issuer}:${d}`,
+      eventId,
+      title,
+      sport,
+      blockKind,
+      ...(relayHint ? { relayHint } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
 const toBase64Url = (b: Uint8Array) => {
   let s = "";
   for (const x of b) s += String.fromCharCode(x);
@@ -459,15 +1247,41 @@ const fromBase64Url = (s: string) => {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 };
 
-/** The Invite QR link for a signed challenge or club card; throws past the QR limit. */
-export function inviteLink(event: Event): string {
-  const link = event?.kind === CHALLENGE_KIND ? CHALLENGE_LINK + toBase64Url(encodeChallenge(event))
-    : event?.kind === CLUB_CARD_KIND ? CLUB_LINK + toBase64Url(encodeClubCard(event)) : bad("Nothing to invite to");
+/** Builds a content-pinned pointer QR link (`daftfit://cp?...`) for rich v2 definitions. */
+export function pointerInviteLink(event: Event, opts?: { relayHint?: string }): string {
+  const link = CHALLENGE_POINTER_LINK + toBase64Url(encodeChallengePointer(event, opts));
   if (link.length > INVITE_LINK_MAX) bad("Too long for an Invite QR");
   return link;
 }
 
-export type Invite = { type: "challenge"; challenge: Challenge } | { type: "club"; club: ClubCard };
+/**
+ * The Invite QR link for a signed challenge or club card.
+ * Uses inline offline encoding when it fits the 520-byte QR budget; rich v2
+ * definitions automatically fall back to `daftfit://cp?...` content-pinned pointers.
+ */
+export function inviteLink(event: Event, opts?: { relayHint?: string }): string {
+  if (event?.kind === CHALLENGE_KIND) {
+    const c = parseChallenge(event);
+    if (!c) bad("Not a challenge");
+    if (!c.blob) {
+      const inline = CHALLENGE_LINK + toBase64Url(encodeChallenge(event));
+      if (inline.length <= INVITE_LINK_MAX) return inline;
+    }
+    if (c.version === 2) return pointerInviteLink(event, opts);
+    bad("Too long for an Invite QR");
+  }
+  if (event?.kind === CLUB_CARD_KIND) {
+    const link = CLUB_LINK + toBase64Url(encodeClubCard(event));
+    if (link.length > INVITE_LINK_MAX) bad("Too long for an Invite QR");
+    return link;
+  }
+  return bad("Nothing to invite to");
+}
+
+export type Invite =
+  | { type: "challenge"; challenge: Challenge }
+  | { type: "challenge-pointer"; pointer: ChallengePointer }
+  | { type: "club"; club: ClubCard };
 
 /** Reads a scanned or pasted invite link; null when it isn't one or doesn't check out. */
 export function readInviteLink(link: string): Invite | null {
@@ -477,6 +1291,10 @@ export function readInviteLink(link: string): Invite | null {
     if (s.startsWith(CHALLENGE_LINK)) {
       const challenge = decodeChallenge(fromBase64Url(s.slice(CHALLENGE_LINK.length)));
       return challenge ? { type: "challenge", challenge } : null;
+    }
+    if (s.startsWith(CHALLENGE_POINTER_LINK)) {
+      const pointer = decodeChallengePointer(fromBase64Url(s.slice(CHALLENGE_POINTER_LINK.length)));
+      return pointer ? { type: "challenge-pointer", pointer } : null;
     }
     if (s.startsWith(CLUB_LINK)) {
       const club = decodeClubCard(fromBase64Url(s.slice(CLUB_LINK.length)));

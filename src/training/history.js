@@ -642,8 +642,24 @@ function rideFtp(read, meta, fallback) {
     return pos(read?.ftp) ?? pos(meta?.stats?.ftp) ?? fallback;
 }
 
+function frozenThresholdsFor(sport, existing = {}) {
+    let th = {};
+    try { th = remote.thresholds?.() ?? {}; } catch(e) { th = {}; }
+    const isRun = typeof sport === 'string' && /run|walk|hike/i.test(sport);
+    const lthr = Number.isFinite(existing.lthr) && existing.lthr > 0
+        ? existing.lthr
+        : (isRun ? th.running : th.cycling);
+    const runningPace = Number.isFinite(existing.runningPace) && existing.runningPace > 0
+        ? existing.runningPace
+        : (isRun ? th.runningPace : null);
+    return {
+        ...(Number.isFinite(lthr) && lthr > 0 ? {lthr: Math.round(lthr)} : {}),
+        ...(Number.isFinite(runningPace) && runningPace > 0 ? {runningPace: Math.round(runningPace)} : {}),
+    };
+}
+
 // meta: {id, name, timestamp (end, ms), duration (s), workoutId, stats?}
-async function summaryFromFit(blob, meta, {ftp, weight}) {
+async function summaryFromFit(blob, meta, {ftp, weight, lthr, runningPace} = {}) {
     let read;
     try {
         read = fitToSamples(await toDataView(blob));
@@ -652,18 +668,23 @@ async function summaryFromFit(blob, meta, {ftp, weight}) {
     }
     if(read.samples.length === 0) return null;
     const start = read.start ?? ((meta.timestamp ?? Date.now()) - read.samples.length * 1000);
+    const sport = meta.sport ?? read.sport ?? null;
+    const subSport = meta.subSport ?? read.subSport ?? null;
+    const frozen = frozenThresholdsFor(sport, {lthr: lthr ?? meta.lthr, runningPace: runningPace ?? meta.runningPace});
     return rideSummary(read.samples, {
         id: meta.id, start, name: meta.name, workoutId: meta.workoutId ?? null,
         ftp: rideFtp(read, meta, ftp), weight, distance: read.distance,
+        ...(sport ? {sport} : {}), ...(subSport ? {subSport} : {}), ...frozen,
     });
 }
 
 // what the ride's own record knows when its .fit can't be read
-function durationOnly(meta, {ftp, weight}) {
+function durationOnly(meta, {ftp, weight, lthr, runningPace} = {}) {
     const duration = Number.isFinite(meta.duration) ? meta.duration : 0;
     const start = (meta.timestamp ?? Date.now()) - duration * 1000;
+    const frozen = frozenThresholdsFor(meta.sport, {lthr: lthr ?? meta.lthr, runningPace: runningPace ?? meta.runningPace});
     const s = rideSummary(new Array(duration).fill({power: 0}), {
-        id: meta.id, start, name: meta.name, workoutId: meta.workoutId ?? null, ftp, weight, distance: null,
+        id: meta.id, start, name: meta.name, workoutId: meta.workoutId ?? null, ftp, weight, distance: null, ...frozen,
     });
     return {...s, unreadable: true};
 }
@@ -688,14 +709,16 @@ async function backfill({ftp, weight, onProgress = () => {}} = {}) {
     };
 
     // a ride with an older summary is read again with what that summary
-    // knew (its FTP, weight, name and workout); when it can't be read, the
-    // old summary stays (and is tried again next time)
+    // knew (its FTP, weight, name, workout, and frozen thresholds); when it
+    // can't be read, the old summary stays (and is tried again next time)
     const known = (id, meta) => {
         const old = have.get(id);
         if(!old) return {meta, opts: {ftp, weight}};
         return {
-            meta: {...meta, name: old.name ?? meta.name, workoutId: old.workoutId ?? meta.workoutId ?? null},
-            opts: {ftp: old.ftp > 0 ? old.ftp : ftp, weight: old.weight > 0 ? old.weight : weight},
+            meta: {...meta, name: old.name ?? meta.name, workoutId: old.workoutId ?? meta.workoutId ?? null,
+                ...(old.sport ? {sport: old.sport} : {}), ...(old.subSport ? {subSport: old.subSport} : {})},
+            opts: {ftp: old.ftp > 0 ? old.ftp : ftp, weight: old.weight > 0 ? old.weight : weight,
+                ...(old.lthr > 0 ? {lthr: old.lthr} : {}), ...(old.runningPace > 0 ? {runningPace: old.runningPace} : {})},
         };
     };
     const settle = async (id, meta, opts, s) => {
@@ -718,7 +741,8 @@ async function backfill({ftp, weight, onProgress = () => {}} = {}) {
 // plan. meta.planEntryId: the planned workout the rider chose to ride
 // ("Ride this workout"), linked and moved to the day it was ridden
 async function recordRide(meta, samples) {
-    const s = rideSummary(samples, meta);
+    const frozen = frozenThresholdsFor(meta.sport, meta);
+    const s = rideSummary(samples, {...meta, ...frozen});
     await idb.put(SUMMARIES, s);
     const chosen = meta.planEntryId ? await planEntry(meta.planEntryId) : null;
     if(chosen && !chosen.deleted && !isGoalEvent(chosen) && !chosen.rideId) {
