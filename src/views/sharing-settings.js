@@ -8,6 +8,7 @@
 import { sharing, sharePosts } from '../daft-backend/index.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
+import { SUGGESTED_ENDPOINTS } from '../daft-protocol/share-endpoints.js';
 
 const AUDIENCES = /** @type {const} */ (['private', 'circle', 'public']);
 import { GROUPS, CIRCLE_ONLY } from './share-switches.js';
@@ -61,6 +62,7 @@ class SharingSettings extends HTMLElement {
     async onClick(e) {
         const btn = /** @type {Element} */ (e.target).closest('[data-sharing-act]');
         if(!btn) return;
+        if(btn.getAttribute('data-sharing-act') === 'suggest') return this.suggest();
         const act = btn.getAttribute('data-sharing-act');
         const arg = btn.getAttribute('data-arg') ?? '';
         if(act === 'remove-zone') {
@@ -76,6 +78,18 @@ class SharingSettings extends HTMLElement {
             try { await sharing.flush(); this._flash = ''; } catch(err) { this._flash = err instanceof Error ? err.message : String(err); }
             this.render();
         }
+    }
+
+    /** Adds the suggested servers to the fields, keeping the rider's own; saved only with Save. */
+    suggest() {
+        for(const name of /** @type {const} */ (['relays', 'blossom'])) {
+            const field = /** @type {HTMLTextAreaElement | null} */ (this.querySelector(`[data-sharing-form="endpoints"] [name="${name}"]`));
+            if(!field) continue;
+            const have = field.value.split(/[\n,\s]+/).map(s => s.trim()).filter(Boolean);
+            field.value = [...new Set([...have, ...SUGGESTED_ENDPOINTS[name]])].join('\n');
+        }
+        const note = this.querySelector('[data-suggest-note]');
+        if(note) note.textContent = t('share.suggestedFilled');
     }
 
     /** @param {Event} e */
@@ -166,8 +180,10 @@ class SharingSettings extends HTMLElement {
                         <span>${esc(t('rider.onlyMyHosts'))}</span>
                     </label>
                     <div class="rm--buttons">
+                        <button type="button" class="btn rm--btn btn--secondary" data-sharing-act="suggest">${esc(t('share.suggestServers'))}</button>
                         <button type="submit" class="btn rm--btn">${esc(t('rider.saveEndpoints'))}</button>
                     </div>
+                    <p class="rm--note" data-suggest-note role="status"></p>
                 </form>
             </details>`;
     }

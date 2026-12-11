@@ -48,6 +48,8 @@ export const nl = Object.freeze({
     'settings.advanced': 'Geavanceerd',
     'requests.title': 'Verzoeken van je computer',
     'share.serversLead': 'Waar je gedeelde ritten en kringberichten naartoe gaan en bewaard worden. Delen werkt pas met minstens één.',
+    'share.suggestServers': 'Voorgestelde servers gebruiken',
+    'share.suggestedFilled': 'Voorgestelde openbare servers toegevoegd: controleer ze en kies Opslaan. Er wordt niets verstuurd voordat je dat doet, en alles is versleuteld.',
 
     'ride.freeRide': 'Vrije rit',
     'ride.start': 'Rit starten',

@@ -48,6 +48,8 @@ export const en = Object.freeze({
     'settings.advanced': 'Advanced',
     'requests.title': 'Requests from your computer',
     'share.serversLead': 'Where your shared rides and circle posts are sent and kept. Sharing needs at least one.',
+    'share.suggestServers': 'Use suggested servers',
+    'share.suggestedFilled': 'Suggested public servers added: check them, then Save. Nothing is sent until you do, and all of it is encrypted.',
 
     'ride.freeRide': 'Free ride',
     'ride.start': 'Start ride',

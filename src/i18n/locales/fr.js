@@ -48,6 +48,8 @@ export const fr = Object.freeze({
     'settings.advanced': 'Avancé',
     'requests.title': 'Demandes de votre ordinateur',
     'share.serversLead': 'Où vos sorties partagées et les publications des cercles sont envoyées et conservées. Le partage en demande au moins un.',
+    'share.suggestServers': 'Utiliser les serveurs suggérés',
+    'share.suggestedFilled': 'Serveurs publics suggérés ajoutés : vérifiez-les, puis Enregistrez. Rien n’est envoyé avant, et tout est chiffré.',
 
     'ride.freeRide': 'Sortie libre',
     'ride.start': 'Démarrer la sortie',
