@@ -16,6 +16,7 @@ import { familyOf } from '../training/sports.js';
 import { rideWorkout } from '../analysis/ride-workout.js';
 import { platform } from '../platform/index.js';
 import { studioBundle } from '../daft-backend/studio-bundle.js';
+import { t } from '../i18n/index.js';
 
 const backend = () => import('../daft-backend/index.js');
 
@@ -451,6 +452,31 @@ async function publishStudioChallenge(input, opts = {}) {
 }
 
 /**
+ * Saves an edit of the rider's own Studio challenge: signed again under the
+ * same id (members' apps keep the newer one), and sent again in every circle
+ * post of the rider's that carries it, so members get it with a notice.
+ * Medals earned before stay, marked as earned under the earlier rules.
+ * Signed here only: a computer the phone signs for edits on the phone.
+ * @param {any} input the Studio's challenge, with the id it had
+ * @param {{assetBytes?: Uint8Array | null}} [opts]
+ */
+async function editStudioChallenge(input, opts = {}) {
+  if (await signingPhone()) throw new Error(t('ch.edit.onPhone'));
+  const { challenges, shareCircles } = await backend();
+  const challenge = await challenges.createV2(input, { assetBytes: opts.assetBytes ?? null });
+  let sent = 0;
+  for (const n of shareCircles.notes()) {
+    if (n.type !== 'challenge' || !shareCircles.isMine(n) || !n.challenge) continue;
+    if (n.challenge.tags?.find((/** @type {string[]} */ x) => x[0] === 'd')?.[1] !== challenge.event.tags.find((/** @type {string[]} */ x) => x[0] === 'd')?.[1]) continue;
+    await shareCircles.edit(n, { challenge: challenge.event, challengeAsset: opts.assetBytes ?? null });
+    sent += 1;
+  }
+  xf.dispatch('challenges:changed', Date.now());
+  if (sent) xf.dispatch('circles:changed', Date.now());
+  return { state: /** @type {const} */ ('edited'), challenge, circles: sent };
+}
+
+/**
  * Dry-run calibration against the organizer's historical rides on this device.
  * @param {{sport: 'cycling' | 'running' | 'multisport', spec: any, assets?: any}} draft
  */
@@ -655,6 +681,7 @@ async function signRequestsHere() {
 }
 
 export {
+  editStudioChallenge,
   withdrawChallenge,
   forgetChallenge,
   cropCandidates,

@@ -159,7 +159,7 @@ class ChallengesPanel extends HTMLElement {
   render() {
     if (this._studio) {
       if (!this.querySelector('challenge-studio')) {
-        this.innerHTML = `${this.flashHtml()}<challenge-studio></challenge-studio>`;
+        this.innerHTML = `${this.flashHtml()}<challenge-studio${this._editing ? ` data-edit="${esc(this._editing)}"` : ''}></challenge-studio>`;
       }
       return;
     }
@@ -229,6 +229,7 @@ class ChallengesPanel extends HTMLElement {
               <small>${esc(goalsText(c))}</small>
               ${targetNote ? `<small>${esc(targetNote)}</small>` : ''}
               ${earn ? `<span class="ch-tag">${esc(earn.publishedEventId ? `${t(`ch.tier.${earn.medal}`)} · ${t('ch.done.published')}` : t('ch.done.earnedLocal', { medal: t(`ch.tier.${earn.medal}`) }))}</span>` : ''}
+              ${earn?.earlierRules ? `<span class="ch-tag ch-tag--quiet">${esc(t('ch.earlierRules'))}</span>` : ''}
             </div>
           </div>
           ${bar}${stages}
@@ -375,6 +376,7 @@ class ChallengesPanel extends HTMLElement {
         ${joined ? '' : `<button type="button" class="btn rm--btn" data-ch="join-def" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.join'))}</button>`}
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="details" data-arg="${esc(c.coordinate)}" aria-expanded="${this._detailsFor === c.coordinate}">${esc(t(this._detailsFor === c.coordinate ? 'ch.det.hide' : 'ch.det.show'))}</button>
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
+        ${c.issuer === me && c.spec ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="edit" data-arg="${esc(c.coordinate)}">${esc(t('ch.edit.open'))}</button>` : ''}
         ${c.issuer === me ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="withdraw-ask" data-arg="${esc(c.coordinate)}">${esc(t('ch.withdraw'))}</button>`
           : joined ? '' : `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="forget" data-arg="${esc(c.coordinate)}">${esc(t('ch.forget'))}</button>`}
         ${this._withdrawAsk === c.coordinate ? `<div class="ch-confirm" role="alertdialog" aria-label="${esc(t('ch.withdraw'))}">
@@ -536,6 +538,7 @@ class ChallengesPanel extends HTMLElement {
           <b>${esc(title)}</b>
           <small>${esc(t(`ch.tier.${e.medal}`))} · ${esc(day)} · ${esc(metric)}</small>
           <span class="ch-tag ch-tag--quiet">${esc(t('ch.done.earnedLocal', { medal: t(`ch.tier.${e.medal}`) }))}</span>
+          ${e.earlierRules ? `<span class="ch-tag ch-tag--quiet">${esc(t('ch.earlierRules'))}</span>` : ''}
         </div>
         <button type="button" class="btn rm--btn" data-ch="publish-earned" data-arg="${esc(e.coordinate)}">${esc(t('ch.done.publishAward'))}</button>
       </div>
@@ -554,6 +557,7 @@ class ChallengesPanel extends HTMLElement {
     return `<article class="ch-trophy">
       <div class="ch-trophy__head">${emblemSvg({ tier: medal, emblem: r.emblem }, { size: 48, label: r.title })}
         <div><b>${esc(r.title)}</b><small>${esc(t(`ch.tier.${medal}`))} · ${esc(day)} · ${esc(metric)}</small>
+        ${a.earlierRules ? `<span class="ch-tag ch-tag--quiet">${esc(t('ch.earlierRules'))}</span>` : ''}
         ${a.trust === 'peer_witnessed' ? `<span class="ch-tag">${esc(t('ch.trophy.circleVerified', { n: a.witnesses.length }))}</span>` : a.trust === 'personal' ? `<span class="ch-tag ch-tag--quiet">${esc(t('ch.trophy.personalTag'))}</span>` : ''}</div>
         ${pickable ? `<label class="rm--check rm--small"><input type="checkbox" data-ch-pick="${esc(a.id)}" ${picked ? 'checked' : ''}> <span>${esc(t('ch.trophy.show'))}</span></label>` : ''}
       </div>
@@ -621,7 +625,8 @@ class ChallengesPanel extends HTMLElement {
         return;
       case 'copy': navigator.clipboard?.writeText(arg).then(() => this.say(t('ch.qr.copied')), () => this.say(arg)); return;
       case 'print': this.printQr(b); return;
-      case 'studio': this._studio = true; this._builder = null; this._flash = ''; this.render(); return;
+      case 'studio': this._studio = true; this._editing = null; this._builder = null; this._flash = ''; this.render(); return;
+      case 'edit': this._studio = true; this._editing = arg; this._builder = null; this._flash = ''; this.render(); return;
       case 'build': this._builder = { step: 1 }; this._studio = false; this._flash = ''; this.render(); return;
       case 'build-cancel': this._builder = null; this.render(); return;
       case 'build-back': this._builder.step = 1; this.render(); return;

@@ -601,6 +601,20 @@ test('challenges: the signed definition goes along; joined is an answer; only wh
   const on = `30078:${made.author}:daft.fit:circle:${circle.id}:${made.post}`;
   assert.deepEqual(owner.circles.rsvps().get(on).map((a) => [a.by, a.answer]), [['Bob', 'joined']]);
 
+  // edited by its organiser: the same post carries the new version, its answers stay; another challenge is refused
+  const issuer = generateSecretKey();
+  const v1 = finalizeEvent(buildChallengeTemplate({ ...rules, id: 'fedcba9876543210' }, 1_800_000_000), issuer);
+  const own = await owner.circles.post({ circle: circle.id, text: 'Mine', challenge: v1 });
+  await bob.circles.refresh();
+  bob.circles.takeUpdates();
+  const v2 = finalizeEvent(buildChallengeTemplate({ ...rules, id: 'fedcba9876543210', title: 'Hill fortnight' }, 1_800_000_100), issuer);
+  await assert.rejects(owner.circles.edit(own, { challenge }), /same challenge/);
+  await owner.circles.edit(own, { challenge: v2 });
+  await bob.circles.refresh();
+  assert.equal(bob.circles.notes().find((n) => n.post === own.post).challenge.id, v2.id);
+  assert.deepEqual(bob.circles.takeUpdates().map((n) => n.post), [own.post], 'told it changed');
+  assert.deepEqual(owner.circles.rsvps().get(on).map((a) => a.answer), ['joined']);
+
   // only admins may post challenges: Bob's is refused
   await owner.circles.setRules(circle.id, { challenges: 'admins' });
   await bob.circles.refresh();
