@@ -31,7 +31,8 @@ import { toZwo } from '../workouts/formats.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { dryRunDraft, publishStudioChallenge, studioCircles, cropCandidates, activityTrack } from './challenge-actions.js';
-import { cropTrack, elevationSamples } from '../daft-backend/segment-crop.js';
+import { offeredSports } from '../sports-choice.js';
+import { trackOf, cropTrack, elevationSamples } from '../daft-backend/segment-crop.js';
 import { elevationProfileSvg } from './charts/elevation-profile.js';
 import './charts/route-map.js';
 
@@ -211,10 +212,36 @@ function renderSegmentSvg(points, label = '', context = null) {
 }
 
 /**
- * Extracts [{lat, lon}] from a .gpx, .tcx, or .fit File / Blob.
+ * Extracts [{lat, lon}] from a .gpx, .tcx, or .fit File / Blob, and the track
+ * measured along the way with its altitude (null when the file has none).
  * @param {File} file
  */
 async function readTrackFromFile(file) {
+  const read = await readPointsFromFile(file);
+  const track = read.alts ? trackOf(read.points.map((p, i) => ({ ...p, altitude: read.alts?.[i] }))) : null;
+  return { points: read.points, name: read.name, track: track && elevationSamples(track) ? track : null };
+}
+
+/**
+ * Altitudes only when the file carries them: a course without altitude reads as
+ * flat zero, so a profile that never moves is no profile.
+ * @param {Array<number | undefined>} alts
+ */
+function realAlts(alts) {
+  const first = alts.find(Number.isFinite);
+  return alts.some((a) => Number.isFinite(a) && a !== first) ? alts : null;
+}
+
+/** Course points as positions plus their altitudes. @param {Array<{lat: any, lon: any, alt?: any}>} pts */
+function splitAlts(pts) {
+  return {
+    points: /** @type {Array<{lat: number, lon: number}>} */ (pts.map((p) => ({ lat: p.lat, lon: p.lon }))),
+    alts: realAlts(pts.map((p) => (Number.isFinite(p.alt) ? p.alt : undefined))),
+  };
+}
+
+/** @param {File} file @returns {Promise<{points: Array<{lat: number, lon: number}>, name: string, alts: Array<number | undefined> | null}>} */
+async function readPointsFromFile(file) {
   const name = String(file?.name ?? '');
   if (/\.fit$/i.test(name)) {
     const buf = await file.arrayBuffer();
@@ -222,22 +249,22 @@ async function readTrackFromFile(file) {
     const ride = readRide(view);
     const ridePts = (ride.samples ?? [])
       .filter((s) => Number.isFinite(s?.lat) && Number.isFinite(s?.lon) && !(s.lat === 0 && s.lon === 0))
-      .map((s) => ({ lat: /** @type {number} */ (s.lat), lon: /** @type {number} */ (s.lon) }));
-    if (ridePts.length >= 2) return { points: ridePts, name: name.replace(/\.fit$/i, '') };
+      .map((s) => ({ lat: /** @type {number} */ (s.lat), lon: /** @type {number} */ (s.lon), alt: s.altitude }));
+    if (ridePts.length >= 2) return { ...splitAlts(ridePts), name: name.replace(/\.fit$/i, '') };
     const course = localCourse.decode(view, name);
     const toDeg = (/** @type {any} */ x) => (typeof x === 'number' && Number.isFinite(x) ? (Math.abs(x) <= 180 ? x : x * SEMICIRCLE_TO_DEG) : null);
     const coursePts = (course.points ?? [])
-      .map((p) => ({ lat: toDeg(p.position_lat), lon: toDeg(p.position_long) }))
+      .map((p) => ({ lat: toDeg(p.position_lat), lon: toDeg(p.position_long), alt: p.y }))
       .filter((p) => p.lat !== null && p.lon !== null && !(p.lat === 0 && p.lon === 0));
-    return { points: /** @type {Array<{lat: number, lon: number}>} */ (coursePts), name: course.meta?.name ?? name };
+    return { ...splitAlts(coursePts), name: course.meta?.name ?? name };
   }
   const text = await file.text();
   const course = routeFile.parse(text, name);
   const toDeg = (/** @type {any} */ x) => (typeof x === 'number' && Number.isFinite(x) ? (Math.abs(x) <= 180 ? x : x * SEMICIRCLE_TO_DEG) : null);
   const pts = (course.points ?? [])
-    .map((p) => ({ lat: toDeg(p.position_lat), lon: toDeg(p.position_long) }))
+    .map((p) => ({ lat: toDeg(p.position_lat), lon: toDeg(p.position_long), alt: p.y }))
     .filter((p) => p.lat !== null && p.lon !== null && !(p.lat === 0 && p.lon === 0));
-  return { points: /** @type {Array<{lat: number, lon: number}>} */ (pts), name: course.meta?.name ?? name };
+  return { ...splitAlts(pts), name: course.meta?.name ?? name };
 }
 
 /** Human summary line for a v2 spec. @param {any} spec */
@@ -290,7 +317,8 @@ function defaultStudioState() {
     id: newChallengeId(),
     title: '',
     description: '',
-    sport: /** @type {'cycling' | 'running' | 'multisport'} */ ('cycling'),
+    // the rider's own sport, when they chose one in Settings
+    sport: /** @type {'cycling' | 'running' | 'multisport'} */ (offeredSports()[0]),
     env: /** @type {'any' | 'indoor' | 'outdoor'} */ ('any'),
     emblem: { shape: /** @type {any} */ ('hexagon'), color: COLORS[0] },
     metric: /** @type {any} */ ('distance_m'),
@@ -308,6 +336,8 @@ function defaultStudioState() {
     cropList: null,
     /** @type {{id: string, track: import('../daft-backend/segment-crop.js').TrackPoint[], from: number, to: number} | null} */
     crop: null,
+    /** @type {import('../daft-backend/segment-crop.js').TrackPoint[] | null} an uploaded file's track, when it has altitude */
+    uploadTrack: null,
     /** @type {any} */
     dryRun: null,
     dryRunning: false,
@@ -418,8 +448,12 @@ class ChallengeStudio extends HTMLElement {
         gateM: s.segment.gateM,
         corridorM: s.segment.corridorM,
         minCoveragePct: s.segment.minCoveragePct,
-        // a cropped stretch carries its profile, so members see the climb too
-        ...(s.crop ? (() => { const e = elevationSamples(cropTrack(s.crop.track, s.crop.from, s.crop.to).points); return e ? { elevation: e } : {}; })() : {}),
+        // a cropped stretch, or an uploaded file with altitude, carries its profile so members see the climb too
+        ...(() => {
+          const pts = s.crop ? cropTrack(s.crop.track, s.crop.from, s.crop.to).points : s.uploadTrack;
+          const e = pts ? elevationSamples(pts) : null;
+          return e ? { elevation: e } : {};
+        })(),
         medals,
       };
       if (!s.segment.inline && s.segment.assetBytes) {
@@ -608,7 +642,8 @@ class ChallengeStudio extends HTMLElement {
     const line = cut
       ? t('ch.studio.cropInfo', { km: (cut.lengthM / 1000).toFixed(2), climb: cut.climbM, time: cut.elapsedS === null ? '–' : formatElapsedS(cut.elapsedS) })
       : t('ch.studio.segmentSummary', { km: (s.segment.lengthM / 1000).toFixed(2), start: s.segment.startBearingDeg, finish: s.segment.finishBearingDeg });
-    const profile = c ? elevationProfileSvg(c.track, { from: c.from, to: c.to, label: t('ch.studio.profile') }) : '';
+    const profile = c ? elevationProfileSvg(c.track, { from: c.from, to: c.to, label: t('ch.studio.profile') })
+      : s.uploadTrack ? elevationProfileSvg(s.uploadTrack, { label: t('ch.studio.profile') }) : '';
     return `${profile}<small class="rm--note">${esc(line)}</small>`;
   }
 
@@ -649,7 +684,7 @@ class ChallengeStudio extends HTMLElement {
     return `<form class="rm--form ch-form cs-form" data-cs-form="step2">
       <fieldset class="rm--choices"><legend>${esc(t('ch.build.sport'))}</legend>
         ${(['cycling', 'running', 'multisport']).map((sp) => `
-          <label class="rm--check"><input type="radio" name="sport" value="${sp}" ${s.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}
+          <label class="rm--check" data-sport-only="${sp}"><input type="radio" name="sport" value="${sp}" ${s.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}
       </fieldset>
 
       ${quest ? '' : `<label class="field">${esc(t('ch.studio.env'))}
@@ -1079,6 +1114,7 @@ class ChallengeStudio extends HTMLElement {
       const id = el.value;
       s.crop = null;
       s.segment = null;
+      s.uploadTrack = null;
       if (id) {
         const track = await activityTrack(id).catch(() => []);
         const total = track.length ? track[track.length - 1].d : 0;
@@ -1094,9 +1130,11 @@ class ChallengeStudio extends HTMLElement {
     }
     if (name === 'segmentFile' && el.files?.[0]) {
       s.crop = null;
+      s.uploadTrack = null;
       try {
-        const { points, name: trackName } = await readTrackFromFile(el.files[0]);
+        const { points, name: trackName, track } = await readTrackFromFile(el.files[0]);
         s.segment = segmentFromTrack(points);
+        s.uploadTrack = track;
         if (!s.title.trim() && trackName) s.title = trackName.slice(0, TITLE_MAX_CHARS);
         s.error = '';
       } catch (err) {

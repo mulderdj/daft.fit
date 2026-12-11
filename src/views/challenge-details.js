@@ -8,7 +8,9 @@
 
 import { t } from '../i18n/index.js';
 import { parseChallenge, decodePolyline } from '../daft-protocol/challenges.js';
-import { challenges as challengeStore } from '../daft-backend/index.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { challenges as challengeStore, shareCircles } from '../daft-backend/index.js';
 import { v2GoalsText, formatBlockValue, renderWorkoutSvg } from './challenge-studio.js';
 import { elevationProfileSvg } from './charts/elevation-profile.js';
 import './charts/route-map.js';
@@ -92,10 +94,24 @@ class ChallengeDetails extends HTMLElement {
       stageTitle: (p) => challengeStore.definition?.(p)?.rules.title ?? null,
     });
     const map = /** @type {any} */ (this.querySelector('[data-det-map]'));
-    const line = c.spec?.block?.polyline ?? assets?.segmentPolyline ?? null;
+    const line = c.spec?.block?.polyline ?? assets?.segmentPolyline ?? (map ? await this.circleLine(c) : null);
     if (map && line) {
       try { map.setTrack?.({ points: decodePolyline(line) }); } catch { map.remove(); }
     } else map?.remove();
+  }
+
+  /**
+   * A segment's line from the circle post's encrypted file (data-asset), for looking
+   * before joining: read, checked against the signed definition, not kept.
+   * @param {any} c @returns {Promise<string | null>}
+   */
+  async circleLine(c) {
+    try {
+      const a = JSON.parse(this.dataset.asset ?? 'null');
+      if (!a?.sha256 || !a.key || c.blob?.kind !== 'segment') return null;
+      const bytes = await shareCircles.fetchFile({ sha256: a.sha256, key: a.key });
+      return bytesToHex(sha256(bytes)) === c.blob.sha256 ? new TextDecoder().decode(bytes) : null;
+    } catch { return null; }
   }
 }
 

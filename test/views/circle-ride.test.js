@@ -8,7 +8,7 @@ const mockAdd = jest.fn(async () => {}), mockRemove = jest.fn(async () => {}), m
 const mockFetch = jest.fn(async () => new Uint8Array(4));
 jest.mock('../../src/daft-backend/index.js', () => ({
     get shareCircles() {
-        return {get: () => ({name: 'Crew'}), rides: () => mockState.rides, notes: () => mockState.notes ?? [], fetchFile: f => mockFetch(f),
+        return {get: () => ({name: 'Crew'}), rides: () => mockState.rides, notes: () => mockState.notes ?? [], fetchFile: f => mockFetch(f), rsvps: () => new Map(),
             comments: () => new Map([[`30078:${mockAUTHOR}:daft.fit:circle:${mockID}:${mockPOST}`, mockState.comments]]),
             isMine: x => x.author === 'me', addComment: (r, x) => mockAdd(r, x), removeComment: id => mockRemove(id), takeBack: r => mockTakeBack(r)};
     },
@@ -195,6 +195,30 @@ describe('<circle-ride>', () => {
         expect(el.querySelector('[data-cr-takeback]')).toBeNull();
         expect(el.querySelector('.rp-facts')).toBeNull();
         expect(el.querySelector('.dd-comment-form')).not.toBeNull();
+        mockState.notes = [];
+    });
+});
+
+describe('<circle-ride> a group ride', () => {
+    const note = route => ({circle: ID, post: POST, author: AUTHOR, by: 'Bob', eventId: 'e', createdAt: 1, type: 'ride', text: '', photo: null,
+        ride: {title: 'Sunday loop', startAt: Date.UTC(2026, 11, 13, 8), place: '', route: {sha256: 'a'.repeat(64), key: 'k', format: 'gpx', name: 'Loop', distanceM: 3000, climbM: 40}}});
+    const gpx = ele => new TextEncoder().encode(`<gpx><trk><trkseg>${Array.from({length: 30}, (_, i) =>
+        `<trkpt lat="${45 + i * 0.001}" lon="5">${ele ? `<ele>${100 + i}</ele>` : ''}</trkpt>`).join('')}</trkseg></trk></gpx>`);
+
+    test('the route on the map with its elevation profile; a route without altitude has no profile', async () => {
+        mockState.rides = [];
+        mockState.notes = [note()];
+        mockFetch.mockResolvedValueOnce(gpx(true));
+        let el = await mount();
+        await settle(); await settle();
+        expect(el.querySelector('.rp-route route-map')).not.toBeNull();
+        expect(el.querySelector('.rp-route svg.elev-svg')).not.toBeNull();
+        document.body.innerHTML = '';
+        mockFetch.mockResolvedValueOnce(gpx(false));
+        el = await mount();
+        await settle(); await settle();
+        expect(el.querySelector('.rp-route route-map')).not.toBeNull();
+        expect(el.querySelector('.rp-route svg.elev-svg')).toBeNull();
         mockState.notes = [];
     });
 });

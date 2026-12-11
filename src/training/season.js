@@ -22,7 +22,7 @@ import { addDays, daysBetween, weekStart } from './dates.js';import { t } from '
  */
 
 /**
- * @typedef {GoalEventData & {id: string, day: string, origin: string}} GoalEvent
+ * @typedef {GoalEventData & {id: string, day: string, origin: string, groupRide?: string}} GoalEvent groupRide: the circle's group ride it stands for
  */
 
 const PRIORITIES = /** @type {const} */ (['A', 'B', 'C']);
@@ -138,6 +138,7 @@ function goalEventsFromPlan(items = []) {
                 day,
                 origin: typeof item.origin === 'string' ? item.origin : 'auuki',
                 ...norm,
+                ...(typeof item.groupRide === 'string' ? {groupRide: item.groupRide} : {}),
             });
         } catch(e) {
             // ignore malformed records rather than breaking rendering

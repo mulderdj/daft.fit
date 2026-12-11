@@ -14,7 +14,7 @@ import { readRide } from '../training/fit-records.js';
 import { rideSource } from './analysis/ride-source.js';
 import { platform } from '../platform/index.js';
 
-/** @typedef {{audience: 'public' | 'circle', circle?: string, withFile: boolean, categories?: Record<string, boolean>}} ShareChoice categories: for this ride only */
+/** @typedef {{audience: 'public' | 'circle', circle?: string, withFile: boolean, categories?: Record<string, boolean>, photos?: Array<{bytes: Uint8Array, w: number, h: number}>}} ShareChoice categories: for this ride only; photos: with it, in a circle */
 /** @typedef {{summary: Record<string, any>, samples: any[], laps?: any[], pauses?: any[], workout?: any, ftp?: number | null, thresholds?: any, gear?: string | null}} LoadedRide */
 
 const backend = () => import('../daft-backend/index.js');
@@ -70,7 +70,7 @@ async function shareHere({ summary, samples, workout = null, ftp = null, laps, p
   // Phase 9b: a challenge claimed for this ride goes with it, so circle members can witness it
   const award = challenges.awards().find((a) => a.rideId === String(summary.id));
   const claim = award ? { coordinate: award.coordinate, proof: award.proofJson } : undefined;
-  return shareCircles.share({ ...args, circle: choice.circle, claim, workout, ftp: ftp ?? undefined });
+  return shareCircles.share({ ...args, circle: choice.circle, claim, workout, ftp: ftp ?? undefined, ...(choice.photos?.length ? { photos: choice.photos } : {}) });
 }
 
 /**

@@ -150,6 +150,8 @@ class DayDialog extends HTMLElement {
         }
         const analyse = e.target.closest('[data-analyse]');
         if(analyse) { this.close(); openRide(analyse.dataset.analyse, 'training'); return; }
+        const group = e.target.closest('[data-open-group]');
+        if(group) { this.close(); openRide(group.dataset.openGroup, 'training'); return; }
         const delComment = e.target.closest('[data-del-comment]');
         if(delComment && this.commenter) {
             const id = delComment.dataset.delComment;
@@ -326,6 +328,7 @@ class DayDialog extends HTMLElement {
                         ${goalMeta(g) || g.origin === 'ai' ? `<div class="list-row__meta">${esc(goalMeta(g))}${g.origin === 'ai' ? ' <span class="badge badge-ai">AI</span>' : ''}</div>` : ''}
                         ${g.notes ? `<div class="dd-goal__notes">${esc(g.notes)}</div>` : ''}
                     </div>
+                    ${g.groupRide ? `<button type="button" class="btn" data-open-group="${esc(g.groupRide)}">${esc(t('dd.openGroupRide'))}</button>` : ''}
                     ${ro ? '' : `<button type="button" class="btn" data-edit-goal="${esc(g.id)}">${esc(t('dialog.edit'))}</button>
                     <button type="button" class="btn btn--danger" data-remove-goal="${esc(g.id)}">${esc(t('dialog.remove'))}</button>`}
                 </li>`).join('')}</ul>` : ''}

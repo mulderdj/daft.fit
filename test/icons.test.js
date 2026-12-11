@@ -29,7 +29,7 @@ const named = text => [
 
 // drawings that are not icons: charts, the logo, QR codes
 // emblem: the generated challenge badge art, not an icon
-const NOT_ICONS = /class="(about__logo|ri-arc__svg|rt-plot|graph--bar-group|emblem|cs-seg-svg|elev-svg|rc-svg)|id="moxy-svg"/;
+const NOT_ICONS = /class="(about__logo|ri-arc__svg|rt-plot|graph--bar-group|emblem|cs-seg-svg|elev-svg|ms-route|rc-svg)|id="moxy-svg"/;
 
 describe('icon sprite', () => {
     test('every listed Material icon exists in the bundled package', () => {
@@ -58,7 +58,8 @@ describe('icon sprite', () => {
 
     test('no emoji used as an icon', () => {
         const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-        const found = Object.entries(TEXT).filter(([, text]) => emoji.test(text)).map(([file]) => file);
+        // reactions are content the rider sends, not icons: they live in one file
+        const found = Object.entries(TEXT).filter(([file, text]) => emoji.test(text) && file !== path.join('src', 'views', 'reactions.js')).map(([file]) => file);
         expect(found).toEqual([]);
     });
 });
