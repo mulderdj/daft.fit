@@ -9,6 +9,8 @@
 //
 //   el.setTrack({points, ftp, lthr})   points: [{lat, lon, power?, heartRate?, speed?, altitude?, distance?, cadence?, grade?}]
 //   el.setCourse(points)               planned course track drawn underneath
+//   el.setWorm({points, radiusM} | null)   a segment's worm: the band a pass must stay in, start and finish lines
+//   el.setRidden(points | null)        a ride over the worm: [{lat, lon, out}], red where out
 //   el.appendPoint(pt)                 incremental live point (RAF-coalesced)
 //   el.setCursor(pt | null)            highlighted scrubbing cursor at {lat, lon}
 //   el.setPartner(pt | null)           the virtual partner's position at {lat, lon}
@@ -489,6 +491,12 @@ class RouteMap extends HTMLElement {
         this._points = [];
         /** @type {Array<{lat: number, lon: number}>} */
         this._course = [];
+        /** @type {{points: Array<{lat: number, lon: number}>, radiusM: number} | null} */
+        this._worm = null;
+        /** @type {Array<{lat: number, lon: number, out: boolean}>} */
+        this._ridden = [];
+        /** @type {HTMLCanvasElement | null} the worm drawn on its own before it goes over the map */
+        this._wormLayer = null;
         this._courseMuted = false;
         /** @type {Array<number | null>} */
         this._grades = [];
@@ -950,6 +958,19 @@ class RouteMap extends HTMLElement {
      * @param {Array<{lat: number, lon: number}>} [points]
      * @param {{muted?: boolean}} [opts] muted: thin and grey, as context (the rest of an activity), not a route to ride
      */
+    /** A segment's worm: a band radiusM to each side of its line, with a start and a finish line. @param {{points: Array<{lat: number, lon: number}>, radiusM: number} | null} worm */
+    setWorm(worm) {
+        const pts = (worm?.points ?? []).filter(validPoint).map(p => ({lat: p.lat, lon: p.lon}));
+        this._worm = pts.length >= 2 && worm ? {points: pts, radiusM: Math.max(1, worm.radiusM)} : null;
+        this.draw();
+    }
+
+    /** A ride over the worm: red where it is out of it. @param {Array<{lat: number, lon: number, out?: boolean}> | null} points */
+    setRidden(points) {
+        this._ridden = (points ?? []).filter(validPoint).map(p => ({lat: p.lat, lon: p.lon, out: !!p.out}));
+        this.draw();
+    }
+
     setCourse(points = [], {muted = false} = {}) {
         this._course = (points ?? []).filter(validPoint).map(p => ({lat: p.lat, lon: p.lon}));
         this._courseMuted = muted;
@@ -1094,12 +1115,16 @@ class RouteMap extends HTMLElement {
             this._drawCourse(ctx, view, c);
         }
 
+        if(this._worm) this._drawWorm(ctx, view, c);
+
         // Main GPS track + colormap legend
         const activeMetric = this.getMetric();
         let legendRange = null;
         if(this._points.length >= 2) {
             legendRange = this._drawTrack(ctx, view, c, activeMetric);
         }
+
+        if(this._ridden.length >= 2) this._drawRidden(ctx, view);
 
         // Markers: start & end / live position
         if(this._points.length >= 1) {
@@ -1211,6 +1236,87 @@ class RouteMap extends HTMLElement {
      * @param {ReturnType<typeof makeViewport>} view
      * @param {ReturnType<RouteMap['_colors']>} c
      */
+    /**
+     * The worm: the band as wide as it is on the ground, at this zoom; start (green) and finish lines across it.
+     * @param {CanvasRenderingContext2D} ctx @param {ReturnType<typeof makeViewport>} view @param {any} c
+     */
+    _drawWorm(ctx, view, c) {
+        const w = /** @type {{points: Array<{lat: number, lon: number}>, radiusM: number}} */ (this._worm);
+        const mid = w.points[Math.floor(w.points.length / 2)];
+        // pixels per metre at this latitude: the projection spans the equator's 40 075 km at scale
+        const pxPerM = view.scale / (40_075_016.686 * Math.cos((mid.lat * Math.PI) / 180));
+        const band = Math.max(3, 2 * w.radiusM * pxPerM);
+        const xy = w.points.map(p => view.toCanvas(p.lat, p.lon));
+        // drawn on a layer of its own (its edge cut out to a band), then laid over the map
+        const layer = this._wormLayer ??= document.createElement('canvas');
+        layer.width = ctx.canvas.width;
+        layer.height = ctx.canvas.height;
+        const lc = layer.getContext('2d');
+        if(lc) {
+            const k = ctx.canvas.width / Math.max(1, view.width);
+            lc.setTransform(k, 0, 0, k, 0, 0);
+            lc.lineCap = 'round';
+            lc.lineJoin = 'round';
+            lc.beginPath();
+            xy.forEach((p, i) => (i ? lc.lineTo(p.x, p.y) : lc.moveTo(p.x, p.y)));
+            lc.strokeStyle = c.accent;
+            lc.lineWidth = band + 3;
+            lc.stroke();
+            lc.globalCompositeOperation = 'destination-out';
+            lc.lineWidth = Math.max(1, band - 3);
+            lc.stroke();
+            lc.globalCompositeOperation = 'source-over';
+            lc.globalAlpha = 0.25;
+            lc.stroke();
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.globalAlpha = 0.85;
+            ctx.drawImage(layer, 0, 0);
+            ctx.restore();
+        }
+        ctx.save();
+        ctx.lineCap = 'round';
+        // start and finish lines, across the band
+        const across = (/** @type {{x: number, y: number}} */ a, /** @type {{x: number, y: number}} */ b, /** @type {string} */ color) => {
+            const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+            const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len, half = band / 2 + 4;
+            ctx.beginPath();
+            ctx.moveTo(a.x - nx * half, a.y - ny * half);
+            ctx.lineTo(a.x + nx * half, a.y + ny * half);
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+            ctx.lineWidth = 6;
+            ctx.stroke();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3.5;
+            ctx.stroke();
+        };
+        across(xy[0], xy[1], c.good ?? '#00CC99');
+        across(xy[xy.length - 1], xy[xy.length - 2], '#ffffff');
+        ctx.restore();
+    }
+
+    /**
+     * A ride over the worm: white where in it, red where out.
+     * @param {CanvasRenderingContext2D} ctx @param {ReturnType<typeof makeViewport>} view
+     */
+    _drawRidden(ctx, view) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for(let i = 1; i < this._ridden.length; i++) {
+            const a = this._ridden[i - 1], b = this._ridden[i];
+            const pa = view.toCanvas(a.lat, a.lon), pb = view.toCanvas(b.lat, b.lon);
+            ctx.beginPath();
+            ctx.moveTo(pa.x, pa.y);
+            ctx.lineTo(pb.x, pb.y);
+            ctx.strokeStyle = a.out || b.out ? '#e5484d' : 'rgba(255, 255, 255, 0.95)';
+            ctx.lineWidth = a.out || b.out ? 3.5 : 2;
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
     _drawCourse(ctx, view, c) {
         ctx.save();
         ctx.lineCap = 'round';

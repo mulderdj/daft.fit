@@ -19,14 +19,16 @@ jest.mock('../../src/views/challenge-actions.js', () => ({
   verifyPost: jest.fn(),
   cropCandidates: (...args) => mockCropCandidates(...args),
   activityTrack: (...args) => mockActivityTrack(...args),
+  segmentRides: (...args) => mockSegmentRides(...args),
 }));
 const mockCropCandidates = jest.fn(async () => []);
 const mockActivityTrack = jest.fn(async () => []);
+const mockSegmentRides = jest.fn(async () => []);
 
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
 import { buildChallengeV2Template, encodePolyline, parseChallenge } from '../../src/daft-protocol/challenges.js';
 import { setLocale } from '../../src/i18n/index.js';
-import { stepsFromWorkout, v2GoalsText, stateFromChallenge } from '../../src/views/challenge-studio.js';
+import { stepsFromWorkout, v2GoalsText, stateFromChallenge, outOfWorm } from '../../src/views/challenge-studio.js';
 import { trackOf } from '../../src/daft-backend/segment-crop.js';
 import '../../src/views/challenge-check.js';
 
@@ -302,7 +304,7 @@ describe('<challenge-studio> and <challenge-check>', () => {
       { v: 2, gv: 2, env: 'outdoor', window: { kind: 'dates', from: '2026-12-01', to: '2026-12-31', countEarlierInWindow: true },
         limits: { minDurationS: 1800, maxDriftTenths: 55 }, block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 100_000, gold: 312_500 }, minSessionS: 2700 } },
       { v: 2, gv: 2, window: { kind: 'rolling', days: 14 }, block: { kind: 'segment', polyline: encodePolyline(pts), lengthM: 3300, startBearingDeg: 20, finishBearingDeg: 25,
-        gateM: 25, corridorM: 40, minCoveragePct: 90, elevation: [200, 260, 330], medals: { bronze: 900, silver: 750.5, gold: 600 } } },
+        gateM: 40, corridorM: 40, minCoveragePct: 90, elevation: [200, 260, 330], medals: { bronze: 900, silver: 750.5, gold: 600 } } },
       { v: 2, gv: 2, block: { kind: 'best_effort', scale: 'absolute', metric: 'power_wkg', targetWindow: 1200, medals: { bronze: 3.2, gold: 4.25 } } },
     ];
     for (const spec of specs) {
@@ -329,5 +331,61 @@ describe('<challenge-studio> and <challenge-check>', () => {
     expect(mockEditStudio).toHaveBeenCalledWith(expect.objectContaining({ id: 'abcdefabcdef0123', title: 'Ed', spec: c.spec }), { assetBytes: null });
     expect(el.textContent).toContain('Saved. The new version went to 2 circle post(s).');
     expect(mockPublishStudio).not.toHaveBeenCalled();
+  });
+
+  test('the worm: its width on a slider (20 m to start), tested on the rider\'s own rides; a ride drawn over it, red where out', async () => {
+    const track = trackOf(Array.from({ length: 601 }, (_, t) => ({ t, lat: 45.2 + (t * 5) / 111_195, lon: 5.7, altitude: 200 })));
+    mockCropCandidates.mockResolvedValue([{ id: 'r1', name: 'Morning climb', day: '2026-12-01', km: 3, sport: 'cycling' }]);
+    mockActivityTrack.mockImplementation(async () => track);
+    // two rides along it: one on the line, one 30 m to the side the whole way
+    const ride = (east) => Array.from({ length: 640 }, (_, t) => ({ t, lat: 45.2 + (t * 5 - 60) / 111_195, lon: 5.7 + east / (111_195 * Math.cos((45.2 * Math.PI) / 180)) }));
+    mockSegmentRides.mockResolvedValue([{ id: 'a', name: 'On the line', day: '2026-12-02', samples: ride(0) }, { id: 'b', name: 'Beside it', day: '2026-12-03', samples: ride(30) }]);
+    const worm = jest.spyOn(customElements.get('route-map').prototype, 'setWorm');
+    const ridden = jest.spyOn(customElements.get('route-map').prototype, 'setRidden');
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    el.querySelector('[data-cs="pick-block"][data-arg="segment"]').click();
+    await tick();
+    const pick = el.querySelector('select[name="cropFrom"]');
+    pick.value = 'r1';
+    pick.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    const slider = el.querySelector('input[name="wormM"]');
+    expect([slider.min, slider.max, slider.value]).toEqual(['10', '40', '20']);
+    expect(worm).toHaveBeenLastCalledWith(expect.objectContaining({ radiusM: 20 }));
+    expect(el.buildSpec().spec.block.corridorM).toBe(20);
+
+    el.querySelector('[data-cs="tries"]').click();
+    await tick(); await tick();
+    const rows = () => [...el.querySelectorAll('.cs-try')].map((b) => b.textContent.replace(/\s+/g, ' ').trim());
+    expect(rows()[0]).toMatch(/^2026-12-02 · On the line ?Counts: \d+:\d\d \(100 % in the worm\)$/);
+    expect(rows()[1]).toMatch(/Does not count/);
+    expect(el.textContent).toContain('1 of your 2 rides here would count');
+    // the first is drawn: all in
+    expect(ridden.mock.lastCall[0].every((p) => !p.out)).toBe(true);
+
+    // wider: the one beside it counts too; the slider kept, the map not reloaded
+    const map = el.querySelector('route-map.cs-map');
+    slider.value = '35';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(el.querySelector('input[name="wormM"]')).toBe(slider);
+    expect(el.querySelector('route-map.cs-map')).toBe(map);
+    expect(worm).toHaveBeenLastCalledWith(expect.objectContaining({ radiusM: 35 }));
+    expect(el.textContent).toContain('2 of your 2 rides here would count');
+    expect(el.buildSpec().spec.block.corridorM).toBe(35);
+
+    // tap the second: drawn, red where out of a 20 m worm
+    slider.value = '20';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelectorAll('.cs-try')[1].click();
+    expect(ridden.mock.lastCall[0].some((p) => p.out)).toBe(true);
+    worm.mockRestore();
+    ridden.mockRestore();
+  });
+
+  test('out of the worm: further from the line than its width', () => {
+    const line = [{ lat: 45, lon: 6 }, { lat: 45.01, lon: 6 }];
+    const east = (m) => ({ lat: 45.005, lon: 6 + m / (111_195 * Math.cos((45 * Math.PI) / 180)) });
+    expect(outOfWorm([east(5), east(19), east(21), { lat: 45.0102, lon: 6 }], line, 20)).toEqual([false, false, true, true]);
   });
 });

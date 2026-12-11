@@ -22,7 +22,7 @@ import {
 import { shareCircles, daftBackend, challenges as challengeStore } from '../daft-backend/index.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
 import { renderQrSvg } from '../daft-backend/qr-code.js';
-import { segmentFromTrack } from '../daft-backend/segment-matcher.js';
+import { segmentFromTrack, matchSegment } from '../daft-backend/segment-matcher.js';
 import { localCourse } from '../fit/local-course.js';
 import { readRide } from '../training/fit-records.js';
 import { today, addDays } from '../training/dates.js';
@@ -31,7 +31,7 @@ import { zwo } from '../workouts/zwo.js';
 import { toZwo } from '../workouts/formats.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
-import { dryRunDraft, publishStudioChallenge, editStudioChallenge, studioCircles, cropCandidates, activityTrack } from './challenge-actions.js';
+import { dryRunDraft, publishStudioChallenge, editStudioChallenge, studioCircles, cropCandidates, activityTrack, segmentRides } from './challenge-actions.js';
 import { offeredSports } from '../sports-choice.js';
 import { trackOf, cropTrack, elevationSamples } from '../daft-backend/segment-crop.js';
 import { elevationProfileSvg } from './charts/elevation-profile.js';
@@ -45,6 +45,43 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<
 const utf8Len = (/** @type {string} */ s) => new TextEncoder().encode(s).length;
 const COLORS = ['#d4a017', '#e4572e', '#2e86de', '#27ae60', '#8e44ad', '#ecf0f1'];
 const MEDALS = /** @type {const} */ (['bronze', 'silver', 'gold']);
+/** The worm's half width: from tight to forgiving (tree cover, deep valleys), and new segments' default. */
+const WORM_MIN_M = 10, WORM_MAX_M = 40, WORM_DEFAULT_M = 20;
+
+/**
+ * Which points of a ride are out of the worm: further than radiusM from the segment's line.
+ * @param {Array<{lat: number, lon: number}>} points @param {Array<{lat: number, lon: number}>} line @param {number} radiusM
+ */
+function outOfWorm(points, line, radiusM) {
+  if (line.length < 2) return points.map(() => true);
+  const o = line[0], k = Math.cos((o.lat * Math.PI) / 180);
+  const xy = (/** @type {{lat: number, lon: number}} */ p) => ({ x: (p.lon - o.lon) * 111_195 * k, y: (p.lat - o.lat) * 111_195 });
+  const segs = line.map(xy);
+  return points.map((p) => {
+    const q = xy(p);
+    let best = Infinity;
+    for (let i = 1; i < segs.length && best > radiusM; i++) {
+      const a = segs[i - 1], b = segs[i];
+      const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1;
+      const f = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / len2));
+      best = Math.min(best, Math.hypot(q.x - (a.x + f * dx), q.y - (a.y + f * dy)));
+    }
+    return best > radiusM;
+  });
+}
+
+/** A ride's stretch along a segment: from where it comes nearest the start to nearest the finish. @param {Array<{lat: number, lon: number}>} samples @param {Array<{lat: number, lon: number}>} line */
+function stretchNear(samples, line) {
+  const k = Math.cos((line[0].lat * Math.PI) / 180);
+  const d = (/** @type {{lat: number, lon: number}} */ p, /** @type {{lat: number, lon: number}} */ q) => Math.hypot((p.lat - q.lat) * 111_195, (p.lon - q.lon) * 111_195 * k);
+  const nearest = (/** @type {{lat: number, lon: number}} */ q, from = 0) => {
+    let at = from, best = Infinity;
+    for (let i = from; i < samples.length; i++) { const v = d(samples[i], q); if (v < best) { best = v; at = i; } }
+    return at;
+  };
+  const i = nearest(line[0]), j = nearest(line[line.length - 1], i);
+  return samples.slice(i, j + 1);
+}
 const SEMICIRCLE_TO_DEG = 180 / 2147483648;
 const CYCLE_EFFORTS = ['power_w', 'power_wkg', 'power_pct_ftp'];
 const RUN_EFFORTS = ['run_distance_s', 'run_gap_pct_cs'];
@@ -334,6 +371,8 @@ function defaultStudioState() {
     limits: { minDurationMin: '', maxAvgHrBpm: '', maxAvgHrPctLthr: '', maxDriftPct: '', minWbalPct: '' },
     /** @type {ReturnType<typeof segmentFromTrack> | null} */
     segment: null,
+    /** the worm: how far to each side of the segment a pass may go (metres) */
+    wormM: WORM_DEFAULT_M,
     /** @type {Array<{id: string, name: string, day: string, km: number, sport: string}> | null} activities to crop from */
     cropList: null,
     /** @type {{id: string, track: import('../daft-backend/segment-crop.js').TrackPoint[], from: number, to: number} | null} */
@@ -390,6 +429,7 @@ function stateFromChallenge(c, assetText = null) {
     s.minSessionMin = num(b.minSessionS, 60);
   } else if (b.kind === 'segment') {
     const polyline = b.polyline ?? assetText ?? '';
+    s.wormM = b.corridorM;
     s.segment = /** @type {any} */ ({
       points: polyline ? decodePolyline(polyline) : [], polyline, inline: !!b.polyline,
       assetBytes: b.polyline ? null : new TextEncoder().encode(polyline),
@@ -522,8 +562,9 @@ class ChallengeStudio extends HTMLElement {
         lengthM: s.segment.lengthM,
         startBearingDeg: s.segment.startBearingDeg,
         finishBearingDeg: s.segment.finishBearingDeg,
-        gateM: s.segment.gateM,
-        corridorM: s.segment.corridorM,
+        // the start and finish lines as wide as the worm: one shape
+        gateM: Math.round(s.wormM),
+        corridorM: Math.round(s.wormM),
         minCoveragePct: s.segment.minCoveragePct,
         // a cropped stretch, or an uploaded file with altitude, carries its profile so members see the climb too
         ...(() => {
@@ -707,6 +748,11 @@ class ChallengeStudio extends HTMLElement {
     return `<div class="cs-segment-preview">
       <route-map class="cs-map"></route-map>
       <div data-cs-seg-figs>${this.segmentFiguresHtml()}</div>
+      <label class="field cs-worm"><span>${esc(t('ch.studio.worm'))} <output data-cs-worm-out>${esc(t('ch.studio.wormM', { n: s.wormM }))}</output></span>
+        <input type="range" name="wormM" min="${WORM_MIN_M}" max="${WORM_MAX_M}" step="1" value="${s.wormM}">
+      </label>
+      <small class="rm--note">${esc(t('ch.studio.wormNote'))}</small>
+      <div data-cs-tries>${this.triesHtml()}</div>
     </div>`;
   }
 
@@ -724,19 +770,68 @@ class ChallengeStudio extends HTMLElement {
     return `${profile}<small class="rm--note">${esc(line)}</small>`;
   }
 
-  /** Puts the segment (and, when cropping, the whole activity under it) on the map. */
+  /** Puts the segment (and, when cropping, the whole activity under it) on the map, in its worm; the ride being tested over it. */
   syncSegmentMap() {
     const s = this._s;
     const map = /** @type {any} */ (this.querySelector('route-map.cs-map'));
     if (!map || !s.segment) return;
     const c = s.crop;
+    const line = c ? cropTrack(c.track, c.from, c.to).points : s.segment.points;
     map.setCourse?.(c ? thinned(c.track) : [], { muted: true });
-    map.setTrack?.({ points: c ? cropTrack(c.track, c.from, c.to).points : s.segment.points });
+    map.setTrack?.({ points: line });
+    map.setWorm?.({ points: line, radiusM: s.wormM });
+    const shown = this._tries?.list?.[this._tries.shown ?? -1];
+    if (shown) {
+      const part = stretchNear(shown.samples, line);
+      const out = outOfWorm(part, line, s.wormM);
+      map.setRidden?.(part.map((p, i) => ({ lat: p.lat, lon: p.lon, out: out[i] })));
+    } else map.setRidden?.(null);
+  }
+
+  /** The organiser's own rides here, each tried against the worm as it is now. */
+  triesHtml() {
+    const s = this._s;
+    const tr = this._tries;
+    if (!tr) return `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-cs="tries">${esc(t('ch.studio.triesBtn'))}</button>`;
+    if (tr.loading) return `<p class="rm--note" role="status">${esc(t('ch.studio.triesLoading'))}</p>`;
+    if (!tr.list.length) return `<p class="rm--note" role="status">${esc(t('ch.studio.triesNone'))}</p>`;
+    const seg = s.segment ? { ...s.segment, corridorM: s.wormM, gateM: s.wormM } : null;
+    const rows = tr.list.map((r, i) => {
+      const m = seg ? matchSegment(seg, r.samples) : null;
+      const said = !m ? '' : m.matched && m.best ? t('ch.studio.tryPass', { time: formatElapsedS(m.best.elapsedS), pct: m.best.coveragePct })
+        : m.reason === 'missed-start' ? t('ch.studio.tryNoStart')
+        : m.reason === 'off-course' && m.leftAtM !== null && m.leftAtM !== undefined ? t('ch.studio.tryLeft', { km: (m.leftAtM / 1000).toFixed(2), pct: m.coveragePct ?? 0 })
+        : t('ch.studio.tryNoFinish');
+      return `<li><button type="button" class="cs-try${m?.matched ? ' is-pass' : ' is-miss'}" data-cs="try" data-arg="${i}" aria-pressed="${tr.shown === i}">
+        <span>${esc([r.day, r.name].filter(Boolean).join(' · '))}</span><b>${esc(said)}</b></button></li>`;
+    }).join('');
+    const passed = tr.list.filter((r) => seg && matchSegment(seg, r.samples).matched).length;
+    return `<p class="rm--note" role="status">${esc(t('ch.studio.triesSum', { n: passed, of: tr.list.length }))}</p><ul class="cs-tries list-reset">${rows}</ul>`;
+  }
+
+  /** Finds the organiser's rides that pass here, once. */
+  async loadTries() {
+    const s = this._s;
+    if (!s.segment) return;
+    this._tries = { loading: true, list: [], shown: null };
+    this.refreshTries();
+    const line = s.crop ? cropTrack(s.crop.track, s.crop.from, s.crop.to).points : s.segment.points;
+    const list = await segmentRides(line).catch(() => []);
+    this._tries = { loading: false, list, shown: list.length ? 0 : null };
+    this.refreshTries();
+    this.syncSegmentMap();
+  }
+
+  /** The test's list, in place (the slider keeps its focus). */
+  refreshTries() {
+    const box = this.querySelector('[data-cs-tries]');
+    if (box) box.innerHTML = this.triesHtml();
   }
 
   /** The cropped stretch as the segment; false when it is too short. */
   applyCrop() {
     const s = this._s;
+    if (this._tries) this._tries = null;
     const c = s.crop;
     if (!c) return false;
     try {
@@ -1095,6 +1190,12 @@ class ChallengeStudio extends HTMLElement {
       case 'back-2': s.step = 2; s.error = ''; this.render(); return;
       case 'back-3': s.step = 3; s.error = ''; this.render(); return;
       case 'dry-run': this.runDryRun(); return;
+      case 'tries': this.loadTries(); return;
+      case 'try':
+        if (this._tries) this._tries.shown = this._tries.shown === Number(arg) ? null : Number(arg);
+        this.refreshTries();
+        this.syncSegmentMap();
+        return;
       case 'part-up':
       case 'part-down': {
         const i = Number(arg), j = act === 'part-up' ? i - 1 : i + 1;
@@ -1156,6 +1257,16 @@ class ChallengeStudio extends HTMLElement {
     const s = this._s;
     const name = el.name;
     if (!name) return;
+    if (name === 'wormM') {
+      // in place: the worm widens or narrows on the map, the test follows
+      s.wormM = Math.max(WORM_MIN_M, Math.min(WORM_MAX_M, Math.round(Number(el.value) || WORM_DEFAULT_M)));
+      s.dryRun = null;
+      const out = this.querySelector('[data-cs-worm-out]');
+      if (out) out.textContent = t('ch.studio.wormM', { n: s.wormM });
+      this.refreshTries();
+      this.syncSegmentMap();
+      return;
+    }
     if ((name === 'cropStart' || name === 'cropEnd') && s.crop) {
       // in place, so the slider keeps focus under the keyboard
       const v = Number(el.value);
@@ -1356,4 +1467,4 @@ class ChallengeStudio extends HTMLElement {
 
 if (!customElements.get('challenge-studio')) customElements.define('challenge-studio', ChallengeStudio);
 
-export { ChallengeStudio, stateFromChallenge, renderSegmentSvg, renderWorkoutSvg, stepsFromWorkout, v2GoalsText, formatBlockValue, formatElapsedS, parseElapsedInput };
+export { ChallengeStudio, stateFromChallenge, outOfWorm, renderSegmentSvg, renderWorkoutSvg, stepsFromWorkout, v2GoalsText, formatBlockValue, formatElapsedS, parseElapsedInput };

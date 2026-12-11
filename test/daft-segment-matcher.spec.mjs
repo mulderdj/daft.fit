@@ -163,3 +163,59 @@ test('8. start and finish right near the beginning and end of the .fit file', ()
   assert.equal(res.matched, true);
   assert.ok(Math.abs(res.best.elapsedS - 125) <= 0.5, `expected ~125s, got ${res.best.elapsedS}`);
 });
+
+// A tight, winding 1.2 km road: it swings 40 m each way every 60 m
+function windingSegment(corridorM) {
+  const pts = [];
+  for (let y = 0; y <= 1200; y += 4) pts.push(enuToLatLon(Math.sin((y / 60) * Math.PI) * 40, y));
+  return { ...segmentFromTrack(pts), corridorM };
+}
+const onWinding = (y) => enuToLatLon(Math.sin((y / 60) * Math.PI) * 40, y);
+
+test('9. a long drift out of the worm: found again further along, not stuck (a narrow 20 m worm)', () => {
+  const seg = { ...straightClimbSegment(3000), corridorM: 20 };
+  const samples = [];
+  for (let t = 0; t <= 320; t++) {
+    const y = -40 + t * 10;
+    // 240 m out by 45 m (8 % of the segment): before, the matcher lost the ride for good
+    samples.push({ t, ...enuToLatLon(y >= 1200 && y <= 1440 ? 45 : 0, y) });
+  }
+  const res = matchSegment(seg, samples);
+  assert.equal(res.matched, true);
+  assert.ok(res.best.coveragePct >= 90 && res.best.coveragePct < 95, String(res.best.coveragePct));
+});
+
+test('10. a watch recording every 5 s on a tight, winding road: the bends between points are not held against it', () => {
+  const seg = windingSegment(20);
+  const samples = [];
+  // a point every 5 s, 50 m up the road: the straight line between two points leaves the worm on every bend
+  for (let t = 0; t <= 130; t += 5) samples.push({ t, ...onWinding(-40 + t * 10) });
+  const res = matchSegment(seg, samples);
+  assert.equal(res.matched, true);
+  assert.ok(res.best.coveragePct >= 95, String(res.best.coveragePct));
+});
+
+test('11. sparse points are no shortcut: a gap too far for the time between is not ridden', () => {
+  const seg = hairpinSegment();
+  // leg 1, then (one point 6 s later) on leg 3: 800 m along the worm in 6 s
+  const samples = [];
+  let t = 0;
+  for (let x = -30; x <= 200; x += 8) samples.push({ t: t++, ...enuToLatLon(x, 0) });
+  t += 6;
+  for (let x = 200; x <= 430; x += 8) samples.push({ t: t++, ...enuToLatLon(x, 300) });
+  assert.equal(matchSegment({ ...seg, corridorM: 20 }, samples).matched, false);
+});
+
+test('12. off course: how much of the worm the ride stayed in, and where it first left it', () => {
+  const seg = { ...straightClimbSegment(1000), corridorM: 20 };
+  const samples = [];
+  for (let t = 0; t <= 110; t++) {
+    const y = -40 + t * 10;
+    samples.push({ t, ...enuToLatLon(y >= 400 && y <= 700 ? 60 : 0, y) });
+  }
+  const res = matchSegment(seg, samples);
+  assert.equal(res.matched, false);
+  assert.equal(res.reason, 'off-course');
+  assert.ok(res.coveragePct >= 60 && res.coveragePct < 80, String(res.coveragePct));
+  assert.ok(res.leftAtM >= 400 && res.leftAtM <= 440, String(res.leftAtM));
+});

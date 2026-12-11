@@ -96,7 +96,12 @@ class ChallengeDetails extends HTMLElement {
     const map = /** @type {any} */ (this.querySelector('[data-det-map]'));
     const line = c.spec?.block?.polyline ?? assets?.segmentPolyline ?? (map ? await this.circleLine(c) : null);
     if (map && line) {
-      try { map.setTrack?.({ points: decodePolyline(line) }); } catch { map.remove(); }
+      try {
+        const points = decodePolyline(line);
+        map.setTrack?.({ points });
+        // the worm a pass must stay in
+        if (c.spec?.block?.corridorM) map.setWorm?.({ points, radiusM: c.spec.block.corridorM });
+      } catch { map.remove(); }
     } else map?.remove();
   }
 

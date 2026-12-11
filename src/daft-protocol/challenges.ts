@@ -443,7 +443,7 @@ function canonicalBlock(b: BlockSpec, blob?: ChallengeBlobRef): BlockSpec {
       }
       if (!intIn(b.lengthM, 50, 200_000)) bad("Bad segment length");
       if (!intIn(b.startBearingDeg, 0, 359) || !intIn(b.finishBearingDeg, 0, 359)) bad("Bad segment bearing");
-      if (!intIn(b.gateM, 15, 50) || !intIn(b.corridorM, 20, 80) || !intIn(b.minCoveragePct, 80, 100)) bad("Bad segment tolerances");
+      if (!intIn(b.gateM, 10, 50) || !intIn(b.corridorM, 10, 80) || !intIn(b.minCoveragePct, 80, 100)) bad("Bad segment tolerances");
       if (b.elevation !== undefined && (!Array.isArray(b.elevation) || b.elevation.length < 2 || b.elevation.length > 120
         || !b.elevation.every((m) => intIn(m, -500, 9000)))) bad("Bad segment elevation");
       return {
