@@ -27,6 +27,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
             comments: () => mockState.comments,
             reactions: () => mockState.reactions ?? new Map(),
             react: (...a) => mockReact(...a),
+            fetchFile: () => new Promise(() => {}),
         };
     },
     refreshCircles: () => mockRefresh(),
@@ -240,6 +241,24 @@ describe('<circle-feed>', () => {
         expect(el.querySelector('.cf-bar [data-open]').textContent.trim()).toBe('2');
         expect(el.querySelector('.cf-bar [data-open]').getAttribute('aria-label')).toBe('Comments: 2');
         expect(el.querySelector('.cf-latest').textContent).toBe('Cas: <b>Last</b>');
+    });
+
+    test('a post previews: its first line as the title, the start of the text, read more, the photo as a thumbnail', () => {
+        const long = `Sunday recap\n${'We rode along the river and over the hill. '.repeat(10)}`;
+        mockState.notes = [
+            {circle: ID, post: '1'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'x', type: 'post', text: long, photo: {sha256: 'f'.repeat(64), key: 'k', w: 800, h: 600}, createdAt: 2},
+            {circle: ID, post: '2'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'y', type: 'post', text: 'One line only', photo: null, createdAt: 1},
+        ];
+        const el = mount();
+        const [first, second] = el.querySelectorAll('.cf-post');
+        expect(first.querySelector('.cf-post__title').textContent).toBe('Sunday recap');
+        const text = first.querySelector('.cf-post__text').textContent;
+        expect(text.length).toBeLessThan(260);
+        expect(text).toMatch(/^We rode along .*[\w.]… read more$/);   // cut at a word, never mid-word
+        expect(first.querySelector('.cf-preview--photo img.cf-post__thumb[data-photo="0"]')).not.toBeNull();
+        expect(second.querySelector('.cf-post__title')).toBeNull();
+        expect(second.querySelector('.cf-post__text').textContent).toBe('One line only');
+        expect(second.querySelector('.cf-more')).toBeNull();
     });
 
     test('the bar: reactions counted, the picker sends one, the same again takes it back, comments open the ride', async () => {

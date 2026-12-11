@@ -860,6 +860,7 @@ export const nl = Object.freeze({
     'cpost.sent': 'Geplaatst',
     'cpost.empty': 'Schrijf iets of voeg een foto toe.',
     'cpost.photoBy': 'Foto van {who}',
+    'cpost.readMore': 'lees meer',
     'cpost.photoFailed': 'De foto kon niet worden opgehaald.',
     'cpost.openAria': '{kind} van {who}, {date}',
     'cgroup.new': 'Nieuwe groepsrit',

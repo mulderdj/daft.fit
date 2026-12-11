@@ -29,6 +29,36 @@ import { riders } from '../../riders.js';
 import { isValidAvatar } from '../../avatar.js';
 import { CIRCLE_REACTIONS, circlePostCoordinate } from '../../daft-protocol/circles.js';
 
+/** The most of a post's text the feed shows; the rest is a tap away. */
+const PREVIEW_CHARS = 220;
+
+/**
+ * A post's title and the start of its text: a plain post or announcement with
+ * more than one line takes its first (short) line as the title.
+ * @param {CircleNote} n @returns {{title: string, start: string, more: boolean}}
+ */
+function previewOf(n) {
+    const text = String(n.text ?? '').trim();
+    const [first, ...rest] = text.split('\n');
+    const titled = (n.type === 'post' || n.type === 'announce') && rest.join('').trim() !== '' && first.trim().length <= 80;
+    const body = (titled ? rest.join('\n') : text).trim();
+    if(body.length <= PREVIEW_CHARS) return {title: titled ? first.trim() : '', start: body, more: false};
+    const cut = body.slice(0, PREVIEW_CHARS);
+    const space = cut.lastIndexOf(' ');
+    return {title: titled ? first.trim() : '', start: (space > PREVIEW_CHARS * 0.6 ? cut.slice(0, space) : cut).trimEnd(), more: true};
+}
+
+/** The preview: a thumbnail of the photo beside the title and the start of the text. @param {CircleNote} n @param {number} i @param {string} who */
+function previewHtml(n, i, who) {
+    const {title, start, more} = previewOf(n);
+    if(!title && !start && !n.photo) return '';
+    const photo = n.photo ? `<img class="cf-post__photo cf-post__thumb" data-photo="${i}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who}))}">` : '';
+    return `<div class="cf-preview${photo ? ' cf-preview--photo' : ''}">${photo}<div class="cf-preview__text">
+        ${title ? `<p class="cf-post__title">${esc(title)}</p>` : ''}
+        ${start ? `<p class="cf-post__text">${esc(start)}${more ? `… <span class="cf-more">${esc(t('cpost.readMore'))}</span>` : ''}</p>` : ''}
+    </div></div>`;
+}
+
 /** How each reaction looks. */
 const REACT_EMOJI = /** @type {const} */ ({like: '👍', heart: '❤️', fire: '🔥', clap: '👏', strong: '💪'});
 
@@ -309,8 +339,7 @@ class CircleFeed extends HTMLElement {
             </div>
             ${n.ride ? groupRideHtml(n, true) : `<p class="cf-post__when">${esc(when)}</p>`}
             ${n.type === 'challenge' ? challengeHtml(n, true) : ''}
-            ${n.text ? `<p class="cf-post__text">${esc(n.text)}</p>` : ''}
-            ${n.photo ? `<img class="cf-post__photo" data-photo="${i}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who}))}">` : ''}
+            ${previewHtml(n, i, who)}
             ${latest ? `<p class="cf-post__foot"><span class="af-latest cf-latest"><span class="af-latest__who">${esc(whoOf(latest))}:</span> ${esc(latest.text)}</span></p>` : ''}
             ${barHtml(n, i, count, this.picking === i)}
         </article></li>`;

@@ -860,6 +860,7 @@ export const fr = Object.freeze({
     'cpost.sent': 'Publié',
     'cpost.empty': 'Écrivez quelque chose ou ajoutez une photo.',
     'cpost.photoBy': 'Photo de {who}',
+    'cpost.readMore': 'lire la suite',
     'cpost.photoFailed': 'La photo n’a pas pu être récupérée.',
     'cpost.openAria': '{kind} de {who}, {date}',
     'cgroup.new': 'Nouvelle sortie de groupe',
