@@ -16,6 +16,9 @@ import { t } from '../i18n/index.js';
 import { esc } from './training/format.js';
 import { emblemSvg } from './emblem.js';
 import { goalsText } from './challenges-panel.js';
+import { renderSegmentSvg, renderWorkoutSvg } from './challenge-studio.js';
+import { decodePolyline } from '../daft-protocol/challenges.js';
+import { elevationProfileSvg } from './charts/elevation-profile.js';
 import { whoOf } from './circle-rides.js';
 
 /** @typedef {import('../daft-backend/share-circles.js').CircleNote} CircleNote */
@@ -38,11 +41,30 @@ function joinedTo(n, all = shareCircles.rsvps()) {
     return {joined, mine};
 }
 
+/**
+ * A small picture of what the challenge asks, drawn from its signed definition
+ * only (no map tiles, nothing fetched): a segment's elevation profile or its
+ * line, a workout's steps.
+ * @param {any} c a parsed challenge
+ */
+function thumbHtml(c) {
+    const b = c.spec?.block;
+    try {
+        if(b?.kind === 'segment' && Array.isArray(b.elevation) && b.elevation.length > 1) {
+            const e = b.elevation;
+            return elevationProfileSvg(e.map((/** @type {number} */ alt, /** @type {number} */ i) => ({d: (b.lengthM * i) / (e.length - 1), alt})), {label: t('ch.studio.profile')});
+        }
+        if(b?.kind === 'segment' && b.polyline) return renderSegmentSvg(decodePolyline(b.polyline), c.rules.title);
+        if(b?.kind === 'workout' && b.steps?.length) return renderWorkoutSvg(b.steps, t('ch.det.steps'));
+    } catch { /* a picture is a nicety */ }
+    return '';
+}
+
 /** The card: emblem, title, tier and goals, who joined, Join. @param {CircleNote} n @param {boolean} [short] who joined as a count */
 function challengeHtml(n, short = false) {
     const c = challengeOf(n);
     if(!c) return '';
-    const r = c.rules, {joined, mine} = joinedTo(n);
+    const r = c.rules, {joined, mine} = joinedTo(n), thumb = short ? thumbHtml(c) : '';
     const count = t(joined.length === 1 ? 'ccha.oneJoined' : 'ccha.nJoined', {n: joined.length});
     return `<div class="cc">
         <span class="cc-emblem" aria-hidden="true">${emblemSvg(r, {size: 56})}</span>
@@ -54,7 +76,8 @@ function challengeHtml(n, short = false) {
         </div>
         ${mine ? `<p class="cc-joined">${esc(t('ccha.youJoined'))}</p>`
             : `<button type="button" class="btn btn--primary cc-join" data-join>${esc(t('ccha.join'))}</button>`}
-    </div>${short ? '' : `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"${n.asset ? ` data-asset="${esc(JSON.stringify({sha256: n.asset.sha256, key: n.asset.key}))}"` : ''}></challenge-details>
+    </div>${short ? `${thumb ? `<div class="cc-thumb">${thumb}</div>` : ''}
+    <challenge-standings data-top="3" data-circle="${esc(n.circle)}" data-event="${esc(JSON.stringify(c.event))}"></challenge-standings>` : `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"${n.asset ? ` data-asset="${esc(JSON.stringify({sha256: n.asset.sha256, key: n.asset.key}))}"` : ''}></challenge-details>
     <challenge-standings data-circle="${esc(n.circle)}" data-event="${esc(JSON.stringify(c.event))}"></challenge-standings>`}`;
 }
 

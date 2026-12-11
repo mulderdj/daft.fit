@@ -389,6 +389,10 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cf-post--ride { border-left: var(--stripe-w, 4px) solid var(--good, var(--accent)); }
 .cf-post--ride .cf-badge { background: var(--good, var(--accent)); }
 
+/* a challenge tile: a small picture of what it asks */
+.cc-thumb { max-width: 100%; min-width: 0; }
+.cc-thumb svg { display: block; width: 100%; max-height: 96px; }
+
 /* a post's preview: a thumbnail beside its title and the start of its text */
 .cf-preview { display: grid; gap: var(--space-2); min-width: 0; }
 .cf-preview--photo { grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
