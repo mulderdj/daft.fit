@@ -108,6 +108,8 @@ if(typeof window !== 'undefined') {
     document.addEventListener('click', e => {
         const b = e.target instanceof Element ? e.target.closest('[data-reopen-welcome]') : null;
         if(b) /** @type {any} */ (document.querySelector('welcome-screen'))?.reopen?.();
+        const again = e.target instanceof Element ? e.target.closest('[data-setup-again]') : null;
+        if(again) /** @type {any} */ (document.querySelector('rider-setup'))?.open?.({again: true});
     });
 }
 

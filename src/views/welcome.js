@@ -33,7 +33,7 @@ class WelcomeScreen extends HTMLElement {
             this.$dialog.addEventListener('submit', e => this.onSubmit(e));
             this.$dialog.addEventListener('click', e => this.onClick(e));
             // Escape: the same as starting
-            this.$dialog.addEventListener('cancel', e => { e.preventDefault(); this.skip(); });
+            this.$dialog.addEventListener('cancel', e => { e.preventDefault(); this.skip(); xf.dispatch('welcome:started', Date.now()); });
             this.abort = new AbortController();
             // a ride starting (the simulator, a key) closes it: riding comes first
             xf.sub('watch:started', () => this.close(), {signal: this.abort.signal});
@@ -129,7 +129,8 @@ class WelcomeScreen extends HTMLElement {
 
     onClick(e) {
         const t = /** @type {HTMLElement} */ (e.target);
-        if(t.closest('[data-skip]')) { this.skip(); return; }
+        // Start: a new rider, who sets up next (rider-setup.js)
+        if(t.closest('[data-skip]')) { this.skip(); xf.dispatch('welcome:started', Date.now()); return; }
         if(t.closest('[data-recover]')) { this.recovering = true; this.show('start'); }
     }
 

@@ -8,6 +8,7 @@ import './language-select.js';
 import './sports-select.js';
 import './circle-avatar.js';
 import './welcome.js';
+import './rider-setup.js';
 import './data-views.js';
 import './effect-views.js';
 import './editor.js';

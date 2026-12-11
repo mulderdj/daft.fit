@@ -1010,6 +1010,28 @@ div.graph--bar-group {
 .welcome__link { min-height: 0; padding: 0 var(--space-1); }
 .welcome__form .btn--primary { min-height: 48px; }
 .welcome__error { margin: 0; color: var(--danger); font-size: var(--text-s); }
+/* the setup after Start (rider-setup.js): the welcome's box, a step at a time */
+.setup__box { gap: var(--space-3); }
+.setup__count { display: flex; gap: 6px; margin: 0; }
+.setup__count i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.setup__count i.is-done { background: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.setup__count i.is-on { background: var(--accent); }
+.setup__set { display: grid; gap: var(--space-1); margin: 0; padding: 0; border: 0; }
+/* the same look as the fields' labels */
+.setup__set legend { margin-bottom: var(--space-1); padding: 0; color: var(--muted); font-weight: var(--weight-bold); }
+.setup__field > span:first-child { color: var(--muted); }
+.setup__check { align-items: flex-start; }
+.setup__check > span { display: grid; gap: 2px; }
+.setup__choices { display: grid; gap: var(--space-1); }
+.setup__choice { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-m, 8px); cursor: pointer; }
+.setup__choice:has(input:checked) { border-color: var(--accent); background: var(--band); }
+.setup__field { display: grid; gap: var(--space-1); }
+.setup__field > span:first-child { font-weight: var(--weight-bold); }
+.setup__input { display: flex; align-items: center; gap: var(--space-2); }
+.setup__input .input { flex: 1; min-width: 0; }
+.setup__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.setup__actions .btn { min-height: 48px; min-width: 7rem; }
+.setup__later { align-self: center; min-height: var(--tap); }
 .welcome__skip {
     display: flex;
     flex-direction: column;

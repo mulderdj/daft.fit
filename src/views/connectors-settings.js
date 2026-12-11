@@ -220,6 +220,11 @@ class ConnectorsSettings extends HTMLElement {
 
                     <p class="connector-card__notice" data-garmin-notice>${esc(t('connectors.garminPersonalUseNotice'))}</p>
 
+                    <details class="connector-guide"${g.state === 'disconnected' ? ' open' : ''}>
+                        <summary>${esc(t('connectors.guide'))}</summary>
+                        <ol><li>${esc(t('connectors.garminGuide1'))}</li><li>${esc(t('connectors.garminGuide2'))}</li><li>${esc(t('connectors.garminGuide3'))}</li><li>${esc(t('connectors.garminGuide4'))}</li></ol>
+                    </details>
+
                     ${gMetaParts.length ? `<p class="connector-card__meta">${esc(gMetaParts.join(' · '))}</p>` : ''}
                     ${gWarning ? `<p class="connector-card__warn" role="status" data-garmin-warning>${esc(gWarning)}</p>` : ''}
                     ${gError ? `<p class="connector-card__error" role="alert" data-garmin-error>${esc(gError)}</p>` : ''}
@@ -280,6 +285,10 @@ class ConnectorsSettings extends HTMLElement {
                         <span class="connector-status" data-intervals-status data-connector-status="${esc(icu.state)}">${esc(statusLabel(icu.state))}</span>
                     </div>
 
+                    <details class="connector-guide"${icu.state === 'disconnected' ? ' open' : ''}>
+                        <summary>${esc(t('connectors.guide'))}</summary>
+                        <ol><li>${esc(t('connectors.intervalsGuide1'))}</li><li>${esc(t('connectors.intervalsGuide2'))}</li><li>${esc(t('connectors.intervalsGuide3'))}</li><li>${esc(t('connectors.intervalsGuide4'))}</li></ol>
+                    </details>
                     ${icuMetaParts.length ? `<p class="connector-card__meta">${esc(icuMetaParts.join(' · '))}</p>` : ''}
                     ${icuError ? `<p class="connector-card__error" role="alert" data-intervals-error>${esc(icuError)}</p>` : ''}
 
