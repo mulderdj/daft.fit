@@ -8,6 +8,7 @@ const mockPost = jest.fn(async () => {});
 const mockRsvp = jest.fn(async () => {});
 const mockReact = jest.fn(async () => {});
 const mockEdit = jest.fn(async () => ({}));
+const mockSeen = jest.fn();
 const mockCh = {defs: [], kept: jest.fn()};
 const mockPlan = {entries: [], add: jest.fn(async () => {}), remove: jest.fn(async () => {})};
 jest.mock('../../src/training/history.js', () => ({history: {
@@ -29,6 +30,8 @@ jest.mock('../../src/daft-backend/index.js', () => ({
             reactions: () => mockState.reactions ?? new Map(),
             react: (...a) => mockReact(...a),
             edit: (...a) => mockEdit(...a),
+            isUpdated: x => !!mockState.updated?.has(x.post),
+            markSeen: x => mockSeen(x),
             fetchFile: () => new Promise(() => {}),
             avatarOf: a => (mockState.avatars ?? {})[a] ?? null,
         };
@@ -309,6 +312,31 @@ describe('<circle-feed>', () => {
         form.requestSubmit();
         await new Promise(r => setTimeout(r, 0));
         expect(mockEdit.mock.lastCall[1].ride).toEqual({title: 'Sunday loop', startAt: expect.any(Number), place: 'The bakery'});
+    });
+
+    test('editing photos: one taken away, the rest kept; others\' changed posts are marked until opened', async () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        const pic = n => ({sha256: String(n).repeat(64), key: 'k', w: 800, h: 600});
+        const mine = {circle: ID, post: '6'.repeat(32), author: 'me', by: 'Me', eventId: 'x', type: 'post', text: 'Two photos', photo: pic(1), photos: [pic(1), pic(2)], createdAt: 10};
+        const theirs = {circle: ID, post: '5'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'y', type: 'post', text: 'Moved', photo: null, createdAt: 9, postedAt: 3};
+        mockState.notes = [mine, theirs];
+        mockState.updated = new Set([theirs.post]);
+        const el = mount();
+        const [own, other] = el.querySelectorAll('.cf-post');
+        expect(other.querySelector('.cf-updated').textContent).toBe('Updated');
+        expect(own.querySelector('.cf-updated')).toBeNull();
+        own.querySelector('[data-menu]').click();
+        el.querySelector('[data-edit]').click();
+        const form = el.querySelector('[data-kind=edit]');
+        const boxes = [...form.querySelectorAll('[name=keep]')];
+        expect(boxes.map(b => b.value)).toEqual([pic(1).sha256, pic(2).sha256]);
+        boxes[0].checked = false;
+        form.requestSubmit();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockEdit).toHaveBeenLastCalledWith(mine, {text: 'Two photos', photos: {keep: [pic(2).sha256], add: []}});
+        el.querySelectorAll('.cf-post')[1].click();
+        expect(mockSeen).toHaveBeenCalledWith(theirs);
+        mockState.updated = undefined;
     });
 
     test('a post previews: its first line as the title, the start of the text, read more, the photo as a thumbnail', () => {

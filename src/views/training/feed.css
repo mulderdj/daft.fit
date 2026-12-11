@@ -395,6 +395,12 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cf-post--pinned, .cf-post--ride, .cf-post--challenge { border-left-width: var(--stripe-w, 4px); }
 .cf-pin { flex: none; width: 1.1rem; height: 1.1rem; fill: var(--accent); }
 .cf-edited { flex: none; color: var(--muted); font-size: var(--text-xs, .75rem); font-style: italic; }
+.cf-updated { flex: none; padding: 0 var(--space-1); border-radius: var(--radius-pill, 999px); background: var(--warn); color: #000; font-size: var(--text-xs, .75rem); font-weight: 600; }
+/* editing a post: its photos, each kept unless unticked */
+.cf-editpics { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.cf-editpic { display: grid; gap: .25rem; width: 88px; font-size: var(--text-s); }
+.cf-editpic img { width: 88px; height: 88px; object-fit: cover; border-radius: var(--radius-s, 6px); background: var(--surface-2); }
+.cf-editpic:has(input:not(:checked)) img { opacity: .35; }
 .cf-menu-btn { flex: none; margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) calc(var(--space-1) * -1) 0; }
 .cf-menu { justify-content: flex-end; gap: var(--space-2); }
 .cf-menu .btn svg { width: 1.1rem; height: 1.1rem; fill: currentColor; vertical-align: -.2em; }

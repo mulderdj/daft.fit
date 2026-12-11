@@ -29,7 +29,7 @@ import '../charts/route-map.js';
 import '../challenge-studio.js';
 import { riders } from '../../riders.js';
 import { isValidAvatar } from '../../avatar.js';
-import { CIRCLE_REACTIONS, circlePostCoordinate } from '../../daft-protocol/circles.js';
+import { CIRCLE_REACTIONS, CIRCLE_PHOTOS_MAX, circlePostCoordinate } from '../../daft-protocol/circles.js';
 import { REACT_EMOJI } from '../reactions.js';
 
 /** The most of a post's text the feed shows; the rest is a tap away. */
@@ -361,6 +361,7 @@ class CircleFeed extends HTMLElement {
     /** @param {string | null | undefined} i */
     open(i) {
         const item = i ? this.items[Number(i)] : null;
+        if(item && isNote(item)) shareCircles.markSeen?.(item);
         if(item) openRide(circleRideId(item), 'training');
     }
 
@@ -437,7 +438,7 @@ class CircleFeed extends HTMLElement {
                 ${kind ? `<span class="cf-badge">${esc(kind)}</span>` : ''}
                 ${note?.type === 'announce' ? `<svg class="cf-pin" role="img" aria-label="${esc(t('cpost.isPinned'))}"><use href="#icon-keep-fill"></use></svg>` : ''}
                 <span class="cf-circle">${esc(circleOf(item))}</span>
-                ${note?.postedAt ? `<span class="cf-edited">${esc(t('cpost.edited'))}</span>` : ''}
+                ${note && shareCircles.isUpdated?.(note) ? `<span class="cf-updated">${esc(t('cpost.updated'))}</span>` : note?.postedAt ? `<span class="cf-edited">${esc(t('cpost.edited'))}</span>` : ''}
                 ${mine ? `<button type="button" class="btn btn--icon cf-menu-btn" data-menu="${i}" aria-expanded="${open}" aria-label="${esc(t('cpost.options'))}"><svg aria-hidden="true"><use href="#icon-more_vert"></use></svg></button>` : ''}
             </div>
             ${open ? `<div class="cf-menu cluster" role="group" aria-label="${esc(t('cpost.options'))}">
@@ -541,13 +542,20 @@ class CircleFeed extends HTMLElement {
             <label class="cf-compose__row"><span>${esc(t('cgroup.start'))}</span> <input class="input" type="datetime-local" name="start" value="${local}" required></label>
             <label class="cf-compose__row"><span>${esc(t('cgroup.place'))}</span> <input class="input" name="place" maxlength="200" value="${esc(r.place)}"></label>` : ''}
             <textarea class="input" name="text" rows="3" maxlength="4000" aria-label="${esc(t('cpost.text'))}" placeholder="${esc(t('cpost.text'))}">${esc(n.text)}</textarea>
-            ${photosOf(n).length || r?.route || n.challenge ? `<p class="card__note">${esc(t('cpost.editKeeps'))}</p>` : ''}
+            ${photosOf(n).length ? `<div class="cf-editpics">${photosOf(n).map((p, j) => `<label class="cf-editpic"><img data-editpic="${j}" alt="${esc(t('media.photoOf', {n: j + 1, of: photosOf(n).length}))}">
+                <span><input type="checkbox" name="keep" value="${esc(p.sha256)}" checked> ${esc(t('cpost.keepPhoto'))}</span></label>`).join('')}</div>` : ''}
+            <label class="cf-compose__row"><span>${esc(t('cpost.addPhotos'))}</span> <input type="file" name="photo" accept="image/*" multiple></label>
+            ${r?.route || n.challenge ? `<p class="card__note">${esc(t('cpost.editKeeps'))}</p>` : ''}
             <p class="card__note" data-post-status role="status"></p>
             <div class="cluster">
                 <button type="submit" class="btn btn--primary">${esc(t('cpost.save'))}</button>
                 <button type="button" class="btn btn--secondary" data-post-cancel>${esc(t('common.cancel'))}</button>
             </div>
         </form>`;
+        for(const img of /** @type {NodeListOf<HTMLImageElement>} */ (box.querySelectorAll('img[data-editpic]'))) {
+            const p = photosOf(n)[Number(img.getAttribute('data-editpic'))];
+            if(p) photoUrl(p).then(url => { img.src = url; }, () => {});
+        }
         box.scrollIntoView?.({block: 'nearest'});
         /** @type {HTMLElement} */ (box.querySelector(r ? '[name=title]' : 'textarea')).focus();
     }
@@ -560,15 +568,22 @@ class CircleFeed extends HTMLElement {
         const button = /** @type {HTMLButtonElement} */ (form.querySelector('[type=submit]'));
         if(!n || !isNote(n)) return;
         const text = String(fd.get('text') ?? '').trim();
-        /** @type {{text: string, ride?: {title: string, startAt: number, place: string}}} */
+        const had = photosOf(n), keep = /** @type {string[]} */ (fd.getAll('keep')), files = /** @type {File[]} */ (fd.getAll('photo')).filter(f => f?.size);
+        if(keep.length + files.length > CIRCLE_PHOTOS_MAX) { status.textContent = t('cpost.tooManyPhotos', {n: CIRCLE_PHOTOS_MAX}); return; }
+        /** @type {{text: string, ride?: {title: string, startAt: number, place: string}, photos?: {keep: string[], add: Array<{bytes: Uint8Array, w: number, h: number}>}}} */
         const changes = {text};
         if(n.ride) {
             const title = String(fd.get('title') ?? '').trim(), startAt = new Date(String(fd.get('start') ?? '')).getTime();
             if(!title || !Number.isFinite(startAt)) { status.textContent = t('cgroup.needs'); return; }
             changes.ride = {title, startAt, place: String(fd.get('place') ?? '').trim()};
-        } else if(!text && !photosOf(n).length && !n.challenge) { status.textContent = t('cpost.empty'); return; }
+        } else if(!text && !keep.length && !files.length && !n.challenge) { status.textContent = t('cpost.empty'); return; }
         button.disabled = true;
         try {
+            // photos only when they changed: some taken away, or new ones
+            if(files.length || keep.length !== had.length) {
+                status.textContent = files.length ? t('cpost.sendingPhoto') : t('cpost.sending');
+                changes.photos = {keep, add: files.length ? await shrinkPhotos(files) : []};
+            }
             status.textContent = t('cpost.sending');
             const made = await shareCircles.edit(n, changes);
             // a group ride moved: the calendar follows
