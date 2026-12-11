@@ -63,3 +63,49 @@ describe('<app-bar> adaptive shell & active session mini-bar', () => {
         ac.abort();
     });
 });
+
+describe('the ride controls on the Ride page', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+        jest.useRealTimers();
+        document.body.innerHTML = '';
+    });
+    const mount = (page = 'home') => {
+        document.body.innerHTML = `
+            <app-bar class="app-bar" data-mode="idle" data-page="${page}">
+                <div class="app-bar__dock">
+                    <div class="app-bar__controls"><div id="watch-start" tabindex="0"></div><div id="watch-stop" tabindex="0"></div></div>
+                </div>
+                <nav class="app-bar__tabs"></nav>
+            </app-bar>`;
+        return document.querySelector('app-bar');
+    };
+
+    test('shown, away after a moment, back at a touch', () => {
+        const bar = mount();
+        expect(bar.dataset.controls).toBe('shown');
+        jest.advanceTimersByTime(1900);
+        expect(bar.dataset.controls).toBe('shown');
+        jest.advanceTimersByTime(200);
+        expect(bar.dataset.controls).toBe('away');
+        document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+        expect(bar.dataset.controls).toBe('shown');
+        jest.advanceTimersByTime(2100);
+        expect(bar.dataset.controls).toBe('away');
+    });
+
+    test('stay while in use or while End waits for its second tap; elsewhere they stay put', () => {
+        const bar = mount();
+        bar.querySelector('#watch-stop').setAttribute('data-armed', '1');
+        jest.advanceTimersByTime(5000);
+        expect(bar.dataset.controls).toBe('shown');
+        bar.querySelector('#watch-stop').removeAttribute('data-armed');
+        bar.querySelector('#watch-start').focus();
+        jest.advanceTimersByTime(5000);
+        expect(bar.dataset.controls).toBe('shown');
+        document.body.innerHTML = '';
+        const other = mount('settings');
+        jest.advanceTimersByTime(5000);
+        expect(other.dataset.controls).toBe('shown');
+    });
+});

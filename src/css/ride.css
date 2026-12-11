@@ -312,11 +312,26 @@ a.ride-bike__pill {
 
 .ride .tile--hero {
     --zone-color: var(--line);
+    /* how much of the zone's colour tints the tile */
+    --zone-mix: 16%;
     padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
     background:
         linear-gradient(90deg, var(--zone-color) 0 var(--space-2), transparent var(--space-2)),
-        color-mix(in srgb, var(--zone-color) 16%, var(--surface));
+        color-mix(in srgb, var(--zone-color) var(--zone-mix), var(--surface));
     transition: background-color var(--ease);
+}
+/* no zone yet, or the grey first one: no tint (a grey tile vanished into a light page) */
+.ride .tile--hero:not([data-zone]),
+.ride .tile--hero[data-zone=""],
+.ride .tile--hero[data-zone="1"] { --zone-mix: 0%; }
+/* light and outdoor: a lighter tint and an edge, so the tile stands off the page in sunlight */
+body.white-theme .ride .tile--hero,
+body.outdoor-theme .ride .tile--hero { --zone-mix: 10%; box-shadow: inset 0 0 0 1px var(--line); }
+body.white-theme .ride .tile--hero:is(:not([data-zone]), [data-zone=""], [data-zone="1"]),
+body.outdoor-theme .ride .tile--hero:is(:not([data-zone]), [data-zone=""], [data-zone="1"]) { --zone-mix: 0%; }
+@media (prefers-color-scheme: light) {
+    body.auto-theme .ride .tile--hero { --zone-mix: 10%; box-shadow: inset 0 0 0 1px var(--line); }
+    body.auto-theme .ride .tile--hero:is(:not([data-zone]), [data-zone=""], [data-zone="1"]) { --zone-mix: 0%; }
 }
 
 .ride .tile--hero .tile__value {

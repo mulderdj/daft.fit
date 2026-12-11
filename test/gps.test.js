@@ -163,6 +163,18 @@ describe('createGpsDevice', () => {
         expect(sensors.list().map(d => d.identifier)).toContain('gps');
     });
 
+    test('outdoors without the chosen sensor GPS gives the speed; while the sensor gives one, GPS stands back', () => {
+        fakeDb.sources = {speed: 'ble:controllable', virtualState: 'power'};
+        xf.dispatch('ui:gps:switch');
+        const fix = (t, speed) => geo.emitPosition({coords: {latitude: 52.3676 + t * 1e-5, longitude: 4.9041, accuracy: 4, altitude: 10, speed}, timestamp: 1700000000000 + t * 1000});
+        fix(0, 6.5);
+        expect(events.filter(e => e.name === 'gps:speed').map(e => e.payload)).toEqual([6.5]);
+        // the trainer (the chosen source) gives a speed: GPS keeps out of it
+        xf.dispatch('speed:sensor', Date.now());
+        fix(1, 7.5);
+        expect(events.filter(e => e.name === 'gps:speed')).toHaveLength(1);
+    });
+
     test('emits gps:fix and updates db.position_lat, position_long, altitude, and gps:name', () => {
         xf.dispatch('ui:gps:switch');
 
