@@ -97,8 +97,17 @@ function createPhoneHost({
   let offs = [];
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let expiry;
-  /** @type {ReturnType<typeof setTimeout> | undefined} a connection that does nothing makes way */
-  let quiet;
+  /**
+   * A connection that does nothing makes way: a timer for each, so one ending
+   * (its close handled later, in turn) never stops the timer of one just opened.
+   * @type {Map<string, ReturnType<typeof setTimeout>>}
+   */
+  const quiet = new Map();
+  const stopQuiet = (/** @type {string | undefined} */ id) => {
+    if (id === undefined) return;
+    clearTimeout(quiet.get(id));
+    quiet.delete(id);
+  };
   let queue = Promise.resolve();
   /** starting and stopping the server, one after the other */
   let turn = Promise.resolve();
@@ -111,14 +120,14 @@ function createPhoneHost({
   };
   const hangUp = async (/** @type {string} */ id) => { try { await link.disconnect(id); } catch { /* gone */ } };
   const hangUpAfter = (/** @type {string} */ id, /** @type {number} */ ms) => {
-    clearTimeout(quiet);
-    quiet = later(() => { hangUp(id); }, ms);
+    stopQuiet(id);
+    quiet.set(id, later(() => { quiet.delete(id); hangUp(id); }, ms));
   };
   const keepServing = () => !!grants && (grants.hasActive(riderPubkey()) || grants.hasUntold(riderPubkey()));
 
   function endSession() {
-    clearTimeout(quiet);
     const s = session;
+    stopQuiet(s?.id);
     session = null;
     s?.channel.close();
   }
@@ -277,7 +286,7 @@ function createPhoneHost({
     if (pairing?.state !== 'open') { await refuse(e.id, 'used'); return; }
     try {
       const shown = pairing.receiveHello(msg, now());
-      clearTimeout(quiet);   // the rider takes the time they need
+      stopQuiet(e.id);   // the rider takes the time they need
       peer = e.id;
       asking = { code: shown.code, deviceName: shown.deviceName };
       status({ state: 'confirm', code: shown.code, deviceName: shown.deviceName });

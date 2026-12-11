@@ -34,7 +34,7 @@ function elevationProfileSvg(track, { from = null, to = null, label = '' } = {})
   const aria = label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"';
   return `<svg class="elev-svg" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="none" ${aria}>
     <path d="${area(thin)}" fill="var(--text-muted, #8b949e)" fill-opacity="0.22" stroke="var(--text-muted, #8b949e)" stroke-opacity="0.6" stroke-width="1"/>
-    ${partThin.length >= 2 ? `<path d="${area(partThin)}" fill="var(--accent, #2e86de)" fill-opacity="0.45" stroke="var(--accent, #2e86de)" stroke-width="1.5"/>` : ''}
+    ${partThin.length >= 2 ? `<path d="${area(partThin)}" fill="var(--chart-accent, var(--accent, #2e86de))" fill-opacity="0.45" stroke="var(--chart-accent, var(--accent, #2e86de))" stroke-width="1.5"/>` : ''}
     <text x="${L - 4}" y="${T + 8}" text-anchor="end" font-size="10" fill="currentColor">${Math.round(hi)} m</text>
     <text x="${L - 4}" y="${H - B}" text-anchor="end" font-size="10" fill="currentColor">${Math.round(lo)} m</text>
     <text x="${L}" y="${H - 4}" font-size="10" fill="currentColor">${km(d0)}</text>

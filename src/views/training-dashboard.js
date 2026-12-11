@@ -16,6 +16,7 @@ import { SessionStats, zoneIndex, zoneName, ZONES, DEFAULT_WPRIME } from '../ana
 import { t } from '../i18n/index.js';
 import { currentLayout, chartRangeFor } from './layout.js';
 import { ChartTooltip } from './charts/tooltip.js';
+import { chartColor } from './charts/chart-color.js';
 import {
     RANGES, SERIES, fmtTime, powerMax, powerSplits, hrBounds, hrTicks, buildLiveData,
 } from './charts/live-chart-data.js';
@@ -140,9 +141,9 @@ function n0(x) { return x > 0 ? Math.round(x).toString() : '--'; }
 function n1(x) { return x > 0 ? x.toFixed(1) : '--'; }
 function n2(x) { return x > 0 ? x.toFixed(2) : '--'; }
 
+/** A theme colour, or its brighter chart twin (chart-color.js). */
 function cssVar(el, name, fallback) {
-    const v = getComputedStyle(el).getPropertyValue(name).trim();
-    return v || fallback;
+    return chartColor(el, name, fallback);
 }
 
 function isVisibleOnScreen(el) {
