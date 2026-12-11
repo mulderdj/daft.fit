@@ -21,6 +21,7 @@ import {
   CIRCLE_MAX_MEMBERS,
   CIRCLE_NOTE_MAX,
   CIRCLE_PHOTO_MAX_BYTES,
+  CIRCLE_PHOTOS_MAX,
   CIRCLE_ROUTE_MAX_BYTES,
   GIFT_WRAP_KIND,
   buildCircleComment,
@@ -37,6 +38,7 @@ import {
   openForSelf,
   readCircleNote,
   readCirclePostFile,
+  readCirclePhotos,
   readCircleRules,
   sealForSelf,
   unwrapCircleMessage,
@@ -64,7 +66,7 @@ import { redactedFit } from './share-posts.js';
  */
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
-/** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary, file: {sha256: string, key: string} | null}} CircleRide */
+/** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary, file: {sha256: string, key: string} | null, photos?: import('../daft-protocol/circles.js').ReadPhoto[]}} CircleRide */
 /** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string, rsvp?: 'going' | 'no' | 'joined', react?: import('../daft-protocol/circles.js').CircleReact}} CircleComment on: the ride's coordinate; rsvp: an answer to a group ride or a challenge, without text; react: a reaction, without text */
 /** @typedef {import('../daft-protocol/circles.js').ReadNote & {circle: string, post: string, author: string, by: string, eventId: string, createdAt: number}} CircleNote a post that isn't a ride: also a group ride */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
@@ -431,9 +433,10 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * A claim (Phase 9b) lets members witness the award; the workout and FTP
    * go into the file so they can re-grade it.
    * @param {{circle: string, rideId: string, ride: import('../daft-protocol/share-privacy.js').RideToShare, samples?: import('../daft-protocol/share-privacy.js').SampleToShare[], withFile?: boolean,
-   *   claim?: {coordinate: string, proof: string}, workout?: any, ftp?: number, categories?: Partial<CategorySwitches>}} args
+   *   claim?: {coordinate: string, proof: string}, workout?: any, ftp?: number, categories?: Partial<CategorySwitches>,
+   *   photos?: Array<{bytes: Uint8Array, w: number, h: number}>}} args photos: replace the ride's (none given: keep them)
    */
-  async function share({ circle, rideId, ride, samples = [], withFile = false, claim, workout, ftp, categories }) {
+  async function share({ circle, rideId, ride, samples = [], withFile = false, claim, workout, ftp, categories, photos }) {
     // categories: for this ride only, over the circle's
     const c = get(circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
@@ -453,13 +456,17 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const before = posts().find((p) => p.circle === circle && p.rideId === rideId);
     const post = before?.post ?? bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
     const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
-    const template = await buildCirclePost({ circle, post, epoch: c.epoch, key, payload: { v: 1, summary: redacted.summary, file, ...(claim ? { claim } : {}), ...(by ? { by } : {}) }, nowS: nowS() });
+    // photos: new ones replace the ride's; none given keeps those it was shared with
+    const had = rides().find((r) => r.post === post && r.author === getPubkey())?.photos ?? [];
+    const pics = photos ? await uploadPhotos(photos) : had;
+    const template = await buildCirclePost({ circle, post, epoch: c.epoch, key, payload: { v: 1, summary: redacted.summary, file, ...(claim ? { claim } : {}), ...(by ? { by } : {}), ...(pics.length ? { photos: pics } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
     const entry = { rideId, circle, post, eventId: result.event.id, fileSha256: file?.sha256 ?? null };
     write(POSTS_KEY, [...posts().filter((p) => !(p.circle === circle && p.rideId === rideId)), entry]);
     saveRides([...rides().filter((r) => !(r.post === post && r.author === getPubkey())),
-      { circle, post, author: getPubkey(), by, eventId: entry.eventId, createdAt: result.event.created_at, summary: redacted.summary, file: readCirclePostFile(file) }]);
+      { circle, post, author: getPubkey(), by, eventId: entry.eventId, createdAt: result.event.created_at, summary: redacted.summary, file: readCirclePostFile(file), photos: readCirclePhotos(pics) }]);
     if (before?.fileSha256 && before.fileSha256 !== entry.fileSha256) await sharing.removeBlob(before.fileSha256).catch(() => false);
+    for (const old of had) if (!pics.some((p) => p.sha256 === old.sha256)) await sharing.removeBlob(old.sha256).catch(() => false);
     return { ...result, redacted };
   }
 
@@ -479,6 +486,23 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     if (route) await sharing.removeBlob(route.sha256).catch(() => false);
     const asset = 'asset' in r ? r.asset : null;
     if (asset) await sharing.removeBlob(asset.sha256).catch(() => false);
+    const first = 'file' in r ? null : r.photo?.sha256;   // a note's first photo went with the post
+    for (const p of r.photos ?? []) if (p.sha256 !== first) await sharing.removeBlob(p.sha256).catch(() => false);
+  }
+
+  /**
+   * Photos (already made small) encrypted and stored, at most CIRCLE_PHOTOS_MAX.
+   * @param {Array<{bytes: Uint8Array, w: number, h: number}>} list
+   */
+  async function uploadPhotos(list) {
+    const out = [];
+    for (const photo of list.slice(0, CIRCLE_PHOTOS_MAX)) {
+      const sealed = await encryptFile(photo.bytes);
+      if (sealed.data.byteLength > CIRCLE_PHOTO_MAX_BYTES) throw new Error('The photo is too large');
+      const [stored] = await sharing.uploadBlob(sealed.data);
+      out.push({ url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key, w: photo.w, h: photo.h });
+    }
+    return out;
   }
 
   /**
@@ -486,11 +510,13 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * announcement when `announce` and the circle lets this rider.
    * A group ride (`ride`) asks the circle who comes; its route file goes
    * along encrypted, as the organiser made it.
-   * @param {{circle: string, text?: string, photo?: {bytes: Uint8Array, w: number, h: number} | null, announce?: boolean,
+   * @param {{circle: string, text?: string, photo?: {bytes: Uint8Array, w: number, h: number} | null,
+   *   photos?: Array<{bytes: Uint8Array, w: number, h: number}> | null, announce?: boolean,
    *   ride?: {title: string, startAt: number, place?: string, route?: {bytes: Uint8Array, format: 'gpx' | 'tcx' | 'fit', name?: string, distanceM: number, climbM?: number | null} | null},
    *   challenge?: any, challengeAsset?: Uint8Array | null, challengeChildren?: any[]}} args challenge: a signed challenge definition (kind 30009) for the circle to join
    */
-  async function post({ circle, text = '', photo = null, announce = false, ride, challenge, challengeAsset = null, challengeChildren }) {
+  async function post({ circle, text = '', photo = null, photos = null, announce = false, ride, challenge, challengeAsset = null, challengeChildren }) {
+    const pictures = photos ?? (photo ? [photo] : []);
     const c = get(circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
     if (announce && !may(circle, getPubkey(), 'announce')) throw new Error('Only admins may post announcements here');
@@ -499,17 +525,12 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const parsedChallenge = challenge ? parseChallenge(challenge) : null;
     if (challenge && !parsedChallenge) throw new Error('Not a valid challenge');
     const body = String(text).trim().slice(0, CIRCLE_NOTE_MAX);
-    if (!body && !photo && !ride && !challenge) throw new Error('Nothing to post');
+    if (!body && !pictures.length && !ride && !challenge) throw new Error('Nothing to post');
     if (ride && (!String(ride.title ?? '').trim() || !Number.isSafeInteger(ride.startAt))) throw new Error('A group ride needs a title and a start');
     const key = keyFor(c.id, c.epoch);
     if (!key) throw new Error('No key for this circle yet');
-    let file = null;
-    if (photo) {
-      const sealed = await encryptFile(photo.bytes);
-      if (sealed.data.byteLength > CIRCLE_PHOTO_MAX_BYTES) throw new Error('The photo is too large');
-      const [stored] = await sharing.uploadBlob(sealed.data);
-      file = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key, w: photo.w, h: photo.h };
-    }
+    const files = await uploadPhotos(pictures);
+    const file = files[0] ?? null;
     let route = null;
     if (ride?.route) {
       const sealed = await encryptFile(ride.route.bytes);
@@ -531,7 +552,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const id = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
     const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
     const type = /** @type {'post' | 'announce' | 'ride' | 'challenge'} */ (ride ? 'ride' : challenge ? 'challenge' : announce ? 'announce' : 'post');
-    const note = { type, text: body, photo: file, ...(challenge ? { challenge } : {}), ...(asset ? { asset } : {}), ...(children?.length ? { children } : {}),
+    const note = { type, text: body, photo: file, ...(files.length > 1 ? { photos: files } : {}), ...(challenge ? { challenge } : {}), ...(asset ? { asset } : {}), ...(children?.length ? { children } : {}),
       ...(ride ? { ride: { title: String(ride.title).trim().slice(0, 120), startAt: ride.startAt, place: String(ride.place ?? '').trim().slice(0, 200), route } } : {}) };
     const template = await buildCirclePost({ circle, post: id, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
@@ -789,7 +810,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
         const by = typeof p.payload.by === 'string' ? p.payload.by.trim().slice(0, NAME_MAX) : '';
         const base = { circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt };
         const summary = p.payload.summary ? readSharedSummary(p.payload.summary) : null;
-        if (summary) { found.push({ ...base, summary, file: readCirclePostFile(p.payload.file) }); continue; }
+        if (summary) { found.push({ ...base, summary, file: readCirclePostFile(p.payload.file), photos: readCirclePhotos(p.payload.photos) }); continue; }
         const note = readCircleNote(p.payload.note);
         if (note) foundNotes.push({ ...base, ...note });
       }

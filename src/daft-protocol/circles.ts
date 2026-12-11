@@ -78,6 +78,8 @@ export interface CircleNote {
   type: "post" | "announce" | "ride" | "challenge";
   text: string;
   photo: CirclePostPhoto | null;
+  /** All its photos, the first being `photo` (versions before several photos read only that one). */
+  photos?: CirclePostPhoto[];
   ride?: CircleGroupRide;
   challenge?: NostrEvent;
   /** Optional encrypted segment/workout asset matching the challenge's `blob` tag. */
@@ -92,18 +94,22 @@ export const CIRCLE_REACTIONS = ["like", "heart", "fire", "clap", "strong"] as c
 export type CircleReact = (typeof CIRCLE_REACTIONS)[number] | "none";
 const isReact = (x: unknown): x is CircleReact => x === "none" || (CIRCLE_REACTIONS as readonly unknown[]).includes(x);
 /** A ride (summary) or a note. Versions before notes skip a post without a summary. */
-export interface CirclePostPayload { v: number; summary?: SharedSummary; file?: CirclePostFile | null; note?: CircleNote; claim?: CirclePostClaim; /** the rider's name, for the circle only */ by?: string }
+export interface CirclePostPayload { v: number; summary?: SharedSummary; file?: CirclePostFile | null; note?: CircleNote; claim?: CirclePostClaim; /** the rider's name, for the circle only */ by?: string;
+  /** photos with a shared ride; versions before them skip it */ photos?: CirclePostPhoto[] }
 
 export const CIRCLE_NOTE_MAX = 4000;
 /** The most a photo may weigh, encrypted: the app shrinks one to well under this. */
 export const CIRCLE_PHOTO_MAX_BYTES = 600_000;
+/** The most photos on one post or shared ride. */
+export const CIRCLE_PHOTOS_MAX = 6;
 /** The most a route file may weigh, encrypted. */
 export const CIRCLE_ROUTE_MAX_BYTES = 3_000_000;
 
 export type ReadRoute = { sha256: string; key: string; format: "gpx" | "tcx" | "fit"; name: string; distanceM: number; climbM: number | null };
 export type ReadChallengeAsset = { sha256: string; key: string; kind: "segment" | "workout"; plainSha256: string };
+export type ReadPhoto = { sha256: string; key: string; w: number; h: number };
 export type ReadNote = {
-  type: "post" | "announce" | "ride" | "challenge"; text: string; photo: { sha256: string; key: string; w: number; h: number } | null;
+  type: "post" | "announce" | "ride" | "challenge"; text: string; photo: ReadPhoto | null; photos: ReadPhoto[];
   ride?: { title: string; startAt: number; place: string; route: ReadRoute | null };
   challenge?: NostrEvent;
   asset?: ReadChallengeAsset | null;
@@ -126,18 +132,32 @@ function readGroupRide(value: unknown): ReadNote["ride"] | null {
   return { title, startAt: v.startAt as number, place, route };
 }
 
+/** One photo checked, or null. */
+function readPhoto(value: unknown): ReadPhoto | null {
+  const p = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const file = readCirclePostFile(p);
+  const size = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0 && (n as number) <= 8000;
+  return file && size(p.w) && size(p.h) ? { ...file, w: p.w as number, h: p.h as number } : null;
+}
+
+/** A post's or shared ride's photos, checked, each once, at most CIRCLE_PHOTOS_MAX; `first` (an older single photo) leads. */
+export function readCirclePhotos(value: unknown, first: ReadPhoto | null = null): ReadPhoto[] {
+  const list = [first, ...(Array.isArray(value) ? value.slice(0, CIRCLE_PHOTOS_MAX * 2).map(readPhoto) : [])];
+  const out: ReadPhoto[] = [];
+  for (const p of list) if (p && !out.some((o) => o.sha256 === p.sha256) && out.length < CIRCLE_PHOTOS_MAX) out.push(p);
+  return out;
+}
+
 /** A note checked field by field, or null. */
 export function readCircleNote(value: unknown): ReadNote | null {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   if (v.type !== "post" && v.type !== "announce" && v.type !== "ride" && v.type !== "challenge") return null;
   const text = str(v.text, CIRCLE_NOTE_MAX);
-  const p = (v.photo && typeof v.photo === "object" ? v.photo : {}) as Record<string, unknown>;
-  const file = readCirclePostFile(p);
-  const size = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0 && (n as number) <= 8000;
-  const photo = file && size(p.w) && size(p.h) ? { ...file, w: p.w as number, h: p.h as number } : null;
+  const photos = readCirclePhotos(v.photos, readPhoto(v.photo));
+  const photo = photos[0] ?? null;
   if (v.type === "ride") {
     const ride = readGroupRide(v.ride);
-    return ride ? { type: "ride", text, photo, ride } : null;
+    return ride ? { type: "ride", text, photo, photos, ride } : null;
   }
   if (v.type === "challenge") {
     const c = parseChallenge(v.challenge as NostrEvent);   // signed by its issuer, checked here (v1 or v2)
@@ -154,12 +174,13 @@ export function readCircleNote(value: unknown): ReadNote | null {
       type: "challenge",
       text,
       photo,
+      photos,
       challenge: c.event,
       ...(asset ? { asset } : {}),
       ...(children?.length ? { children } : {}),
     };
   }
-  return text || photo ? { type: v.type, text, photo } : null;
+  return text || photo ? { type: v.type, text, photo, photos } : null;
 }
 
 export interface Template { kind: number; created_at: number; tags: string[][]; content: string }

@@ -208,6 +208,46 @@ test('posts: text and a photo, encrypted; announcements only from who may; comme
   await w.close();
 });
 
+test('several photos on a post: all read back, the first also as `photo` for older versions; all gone when taken back', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  await bob.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.refresh();
+  await bob.circles.refresh();
+
+  const pics = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ bytes: new Uint8Array(2000).fill(n), w: 800 + n, h: 600 }));
+  const mine = await bob.circles.post({ circle: circle.id, text: 'Col de Porte', photos: pics });
+  await owner.circles.refresh();
+  const seen = owner.circles.notes().find((n) => n.post === mine.post);
+  assert.equal(seen.photos.length, 6, 'at most six');
+  assert.deepEqual(seen.photos.map((p) => p.w), [801, 802, 803, 804, 805, 806]);
+  assert.equal(seen.photo.sha256, seen.photos[0].sha256);
+  assert.deepEqual(await owner.circles.fetchFile(seen.photos[2]), pics[2].bytes);
+  // an older post with one photo reads as a list of one
+  const one = await bob.circles.post({ circle: circle.id, photo: pics[0] });
+  await owner.circles.refresh();
+  assert.equal(owner.circles.notes().find((n) => n.post === one.post).photos.length, 1);
+
+  await bob.circles.takeBack(mine);
+  for (const p of seen.photos) await assert.rejects(owner.circles.fetchFile(p));
+
+  // a shared ride with photos; shared again without new ones it keeps them, with new ones they replace them
+  await bob.circles.share({ circle: circle.id, rideId: 'r9', ride: rideToShare(RIDE), samples: [], photos: pics.slice(0, 2) });
+  await owner.circles.refresh();
+  const ride = () => owner.circles.rides().find((r) => r.by === 'Bob');
+  assert.equal(ride().photos.length, 2);
+  const firstTwo = ride().photos;
+  await bob.circles.share({ circle: circle.id, rideId: 'r9', ride: rideToShare(RIDE), samples: [] });
+  await owner.circles.refresh();
+  assert.deepEqual(ride().photos.map((p) => p.sha256), firstTwo.map((p) => p.sha256));
+  await bob.circles.share({ circle: circle.id, rideId: 'r9', ride: rideToShare(RIDE), samples: [], photos: [pics[5]] });
+  await owner.circles.refresh();
+  assert.equal(ride().photos.length, 1);
+  await assert.rejects(owner.circles.fetchFile(firstTwo[0]), undefined, 'replaced photos are removed');
+  await w.close();
+});
+
 test('rules messages: checked field by field', () => {
   const circle = 'a'.repeat(32), pk = 'b'.repeat(64);
   assert.deepEqual(readCircleMessage({ t: 'rules', circle, admins: [pk, pk], rules: { announce: 'all', rides: 'nobody' }, at: 5 }),
