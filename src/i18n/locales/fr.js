@@ -1971,6 +1971,7 @@ export const fr = Object.freeze({
     'dd.targetTss': 'TSS visé',
     'dd.eg': 'p. ex. {n}',
     'dd.notes': 'Notes',
+    'dd.openGroupRide': 'Ouvrir la sortie de groupe : parcours et dénivelé',
     'dd.notesHint': 'Parcours, puissance visée ou gestion d’allure…',
     'dd.saveGoal': 'Enregistrer l’objectif',
     'dd.addGoalSubmit': 'Ajouter l’objectif',

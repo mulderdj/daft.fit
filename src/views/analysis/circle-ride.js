@@ -29,6 +29,8 @@ import './run-insights.js';
 import './interval-table.js';
 import './ride-cards.js';
 import './run-cards.js';
+import { trackOf } from '../../daft-backend/segment-crop.js';
+import { elevationProfileSvg } from '../charts/elevation-profile.js';
 
 /** @param {any} s */
 const hasFix = (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon);
@@ -169,10 +171,17 @@ class CircleRidePage extends HTMLElement {
         if(this.isConnected && this.ride) this.render();
     }
 
+    /** the route's elevation profile, when its file has altitude */
+    profileHtml() {
+        const track = trackOf(this.track ?? []);
+        const alts = track.map(p => p.alt).filter(a => a !== null);
+        return alts.some(a => a !== alts[0]) ? elevationProfileSvg(track, {label: t('ch.studio.profile')}) : '';
+    }
+
     /** the route's map, or why there is none @param {import('../circle-rides.js').CircleNote} n */
     routeHtml(n) {
         if(!n.ride?.route) return '';
-        const body = this.routeState === 'ready' ? '<route-map class="rp-map"></route-map>'
+        const body = this.routeState === 'ready' ? `<route-map class="rp-map"></route-map>${this.profileHtml()}`
             : this.routeState === 'failed' ? `<div class="rp-problem"><p>${esc(t('cgroup.routeFailed'))}</p><button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`
             : `<p class="card__note" role="status">${esc(t('cride.loading'))}</p>`;
         return `<section class="card rp-route"><div class="card__head"><h2 class="card__title">${esc(t('analysis.route'))}</h2></div>${body}</section>`;

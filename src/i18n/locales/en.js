@@ -1971,6 +1971,7 @@ export const en = Object.freeze({
     'dd.targetTss': 'Target TSS',
     'dd.eg': 'e.g. {n}',
     'dd.notes': 'Notes',
+    'dd.openGroupRide': 'Open group ride: route and climb',
     'dd.notesHint': 'Course notes, target power or pacing…',
     'dd.saveGoal': 'Save goal',
     'dd.addGoalSubmit': 'Add goal',

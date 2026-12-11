@@ -1971,6 +1971,7 @@ export const nl = Object.freeze({
     'dd.targetTss': 'Beoogde TSS',
     'dd.eg': 'bijv. {n}',
     'dd.notes': 'Notities',
+    'dd.openGroupRide': 'Groepsrit openen: route en hoogteprofiel',
     'dd.notesHint': 'Parcours, doelvermogen of tempoplan…',
     'dd.saveGoal': 'Doel opslaan',
     'dd.addGoalSubmit': 'Doel toevoegen',
