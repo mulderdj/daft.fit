@@ -442,7 +442,7 @@ class MaterialSeed extends BaseModel {
 
 class MapStyle extends BaseModel {
     postInit(options = {}) {
-        this.values = ['standard', 'terrain', 'cyclosm', 'satellite', 'osm', 'mapy', 'thunderforest', 'custom'];
+        this.values = ['standard', 'vector', 'terrain', 'cyclosm', 'satellite', 'osm', 'mapy', 'thunderforest', 'maptiler', 'custom'];
         this.labels = {
             standard: 'Standard (Dark/Light)',
             terrain: 'Terrain (OpenTopoMap)',
@@ -451,6 +451,7 @@ class MapStyle extends BaseModel {
             osm: 'OpenStreetMap',
             mapy: 'Mapy.com Outdoor',
             thunderforest: 'Thunderforest',
+            maptiler: 'MapTiler Outdoor (vector)',
             custom: 'Custom URL',
         };
         this.state = this.default;
@@ -463,7 +464,7 @@ class MapStyle extends BaseModel {
     defaultValue() { return 'standard'; }
     defaultIsValid(value) { return this.values.includes(value); }
     label(value) {
-        return ['standard', 'terrain', 'satellite', 'custom'].includes(value) ? tr(`mapstyle.${value}`) : this.labels[value] ?? this.label('standard');
+        return ['standard', 'vector', 'terrain', 'satellite', 'custom'].includes(value) ? tr(`mapstyle.${value}`) : this.labels[value] ?? this.label('standard');
     }
     switch(current) {
         const idx = this.values.indexOf(current);

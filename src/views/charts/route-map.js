@@ -18,10 +18,11 @@
 import { zoneIndex } from '../../analytics.js';
 import { xf } from '../../functions.js';
 import { t as tr, getLocale } from '../../i18n/index.js';
+import { VectorBasemap, vectorStyleUrl, VECTOR_PROVIDERS } from './vector-basemap.js';
 
 // a trace metric's or map style's name in the rider's language
 const LABEL_KEY = {power: 'analysis.power', heartRate: 'analysis.heartRate', speed: 'rc.speed', grade: 'rmap.grade', elevation: 'analysis.elevation',
-    cadence: 'analysis.cadence', none: 'rmap.solid', standard: 'rmap.standard', terrain: 'rmap.terrain', satellite: 'rmap.satellite', custom: 'rmap.custom'};
+    cadence: 'analysis.cadence', none: 'rmap.solid', standard: 'rmap.standard', vector: 'rmap.vector', terrain: 'rmap.terrain', satellite: 'rmap.satellite', custom: 'rmap.custom'};
 const labelOf = (id, label) => (LABEL_KEY[id] ? tr(LABEL_KEY[id]) : label);
 
 const MAX_LAT = 85.05112878;
@@ -372,6 +373,9 @@ const MAP_PROVIDERS = {
     mapy:          {label: 'Mapy.com',      maxZoom: 19, attribution: '© Seznam.cz · Mapy.com'},
     thunderforest: {label: 'Thunderforest', maxZoom: 18, attribution: '© OSM · Thunderforest'},
     custom:        {label: 'Custom',        maxZoom: 18, attribution: '© Map tiles'},
+    // drawn by MapLibre behind the canvas (vector-basemap.js), not as tiles
+    vector:        {label: 'Vector',        maxZoom: 19, attribution: VECTOR_PROVIDERS.vector.attribution, vector: true},
+    maptiler:      {label: 'MapTiler',      maxZoom: 19, attribution: VECTOR_PROVIDERS.maptiler.attribution, vector: true},
 };
 
 function currentMapStyle() {
@@ -532,6 +536,8 @@ class RouteMap extends HTMLElement {
         this._pointers = new Map();
         /** @type {{dist: number, cx: number, cy: number} | null} */
         this._pinch = null;
+        /** @type {VectorBasemap | null} the Vector or MapTiler style's map, behind the canvas */
+        this._vector = null;
     }
 
     connectedCallback() {
@@ -540,6 +546,7 @@ class RouteMap extends HTMLElement {
             this.style.display = this.style.display || 'block';
             this.$canvas = document.createElement('canvas');
             this.$canvas.style.display = 'block';
+            this.$canvas.style.position = 'relative';   // above a vector basemap
             this.$canvas.style.width = '100%';
             this.$canvas.style.height = '100%';
             this.append(this.$canvas);
@@ -635,6 +642,8 @@ class RouteMap extends HTMLElement {
 
     disconnectedCallback() {
         this.exitFull({fromBack: true});
+        this._vector?.destroy();
+        this._vector = null;
         this._abort?.abort();
         this._abort = null;
         this._pointers.clear();
@@ -848,7 +857,8 @@ class RouteMap extends HTMLElement {
         if(!this.$styleSelect) return;
         const active = this.getMapStyle();
         const cfg = currentMapConfig();
-        const options = ['standard', 'terrain', 'cyclosm', 'satellite', 'osm'];
+        const options = ['standard', 'vector', 'terrain', 'cyclosm', 'satellite', 'osm'];
+        if(cfg.apiKey || active === 'maptiler') options.push('maptiler');
         if(cfg.apiKey || active === 'mapy') options.push('mapy');
         if(cfg.apiKey || active === 'thunderforest') options.push('thunderforest');
         if(cfg.customUrl || active === 'custom') options.push('custom');
@@ -1046,8 +1056,9 @@ class RouteMap extends HTMLElement {
         ctx.scale(dpr, dpr);
 
         const c = this._colors();
-        ctx.fillStyle = c.bg;
-        ctx.fillRect(0, 0, w, h);
+        const vector = this._vectorFor(this.getMapStyle());
+        if(vector?.ready) ctx.clearRect(0, 0, w, h);   // the vector map shows through
+        else { ctx.fillStyle = c.bg; ctx.fillRect(0, 0, w, h); }
 
         const all = this._course.length
             ? (this._points.length ? [...this._course, ...this._points] : this._course)
@@ -1069,7 +1080,8 @@ class RouteMap extends HTMLElement {
         this._lastView = view;
 
         const mapStyle = this.getMapStyle();
-        const drewTiles = this._drawBasemap(ctx, view, mapStyle);
+        if(vector) vector.sync(view);
+        const drewTiles = vector ? vector.ready : this._drawBasemap(ctx, view, mapStyle);
         if(!drewTiles) {
             this._drawGrid(ctx, w, h, c.line);
         }
@@ -1155,6 +1167,19 @@ class RouteMap extends HTMLElement {
      * @param {string} [style='standard']
      * @returns {boolean}
      */
+    /**
+     * The vector basemap for this style, made (or remade, when the style, key or
+     * theme changes) as needed; null for a tile style, offline, or when it failed.
+     * @param {string} style
+     */
+    _vectorFor(style) {
+        const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+        const url = MAP_PROVIDERS[style]?.vector && online ? vectorStyleUrl(style, isLightTheme(), currentMapConfig().apiKey) : null;
+        if(this._vector && this._vector.url !== url) { this._vector.destroy(); this._vector = null; }
+        if(url && !this._vector) this._vector = new VectorBasemap(this, {url, onReady: () => this.scheduleDraw()});
+        return this._vector && !this._vector.failed ? this._vector : null;
+    }
+
     _drawBasemap(ctx, view, style = 'standard') {
         if(typeof navigator !== 'undefined' && navigator.onLine === false) return false;
         const light = isLightTheme();
