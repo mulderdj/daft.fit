@@ -832,6 +832,19 @@ connectors-settings {
     line-height: 1.4;
 }
 
+/* Data sources: a choice for each measurement two connected sensors give (data-sources.js) */
+.data-sources { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
+.data-sources__title { margin: 0; font-size: var(--text-m); font-weight: var(--weight-bold); }
+.data-sources__none { margin: 0; color: var(--muted); font-size: var(--text-s); }
+.data-sources__set { display: grid; gap: var(--space-1); margin: 0; padding: 0; border: 0; }
+.data-sources__set legend { margin-bottom: var(--space-1); padding: 0; color: var(--muted); font-size: var(--text-s); font-weight: var(--weight-bold); }
+.data-sources__choices { display: grid; gap: var(--space-1); }
+.data-sources__choice { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: var(--space-1) var(--space-3); border: var(--line-w) solid var(--line); border-radius: var(--radius-m); cursor: pointer; }
+.data-sources__choice:has(input:checked) { border-color: var(--accent); background: var(--band); }
+.data-sources__what { display: grid; flex: 1; min-width: 0; }
+.data-sources__what small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.data-sources__value { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+
 /* a short guide per service: open until it is connected */
 .connector-guide { font-size: var(--text-s); }
 .connector-guide summary { min-height: var(--tap); display: flex; align-items: center; color: var(--link); font-weight: var(--weight-bold); cursor: pointer; }
