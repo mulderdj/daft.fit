@@ -230,6 +230,9 @@ async function main() {
                 await page.evaluate(() => document.querySelector('theme-layout')?.dispatchEvent(new PointerEvent('pointerup')));
                 await page.waitForTimeout(200);
             }
+            // the ride controls step away after a moment (app-bar.js): a touch first, as a rider would
+            await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})));
+            await page.waitForTimeout(300);
             const start = page.locator('#watch-start');
             if(await start.count() && await start.first().isVisible()) await start.first().click();
             await page.waitForTimeout(6000);

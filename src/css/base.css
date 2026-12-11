@@ -764,6 +764,8 @@ body:has(#home-page.active)::before { display: none; }
     backdrop-filter: blur(8px);
     transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s;
 }
+/* the tab menu (≡, riding on a phone) opens where they float: they step aside for it */
+.app-bar[data-page="home"][data-menu-open] .app-bar__controls,
 .app-bar[data-page="home"][data-controls="away"] .app-bar__controls:not(:focus-within) {
     opacity: 0;
     visibility: hidden;
@@ -774,6 +776,16 @@ body:has(#home-page.active)::before { display: none; }
 @media (prefers-reduced-motion: reduce) {
     .app-bar[data-page="home"] .app-bar__controls,
     .app-bar[data-page="home"][data-controls="away"] .app-bar__controls:not(:focus-within) { transition: none; transform: translateX(-50%); }
+}
+
+/* a phone on the Ride page, idle: the controls float (above), so the bar has no column for them;
+   its tabs share the width equally (an empty auto column squeezed Plan to 26 px) */
+@media (max-width: 599px), (max-height: 599px) and (orientation: landscape) {
+    .app-bar[data-page="home"][data-mode="idle"] {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+    }
 }
 
 /* in-ride controls on touch screens: bigger targets, and End set apart from Pause / Lap so a bump can't stop the ride */
