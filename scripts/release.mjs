@@ -4,7 +4,8 @@
 //
 //   web      the web app served by Caddy: Docker image daft-fit
 //            (docker-compose.yml), saved as a .tar.gz
-//   android  the debug APK (npm run android:apk)
+//   android  the debug APK (npm run android:apk); with DAFT_ANDROID_RELEASE=1 the
+//            release APK instead (same key, so it updates a dev build)
 //   linux    the AppImage, and an .rpm when rpmbuild is installed
 //   windows  a portable .exe and a zip (built with Wine); on Windows (CI)
 //            also the installer
@@ -58,6 +59,11 @@ const builds = {
         copy(path.join(ROOT, 'docker-compose.yml'), 'docker-compose.yml');
     },
     android() {
+        if(process.env.DAFT_ANDROID_RELEASE === '1') {
+            run('npm run -s android:apk:release');
+            copy(path.join(ROOT, 'android/app/build/outputs/apk/release/app-release.apk'), name('android.apk'));
+            return;
+        }
         run('npm run -s android:apk');
         copy(path.join(ROOT, 'android/app/build/outputs/apk/debug/app-debug.apk'), name('android-debug.apk'));
     },
