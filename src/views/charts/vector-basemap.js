@@ -38,6 +38,8 @@ function cameraOf(view) {
     return {center: [lon, lat], zoom: Math.max(0, view.zoom - 1)};
 }
 
+import { cachedMapRequests } from './map-cache.js';
+
 /** @type {Promise<any> | null} */
 let loading = null;
 /** MapLibre and its stylesheet, once. Replaced in tests. */
@@ -66,9 +68,12 @@ class VectorBasemap {
             if(!this.el.isConnected) return;
             const ok = typeof maplibre?.supported !== 'function' || maplibre.supported();
             if(!ok) throw new Error('WebGL is not available');
+            // its files through the device's cache (map-cache.js): quicker, fewer requests, offline too
+            const transformRequest = cachedMapRequests(maplibre);
             this.map = new maplibre.Map({
                 container: this.el,
                 style: url,
+                ...(transformRequest ? {transformRequest} : {}),
                 interactive: false,
                 attributionControl: false,
                 fadeDuration: 0,
