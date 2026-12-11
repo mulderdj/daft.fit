@@ -31,6 +31,7 @@ import { toZwo } from '../workouts/formats.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
 import { dryRunDraft, publishStudioChallenge, studioCircles, cropCandidates, activityTrack } from './challenge-actions.js';
+import { offeredSports } from '../sports-choice.js';
 import { trackOf, cropTrack, elevationSamples } from '../daft-backend/segment-crop.js';
 import { elevationProfileSvg } from './charts/elevation-profile.js';
 import './charts/route-map.js';
@@ -316,7 +317,8 @@ function defaultStudioState() {
     id: newChallengeId(),
     title: '',
     description: '',
-    sport: /** @type {'cycling' | 'running' | 'multisport'} */ ('cycling'),
+    // the rider's own sport, when they chose one in Settings
+    sport: /** @type {'cycling' | 'running' | 'multisport'} */ (offeredSports()[0]),
     env: /** @type {'any' | 'indoor' | 'outdoor'} */ ('any'),
     emblem: { shape: /** @type {any} */ ('hexagon'), color: COLORS[0] },
     metric: /** @type {any} */ ('distance_m'),
@@ -682,7 +684,7 @@ class ChallengeStudio extends HTMLElement {
     return `<form class="rm--form ch-form cs-form" data-cs-form="step2">
       <fieldset class="rm--choices"><legend>${esc(t('ch.build.sport'))}</legend>
         ${(['cycling', 'running', 'multisport']).map((sp) => `
-          <label class="rm--check"><input type="radio" name="sport" value="${sp}" ${s.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}
+          <label class="rm--check" data-sport-only="${sp}"><input type="radio" name="sport" value="${sp}" ${s.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}
       </fieldset>
 
       ${quest ? '' : `<label class="field">${esc(t('ch.studio.env'))}

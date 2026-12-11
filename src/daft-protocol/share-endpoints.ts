@@ -32,6 +32,16 @@ export interface EndpointProblem {
 
 export const emptyShareEndpoints = (): ShareEndpoints => ({ relays: [], blossom: [], onlyMyHosts: true });
 
+/**
+ * Well-known public servers the rider may choose to use: offered in Settings,
+ * never set by default, so nothing is contacted until the rider saves them.
+ * Everything sent to them is encrypted.
+ */
+export const SUGGESTED_ENDPOINTS: Readonly<{ relays: readonly string[]; blossom: readonly string[] }> = Object.freeze({
+  relays: Object.freeze(["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"]),
+  blossom: Object.freeze(["https://blossom.primal.net", "https://cdn.satellite.earth"]),
+});
+
 /** The rider's own network: loopback, .local, private IPv4 or Tailscale. */
 export function isOwnNetworkHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
