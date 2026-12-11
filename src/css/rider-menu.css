@@ -520,6 +520,15 @@ challenge-details { display: block; margin-top: var(--space-2, 8px); }
 .elev-svg { display: block; width: 100%; height: 96px; color: var(--text-muted, inherit); margin-top: var(--space-2, 8px); }
 .cs-crop input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent, #2e86de); }
 .cs-crop output { font-variant-numeric: tabular-nums; color: var(--text-muted, inherit); }
+/* the worm: its width, and the organiser's own rides tried in it */
+.cs-worm input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent, #2e86de); }
+.cs-worm output { font-variant-numeric: tabular-nums; color: var(--text-muted, inherit); }
+.cs-tries { display: grid; gap: var(--space-1, 4px); margin: var(--space-2, 8px) 0 0; }
+.cs-try { display: grid; gap: 2px; width: 100%; min-height: 44px; padding: var(--space-1, 4px) var(--space-2, 8px); border: 1px solid var(--border, rgba(127, 127, 127, .3)); border-left-width: 4px; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cs-try.is-pass { border-left-color: var(--good, #00CC99); }
+.cs-try.is-miss { border-left-color: #e5484d; }
+.cs-try[aria-pressed="true"] { background: var(--surface-2, rgba(127, 127, 127, .15)); }
+.cs-try span { color: var(--text-muted, inherit); font-size: var(--text-s, .875rem); }
 .ch-trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-2); }
 .ch-trophy { padding: var(--space-3); border: var(--line-w) solid var(--line); border-radius: var(--radius, 8px); min-width: 0; }
 .ch-trophy__head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }

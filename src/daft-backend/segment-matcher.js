@@ -9,6 +9,13 @@
 //      without skipping across hairpins.
 //   3. Crosses the finish gate in the finish direction.
 //
+// The corridor is the segment's "worm": a band `corridorM` to each side of its
+// line. GPS is forgiven twice: after drifting out, the ride is found again
+// further along (as far as it could have got, from the distance ridden); and
+// between two points far apart (a watch recording every few seconds, a tunnel)
+// the stretch counts as ridden when both ends are in the worm and the speed
+// between them is a rider's (not a shortcut).
+//
 // Elapsed time runs from start crossing to finish crossing (interpolated to
 // tenths of a second), stops included. When ridden more than once in the same
 // activity, the fastest valid pass counts.
@@ -20,6 +27,10 @@ const RAD = Math.PI / 180;
 const REF_STEP_M = 10;
 const TRACK_STEP_M = 5;
 const EDGE_EXTRAPOLATE_MAX_S = 5;
+// a gap between two points in the worm counts as ridden up to this far, this long, this fast
+const GAP_FILL_MAX_M = 200;
+const GAP_FILL_MAX_S = 20;
+const GAP_FILL_MAX_MPS = 25;
 
 /** @typedef {{lat: number, lon: number}} LatLon */
 /** @typedef {{t?: number, lat?: number | null, lon?: number | null}} TrackSample */
@@ -207,6 +218,12 @@ function gateCrossing(a, b, gate, u, gateM, edgeMode = 'normal') {
   return null;
 }
 
+/** Where a pass first left the worm (metres along it), or null when it never did. @param {Uint8Array} covered */
+function firstOut(covered) {
+  const r = covered.indexOf(0);
+  return r < 0 ? null : r * REF_STEP_M;
+}
+
 /**
  * Matches a ride's GPS samples against a segment definition.
  *
@@ -220,7 +237,8 @@ function gateCrossing(a, b, gate, u, gateM, edgeMode = 'normal') {
  *   minCoveragePct?: number,
  * }} segment
  * @param {ReadonlyArray<TrackSample>} samples
- * @returns {{matched: boolean, best: SegmentPass | null, passes: SegmentPass[], reason: string | null}}
+ * @returns {{matched: boolean, best: SegmentPass | null, passes: SegmentPass[], reason: string | null, coveragePct?: number, leftAtM?: number | null}}
+ *   coveragePct, leftAtM: when no pass counted, how much of the worm the best try stayed in, and where it first left it
  */
 function matchSegment(segment, samples) {
   const segPts = segment.points ?? (segment.polyline ? decodePolyline(segment.polyline) : null);
@@ -271,6 +289,8 @@ function matchSegment(segment, samples) {
   const passes = [];
   let sawStart = false;
   let bestCoverageFailed = 0;
+  /** where the best failed pass first left the worm, metres along it */
+  let leftAtM = null;
 
   let k = 0;
   while (k < trackXY.length - 1) {
@@ -292,12 +312,18 @@ function matchSegment(segment, samples) {
     covered[0] = 1;
     let cursor = 0;
     let completedThisPass = false;
+    // since the ride was last in the worm: when, and how far it went
+    let lastInT = startHit.t;
+    let riddenSince = 0;
+    let prev = { x: startHit.x, y: startHit.y };
 
-    /** @param {number} px @param {number} py */
-    const stepPoint = (px, py) => {
+    /** @param {number} px @param {number} py @param {number} t */
+    const stepPoint = (px, py, t) => {
+      riddenSince += Math.hypot(px - prev.x, py - prev.y);
+      prev = { x: px, y: py };
       const hi = Math.min(ref.length - 1, cursor + maxJumpSteps);
       const lo = Math.max(0, cursor - 3);
-      let hitMax = cursor;
+      let hitMax = -1;
       for (let r = lo; r <= hi; r++) {
         const dx = px - ref[r].x, dy = py - ref[r].y;
         if (dx * dx + dy * dy <= corridor2) {
@@ -305,7 +331,25 @@ function matchSegment(segment, samples) {
           if (r > hitMax) hitMax = r;
         }
       }
-      cursor = hitMax;
+      // out of the worm for a while: found again further along, no further than it could have ridden
+      if (hitMax < 0) {
+        const far = Math.min(ref.length - 1, hi + Math.ceil((riddenSince * 1.25) / REF_STEP_M));
+        for (let r = hi + 1; r <= far; r++) {
+          const dx = px - ref[r].x, dy = py - ref[r].y;
+          if (dx * dx + dy * dy <= corridor2) { covered[r] = 1; hitMax = r; break; }
+        }
+      }
+      if (hitMax < 0) return;
+      if (hitMax > cursor + 1) {
+        // a gap between two points in the worm: ridden, when short and at a rider's speed
+        const alongM = (hitMax - cursor) * REF_STEP_M, dt = Math.max(1, t - lastInT);
+        if (alongM <= GAP_FILL_MAX_M && dt <= GAP_FILL_MAX_S && alongM / dt <= GAP_FILL_MAX_MPS) {
+          for (let r = cursor; r <= hitMax; r++) covered[r] = 1;
+        }
+      }
+      cursor = Math.max(cursor, hitMax);
+      lastInT = t;
+      riddenSince = 0;
     };
 
     for (let j = k; j < trackXY.length - 1; j++) {
@@ -328,10 +372,13 @@ function matchSegment(segment, samples) {
       const endX = finishHit ? finishHit.x : p1.x;
       const endY = finishHit ? finishHit.y : p1.y;
       const segDist = Math.hypot(endX - p0.x, endY - p0.y);
-      const subSteps = Math.max(1, Math.ceil(segDist / TRACK_STEP_M));
+      const endT = finishHit ? finishHit.t : p1.t;
+      // points close together: the line between them is ridden; far apart (a bend cut short by a
+      // watch recording every few seconds): only the points are, the gap filled in stepPoint
+      const subSteps = segDist > corridorM * 1.5 ? 1 : Math.max(1, Math.ceil(segDist / TRACK_STEP_M));
       for (let s = 1; s <= subSteps; s++) {
         const f = s / subSteps;
-        stepPoint(p0.x + f * (endX - p0.x), p0.y + f * (endY - p0.y));
+        stepPoint(p0.x + f * (endX - p0.x), p0.y + f * (endY - p0.y), p0.t + f * (endT - p0.t));
       }
 
       if (finishHit && finishHit.t > startHit.t) {
@@ -350,6 +397,7 @@ function matchSegment(segment, samples) {
           }
         } else if (coveragePct > bestCoverageFailed) {
           bestCoverageFailed = coveragePct;
+          leftAtM = firstOut(covered);
         }
         break;
       }
@@ -365,7 +413,7 @@ function matchSegment(segment, samples) {
       let covCount = 0;
       for (let r = 0; r < ref.length; r++) covCount += covered[r];
       const pct = Math.round((covCount / ref.length) * 100);
-      if (pct > bestCoverageFailed) bestCoverageFailed = pct;
+      if (pct > bestCoverageFailed) { bestCoverageFailed = pct; leftAtM = firstOut(covered); }
       k++;
     }
   }
@@ -376,6 +424,7 @@ function matchSegment(segment, samples) {
       best: null,
       passes: [],
       reason: !sawStart ? 'missed-start' : bestCoverageFailed > 0 && bestCoverageFailed < minCoveragePct ? 'off-course' : 'missed-finish',
+      ...(sawStart ? { coveragePct: bestCoverageFailed, leftAtM } : {}),
     };
   }
 

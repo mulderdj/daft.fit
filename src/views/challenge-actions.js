@@ -452,6 +452,30 @@ async function publishStudioChallenge(input, opts = {}) {
 }
 
 /**
+ * The rider's recent rides that pass near both ends of a segment, with their
+ * GPS, to test a worm on in the Studio.
+ * @param {Array<{lat: number, lon: number}>} segmentPoints
+ * @param {{maxRides?: number, nearM?: number}} [opts]
+ * @returns {Promise<Array<{id: string, name: string, day: string, samples: Array<{t: number, lat: number, lon: number}>}>>}
+ */
+async function segmentRides(segmentPoints, { maxRides = 60, nearM = 150 } = {}) {
+  const a = segmentPoints[0], b = segmentPoints[segmentPoints.length - 1];
+  if (!a || !b) return [];
+  const k = Math.cos((a.lat * Math.PI) / 180);
+  const near = (/** @type {{lat: number, lon: number}} */ p, /** @type {{lat: number, lon: number}} */ q) =>
+    Math.hypot((p.lat - q.lat) * 111_195, (p.lon - q.lon) * 111_195 * k) <= nearM;
+  const entries = await loadEntriesForGrading({ maxRides });
+  const out = [];
+  for (const e of entries) {
+    const samples = (e.ride?.samples ?? []).filter((/** @type {any} */ x) => Number.isFinite(x?.lat) && Number.isFinite(x?.lon) && !(x.lat === 0 && x.lon === 0));
+    if (samples.some((/** @type {any} */ x) => near(x, a)) && samples.some((/** @type {any} */ x) => near(x, b))) {
+      out.push({ id: e.rideId, name: e.name || e.summary?.name || '', day: e.day || e.summary?.day || '', samples: samples.map((/** @type {any} */ x) => ({ t: x.t, lat: x.lat, lon: x.lon })) });
+    }
+  }
+  return out;
+}
+
+/**
  * Saves an edit of the rider's own Studio challenge: signed again under the
  * same id (members' apps keep the newer one), and sent again in every circle
  * post of the rider's that carries it, so members get it with a notice.
@@ -681,6 +705,7 @@ async function signRequestsHere() {
 }
 
 export {
+  segmentRides,
   editStudioChallenge,
   withdrawChallenge,
   forgetChallenge,
