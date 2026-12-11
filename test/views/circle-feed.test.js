@@ -32,6 +32,8 @@ jest.mock('../../src/daft-backend/index.js', () => ({
             edit: (...a) => mockEdit(...a),
             isUpdated: x => !!mockState.updated?.has(x.post),
             markSeen: x => mockSeen(x),
+            isMentioned: () => !!mockState.mentioned,
+            memberNames: (c, {all = false} = {}) => [{pubkey: 'ab'.repeat(32), name: 'Ann'}, ...(all ? [{pubkey: 'me', name: 'Me'}] : [])],
             fetchFile: () => new Promise(() => {}),
             avatarOf: a => (mockState.avatars ?? {})[a] ?? null,
         };
@@ -289,7 +291,7 @@ describe('<circle-feed>', () => {
         form.querySelector('textarea').value = 'Coffee at 9';
         form.requestSubmit();
         await new Promise(r => setTimeout(r, 0));
-        expect(mockEdit).toHaveBeenLastCalledWith(mine, {text: 'Coffee at 9'});
+        expect(mockEdit).toHaveBeenLastCalledWith(mine, {text: 'Coffee at 9', mentions: []});
         expect(el.querySelector('[data-post-form]')).toBeNull();
     });
 
@@ -333,10 +335,33 @@ describe('<circle-feed>', () => {
         boxes[0].checked = false;
         form.requestSubmit();
         await new Promise(r => setTimeout(r, 0));
-        expect(mockEdit).toHaveBeenLastCalledWith(mine, {text: 'Two photos', photos: {keep: [pic(2).sha256], add: []}});
+        expect(mockEdit).toHaveBeenLastCalledWith(mine, {text: 'Two photos', mentions: [], photos: {keep: [pic(2).sha256], add: []}});
         el.querySelectorAll('.cf-post')[1].click();
         expect(mockSeen).toHaveBeenCalledWith(theirs);
         mockState.updated = undefined;
+    });
+
+    test('@ in a new post names a member; a post naming the rider has an @ and its names marked', async () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        const el = mount();
+        el.querySelector('[data-post-open]').click();
+        const box = el.querySelector('[data-post-form] textarea');
+        box.value = 'Ride with @A';
+        box.setSelectionRange(box.value.length, box.value.length);
+        box.dispatchEvent(new Event('input'));
+        box.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+        expect(box.value).toBe('Ride with @Ann ');
+        el.querySelector('[data-post-form]').requestSubmit();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockPost).toHaveBeenLastCalledWith({circle: ID, text: 'Ride with @Ann', photos: [], announce: false, mentions: ['ab'.repeat(32)]});
+
+        mockState.notes = [{circle: ID, post: '4'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'q', type: 'post', text: 'Thanks @Me!', photo: null, createdAt: 3, mentions: ['me']}];
+        mockState.mentioned = true;
+        xf.dispatch('circles:changed', 2);
+        const card = el.querySelector('.cf-post');
+        expect(card.querySelector('.cf-mention').getAttribute('aria-label')).toBe('Mentions you');
+        expect(card.querySelector('.cf-post__text .mention').textContent).toBe('@Me');
+        mockState.mentioned = false;
     });
 
     test('a post previews: its first line as the title, the start of the text, read more, the photo as a thumbnail', () => {

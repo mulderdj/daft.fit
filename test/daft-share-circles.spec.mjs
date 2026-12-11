@@ -208,6 +208,44 @@ test('posts: text and a photo, encrypted; announcements only from who may; comme
   await w.close();
 });
 
+test('mentions: members named in a post or a comment are told once, marked until opened; no one outside the circle', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob'), eve = w.rider('Eve');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  await bob.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.refresh();
+  await bob.circles.refresh();
+  await owner.circles.post({ circle: circle.id, text: 'Hello' });
+  await bob.circles.refresh();
+  assert.deepEqual(bob.circles.memberNames(circle.id), [{ pubkey: owner.pk, name: 'Ann' }], 'by the name they use there, not the rider');
+  assert.deepEqual(bob.circles.memberNames(circle.id, { all: true }).map((m) => m.name).sort(), ['Ann', 'Bob']);
+
+  const p = await bob.circles.post({ circle: circle.id, text: '@Ann coffee?', mentions: [owner.pk, eve.pk, 'nonsense'] });
+  assert.deepEqual(p.mentions, [owner.pk], 'only members');
+  await owner.circles.refresh();
+  const told = owner.circles.takeMentions();
+  assert.deepEqual(told.map((m) => [m.by, m.comment, m.post.post]), [['Bob', false, p.post]]);
+  assert.deepEqual(owner.circles.takeMentions(), [], 'once');
+  const seen = owner.circles.notes().find((n) => n.post === p.post);
+  assert.equal(owner.circles.isMentioned(seen), true);
+  owner.circles.markSeen(seen);
+  assert.equal(owner.circles.isMentioned(seen), false);
+
+  // in a comment
+  await bob.circles.addComment(seen, '@Ann see you there', { mentions: [owner.pk] });
+  await owner.circles.refresh();
+  assert.deepEqual(owner.circles.takeMentions().map((m) => [m.comment, m.post.post]), [[true, p.post]]);
+  assert.deepEqual([...owner.circles.comments().values()].flat().map((c) => c.mentions), [[owner.pk]]);
+  assert.equal(owner.circles.isMentioned(seen), true);
+  // not told of their own
+  await owner.circles.addComment(seen, '@Bob ok', { mentions: [bob.pk] });
+  await owner.circles.refresh();
+  assert.deepEqual(owner.circles.takeMentions(), []);
+  await bob.circles.refresh();
+  assert.deepEqual(bob.circles.takeMentions().map((m) => m.comment), [true]);
+  await w.close();
+});
+
 test('editing a post: the writer only; same post, comments kept, photos kept; pinned and unpinned where the rules allow', async () => {
   const w = world();
   const owner = w.rider('Ann'), bob = w.rider('Bob');

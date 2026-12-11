@@ -88,6 +88,8 @@ export interface CircleNote {
   children?: NostrEvent[];
   /** When it was first posted (unix s), on a post its writer edited since; versions before edits skip it. */
   postedAt?: number;
+  /** Members named with @ in its text (their keys); versions before mentions skip it. */
+  mentions?: string[];
 }
 /** An answer without text: to a group ride, going or not; to a challenge, joined. */
 export type CircleRsvp = "going" | "no" | "joined";
@@ -124,7 +126,16 @@ export type ReadNote = {
   asset?: ReadChallengeAsset | null;
   children?: NostrEvent[];
   postedAt?: number;
+  mentions?: string[];
 };
+
+/** The most members one post or comment may name. */
+export const CIRCLE_MENTIONS_MAX = 20;
+/** Mentions checked: members' keys, each once, at most CIRCLE_MENTIONS_MAX. */
+export function readMentions(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((k): k is string => typeof k === "string" && HEX64.test(k)))].slice(0, CIRCLE_MENTIONS_MAX);
+}
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -172,7 +183,8 @@ export function readCircleNote(value: unknown): ReadNote | null {
   const text = str(v.text, CIRCLE_NOTE_MAX);
   const photos = readCirclePhotos(v.photos, readPhoto(v.photo));
   const photo = photos[0] ?? null;
-  const edited = Number.isSafeInteger(v.postedAt) && (v.postedAt as number) > 0 ? { postedAt: v.postedAt as number } : {};
+  const mentions = readMentions(v.mentions);
+  const edited = { ...(Number.isSafeInteger(v.postedAt) && (v.postedAt as number) > 0 ? { postedAt: v.postedAt as number } : {}), ...(mentions.length ? { mentions } : {}) };
   if (v.type === "ride") {
     const ride = readGroupRide(v.ride);
     return ride ? { type: "ride", text, photo, photos, ride, ...edited } : null;
@@ -341,12 +353,14 @@ export const circlePostCoordinate = (r: { circle: string; post: string; author: 
 
 /** An encrypted comment on a circle post, ready to sign. Bound to that post. */
 export async function buildCircleComment(
-  { ride, epoch, key, text, by, nowS, rsvp, react }: { ride: { circle: string; post: string; author: string }; epoch: string; key: string; text: string; by: string; nowS: number;
+  { ride, epoch, key, text, by, nowS, rsvp, react, mentions }: { ride: { circle: string; post: string; author: string }; epoch: string; key: string; text: string; by: string; nowS: number;
+    /** members named with @ in the text: versions before mentions skip it */ mentions?: string[];
     /** an answer to a group ride, without text: versions before group rides skip it */ rsvp?: CircleRsvp;
     /** a reaction, without text: versions before reactions skip it */ react?: CircleReact },
 ): Promise<Template> {
   const a = circlePostCoordinate(ride);
-  const body = JSON.stringify({ v: CIRCLE_POST_VERSION, text, ...(by ? { by } : {}), ...(rsvp ? { rsvp } : {}), ...(react ? { react } : {}) });
+  const named = readMentions(mentions);
+  const body = JSON.stringify({ v: CIRCLE_POST_VERSION, text, ...(by ? { by } : {}), ...(rsvp ? { rsvp } : {}), ...(react ? { react } : {}), ...(named.length ? { mentions: named } : {}) });
   const { nonce, ciphertext } = await aesGcmEncrypt(enc.encode(body), base64ToBytes(key), enc.encode(a));
   return {
     kind: CIRCLE_COMMENT_KIND,
@@ -361,7 +375,7 @@ export async function openCircleComment<R extends { circle: string; post: string
   event: SignedEvent,
   rides: ReadonlyMap<string, R>,
   keyFor: (circle: string, epoch: string) => string | null,
-): Promise<{ on: string; author: string; createdAt: number; text: string; by: string; rsvp?: CircleRsvp; react?: CircleReact } | null> {
+): Promise<{ on: string; author: string; createdAt: number; text: string; by: string; rsvp?: CircleRsvp; react?: CircleReact; mentions?: string[] } | null> {
   try {
     if (event.kind !== CIRCLE_COMMENT_KIND || !verifyEvent(event as never)) return null;
     const a = event.tags.find((t) => t[0] === "a")?.[1] ?? "";
@@ -375,8 +389,9 @@ export async function openCircleComment<R extends { circle: string; post: string
     const rsvp = p?.rsvp === "going" || p?.rsvp === "no" || p?.rsvp === "joined" ? (p.rsvp as CircleRsvp) : null;
     const react = isReact(p?.react) ? p.react : null;
     if (p?.v !== CIRCLE_POST_VERSION || (!text && !rsvp && !react)) return null;
+    const mentions = rsvp || react ? [] : readMentions(p?.mentions);
     return { on: a, author: event.pubkey, createdAt: event.created_at, text: rsvp || react ? "" : text, by: typeof p.by === "string" ? p.by : "",
-      ...(rsvp ? { rsvp } : react ? { react } : {}) };
+      ...(rsvp ? { rsvp } : react ? { react } : {}), ...(mentions.length ? { mentions } : {}) };
   } catch {
     return null;
   }

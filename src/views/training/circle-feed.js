@@ -31,6 +31,7 @@ import { riders } from '../../riders.js';
 import { isValidAvatar } from '../../avatar.js';
 import { CIRCLE_REACTIONS, CIRCLE_PHOTOS_MAX, circlePostCoordinate } from '../../daft-protocol/circles.js';
 import { REACT_EMOJI } from '../reactions.js';
+import { attachMentions, mentionsIn, mentionHtml } from '../mentions.js';
 
 /** The most of a post's text the feed shows; the rest is a tap away. */
 const PREVIEW_CHARS = 220;
@@ -76,7 +77,7 @@ function previewText(n, when = '') {
     const {title, start, more} = previewOf(n);
     return `${title ? `<p class="cf-post__title">${esc(title)}</p>` : ''}
         ${when ? `<p class="cf-post__when">${esc(when)}</p>` : ''}
-        ${start ? `<p class="cf-post__text">${esc(start)}${more ? `… <span class="cf-more">${esc(t('cpost.readMore'))}</span>` : ''}</p>` : ''}`;
+        ${start ? `<p class="cf-post__text">${mentionHtml(start, n.mentions, n.circle)}${more ? `… <span class="cf-more">${esc(t('cpost.readMore'))}</span>` : ''}</p>` : ''}`;
 }
 
 /**
@@ -361,7 +362,7 @@ class CircleFeed extends HTMLElement {
     /** @param {string | null | undefined} i */
     open(i) {
         const item = i ? this.items[Number(i)] : null;
-        if(item && isNote(item)) shareCircles.markSeen?.(item);
+        if(item) shareCircles.markSeen?.(item);
         if(item) openRide(circleRideId(item), 'training');
     }
 
@@ -406,7 +407,7 @@ class CircleFeed extends HTMLElement {
 
     /** A note in the list: a post, an announcement (pinned), a group ride or a challenge, all one tile. @param {CircleNote} n @param {number} i @param {import('../../daft-backend/share-circles.js').CircleComment[]} notes */
     noteHtml(n, i, notes) {
-        const who = whoOf(n), count = notes.length, latest = notes.at(-1);
+        const item = n, who = whoOf(n), count = notes.length, latest = notes.at(-1);
         const when = new Date((n.postedAt ?? n.createdAt) * 1000).toLocaleString(dateLocale(), {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
         const kind = t(n.type === 'announce' ? 'cpost.announcement' : n.type === 'ride' ? 'cgroup.ride' : n.type === 'challenge' ? 'ccha.challenge' : 'cpost.post');
         const text = n.ride ? `${groupRideHtml(n, true)}${previewText(n)}`
@@ -417,7 +418,7 @@ class CircleFeed extends HTMLElement {
             ${this.headHtml(n, i, who, n.type !== 'post' ? kind : '')}
             ${tileHtml(n, i, text, n.type === 'challenge' ? challengeArt(n) : {})}
             ${n.type === 'challenge' ? standingsHtml(n) : ''}
-            ${latest ? `<p class="cf-post__foot"><span class="af-latest cf-latest"><span class="af-latest__who">${esc(whoOf(latest))}:</span> ${esc(latest.text)}</span></p>` : ''}
+            ${latest ? `<p class="cf-post__foot"><span class="af-latest cf-latest"><span class="af-latest__who">${esc(whoOf(latest))}:</span> ${mentionHtml(latest.text, latest.mentions, item.circle)}</span></p>` : ''}
             ${barHtml(n, i, count, this.picking === i)}
         </article></li>`;
     }
@@ -438,6 +439,7 @@ class CircleFeed extends HTMLElement {
                 ${kind ? `<span class="cf-badge">${esc(kind)}</span>` : ''}
                 ${note?.type === 'announce' ? `<svg class="cf-pin" role="img" aria-label="${esc(t('cpost.isPinned'))}"><use href="#icon-keep-fill"></use></svg>` : ''}
                 <span class="cf-circle">${esc(circleOf(item))}</span>
+                ${shareCircles.isMentioned?.(item) ? `<span class="cf-mention" role="img" aria-label="${esc(t('mention.marker'))}">@</span>` : ''}
                 ${note && shareCircles.isUpdated?.(note) ? `<span class="cf-updated">${esc(t('cpost.updated'))}</span>` : note?.postedAt ? `<span class="cf-edited">${esc(t('cpost.edited'))}</span>` : ''}
                 ${mine ? `<button type="button" class="btn btn--icon cf-menu-btn" data-menu="${i}" aria-expanded="${open}" aria-label="${esc(t('cpost.options'))}"><svg aria-hidden="true"><use href="#icon-more_vert"></use></svg></button>` : ''}
             </div>
@@ -489,6 +491,7 @@ class CircleFeed extends HTMLElement {
                 ${buttons}` : `<p class="card__note">${esc(t('ccha.none'))}</p>
                 <div class="cluster"><button type="button" class="btn btn--secondary" data-post-cancel>${esc(t('common.cancel'))}</button></div>`}
             </form>`;
+            this.mentionBox(box);
             return;
         }
         if(kind === 'ride') {
@@ -506,6 +509,7 @@ class CircleFeed extends HTMLElement {
                 ${buttons}
             </form>`;
             /** @type {HTMLElement} */ (box.querySelector('[name=title]')).focus();
+            this.mentionBox(box);
             return;
         }
         box.innerHTML = `<form class="card cf-compose" data-post-form>
@@ -522,6 +526,7 @@ class CircleFeed extends HTMLElement {
             </div>
         </form>`;
         this.showAnnounce();
+        this.mentionBox(box);
         /** @type {HTMLElement} */ (box.querySelector('textarea')).focus();
     }
 
@@ -556,6 +561,7 @@ class CircleFeed extends HTMLElement {
             const p = photosOf(n)[Number(img.getAttribute('data-editpic'))];
             if(p) photoUrl(p).then(url => { img.src = url; }, () => {});
         }
+        attachMentions(/** @type {HTMLTextAreaElement} */ (box.querySelector('textarea')), () => n.circle, n.mentions ?? []);
         box.scrollIntoView?.({block: 'nearest'});
         /** @type {HTMLElement} */ (box.querySelector(r ? '[name=title]' : 'textarea')).focus();
     }
@@ -570,8 +576,8 @@ class CircleFeed extends HTMLElement {
         const text = String(fd.get('text') ?? '').trim();
         const had = photosOf(n), keep = /** @type {string[]} */ (fd.getAll('keep')), files = /** @type {File[]} */ (fd.getAll('photo')).filter(f => f?.size);
         if(keep.length + files.length > CIRCLE_PHOTOS_MAX) { status.textContent = t('cpost.tooManyPhotos', {n: CIRCLE_PHOTOS_MAX}); return; }
-        /** @type {{text: string, ride?: {title: string, startAt: number, place: string}, photos?: {keep: string[], add: Array<{bytes: Uint8Array, w: number, h: number}>}}} */
-        const changes = {text};
+        /** @type {{text: string, mentions: string[], ride?: {title: string, startAt: number, place: string}, photos?: {keep: string[], add: Array<{bytes: Uint8Array, w: number, h: number}>}}} */
+        const changes = {text, mentions: mentionsIn(form.querySelector('textarea'))};
         if(n.ride) {
             const title = String(fd.get('title') ?? '').trim(), startAt = new Date(String(fd.get('start') ?? '')).getTime();
             if(!title || !Number.isFinite(startAt)) { status.textContent = t('cgroup.needs'); return; }
@@ -595,6 +601,13 @@ class CircleFeed extends HTMLElement {
             status.textContent = err instanceof Error ? err.message : String(err);
             button.disabled = false;
         }
+    }
+
+    /** A new post's text box: @ names the members of the circle chosen. @param {HTMLElement} box */
+    mentionBox(box) {
+        const text = /** @type {HTMLTextAreaElement | null} */ (box.querySelector('textarea'));
+        const form = /** @type {HTMLFormElement | null} */ (box.querySelector('form'));
+        if(text && form) attachMentions(text, () => String(new FormData(form).get('circle') ?? ''));
     }
 
     /** The announcement switch, only where this rider may post one. */
@@ -624,7 +637,8 @@ class CircleFeed extends HTMLElement {
         try {
             status.textContent = files.length ? t('cpost.sendingPhoto') : t('cpost.sending');
             const photos = files.length ? await shrinkPhotos(files) : [];
-            await shareCircles.post({circle: String(fd.get('circle') ?? ''), text, photos, announce: fd.get('announce') === 'on'});
+            const named = mentionsIn(form.querySelector('textarea'));
+            await shareCircles.post({circle: String(fd.get('circle') ?? ''), text, photos, announce: fd.get('announce') === 'on', ...(named.length ? {mentions: named} : {})});
             this.writing = false;
             xf.dispatch('circles:changed', Date.now());
             xf.dispatch('ui:toast', t('cpost.sent'));
@@ -644,7 +658,8 @@ class CircleFeed extends HTMLElement {
         button.disabled = true;
         try {
             status.textContent = t('cpost.sending');
-            await shareCircles.post({circle: String(fd.get('circle') ?? ''), text: String(fd.get('text') ?? '').trim(), challenge: chosen.event});
+            const named = mentionsIn(form.querySelector('textarea'));
+            await shareCircles.post({circle: String(fd.get('circle') ?? ''), text: String(fd.get('text') ?? '').trim(), challenge: chosen.event, ...(named.length ? {mentions: named} : {})});
             this.writing = false;
             xf.dispatch('circles:changed', Date.now());
             xf.dispatch('ui:toast', t('ccha.sent'));
@@ -674,7 +689,8 @@ class CircleFeed extends HTMLElement {
             status.textContent = route ? t('cgroup.sendingRoute') : t('cpost.sending');
             const circle = String(fd.get('circle') ?? '');
             const ride = {title, startAt, place: String(fd.get('place') ?? '').trim(), route};
-            const made = await shareCircles.post({circle, text: String(fd.get('text') ?? '').trim(), ride});
+            const named = mentionsIn(form.querySelector('textarea'));
+            const made = await shareCircles.post({circle, text: String(fd.get('text') ?? '').trim(), ride, ...(named.length ? {mentions: named} : {})});
             await planGroupRide(made).catch(() => {});
             this.writing = false;
             xf.dispatch('circles:changed', Date.now());
@@ -687,7 +703,7 @@ class CircleFeed extends HTMLElement {
 
     /** A ride a member shared: the same tile, its figures beside the map and photos. @param {CircleRide} r @param {number} i @param {import('../../daft-backend/share-circles.js').CircleComment[]} notes */
     rowHtml(r, i, notes) {
-        const n = notes.length, latest = notes.at(-1);
+        const item = r, n = notes.length, latest = notes.at(-1);
         const s = r.summary, who = whoOf(r), name = s.name || t('feed.activity');
         const figures = [sportLabelFor(s), s.distanceM ? fmtDistance(s.distanceM) : '', fmtDuration(s.durationS), typeof s.tss === 'number' ? `${Math.round(s.tss)} TSS` : ''].filter(Boolean).join(' · ');
         const extra = [
@@ -702,7 +718,7 @@ class CircleFeed extends HTMLElement {
             aria-label="${esc(t('cfeed.openAria', {who, name, date: fmtDate(s.startMs, {weekday: 'long', day: 'numeric', month: 'long'})}))}">
             ${this.headHtml(r, i, who, '')}
             ${tileHtml(r, i, text)}
-            ${latest ? `<p class="cf-post__foot"><span class="af-latest cf-latest"><span class="af-latest__who">${esc(whoOf(latest))}:</span> ${esc(latest.text)}</span></p>` : ''}
+            ${latest ? `<p class="cf-post__foot"><span class="af-latest cf-latest"><span class="af-latest__who">${esc(whoOf(latest))}:</span> ${mentionHtml(latest.text, latest.mentions, item.circle)}</span></p>` : ''}
             ${barHtml(r, i, n, this.picking === i)}
         </article></li>`;
     }
