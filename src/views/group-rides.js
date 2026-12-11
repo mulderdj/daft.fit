@@ -56,6 +56,14 @@ async function unplanGroupRide(n) {
     for(const e of await history.planEntries()) if(e.groupRide === id) await history.removeGoalEvent(e.id);
 }
 
+/** A group ride that moved (or was renamed): its day in the calendar follows, where it is. @param {CircleNote} n */
+async function replanGroupRide(n) {
+    const id = circleRideId(n);
+    if(!(await history.planEntries()).some(e => e.groupRide === id)) return;
+    await unplanGroupRide(n);
+    await planGroupRide(n);
+}
+
 /** Going or not: the answer goes to the circle, the ride in or out of the calendar. @param {CircleNote} n @param {'going' | 'no'} answer */
 async function answer(n, answer) {
     await shareCircles.rsvp(n, answer);
@@ -119,4 +127,4 @@ function answersHtml(n) {
     return `<div class="cluster cg-answers">${button('going')}${button('no')}</div>`;
 }
 
-export { goingTo, groupRideHtml, answersHtml, planGroupRide, unplanGroupRide, answer, readRoute, dayOf };
+export { goingTo, groupRideHtml, answersHtml, planGroupRide, replanGroupRide, unplanGroupRide, answer, readRoute, dayOf };

@@ -16,9 +16,8 @@ import { t } from '../i18n/index.js';
 import { esc } from './training/format.js';
 import { emblemSvg } from './emblem.js';
 import { goalsText } from './challenges-panel.js';
-import { renderSegmentSvg, renderWorkoutSvg } from './challenge-studio.js';
+import { renderWorkoutSvg } from './challenge-studio.js';
 import { decodePolyline } from '../daft-protocol/challenges.js';
-import { elevationProfileSvg } from './charts/elevation-profile.js';
 import { whoOf } from './circle-rides.js';
 
 /** @typedef {import('../daft-backend/share-circles.js').CircleNote} CircleNote */
@@ -42,30 +41,62 @@ function joinedTo(n, all = shareCircles.rsvps()) {
 }
 
 /**
- * A small picture of what the challenge asks, drawn from its signed definition
- * only (no map tiles, nothing fetched): a segment's elevation profile or its
- * line, a workout's steps.
- * @param {any} c a parsed challenge
+ * A segment's line with its heights (spread along it), for the feed tile's map; null for another kind.
+ * @param {CircleNote} n @returns {{id: string, load: () => Promise<Array<{lat: number, lon: number, altitude: number | null}>>} | null}
  */
-function thumbHtml(c) {
-    const b = c.spec?.block;
-    try {
-        if(b?.kind === 'segment' && Array.isArray(b.elevation) && b.elevation.length > 1) {
-            const e = b.elevation;
-            return elevationProfileSvg(e.map((/** @type {number} */ alt, /** @type {number} */ i) => ({d: (b.lengthM * i) / (e.length - 1), alt})), {label: t('ch.studio.profile')});
-        }
-        if(b?.kind === 'segment' && b.polyline) return renderSegmentSvg(decodePolyline(b.polyline), c.rules.title);
-        if(b?.kind === 'workout' && b.steps?.length) return renderWorkoutSvg(b.steps, t('ch.det.steps'));
-    } catch { /* a picture is a nicety */ }
-    return '';
+function challengeTrack(n) {
+    const b = challengeOf(n)?.spec?.block;
+    if(b?.kind !== 'segment' || !b.polyline) return null;
+    return {id: `seg:${b.polyline.length}:${b.polyline.slice(0, 32)}`, load: async () => {
+        const pts = decodePolyline(b.polyline), e = Array.isArray(b.elevation) ? b.elevation : [];
+        return pts.map((p, i) => ({...p, altitude: e.length > 1 ? e[Math.round((i * (e.length - 1)) / Math.max(1, pts.length - 1))] : null}));
+    }};
 }
 
-/** The card: emblem, title, tier and goals, who joined, Join. @param {CircleNote} n @param {boolean} [short] who joined as a count */
+/**
+ * The feed tile's pictures besides its photos: a segment on the map (challengeTrack),
+ * else the workout's steps; the emblem in the corner. With nothing to draw, the emblem itself.
+ * @param {CircleNote} n @returns {{art: string, badge: string}}
+ */
+function challengeArt(n) {
+    const c = challengeOf(n);
+    if(!c) return {art: '', badge: ''};
+    const b = c.spec?.block;
+    let art = '';
+    try { if(b?.kind === 'workout' && b.steps?.length) art = renderWorkoutSvg(b.steps, t('ch.det.steps')); } catch { /* a picture is a nicety */ }
+    if(!art && !challengeTrack(n)) return {art: `<span class="cc-bigemblem">${emblemSvg(c.rules, {size: 72})}</span>`, badge: ''};
+    return {art, badge: emblemSvg(c.rules, {size: 32})};
+}
+
+/** Join, or that the rider did, for the tile's bar. @param {CircleNote} n */
+function joinHtml(n) {
+    if(!challengeOf(n)) return '';
+    return joinedTo(n).mine ? `<span class="cc-joined">${esc(t('ccha.youJoined'))}</span>`
+        : `<button type="button" class="btn btn--primary cc-join" data-join>${esc(t('ccha.join'))}</button>`;
+}
+
+/** The top three, under the tile. @param {CircleNote} n */
+function standingsHtml(n) {
+    const c = challengeOf(n);
+    return c ? `<challenge-standings data-top="3" data-circle="${esc(n.circle)}" data-event="${esc(JSON.stringify(c.event))}"></challenge-standings>` : '';
+}
+
+/**
+ * The card: emblem, title, tier and goals, who joined, Join. The feed's tile
+ * (short) has the words only: its pictures, Join and standings go around them.
+ * @param {CircleNote} n @param {boolean} [short]
+ */
 function challengeHtml(n, short = false) {
     const c = challengeOf(n);
     if(!c) return '';
-    const r = c.rules, {joined, mine} = joinedTo(n), thumb = short ? thumbHtml(c) : '';
+    const r = c.rules, {joined, mine} = joinedTo(n);
     const count = t(joined.length === 1 ? 'ccha.oneJoined' : 'ccha.nJoined', {n: joined.length});
+    if(short) return `<div class="cc cc--tile">
+        <p class="cc-title">${esc(r.title)}</p>
+        <p class="cc-goals">${esc([t(`ch.tier.${r.tier}`), goalsText(c)].filter(Boolean).join(' · '))}</p>
+        ${r.description ? `<p class="cc-desc">${esc(r.description)}</p>` : ''}
+        <p class="cc-count">${esc(count)}</p>
+    </div>`;
     return `<div class="cc">
         <span class="cc-emblem" aria-hidden="true">${emblemSvg(r, {size: 56})}</span>
         <div class="cc-text">
@@ -76,8 +107,7 @@ function challengeHtml(n, short = false) {
         </div>
         ${mine ? `<p class="cc-joined">${esc(t('ccha.youJoined'))}</p>`
             : `<button type="button" class="btn btn--primary cc-join" data-join>${esc(t('ccha.join'))}</button>`}
-    </div>${short ? `${thumb ? `<div class="cc-thumb">${thumb}</div>` : ''}
-    <challenge-standings data-top="3" data-circle="${esc(n.circle)}" data-event="${esc(JSON.stringify(c.event))}"></challenge-standings>` : `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"${n.asset ? ` data-asset="${esc(JSON.stringify({sha256: n.asset.sha256, key: n.asset.key}))}"` : ''}></challenge-details>
+    </div>${`<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"${n.asset ? ` data-asset="${esc(JSON.stringify({sha256: n.asset.sha256, key: n.asset.key}))}"` : ''}></challenge-details>
     <challenge-standings data-circle="${esc(n.circle)}" data-event="${esc(JSON.stringify(c.event))}"></challenge-standings>`}`;
 }
 
@@ -100,4 +130,4 @@ async function join(n) {
     await shareCircles.rsvp(n, 'joined');
 }
 
-export { challengeOf, joinedTo, challengeHtml, join };
+export { challengeOf, joinedTo, challengeHtml, challengeArt, challengeTrack, joinHtml, standingsHtml, join };

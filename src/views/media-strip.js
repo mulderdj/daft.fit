@@ -1,10 +1,11 @@
 // @ts-check
 //
-// A post's or ride's pictures as one small thumbnail you can scroll through:
-// the route first (drawn from its track, no map tiles), then the photos. A tap
-// on a photo opens it full screen, with the others a swipe or arrow away.
+// A post's or ride's pictures as one small square you can swipe through, dots
+// below: its photos first, then the route (on the map, its height profile laid
+// over the foot), then any other picture (a challenge's). A tap on a photo
+// opens it full screen, with the others a swipe or arrow away.
 //
-//   mediaHtml(key, {photos, track})   the strip's markup (nothing when empty)
+//   mediaHtml(key, {photos, track, art, badge})    the strip's markup (nothing when empty)
 //   fillMedia(root, key, {photos, track, urlOf})   loads its photos and route
 //   openPhotoViewer(photos, start, urlOf)          full screen
 
@@ -13,19 +14,24 @@ import { esc } from './training/format.js';
 
 /** @typedef {{sha256: string, key: string, w: number, h: number}} Photo */
 
+/** @typedef {{lat: number, lon: number, altitude?: number | null}} TrackPoint */
+
 /**
  * @param {string} key which strip, for fillMedia
- * @param {{photos?: Photo[], track?: boolean}} what track: a route slide comes first
+ * @param {{photos?: Photo[], track?: boolean, art?: string, badge?: string}} what track: a route slide after the photos;
+ *   art: one more picture (markup, already safe); badge: a small mark in its corner (markup, already safe)
  */
-function mediaHtml(key, {photos = [], track = false}) {
-    const n = photos.length + (track ? 1 : 0);
+function mediaHtml(key, {photos = [], track = false, art = '', badge = ''}) {
+    const n = photos.length + (track ? 1 : 0) + (art ? 1 : 0);
     if(!n) return '';
     const map = track ? `<button type="button" class="ms-slide ms-slide--map" data-ms-map aria-label="${esc(t('media.route'))}"><span class="ms-map" data-ms-mapbox></span></button>` : '';
     const pics = photos.map((p, j) => `<button type="button" class="ms-slide" data-ms-photo="${j}" aria-label="${esc(t('media.photoOf', {n: j + 1, of: photos.length}))}">
         <img data-ms-img="${j}" width="${p.w}" height="${p.h}" alt=""></button>`).join('');
+    const extra = art ? `<span class="ms-slide ms-slide--art" data-ms-art>${art}</span>` : '';
     return `<div class="ms" data-media="${esc(key)}">
-        <div class="ms-track" data-ms-track>${map}${pics}</div>
-        ${n > 1 ? `<span class="ms-count" aria-hidden="true">1/${n}</span>` : ''}
+        <div class="ms-track" data-ms-track>${pics}${map}${extra}</div>
+        ${badge ? `<span class="ms-badge" aria-hidden="true">${badge}</span>` : ''}
+        ${n > 1 ? `<span class="ms-dots" aria-hidden="true">${Array.from({length: n}, (_, j) => `<i${j ? '' : ' class="is-on"'}></i>`).join('')}</span>` : ''}
     </div>`;
 }
 
@@ -49,14 +55,31 @@ function trackSvg(points) {
     return `<svg class="ms-route" viewBox="0 0 ${S} ${S}" role="img" aria-label="${esc(t('media.route'))}"><path d="${d}" fill="none" vector-effect="non-scaling-stroke"></path><circle cx="${sx}" cy="${sy}" r="3"></circle></svg>`;
 }
 
-/** @type {Map<string, Promise<Array<{lat: number, lon: number}>>>} */
+/**
+ * A route's height profile, from its lowest point, as a filled line: laid over
+ * the foot of the map. Nothing when the route has no heights.
+ * @param {TrackPoint[]} points
+ */
+function profileSvg(points) {
+    const alts = points.map(p => p.altitude).filter(a => typeof a === 'number' && Number.isFinite(a));
+    if(alts.length < 2) return '';
+    const step = Math.max(1, Math.floor(alts.length / 120));
+    const v = alts.filter((_, i) => i % step === 0 || i === alts.length - 1);
+    const lo = Math.min(...v), span = Math.max(1, Math.max(...v) - lo);
+    if(Math.max(...v) - lo < 1) return '';
+    const w = v.length - 1, h = 32;
+    const pts = v.map((y, i) => `${i},${(h - ((y - lo) / span) * (h - 2)).toFixed(1)}`).join(' ');
+    return `<svg class="ms-profile" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${h} ${pts} ${w},${h}"></polygon><polyline points="${pts}" vector-effect="non-scaling-stroke"></polyline></svg>`;
+}
+
+/** @type {Map<string, Promise<TrackPoint[]>>} */
 const tracks = new Map();
 
 /**
  * Loads a strip: its photos, and its route once it scrolls into view.
  * @param {ParentNode} root
  * @param {string} key
- * @param {{photos?: Photo[], track?: {id: string, load: () => Promise<Array<{lat: number, lon: number}>>} | null, urlOf: (p: Photo) => Promise<string>}} what
+ * @param {{photos?: Photo[], track?: {id: string, load: () => Promise<TrackPoint[]>} | null, urlOf: (p: Photo) => Promise<string>}} what
  */
 function fillMedia(root, key, {photos = [], track = null, urlOf}) {
     const strip = root.querySelector(`[data-media="${key}"]`);
@@ -70,7 +93,15 @@ function fillMedia(root, key, {photos = [], track = null, urlOf}) {
         const draw = () => {
             let got = tracks.get(track.id);
             if(!got) { got = track.load(); tracks.set(track.id, got); got.catch(() => tracks.delete(track.id)); }
-            got.then(pts => { box.innerHTML = trackSvg(pts); }, () => box.closest('.ms-slide')?.classList.add('is-broken'));
+            got.then(pts => {
+                // on the map where the app has one (the feed), else the line alone
+                const good = pts.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && !(p.lat === 0 && p.lon === 0));
+                const onMap = typeof customElements !== 'undefined' && !!customElements.get('route-map') && good.length > 1;
+                box.innerHTML = `${onMap ? '<route-map class="ms-rmap"></route-map>' : trackSvg(pts)}${profileSvg(pts)}`;
+                const map = /** @type {any} */ (box.querySelector('route-map'));
+                map?.setTrack({points: good});
+                map?.setMetric?.('none');   // one line: the height is below it
+            }, () => box.closest('.ms-slide')?.classList.add('is-broken'));
         };
         if(typeof IntersectionObserver === 'function') {
             const io = new IntersectionObserver(entries => { if(entries.some(e => e.isIntersecting)) { io.disconnect(); draw(); } });
@@ -78,12 +109,11 @@ function fillMedia(root, key, {photos = [], track = null, urlOf}) {
         } else draw();
     }
     const scroller = /** @type {HTMLElement | null} */ (strip.querySelector('[data-ms-track]'));
-    const count = strip.querySelector('.ms-count');
-    if(scroller && count) {
-        const n = scroller.children.length;
+    const dots = strip.querySelector('.ms-dots');
+    if(scroller && dots) {
         scroller.addEventListener('scroll', () => {
-            const at = Math.round(scroller.scrollLeft / Math.max(1, scroller.clientWidth)) + 1;
-            count.textContent = `${Math.min(n, Math.max(1, at))}/${n}`;
+            const at = Math.round(scroller.scrollLeft / Math.max(1, scroller.clientWidth));
+            [...dots.children].forEach((d, j) => d.classList.toggle('is-on', j === at));
         }, {passive: true});
     }
 }
@@ -137,4 +167,4 @@ function openPhotoViewer(photos, start, urlOf) {
     return d;
 }
 
-export { mediaHtml, fillMedia, openPhotoViewer, trackSvg };
+export { mediaHtml, fillMedia, openPhotoViewer, trackSvg, profileSvg };

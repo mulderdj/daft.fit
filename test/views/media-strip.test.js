@@ -3,7 +3,7 @@
  */
 // A tile's pictures: route then photos in one scrolling thumbnail, and the photos full screen.
 import { setLocale } from '../../src/i18n/index.js';
-import { mediaHtml, fillMedia, trackSvg, openPhotoViewer } from '../../src/views/media-strip.js';
+import { mediaHtml, fillMedia, trackSvg, profileSvg, openPhotoViewer } from '../../src/views/media-strip.js';
 
 const pic = n => ({sha256: String(n).repeat(64), key: 'k', w: 800, h: 600});
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -50,4 +50,21 @@ test('the viewer: arrow keys go round, Escape-like close removes it', async () =
     expect(d.querySelector('.pv-count').textContent).toBe('3 / 3');
     d.querySelector('[data-pv="close"]').click();
     expect(document.querySelector('dialog.pv')).toBeNull();
+});
+
+test('photos first, then the route, then another picture; a badge in the corner; dots, not a count', () => {
+    document.body.innerHTML = mediaHtml('m5', {photos: [pic(1)], track: true, art: '<svg class="x"></svg>', badge: '<svg class="b"></svg>'});
+    const kinds = [...document.querySelectorAll('.ms-slide')].map(s => (s.hasAttribute('data-ms-map') ? 'route' : s.hasAttribute('data-ms-art') ? 'art' : 'photo'));
+    expect(kinds).toEqual(['photo', 'route', 'art']);
+    expect(document.querySelector('.ms-badge svg.b')).not.toBeNull();
+    expect(document.querySelectorAll('.ms-dots i')).toHaveLength(3);
+    expect(document.querySelector('.ms-count')).toBeNull();
+});
+
+test('the height profile: from the lowest point, nothing without heights or on the flat', () => {
+    expect(profileSvg([{lat: 1, lon: 1}, {lat: 2, lon: 2}])).toBe('');
+    expect(profileSvg([{lat: 1, lon: 1, altitude: 100}, {lat: 2, lon: 2, altitude: 100}])).toBe('');
+    const svg = profileSvg([{lat: 1, lon: 1, altitude: 100}, {lat: 2, lon: 2, altitude: 300}, {lat: 3, lon: 3, altitude: 200}]);
+    expect(svg).toContain('class="ms-profile"');
+    expect(svg.match(/<polyline points="([^"]+)"/)[1]).toBe('0,32.0 1,2.0 2,17.0');
 });

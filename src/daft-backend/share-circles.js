@@ -569,6 +569,53 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return kept;
   }
 
+  /**
+   * Edits one of the rider's own notes: sent again under the same post, so it
+   * replaces the one before and keeps its comments, reactions and answers.
+   * Its photos, route and challenge stay as they were. `pinned` turns a post
+   * into an announcement (on top) or back, where the circle lets this rider.
+   * @param {CircleNote} n
+   * @param {{text?: string, pinned?: boolean, ride?: {title: string, startAt: number, place?: string}}} changes
+   */
+  async function edit(n, { text, pinned, ride } = {}) {
+    if (!isMine(n)) throw new Error('Only its writer may edit a post');
+    const c = get(n.circle);
+    if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
+    const key = keyFor(c.id, c.epoch);
+    if (!key) throw new Error('No key for this circle yet');
+    let type = n.type;
+    if (pinned !== undefined && (n.type === 'post' || n.type === 'announce')) {
+      if (pinned && !may(n.circle, getPubkey(), 'announce')) throw new Error('Only admins may pin posts here');
+      type = pinned ? 'announce' : 'post';
+    }
+    const body = String(text ?? n.text).trim().slice(0, CIRCLE_NOTE_MAX);
+    // readers find a file by its hash and key; where it lives is the writer's servers
+    /** @type {<T extends {sha256: string, key: string}>(f: T) => T & {url: string, size: number}} */
+    const file = (f) => ({ url: '', size: 0, ...f });
+    const photos = (n.photos?.length ? n.photos : n.photo ? [n.photo] : []).map(file);
+    if (!body && !photos.length && !n.ride && !n.challenge) throw new Error('Nothing to post');
+    let groupRide;
+    if (n.ride) {
+      const r = ride ?? n.ride;
+      if (!String(r.title ?? '').trim() || !Number.isSafeInteger(r.startAt)) throw new Error('A group ride needs a title and a start');
+      const route = n.ride.route ? { ...file(n.ride.route), format: n.ride.route.format, name: n.ride.route.name, distanceM: n.ride.route.distanceM, climbM: n.ride.route.climbM } : null;
+      groupRide = { title: String(r.title).trim().slice(0, 120), startAt: r.startAt, place: String(r.place ?? '').trim().slice(0, 200), route };
+    }
+    const asset = n.asset ? { url: '', size: 0, sha256: n.asset.sha256, key: n.asset.key } : null;
+    const note = { type, text: body, photo: photos[0] ?? null, ...(photos.length > 1 ? { photos } : {}),
+      ...(n.challenge ? { challenge: n.challenge } : {}), ...(asset ? { asset } : {}), ...(n.children?.length ? { children: n.children } : {}),
+      ...(groupRide ? { ride: groupRide } : {}), postedAt: n.postedAt ?? n.createdAt };
+    const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
+    const template = await buildCirclePost({ circle: n.circle, post: n.post, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
+    const result = await sharing.publish(template);
+    write(POSTS_KEY, posts().map((p) => (p.circle === n.circle && p.post === n.post ? { ...p, eventId: result.event.id } : p)));
+    const read = readCircleNote(note);
+    if (!read) throw new Error('Nothing to post');
+    const kept = /** @type {CircleNote} */ ({ circle: n.circle, post: n.post, author: getPubkey(), by, eventId: result.event.id, createdAt: result.event.created_at, ...read });
+    saveNotes([...notesAll().filter((x) => !(x.circle === n.circle && x.post === n.post)), kept]);
+    return kept;
+  }
+
   /** @param {{circle: string, post: string, author: string, eventId: string, fileSha256: string | null}} p */
   async function retract(p) {
     withdrawn.add(p.eventId);
@@ -959,6 +1006,6 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     rulesOf: (/** @type {string} */ id) => { const c = get(id); return c ? rulesOf(c) : defaultCircleRules(); },
     adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
-    sync, share, unshare, takeBack, isMine, avatarOf, setProfile, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    sync, share, unshare, takeBack, edit, isMine, avatarOf, setProfile, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
   };
 }

@@ -356,6 +356,7 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cf-compose__row .input { width: auto; flex: 1; min-width: 10rem; }
 .cf-post { display: grid; gap: var(--space-1); cursor: pointer; }
 .cf-post--pinned { border-left: var(--stripe-w, 4px) solid var(--accent); }
+.cf-post--pinned .cf-badge { background: var(--accent); }
 .cf-post__when { margin: 0; color: var(--muted); font-size: var(--text-s); }
 .cf-post__text {
     display: -webkit-box;
@@ -389,21 +390,50 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cf-post--ride { border-left: var(--stripe-w, 4px) solid var(--good, var(--accent)); }
 .cf-post--ride .cf-badge { background: var(--good, var(--accent)); }
 
-/* a challenge tile: a small picture of what it asks */
-.cc-thumb { max-width: 100%; min-width: 0; }
-.cc-thumb svg { display: block; width: 100%; max-height: 96px; }
+/* every tile alike: head; one square of pictures beside the words; the bar */
+.cf-post--shared { border-left: var(--stripe-w, 4px) solid transparent; }
+.cf-post--pinned, .cf-post--ride, .cf-post--challenge { border-left-width: var(--stripe-w, 4px); }
+.cf-pin { flex: none; width: 1.1rem; height: 1.1rem; fill: var(--accent); }
+.cf-edited { flex: none; color: var(--muted); font-size: var(--text-xs, .75rem); font-style: italic; }
+.cf-menu-btn { flex: none; margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) calc(var(--space-1) * -1) 0; }
+.cf-menu { justify-content: flex-end; gap: var(--space-2); }
+.cf-menu .btn svg { width: 1.1rem; height: 1.1rem; fill: currentColor; vertical-align: -.2em; }
+.cf-figures { margin: 0; color: var(--muted); }
 
-/* a post's preview: a thumbnail beside its title and the start of its text */
-.cf-preview { display: grid; gap: var(--space-2); min-width: 0; }
-.cf-preview--photo { grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
-.cf-preview__text { display: grid; gap: var(--space-1); min-width: 0; }
+/* the words beside the pictures: title, when, the details, the start of the text */
+.cf-preview { display: grid; gap: var(--space-3); min-width: 0; margin-top: var(--space-1); }
+.cf-preview--photo { grid-template-columns: clamp(104px, 34%, 168px) minmax(0, 1fr); align-items: start; }
+.cf-preview__text { display: grid; gap: .2rem; min-width: 0; align-content: start; }
+.cf-preview__text .cg, .cf-preview__text .cc { margin: 0; }
+.cf-preview__text .cf-post__text { margin-top: var(--space-1); color: var(--muted); }
 .cf-post__title { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .cf-preview .cf-post__text { -webkit-line-clamp: 5; }
 .cf-more { color: var(--accent); font-weight: 600; white-space: nowrap; }
 
 /* the bar under a tile: reactions, comments, going or not */
+.cf-barwrap { margin-top: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25)); }
+.cf-bar__end { display: flex; margin-left: auto; }
+.cf-bar__end .cg-answers { margin: 0; flex-wrap: nowrap; }
+.cf-bar__end .cc-join { margin: 0; }
+.cf-bar__end .cc-joined { align-self: center; margin: 0; }
+.cf-bar__icon, .cf-bar__btn .notes-icon { width: 1.25rem; height: 1.25rem; fill: currentColor; }
+/* reactions, stacked: each kind once, overlapping, then how many in all */
+.cf-stack { display: inline-flex; }
+.cf-stack__e {
+    display: inline-grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--surface-2, rgba(127, 127, 127, 0.15));
+    box-shadow: 0 0 0 2px var(--surface, #fff);
+    font-size: .95rem;
+    line-height: 1;
+}
+.cf-stack__e + .cf-stack__e { margin-left: -.5rem; }
+.cf-stack__n { margin-left: .35rem; font-weight: 600; }
+.cf-bar__num { margin-left: .25rem; font-size: var(--text-s); font-weight: 600; }
 .cf-barwrap { display: grid; gap: var(--space-1); min-width: 0; }
-.af-list > li > .cf-barwrap { padding: var(--space-1) var(--space-3) 0; }
 .cf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .cf-bar .cg-answers { margin: 0 0 0 auto; }
 .cf-bar__btn {
@@ -440,8 +470,21 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cg-answers { margin-top: .5rem; gap: .5rem; }
 .cg-answer { flex: 1; }
 
-/* a challenge: its emblem, goals, who joined, and Join */
-.cf-post--challenge { border-left: var(--stripe-w, 4px) solid var(--accent); }
+/* a challenge: gold; its emblem on the picture, goals, who joined, and Join */
+.cf-post--challenge {
+    /* gold, a little darker on a light theme and lighter on a dark one (mixed with the ink) */
+    --cf-gold: color-mix(in srgb, #E2B23A 80%, var(--ink, #000));
+    border-left: var(--stripe-w, 4px) solid var(--cf-gold);
+}
+.cf-post--challenge .cf-badge { background: var(--cf-gold); color: #1b1f24; }
+.cf-post--challenge .cc-title { color: var(--cf-gold); }
+.cf-post--challenge .cc-join { background: var(--cf-gold); border-color: var(--cf-gold); color: #1b1f24; }
+.cf-post--challenge .ms { box-shadow: inset 0 0 0 2px var(--cf-gold); }
+.cc.cc--tile { display: grid; gap: .2rem; grid-template-columns: none; margin: 0; }
+.cc--tile .cc-goals { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cc--tile .cc-desc { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cc-bigemblem { display: grid; place-items: center; width: 100%; height: 100%; }
+.cc-bigemblem svg { width: 64%; height: auto; }
 .cc { display: grid; grid-template-columns: auto 1fr; gap: .25rem .75rem; align-items: center; margin: .5rem 0; }
 .cc p { margin: 0; }
 .cc-emblem { grid-row: span 1; }
@@ -451,8 +494,8 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cc-join, .cc-joined { grid-column: 1 / -1; margin-top: .5rem; }
 .cc-joined { color: var(--good); font-weight: 600; }
 
-/* a tile's pictures: one thumbnail that scrolls (route, then photos) */
-.ms { position: relative; width: 96px; height: 96px; border-radius: var(--radius, 8px); overflow: hidden; background: var(--surface-2, rgba(127, 127, 127, 0.15)); flex: none; }
+/* a tile's pictures: one square that scrolls (photos, then the route, then a challenge's picture) */
+.ms { position: relative; width: 100%; aspect-ratio: 1; border-radius: var(--radius, 8px); overflow: hidden; background: var(--surface-2, rgba(127, 127, 127, 0.15)); flex: none; }
 .ms-track { display: flex; width: 100%; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .ms-track::-webkit-scrollbar { display: none; }
 .ms-slide { flex: 0 0 100%; height: 100%; padding: 0; border: 0; background: none; scroll-snap-align: start; cursor: zoom-in; }
@@ -460,10 +503,29 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .ms-slide img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ms-slide.is-broken { visibility: hidden; }
 .ms-map, .ms-route { display: block; width: 100%; height: 100%; }
+.ms-map { position: relative; }
+/* the route on the map: a picture, no map tools */
+.ms-rmap { position: absolute !important; inset: 0; width: 100%; height: 100% !important; pointer-events: none; }
+.ms-rmap .rm-controls, .ms-rmap .rm-zoom-controls { display: none !important; }
+/* its height profile over the foot of the map */
+.ms-profile {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 36%;
+    background: linear-gradient(to top, color-mix(in srgb, var(--surface, #fff) 70%, transparent), transparent);
+    pointer-events: none;
+}
+.ms-profile polygon { fill: var(--good, var(--accent)); fill-opacity: .35; }
+.ms-profile polyline { fill: none; stroke: var(--good, var(--accent)); stroke-width: 1.5; }
+.ms-slide--art { display: grid; place-items: center; cursor: pointer; padding: var(--space-1); }
+.ms-slide--art svg { max-width: 100%; max-height: 100%; }
+.ms-badge { position: absolute; top: 4px; right: 4px; line-height: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.ms-dots { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; justify-content: center; gap: 4px; pointer-events: none; }
+.ms-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .55); box-shadow: 0 0 2px rgba(0, 0, 0, .6); }
+.ms-dots i.is-on { background: #fff; }
 .ms-route path { stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .ms-route circle { fill: var(--good, var(--accent)); }
-.ms-count { position: absolute; right: 4px; bottom: 4px; padding: 0 .35rem; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: .7rem; pointer-events: none; }
-.cf-ridemedia { padding: var(--space-1) var(--space-3) 0; }
 
 /* a photo full screen */
 dialog.pv { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); color: #fff; }
