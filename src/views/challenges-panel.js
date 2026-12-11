@@ -23,6 +23,7 @@ import { proofHeadline } from './challenge-check.js';
 import { publishChallenge, publishEarnedAward, publishTrophies, refreshActiveProgress, verifyPost, withdrawChallenge, forgetChallenge } from './challenge-actions.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
 import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
+import { allowsSport, offeredSports } from '../sports-choice.js';
 import './challenge-studio.js';
 import './challenge-details.js';
 
@@ -409,7 +410,7 @@ class ChallengesPanel extends HTMLElement {
             <label class="field">${esc(t('ch.build.name'))}<input class="input" name="title" maxlength="${TITLE_MAX_CHARS}" value="${esc(r.title)}" required></label>
             <label class="field">${esc(t('ch.build.description'))}<textarea class="input" name="description" rows="2" maxlength="${DESCRIPTION_MAX_BYTES}">${esc(r.description ?? '')}</textarea></label>
             <fieldset class="rm--choices"><legend>${esc(t('ch.build.sport'))}</legend>
-              ${['cycling', 'running'].map((sp) => `<label class="rm--check"><input type="radio" name="sport" value="${sp}" ${r.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}</fieldset>
+              ${['cycling', 'running'].map((sp) => `<label class="rm--check" data-sport-only="${sp}"><input type="radio" name="sport" value="${sp}" ${r.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}</fieldset>
             <fieldset class="rm--choices"><legend>${esc(t('ch.build.rim'))}</legend>
               ${TIERS.map((tier) => `<label class="rm--check"><input type="radio" name="tier" value="${tier}" ${r.tier === tier ? 'checked' : ''}> <span>${esc(t(`ch.tier.${tier}`))}</span></label>`).join('')}</fieldset>
             <fieldset class="rm--choices ch-shapes"><legend>${esc(t('ch.build.emblem'))}</legend>
@@ -628,7 +629,7 @@ class ChallengesPanel extends HTMLElement {
           step: 2,
           template: arg,
           goals: { ...tpl.goals },
-          rules: { id: newChallengeId(), title: '', description: '', tier: 'bronze', sport: tpl.sport, emblem: { shape: 'hexagon', color: COLORS[0] } },
+          rules: { id: newChallengeId(), title: '', description: '', tier: 'bronze', sport: allowsSport(tpl.sport) ? tpl.sport : offeredSports()[0], emblem: { shape: 'hexagon', color: COLORS[0] } },
         };
         this.render();
         return;

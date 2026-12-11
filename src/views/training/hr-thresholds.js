@@ -58,7 +58,7 @@ class HrThresholds extends HTMLElement {
         const garmin = this._store.garmin();
         const est = this._estimate ?? null;
         const row = (sport, label) => `
-            <div class="settings-tile">
+            <div class="settings-tile" data-sport-only="${sport}">
                 <label for="lthr-${sport}" class="settings-tile--label">${esc(label)}</label>
                 <input id="lthr-${sport}" class="settings-tile--input input" name="${sport}" type="number" min="80" max="230" step="1"
                        inputmode="numeric" value="${esc(own[sport] ?? '')}" placeholder="${garmin[sport] ? esc(t('settings.fromGarmin', {value: garmin[sport]})) : 'bpm'}">
@@ -69,14 +69,14 @@ class HrThresholds extends HTMLElement {
                 <p class="settings-tile--hint">${esc(t('settings.thresholdsHint'))}</p>
                 ${row('cycling', t('settings.lthrCycling'))}
                 ${row('running', t('settings.lthrRunning'))}
-                <div class="settings-tile">
+                <div class="settings-tile" data-sport-only="running">
                     <label for="lt-pace" class="settings-tile--label">${esc(t('settings.ltPaceRunning'))}</label>
                     <input id="lt-pace" class="settings-tile--input input" name="runningPace" type="text" inputmode="decimal" autocomplete="off"
                            pattern="\\d{1,2}[:.,']\\d{1,2}" value="${own.runningPace ? fmtPace(own.runningPace) : ''}"
                            placeholder="${est ? esc(t('settings.paceEstimated', {pace: fmtPace(est.pace)})) : 'm:ss'}" aria-describedby="lt-pace-hint">
                     <span class="settings-tile--unit">/km</span>
                 </div>
-                <p class="settings-tile--hint" id="lt-pace-hint">${est
+                <p class="settings-tile--hint" id="lt-pace-hint" data-sport-only="running">${est
                     ? `${esc(t('settings.ltPaceEstimatedHint', {runs: est.runs, pace: fmtPace(est.pace)}))} <button type="button" class="btn btn--quiet hr-thresholds__use" data-use-pace="${est.pace}">${esc(t('common.use'))}</button>`
                     : esc(t('settings.ltPaceDefaultHint'))}</p>
                 ${this._paceError ? `<p class="settings-tile--hint hr-thresholds__error" role="alert">${esc(t('settings.ltPaceError'))}</p>` : ''}
