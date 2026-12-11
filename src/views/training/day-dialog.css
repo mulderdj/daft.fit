@@ -164,3 +164,8 @@
     background-color: var(--surface-2);
 }
 }
+
+/* an event's route: on the map, its height profile over the foot (media-strip.js), and its figures */
+.dd-route { margin-top: var(--space-2); }
+.dd-route .ms { width: 100%; max-width: 420px; aspect-ratio: 16 / 9; }
+.dd-route__figures { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-s); }

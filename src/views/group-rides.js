@@ -14,6 +14,7 @@ import { dateLocale, t } from '../i18n/index.js';
 import { circleRideId, circleOf, whoOf, fmtDistance, fmtClimb } from './circle-rides.js';
 import { esc } from './training/format.js';
 import { xf } from '../functions.js';
+import { routeForEvent } from '../training/event-route.js';
 
 /** @typedef {import('./circle-rides.js').CircleNote} CircleNote */
 /** @typedef {{author: string, by: string}} Rider */
@@ -48,7 +49,19 @@ async function planGroupRide(n) {
     await history.addGoalEvent(dayOf(r.startAt), {
         name: r.title, priority: 'C', eventType: 'group-ride',
         notes: [time, r.place, circleOf(n)].filter(Boolean).join(' · ').slice(0, 500),
+        // its route goes along, so the calendar draws it (also offline, or out of the circle)
+        route: await groupRouteOf(n),
     }, id);
+}
+
+/** A group ride's route, small, for its calendar event; null without one (or when it can't be had). @param {CircleNote} n */
+async function groupRouteOf(n) {
+    const route = n.ride?.route;
+    if(!route) return null;
+    try {
+        const read = readRoute(await shareCircles.fetchFile(route), `route.${route.format}`);
+        return routeForEvent(read.track, {name: read.name || route.name, distanceM: route.distanceM, climbM: route.climbM});
+    } catch { return null; }
 }
 
 /** Takes a group ride out of the rider's calendar. @param {CircleNote} n */
@@ -147,4 +160,4 @@ if(typeof window !== 'undefined') {
     });
 }
 
-export { changedText, goingTo, groupRideHtml, answersHtml, planGroupRide, replanGroupRide, unplanGroupRide, answer, readRoute, dayOf };
+export { changedText, groupRouteOf, goingTo, groupRideHtml, answersHtml, planGroupRide, replanGroupRide, unplanGroupRide, answer, readRoute, dayOf };
