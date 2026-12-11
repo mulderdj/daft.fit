@@ -41,8 +41,12 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled true
+            // not shrunk yet: the app's own Capacitor plugins have no keep rules, and a
+            // shrunk build was never tried on a phone
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // the same fixed key as every dev build, so a release installs over them as an update
+            if (debugKeystore) signingConfig signingConfigs.debug
         }
     }
 }

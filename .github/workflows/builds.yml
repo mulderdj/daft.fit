@@ -2,8 +2,12 @@
 # the web app (Docker image), the Android
 # debug APK, the Linux AppImage and .rpm, and the Windows installer,
 # portable .exe and zip. Started by hand (Actions > Builds > Run workflow) or
-# by a version tag (v0.2.0). The files end up as one download on the run,
-# kept 3 days; nothing is published.
+# by a version tag (v0.2.0).
+#   By hand: dev builds, one download on the run, kept 1 day.
+#   A tag: a release. The Android APK is the release build, signed with the
+#   same key as every dev build (so it installs as an update); the files are
+#   published as a GitHub Release with notes from the merged pull requests.
+# Either way the parts are deleted at the end: Actions storage stays small.
 
 name: Builds
 
@@ -42,10 +46,12 @@ jobs:
           retention-days: 1
 
   android:
-    name: Android (debug APK)
+    name: Android (APK)
     runs-on: ubuntu-latest
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      # a tag builds the release APK
+      DAFT_ANDROID_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,7 +79,7 @@ jobs:
         run: |
           want=$(keytool -exportcert -keystore "$DAFT_DEBUG_KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
-          got=$("$signer" verify --print-certs release/[0-9]*/*-android-debug.apk | sed -n 's/^.*certificate SHA-256 digest: //p' | head -n 1)
+          got=$("$signer" verify --print-certs release/[0-9]*/*-android*.apk | sed -n 's/^.*certificate SHA-256 digest: //p' | head -n 1)
           echo "key $want, APK $got"
           [ -n "$got" ] && [ "$want" = "$got" ] || { echo "::error::The APK is signed with another key"; exit 1; }
       - uses: actions/upload-artifact@v4
@@ -121,6 +127,9 @@ jobs:
     name: All builds, one download
     needs: [docker, android, linux, windows]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write     # the GitHub Release
+      actions: write      # deleting the parts
     steps:
       - uses: actions/checkout@v4
       - id: v
@@ -136,8 +145,27 @@ jobs:
           find parts -type f -exec mv -t "release/${{ steps.v.outputs.version }}/" {} +
           ls -la "release/${{ steps.v.outputs.version }}"
       - run: node scripts/release.mjs --sums-only
+      # a tag: a GitHub Release (its files don't count against Actions storage)
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME is not package.json's v$v"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" release/"$v"/* --repo "$GITHUB_REPOSITORY" --title "DAFT.fit $v" --generate-notes --verify-tag
       - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         with:
           name: daft-fit-${{ steps.v.outputs.version }}-build${{ github.run_number }}
           path: release/${{ steps.v.outputs.version }}/
-          retention-days: 3
+          retention-days: 1
+      # the parts were only for this job
+      - name: Delete the parts
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name | startswith("part-")) | .id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+          done

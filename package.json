@@ -1,7 +1,7 @@
 {
   "name": "daft-fit",
   "productName": "DAFT.fit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DAFT.fit — local-first training & telemetry engine with a decentralized Nostr + Blossom backend",
   "main": "electron/main.cjs",
   "license": "MIT",
@@ -22,6 +22,7 @@
     "android": "vite build && cap sync android",
     "android:open": "npm run android && cap open android",
     "android:apk": "npm run android && cd android && JAVA_HOME=${JAVA_HOME_ANDROID:-$HOME/.local/share/flatpak/app/com.google.AndroidStudio/current/active/files/extra/jbr} ./gradlew -q assembleDebug",
+    "android:apk:release": "npm run android && cd android && JAVA_HOME=${JAVA_HOME_ANDROID:-$HOME/.local/share/flatpak/app/com.google.AndroidStudio/current/active/files/extra/jbr} ./gradlew -q assembleRelease",
     "preview": "vite preview",
     "check:visual": "node test/visual/check.js",
     "desktop": "vite build && node electron/write-config.cjs && electron .",
