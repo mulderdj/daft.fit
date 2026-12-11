@@ -395,6 +395,13 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cf-post--pinned, .cf-post--ride, .cf-post--challenge { border-left-width: var(--stripe-w, 4px); }
 .cf-pin { flex: none; width: 1.1rem; height: 1.1rem; fill: var(--accent); }
 .cf-edited { flex: none; color: var(--muted); font-size: var(--text-xs, .75rem); font-style: italic; }
+/* @names: marked in the text; a post naming the rider has an @ until opened; the members to pick */
+.mention { color: var(--accent); font-weight: 600; }
+.cf-mention { flex: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--accent); color: var(--on-accent, #000); font-size: var(--text-xs, .75rem); font-weight: 700; }
+.mention-list { margin: calc(var(--space-1) * -1) 0 0; border: 1px solid var(--border, rgba(127, 127, 127, .3)); border-radius: var(--radius-s, 6px); background: var(--surface); overflow: hidden; }
+.mention-list[hidden] { display: none; }
+.mention-list__item { min-height: 44px; display: flex; align-items: center; padding: 0 var(--space-3); cursor: pointer; }
+.mention-list__item[aria-selected="true"] { background: var(--surface-2); }
 .cf-updated { flex: none; padding: 0 var(--space-1); border-radius: var(--radius-pill, 999px); background: var(--warn); color: #000; font-size: var(--text-xs, .75rem); font-weight: 600; }
 /* editing a post: its photos, each kept unless unticked */
 .cf-editpics { display: flex; flex-wrap: wrap; gap: var(--space-2); }

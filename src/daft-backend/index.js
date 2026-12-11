@@ -125,6 +125,9 @@ async function refreshCircles() {
     // posts others changed: told once (group-rides.js moves the calendar, the feed marks them)
     const updated = shareCircles.takeUpdates();
     if (updated.length) xf.dispatch('circles:updated', updated);
+    // the rider named with @: told once (mentions.js)
+    const named = shareCircles.takeMentions();
+    if (named.length) xf.dispatch('circles:mentioned', named);
   } catch (err) {
     circlesAt = 0;
     console.warn(':circles :refresh', err instanceof Error ? err.message : '');

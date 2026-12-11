@@ -39,6 +39,7 @@ import './ride-cards.js';
 import './run-cards.js';
 import { trackOf } from '../../daft-backend/segment-crop.js';
 import { elevationProfileSvg } from '../charts/elevation-profile.js';
+import { attachMentions, mentionsIn, mentionHtml } from '../mentions.js';
 
 /** @param {any} s */
 const hasFix = (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon);
@@ -81,7 +82,11 @@ class CircleRidePage extends HTMLElement {
             const form = /** @type {HTMLFormElement} */ (e.target), ride = this.ride;
             const box = /** @type {HTMLTextAreaElement} */ (form.elements.namedItem('text'));
             if(!ride || !box.value.trim()) return;
-            await this.act(form.querySelector('button'), async () => { await shareCircles.addComment(ride, box.value); box.value = ''; });
+            await this.act(form.querySelector('button'), async () => {
+                await shareCircles.addComment(ride, box.value, {mentions: mentionsIn(box)});
+                box.value = '';
+                box.dataset.mentions = '{}';
+            });
         }, signal);
         // opened from a link while the app starts: the rides can be read a moment later
         for(const ev of ['daft:identity', 'circles:changed']) xf.sub(ev, () => {
@@ -202,7 +207,7 @@ class CircleRidePage extends HTMLElement {
         const photo = !n.photo ? '' : this.state === 'ready' ? `<button type="button" class="cr-photo-btn" data-cr-photo="0"><img class="cr-photo" src="${esc(this.photo)}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who: whoOf(n)}))}"></button>${galleryHtml(photosOf(n), 1)}`
             : this.state === 'failed' ? `<div class="rp-problem"><p>${esc(t('cpost.photoFailed'))}</p><button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`
             : `<div class="cr-photo cr-photo--wait" style="aspect-ratio:${n.photo.w}/${n.photo.h}" role="status" aria-label="${esc(t('cride.loading'))}"></div>`;
-        return `<section class="card cr-note">${n.ride ? groupRideHtml(n) : ''}${n.type === 'challenge' ? challengeHtml(n) : ''}${n.text ? `<p class="cr-note__text">${esc(n.text)}</p>` : ''}${photo}</section>${this.routeHtml(n)}`;
+        return `<section class="card cr-note">${n.ride ? groupRideHtml(n) : ''}${n.type === 'challenge' ? challengeHtml(n) : ''}${n.text ? `<p class="cr-note__text">${mentionHtml(n.text, n.mentions, n.circle)}</p>` : ''}${photo}</section>${this.routeHtml(n)}`;
     }
 
     render() {
@@ -287,10 +292,15 @@ class CircleRidePage extends HTMLElement {
         if(!box || !this.ride) return;
         const when = (/** @type {number} */ s) => new Date(s * 1000).toLocaleString(dateLocale(), {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
         const list = commentsOn(this.ride);
+        // opened: no longer marked changed or naming the rider
+        shareCircles.markSeen?.(this.ride);
+        const typing = /** @type {HTMLTextAreaElement | null} */ (this.querySelector('.dd-comment-form textarea'));
+        const ride = this.ride;
+        if(typing) attachMentions(typing, () => ride.circle);
         box.innerHTML = list.length === 0 ? `<p class="card__note">${esc(t('cride.noComments'))}</p>` : `<ul class="dd-list dd-comments list-reset">${list.map(c => `
             <li class="list-row dd-comment"><div class="list-row__main">
                 <div class="list-row__meta"><b>${esc(whoOf(c))}</b> · ${esc(when(c.createdAt))}</div>
-                <div class="dd-comment__text">${esc(c.text)}</div></div>
+                <div class="dd-comment__text">${mentionHtml(c.text, c.mentions, this.ride?.circle ?? '')}</div></div>
                 ${shareCircles.isMine(c) ? `<button type="button" class="btn btn--quiet" data-cr-delete="${esc(c.id)}" aria-label="${esc(t('dd.deleteComment'))}">${esc(t('common.delete'))}</button>` : ''}
             </li>`).join('')}</ul>`;
     }

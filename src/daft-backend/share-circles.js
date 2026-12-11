@@ -43,6 +43,7 @@ import {
   readCircleNote,
   readCirclePostFile,
   readCirclePhotos,
+  readMentions,
   readCircleRules,
   sealForSelf,
   unwrapCircleMessage,
@@ -71,7 +72,7 @@ import { redactedFit } from './share-posts.js';
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
 /** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary, file: {sha256: string, key: string} | null, photos?: import('../daft-protocol/circles.js').ReadPhoto[]}} CircleRide */
-/** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string, rsvp?: 'going' | 'no' | 'joined', react?: import('../daft-protocol/circles.js').CircleReact}} CircleComment on: the ride's coordinate; rsvp: an answer to a group ride or a challenge, without text; react: a reaction, without text */
+/** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string, rsvp?: 'going' | 'no' | 'joined', react?: import('../daft-protocol/circles.js').CircleReact, mentions?: string[]}} CircleComment on: the ride's coordinate; rsvp: an answer to a group ride or a challenge, without text; react: a reaction, without text */
 /** @typedef {import('../daft-protocol/circles.js').ReadNote & {circle: string, post: string, author: string, by: string, eventId: string, createdAt: number}} CircleNote a post that isn't a ride: also a group ride */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
 
@@ -92,6 +93,8 @@ const COMMENTS_MAX = 300;
 const NOTES_KEY = 'daftfit:share:circle-notes.v1';
 // posts of others that changed since the rider last opened them (coordinates, sealed)
 const UPDATED_KEY = 'daftfit:share:circle-updated.v1';
+// posts where others named the rider (in the post or a comment on it), until opened (coordinates, sealed)
+const MENTIONED_KEY = 'daftfit:share:circle-mentioned.v1';
 // members' profile photos (sealed: they hold file keys), and what this rider last put in each circle
 const PROFILES_KEY = 'daftfit:share:circle-profiles.v1';
 const MY_PROFILE_KEY = 'daftfit:share:circle-profile-mine.v1';
@@ -522,9 +525,9 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * @param {{circle: string, text?: string, photo?: {bytes: Uint8Array, w: number, h: number} | null,
    *   photos?: Array<{bytes: Uint8Array, w: number, h: number}> | null, announce?: boolean,
    *   ride?: {title: string, startAt: number, place?: string, route?: {bytes: Uint8Array, format: 'gpx' | 'tcx' | 'fit', name?: string, distanceM: number, climbM?: number | null} | null},
-   *   challenge?: any, challengeAsset?: Uint8Array | null, challengeChildren?: any[]}} args challenge: a signed challenge definition (kind 30009) for the circle to join
+   *   challenge?: any, challengeAsset?: Uint8Array | null, challengeChildren?: any[], mentions?: string[]}} args mentions: members named with @; challenge: a signed challenge definition (kind 30009) for the circle to join
    */
-  async function post({ circle, text = '', photo = null, photos = null, announce = false, ride, challenge, challengeAsset = null, challengeChildren }) {
+  async function post({ circle, text = '', photo = null, photos = null, announce = false, ride, challenge, challengeAsset = null, challengeChildren, mentions = [] }) {
     const pictures = photos ?? (photo ? [photo] : []);
     const c = get(circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
@@ -561,7 +564,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const id = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
     const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
     const type = /** @type {'post' | 'announce' | 'ride' | 'challenge'} */ (ride ? 'ride' : challenge ? 'challenge' : announce ? 'announce' : 'post');
-    const note = { type, text: body, photo: file, ...(files.length > 1 ? { photos: files } : {}), ...(challenge ? { challenge } : {}), ...(asset ? { asset } : {}), ...(children?.length ? { children } : {}),
+    const named = namedIn(circle, mentions);
+    const note = { type, text: body, photo: file, ...(named.length ? { mentions: named } : {}), ...(files.length > 1 ? { photos: files } : {}), ...(challenge ? { challenge } : {}), ...(asset ? { asset } : {}), ...(children?.length ? { children } : {}),
       ...(ride ? { ride: { title: String(ride.title).trim().slice(0, 120), startAt: ride.startAt, place: String(ride.place ?? '').trim().slice(0, 200), route } } : {}) };
     const template = await buildCirclePost({ circle, post: id, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
@@ -580,9 +584,9 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * top) or back, where the circle lets this rider.
    * @param {CircleNote} n
    * @param {{text?: string, pinned?: boolean, ride?: {title: string, startAt: number, place?: string},
-   *   photos?: {keep: string[], add?: Array<{bytes: Uint8Array, w: number, h: number}>}}} changes
+   *   photos?: {keep: string[], add?: Array<{bytes: Uint8Array, w: number, h: number}>}, mentions?: string[]}} changes
    */
-  async function edit(n, { text, pinned, ride, photos: pics } = {}) {
+  async function edit(n, { text, pinned, ride, photos: pics, mentions } = {}) {
     if (!isMine(n)) throw new Error('Only its writer may edit a post');
     const c = get(n.circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
@@ -613,6 +617,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const note = { type, text: body, photo: photos[0] ?? null, ...(photos.length > 1 ? { photos } : {}),
       ...(n.challenge ? { challenge: n.challenge } : {}), ...(asset ? { asset } : {}), ...(n.children?.length ? { children: n.children } : {}),
       ...(groupRide ? { ride: groupRide } : {}), postedAt: n.postedAt ?? n.createdAt };
+    const named = namedIn(n.circle, mentions ?? n.mentions ?? []);
+    if (named.length) Object.assign(note, { mentions: named });
     const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
     const template = await buildCirclePost({ circle: n.circle, post: n.post, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
@@ -869,17 +875,18 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return by;
   }
 
-  /** Comments on a ride or note, for everyone in its circle. @param {CircleRide | CircleNote} ride @param {string} text */
-  async function addComment(ride, text) {
+  /** Comments on a ride or note, for everyone in its circle. @param {CircleRide | CircleNote} ride @param {string} text @param {{mentions?: string[]}} [opts] mentions: members named with @ */
+  async function addComment(ride, text, { mentions = [] } = {}) {
     const c = get(ride.circle);
     const key = c?.status === 'active' && c.epoch ? keyFor(c.id, c.epoch) : null;
     if (!c?.epoch || !key) throw new Error('Not an active member of this circle');
     const body = String(text).trim().slice(0, CIRCLE_COMMENT_MAX);
     if (!body) throw new Error('Nothing to send');
     const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
-    const { event } = await sharing.publish(await buildCircleComment({ ride, epoch: c.epoch, key, text: body, by, nowS: nowS() }));
+    const named = namedIn(c.id, mentions);
+    const { event } = await sharing.publish(await buildCircleComment({ ride, epoch: c.epoch, key, text: body, by, nowS: nowS(), mentions: named }));
     saveComments([...allComments().filter((x) => x.id !== event.id),
-      { id: event.id, on: circlePostCoordinate(ride), author: event.pubkey, by, createdAt: event.created_at, text: body }]);
+      { id: event.id, on: circlePostCoordinate(ride), author: event.pubkey, by, createdAt: event.created_at, text: body, ...(named.length ? { mentions: named } : {}) }]);
   }
 
   /** Deletes one of the rider's own comments. @param {string} id */
@@ -956,6 +963,9 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     saveRides(keep(before, found));
     saveNotes(keep(beforeNotes, foundNotes));
     noteUpdates(beforeNotes, notesAll());
+    const knew = new Set(beforeNotes.map((n) => n.eventId));
+    noteMentions(notesAll().filter((n) => !knew.has(n.eventId) && !isMine(n) && n.mentions?.includes(getPubkey()))
+      .map((n) => ({ post: n, by: n.by, comment: false })));
     return JSON.stringify([rides(), notesAll()]) !== was;
   }
 
@@ -976,12 +986,56 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     sealPieces(UPDATED_KEY, [...new Set([...updatedAll(), ...changed.map(circlePostCoordinate)])].slice(-200));
     untold = [...untold.filter((u) => !changed.some((c) => circlePostCoordinate(c) === circlePostCoordinate(u))), ...changed];
   }
+  /** The members of a circle among these keys (no one else can be named there). @param {string} circle @param {string[]} keys */
+  function namedIn(circle, keys) {
+    const c = get(circle);
+    const members = c ? new Set(activeMembers(c)) : new Set();
+    return readMentions(keys).filter((k) => members.has(k));
+  }
+  /**
+   * A circle's members to name with @: each with the name they last used in it
+   * (their posts and comments), else their short key; the rider too when `all`.
+   * @param {string} circle @param {{all?: boolean}} [opts] @returns {Array<{pubkey: string, name: string}>}
+   */
+  function memberNames(circle, { all = false } = {}) {
+    const c = get(circle);
+    if (!c) return [];
+    const said = [...rides(), ...notesAll()].filter((p) => p.circle === circle)
+      .map((p) => /** @type {{author: string, by: string, createdAt: number}} */ (p));
+    const on = new Set([...rides(), ...notesAll()].filter((p) => p.circle === circle).map(circlePostCoordinate));
+    said.push(...allComments().filter((x) => on.has(x.on)));
+    return activeMembers(c).filter((pk) => all || pk !== getPubkey()).map((pk) => {
+      if (pk === getPubkey() && String(getName() ?? '').trim()) return { pubkey: pk, name: String(getName()).trim().slice(0, NAME_MAX) };
+      const last = said.filter((p) => p.author === pk && p.by).sort((a, b) => b.createdAt - a.createdAt)[0];
+      return { pubkey: pk, name: last?.by ?? `${pk.slice(0, 8)}…${pk.slice(-4)}` };
+    });
+  }
+  /** @returns {string[]} */
+  const mentionedAll = () => openPieces(MENTIONED_KEY);
+  /** mentions not told yet (this session) @type {Array<{post: CircleRide | CircleNote, by: string, comment: boolean}>} */
+  let untoldMentions = [];
+  /** @param {Array<{post: CircleRide | CircleNote, by: string, comment: boolean}>} found */
+  function noteMentions(found) {
+    if (!found.length) return;
+    sealPieces(MENTIONED_KEY, [...new Set([...mentionedAll(), ...found.map((m) => circlePostCoordinate(m.post))])].slice(-200));
+    untoldMentions = [...untoldMentions, ...found];
+  }
+  /** Whether someone named the rider on this post since they opened it. @param {{circle: string, post: string, author: string}} x */
+  const isMentioned = (x) => mentionedAll().includes(circlePostCoordinate(x));
+  /** The mentions not told yet, each once. */
+  function takeMentions() {
+    const out = untoldMentions;
+    untoldMentions = [];
+    return out;
+  }
+
   /** Whether others changed this post since the rider opened it. @param {{circle: string, post: string, author: string}} x */
   const isUpdated = (x) => updatedAll().includes(circlePostCoordinate(x));
   /** The rider opened it: no longer marked changed. @param {{circle: string, post: string, author: string}} x */
   function markSeen(x) {
-    const k = circlePostCoordinate(x), all = updatedAll();
+    const k = circlePostCoordinate(x), all = updatedAll(), named = mentionedAll();
     if (all.includes(k)) sealPieces(UPDATED_KEY, all.filter((c) => c !== k));
+    if (named.includes(k)) sealPieces(MENTIONED_KEY, named.filter((c) => c !== k));
   }
   /** The changed posts not told yet, each once. @returns {CircleNote[]} */
   function takeUpdates() {
@@ -1018,6 +1072,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const still = new Set([...rides(), ...notesAll()].map(circlePostCoordinate));
     const next = [...new Map([...before, ...found].map((c) => [c.id, c])).values()].filter((c) => still.has(c.on) && !withdrawn.has(c.id)
       && !gone.some((d) => d.pubkey === c.author && d.tags.some((t) => t[0] === 'e' && t[1] === c.id)));
+    noteMentions(found.filter((c) => !isMine(c) && c.mentions?.includes(getPubkey()) && on.has(c.on))
+      .map((c) => ({ post: /** @type {CircleRide | CircleNote} */ (on.get(c.on)), by: c.by, comment: true })));
     if (next.length === before.length && next.every((c) => have.has(c.id))) return false;
     saveComments(next);
     return true;
@@ -1048,6 +1104,6 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     rulesOf: (/** @type {string} */ id) => { const c = get(id); return c ? rulesOf(c) : defaultCircleRules(); },
     adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
-    sync, share, unshare, takeBack, edit, isUpdated, markSeen, takeUpdates, isMine, avatarOf, setProfile, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    sync, share, unshare, takeBack, edit, isUpdated, markSeen, takeUpdates, isMentioned, takeMentions, memberNames, isMine, avatarOf, setProfile, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
   };
 }
