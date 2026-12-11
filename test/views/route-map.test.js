@@ -9,6 +9,7 @@ import { RidePage } from '../../src/views/analysis/ride-page.js';
 import { RideChart } from '../../src/views/analysis/ride-chart.js';
 import { UPlotCard } from '../../src/views/training/uplot-chart.js';
 import { RIDE_TILES } from '../../src/layout/tiles.js';
+import { cameraOf, vectorStyleUrl, setVectorLoader } from '../../src/views/charts/vector-basemap.js';
 
 const { workout, rideOf } = require('../analysis/fixtures.js');
 
@@ -22,6 +23,7 @@ function makeCtx() {
         restore: rec('restore'),
         scale: rec('scale'),
         fillRect: rec('fillRect'),
+        clearRect: rec('clearRect'),
         beginPath: rec('beginPath'),
         moveTo: rec('moveTo'),
         lineTo: rec('lineTo'),
@@ -241,6 +243,88 @@ describe('<route-map> component', () => {
         expect(map.full).toBe(false);
         expect(map.classList.contains('is-full')).toBe(false);
         expect(map.$zoomControls.hidden).toBe(true);
+    });
+});
+
+describe('vector maps', () => {
+    // a MapLibre stand-in: records the camera, loads at once
+    const maps = [];
+    class FakeMap {
+        constructor(o) { this.o = o; this.cams = []; this.handlers = {}; maps.push(this); setTimeout(() => this.handlers.load?.(), 0); }
+        on(ev, fn) { this.handlers[ev] = fn; }
+        jumpTo(c) { this.cams.push(c); }
+        resize() {}
+        remove() { this.removed = true; }
+    }
+    beforeEach(() => { maps.length = 0; setVectorLoader(async () => ({Map: FakeMap})); });
+    const online = on => Object.defineProperty(navigator, 'onLine', {value: on, configurable: true});
+    const track = [{lat: 45.18, lon: 5.72}, {lat: 45.20, lon: 5.75}];
+
+    test('the canvas view becomes a MapLibre camera one zoom level lower', () => {
+        const {x: cx, y: cy} = projectPoint(45.19, 5.73);
+        const cam = cameraOf({cx, cy, zoom: 13});
+        expect(cam.zoom).toBe(12);
+        expect(cam.center[0]).toBeCloseTo(5.73, 6);
+        expect(cam.center[1]).toBeCloseTo(45.19, 6);
+    });
+
+    test('styles: OpenFreeMap light and dark; MapTiler only with a key, and the key encoded', () => {
+        expect(vectorStyleUrl('vector', true)).toBe('https://tiles.openfreemap.org/styles/liberty');
+        expect(vectorStyleUrl('vector', false)).toBe('https://tiles.openfreemap.org/styles/dark');
+        expect(vectorStyleUrl('maptiler', true, '')).toBeNull();
+        expect(vectorStyleUrl('maptiler', true, ' a&b ')).toBe('https://api.maptiler.com/maps/outdoor-v4/style.json?key=a%26b');
+        expect(vectorStyleUrl('osm', true)).toBeNull();
+    });
+
+    test('Vector: the map behind the canvas follows it, the canvas lets it show through, raster tiles are not fetched', async () => {
+        online(true);
+        const map = new RouteMap();
+        document.body.append(map);
+        map.setMapStyle('vector');
+        map.setTrack({points: track});
+        await flush(); await flush();
+        expect(maps).toHaveLength(1);
+        expect(maps[0].o).toMatchObject({interactive: false, style: expect.stringContaining('openfreemap')});
+        expect(map.querySelector('.rm-vector')).toBe(map.firstElementChild);
+        lastCtx.calls.length = 0;
+        map.setCursor({lat: 45.19, lon: 5.73});
+        expect(lastCtx.calls.some(c => c[0] === 'clearRect')).toBe(true);
+        expect(lastCtx.calls.some(c => c[0] === 'drawImage')).toBe(false);
+        expect(maps[0].cams.at(-1).center[1]).toBeCloseTo(45.19, 1);
+        expect(lastCtx.calls.some(c => c[0] === 'fillText' && String(c[1]).includes('OpenFreeMap'))).toBe(true);
+
+        // another style lets the vector map go
+        map.setMapStyle('osm');
+        expect(maps[0].removed).toBe(true);
+        expect(map.querySelector('.rm-vector')).toBeNull();
+    });
+
+    test('offline, or MapTiler without a key: the plain grid, no vector map', async () => {
+        online(false);
+        const map = new RouteMap();
+        document.body.append(map);
+        map.setMapStyle('vector');
+        map.setTrack({points: track});
+        online(true);
+        delete document.body.dataset.mapApiKey;
+        map.setMapStyle('maptiler');
+        await flush();
+        expect(maps).toHaveLength(0);
+        expect(map.querySelector('.rm-vector')).toBeNull();
+    });
+
+    test('MapLibre failing to load (no WebGL): the canvas carries on as before', async () => {
+        setVectorLoader(async () => { throw new Error('no WebGL'); });
+        online(true);
+        const map = new RouteMap();
+        document.body.append(map);
+        map.setMapStyle('vector');
+        map.setTrack({points: track});
+        await flush(); await flush();
+        lastCtx.calls.length = 0;
+        map.setCursor({lat: 45.19, lon: 5.73});
+        expect(lastCtx.calls.some(c => c[0] === 'fillRect')).toBe(true);
+        expect(lastCtx.calls.some(c => c[0] === 'clearRect')).toBe(false);
     });
 });
 

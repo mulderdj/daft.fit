@@ -1318,6 +1318,9 @@ dialog.picker[open] {
     dialog.picker[open] { animation: none; }
 }
 
+/* the Vector / MapTiler map style: MapLibre behind the route map's canvas */
+route-map > .rm-vector { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+
 /* Settings > Sports: with one sport chosen, the other's pickers, settings and cards are hidden (sports-choice.js) */
 :root[data-sports="cycling"] [data-sport-only="running"],
 :root[data-sports="cycling"] [data-sport-only="multisport"],
