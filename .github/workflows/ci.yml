@@ -1,9 +1,10 @@
 name: CI
 
-# every push, on any branch, and every pull request
+# every push, on any branch, and every pull request; or by hand (Actions > CI > Run workflow)
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -74,3 +75,39 @@ jobs:
           name: android-test-reports
           path: android/app/build/reports/tests
           retention-days: 7
+
+  # every page at phone, tablet and desktop sizes, dark, light and outdoor, with the
+  # simulated rider: console errors, sideways scrolling, small tap targets, text out
+  # of its tile, ride data lost on rotating (test/visual/check.js). Pull requests and
+  # by hand only: about 8 minutes, and each push already runs the rest twice.
+  visual:
+    name: Visual checks (every page, size and theme)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      # the Chrome the runner comes with (playwright-core brings no browser)
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Ubuntu 24.04 blocks the user namespaces Chrome's sandbox needs
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Dev server
+        run: |
+          npx vite --port 1234 --strictPort > vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:1234/ > /dev/null && exit 0; sleep 1; done
+          cat vite.log; exit 1
+      - name: Visual checks
+        run: npm run check:visual -- --url http://localhost:1234 --langs en
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: visual-check-screenshots
+          path: test/visual/out
+          retention-days: 3
