@@ -3,7 +3,8 @@
 // <challenge-standings data-circle="…" data-event="…signed challenge…">: the
 // challenge's leaderboard inside one circle — the medals its members chose to
 // publish, each member's best, best first. Shown only in the circle; built from
-// that circle's members only. Read-only.
+// that circle's members only. Read-only. data-top="3": the first three only, for
+// the feed's tile, and nothing at all while nobody has a medal.
 
 import { t } from '../i18n/index.js';
 import { parseChallenge } from '../daft-protocol/challenges.js';
@@ -32,8 +33,11 @@ class ChallengeStandings extends HTMLElement {
     const members = (shareCircles.get?.(circle)?.members ?? [])
       .filter((/** @type {any} */ m) => m.status === 'member').map((/** @type {any} */ m) => m.pubkey);
     if (!c || !members.length) { this.innerHTML = ''; return; }
-    this.innerHTML = `<h5 class="rm--h">${esc(t('ch.board.title'))}</h5><p class="rm--note">${esc(t('ch.board.loading'))}</p>`;
-    const rows = await challengeStore.standings(c.coordinate, members, { spec: c.spec, tier: c.rules.tier }).catch(() => []);
+    const top = Number(this.dataset.top) || 0;
+    this.innerHTML = top ? '' : `<h5 class="rm--h">${esc(t('ch.board.title'))}</h5><p class="rm--note">${esc(t('ch.board.loading'))}</p>`;
+    const all = await challengeStore.standings(c.coordinate, members, { spec: c.spec, tier: c.rules.tier }).catch(() => []);
+    const rows = top ? all.slice(0, top) : all;
+    if (top && !rows.length) { this.innerHTML = ''; return; }
     const b = c.spec?.block;
     const kind = b?.kind ?? 'classic';
     const metric = b?.kind === 'totals' || b?.kind === 'best_effort' ? b.metric : undefined;
@@ -45,7 +49,7 @@ class ChallengeStandings extends HTMLElement {
           <span class="ch-board__value">${esc(r.value !== null && kind !== 'quest' && kind !== 'classic' ? formatBlockValue(kind, metric, r.value) : '')}</span>
         </li>`).join('')}</ol>`
         : `<p class="rm--note">${esc(t('ch.board.none'))}</p>`}
-      <p class="rm--note">${esc(t('ch.board.note'))}</p>`;
+      ${top ? '' : `<p class="rm--note">${esc(t('ch.board.note'))}</p>`}`;
   }
 }
 

@@ -58,7 +58,8 @@ describe('icon sprite', () => {
 
     test('no emoji used as an icon', () => {
         const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-        const found = Object.entries(TEXT).filter(([, text]) => emoji.test(text)).map(([file]) => file);
+        // reactions are content the rider sends, not icons: they live in one file
+        const found = Object.entries(TEXT).filter(([file, text]) => emoji.test(text) && file !== path.join('src', 'views', 'reactions.js')).map(([file]) => file);
         expect(found).toEqual([]);
     });
 });

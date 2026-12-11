@@ -388,6 +388,23 @@ test('group rides: a route along, encrypted; going or not, the newest answer cou
   assert.equal([...bob.circles.comments().values()].flat().length, 0, 'an answer is no comment');
   await assert.rejects(bob.circles.rsvp(bob.circles.notes().find((n) => n.type !== 'ride') ?? { ...made, type: 'post' }, 'going'), /group ride/);
 
+  // reactions: the newest of each rider counts, "none" takes one back, and they are neither comments nor answers
+  const on = `30078:${made.author}:daft.fit:circle:${circle.id}:${made.post}`;
+  await owner.circles.react(seen, 'fire');
+  await cas.circles.react(cas.circles.notes()[0], 'like');
+  await cas.circles.react(cas.circles.notes()[0], 'clap');
+  await owner.circles.react(seen, 'none');
+  await owner.circles.react(seen, 'heart');
+  await bob.circles.refresh();
+  assert.deepEqual(bob.circles.reactions().get(on).map((r) => [r.by, r.react]).sort(), [['Ann', 'heart'], ['Cas', 'clap']]);
+  await cas.circles.react(cas.circles.notes()[0], 'none');
+  await bob.circles.refresh();
+  assert.deepEqual(bob.circles.reactions().get(on).map((r) => r.by), ['Ann']);
+  assert.equal([...bob.circles.comments().values()].flat().length, 0, 'a reaction is no comment');
+  assert.equal(bob.circles.rsvps().get(on).length, 2, 'a reaction is no answer');
+  assert.ok(!JSON.stringify(w.net.wire).includes('heart'), 'a reaction readable on the relay');
+  await assert.rejects(bob.circles.react(seen, 'thumbs'), /reaction/);
+
   // only admins may invite: a member's ride is no longer shown, and a new one refused
   await owner.circles.setRules(circle.id, { rides: 'admins' });
   await bob.circles.refresh();

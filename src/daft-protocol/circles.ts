@@ -87,6 +87,10 @@ export interface CircleNote {
 }
 /** An answer without text: to a group ride, going or not; to a challenge, joined. */
 export type CircleRsvp = "going" | "no" | "joined";
+/** A reaction to a post, without text; "none" takes the rider's back. Versions before reactions skip it. */
+export const CIRCLE_REACTIONS = ["like", "heart", "fire", "clap", "strong"] as const;
+export type CircleReact = (typeof CIRCLE_REACTIONS)[number] | "none";
+const isReact = (x: unknown): x is CircleReact => x === "none" || (CIRCLE_REACTIONS as readonly unknown[]).includes(x);
 /** A ride (summary) or a note. Versions before notes skip a post without a summary. */
 export interface CirclePostPayload { v: number; summary?: SharedSummary; file?: CirclePostFile | null; note?: CircleNote; claim?: CirclePostClaim; /** the rider's name, for the circle only */ by?: string }
 
@@ -297,11 +301,12 @@ export const circlePostCoordinate = (r: { circle: string; post: string; author: 
 
 /** An encrypted comment on a circle post, ready to sign. Bound to that post. */
 export async function buildCircleComment(
-  { ride, epoch, key, text, by, nowS, rsvp }: { ride: { circle: string; post: string; author: string }; epoch: string; key: string; text: string; by: string; nowS: number;
-    /** an answer to a group ride, without text: versions before group rides skip it */ rsvp?: CircleRsvp },
+  { ride, epoch, key, text, by, nowS, rsvp, react }: { ride: { circle: string; post: string; author: string }; epoch: string; key: string; text: string; by: string; nowS: number;
+    /** an answer to a group ride, without text: versions before group rides skip it */ rsvp?: CircleRsvp;
+    /** a reaction, without text: versions before reactions skip it */ react?: CircleReact },
 ): Promise<Template> {
   const a = circlePostCoordinate(ride);
-  const body = JSON.stringify({ v: CIRCLE_POST_VERSION, text, ...(by ? { by } : {}), ...(rsvp ? { rsvp } : {}) });
+  const body = JSON.stringify({ v: CIRCLE_POST_VERSION, text, ...(by ? { by } : {}), ...(rsvp ? { rsvp } : {}), ...(react ? { react } : {}) });
   const { nonce, ciphertext } = await aesGcmEncrypt(enc.encode(body), base64ToBytes(key), enc.encode(a));
   return {
     kind: CIRCLE_COMMENT_KIND,
@@ -316,7 +321,7 @@ export async function openCircleComment<R extends { circle: string; post: string
   event: SignedEvent,
   rides: ReadonlyMap<string, R>,
   keyFor: (circle: string, epoch: string) => string | null,
-): Promise<{ on: string; author: string; createdAt: number; text: string; by: string; rsvp?: CircleRsvp } | null> {
+): Promise<{ on: string; author: string; createdAt: number; text: string; by: string; rsvp?: CircleRsvp; react?: CircleReact } | null> {
   try {
     if (event.kind !== CIRCLE_COMMENT_KIND || !verifyEvent(event as never)) return null;
     const a = event.tags.find((t) => t[0] === "a")?.[1] ?? "";
@@ -328,8 +333,10 @@ export async function openCircleComment<R extends { circle: string; post: string
     const p = JSON.parse(dec.decode(await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(a))));
     const text = typeof p?.text === "string" ? p.text.trim().slice(0, CIRCLE_COMMENT_MAX) : "";
     const rsvp = p?.rsvp === "going" || p?.rsvp === "no" || p?.rsvp === "joined" ? (p.rsvp as CircleRsvp) : null;
-    if (p?.v !== CIRCLE_POST_VERSION || (!text && !rsvp)) return null;
-    return { on: a, author: event.pubkey, createdAt: event.created_at, text: rsvp ? "" : text, by: typeof p.by === "string" ? p.by : "", ...(rsvp ? { rsvp } : {}) };
+    const react = isReact(p?.react) ? p.react : null;
+    if (p?.v !== CIRCLE_POST_VERSION || (!text && !rsvp && !react)) return null;
+    return { on: a, author: event.pubkey, createdAt: event.created_at, text: rsvp || react ? "" : text, by: typeof p.by === "string" ? p.by : "",
+      ...(rsvp ? { rsvp } : react ? { react } : {}) };
   } catch {
     return null;
   }

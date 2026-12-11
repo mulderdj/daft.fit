@@ -16,6 +16,7 @@
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   CIRCLE_COMMENT_KIND,
+  CIRCLE_REACTIONS,
   CIRCLE_COMMENT_MAX,
   CIRCLE_MAX_MEMBERS,
   CIRCLE_NOTE_MAX,
@@ -64,7 +65,7 @@ import { redactedFit } from './share-posts.js';
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
 /** @typedef {{circle: string, post: string, author: string, by: string, eventId: string, createdAt: number, summary: import('../daft-protocol/share-privacy.js').SharedSummary, file: {sha256: string, key: string} | null}} CircleRide */
-/** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string, rsvp?: 'going' | 'no' | 'joined'}} CircleComment on: the ride's coordinate; rsvp: an answer to a group ride or a challenge, without text */
+/** @typedef {{id: string, on: string, author: string, by: string, createdAt: number, text: string, rsvp?: 'going' | 'no' | 'joined', react?: import('../daft-protocol/circles.js').CircleReact}} CircleComment on: the ride's coordinate; rsvp: an answer to a group ride or a challenge, without text; react: a reaction, without text */
 /** @typedef {import('../daft-protocol/circles.js').ReadNote & {circle: string, post: string, author: string, by: string, eventId: string, createdAt: number}} CircleNote a post that isn't a ride: also a group ride */
 /** @typedef {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void, removeItem?: (k: string) => void}} KV */
 
@@ -664,6 +665,45 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   }
 
   /**
+   * The reactions on each post or ride, by its coordinate: each member's newest
+   * one counts, and "none" (taken back) is left out.
+   * @returns {Map<string, {author: string, by: string, react: import('../daft-protocol/circles.js').CircleReact, createdAt: number}[]>}
+   */
+  function reactions() {
+    /** @type {Map<string, Map<string, {author: string, by: string, react: import('../daft-protocol/circles.js').CircleReact, createdAt: number}>>} */
+    const by = new Map();
+    for (const c of allComments()) {
+      if (!c.react) continue;
+      const of = by.get(c.on) ?? new Map();
+      if ((of.get(c.author)?.createdAt ?? -1) <= c.createdAt) of.set(c.author, { author: c.author, by: c.by, react: c.react, createdAt: c.createdAt });
+      by.set(c.on, of);
+    }
+    return new Map([...by].map(([k, v]) => [k, [...v.values()].filter((r) => r.react !== 'none')]));
+  }
+
+  /**
+   * Reacts to a post or ride; "none" takes the rider's reaction back. An
+   * earlier reaction of the rider's is withdrawn.
+   * @param {CircleRide | CircleNote} post @param {import('../daft-protocol/circles.js').CircleReact} react
+   */
+  async function react(post, react) {
+    if (react !== 'none' && !CIRCLE_REACTIONS.includes(/** @type {any} */ (react))) throw new Error('Not a reaction');
+    const c = get(post.circle);
+    const key = c?.status === 'active' && c.epoch ? keyFor(c.id, c.epoch) : null;
+    if (!c?.epoch || !key) throw new Error('Not an active member of this circle');
+    const on = circlePostCoordinate(post);
+    const before = allComments().filter((x) => x.on === on && x.react && isMine(x));
+    const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
+    const { event } = await sharing.publish(await buildCircleComment({ ride: post, epoch: c.epoch, key, text: '', by, nowS: nowS(), react }));
+    saveComments([...allComments().filter((x) => !before.some((b) => b.id === x.id)),
+      { id: event.id, on, author: event.pubkey, by, createdAt: event.created_at, text: '', react }]);
+    for (const b of before) {
+      withdrawn.add(b.id);
+      await sharing.publish({ kind: 5, created_at: nowS(), content: 'Reaction changed', tags: [['e', b.id], ['k', String(CIRCLE_COMMENT_KIND)]] }).catch(() => null);
+    }
+  }
+
+  /**
    * Going or not, to a group ride; joined, to a challenge. An earlier answer
    * of the rider's is taken back.
    * @param {CircleNote} ride @param {'going' | 'no' | 'joined'} answer
@@ -696,7 +736,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   /** The comments on each ride last seen, oldest first, by the ride's coordinate. @returns {Map<string, CircleComment[]>} */
   function comments() {
     const by = new Map();
-    for (const c of allComments()) if (!c.rsvp) by.set(c.on, [...(by.get(c.on) ?? []), c]);
+    for (const c of allComments()) if (!c.rsvp && !c.react) by.set(c.on, [...(by.get(c.on) ?? []), c]);
     return by;
   }
 
@@ -839,6 +879,6 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     rulesOf: (/** @type {string} */ id) => { const c = get(id); return c ? rulesOf(c) : defaultCircleRules(); },
     adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
-    sync, share, unshare, takeBack, isMine, feed, rides, notes, post, rsvps, rsvp, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    sync, share, unshare, takeBack, isMine, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
   };
 }

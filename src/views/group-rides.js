@@ -97,20 +97,26 @@ function readRoute(bytes, fileName = '') {
 function groupRideHtml(n, short = false) {
     const r = n.ride;
     if(!r) return '';
-    const {going, mine} = goingTo(n);
+    const {going} = goingTo(n);
     const when = new Date(r.startAt).toLocaleString(dateLocale(), {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
     const route = r.route ? [r.route.name, fmtDistance(r.route.distanceM), r.route.climbM ? `↑ ${fmtClimb(r.route.climbM)}` : ''].filter(Boolean).join(' · ') : '';
-    const open = r.startAt > Date.now();
-    const button = (/** @type {'going' | 'no'} */ to) => `<button type="button" class="btn ${mine === to ? 'btn--primary' : 'btn--secondary'} cg-answer"
-        data-rsvp="${to}" aria-pressed="${mine === to}">${esc(t(to === 'going' ? 'cgroup.going' : 'cgroup.notGoing'))}</button>`;
     return `<div class="cg">
         <p class="cg-title">${esc(r.title)}</p>
         <p class="cg-when">${esc(when)}</p>
         ${r.place ? `<p class="cg-place">${esc(t('cgroup.meet', {place: r.place}))}</p>` : ''}
         ${route ? `<p class="cg-route">${esc(route)}</p>` : ''}
         <p class="cg-count">${esc(t(going.length === 1 ? 'cgroup.oneGoing' : 'cgroup.nGoing', {n: going.length}))}${short || !going.length ? '' : `: ${esc(going.map(g => whoOf(g)).join(', '))}`}</p>
-        ${open ? `<div class="cluster cg-answers">${button('going')}${button('no')}</div>` : ''}
+        ${short ? '' : answersHtml(n)}
     </div>`;
 }
 
-export { goingTo, groupRideHtml, planGroupRide, unplanGroupRide, answer, readRoute, dayOf };
+/** Going or not, while the ride is still to come; nothing after. @param {CircleNote} n */
+function answersHtml(n) {
+    if(!n.ride || n.ride.startAt <= Date.now()) return '';
+    const {mine} = goingTo(n);
+    const button = (/** @type {'going' | 'no'} */ to) => `<button type="button" class="btn ${mine === to ? 'btn--primary' : 'btn--secondary'} cg-answer"
+        data-rsvp="${to}" aria-pressed="${mine === to}">${esc(t(to === 'going' ? 'cgroup.going' : 'cgroup.notGoing'))}</button>`;
+    return `<div class="cluster cg-answers">${button('going')}${button('no')}</div>`;
+}
+
+export { goingTo, groupRideHtml, answersHtml, planGroupRide, unplanGroupRide, answer, readRoute, dayOf };
