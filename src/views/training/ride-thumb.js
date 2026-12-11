@@ -82,7 +82,7 @@ class RideThumb extends HTMLElement {
         if(!p) { this.hidden = true; return; }
         this.hidden = false;
         this.classList.toggle('rt--map', p.track.length > 0);
-        this.innerHTML = `${p.track.length ? '<route-map class="rt-map"></route-map>' : ''}${p.plot ? plotSvg(p.plot) : ''}`;
+        this.innerHTML = `${p.track.length ? '<route-map class="rt-map" preview></route-map>' : ''}${p.plot ? plotSvg(p.plot) : ''}`;
         const map = /** @type {any} */ (this.querySelector('route-map'));
         // the line over the map's foot (feed.css: 38 %): the route fitted above it
         if(map && p.plot) map.fitBottom = 0.38;

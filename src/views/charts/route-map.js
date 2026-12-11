@@ -522,6 +522,8 @@ class RouteMap extends HTMLElement {
         this._chart = null;
         /** a preview's graph over its foot, as a share of its height: the trace is fitted above it */
         this.fitBottom = 0;
+        /** a small picture (a feed tile's): map tiles, never a vector map of its own (set by the page, or the attribute) */
+        this.preview = this.hasAttribute('preview');
         this._courseMuted = false;
         /** @type {Array<number | null>} */
         this._grades = [];
@@ -1293,6 +1295,9 @@ class RouteMap extends HTMLElement {
      * @param {string} style
      */
     _vectorFor(style) {
+        // a preview (a feed tile's, a card's) draws the map tiles instead: a WebGL map each would
+        // ask for its style and tiles again and again, and a browser has room for some 16 of them
+        if(this.preview || this.hasAttribute('preview')) { if(this._vector) { this._vector.destroy(); this._vector = null; } return null; }
         const online = typeof navigator === 'undefined' || navigator.onLine !== false;
         const url = MAP_PROVIDERS[style]?.vector && online ? vectorStyleUrl(style, isLightMap(), currentMapConfig(style).apiKey) : null;
         if(this._vector && this._vector.url !== url) { this._vector.destroy(); this._vector = null; }

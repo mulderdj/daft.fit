@@ -260,6 +260,26 @@ describe('vector maps', () => {
     const online = on => Object.defineProperty(navigator, 'onLine', {value: on, configurable: true});
     const track = [{lat: 45.18, lon: 5.72}, {lat: 45.20, lon: 5.75}];
 
+    test('a preview never starts a vector map of its own (a WebGL map each, ~16 to a browser): map tiles instead', async () => {
+        online(true);
+        const thumb = document.createElement('route-map');
+        thumb.setAttribute('preview', '');
+        document.body.append(thumb);
+        thumb.setMapStyle('vector');
+        thumb.setTrack({points: track});
+        await flush(); await flush();
+        expect(maps).toHaveLength(0);
+        expect(thumb.querySelector('.rm-vector')).toBeNull();
+        // the full map does
+        const full = new RouteMap();
+        document.body.append(full);
+        full.setMapStyle('vector');
+        full.setTrack({points: track});
+        await flush(); await flush();
+        expect(maps).toHaveLength(1);
+        thumb.remove(); full.remove();
+    });
+
     test('the canvas view becomes a MapLibre camera one zoom level lower', () => {
         const {x: cx, y: cy} = projectPoint(45.19, 5.73);
         const cam = cameraOf({cx, cy, zoom: 13});
