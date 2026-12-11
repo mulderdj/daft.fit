@@ -31,6 +31,7 @@ import { upsertWellnessDay, getWellnessDays, wellnessRecordId } from '../connect
 import { healthOver, withHealth } from '../daft-backend/phone-records.js';
 import { rideSummary, SUMMARY_VERSION } from './summary.js';
 import { fitToSamples } from './fit-records.js';
+import { cropFit } from './crop-ride.js';
 import { matchRide } from './plan.js';
 import { isGoalEvent, normalizeGoalEvent, goalEventsFromPlan } from './season.js';
 import { mergeRides } from './merge.js';
@@ -695,6 +696,58 @@ function durationOnly(meta, {ftp, weight, lthr, runningPace} = {}) {
     return {...s, unreadable: true};
 }
 
+// --- crop -----------------------------------------------------------------------
+
+// the summary of a ride again from its (cropped or restored) .fit, with what
+// the old one knew: name, workout, sport, FTP, weight and frozen thresholds;
+// kept where the old one was (this device's rides or the imported ones)
+async function resummarize(id, blob) {
+    const own = await idb.get(SUMMARIES, id);
+    const old = own ?? await idb.get(EXTERNAL, id);
+    if(!old) return null;
+    const meta = {id, name: old.name ?? null, workoutId: old.workoutId ?? null,
+        ...(old.sport ? {sport: old.sport} : {}), ...(old.subSport ? {subSport: old.subSport} : {})};
+    const s = await summaryFromFit(blob, meta, {ftp: old.ftp > 0 ? old.ftp : undefined, weight: old.weight > 0 ? old.weight : undefined,
+        ...(old.lthr > 0 ? {lthr: old.lthr} : {}), ...(old.runningPace > 0 ? {runningPace: old.runningPace} : {})});
+    if(!s) return null;
+    const next = {...old, ...s, id};
+    await idb.put(own ? SUMMARIES : EXTERNAL, next);
+    return next;
+}
+
+// keeps only fromMs..toMs of a ride whose .fit is on this device; the
+// original stays with it, so the crop can be undone (a second crop starts
+// from the cropped file, the undo still goes back to the very first)
+async function cropRide(id, fromMs, toMs) {
+    const rec = await idb.get('activity', id);
+    if(!rec?.blob) throw new Error('Only an activity whose file is on this device can be cropped');
+    const view = cropFit(await toDataView(rec.blob), fromMs, toMs);
+    const blob = new Blob([new Uint8Array(view.buffer, view.byteOffset, view.byteLength)], {type: 'application/octet-stream'});
+    const durationS = Math.round((toMs - fromMs) / 1000);
+    await idb.put('activity', {...rec, blob, original: rec.original ?? rec.blob, originalSummary: rec.original ? rec.originalSummary : rec.summary,
+        cropped: {fromMs, toMs}, ...(rec.summary ? {summary: {...rec.summary, timestamp: toMs, duration: durationS}} : {})});
+    const s = await resummarize(id, blob);
+    changed();
+    return s;
+}
+
+// the ride as it was recorded, before any crop
+async function uncropRide(id) {
+    const rec = await idb.get('activity', id);
+    if(!rec?.original) return null;
+    const {original, originalSummary, cropped, ...rest} = rec;
+    await idb.put('activity', {...rest, blob: original, ...(originalSummary ? {summary: originalSummary} : {})});
+    const s = await resummarize(id, original);
+    changed();
+    return s;
+}
+
+// whether a ride can be cropped here, and whether it was
+async function cropState(id) {
+    const rec = await idb.get('activity', id).catch(() => null);
+    return {canCrop: Boolean(rec?.blob), cropped: rec?.cropped ?? null};
+}
+
 // summaries for rides that have none of the current version yet, from the
 // .fit files on this device
 async function backfill({ftp, weight, onProgress = () => {}} = {}) {
@@ -1059,6 +1112,9 @@ const history = Object.freeze({
     summaryFor,
     backfill,
     recordRide,
+    cropRide,
+    uncropRide,
+    cropState,
     planEntries,
     planRevision,
     changePlan,

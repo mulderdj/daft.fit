@@ -72,6 +72,28 @@ describe('opening a ride', () => {
         expect(el.textContent).not.toMatch(/NaN|undefined/);
     });
 
+    test('Crop activity: offered when the file is on this device; a crop reads the ride again', async () => {
+        const ride = {...rideOf(workout()), laps: [], start: SUMMARIES.r1.start};
+        const plain = page(source({rides: {r1: ride}}));
+        await plain.open('r1'); await flush();
+        expect(plain.querySelector('ride-crop')).toBeNull();          // a source that can't crop (the phone's)
+
+        const cropRide = jest.fn(async () => {});
+        const cropState = jest.fn(async () => ({canCrop: true, cropped: null}));
+        const src = {...source({rides: {r1: ride}}), cropState, cropRide, uncropRide: jest.fn()};
+        const el = page(src);
+        await el.open('r1'); await flush();
+        const crop = el.querySelector('ride-crop');
+        expect(crop.querySelector('[data-crop="save"]')).not.toBeNull();
+        const input = crop.querySelector('[name="cropTo"]');
+        input.value = '600';
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+        crop.querySelector('[data-crop="save"]').click();
+        await flush(); await flush();
+        expect(cropRide).toHaveBeenCalledWith('r1', SUMMARIES.r1.start, SUMMARIES.r1.start + 600_000);
+        expect(cropState).toHaveBeenCalledTimes(2);   // the page read the ride again
+    });
+
     test('uses sport-aware run wording when opening a running activity', async () => {
         SUMMARIES['run-1'] = {id: 'run-1', name: 'Tempo 8 km', day: '2026-11-21', start: Date.UTC(2026, 10, 21, 7), duration: 2400, sport: 'running', distance: 8000};
         const el = page(source({rides: {'run-1': {samples: steady({withPower: false}), pauses: [], laps: []}}, hold: true}));

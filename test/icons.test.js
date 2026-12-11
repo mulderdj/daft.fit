@@ -29,7 +29,7 @@ const named = text => [
 
 // drawings that are not icons: charts, the logo, QR codes
 // emblem: the generated challenge badge art, not an icon
-const NOT_ICONS = /class="(about__logo|ri-arc__svg|rt-plot|graph--bar-group|emblem|cs-seg-svg|elev-svg|ms-route)|id="moxy-svg"/;
+const NOT_ICONS = /class="(about__logo|ri-arc__svg|rt-plot|graph--bar-group|emblem|cs-seg-svg|elev-svg|ms-route|rc-svg)|id="moxy-svg"/;
 
 describe('icon sprite', () => {
     test('every listed Material icon exists in the bundled package', () => {

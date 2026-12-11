@@ -305,3 +305,35 @@ describe('deleting a ride', () => {
         expect((await history.ratings()).has('garmin-5')).toBe(false);
     });
 });
+
+describe('cropping a ride', () => {
+    test('keeps the chosen part, sums it again, and undoes back to the recording', async () => {
+        const t = Date.UTC(2026, 11, 1, 8);
+        await idb.put('activity', {id: 'c1', blob: fitBlob(t, 1800), summary: {id: 'c1', name: 'Forgot Stop', timestamp: t + 1800_000, duration: 1800}});
+        const whole = await summaryFromFit(fitBlob(t, 1800), {id: 'c1', name: 'Forgot Stop'}, {ftp: 250, weight: 70});
+        await idb.put('rideSummaries', {...whole, rpeNote: 'kept'});
+        expect(await history.cropState('c1')).toEqual({canCrop: true, cropped: null});
+
+        const cut = await history.cropRide('c1', t + 300_000, t + 900_000);
+        expect(cut.duration).toBe(601);
+        expect(cut.name).toBe('Forgot Stop');
+        expect(cut.rpeNote).toBe('kept');
+        expect(cut.tss).toBeLessThan(whole.tss);
+        expect((await history.cropState('c1')).cropped).toEqual({fromMs: t + 300_000, toMs: t + 900_000});
+        expect((await idb.get('activity', 'c1')).summary.duration).toBe(600);
+        const {view} = await history.rideFile('c1');
+        expect(fit.FITjs.decode(view).filter(r => r.name === 'record')).toHaveLength(601);
+
+        // cropping again starts from the cropped file; undo goes back to the recording
+        await history.cropRide('c1', t + 300_000, t + 600_000);
+        const back = await history.uncropRide('c1');
+        expect(back.duration).toBe(whole.duration);
+        expect(await history.cropState('c1')).toEqual({canCrop: true, cropped: null});
+        expect((await idb.get('activity', 'c1')).summary.duration).toBe(1800);
+    });
+
+    test('a ride without its file here cannot be cropped', async () => {
+        await expect(history.cropRide('nope', 0, 600_000)).rejects.toThrow(/on this device/);
+        expect(await history.cropState('nope')).toEqual({canCrop: false, cropped: null});
+    });
+});
