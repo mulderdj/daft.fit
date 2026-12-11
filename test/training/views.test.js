@@ -165,6 +165,18 @@ describe('day dialog', () => {
         expect(el.querySelector('[data-delete-ride]')).toBeNull();
     });
 
+    test('an accepted group ride opens from the calendar, with its route and climb', () => {
+        document.body.innerHTML = '<day-dialog></day-dialog>';
+        const el = document.querySelector('day-dialog');
+        el.actions = {addPlanEntry: jest.fn()};
+        const id = 'circle:c1:ab:dd';
+        el.open('2026-11-27', {...data, plan: [...data.plan, {id: 'g1', day: '2026-11-27', name: 'Sunday loop', priority: 'C', eventType: 'group-ride', groupRide: id}]});
+        const opened = jest.fn();
+        window.addEventListener('ride:open', e => opened(e.detail), {once: true});
+        el.querySelector(`[data-open-group="${id}"]`).click();
+        expect(opened).toHaveBeenCalledWith({id, from: 'training'});
+    });
+
     test('a day that is over has no workout picker; today still has', () => {
         document.body.innerHTML = '<day-dialog></day-dialog>';
         const el = document.querySelector('day-dialog');

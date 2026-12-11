@@ -6,6 +6,7 @@ const mockState = {circles: [], rides: [], comments: new Map()};
 const mockRefresh = jest.fn(async () => {});
 const mockPost = jest.fn(async () => {});
 const mockRsvp = jest.fn(async () => {});
+const mockReact = jest.fn(async () => {});
 const mockCh = {defs: [], kept: jest.fn()};
 const mockPlan = {entries: [], add: jest.fn(async () => {}), remove: jest.fn(async () => {})};
 jest.mock('../../src/training/history.js', () => ({history: {
@@ -24,6 +25,10 @@ jest.mock('../../src/daft-backend/index.js', () => ({
             rsvps: () => mockState.rsvps ?? new Map(),
             rsvp: (...a) => mockRsvp(...a),
             comments: () => mockState.comments,
+            reactions: () => mockState.reactions ?? new Map(),
+            react: (...a) => mockReact(...a),
+            fetchFile: () => new Promise(() => {}),
+            avatarOf: a => (mockState.avatars ?? {})[a] ?? null,
         };
     },
     refreshCircles: () => mockRefresh(),
@@ -188,7 +193,7 @@ describe('<circle-feed>', () => {
         form.querySelector('textarea').value = 'Who rides Sunday?';
         form.requestSubmit();
         await new Promise(r => setTimeout(r, 0));
-        expect(mockPost).toHaveBeenCalledWith({circle: ID, text: 'Who rides Sunday?', photo: null, announce: false});
+        expect(mockPost).toHaveBeenCalledWith({circle: ID, text: 'Who rides Sunday?', photos: [], announce: false});
         expect(el.querySelector('[data-post-form]')).toBeNull();
 
         mockState.may = true;
@@ -222,6 +227,18 @@ describe('<circle-feed>', () => {
         expect(opened).toHaveBeenCalledWith({id: `circle:${ID}:${'ab'.repeat(32)}:${'d'.repeat(32)}`, from: 'training'});
     });
 
+    test('a member who put a photo in the circle: it loads over their letter; without one, the letter', () => {
+        mockState.rides = [ride(), ride({post: 'e'.repeat(32), author: 'cd'.repeat(32), by: 'Cas'})];
+        mockState.avatars = {['ab'.repeat(32)]: {sha256: 'a'.repeat(64), key: 'k'}};
+        const el = mount();
+        const [withPhoto, without] = el.querySelectorAll('.af-avatar');
+        expect(withPhoto.querySelector(`img[data-avatar="${'ab'.repeat(32)}"]`)).not.toBeNull();
+        expect(withPhoto.querySelector('.af-avatar__letter').textContent).toBe('B');
+        expect(without.querySelector('img')).toBeNull();
+        expect(without.textContent).toBe('C');
+        mockState.avatars = undefined;
+    });
+
     test('names from others are text, never markup; without a name, the short ID', () => {
         mockState.rides = [ride({by: '<img src=x>'}, {name: '"><img src=y>'}), ride({by: ''})];
         const el = mount();
@@ -234,8 +251,76 @@ describe('<circle-feed>', () => {
         const c = (by, text) => ({id: text, author: 'a', by, createdAt: 1, text});
         mockState.comments = new Map([[`30078:${'ab'.repeat(32)}:daft.fit:circle:${ID}:${'d'.repeat(32)}`, [c('Ann', 'First'), c('Cas', '<b>Last</b>')]]]);
         const el = mount();
-        expect(el.querySelector('.cf-notes').textContent).toBe('2');
+        expect(el.querySelector('.cf-bar [data-open]').textContent.trim()).toBe('2');
+        expect(el.querySelector('.cf-bar [data-open]').getAttribute('aria-label')).toBe('Comments: 2');
         expect(el.querySelector('.cf-latest').textContent).toBe('Cas: <b>Last</b>');
+    });
+
+    test('a post previews: its first line as the title, the start of the text, read more, the photo as a thumbnail', () => {
+        const long = `Sunday recap\n${'We rode along the river and over the hill. '.repeat(10)}`;
+        mockState.notes = [
+            {circle: ID, post: '1'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'x', type: 'post', text: long, photo: {sha256: 'f'.repeat(64), key: 'k', w: 800, h: 600}, createdAt: 2},
+            {circle: ID, post: '2'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'y', type: 'post', text: 'One line only', photo: null, createdAt: 1},
+        ];
+        const el = mount();
+        const [first, second] = el.querySelectorAll('.cf-post');
+        expect(first.querySelector('.cf-post__title').textContent).toBe('Sunday recap');
+        const text = first.querySelector('.cf-post__text').textContent;
+        expect(text.length).toBeLessThan(260);
+        expect(text).toMatch(/^We rode along .*[\w.]… read more$/);   // cut at a word, never mid-word
+        expect(first.querySelector('.cf-preview--photo .ms [data-ms-photo="0"] img')).not.toBeNull();
+        expect(second.querySelector('.cf-post__title')).toBeNull();
+        expect(second.querySelector('.cf-post__text').textContent).toBe('One line only');
+        expect(second.querySelector('.cf-more')).toBeNull();
+    });
+
+    test('pictures: one thumbnail that scrolls, route first; a photo opens full screen, the route opens the ride', async () => {
+        const pic = n => ({sha256: String(n).repeat(64), key: 'k', w: 800, h: 600});
+        mockState.rides = [ride({file: {sha256: 'f'.repeat(64), key: 'k'}, photos: [pic(1), pic(2)]}), ride({post: 'e'.repeat(32), file: null})];
+        const el = mount();
+        const [withAll, bare] = el.querySelectorAll('.af-list > li');
+        const slides = [...withAll.querySelectorAll('.ms-slide')];
+        expect(slides.map(s => (s.hasAttribute('data-ms-map') ? 'route' : 'photo'))).toEqual(['route', 'photo', 'photo']);
+        expect(withAll.querySelector('.ms-count').textContent).toBe('1/3');
+        expect(bare.querySelector('.ms')).toBeNull();               // no file, no photos: nothing
+        withAll.querySelector('[data-ms-photo="1"]').click();
+        const viewer = document.querySelector('dialog.pv');
+        expect(viewer).not.toBeNull();
+        expect(viewer.querySelector('.pv-count').textContent).toBe('2 / 2');
+        viewer.querySelector('[data-pv="next"]').click();
+        expect(viewer.querySelector('.pv-count').textContent).toBe('1 / 2');
+        viewer.querySelector('[data-pv="close"]').click();
+        expect(document.querySelector('dialog.pv')).toBeNull();
+        const opened = jest.fn();
+        window.addEventListener('ride:open', e => opened(e.detail), {once: true});
+        withAll.querySelector('[data-ms-map]').click();
+        expect(opened).toHaveBeenCalled();
+    });
+
+    test('the bar: reactions counted, the picker sends one, the same again takes it back, comments open the ride', async () => {
+        mockState.rides = [ride()];
+        const on = `30078:${'ab'.repeat(32)}:daft.fit:circle:${ID}:${'d'.repeat(32)}`;
+        mockState.reactions = new Map([[on, [{author: 'a', react: 'fire'}, {author: 'me', react: 'like'}]]]);
+        const el = mount();
+        const open = el.querySelector('[data-react-open]');
+        expect(open.textContent.replace(/\s+/g, ' ').trim()).toBe('👍🔥 2');
+        expect(open.classList.contains('is-mine')).toBe(true);
+        expect(el.querySelector('[data-react]')).toBeNull();
+        open.click();
+        expect(el.querySelector('[data-react-open]').getAttribute('aria-expanded')).toBe('true');
+        expect(el.querySelector('[data-react=like]').getAttribute('aria-pressed')).toBe('true');
+        el.querySelector('[data-react=clap]').click();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockReact).toHaveBeenLastCalledWith(mockState.rides[0], 'clap');
+        el.querySelector('[data-react-open]').click();
+        el.querySelector('[data-react=like]').click();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockReact).toHaveBeenLastCalledWith(mockState.rides[0], 'none');
+        const opened = jest.fn();
+        window.addEventListener('ride:open', e => opened(e.detail), {once: true});
+        el.querySelector('.cf-bar [data-open]').click();
+        expect(opened).toHaveBeenCalled();
+        mockState.reactions = undefined;
     });
 
     test('twenty at first, the rest with Show more', () => {

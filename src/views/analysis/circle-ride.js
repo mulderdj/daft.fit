@@ -18,6 +18,14 @@ import { analyseRide } from '../../analysis/ride.js';
 import { t, onLocaleChange, dateLocale } from '../../i18n/index.js';
 import { esc, sportLabel } from '../training/format.js';
 import { findCircleRide, commentsOn, fmtDate, imperial, whoOf, circleOf, statsOf, isNote, photoUrl } from '../circle-rides.js';
+import { openPhotoViewer } from '../media-strip.js';
+
+/** A post's or ride's photos (an older post: its one photo). @param {any} x */
+const photosOf = x => (x?.photos?.length ? x.photos : x?.photo ? [x.photo] : []);
+
+/** Thumbnails of photos `from` on, each opening full screen. @param {any[]} photos @param {number} [from] */
+const galleryHtml = (photos, from = 0) => (photos.length > from ? `<div class="cr-gallery">${photos.slice(from).map((p, k) =>
+    `<button type="button" class="cr-thumb" data-cr-photo="${from + k}" aria-label="${esc(t('media.photoOf', {n: from + k + 1, of: photos.length}))}"><img data-cr-thumb="${from + k}" width="${p.w}" height="${p.h}" alt=""></button>`).join('')}</div>` : '');
 import { placeRiderMenu } from '../rider-pill.js';
 import { answer, readRoute, groupRideHtml, unplanGroupRide } from '../group-rides.js';
 import { challengeHtml, join } from '../circle-challenges.js';
@@ -29,6 +37,8 @@ import './run-insights.js';
 import './interval-table.js';
 import './ride-cards.js';
 import './run-cards.js';
+import { trackOf } from '../../daft-backend/segment-crop.js';
+import { elevationProfileSvg } from '../charts/elevation-profile.js';
 
 /** @param {any} s */
 const hasFix = (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon);
@@ -61,6 +71,8 @@ class CircleRidePage extends HTMLElement {
                 const to = /** @type {'going' | 'no'} */ (rsvp.getAttribute('data-rsvp'));
                 this.act(rsvp, async () => { await answer(ride, to); xf.dispatch('ui:toast', t(to === 'going' ? 'cgroup.inCalendar' : 'cgroup.notGoingSaid')); });
             }
+            const pic = el.closest?.('[data-cr-photo]');
+            if(pic) return void openPhotoViewer(photosOf(ride), Number(pic.getAttribute('data-cr-photo')), photoUrl);
             const del = el.closest?.('[data-cr-delete]');
             if(del) this.act(del, () => shareCircles.removeComment(del.getAttribute('data-cr-delete') ?? ''));
         }, signal);
@@ -169,10 +181,17 @@ class CircleRidePage extends HTMLElement {
         if(this.isConnected && this.ride) this.render();
     }
 
+    /** the route's elevation profile, when its file has altitude */
+    profileHtml() {
+        const track = trackOf(this.track ?? []);
+        const alts = track.map(p => p.alt).filter(a => a !== null);
+        return alts.some(a => a !== alts[0]) ? elevationProfileSvg(track, {label: t('ch.studio.profile')}) : '';
+    }
+
     /** the route's map, or why there is none @param {import('../circle-rides.js').CircleNote} n */
     routeHtml(n) {
         if(!n.ride?.route) return '';
-        const body = this.routeState === 'ready' ? '<route-map class="rp-map"></route-map>'
+        const body = this.routeState === 'ready' ? `<route-map class="rp-map"></route-map>${this.profileHtml()}`
             : this.routeState === 'failed' ? `<div class="rp-problem"><p>${esc(t('cgroup.routeFailed'))}</p><button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`
             : `<p class="card__note" role="status">${esc(t('cride.loading'))}</p>`;
         return `<section class="card rp-route"><div class="card__head"><h2 class="card__title">${esc(t('analysis.route'))}</h2></div>${body}</section>`;
@@ -180,7 +199,7 @@ class CircleRidePage extends HTMLElement {
 
     /** @param {import('../circle-rides.js').CircleNote} n */
     noteHtml(n) {
-        const photo = !n.photo ? '' : this.state === 'ready' ? `<img class="cr-photo" src="${esc(this.photo)}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who: whoOf(n)}))}">`
+        const photo = !n.photo ? '' : this.state === 'ready' ? `<button type="button" class="cr-photo-btn" data-cr-photo="0"><img class="cr-photo" src="${esc(this.photo)}" width="${n.photo.w}" height="${n.photo.h}" alt="${esc(t('cpost.photoBy', {who: whoOf(n)}))}"></button>${galleryHtml(photosOf(n), 1)}`
             : this.state === 'failed' ? `<div class="rp-problem"><p>${esc(t('cpost.photoFailed'))}</p><button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`
             : `<div class="cr-photo cr-photo--wait" style="aspect-ratio:${n.photo.w}/${n.photo.h}" role="status" aria-label="${esc(t('cride.loading'))}"></div>`;
         return `<section class="card cr-note">${n.ride ? groupRideHtml(n) : ''}${n.type === 'challenge' ? challengeHtml(n) : ''}${n.text ? `<p class="cr-note__text">${esc(n.text)}</p>` : ''}${photo}</section>${this.routeHtml(n)}`;
@@ -205,6 +224,7 @@ class CircleRidePage extends HTMLElement {
             </div>`;
             /** @type {HTMLTextAreaElement} */ (this.querySelector('textarea')).value = typed;
             this.renderComments();
+            this.fillGallery(r);
             const map = /** @type {any} */ (this.querySelector('route-map'));
             if(map && this.track) map.setTrack({points: this.track});
             if(this.closest('.page.active')) placeRiderMenu();
@@ -228,13 +248,24 @@ class CircleRidePage extends HTMLElement {
                 <dl class="df-stat-grid rp-facts">${this.facts(s).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
                 ${s.gear ? `<p class="card__note cr-gear">${esc(t(isRunSport(s.sport) ? 'cride.shoes' : 'cride.bike', {name: s.gear}))}</p>` : ''}
                 ${s.notes ? `<section class="card cr-notes"><h2 class="card__title">${esc(t('cride.notes', {who: whoOf(r)}))}</h2><p class="dd-comment__text">${esc(s.notes)}</p></section>` : ''}
+                ${photosOf(r).length ? `<section class="card cr-photos">${galleryHtml(photosOf(r))}</section>` : ''}
                 <div class="rp-body">${this.bodyHtml(r)}${this.commentsHtml(r)}</div>
             </div>`;
             /** @type {HTMLTextAreaElement} */ (this.querySelector('textarea')).value = typed;
             this.renderComments();
+            this.fillGallery(r);
             if(this.state === 'ready') this.draw(r);
         }
         if(this.closest('.page.active')) placeRiderMenu();
+    }
+
+    /** The gallery's thumbnails, as their photos come. @param {any} r */
+    fillGallery(r) {
+        const photos = photosOf(r);
+        for(const img of /** @type {NodeListOf<HTMLImageElement>} */ (this.querySelectorAll('img[data-cr-thumb]'))) {
+            const p = photos[Number(img.getAttribute('data-cr-thumb'))];
+            if(p) photoUrl(p).then(url => { img.src = url; }, () => img.closest('.cr-thumb')?.remove());
+        }
     }
 
     /** The comments, and Take back on the rider's own. @param {import('../circle-rides.js').CircleRide | import('../circle-rides.js').CircleNote} r */

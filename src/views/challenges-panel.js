@@ -23,6 +23,7 @@ import { proofHeadline } from './challenge-check.js';
 import { publishChallenge, publishEarnedAward, publishTrophies, refreshActiveProgress, verifyPost, withdrawChallenge, forgetChallenge } from './challenge-actions.js';
 import { newChallengeId } from '../daft-backend/challenges.js';
 import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
+import { allowsSport, offeredSports } from '../sports-choice.js';
 import './challenge-studio.js';
 import './challenge-details.js';
 
@@ -372,6 +373,7 @@ class ChallengesPanel extends HTMLElement {
         <span class="ch-row__text"><b>${esc(c.rules.title)}</b><small>${esc(t(`ch.tier.${c.rules.tier}`))} · ${esc(goalsText(c))}</small>
           <small>${esc(c.issuer === me ? t('ch.list.yours') : clubs.isClub(c.issuer) ? t('ch.list.club', { name: clubs.nameOf(c.issuer) }) : t('ch.list.other'))}</small></span>
         ${joined ? '' : `<button type="button" class="btn rm--btn" data-ch="join-def" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.join'))}</button>`}
+        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="details" data-arg="${esc(c.coordinate)}" aria-expanded="${this._detailsFor === c.coordinate}">${esc(t(this._detailsFor === c.coordinate ? 'ch.det.hide' : 'ch.det.show'))}</button>
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
         ${c.issuer === me ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="withdraw-ask" data-arg="${esc(c.coordinate)}">${esc(t('ch.withdraw'))}</button>`
           : joined ? '' : `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="forget" data-arg="${esc(c.coordinate)}">${esc(t('ch.forget'))}</button>`}
@@ -379,6 +381,7 @@ class ChallengesPanel extends HTMLElement {
           <p>${esc(t('ch.withdrawAsk'))}</p>
           <div class="ch-actions"><button type="button" class="btn rm--btn" data-ch="withdraw" data-arg="${esc(c.coordinate)}">${esc(t('ch.withdrawYes'))}</button>
           <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="withdraw-no">${esc(t('ch.cancel'))}</button></div></div>` : ''}
+        ${this._detailsFor === c.coordinate ? `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(memberName(c.issuer))}"></challenge-details>` : ''}
         ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}</li>`;
       }).join('')}</ul>` : `<p class="rm--note">${esc(t('ch.list.none'))}</p>`}
       <div class="ch-actions ch-actions--start">
@@ -409,7 +412,7 @@ class ChallengesPanel extends HTMLElement {
             <label class="field">${esc(t('ch.build.name'))}<input class="input" name="title" maxlength="${TITLE_MAX_CHARS}" value="${esc(r.title)}" required></label>
             <label class="field">${esc(t('ch.build.description'))}<textarea class="input" name="description" rows="2" maxlength="${DESCRIPTION_MAX_BYTES}">${esc(r.description ?? '')}</textarea></label>
             <fieldset class="rm--choices"><legend>${esc(t('ch.build.sport'))}</legend>
-              ${['cycling', 'running'].map((sp) => `<label class="rm--check"><input type="radio" name="sport" value="${sp}" ${r.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}</fieldset>
+              ${['cycling', 'running'].map((sp) => `<label class="rm--check" data-sport-only="${sp}"><input type="radio" name="sport" value="${sp}" ${r.sport === sp ? 'checked' : ''}> <span>${esc(t(`ch.sport.${sp}`))}</span></label>`).join('')}</fieldset>
             <fieldset class="rm--choices"><legend>${esc(t('ch.build.rim'))}</legend>
               ${TIERS.map((tier) => `<label class="rm--check"><input type="radio" name="tier" value="${tier}" ${r.tier === tier ? 'checked' : ''}> <span>${esc(t(`ch.tier.${tier}`))}</span></label>`).join('')}</fieldset>
             <fieldset class="rm--choices ch-shapes"><legend>${esc(t('ch.build.emblem'))}</legend>
@@ -628,7 +631,7 @@ class ChallengesPanel extends HTMLElement {
           step: 2,
           template: arg,
           goals: { ...tpl.goals },
-          rules: { id: newChallengeId(), title: '', description: '', tier: 'bronze', sport: tpl.sport, emblem: { shape: 'hexagon', color: COLORS[0] } },
+          rules: { id: newChallengeId(), title: '', description: '', tier: 'bronze', sport: allowsSport(tpl.sport) ? tpl.sport : offeredSports()[0], emblem: { shape: 'hexagon', color: COLORS[0] } },
         };
         this.render();
         return;

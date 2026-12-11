@@ -47,6 +47,10 @@ const rideSource = {
         return history.rideIntervals(id);
     },
     canEditIntervals() { return true; },
+    // cropping: only an activity whose file is on this device
+    cropState: (id) => history.cropState(id),
+    cropRide: (id, fromMs, toMs) => history.cropRide(id, fromMs, toMs),
+    uncropRide: (id) => history.uncropRide(id),
     // the run's shoe: the shoes, the one it counts for and whether the rider chose it
     async shoes(id) {
         const [all, chosen, s] = await Promise.all([history.shoes(), history.chosenShoes(), history.summaries().then(l => l.find(x => x.id === id))]);

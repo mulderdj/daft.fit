@@ -387,6 +387,51 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 
 /* a group ride: when, where, who comes, and the answer */
 .cf-post--ride { border-left: var(--stripe-w, 4px) solid var(--good, var(--accent)); }
+.cf-post--ride .cf-badge { background: var(--good, var(--accent)); }
+
+/* a challenge tile: a small picture of what it asks */
+.cc-thumb { max-width: 100%; min-width: 0; }
+.cc-thumb svg { display: block; width: 100%; max-height: 96px; }
+
+/* a post's preview: a thumbnail beside its title and the start of its text */
+.cf-preview { display: grid; gap: var(--space-2); min-width: 0; }
+.cf-preview--photo { grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
+.cf-preview__text { display: grid; gap: var(--space-1); min-width: 0; }
+.cf-post__title { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.cf-preview .cf-post__text { -webkit-line-clamp: 5; }
+.cf-more { color: var(--accent); font-weight: 600; white-space: nowrap; }
+
+/* the bar under a tile: reactions, comments, going or not */
+.cf-barwrap { display: grid; gap: var(--space-1); min-width: 0; }
+.af-list > li > .cf-barwrap { padding: var(--space-1) var(--space-3) 0; }
+.cf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.cf-bar .cg-answers { margin: 0 0 0 auto; }
+.cf-bar__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+    border-radius: var(--radius-pill, 999px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.cf-bar__btn.is-mine { border-color: var(--accent); }
+.cf-bar__pick { gap: var(--space-1); }
+.cf-bar__emoji {
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill, 999px);
+    background: var(--surface-2, rgba(127, 127, 127, 0.15));
+    font-size: 1.25rem;
+    cursor: pointer;
+}
+.cf-bar__emoji[aria-pressed="true"] { border-color: var(--accent); }
 .cg { display: grid; gap: .25rem; margin: .5rem 0; }
 .cg p { margin: 0; }
 .cg-title { font-weight: 700; font-size: var(--text-l, 1.1rem); }
@@ -405,3 +450,30 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cc-goals, .cc-desc, .cc-count { color: var(--muted); }
 .cc-join, .cc-joined { grid-column: 1 / -1; margin-top: .5rem; }
 .cc-joined { color: var(--good); font-weight: 600; }
+
+/* a tile's pictures: one thumbnail that scrolls (route, then photos) */
+.ms { position: relative; width: 96px; height: 96px; border-radius: var(--radius, 8px); overflow: hidden; background: var(--surface-2, rgba(127, 127, 127, 0.15)); flex: none; }
+.ms-track { display: flex; width: 100%; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.ms-track::-webkit-scrollbar { display: none; }
+.ms-slide { flex: 0 0 100%; height: 100%; padding: 0; border: 0; background: none; scroll-snap-align: start; cursor: zoom-in; }
+.ms-slide--map { cursor: pointer; }
+.ms-slide img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ms-slide.is-broken { visibility: hidden; }
+.ms-map, .ms-route { display: block; width: 100%; height: 100%; }
+.ms-route path { stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.ms-route circle { fill: var(--good, var(--accent)); }
+.ms-count { position: absolute; right: 4px; bottom: 4px; padding: 0 .35rem; border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font-size: .7rem; pointer-events: none; }
+.cf-ridemedia { padding: var(--space-1) var(--space-3) 0; }
+
+/* a photo full screen */
+dialog.pv { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); color: #fff; }
+dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
+.pv-img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+.pv-count { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); margin: 0; font-size: var(--text-s); }
+.pv-prev, .pv-next, .pv-close { position: absolute; min-width: 44px; min-height: 44px; color: #fff; background: rgba(0, 0, 0, .4); border-radius: 999px; }
+.pv-prev { left: 8px; top: 50%; transform: translateY(-50%); }
+.pv-next { right: 8px; top: 50%; transform: translateY(-50%); }
+.pv-close { right: 8px; top: 8px; }
+
+/* a member's photo over their first letter, until it has come */
+.af-avatar > img[data-avatar], .af-avatar > .af-avatar__letter { grid-area: 1 / 1; }

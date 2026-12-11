@@ -1320,3 +1320,13 @@ dialog.picker[open] {
 
 /* the Vector / MapTiler map style: MapLibre behind the route map's canvas */
 route-map > .rm-vector { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+
+/* Settings > Sports: with one sport chosen, the other's pickers, settings and cards are hidden (sports-choice.js) */
+:root[data-sports="cycling"] [data-sport-only="running"],
+:root[data-sports="cycling"] [data-sport-only="multisport"],
+:root[data-sports="running"] [data-sport-only="multisport"],
+:root[data-sports="cycling"] .training--progress > [data-sport="running"],
+:root[data-sports="cycling"] .tp-topics [data-topic="running"],
+:root[data-sports="running"] [data-sport-only="cycling"],
+:root[data-sports="running"] .training--progress > [data-sport="cycling"],
+:root[data-sports="running"] .tp-topics [data-topic="cycling"] { display: none !important; }

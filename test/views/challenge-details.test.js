@@ -8,6 +8,9 @@ jest.mock('../../src/daft-backend/index.js', () => ({
   shareCircles: {}, daftBackend: {},
 }));
 
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { shareCircles } from '../../src/daft-backend/index.js';
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
 import { buildChallengeV2Template, parseChallenge, encodePolyline } from '../../src/daft-protocol/challenges.js';
 import { setLocale } from '../../src/i18n/index.js';
@@ -64,4 +67,26 @@ test('a quest lists its stages by name; a broken definition shows nothing; fr an
     const t = (await show(segment)).textContent;
     expect(t).not.toMatch(/ch\.(det|studio|tier)\./);
   }
+});
+
+test('a segment kept only in the circle\'s encrypted file is drawn before joining, and only when it matches', async () => {
+  const bytes = new TextEncoder().encode(line);
+  const inFile = sign({
+    id: 'abcdefabcdefabcd', title: 'Long climb', sport: 'cycling', blob: { sha256: bytesToHex(sha256(bytes)), kind: 'segment' },
+    spec: { v: 2, gv: 2, block: { kind: 'segment', lengthM: 1110, startBearingDeg: 0, finishBearingDeg: 0, gateM: 25, corridorM: 40, minCoveragePct: 90,
+      medals: { bronze: 600 } } },
+  });
+  const showWith = async (file) => {
+    shareCircles.fetchFile = jest.fn(async () => file);
+    const el = document.createElement('challenge-details');
+    el.dataset.event = JSON.stringify(inFile);
+    el.dataset.asset = JSON.stringify({ sha256: 'f'.repeat(64), key: 'k' });
+    document.body.append(el);
+    for (let i = 0; i < 4; i++) await tick();
+    return el;
+  };
+  expect((await showWith(bytes)).querySelector('route-map[data-det-map]')).not.toBeNull();
+  expect(shareCircles.fetchFile).toHaveBeenCalledWith({ sha256: 'f'.repeat(64), key: 'k' });
+  document.body.innerHTML = '';
+  expect((await showWith(new TextEncoder().encode('tampered'))).querySelector('route-map[data-det-map]')).toBeNull();
 });

@@ -19,6 +19,7 @@ import { placeRiderMenu } from '../rider-pill.js';
 import { t, dateLocale } from '../../i18n/index.js';
 import { LocalStorageItem } from '../../storage/local-storage.js';
 import './ride-chart.js';
+import './ride-crop.js';
 import '../charts/route-map.js';
 import './ride-insights.js';
 import './run-insights.js';
@@ -199,6 +200,19 @@ class RidePage extends HTMLElement {
         return analysis;
     }
 
+    // Crop activity, when its file is on this device: saved or undone, the page reads it again
+    async setupCrop() {
+        const src = RidePage.source, id = this.rideId, el = /** @type {any} */ (this.querySelector('ride-crop'));
+        const state = el && src?.cropState ? await src.cropState(id).catch(() => null) : null;
+        if(!state?.canCrop || id !== this.rideId || !this.ride?.start) { el?.remove(); return; }
+        el.setup({samples: this.ride.samples, start: this.ride.start, cropped: state.cropped,
+            crop: (/** @type {number} */ a, /** @type {number} */ b) => src.cropRide(id, a, b), uncrop: () => src.uncropRide(id)});
+        el.addEventListener('ride-crop:done', (/** @type {CustomEvent} */ e) => {
+            xf.dispatch('ui:toast', t(e.detail?.act === 'undo' ? 'rcrop.undone' : 'rcrop.saved'));
+            this.open(id);
+        }, {once: true});
+    }
+
     // a new choice from the Intervals card: kept (and synced), and the page analysed again
     async chooseIntervals(choice) {
         const src = RidePage.source;
@@ -317,7 +331,9 @@ class RidePage extends HTMLElement {
             ${hasRoute ? `<section class="card rp-route"><div class="card__head"><h2 class="card__title" data-i18n="analysis.route">${esc(t('analysis.route'))}</h2></div><route-map class="rp-map"></route-map></section>` : ''}
             <ride-insights class="rp-insights"></ride-insights>
             ${this.run ? '<run-insights class="rp-insights"></run-insights>' : ''}
-            <section class="rp-cards"></section>`;
+            <section class="rp-cards"></section>
+            <ride-crop class="rp-crop"></ride-crop>`;
+        this.setupCrop();
         this.$chart = this.querySelector('ride-chart');
         const unit = LocalStorageItem({key: 'measurement', fallback: 'metric'}).get() === 'imperial' ? 'mile' : 'km';
         this.$chart.data = {samples: this.ride.samples, analysis: a, ftp: this.context.ftp, run: this.run, unit};
