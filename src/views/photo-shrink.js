@@ -40,4 +40,14 @@ async function shrinkPhoto(file) {
     }
 }
 
-export { shrinkPhoto, fit };
+/**
+ * Several photos made small, one after the other, at most `max`; a file that is not a photo is left out.
+ * @param {Blob[]} files @param {number} [max]
+ */
+async function shrinkPhotos(files, max = 6) {
+    const out = [];
+    for(const f of files.filter(x => /^image\//.test(x.type)).slice(0, max)) out.push(await shrinkPhoto(f));
+    return out;
+}
+
+export { shrinkPhoto, shrinkPhotos, fit };

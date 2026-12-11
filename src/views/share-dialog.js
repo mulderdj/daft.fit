@@ -18,6 +18,7 @@ import { GROUPS, FILE_ONLY, CIRCLE_ONLY, HINTS } from './share-switches.js';
 // the dialog is itself loaded on demand, so the backend can come along statically
 import { sharing, sharePosts, shareCircles } from '../daft-backend/index.js';
 import { rideToShare } from '../daft-backend/share-posts.js';
+import { shrinkPhotos } from './photo-shrink.js';
 
 /** the audiences chosen last time, so a rider who always shares with the same circle doesn't choose again */
 const LAST_KEY = 'daft.share.lastTo';
@@ -134,6 +135,9 @@ async function openShareDialog(rideId) {
         </div>`).join('')}
         <p class="rm--note" data-share-mixed hidden>${esc(t('share.mixedNote'))}</p>
       </fieldset>
+      ${phone ? '' : `<label class="field share-dialog__photos">${esc(t('share.photos'))}
+        <input type="file" name="photos" accept="image/*" multiple>
+        <small class="share-dialog__hint">${esc(t('share.photosHint'))}</small></label>`}
       <div class="share-dialog__shares" data-share-what role="status" aria-live="polite"></div>
       <p class="rm--note">${esc(phone ? t('share.viaPhone') : t('share.copiesNote'))}</p>
     </form>`}
@@ -240,6 +244,9 @@ async function openShareDialog(rideId) {
       if (!keys.length) return;
       if (okBtn) okBtn.disabled = true;
       try { localStorage.setItem(LAST_KEY, JSON.stringify(keys)); } catch { /* private mode */ }
+      // photos go with the ride to the circles chosen, made small once
+      const files = /** @type {HTMLInputElement | null} */ (form?.querySelector('input[name="photos"]'))?.files;
+      const photos = files?.length ? await shrinkPhotos([...files]).catch(() => []) : [];
       /** @type {string[]} */
       const results = [];
       /** @type {string[]} */
@@ -247,7 +254,8 @@ async function openShareDialog(rideId) {
       // one after the other: each circle's copy is sealed with its own key
       for (const key of keys) {
         try {
-          results.push(await shareRide(rideId, choiceFor(key), ride));
+          const choice = choiceFor(key);
+          results.push(await shareRide(rideId, choice.audience === 'circle' && photos.length ? { ...choice, photos } : choice, ride));
         } catch (err) {
           const name = audiences.find((a) => a.key === key)?.name ?? key;
           failed.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);

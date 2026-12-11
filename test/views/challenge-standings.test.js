@@ -37,3 +37,21 @@ test('ranked rows with the circle names and segment times; only current members 
   expect(rows).toEqual([['1', 'Bram', 'Gold', '5:40.2'], ['2', 'Anna', 'Silver', '7:32.5']]);
   expect(el.textContent).toContain('Only medals members chose to publish');
 });
+
+test('on the feed tile: the first rows only, without the note, and nothing while nobody has a medal', async () => {
+  setLocale('en');
+  const show = async () => {
+    const el = document.createElement('challenge-standings');
+    el.dataset.circle = 'c1';
+    el.dataset.top = '1';
+    el.dataset.event = JSON.stringify(ev);
+    document.body.append(el);
+    await new Promise((r) => setTimeout(r, 0));
+    return el;
+  };
+  const el = await show();
+  expect([...el.querySelectorAll('.ch-board li')].map((li) => li.children[1].textContent)).toEqual(['Bram']);
+  expect(el.textContent).not.toContain('Only medals members chose to publish');
+  mockStandings.mockResolvedValueOnce([]);
+  expect((await show()).innerHTML).toBe('');
+});

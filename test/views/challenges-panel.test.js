@@ -80,6 +80,22 @@ describe('<challenges-panel> Athlete Hub', () => {
     mockDefs = [];
   });
 
+  test('every kept challenge, joined or not, opens its details from the list', () => {
+    const theirs = { ...mockStage(8, 'Club loop'), issuer: mockCLUB, event: { kind: 30009 } };
+    mockDefs = [theirs];
+    const el = document.createElement('challenges-panel');
+    el.setAttribute('section', 'challenges');
+    document.body.append(el);
+    tab(el, 'join').click();
+    const btn = el.querySelector(`[data-ch="details"][data-arg="${theirs.coordinate}"]`);
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    btn.click();
+    expect(el.querySelector('challenge-details')).not.toBeNull();
+    el.querySelector(`[data-ch="details"][data-arg="${theirs.coordinate}"]`).click();
+    expect(el.querySelector('challenge-details')).toBeNull();
+    mockDefs = [];
+  });
+
   test('three tabs; Active shows the quest mockStage map', () => {
     const el = document.createElement('challenges-panel');
     el.setAttribute('section', 'challenges');

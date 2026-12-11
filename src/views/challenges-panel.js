@@ -373,6 +373,7 @@ class ChallengesPanel extends HTMLElement {
         <span class="ch-row__text"><b>${esc(c.rules.title)}</b><small>${esc(t(`ch.tier.${c.rules.tier}`))} · ${esc(goalsText(c))}</small>
           <small>${esc(c.issuer === me ? t('ch.list.yours') : clubs.isClub(c.issuer) ? t('ch.list.club', { name: clubs.nameOf(c.issuer) }) : t('ch.list.other'))}</small></span>
         ${joined ? '' : `<button type="button" class="btn rm--btn" data-ch="join-def" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.join'))}</button>`}
+        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="details" data-arg="${esc(c.coordinate)}" aria-expanded="${this._detailsFor === c.coordinate}">${esc(t(this._detailsFor === c.coordinate ? 'ch.det.hide' : 'ch.det.show'))}</button>
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
         ${c.issuer === me ? `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="withdraw-ask" data-arg="${esc(c.coordinate)}">${esc(t('ch.withdraw'))}</button>`
           : joined ? '' : `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="forget" data-arg="${esc(c.coordinate)}">${esc(t('ch.forget'))}</button>`}
@@ -380,6 +381,7 @@ class ChallengesPanel extends HTMLElement {
           <p>${esc(t('ch.withdrawAsk'))}</p>
           <div class="ch-actions"><button type="button" class="btn rm--btn" data-ch="withdraw" data-arg="${esc(c.coordinate)}">${esc(t('ch.withdrawYes'))}</button>
           <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="withdraw-no">${esc(t('ch.cancel'))}</button></div></div>` : ''}
+        ${this._detailsFor === c.coordinate ? `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(memberName(c.issuer))}"></challenge-details>` : ''}
         ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}</li>`;
       }).join('')}</ul>` : `<p class="rm--note">${esc(t('ch.list.none'))}</p>`}
       <div class="ch-actions ch-actions--start">

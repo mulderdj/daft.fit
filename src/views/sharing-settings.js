@@ -9,6 +9,7 @@ import { sharing, sharePosts } from '../daft-backend/index.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 import { SUGGESTED_ENDPOINTS } from '../daft-protocol/share-endpoints.js';
+import { sharesAvatar, setSharesAvatar } from './circle-avatar.js';
 
 const AUDIENCES = /** @type {const} */ (['private', 'circle', 'public']);
 import { GROUPS, CIRCLE_ONLY } from './share-switches.js';
@@ -44,6 +45,7 @@ class SharingSettings extends HTMLElement {
     /** @param {Event} e */
     onChange(e) {
         const el = /** @type {HTMLInputElement} */ (e.target);
+        if(el.name === 'circleAvatar') { setSharesAvatar(el.checked); return this.say(t(el.checked ? 'share.avatarOn' : 'share.avatarOff')); }
         const sw = el.getAttribute('data-share-switch');
         if(sw) {
             const [audience, cat] = sw.split(':');
@@ -148,6 +150,7 @@ class SharingSettings extends HTMLElement {
                     ${GROUPS.map(g => `<tr class="rm--group"><th colspan="3" scope="rowgroup">${esc(t(g.label))}</th></tr>${g.cats.map(([cat, label]) => row(cat, label)).join('')}`).join('')}
                 </tbody>
             </table>
+            <label class="rm--check"><input type="checkbox" name="circleAvatar" ${sharesAvatar() ? 'checked' : ''}> <span>${esc(t('share.avatar'))}<small class="rm--note">${esc(t('share.avatarHint'))}</small></span></label>
             <form class="rm--form rm--inline" data-sharing-form="trim">
                 <label class="field">${esc(t('share.trimLabel'))}
                     <input class="input" name="trimM" type="number" min="0" max="2000" step="50" value="${s.trimM}">
