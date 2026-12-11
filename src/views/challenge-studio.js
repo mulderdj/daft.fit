@@ -780,6 +780,8 @@ class ChallengeStudio extends HTMLElement {
     map.setCourse?.(c ? thinned(c.track) : [], { muted: true });
     map.setTrack?.({ points: line });
     map.setWorm?.({ points: line, radiusM: s.wormM });
+    // its heights, for the chart full screen (a crop's points carry their own)
+    map.setProfile?.(c ? null : s.uploadTrack ? elevationSamples(s.uploadTrack) : /** @type {any} */ (s.segment).elevation ?? null);
     const shown = this._tries?.list?.[this._tries.shown ?? -1];
     if (shown) {
       const part = stretchNear(shown.samples, line);

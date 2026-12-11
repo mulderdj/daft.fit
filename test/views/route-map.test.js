@@ -420,3 +420,54 @@ describe('Ride Analysis route map integration', () => {
         expect(page.querySelector('route-map')).toBeNull();
     });
 });
+
+describe('full screen: a chart along the foot', () => {
+    const climb = Array.from({length: 50}, (_, i) => ({lat: 45.2 + i * 0.001, lon: 5.7, altitude: 200 + i * 4, power: 150 + (i % 5) * 20}));
+
+    test('the heights and the trace colouring along the distance; a touch puts the marker on the map; gone again after', async () => {
+        const map = new RouteMap();
+        document.body.append(map);
+        map.setTrack({points: climb});
+        await map.enterFull();
+        const chart = map._chart;
+        expect(chart.el.hidden).toBe(false);
+        const series = map._chartSeries();
+        expect(series.dist[0]).toBe(0);
+        expect(series.dist.at(-1)).toBeGreaterThan(5400);
+        expect(series.alt.at(-1)).toBe(396);
+        expect(series.metric.values[1]).toBe(170);
+        chart.onPick(10);
+        expect(map._cursor).toEqual({lat: climb[10].lat, lon: climb[10].lon});
+        map.exitFull({fromBack: true});
+        expect(chart.el.hidden).toBe(true);
+        expect(map._cursor).toBeNull();
+    });
+
+    test('the trace fitted in the space above the chart: the same zoom, its middle moved up by half the chart', async () => {
+        const map = new RouteMap();
+        document.body.append(map);
+        map.setTrack({points: climb});
+        await map.enterFull();
+        Object.defineProperty(map._chart, 'height', {get: () => 200});
+        const above = map._fitAbove(climb, 400, 800, 24);
+        const plain = fitBounds(climb, 400, 600, 24);
+        expect(above.zoom).toBe(plain.zoom);
+        // the trace's middle lands in the middle of the 600 px above the chart
+        const mid = above.toCanvas((climb[0].lat + climb.at(-1).lat) / 2, 5.7);
+        expect(mid.y).toBeCloseTo(300, 0);
+        map.exitFull({fromBack: true});
+        expect(map._fitAbove(climb, 400, 800, 24).zoom).toBe(fitBounds(climb, 400, 800, 24).zoom);
+    });
+
+    test('a line without heights takes a profile given to it; nothing to show: no chart', async () => {
+        const map = new RouteMap();
+        document.body.append(map);
+        map.setTrack({points: [{lat: 45.2, lon: 5.7}, {lat: 45.21, lon: 5.7}, {lat: 45.22, lon: 5.7}]});
+        await map.enterFull();
+        expect(map._chart.el.hidden).toBe(true);
+        map.setProfile([100, 150, 300]);
+        expect(map._chart.el.hidden).toBe(false);
+        expect(map._chartSeries().alt).toEqual([100, 150, 300]);
+        map.exitFull({fromBack: true});
+    });
+});

@@ -101,6 +101,7 @@ class ChallengeDetails extends HTMLElement {
         map.setTrack?.({ points });
         // the worm a pass must stay in
         if (c.spec?.block?.corridorM) map.setWorm?.({ points, radiusM: c.spec.block.corridorM });
+        map.setProfile?.(c.spec?.block?.elevation ?? null);
       } catch { map.remove(); }
     } else map?.remove();
   }

@@ -13,6 +13,9 @@
 //   el.setRidden(points | null)        a ride over the worm: [{lat, lon, out}], red where out
 //   el.appendPoint(pt)                 incremental live point (RAF-coalesced)
 //   el.setCursor(pt | null)            highlighted scrubbing cursor at {lat, lon}
+//   el.setProfile(heights | null)      a height profile for a line without heights (spread evenly along it)
+// Full screen, a chart along the foot (map-chart.js) shows the heights and the
+// line the trace is coloured by; the trace is fitted in the space above it.
 //   el.setPartner(pt | null)           the virtual partner's position at {lat, lon}
 //   el.setMetric(metric)               'power' | 'heartRate' | 'speed' | 'grade' | 'elevation' | 'cadence' | 'none'
 //
@@ -22,6 +25,7 @@ import { xf } from '../../functions.js';
 import { t as tr, getLocale } from '../../i18n/index.js';
 import { VectorBasemap, vectorStyleUrl, VECTOR_PROVIDERS } from './vector-basemap.js';
 import { mapKeyFor } from './map-keys.js';
+import { MapChart } from './map-chart.js';
 
 // a trace metric's or map style's name in the rider's language
 const LABEL_KEY = {power: 'analysis.power', heartRate: 'analysis.heartRate', speed: 'rc.speed', grade: 'rmap.grade', elevation: 'analysis.elevation',
@@ -466,7 +470,7 @@ function normalizePoint(p) {
         power: Number.isFinite(p.power) ? p.power : null,
         heartRate: Number.isFinite(p.heartRate) ? p.heartRate : null,
         speed: Number.isFinite(p.speed) ? p.speed : null,
-        altitude: Number.isFinite(p.altitude) ? p.altitude : null,
+        altitude: Number.isFinite(p.altitude) ? p.altitude : Number.isFinite(p.alt) ? p.alt : null,
         distance: Number.isFinite(p.distance) ? p.distance : null,
         cadence: Number.isFinite(p.cadence) ? p.cadence : null,
         grade: Number.isFinite(p.grade) ? p.grade : null,
@@ -497,6 +501,10 @@ class RouteMap extends HTMLElement {
         this._ridden = [];
         /** @type {HTMLCanvasElement | null} the worm drawn on its own before it goes over the map */
         this._wormLayer = null;
+        /** @type {number[] | null} heights spread evenly along a line that has none (a segment's profile) */
+        this._profile = null;
+        /** @type {MapChart | null} the chart along the foot, full screen */
+        this._chart = null;
         this._courseMuted = false;
         /** @type {Array<number | null>} */
         this._grades = [];
@@ -804,7 +812,7 @@ class RouteMap extends HTMLElement {
         this.classList.add('is-full');
         this._syncFullBtn();
         if(this.$zoomControls) this.$zoomControls.hidden = false;
-        this.scheduleDraw();
+        this._showChart();
         try {
             if(this.requestFullscreen) await this.requestFullscreen({navigationUI: 'hide'});
         } catch(_) {}
@@ -831,6 +839,9 @@ class RouteMap extends HTMLElement {
         this._pinch = null;
         this.classList.remove('is-full');
         this._syncFullBtn();
+        this._chart?.hide();
+        this._cursor = null;
+        this.style.removeProperty('--rm-chart-h');
         if(this.$zoomControls) this.$zoomControls.hidden = true;
         if(document.fullscreenElement === this) document.exitFullscreen?.().catch(() => {});
         if(this._popped && !fromBack) {
@@ -917,6 +928,7 @@ class RouteMap extends HTMLElement {
     setMetric(metric) {
         this._metric = METRICS.some(m => m.id === metric) ? metric : 'none';
         this._syncMetricSelect();
+        if(this.full) this._showChart();
         this.scheduleDraw();
     }
 
@@ -950,6 +962,7 @@ class RouteMap extends HTMLElement {
         this._ftp = Number.isFinite(ftp) && /** @type {number} */ (ftp) > 0 ? ftp : null;
         this._panZoom = null;
         this._syncMetricSelect();
+        if(this.full) this._showChart();
         this.draw();
     }
 
@@ -958,6 +971,67 @@ class RouteMap extends HTMLElement {
      * @param {Array<{lat: number, lon: number}>} [points]
      * @param {{muted?: boolean}} [opts] muted: thin and grey, as context (the rest of an activity), not a route to ride
      */
+    /** Heights for a line that has none (a segment's profile), spread evenly along it. @param {number[] | null} heights */
+    setProfile(heights) {
+        this._profile = Array.isArray(heights) && heights.length >= 2 ? heights.filter(Number.isFinite) : null;
+        if(this.full) this._showChart();
+    }
+
+    /**
+     * What the chart along the foot shows: the distance along the trace (or the
+     * course, when there is no trace), its heights, and the line it is coloured by.
+     * @returns {import('./map-chart.js').Series | null}
+     */
+    _chartSeries() {
+        const pts = this._points.length >= 2 ? this._points : this._course.map(p => normalizePoint(p));
+        if(pts.length < 2) return null;
+        const dist = [0];
+        for(let i = 1; i < pts.length; i++) {
+            const own = pts[i].distance, prev = pts[i - 1].distance;
+            dist.push(dist[i - 1] + (Number.isFinite(own) && Number.isFinite(prev) && /** @type {number} */ (own) >= /** @type {number} */ (prev)
+                ? /** @type {number} */ (own) - /** @type {number} */ (prev) : haversineMeters(pts[i - 1], pts[i])));
+        }
+        let alt = pts.some(p => Number.isFinite(p.altitude)) ? pts.map(p => p.altitude) : null;
+        const prof = this._profile;
+        if(!alt && prof) alt = dist.map(d => prof[Math.round((d / Math.max(1, dist[dist.length - 1])) * (prof.length - 1))]);
+        const id = this._points.length >= 2 ? this.getMetric() : 'none';
+        const m = METRICS.find(x => x.id === id);
+        const metric = m && id !== 'none' && id !== 'elevation'
+            ? {label: labelOf(m.id, m.label), unit: m.unit, values: pts.map((p, i) => metricValue(p, id, this._grades[i] ?? null)), format: (/** @type {number} */ v) => formatLegendVal(id, v)}
+            : null;
+        return {dist, alt, metric};
+    }
+
+    /** The chart along the foot, full screen; the map fitted above it. */
+    _showChart() {
+        if(!this._chart) {
+            this._chart = new MapChart(this, {
+                label: tr('rmap.chart'),
+                onPick: i => {
+                    const pts = this._points.length >= 2 ? this._points : this._course;
+                    this._cursor = i === null || !pts[i] ? null : {lat: pts[i].lat, lon: pts[i].lon};
+                    this.scheduleDraw();
+                },
+            });
+        }
+        const c = this._colors();
+        this._chart.show(this._chartSeries(), {ink: c.ink, muted: c.muted, accent: c.accent, good: c.good, line: c.line});
+        this.style.setProperty('--rm-chart-h', `${Math.round(this._chart.height)}px`);
+        this.scheduleDraw();
+    }
+
+    /**
+     * Fits these points on the map; full screen, in the space above the chart.
+     * @param {Array<{lat: number, lon: number}>} all @param {number} w @param {number} h @param {number} pad
+     */
+    _fitAbove(all, w, h, pad) {
+        const inset = this.full ? (this._chart?.height ?? 0) : 0;
+        if(inset < 1) return fitBounds(all, w, h, pad);
+        const v = fitBounds(all, w, Math.max(1, h - inset), pad);
+        // the same zoom, its centre moved up into the space above the chart
+        return makeViewport(v.cx, v.cy + inset / 2 / v.scale, v.zoom, w, h);
+    }
+
     /** A segment's worm: a band radiusM to each side of its line, with a start and a finish line. @param {{points: Array<{lat: number, lon: number}>, radiusM: number} | null} worm */
     setWorm(worm) {
         const pts = (worm?.points ?? []).filter(validPoint).map(p => ({lat: p.lat, lon: p.lon}));
@@ -1100,7 +1174,7 @@ class RouteMap extends HTMLElement {
         const pad = Math.min(36, Math.round(Math.min(w, h) * 0.12));
         const view = this._panZoom
             ? makeViewport(this._panZoom.cx, this._panZoom.cy, this._panZoom.zoom, w, h)
-            : fitBounds(all, w, h, pad);
+            : this._fitAbove(all, w, h, pad);
         this._lastView = view;
 
         const mapStyle = this.getMapStyle();
@@ -1154,7 +1228,8 @@ class RouteMap extends HTMLElement {
         }
 
         if(activeMetric !== 'none' && legendRange) {
-            this._drawLegend(ctx, h, c, activeMetric, legendRange);
+            // full screen, above the chart along the foot
+            this._drawLegend(ctx, h - (this.full ? (this._chart?.height ?? 0) : 0), c, activeMetric, legendRange);
         }
 
         if(drewTiles) {

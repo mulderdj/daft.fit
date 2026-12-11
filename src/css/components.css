@@ -897,6 +897,42 @@ div.graph--bar-group {
     route-map:fullscreen {
         background-color: var(--bg);
     }
+    /* full screen: a chart along the foot, the zoom buttons above it */
+    route-map .rm-chart { display: none; }
+    route-map.is-full .rm-chart:not([hidden]) {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 2;
+        display: block;
+        height: calc(clamp(112px, 24vh, 190px) + env(safe-area-inset-bottom, 0px));
+        padding: var(--space-2) max(var(--space-2), env(safe-area-inset-right, 0px)) calc(var(--space-1) + env(safe-area-inset-bottom, 0px)) max(var(--space-2), env(safe-area-inset-left, 0px));
+        background: color-mix(in srgb, var(--bg) 82%, transparent);
+        border-top: 1px solid var(--line);
+        backdrop-filter: blur(6px);
+    }
+    route-map.is-full .rm-chart canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: crosshair;
+    }
+    .rm-chart__read {
+        position: absolute;
+        top: var(--space-1);
+        left: 50%;
+        transform: translateX(-50%);
+        color: var(--ink);
+        font-size: var(--text-s);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+    route-map.is-full .rm-zoom-controls {
+        bottom: calc(var(--rm-chart-h, 0px) + var(--space-3));
+    }
 }
 
 /* a compact toggle on the cards' charts: one chip with the current choice,

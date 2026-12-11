@@ -2450,6 +2450,7 @@ export const en = Object.freeze({
     'rmap.zoomIn': 'Zoom in',
     'rmap.zoomOut': 'Zoom out',
     'rmap.fitRoute': 'Fit route',
+    'rmap.chart': 'Height and the trace colouring along the route; touch it to find a place on the map',
     'rmap.fit': 'Fit',
     'mapstyle.standard': 'Standard (Dark/Light)',
     'mapstyle.vector': 'Vector (sharp at every zoom)',

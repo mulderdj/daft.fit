@@ -2450,6 +2450,7 @@ export const fr = Object.freeze({
     'rmap.zoomIn': 'Zoom avant',
     'rmap.zoomOut': 'Zoom arrière',
     'rmap.fitRoute': 'Afficher tout le parcours',
+    'rmap.chart': 'Altitude et couleur du tracé le long du parcours ; touchez pour situer un point sur la carte',
     'rmap.fit': 'Tout',
     'mapstyle.standard': 'Standard (sombre/clair)',
     'mapstyle.vector': 'Vectorielle (nette à tout zoom)',
