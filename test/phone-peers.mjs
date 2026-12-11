@@ -12,8 +12,14 @@ import { createPhoneGrantStore } from '../src/daft-backend/phone-grants.js';
 
 const tick = () => new Promise((r) => setImmediate(r));
 
-export async function until(cond, label = 'condition') {
-  for (let i = 0; i < 2000; i++) { if (await cond()) return; await tick(); }
+// by time, not by turns of the event loop: under load (CI, the whole suite at once) a few
+// thousand turns pass before a short timer is due
+export async function until(cond, label = 'condition', ms = 2000) {
+  const end = Date.now() + ms;
+  for (let i = 0; i < 2000 || Date.now() < end; i++) {
+    if (await cond()) return;
+    await (i < 2000 ? tick() : new Promise((r) => setTimeout(r, 5)));
+  }
   assert.fail(`timed out waiting for ${label}`);
 }
 

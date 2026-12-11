@@ -324,7 +324,9 @@ function createPhoneHost({
       queue = queue.then(() => fn(e)).catch((err) => console.error(':phone-host', err));
     };
     offs = [
-      link.on('open', (e) => { if (grants && !session && !peer) hangUpAfter(e.id, signInMs); }),
+      // every new connection must sign in (or say hello) in time: its own timer, whatever an
+      // earlier connection is still doing (its close may be handled later, in turn)
+      link.on('open', (e) => { if (grants) hangUpAfter(e.id, signInMs); }),
       link.on('message', serialized(onMessage)),
       link.on('close', serialized(onClose)),
     ];

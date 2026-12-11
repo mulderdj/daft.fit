@@ -203,12 +203,14 @@ test('signing in: wrong key, challenge, certificate or grant, and a used challen
 });
 
 test('a connection that never signs in makes way', async () => {
-  const { phone, computer } = setup({ signInMs: 20 });
+  // short, but long enough for the pairing's own hello under load (the app waits 10 s)
+  const { phone, computer } = setup({ signInMs: 300 });
   await pair(phone, computer);
   const conn = phone.native.connect();
   let closed = false;
   conn.onClose(() => { closed = true; });
-  await new Promise((r) => setTimeout(r, 60));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(closed, false, 'not before its time');
   await until(() => closed, 'cut off');
 });
 
