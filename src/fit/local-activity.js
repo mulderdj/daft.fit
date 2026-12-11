@@ -549,7 +549,8 @@ function writeWorkoutMesgs(encoder, workout, ftp, sport, subSport) {
 }
 
 /**
- * Encode a recorded DAFT.fit session into a FIT 2.0 binary DataView.
+ * Encode a recorded DAFT.fit session into a FIT 2.0 binary DataView. subSport:
+ * the file's own (a cropped treadmill run stays one); else from GPS.
  *
  * @param {{
  *   records?: Array<Record<string, any>>,
@@ -558,6 +559,7 @@ function writeWorkoutMesgs(encoder, workout, ftp, sport, subSport) {
  *   ftp?: number,
  *   workout?: Record<string, any> | null,
  *   sport?: string,
+ *   subSport?: string,
  * }} [args]
  * @returns {DataView}
  */
@@ -589,7 +591,7 @@ function encode(args = {}) {
     const totalElapsedTime = calcTotalElapsedTime(recordItems, laps, events);
     const totalTimerTime = calcTotalTimerTime(recordItems, events);
     const sessionStats = calcStats(recordItems, totalTimerTime);
-    const subSport = rideHasGps ? 'generic' : 'virtualActivity';
+    const subSport = args.subSport ? snakeToCamel(args.subSport) : rideHasGps ? 'generic' : 'virtualActivity';
 
     const encoder = new FitWriter();
 

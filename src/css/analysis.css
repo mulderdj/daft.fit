@@ -664,3 +664,13 @@ ride-cards {
 .cr-note__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cr-photo { display: block; width: 100%; height: auto; border-radius: var(--radius, 8px); }
 .cr-photo--wait { background: var(--surface-2, rgba(127, 127, 127, 0.15)); }
+
+/* Crop activity: the part kept shaded over the activity, two sliders */
+.rc { display: grid; gap: var(--space-2); min-width: 0; }
+.rc-summary { cursor: pointer; }
+.rc-svg { display: block; width: 100%; height: 60px; }
+.rc-keep { fill: var(--accent); opacity: .18; }
+.rc-line { stroke: var(--muted); stroke-width: 1.5; }
+.rc-field { display: grid; gap: var(--space-1); }
+.rc-range { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.rc-actions { gap: var(--space-2); }
