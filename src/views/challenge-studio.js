@@ -328,7 +328,8 @@ function defaultStudioState() {
     windowFrom: from,
     windowTo: to,
     windowDays: '28',
-    countEarlier: false,
+    // rides inside the window from before joining count, unless the organiser says otherwise
+    countEarlier: true,
     limits: { minDurationMin: '', maxAvgHrBpm: '', maxAvgHrPctLthr: '', maxDriftPct: '', minWbalPct: '' },
     /** @type {ReturnType<typeof segmentFromTrack> | null} */
     segment: null,
@@ -728,7 +729,7 @@ class ChallengeStudio extends HTMLElement {
       </div>` : s.windowMode === 'rolling' ? `<label class="field">${esc(t('ch.studio.windowDays'))}
         <input class="input" type="number" name="windowDays" min="1" max="365" value="${esc(s.windowDays)}">
       </label>` : ''}
-      ${s.windowMode === 'rolling' ? `<label class="rm--check"><input type="checkbox" name="countEarlier" ${s.countEarlier ? 'checked' : ''}>
+      ${s.windowMode !== 'none' ? `<label class="rm--check"><input type="checkbox" name="countEarlier" ${s.countEarlier ? 'checked' : ''}>
         <span>${esc(t('ch.studio.countEarlier'))}</span></label>` : ''}
 
       <details class="ch-details"><summary>${esc(t('ch.studio.limitsTitle'))}</summary>
