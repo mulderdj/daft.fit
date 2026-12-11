@@ -192,7 +192,7 @@ describe('<circle-feed>', () => {
         form.querySelector('textarea').value = 'Who rides Sunday?';
         form.requestSubmit();
         await new Promise(r => setTimeout(r, 0));
-        expect(mockPost).toHaveBeenCalledWith({circle: ID, text: 'Who rides Sunday?', photo: null, announce: false});
+        expect(mockPost).toHaveBeenCalledWith({circle: ID, text: 'Who rides Sunday?', photos: [], announce: false});
         expect(el.querySelector('[data-post-form]')).toBeNull();
 
         mockState.may = true;
@@ -255,10 +255,33 @@ describe('<circle-feed>', () => {
         const text = first.querySelector('.cf-post__text').textContent;
         expect(text.length).toBeLessThan(260);
         expect(text).toMatch(/^We rode along .*[\w.]… read more$/);   // cut at a word, never mid-word
-        expect(first.querySelector('.cf-preview--photo img.cf-post__thumb[data-photo="0"]')).not.toBeNull();
+        expect(first.querySelector('.cf-preview--photo .ms [data-ms-photo="0"] img')).not.toBeNull();
         expect(second.querySelector('.cf-post__title')).toBeNull();
         expect(second.querySelector('.cf-post__text').textContent).toBe('One line only');
         expect(second.querySelector('.cf-more')).toBeNull();
+    });
+
+    test('pictures: one thumbnail that scrolls, route first; a photo opens full screen, the route opens the ride', async () => {
+        const pic = n => ({sha256: String(n).repeat(64), key: 'k', w: 800, h: 600});
+        mockState.rides = [ride({file: {sha256: 'f'.repeat(64), key: 'k'}, photos: [pic(1), pic(2)]}), ride({post: 'e'.repeat(32), file: null})];
+        const el = mount();
+        const [withAll, bare] = el.querySelectorAll('.af-list > li');
+        const slides = [...withAll.querySelectorAll('.ms-slide')];
+        expect(slides.map(s => (s.hasAttribute('data-ms-map') ? 'route' : 'photo'))).toEqual(['route', 'photo', 'photo']);
+        expect(withAll.querySelector('.ms-count').textContent).toBe('1/3');
+        expect(bare.querySelector('.ms')).toBeNull();               // no file, no photos: nothing
+        withAll.querySelector('[data-ms-photo="1"]').click();
+        const viewer = document.querySelector('dialog.pv');
+        expect(viewer).not.toBeNull();
+        expect(viewer.querySelector('.pv-count').textContent).toBe('2 / 2');
+        viewer.querySelector('[data-pv="next"]').click();
+        expect(viewer.querySelector('.pv-count').textContent).toBe('1 / 2');
+        viewer.querySelector('[data-pv="close"]').click();
+        expect(document.querySelector('dialog.pv')).toBeNull();
+        const opened = jest.fn();
+        window.addEventListener('ride:open', e => opened(e.detail), {once: true});
+        withAll.querySelector('[data-ms-map]').click();
+        expect(opened).toHaveBeenCalled();
     });
 
     test('the bar: reactions counted, the picker sends one, the same again takes it back, comments open the ride', async () => {
