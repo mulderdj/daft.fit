@@ -19,6 +19,7 @@ import { zoneIndex } from '../../analytics.js';
 import { xf } from '../../functions.js';
 import { t as tr, getLocale } from '../../i18n/index.js';
 import { VectorBasemap, vectorStyleUrl, VECTOR_PROVIDERS } from './vector-basemap.js';
+import { mapKeyFor } from './map-keys.js';
 
 // a trace metric's or map style's name in the rider's language
 const LABEL_KEY = {power: 'analysis.power', heartRate: 'analysis.heartRate', speed: 'rc.speed', grade: 'rmap.grade', elevation: 'analysis.elevation',
@@ -383,9 +384,10 @@ function currentMapStyle() {
     return Object.prototype.hasOwnProperty.call(MAP_PROVIDERS, s) ? s : 'standard';
 }
 
-function currentMapConfig() {
+/** The key and custom URL for a map style: each keyed provider has its own key. @param {string} style */
+function currentMapConfig(style) {
     return {
-        apiKey: document.body?.dataset?.mapApiKey ?? '',
+        apiKey: mapKeyFor(document.body?.dataset?.mapApiKey, style),
         customUrl: document.body?.dataset?.mapTileUrl ?? '',
     };
 }
@@ -856,11 +858,12 @@ class RouteMap extends HTMLElement {
     _syncStyleBtn() {
         if(!this.$styleSelect) return;
         const active = this.getMapStyle();
-        const cfg = currentMapConfig();
+        const has = (/** @type {string} */ id) => currentMapConfig(id).apiKey !== '';
+        const cfg = currentMapConfig('custom');
         const options = ['standard', 'vector', 'terrain', 'cyclosm', 'satellite', 'osm'];
-        if(cfg.apiKey || active === 'maptiler') options.push('maptiler');
-        if(cfg.apiKey || active === 'mapy') options.push('mapy');
-        if(cfg.apiKey || active === 'thunderforest') options.push('thunderforest');
+        if(has('maptiler') || active === 'maptiler') options.push('maptiler');
+        if(has('mapy') || active === 'mapy') options.push('mapy');
+        if(has('thunderforest') || active === 'thunderforest') options.push('thunderforest');
         if(cfg.customUrl || active === 'custom') options.push('custom');
         const sig = `${getLocale()}:${options.join(',')}`;
         if(this.$styleSelect.dataset.sig !== sig) {
@@ -1174,7 +1177,7 @@ class RouteMap extends HTMLElement {
      */
     _vectorFor(style) {
         const online = typeof navigator === 'undefined' || navigator.onLine !== false;
-        const url = MAP_PROVIDERS[style]?.vector && online ? vectorStyleUrl(style, isLightTheme(), currentMapConfig().apiKey) : null;
+        const url = MAP_PROVIDERS[style]?.vector && online ? vectorStyleUrl(style, isLightTheme(), currentMapConfig(style).apiKey) : null;
         if(this._vector && this._vector.url !== url) { this._vector.destroy(); this._vector = null; }
         if(url && !this._vector) this._vector = new VectorBasemap(this, {url, onReady: () => this.scheduleDraw()});
         return this._vector && !this._vector.failed ? this._vector : null;
@@ -1184,7 +1187,7 @@ class RouteMap extends HTMLElement {
         if(typeof navigator !== 'undefined' && navigator.onLine === false) return false;
         const light = isLightTheme();
         const provider = MAP_PROVIDERS[style] ?? MAP_PROVIDERS.standard;
-        const cfg = currentMapConfig();
+        const cfg = currentMapConfig(style);
         const tiles = tileRange(view, provider.maxZoom);
         let drewAny = false;
         for(const t of tiles) {

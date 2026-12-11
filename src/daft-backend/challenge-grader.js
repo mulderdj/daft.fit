@@ -447,7 +447,9 @@ function evaluateRideBaseV2({ ride, fitBytes, sport: ruleSport, spec, athlete = 
     };
     if (!isWhere(whereMeta, spec.env)) reasons.push('env');
   }
-  const countEarlier = spec.window?.countEarlierInWindow === true;
+  // a challenge with dates counts every ride inside them, whenever the rider
+  // joined; a rolling or open one counts from joining, unless it says otherwise
+  const countEarlier = spec.window?.countEarlierInWindow === true || spec.window?.kind === 'dates';
   if (Number.isFinite(joinedAt) && joinedAt !== null && !countEarlier && startMs < joinedAt) {
     reasons.push('before-join');
   }

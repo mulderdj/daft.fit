@@ -1232,7 +1232,7 @@ export const fr = Object.freeze({
     'ch.studio.windowFrom': 'Du',
     'ch.studio.windowTo': 'Au',
     'ch.studio.windowDays': 'Fenêtre glissante (jours)',
-    'ch.studio.countEarlier': 'Compter les sorties dans ces dates avant l’inscription',
+    'ch.studio.countEarlier': 'Compter les sorties d’avant l’inscription',
     'ch.studio.minSessionMin': 'Minutes minimales par séance (facultatif)',
     'ch.studio.limitsTitle': 'Limites par sortie (facultatif)',
     'ch.studio.limitDuration': 'Minutes actives minimales',
