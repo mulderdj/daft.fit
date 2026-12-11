@@ -5,9 +5,9 @@ import { ControlMode } from './ble/enums.js';
 import { TimerStatus, EventType } from './activity/enums.js';
 import { confirmAction } from './views/confirm.js';
 import { t } from './i18n/index.js';
+import { createAutoPause } from './auto-pause.js';
 
 const DEFAULT_CUE_DURATION_S = 10;
-const AUTO_PAUSE_TICKS = 4;
 const AUTO_RESUME_WATTS = 40;
 
 function createFallbackClock() {
@@ -150,6 +150,10 @@ class SessionWatch {
         this.autoPauseCounter = 0;
         this.hasBeenAutoPaused = false;
         this.autoPause = true;
+        this.pauser = createAutoPause({
+            pause: () => { this.byAuto = true; this.hasBeenAutoPaused = true; xf.dispatch('ui:watchPause'); this.byAuto = false; },
+            resume: () => { this.byAuto = true; this.hasBeenAutoPaused = false; xf.dispatch('ui:watchResume'); this.byAuto = false; },
+        });
         this.autoStart = true;
 
         /** @type {number | undefined} */
@@ -196,6 +200,8 @@ class SessionWatch {
         });
 
         xf.sub('db:power1s', watts => this.onPower1s(watts));
+        xf.sub('db:speed', mps => this.pauser.speed(mps));
+        xf.sub('db:cadence', rpm => this.pauser.cadence(rpm));
         xf.sub('db:sources', sources => this.onSources(sources));
         clockWorker.addEventListener('message', () => this.onTick());
 
@@ -246,26 +252,17 @@ class SessionWatch {
         if (!exists(sources)) return;
         this.autoPause = sources.autoPause ?? this.autoPause;
         this.autoStart = sources.autoStart ?? this.autoStart;
+        this.pauser.configure(sources);
     }
 
     onPower1s(watts) {
-        if (this.autoPause && this.workoutType !== 'test') {
-            if (watts === 0 && this.isStarted()) {
-                this.autoPauseCounter += 1;
-            } else {
-                this.autoPauseCounter = 0;
-            }
-
-            if (this.autoPauseCounter >= AUTO_PAUSE_TICKS) {
-                this.autoPauseCounter = 0;
-                xf.dispatch('ui:watchPause');
-                this.hasBeenAutoPaused = true;
-            }
-
-            if (watts > AUTO_RESUME_WATTS && this.hasBeenAutoPaused) {
-                xf.dispatch('ui:watchResume');
-            }
-        }
+        // auto-pause (auto-pause.js): by power, speed or cadence, as the rider chose
+        this.pauser.tick({
+            watts: Number(watts) || 0,
+            started: this.isStarted(),
+            paused: this.isPaused(),
+            enabled: this.autoPause && this.workoutType !== 'test',
+        });
 
         const editingLayout = typeof document !== 'undefined' &&
             Boolean(document.querySelector?.('ride-screens.is-editing, .training.is-editing'));
@@ -298,6 +295,8 @@ class SessionWatch {
             this.pause();
             return;
         }
+        // a new ride: auto-pause learns its sensors again
+        if (this.isStopped()) this.pauser.reset();
         clockWorker.postMessage('start');
         xf.dispatch('watch:started');
         xf.dispatch('watch:event', {
@@ -359,9 +358,13 @@ class SessionWatch {
             });
             this.hasBeenAutoPaused = false;
         }
+        // going on by hand: the next pause is the rider's, not auto-pause's
+        if (!this.byAuto) this.pauser.manual();
     }
 
     pause() {
+        // a pause by hand stays until the rider goes on
+        if (!this.byAuto) this.pauser.manual();
         clockWorker.postMessage('pause');
         xf.dispatch('watch:paused');
         xf.dispatch('watch:event', {

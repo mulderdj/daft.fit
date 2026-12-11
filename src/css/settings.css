@@ -845,6 +845,13 @@ connectors-settings {
 .data-sources__what small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .data-sources__value { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 
+/* auto-pause: what tells it, and below what speed (auto-pause-settings.js) */
+.auto-pause { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-2); }
+.auto-pause__by { width: auto; }
+.auto-pause__speed { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-2); justify-self: end; }
+.auto-pause__speed .input { width: 5.5rem; }
+.auto-pause__hint { grid-column: 1 / -1; color: var(--muted); font-size: var(--text-s); }
+
 /* a short guide per service: open until it is connected */
 .connector-guide { font-size: var(--text-s); }
 .connector-guide summary { min-height: var(--tap); display: flex; align-items: center; color: var(--link); font-weight: var(--weight-bold); cursor: pointer; }

@@ -10,6 +10,7 @@ import './circle-avatar.js';
 import './welcome.js';
 import './rider-setup.js';
 import './data-sources.js';
+import './auto-pause-settings.js';
 import './data-views.js';
 import './effect-views.js';
 import './editor.js';
