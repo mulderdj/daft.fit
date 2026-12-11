@@ -21,7 +21,7 @@ function vectorStyleUrl(style, light, apiKey = '') {
     if(style === 'vector') return `https://tiles.openfreemap.org/styles/${light ? 'liberty' : 'dark'}`;
     if(style === 'maptiler') {
         const key = apiKey.trim();
-        return key ? `https://api.maptiler.com/maps/${light ? 'outdoor-v2' : 'outdoor-v2-dark'}/style.json?key=${encodeURIComponent(key)}` : null;
+        return key ? `https://api.maptiler.com/maps/${light ? 'outdoor-v4' : 'outdoor-v4-dark'}/style.json?key=${encodeURIComponent(key)}` : null;
     }
     return null;
 }

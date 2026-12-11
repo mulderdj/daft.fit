@@ -272,7 +272,7 @@ describe('vector maps', () => {
         expect(vectorStyleUrl('vector', true)).toBe('https://tiles.openfreemap.org/styles/liberty');
         expect(vectorStyleUrl('vector', false)).toBe('https://tiles.openfreemap.org/styles/dark');
         expect(vectorStyleUrl('maptiler', true, '')).toBeNull();
-        expect(vectorStyleUrl('maptiler', true, ' a&b ')).toBe('https://api.maptiler.com/maps/outdoor-v2/style.json?key=a%26b');
+        expect(vectorStyleUrl('maptiler', true, ' a&b ')).toBe('https://api.maptiler.com/maps/outdoor-v4/style.json?key=a%26b');
         expect(vectorStyleUrl('osm', true)).toBeNull();
     });
 
