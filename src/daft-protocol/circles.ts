@@ -86,6 +86,8 @@ export interface CircleNote {
   asset?: CirclePostFile | null;
   /** Optional signed child definitions when `challenge` is a multi-part quest. */
   children?: NostrEvent[];
+  /** When it was first posted (unix s), on a post its writer edited since; versions before edits skip it. */
+  postedAt?: number;
 }
 /** An answer without text: to a group ride, going or not; to a challenge, joined. */
 export type CircleRsvp = "going" | "no" | "joined";
@@ -121,6 +123,7 @@ export type ReadNote = {
   challenge?: NostrEvent;
   asset?: ReadChallengeAsset | null;
   children?: NostrEvent[];
+  postedAt?: number;
 };
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -169,9 +172,10 @@ export function readCircleNote(value: unknown): ReadNote | null {
   const text = str(v.text, CIRCLE_NOTE_MAX);
   const photos = readCirclePhotos(v.photos, readPhoto(v.photo));
   const photo = photos[0] ?? null;
+  const edited = Number.isSafeInteger(v.postedAt) && (v.postedAt as number) > 0 ? { postedAt: v.postedAt as number } : {};
   if (v.type === "ride") {
     const ride = readGroupRide(v.ride);
-    return ride ? { type: "ride", text, photo, photos, ride } : null;
+    return ride ? { type: "ride", text, photo, photos, ride, ...edited } : null;
   }
   if (v.type === "challenge") {
     const c = parseChallenge(v.challenge as NostrEvent);   // signed by its issuer, checked here (v1 or v2)
@@ -192,9 +196,10 @@ export function readCircleNote(value: unknown): ReadNote | null {
       challenge: c.event,
       ...(asset ? { asset } : {}),
       ...(children?.length ? { children } : {}),
+      ...edited,
     };
   }
-  return text || photo ? { type: v.type, text, photo, photos } : null;
+  return text || photo ? { type: v.type, text, photo, photos, ...edited } : null;
 }
 
 export interface Template { kind: number; created_at: number; tags: string[][]; content: string }

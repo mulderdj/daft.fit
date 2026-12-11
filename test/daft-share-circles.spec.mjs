@@ -9,7 +9,7 @@ import { bytesToHex } from 'nostr-tools/utils';
 import { createSharingController } from '../src/daft-backend/sharing.js';
 import { createSharePosts, rideToShare } from '../src/daft-backend/share-posts.js';
 import { createShareCircles } from '../src/daft-backend/share-circles.js';
-import { readCircleMessage, sealForSelf, unwrapCircleMessage, wrapCircleMessage } from '../src/daft-protocol/circles.js';
+import { circlePostCoordinate, readCircleMessage, sealForSelf, unwrapCircleMessage, wrapCircleMessage } from '../src/daft-protocol/circles.js';
 import { readSharedSummary } from '../src/daft-protocol/share-privacy.js';
 import { readRide } from '../src/training/fit-records.js';
 import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
@@ -205,6 +205,60 @@ test('posts: text and a photo, encrypted; announcements only from who may; comme
   await owner.circles.refresh();
   assert.ok(!owner.circles.notes().some((n) => n.post === mine.post));
   await assert.rejects(owner.circles.fetchFile(seen.photo));
+  await w.close();
+});
+
+test('editing a post: the writer only; same post, comments kept, photos kept; pinned and unpinned where the rules allow', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  await bob.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.refresh();
+  await bob.circles.refresh();
+
+  const photo = { bytes: new Uint8Array(3000).fill(7), w: 1600, h: 1200 };
+  const mine = await bob.circles.post({ circle: circle.id, text: 'Coffe stop', photo });
+  await owner.circles.refresh();
+  const seen = owner.circles.notes().find((n) => n.post === mine.post);
+  await owner.circles.addComment(seen, 'Nice');
+  await assert.rejects(owner.circles.edit(seen, { text: 'hacked' }), /writer/);
+  await assert.rejects(bob.circles.edit(mine, { pinned: true }), /admins/);
+
+  const edited = await bob.circles.edit(mine, { text: 'Coffee stop' });
+  assert.equal(edited.postedAt, mine.createdAt, 'first posted then');
+  assert.deepEqual(bob.circles.notes().filter((n) => n.post === mine.post).map((n) => n.text), ['Coffee stop'], 'replaced at once');
+  await owner.circles.refresh();
+  const after = owner.circles.notes().filter((n) => n.post === mine.post);
+  assert.deepEqual(after.map((n) => [n.text, n.postedAt]), [['Coffee stop', mine.createdAt]]);
+  assert.deepEqual(await owner.circles.fetchFile(after[0].photo), photo.bytes, 'the photo stays');
+  assert.deepEqual((owner.circles.comments().get(circlePostCoordinate(after[0])) ?? []).map((c) => c.text), ['Nice'], 'its comments stay');
+  // the others are told once, and it stays marked until opened
+  assert.deepEqual(owner.circles.takeUpdates().map((n) => n.text), ['Coffee stop']);
+  assert.deepEqual(owner.circles.takeUpdates(), []);
+  assert.equal(owner.circles.isUpdated(after[0]), true);
+  owner.circles.markSeen(after[0]);
+  assert.equal(owner.circles.isUpdated(after[0]), false);
+  assert.equal(bob.circles.isUpdated(edited), false, 'not for its writer');
+
+  // photos: one taken away (and removed), one added
+  const second = { bytes: new Uint8Array(2500).fill(9), w: 640, h: 480 };
+  const withNew = await bob.circles.edit(edited, { photos: { keep: [], add: [second] } });
+  assert.deepEqual(withNew.photos.map((p) => p.w), [640]);
+  await owner.circles.refresh();
+  const now = owner.circles.notes().find((n) => n.post === mine.post);
+  assert.deepEqual(await owner.circles.fetchFile(now.photo), second.bytes);
+  await assert.rejects(owner.circles.fetchFile(after[0].photo), undefined, 'the photo taken away is removed');
+  await assert.rejects(bob.circles.edit(withNew, { photos: { keep: [withNew.photo.sha256], add: Array(6).fill(second) } }), /At most 6/);
+
+  // the owner may pin: an announcement on top, and back to a post
+  const ann = await owner.circles.post({ circle: circle.id, text: 'Club kit is in' });
+  assert.equal((await owner.circles.edit(ann, { pinned: true })).type, 'announce');
+  await bob.circles.refresh();
+  assert.equal(bob.circles.notes().find((n) => n.post === ann.post).type, 'announce');
+  const pinned = owner.circles.notes().find((n) => n.post === ann.post);
+  assert.equal((await owner.circles.edit(pinned, { pinned: false })).type, 'post');
+  await bob.circles.refresh();
+  assert.equal(bob.circles.notes().find((n) => n.post === ann.post).type, 'post');
   await w.close();
 });
 

@@ -13,6 +13,7 @@ import { localCourse } from '../fit/local-course.js';
 import { dateLocale, t } from '../i18n/index.js';
 import { circleRideId, circleOf, whoOf, fmtDistance, fmtClimb } from './circle-rides.js';
 import { esc } from './training/format.js';
+import { xf } from '../functions.js';
 
 /** @typedef {import('./circle-rides.js').CircleNote} CircleNote */
 /** @typedef {{author: string, by: string}} Rider */
@@ -54,6 +55,14 @@ async function planGroupRide(n) {
 async function unplanGroupRide(n) {
     const id = circleRideId(n);
     for(const e of await history.planEntries()) if(e.groupRide === id) await history.removeGoalEvent(e.id);
+}
+
+/** A group ride that moved (or was renamed): its day in the calendar follows, where it is. @param {CircleNote} n */
+async function replanGroupRide(n) {
+    const id = circleRideId(n);
+    if(!(await history.planEntries()).some(e => e.groupRide === id)) return;
+    await unplanGroupRide(n);
+    await planGroupRide(n);
 }
 
 /** Going or not: the answer goes to the circle, the ride in or out of the calendar. @param {CircleNote} n @param {'going' | 'no'} answer */
@@ -119,4 +128,23 @@ function answersHtml(n) {
     return `<div class="cluster cg-answers">${button('going')}${button('no')}</div>`;
 }
 
-export { goingTo, groupRideHtml, answersHtml, planGroupRide, unplanGroupRide, answer, readRoute, dayOf };
+/**
+ * What changed, told once: a group ride with its new start and meeting place.
+ * @param {CircleNote} n
+ */
+function changedText(n) {
+    if(!n.ride) return t('cpost.changedPost', {who: whoOf(n)});
+    const when = new Date(n.ride.startAt).toLocaleString(dateLocale(), {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+    return t('cgroup.changed', {who: whoOf(n), title: n.ride.title, when: [when, n.ride.place].filter(Boolean).join(', ')});
+}
+
+// posts others changed: the rider is told, and a group ride in their calendar moves with it
+if(typeof window !== 'undefined') {
+    xf.sub('circles:updated', async (/** @type {CircleNote[]} */ notes) => {
+        for(const n of notes) if(n.ride) await replanGroupRide(n).catch(() => {});
+        const text = notes.length === 1 ? changedText(notes[0]) : t('cpost.changedMany', {n: notes.length});
+        xf.dispatch('ui:toast', {text, duration: 8000});
+    });
+}
+
+export { changedText, goingTo, groupRideHtml, answersHtml, planGroupRide, replanGroupRide, unplanGroupRide, answer, readRoute, dayOf };

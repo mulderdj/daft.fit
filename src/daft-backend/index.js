@@ -122,6 +122,9 @@ async function refreshCircles() {
   circlesAt = Date.now();
   try {
     if (await shareCircles.refresh()) xf.dispatch('circles:changed', Date.now());
+    // posts others changed: told once (group-rides.js moves the calendar, the feed marks them)
+    const updated = shareCircles.takeUpdates();
+    if (updated.length) xf.dispatch('circles:updated', updated);
   } catch (err) {
     circlesAt = 0;
     console.warn(':circles :refresh', err instanceof Error ? err.message : '');

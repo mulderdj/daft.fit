@@ -25,6 +25,7 @@ Next up, in order:
 
 1. Phase 8b: indoor running (treadmill FTMS, foot pods, Stryd, run workouts). Spec to write.
 2. Phase 9c: Circle Live Beacon. Spec: [spec-live-beacon.md](spec-live-beacon.md) (PR #8, 295a161).
+3. Circle notifications: tell members on their phone, also with the app closed, of new posts, comments, mentions and changed group rides (time, place). Today the app tells them only in the app, after a feed refresh (PR #66). Needs push without a server of our own (e.g. a UnifiedPush or ntfy distributor, or a periodic background check on Android). Spec to write.
 
 Where we are (updated 2026-12-05): local-first
 
