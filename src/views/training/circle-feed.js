@@ -25,6 +25,15 @@ import { shrinkPhoto } from '../photo-shrink.js';
 import { answer, planGroupRide, readRoute, groupRideHtml } from '../group-rides.js';
 import { challengeHtml, join } from '../circle-challenges.js';
 import '../challenge-studio.js';
+import { riders } from '../../riders.js';
+import { isValidAvatar } from '../../avatar.js';
+
+/** The avatar: this rider's own photo on their posts, else the first letter. @param {{author?: string}} item @param {string} who */
+function avatarHtml(item, who) {
+    const mine = item.author ? shareCircles.isMine?.(/** @type {any} */ (item)) : false;
+    const photo = mine ? riders.current()?.avatar : null;
+    return isValidAvatar(photo) ? `<img src="${photo}" alt="">` : esc(who.charAt(0).toUpperCase());
+}
 
 /** @typedef {import('../../daft-backend/share-circles.js').CircleRide} CircleRide */
 /** @typedef {import('../../daft-backend/share-circles.js').CircleNote} CircleNote */
@@ -233,7 +242,7 @@ class CircleFeed extends HTMLElement {
         return `<li><article class="card cf-post${n.type === 'announce' ? ' cf-post--pinned' : n.type === 'ride' ? ' cf-post--ride' : n.type === 'challenge' ? ' cf-post--challenge' : ''}" data-note="${i}" tabindex="0" role="link"
             aria-label="${esc(t('cpost.openAria', {kind, who, date: when}))}">
             <div class="af-head cluster">
-                <span class="af-avatar" aria-hidden="true">${esc(who.charAt(0).toUpperCase())}</span>
+                <span class="af-avatar" aria-hidden="true">${avatarHtml(n, who)}</span>
                 <span class="af-who">${esc(who)}</span>
                 ${n.type !== 'post' ? `<span class="cf-badge">${esc(kind)}</span>` : ''}
                 <span class="cf-circle">${esc(circleOf(n))}</span>
@@ -423,7 +432,7 @@ class CircleFeed extends HTMLElement {
             ${typeof s.tss === 'number' ? `load="${Math.round(s.tss)} TSS"` : ''}
             aria-label="${esc(t('cfeed.openAria', {who, name, date: fmtDate(s.startMs, {weekday: 'long', day: 'numeric', month: 'long'})}))}">
             <span class="af-head cluster" data-slot="header">
-                <span class="af-avatar" aria-hidden="true">${esc(who.charAt(0).toUpperCase())}</span>
+                <span class="af-avatar" aria-hidden="true">${avatarHtml(r, who)}</span>
                 <span class="af-who">${esc(who)}</span>
                 <span class="cf-circle">${esc(circleOf(r))}</span>
                 ${n ? `<span class="cf-notes" aria-label="${esc(t(n === 1 ? 'cride.oneComment' : 'cride.nComments', {n}))}"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${n}</span>` : ''}
