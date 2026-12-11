@@ -108,11 +108,26 @@ function barHtml(item, i, comments, picking) {
     </div>${picker}</div>`;
 }
 
-/** The avatar: this rider's own photo on their posts, else the first letter. @param {{author?: string}} item @param {string} who */
+/**
+ * The avatar: this rider's own photo on their posts, a member's the photo they
+ * put in the circle (loaded after), else the first letter.
+ * @param {{author?: string}} item @param {string} who
+ */
 function avatarHtml(item, who) {
     const mine = item.author ? shareCircles.isMine?.(/** @type {any} */ (item)) : false;
     const photo = mine ? riders.current()?.avatar : null;
-    return isValidAvatar(photo) ? `<img src="${photo}" alt="">` : esc(who.charAt(0).toUpperCase());
+    if(isValidAvatar(photo)) return `<img src="${photo}" alt="">`;
+    const theirs = !mine && item.author ? shareCircles.avatarOf?.(item.author) : null;
+    return theirs ? `<img data-avatar="${esc(item.author)}" alt=""><span class="af-avatar__letter">${esc(who.charAt(0).toUpperCase())}</span>` : esc(who.charAt(0).toUpperCase());
+}
+
+/** Members' photos, as they come; the letter stays if one can't be had. @param {ParentNode} root */
+function fillAvatars(root) {
+    for(const img of /** @type {NodeListOf<HTMLImageElement>} */ (root.querySelectorAll('img[data-avatar]'))) {
+        const file = shareCircles.avatarOf?.(img.getAttribute('data-avatar') ?? '');
+        if(!file) { img.remove(); continue; }
+        photoUrl(file).then(url => { img.src = url; img.nextElementSibling?.remove(); }, () => img.remove());
+    }
 }
 
 /** @typedef {import('../../daft-backend/share-circles.js').CircleRide} CircleRide */
@@ -337,6 +352,7 @@ class CircleFeed extends HTMLElement {
             <ol class="af-list list-reset">${this.items.slice(0, shown).map((r, i) => (isNote(r) ? this.noteHtml(r, i, commentsOn(r, comments)) : this.rowHtml(r, i, commentsOn(r, comments)))).join('')}</ol>`}
             ${left > 0 ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: left}))}</button>` : ''}`;
         this.items.slice(0, shown).forEach((x, i) => fillMedia(list, `m${i}`, {photos: photosOf(x), track: trackOf(x), urlOf: photoUrl}));
+        fillAvatars(list);
     }
 
     /**

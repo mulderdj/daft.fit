@@ -28,6 +28,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
             reactions: () => mockState.reactions ?? new Map(),
             react: (...a) => mockReact(...a),
             fetchFile: () => new Promise(() => {}),
+            avatarOf: a => (mockState.avatars ?? {})[a] ?? null,
         };
     },
     refreshCircles: () => mockRefresh(),
@@ -224,6 +225,18 @@ describe('<circle-feed>', () => {
         window.addEventListener('ride:open', e => opened(e.detail), {once: true});
         mount().querySelector('df-activity-row').dispatchEvent(new CustomEvent('df-select', {bubbles: true}));
         expect(opened).toHaveBeenCalledWith({id: `circle:${ID}:${'ab'.repeat(32)}:${'d'.repeat(32)}`, from: 'training'});
+    });
+
+    test('a member who put a photo in the circle: it loads over their letter; without one, the letter', () => {
+        mockState.rides = [ride(), ride({post: 'e'.repeat(32), author: 'cd'.repeat(32), by: 'Cas'})];
+        mockState.avatars = {['ab'.repeat(32)]: {sha256: 'a'.repeat(64), key: 'k'}};
+        const el = mount();
+        const [withPhoto, without] = el.querySelectorAll('.af-avatar');
+        expect(withPhoto.querySelector(`img[data-avatar="${'ab'.repeat(32)}"]`)).not.toBeNull();
+        expect(withPhoto.querySelector('.af-avatar__letter').textContent).toBe('B');
+        expect(without.querySelector('img')).toBeNull();
+        expect(without.textContent).toBe('C');
+        mockState.avatars = undefined;
     });
 
     test('names from others are text, never markup; without a name, the short ID', () => {

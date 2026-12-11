@@ -48,6 +48,10 @@ export const nl = Object.freeze({
     'settings.advanced': 'Geavanceerd',
     'requests.title': 'Verzoeken van je computer',
     'share.serversLead': 'Waar je gedeelde ritten en kringberichten naartoe gaan en bewaard worden. Delen werkt pas met minstens één.',
+    'share.avatar': 'Mijn profielfoto tonen in mijn kringen',
+    'share.avatarHint': 'Versleuteld; alleen leden van je kringen zien hem.',
+    'share.avatarOn': 'Je foto gaat naar je kringen',
+    'share.avatarOff': 'Je foto is uit je kringen gehaald',
 
     'ride.freeRide': 'Vrije rit',
     'ride.start': 'Rit starten',
