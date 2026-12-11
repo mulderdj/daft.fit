@@ -5,6 +5,7 @@
 // A-priority goals, plus mini-taper markers for B-priority tune-up events.
 //
 
+import { readEventRoute } from './event-route.js';
 import { addDays, daysBetween, weekStart } from './dates.js';import { t } from '../i18n/index.js';
 
 
@@ -19,6 +20,7 @@ import { addDays, daysBetween, weekStart } from './dates.js';import { t } from '
  * @property {number | null} [targetDurationS]
  * @property {number | null} [targetTss]
  * @property {string | null} [notes]
+ * @property {import('./event-route.js').EventRoute | null} [route] its route to draw (a race's, a group ride's)
  */
 
 /**
@@ -111,8 +113,9 @@ function normalizeGoalEvent(raw) {
     const targetTss = tss !== null ? Math.round(tss) : null;
     const rawNotes = typeof raw.notes === 'string' ? raw.notes.trim().slice(0, 500) : '';
     const notes = rawNotes || null;
+    const route = readEventRoute(raw.route);
 
-    return {name, priority, eventType, targetDurationS, targetTss, notes};
+    return {name, priority, eventType, targetDurationS, targetTss, notes, ...(route ? {route} : {})};
 }
 
 /**

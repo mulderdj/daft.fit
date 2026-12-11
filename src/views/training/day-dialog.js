@@ -19,6 +19,10 @@ import { t, getLocale, dateLocale } from '../../i18n/index.js';
 import { intervalsToGraph } from '../workout-graph.js';
 import { openRide } from '../analysis/open-ride.js';
 import { confirmAction } from '../confirm.js';
+import { mediaHtml, fillMedia } from '../media-strip.js';
+import { eventRoutePoints, routeFromFile } from '../../training/event-route.js';
+import { fmtDistance, fmtClimb } from '../circle-rides.js';
+import '../charts/route-map.js';
 
 const GRAPH_HEIGHT = 80;
 const minutes = (s) => `${Math.round(s / 60)} min`;
@@ -69,6 +73,10 @@ function goalFormHtml(goalForm, defaultDay) {
                 <label class="field dd-goal-notes">${esc(t('dd.notes'))}
                     <input type="text" class="input" name="goalNotes" maxlength="500" value="${esc(notes)}" placeholder="${esc(t('dd.notesHint'))}">
                 </label>
+                <label class="field dd-goal-notes">${esc(t(g?.route ? 'dd.routeReplace' : 'dd.route'))}
+                    <input type="file" class="input" name="goalRoute" accept=".gpx,.tcx,.fit,application/gpx+xml,application/octet-stream">
+                </label>
+                ${g?.route ? `<label class="rm--check dd-goal-notes"><input type="checkbox" name="goalRouteRemove"> <span>${esc(t('dd.routeRemove', {name: g.route.name || t('dd.routeUnnamed')}))}</span></label>` : ''}
             </div>
             <div class="dd-goal-actions cluster cluster--wrap">
                 <button type="submit" class="btn btn--primary">${esc(t(g ? 'dd.saveGoal' : 'dd.addGoalSubmit'))}</button>
@@ -122,6 +130,29 @@ class DayDialog extends HTMLElement {
         if(typeof this.$dialog.showModal === 'function' && !this.$dialog.open) this.$dialog.showModal();
         else this.$dialog.setAttribute('open', '');
         this.fillGraphs(); // after opening: the profiles take the dialog's width
+        this.fillRoutes();
+    }
+
+    /**
+     * Each event's route on the map, its height profile over the foot: the one kept on the event,
+     * else (a group ride planned before routes went along) the circle post's.
+     */
+    fillRoutes() {
+        const goals = goalEventsFromPlan(this.data?.plan ?? []);
+        for(const box of /** @type {NodeListOf<HTMLElement>} */ (this.$dialog.querySelectorAll('[data-dd-route]'))) {
+            const g = goals.find(x => x.id === box.dataset.ddRoute);
+            if(!g) continue;
+            const route = g.route;
+            const load = route ? async () => eventRoutePoints(route)
+                : async () => {
+                    const [{findCircleRide}, {groupRouteOf}] = await Promise.all([import('../circle-rides.js'), import('../group-rides.js')]);
+                    const n = findCircleRide(String(g.groupRide));
+                    const r = n && 'ride' in n ? await groupRouteOf(/** @type {any} */ (n)) : null;
+                    if(!r) { box.hidden = true; throw new Error('no route'); }
+                    return eventRoutePoints(r);
+                };
+            fillMedia(box, `dd-${g.id}`, {track: {id: `event:${g.id}:${route?.polyline.length ?? 'group'}`, load}, urlOf: async () => ''});
+        }
     }
 
     // planned workouts: the same profile as in the Workouts list
@@ -277,7 +308,14 @@ class DayDialog extends HTMLElement {
         const tss = Number(fd.get('goalTss'));
         const targetTss = Number.isFinite(tss) && tss > 0 ? Math.round(tss) : null;
         const notes = String(fd.get('goalNotes') ?? '').trim() || null;
+        /** @type {Record<string, any>} */
         const payload = {name, priority, eventType, targetDurationS, targetTss, notes};
+        // a route file: read here, kept small on the event (event-route.js)
+        const file = /** @type {File | null} */ (fd.get('goalRoute'));
+        if(file && file.size) {
+            try { payload.route = routeFromFile(new Uint8Array(await file.arrayBuffer()), file.name); }
+            catch(err) { showToast({text: err instanceof Error ? err.message : String(err), tone: 'warn'}); return; }
+        } else if(fd.get('goalRouteRemove') === 'on') payload.route = null;
 
         if(this.goalForm?.mode === 'edit' && this.goalForm.goal) {
             await this.actions.updateGoalEvent(this.goalForm.goal.id, {day: goalDay, ...payload});
@@ -327,6 +365,8 @@ class DayDialog extends HTMLElement {
                         <div class="list-row__title"><span class="badge cal-goal__prio" data-priority="${esc(g.priority)}">${esc(g.priority)}</span> ${esc(g.name)}</div>
                         ${goalMeta(g) || g.origin === 'ai' ? `<div class="list-row__meta">${esc(goalMeta(g))}${g.origin === 'ai' ? ' <span class="badge badge-ai">AI</span>' : ''}</div>` : ''}
                         ${g.notes ? `<div class="dd-goal__notes">${esc(g.notes)}</div>` : ''}
+                        ${g.route || g.groupRide ? `<div class="dd-route" data-dd-route="${esc(g.id)}">${mediaHtml(`dd-${g.id}`, {track: true})}
+                            ${g.route ? `<p class="dd-route__figures">${esc([g.route.name, g.route.distanceM ? fmtDistance(g.route.distanceM) : '', g.route.climbM ? `↑ ${fmtClimb(g.route.climbM)}` : ''].filter(Boolean).join(' · '))}</p>` : ''}</div>` : ''}
                     </div>
                     ${g.groupRide ? `<button type="button" class="btn" data-open-group="${esc(g.groupRide)}">${esc(t('dd.openGroupRide'))}</button>` : ''}
                     ${ro ? '' : `<button type="button" class="btn" data-edit-goal="${esc(g.id)}">${esc(t('dialog.edit'))}</button>
