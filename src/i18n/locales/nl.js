@@ -1255,7 +1255,7 @@ export const nl = Object.freeze({
     'ch.studio.windowFrom': 'Van',
     'ch.studio.windowTo': 'Tot',
     'ch.studio.windowDays': 'Voortschrijdend venster (dagen)',
-    'ch.studio.countEarlier': 'Ritten binnen deze datums van vóór deelname meetellen',
+    'ch.studio.countEarlier': 'Ritten van vóór deelname meetellen',
     'ch.studio.minSessionMin': 'Minimale minuten per sessie (optioneel)',
     'ch.studio.limitsTitle': 'Limieten per rit (optioneel)',
     'ch.studio.limitDuration': 'Minimale actieve minuten',

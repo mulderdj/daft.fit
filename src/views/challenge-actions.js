@@ -71,19 +71,39 @@ function athleteForSummary(summary, allCountable, fallback) {
 }
 
 /**
+ * A ride's file when it isn't on this device yet: copied from the rider's
+ * phone, or fetched from Garmin (while `budget` lasts), whose rides come in
+ * as summaries first and their files a few at a time.
+ * @param {string} id @param {{left: number} | null} budget
+ * @returns {Promise<{view?: DataView} | null>}
+ */
+async function fileFromElsewhere(id, budget) {
+  const { phoneRideFile } = await import('./analysis/phone-ride.js');
+  const fromPhone = await phoneRideFile(id).catch(() => null);
+  if (fromPhone?.view) return fromPhone;
+  if (!budget || budget.left <= 0) return null;
+  budget.left -= 1;
+  const { connectors } = await import('../connectors/index.js');
+  const got = await connectors.ensureRideFile(id).catch(() => ({ stored: false }));
+  return got.stored ? history.rideFile(id).catch(() => null) : null;
+}
+
+/**
  * A ride of this device, read for grading: its file (cached), and the workout
  * it followed (from the file, else from the plan or library).
  * @param {string} id
  * @param {any} [knownSummary]
+ * @param {{budget?: {left: number} | null}} [opts] budget: how many missing Garmin files may still be fetched
  * @returns {Promise<{ride: any, bytes: Uint8Array, summary: any} | null>}
  */
-async function loadForGrading(id, knownSummary = null) {
+async function loadForGrading(id, knownSummary = null, { budget = null } = {}) {
   const summary = knownSummary ?? (await history.summaries()).find((s) => String(s.id) === String(id));
   if (!summary) return null;
   const key = String(summary.id);
   let cached = decodedCache.get(key);
   if (!cached) {
-    const file = await history.rideFile(summary.id).catch(() => null);
+    let file = await history.rideFile(summary.id).catch(() => null);
+    if (!file?.view) file = await fileFromElsewhere(summary.id, budget);
     if (!file?.view) return null;
     const v = file.view;
     const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
@@ -109,7 +129,12 @@ async function loadForGrading(id, knownSummary = null) {
  * dry-run calibration and automatic local grading.
  * @param {{sport?: 'cycling' | 'running' | 'multisport', window?: any, maxRides?: number}} [filter]
  */
-async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120 } = {}) {
+/**
+ * The rides to grade, newest first. `downloads`: how many missing Garmin files
+ * may be fetched (rides from `since` on), so imported rides count too.
+ * @param {{sport?: string, window?: any, maxRides?: number, downloads?: number, since?: number}} [opts]
+ */
+async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120, downloads = 0, since = 0 } = {}) {
   const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
   const allCountable = countable(all);
   const baseAthlete = await athleteNow();
@@ -128,8 +153,9 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
     .slice(0, maxRides);
 
   const entries = [];
+  const budget = { left: downloads };
   for (const s of candidates) {
-    const loaded = await loadForGrading(s.id, s);
+    const loaded = await loadForGrading(s.id, s, { budget: Number(s.start ?? 0) >= since ? budget : null });
     if (!loaded) continue;
     entries.push({
       rideId: String(s.id),
@@ -520,13 +546,28 @@ async function adoptPhoneChallenges() {
 }
 
 /**
+ * The earliest ride any of these joined challenges could count: its first day
+ * when it has dates, its days back when rolling, else when the rider joined.
+ * @param {Array<{challenge: any, joinedAt: number}>} joined
+ */
+function countsSince(joined) {
+  const at = joined.map(({ challenge: c, joinedAt }) => {
+    const w = c.spec?.window;
+    if (w?.kind === 'dates') return Date.parse(`${w.from}T00:00:00`);
+    if (w?.kind === 'rolling') return Date.now() - w.days * 86_400_000;
+    return Number(joinedAt) || Date.now();
+  }).filter(Number.isFinite);
+  return at.length ? Math.min(...at) : Date.now();
+}
+
+/**
  * Re-evaluates all joined challenges locally and returns active progress map.
  */
 async function refreshActiveProgress() {
   await adoptPhoneChallenges().catch(() => 0);
   const { challenges } = await backend();
   if (!challenges.joinedChallenges().length) return { newlyEarned: [], progress: {} };
-  const entries = await loadEntriesForGrading({ maxRides: 100 });
+  const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(challenges.joinedChallenges()) });
   const res = await challenges.autoGradeRides(entries);
   if (res.newlyEarned.length) xf.dispatch('challenges:changed', Date.now());
   await installQuestStages(challenges).catch(() => 0);

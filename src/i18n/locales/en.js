@@ -1255,7 +1255,7 @@ export const en = Object.freeze({
     'ch.studio.windowFrom': 'From',
     'ch.studio.windowTo': 'To',
     'ch.studio.windowDays': 'Rolling window (days)',
-    'ch.studio.countEarlier': 'Count rides inside these dates from before joining',
+    'ch.studio.countEarlier': 'Count rides from before joining',
     'ch.studio.minSessionMin': 'Minimum minutes per session (optional)',
     'ch.studio.limitsTitle': 'Per-ride limits (optional)',
     'ch.studio.limitDuration': 'Minimum active minutes',
