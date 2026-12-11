@@ -329,14 +329,24 @@ class SpeedSwitch extends SpeedValue {
         xf.sub(`db:measurement`,  this.onMeasurement.bind(this), this.signal);
         xf.sub(`db:sources`,      this.onSources.bind(this), this.signal);
     }
+    // as a ride records it (models.js): the measured speed (a sensor, or GPS
+    // outdoors) when chosen, or when there is one and no speed from power
     onSpeed(value) {
-        if(equals(this.source, 'speed')) this.onUpdate(value);
+        this.measured = Number(value) || 0;
+        this.show();
     }
     onSpeedVirtual(value) {
-        if(equals(this.source, 'power')) this.onUpdate(value);
+        this.virtual = Number(value) || 0;
+        this.show();
     }
     onSources(sources) {
         this.source = sources.virtualState;
+        this.show();
+    }
+    show() {
+        const measured = this.measured ?? 0, virtual = this.virtual ?? 0;
+        const useMeasured = equals(this.source, 'speed') || (measured > 0 && !(virtual > 0));
+        this.onUpdate(useMeasured ? measured : virtual);
     }
 }
 

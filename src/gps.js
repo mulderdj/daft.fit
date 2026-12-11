@@ -24,6 +24,8 @@ const DEFAULT_MIN_DISTANCE_M = 2;
 const DEFAULT_MAX_ACCURACY_M = 50;
 const DEFAULT_MAX_SPEED_MPS = 40;
 const MAX_DELTA_TIME_S = 30;
+// a sensor that gave no speed for this long: GPS gives it
+const SENSOR_SPEED_STALE_MS = 5000;
 const MIN_ASCENT_STEP_M = 1;
 
 /**
@@ -106,9 +108,15 @@ function createGpsDevice(opts = {}) {
     /** @type {AbortController|null} */
     let abortController = null;
 
+    /** when the chosen speed sensor last gave a speed (ms) */
+    let sensorSpeedAt = 0;
+    /**
+     * GPS gives the speed (and the distance) when chosen, and also when the
+     * chosen sensor gives none: outdoors without the trainer or a speed sensor.
+     */
     function isGpsSpeedActive() {
         const speedSource = stateDb?.sources?.speed;
-        return !speedSource || speedSource === 'gps';
+        return !speedSource || speedSource === 'gps' || Date.now() - sensorSpeedAt > SENSOR_SPEED_STALE_MS;
     }
 
     function startWatch(isReconnect = false) {
@@ -334,6 +342,7 @@ function createGpsDevice(opts = {}) {
         bus.sub('ui:gps:switch', onSwitch, signal);
         bus.sub('ui:gps:reconnect', onReconnect, signal);
         bus.sub('watch:stopped', onWatchStopped, signal);
+        bus.sub('speed:sensor', () => { sensorSpeedAt = Date.now(); }, signal);
     }
 
     function destroy() {

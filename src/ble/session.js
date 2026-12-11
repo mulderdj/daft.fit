@@ -231,6 +231,8 @@ function createBleSession(config) {
         bus.dispatch(`${identifier}:speed`, clean);
         if (isSource('speed', identifier)) {
             bus.dispatch('speed', clean);
+            // GPS (gps.js) stands back while a sensor gives the speed
+            bus.dispatch('speed:sensor', Date.now());
         }
     }
 

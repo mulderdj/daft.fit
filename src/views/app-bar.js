@@ -3,9 +3,14 @@
 // Navigation shell (<app-bar>): left navigation rail on desktop/tablet (>= 900 px)
 // and bottom tab bar on phones, paired with a contextual Ride dock on the Ride
 // page and a compact Active Session mini-bar when riding/paused on other pages.
+// On the Ride page the ride controls float above the bar and step away after
+// a moment (data-controls="away"); a touch, the mouse or a key brings them back.
 //
 
 import { xf } from '../functions.js';
+
+/** How long the ride controls stay after the last touch (ms). */
+const CONTROLS_AWAY_MS = 2000;
 
 function barMode(watchStatus) {
     return (watchStatus === 'started' || watchStatus === 'paused') ? 'riding' : 'idle';
@@ -85,11 +90,46 @@ class AppBar extends HTMLElement {
             }
         }, signal);
 
+        // the ride controls: back at a touch, away after a moment
+        this.$controls = /** @type {HTMLElement | null} */ (this.querySelector('.app-bar__controls'));
+        const wake = () => this.showControls();
+        document.addEventListener('pointerdown', wake, {...signal, capture: true});
+        document.addEventListener('keydown', wake, {...signal, capture: true});
+        let movedAt = 0;
+        document.addEventListener('pointermove', e => {
+            if(e.pointerType !== 'mouse' || Date.now() - movedAt < 250) return;
+            movedAt = Date.now();
+            wake();
+        }, signal);
+        xf.sub('db:page', () => this.showControls(), signal);
+        xf.sub('db:watchStatus', () => this.showControls(), signal);
+
         syncChrome();
+        this.showControls();
     }
 
     disconnectedCallback() {
         this.abort?.abort();
+        clearTimeout(this.awayTimer);
+    }
+
+    /** Whether the controls must stay: in use (keyboard focus, the mouse on them) or End armed for its second tap. */
+    controlsHeld() {
+        const c = this.$controls;
+        if(!c) return false;
+        return c.contains(document.activeElement) || c.matches(':hover') || !!c.querySelector('[data-armed="1"]');
+    }
+
+    /** Shows the ride controls; on the Ride page they step away again after a moment. */
+    showControls() {
+        clearTimeout(this.awayTimer);
+        this.dataset.controls = 'shown';
+        if(this.dataset.page !== 'home') return;
+        const later = () => {
+            if(this.controlsHeld()) { this.awayTimer = setTimeout(later, CONTROLS_AWAY_MS); return; }
+            this.dataset.controls = 'away';
+        };
+        this.awayTimer = setTimeout(later, CONTROLS_AWAY_MS);
     }
 
     renderLive() {

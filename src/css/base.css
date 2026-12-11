@@ -748,6 +748,34 @@ body:has(#home-page.active)::before { display: none; }
 }
 }
 
+/* the Ride page: its controls float above the bar, centred on the screen beside the rail;
+   they step away a moment after the last touch and come back at the next (app-bar.js) */
+.app-bar[data-page="home"] .app-bar__controls {
+    position: fixed;
+    left: calc(var(--nav-rail-w, 0px) + (100vw - var(--nav-rail-w, 0px)) / 2);
+    bottom: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px) + var(--space-3));
+    z-index: calc(var(--z-bar) + 1);
+    transform: translateX(-50%);
+    padding: var(--space-2) var(--space-3);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-pill);
+    background-color: color-mix(in srgb, var(--surface) 90%, transparent);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(8px);
+    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s;
+}
+.app-bar[data-page="home"][data-controls="away"] .app-bar__controls:not(:focus-within) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate(-50%, var(--space-3));
+    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-bar[data-page="home"] .app-bar__controls,
+    .app-bar[data-page="home"][data-controls="away"] .app-bar__controls:not(:focus-within) { transition: none; transform: translateX(-50%); }
+}
+
 /* in-ride controls on touch screens: bigger targets, and End set apart from Pause / Lap so a bump can't stop the ride */
 @media (pointer: coarse) {
     .app-bar__controls { gap: var(--space-3); }
