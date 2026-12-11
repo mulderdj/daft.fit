@@ -328,7 +328,8 @@ function defaultStudioState() {
     windowFrom: from,
     windowTo: to,
     windowDays: '28',
-    countEarlier: false,
+    // rides inside the window from before joining count, unless the organiser says otherwise
+    countEarlier: true,
     limits: { minDurationMin: '', maxAvgHrBpm: '', maxAvgHrPctLthr: '', maxDriftPct: '', minWbalPct: '' },
     /** @type {ReturnType<typeof segmentFromTrack> | null} */
     segment: null,

@@ -15,6 +15,7 @@ import { createLocalSpeech } from '../voice-coach/speech.js';
 import { GEMINI_VOICES } from '../voice-coach/gemini-speech.js';
 import { applyMaterialTheme, clearMaterialTheme, extractSeedFromFile, normalizeSeed } from '../theme-material.js';
 import { showToast } from './toast.js';
+import { mapKeyFor, withMapKey } from './charts/map-keys.js';
 
 /**
  * Bind pointer, click, and keyboard (Enter/Space) activation on an element
@@ -1922,7 +1923,7 @@ class MapProviderConfig extends HTMLElement {
                         <input type="url" class="input" data-mc-url-input placeholder="https://tile.example.com/{z}/{x}/{y}.png?apikey={key}" autocomplete="off" spellcheck="false">
                     </label>
                     <label class="map-config__field" data-mc-key>
-                        <span>API key</span>
+                        <span data-mc-key-label>API key</span>
                         <input type="text" class="input" data-mc-key-input placeholder="Paste provider API key" autocomplete="off" spellcheck="false">
                     </label>
                 </div>`;
@@ -1930,12 +1931,22 @@ class MapProviderConfig extends HTMLElement {
             this.$url     = this.querySelector('[data-mc-url-input]');
             this.$keyWrap = this.querySelector('[data-mc-key]');
             this.$key     = this.querySelector('[data-mc-key-input]');
+            this.$keyLabel = this.querySelector('[data-mc-key-label]');
         }
         this._abort?.abort();
         this._abort = new AbortController();
         const signal = {signal: this._abort.signal};
 
+        /** the style whose key the field shows: each provider keeps its own */
+        let shownStyle = models.mapStyle.state || models.mapStyle.default;
+        const showKey = () => {
+            if(this.$key && document.activeElement !== this.$key) this.$key.value = mapKeyFor(models.mapApiKey.state, shownStyle);
+        };
         const syncStyle = style => {
+            shownStyle = style;
+            const name = {maptiler: 'MapTiler', mapy: 'Mapy', thunderforest: 'Thunderforest'}[style];
+            if(this.$keyLabel) this.$keyLabel.textContent = name ? `${name} API key` : 'API key';
+            showKey();
             const needsKey = style === 'mapy' || style === 'thunderforest' || style === 'maptiler' || style === 'custom';
             const needsUrl = style === 'custom';
             this.hidden = !needsKey && !needsUrl;
@@ -1943,7 +1954,7 @@ class MapProviderConfig extends HTMLElement {
             if(this.$keyWrap) this.$keyWrap.hidden = !needsKey;
         };
         const syncKey = key => {
-            if(this.$key && document.activeElement !== this.$key) this.$key.value = key || '';
+            showKey();
             applyMapApiKey(key || '');
         };
         const syncUrl = url => {
@@ -1959,7 +1970,7 @@ class MapProviderConfig extends HTMLElement {
         xf.sub('db:mapApiKey', syncKey, signal);
         xf.sub('db:mapTileUrl', syncUrl, signal);
 
-        this.$key.addEventListener('change', () => xf.dispatch('ui:mapApiKey-set', this.$key.value), signal);
+        this.$key.addEventListener('change', () => xf.dispatch('ui:mapApiKey-set', withMapKey(models.mapApiKey.state, shownStyle, this.$key.value)), signal);
         this.$url.addEventListener('change', () => xf.dispatch('ui:mapTileUrl-set', this.$url.value), signal);
     }
     disconnectedCallback() {
