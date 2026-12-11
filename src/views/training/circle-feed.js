@@ -28,6 +28,7 @@ import '../challenge-studio.js';
 import { riders } from '../../riders.js';
 import { isValidAvatar } from '../../avatar.js';
 import { CIRCLE_REACTIONS, circlePostCoordinate } from '../../daft-protocol/circles.js';
+import { REACT_EMOJI } from '../reactions.js';
 
 /** The most of a post's text the feed shows; the rest is a tap away. */
 const PREVIEW_CHARS = 220;
@@ -59,8 +60,6 @@ function previewHtml(n, i, who) {
     </div></div>`;
 }
 
-/** How each reaction looks. */
-const REACT_EMOJI = /** @type {const} */ ({like: '👍', heart: '❤️', fire: '🔥', clap: '👏', strong: '💪'});
 
 /**
  * The bar under a tile: reactions (with a picker when open), comments, and,
