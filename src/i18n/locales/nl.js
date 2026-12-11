@@ -2450,6 +2450,7 @@ export const nl = Object.freeze({
     'rmap.zoomIn': 'Inzoomen',
     'rmap.zoomOut': 'Uitzoomen',
     'rmap.fitRoute': 'Hele route tonen',
+    'rmap.chart': 'Hoogte en de kleuring van het spoor langs de route; raak aan om een punt op de kaart te vinden',
     'rmap.fit': 'Alles',
     'mapstyle.standard': 'Standaard (donker/licht)',
     'mapstyle.vector': 'Vector (scherp bij elke zoom)',
