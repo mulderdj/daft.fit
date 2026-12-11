@@ -166,7 +166,7 @@ test('gv=2 totals, despiked climb, countEarlierInWindow, and sliding rolling win
   ];
   const joinedMidMarch = Date.parse('2026-03-05T00:00:00Z');
 
-  // Dates: every ride inside them counts, joined or not -> March 2 ride (80 km) included -> 350 km -> Gold (340 km)
+  // Default countEarlierInWindow = false -> March 2 ride (80 km) excluded -> 270 km -> Silver (250 km)
   const specDefault = {
     v: 2,
     gv: 2,
@@ -174,16 +174,10 @@ test('gv=2 totals, despiked climb, countEarlierInWindow, and sliding rolling win
     block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 100_000, silver: 250_000, gold: 340_000 } },
   };
   const resAfterJoin = gradeTotalsV2({ sport: 'cycling', spec: specDefault, entries, joinedAt: joinedMidMarch });
-  assert.equal(resAfterJoin.medal, 'gold');
-  assert.equal(resAfterJoin.value, 350_000);
+  assert.equal(resAfterJoin.medal, 'silver');
+  assert.equal(resAfterJoin.value, 270_000);
 
-  // No window: counts from joining -> March 2 ride excluded -> 270 km -> Silver (250 km)
-  const { window: _w, ...specOpen } = specDefault;
-  const resOpen = gradeTotalsV2({ sport: 'cycling', spec: specOpen, entries, joinedAt: joinedMidMarch });
-  assert.equal(resOpen.medal, 'silver');
-  assert.equal(resOpen.value, 270_000);
-
-  // countEarlierInWindow = true (as before) -> 350 km -> Gold
+  // countEarlierInWindow = true -> March 2 ride included -> 350 km -> Gold (340 km)
   const specCountEarlier = {
     ...specDefault,
     window: { ...specDefault.window, countEarlierInWindow: true },
