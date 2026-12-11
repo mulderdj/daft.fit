@@ -97,8 +97,11 @@ function fillMedia(root, key, {photos = [], track = null, urlOf}) {
                 // on the map where the app has one (the feed), else the line alone
                 const good = pts.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && !(p.lat === 0 && p.lon === 0));
                 const onMap = typeof customElements !== 'undefined' && !!customElements.get('route-map') && good.length > 1;
-                box.innerHTML = `${onMap ? '<route-map class="ms-rmap"></route-map>' : trackSvg(pts)}${profileSvg(pts)}`;
+                const profile = profileSvg(pts);
+                box.innerHTML = `${onMap ? '<route-map class="ms-rmap"></route-map>' : trackSvg(pts)}${profile}`;
                 const map = /** @type {any} */ (box.querySelector('route-map'));
+                // the height profile over the foot (feed.css: 36 %): the route fitted above it
+                if(map && profile) map.fitBottom = 0.36;
                 map?.setTrack({points: good});
                 map?.setMetric?.('none');   // one line: the height is below it
             }, () => box.closest('.ms-slide')?.classList.add('is-broken'));

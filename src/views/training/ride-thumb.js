@@ -41,7 +41,7 @@ function preview(id, athlete = null) {
     return new Promise(done => { waiting.push({id, athlete, key, done}); next(); });
 }
 
-const COLOR = {power: 'var(--accent)', altitude: 'var(--good)', heartRate: 'var(--hr, #e5484d)', speed: 'var(--good)'};
+const COLOR = {power: 'var(--chart-accent, var(--accent))', altitude: 'var(--chart-good, var(--good))', heartRate: 'var(--chart-hr, var(--hr, #e5484d))', speed: 'var(--chart-good, var(--good))'};
 const LABEL = {power: 'ride.power', altitude: 'thumb.altitude', heartRate: 'analysis.heartRate', speed: 'ride.speed'};
 
 function plotSvg(plot) {
@@ -84,6 +84,8 @@ class RideThumb extends HTMLElement {
         this.classList.toggle('rt--map', p.track.length > 0);
         this.innerHTML = `${p.track.length ? '<route-map class="rt-map"></route-map>' : ''}${p.plot ? plotSvg(p.plot) : ''}`;
         const map = /** @type {any} */ (this.querySelector('route-map'));
+        // the line over the map's foot (feed.css: 38 %): the route fitted above it
+        if(map && p.plot) map.fitBottom = 0.38;
         map?.setTrack({points: p.track});
     }
 }

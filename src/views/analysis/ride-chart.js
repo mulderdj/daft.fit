@@ -20,10 +20,12 @@ import { esc, fmtDuration } from '../training/format.js';
 import { ChartTooltip } from '../charts/tooltip.js';
 import { paceOf, fmtPace } from '../../analysis/run.js';
 import { t as tr } from '../../i18n/index.js';
+import { chartColor } from '../charts/chart-color.js';
 
 let syncSeq = 0;
 
-const token = (el, name, fallback = '#888') => getComputedStyle(el).getPropertyValue(name).trim() || fallback;
+/** A theme colour, or its brighter chart twin (chart-color.js). */
+const token = (/** @type {Element} */ el, /** @type {string} */ name, fallback = '#888') => chartColor(el, name, fallback);
 const clock = s => (Number.isFinite(s) ? fmtDuration(Math.round(s)) : '');
 // the read-out: 4:05 or 1:02:30
 const exact = s => {

@@ -19,14 +19,16 @@ body.dark-theme {
     --cadence: #B38CFF;
     --wbal:    #39D0E8;
 
-    /* power zones (Z1 Recovery … Z7 Anaerobic; WCAG AA >= 4.5:1 on --bg/--surface/--surface-2) */
-    --zone-1:  #8E98A6;
-    --zone-2:  #4D9BFF;
-    --zone-3:  #3DC2C8;
-    --zone-4:  #57C965;
-    --zone-5:  #F8C73A;
-    --zone-6:  #FF7852;
-    --zone-7:  #FF5C4D;
+    /* power zones (Z1 Recovery … Z7 Anaerobic; WCAG AA >= 4.5:1 on --bg/--surface/--surface-2).
+       Chosen to stay apart for colour-blind riders too (protan, deutan, tritan): every pair
+       at least ΔE 20 under simulation, in every theme; charts in light themes at least 13. */
+    --zone-1:  #939496;
+    --zone-2:  #6285FE;
+    --zone-3:  #2ED8E8;
+    --zone-4:  #9FDF9F;
+    --zone-5:  #FDF382;
+    --zone-6:  #F9910A;
+    --zone-7:  #F8524B;
     --on-zone: #0B1220;
 }
 
@@ -37,14 +39,27 @@ body[data-palette].outdoor-theme {
     --hr:      #C81E42;
     --cadence: #6C3FD6;
     --wbal:    #0B7D92;
-    --zone-1:  #525861;
-    --zone-2:  #0F62C9;
-    --zone-3:  #0E747B;
-    --zone-4:  #187530;
-    --zone-5:  #8F6000;
-    --zone-6:  #B83E14;
-    --zone-7:  #C41E12;
+    --zone-1:  #2D3139;
+    --zone-2:  #0239AC;
+    --zone-3:  #0473A3;
+    --zone-4:  #115536;
+    --zone-5:  #886717;
+    --zone-6:  #603506;
+    --zone-7:  #C8286D;
     --on-zone: #FFFFFF;
+    /* charts: brighter twins of the colours above. Text needs 4.5:1, lines and
+       areas 3:1 (WCAG non-text), so charts can be vivid where text cannot
+       (src/views/charts/chart-color.js) */
+    --chart-hr:      #E3264E;
+    --chart-cadence: #8B4DF5;
+    --chart-wbal:    #0A9DB5;
+    --chart-zone-1:  #7B818C;
+    --chart-zone-2:  #4371EF;
+    --chart-zone-3:  #0097D3;
+    --chart-zone-4:  #1E8758;
+    --chart-zone-5:  #BA8400;
+    --chart-zone-6:  #B06419;
+    --chart-zone-7:  #FB205D;
 }
 
 @media (prefers-color-scheme: light) {
@@ -53,14 +68,27 @@ body[data-palette].outdoor-theme {
         --hr:      #C81E42;
         --cadence: #6C3FD6;
         --wbal:    #0B7D92;
-        --zone-1:  #525861;
-        --zone-2:  #0F62C9;
-        --zone-3:  #0E747B;
-        --zone-4:  #187530;
-        --zone-5:  #8F6000;
-        --zone-6:  #B83E14;
-        --zone-7:  #C41E12;
+        --zone-1:  #2D3139;
+        --zone-2:  #0239AC;
+        --zone-3:  #0473A3;
+        --zone-4:  #115536;
+        --zone-5:  #886717;
+        --zone-6:  #603506;
+        --zone-7:  #C8286D;
         --on-zone: #FFFFFF;
+        /* charts: brighter twins of the colours above. Text needs 4.5:1, lines and
+           areas 3:1 (WCAG non-text), so charts can be vivid where text cannot
+           (src/views/charts/chart-color.js) */
+        --chart-hr:      #E3264E;
+        --chart-cadence: #8B4DF5;
+        --chart-wbal:    #0A9DB5;
+        --chart-zone-1:  #7B818C;
+        --chart-zone-2:  #4371EF;
+        --chart-zone-3:  #0097D3;
+        --chart-zone-4:  #1E8758;
+        --chart-zone-5:  #BA8400;
+        --chart-zone-6:  #B06419;
+        --chart-zone-7:  #FB205D;
     }
 }
 

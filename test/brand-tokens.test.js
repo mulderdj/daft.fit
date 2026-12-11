@@ -7,7 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const TOKENS = fs.readFileSync(path.join(ROOT, 'packages/ui/css/tokens.css'), 'utf8');
+// line ends as written on any machine
+const TOKENS = fs.readFileSync(path.join(ROOT, 'packages/ui/css/tokens.css'), 'utf8').replace(/\r\n/g, '\n');
+const SPORT = fs.readFileSync(path.join(ROOT, 'packages/ui/css/tokens-sport.css'), 'utf8').replace(/\r\n/g, '\n');
 
 function block(selectorStart) {
     const i = TOKENS.indexOf(selectorStart);
@@ -51,9 +53,64 @@ describe('daft palette contrast', () => {
         });
     }
 
+    // charts in light themes: brighter twins, 3:1 on white cards (WCAG non-text), in every light block
+    test('light and outdoor: every chart twin ≥ 3:1 on the surface', () => {
+        const lightBlocks = [...TOKENS.matchAll(/\{([^{}]*?color-scheme: light;[^{}]*?)\}/g)].map(m => m[1]);
+        expect(lightBlocks.length).toBeGreaterThan(10);
+        const sport = [...SPORT.matchAll(/--chart-[a-z0-9-]+:\s*(#[0-9A-Fa-f]{6});/g)].map(m => m[1]);
+        expect(sport.length).toBeGreaterThanOrEqual(10);
+        for(const body of lightBlocks) {
+            const twins = [...body.matchAll(/--chart-([a-z]+):\s*(#[0-9A-Fa-f]{6});/g)];
+            expect(twins.length).toBe(4);
+            const surface = body.match(/--surface:\s*(#[0-9A-Fa-f]{6});/)[1];
+            for(const [, , hex] of twins) expect(contrast(hex, surface)).toBeGreaterThanOrEqual(3);
+        }
+        for(const hex of sport) expect(contrast(hex, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    });
+
     test('the dark accent is the logo blue', () => {
         expect(MODES.dark.block.accent).toBe('#0099CC');
     });
+});
+
+// Colour-blind riders: power zones simulated for protan, deutan and tritan vision
+// (Machado et al. 2009, full severity) stay apart from one another (CIE76 ΔE in Lab).
+describe('power zones for colour-blind riders', () => {
+    const CVD = {
+        normal: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+        protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+        deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+        tritan: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]],
+    };
+    const lin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const gam = v => { v = Math.max(0, Math.min(1, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055; };
+    function lab(hex, m) {
+        const c = [1, 3, 5].map(i => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
+        const [r, g, b] = m.map(row => lin(gam(row[0] * c[0] + row[1] * c[1] + row[2] * c[2])));
+        const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, y = 0.2126 * r + 0.7152 * g + 0.0722 * b, z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+        const f = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+        return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+    }
+    const zonesIn = (start, prefix = '--zone-') => {
+        const i = SPORT.indexOf(start);
+        const body = SPORT.slice(SPORT.indexOf('{', i) + 1, SPORT.indexOf('}', i));
+        return [1, 2, 3, 4, 5, 6, 7].map(n => body.match(new RegExp(`${prefix}${n}:\\s*(#[0-9A-Fa-f]{6});`))[1]);
+    };
+    const sets = {
+        'dark': [zonesIn('body.dark-theme {'), 20],
+        'light (text)': [zonesIn('body.white-theme,'), 15],
+        'light (charts)': [zonesIn('body.white-theme,', '--chart-zone-'), 12],
+    };
+    for(const [name, [zones, min]] of Object.entries(sets)) {
+        for(const [vision, m] of Object.entries(CVD)) {
+            test(`${name}, ${vision} vision: every two zones at least ΔE ${min} apart`, () => {
+                const L = zones.map(h => lab(h, m));
+                for(let i = 0; i < 7; i++) for(let j = i + 1; j < 7; j++) {
+                    expect(Math.hypot(...L[i].map((v, k) => v - L[j][k]))).toBeGreaterThanOrEqual(min);
+                }
+            });
+        }
+    }
 });
 
 describe('bundled fonts', () => {

@@ -429,52 +429,50 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cf-bar__end .cg-answers { margin: 0; flex-wrap: nowrap; }
 .cf-bar__end .cc-join { margin: 0; }
 .cf-bar__end .cc-joined { align-self: center; margin: 0; }
-.cf-bar__icon, .cf-bar__btn .notes-icon { width: 1.25rem; height: 1.25rem; fill: currentColor; }
-/* reactions, stacked: each kind once, overlapping, then how many in all */
-.cf-stack { display: inline-flex; }
-.cf-stack__e {
-    display: inline-grid;
-    place-items: center;
-    width: 1.6rem;
-    height: 1.6rem;
-    border-radius: 50%;
-    background: var(--surface-2, rgba(127, 127, 127, 0.15));
-    box-shadow: 0 0 0 2px var(--surface, #fff);
-    font-size: .95rem;
-    line-height: 1;
-}
-.cf-stack__e + .cf-stack__e { margin-left: -.5rem; }
-.cf-stack__n { margin-left: .35rem; font-weight: 600; }
-.cf-bar__num { margin-left: .25rem; font-size: var(--text-s); font-weight: 600; }
+/* the bar: bare icons and emoji, no circles; the same size throughout */
+.cf-bar__icon, .cf-bar__btn .notes-icon { width: 1.6rem; height: 1.6rem; fill: currentColor; }
+/* reactions, stacked: each kind once, a little over the one before, then how many in all */
+.cf-stack { display: inline-flex; align-items: center; }
+.cf-stack__e { font-size: 1.5rem; line-height: 1; }
+.cf-stack__e + .cf-stack__e { margin-left: -.3rem; }
+.cf-stack__n { margin-left: .3rem; font-weight: 600; }
+.cf-bar__num { margin-left: .2rem; font-size: var(--text-s); font-weight: 600; }
 .cf-barwrap { display: grid; gap: var(--space-1); min-width: 0; }
 .cf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .cf-bar .cg-answers { margin: 0 0 0 auto; }
 .cf-bar__btn {
     display: inline-flex;
     align-items: center;
-    gap: .25rem;
+    gap: .3rem;
     min-height: 44px;
     min-width: 44px;
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
-    border-radius: var(--radius-pill, 999px);
+    padding: 0 var(--space-1);
+    border: 0;
+    border-radius: var(--radius-s, 6px);
     background: transparent;
     color: inherit;
     font: inherit;
     cursor: pointer;
 }
-.cf-bar__btn.is-mine { border-color: var(--accent); }
-.cf-bar__pick { gap: var(--space-1); }
+.cf-bar__btn:hover { background: var(--surface-2, rgba(127, 127, 127, 0.12)); }
+/* the rider's own reaction: its count in the accent */
+.cf-bar__btn.is-mine .cf-stack__n { color: var(--accent); }
+.cf-bar__pick { gap: 0; }
 .cf-bar__emoji {
     min-width: 44px;
     min-height: 44px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-pill, 999px);
-    background: var(--surface-2, rgba(127, 127, 127, 0.15));
-    font-size: 1.25rem;
+    padding: 0 var(--space-1);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    font-size: 1.6rem;
+    line-height: 1;
     cursor: pointer;
 }
-.cf-bar__emoji[aria-pressed="true"] { border-color: var(--accent); }
+.cf-bar__emoji:hover { background: var(--surface-2, rgba(127, 127, 127, 0.12)); }
+/* the one the rider gave: underlined in the accent */
+.cf-bar__emoji[aria-pressed="true"] { border-bottom-color: var(--accent); }
 .cg { display: grid; gap: .25rem; margin: .5rem 0; }
 .cg p { margin: 0; }
 .cg-title { font-weight: 700; font-size: var(--text-l, 1.1rem); }
@@ -529,8 +527,8 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
     background: linear-gradient(to top, color-mix(in srgb, var(--surface, #fff) 70%, transparent), transparent);
     pointer-events: none;
 }
-.ms-profile polygon { fill: var(--good, var(--accent)); fill-opacity: .35; }
-.ms-profile polyline { fill: none; stroke: var(--good, var(--accent)); stroke-width: 1.5; }
+.ms-profile polygon { fill: var(--chart-good, var(--good)); fill-opacity: .35; }
+.ms-profile polyline { fill: none; stroke: var(--chart-good, var(--good)); stroke-width: 1.5; }
 .ms-slide--art { display: grid; place-items: center; cursor: pointer; padding: var(--space-1); }
 .ms-slide--art svg { max-width: 100%; max-height: 100%; }
 .ms-badge { position: absolute; top: 4px; right: 4px; line-height: 0; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }

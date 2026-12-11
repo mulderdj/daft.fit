@@ -31,13 +31,15 @@ import { onLocaleChange, t } from '../../i18n/index.js';
 import { esc, fmtDay } from './format.js';
 import { chipSelect, listenChips } from './chip-select.js';
 import { ChartTooltip } from '../charts/tooltip.js';
+import { chartColor } from '../charts/chart-color.js';
 
 const DAY = 86400;
 const RANGE_DAYS = {'1m': 30, '3m': 90, '1y': 365};
 const RANGE_ENTRIES = {'12w': 12, '24w': 24, '52w': 52, '12m': 12};
 
+/** A theme colour, or its brighter chart twin (chart-color.js). @param {Element} el @param {string} name */
 function token(el, name, fallback = '#888') {
-    return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
+    return chartColor(el, name, fallback);
 }
 
 // [min, max] for a range key over sorted xs; null without data

@@ -14,6 +14,7 @@
 //   el.appendPoint(pt)                 incremental live point (RAF-coalesced)
 //   el.setCursor(pt | null)            highlighted scrubbing cursor at {lat, lon}
 //   el.setProfile(heights | null)      a height profile for a line without heights (spread evenly along it)
+//   el.fitBottom = 0.38                a preview with a graph over its foot: the trace fitted above it
 // Full screen, a chart along the foot (map-chart.js) shows the heights and the
 // line the trace is coloured by; the trace is fitted in the space above it.
 //   el.setPartner(pt | null)           the virtual partner's position at {lat, lon}
@@ -26,6 +27,7 @@ import { t as tr, getLocale } from '../../i18n/index.js';
 import { VectorBasemap, vectorStyleUrl, VECTOR_PROVIDERS } from './vector-basemap.js';
 import { mapKeyFor } from './map-keys.js';
 import { MapChart } from './map-chart.js';
+import { chartColor } from './chart-color.js';
 
 // a trace metric's or map style's name in the rider's language
 const LABEL_KEY = {power: 'analysis.power', heartRate: 'analysis.heartRate', speed: 'rc.speed', grade: 'rmap.grade', elevation: 'analysis.elevation',
@@ -51,35 +53,38 @@ const METRICS = [
 ];
 
 // Viridis-inspired high-contrast cycling ramp (cool -> warm -> hot)
+// The trace's colours stay apart for colour-blind riders too (protan, deutan,
+// tritan): no green beside yellow and red, the steps differing in lightness as
+// well as hue (each neighbour ΔE >= 16 under simulation).
 /** @type {Array<[number, number, number]>} */
 const RAMP_HEAT = [
-    [59, 130, 246],  // blue
-    [6, 182, 212],   // cyan
-    [34, 197, 94],   // green
-    [234, 179, 8],   // yellow
-    [249, 115, 22],  // orange
-    [239, 68, 68],   // red
+    [59, 111, 224],   // blue
+    [86, 180, 233],   // sky
+    [181, 224, 106],  // lime
+    [240, 228, 66],   // yellow
+    [242, 154, 26],   // orange
+    [224, 74, 30],    // vermillion
 ];
 
 // Diverging grade ramp: steep descent -> flat -> steep climb
 /** @type {Array<[number, number, number]>} */
 const RAMP_GRADE = [
-    [37, 99, 235],   // -12% deep blue
-    [56, 189, 248],  // -4%  sky
-    [34, 197, 94],   //  0%  green
-    [234, 179, 8],   // +4%  yellow
-    [249, 115, 22],  // +8%  orange
-    [220, 38, 38],   // +12% red
+    [36, 87, 214],    // -12% deep blue
+    [111, 182, 238],  // -4%  sky
+    [216, 221, 227],  //  0%  pale grey
+    [243, 214, 75],   // +4%  yellow
+    [240, 138, 36],   // +8%  orange
+    [200, 50, 31],    // +12% vermillion
 ];
 
-// Elevation ramp: valley green -> foothill yellow -> mountain orange -> peak rose
+// Elevation ramp: valley teal -> pale green -> foothill sand -> mountain ochre -> peak rust
 /** @type {Array<[number, number, number]>} */
 const RAMP_ELEVATION = [
-    [16, 185, 129],  // emerald
-    [132, 204, 22],  // lime
-    [234, 179, 8],   // yellow
-    [249, 115, 22],  // orange
-    [225, 29, 72],   // rose
+    [30, 158, 142],   // teal
+    [154, 209, 160],  // pale green
+    [242, 226, 138],  // sand
+    [231, 162, 58],   // ochre
+    [180, 65, 44],    // rust
 ];
 
 /** @type {Map<string, {img: HTMLImageElement, status: 'loading' | 'ready' | 'error'}>} */
@@ -361,6 +366,15 @@ function tileRange(view, maxZoom = 18) {
     return tiles;
 }
 
+/**
+ * Whether the map itself is light: the rider can have light maps in a dark app,
+ * or dark ones in a light app (Settings > Map colours: body[data-map-tone]).
+ */
+function isLightMap() {
+    const tone = document.body?.dataset?.mapTone;
+    return tone === 'light' ? true : tone === 'dark' ? false : isLightTheme();
+}
+
 function isLightTheme() {
     const cls = document.body?.classList;
     if(cls?.contains('white-theme') || cls?.contains('outdoor-theme')) return true;
@@ -448,8 +462,9 @@ function tileUrl(z, x, y, light, style = 'standard', cfg = {}) {
  * @param {string} name
  * @param {string} fallback
  */
+/** A theme colour, or its brighter chart twin (chart-color.js). @param {Element} el @param {string} name @param {string} fallback */
 function token(el, name, fallback) {
-    return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
+    return chartColor(el, name, fallback);
 }
 
 /**
@@ -505,6 +520,8 @@ class RouteMap extends HTMLElement {
         this._profile = null;
         /** @type {MapChart | null} the chart along the foot, full screen */
         this._chart = null;
+        /** a preview's graph over its foot, as a share of its height: the trace is fitted above it */
+        this.fitBottom = 0;
         this._courseMuted = false;
         /** @type {Array<number | null>} */
         this._grades = [];
@@ -652,7 +669,7 @@ class RouteMap extends HTMLElement {
             });
             this._theme.observe(document.body, {
                 attributes: true,
-                attributeFilter: ['class', 'data-palette', 'data-map-style', 'data-map-api-key', 'data-map-tile-url'],
+                attributeFilter: ['class', 'data-palette', 'data-map-style', 'data-map-tone', 'data-map-api-key', 'data-map-tile-url'],
             });
         }
         this.draw();
@@ -1021,11 +1038,11 @@ class RouteMap extends HTMLElement {
     }
 
     /**
-     * Fits these points on the map; full screen, in the space above the chart.
+     * Fits these points on the map; full screen, in the space above the chart; a preview, above its graph.
      * @param {Array<{lat: number, lon: number}>} all @param {number} w @param {number} h @param {number} pad
      */
     _fitAbove(all, w, h, pad) {
-        const inset = this.full ? (this._chart?.height ?? 0) : 0;
+        const inset = this.full ? (this._chart?.height ?? 0) : h * Math.max(0, Math.min(0.6, this.fitBottom || 0));
         if(inset < 1) return fitBounds(all, w, h, pad);
         const v = fitBounds(all, w, Math.max(1, h - inset), pad);
         // the same zoom, its centre moved up into the space above the chart
@@ -1277,7 +1294,7 @@ class RouteMap extends HTMLElement {
      */
     _vectorFor(style) {
         const online = typeof navigator === 'undefined' || navigator.onLine !== false;
-        const url = MAP_PROVIDERS[style]?.vector && online ? vectorStyleUrl(style, isLightTheme(), currentMapConfig(style).apiKey) : null;
+        const url = MAP_PROVIDERS[style]?.vector && online ? vectorStyleUrl(style, isLightMap(), currentMapConfig(style).apiKey) : null;
         if(this._vector && this._vector.url !== url) { this._vector.destroy(); this._vector = null; }
         if(url && !this._vector) this._vector = new VectorBasemap(this, {url, onReady: () => this.scheduleDraw()});
         return this._vector && !this._vector.failed ? this._vector : null;
@@ -1285,7 +1302,7 @@ class RouteMap extends HTMLElement {
 
     _drawBasemap(ctx, view, style = 'standard') {
         if(typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-        const light = isLightTheme();
+        const light = isLightMap();
         const provider = MAP_PROVIDERS[style] ?? MAP_PROVIDERS.standard;
         const cfg = currentMapConfig(style);
         const tiles = tileRange(view, provider.maxZoom);

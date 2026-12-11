@@ -152,6 +152,11 @@ body.white-theme {
     --danger:         #B80000;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(16, 17, 18, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #009DD2;
+    --chart-good:          #00A57A;
+    --chart-warn:          #E07600;
+    --chart-danger:        #FF5A5A;
     color-scheme: light;
 }
 
@@ -174,6 +179,11 @@ body.white-theme {
         --danger:         #B80000;
         --on-danger:      #FFFFFF;
         --overlay:        rgba(16, 17, 18, 0.60);
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #009DD2;
+        --chart-good:          #00A57A;
+        --chart-warn:          #E07600;
+        --chart-danger:        #FF5A5A;
         color-scheme: light;
     }
 }
@@ -198,6 +208,11 @@ body[data-palette].outdoor-theme {
     --danger:         #8A0000;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(0, 0, 0, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #009DD7;
+    --chart-good:          #00A67E;
+    --chart-warn:          #E07700;
+    --chart-danger:        #FF5A5A;
     color-scheme: light;
 }
 
@@ -241,6 +256,11 @@ body[data-palette="slate"].white-theme {
     --danger:         #C13A12;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(15, 22, 32, 0.72);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #5293F1;
+    --chart-good:          #0EAA27;
+    --chart-warn:          #C58700;
+    --chart-danger:        #F06942;
 
     color-scheme: light;
 }
@@ -263,6 +283,11 @@ body[data-palette="slate"].white-theme {
         --danger:         #C13A12;
         --on-danger:      #FFFFFF;
         --overlay:        rgba(15, 22, 32, 0.72);
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #5293F1;
+        --chart-good:          #0EAA27;
+        --chart-warn:          #C58700;
+        --chart-danger:        #F06942;
 
         color-scheme: light;
     }
@@ -313,6 +338,11 @@ body[data-palette="abricot"].white-theme {
     --on-danger:      #FFFFFF;
     --overlay:        rgba(31, 42, 68, 0.40);
     --ref:            #6F8C9E;
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #EE6C2D;
+    --chart-good:          #0EA841;
+    --chart-warn:          #C4880B;
+    --chart-danger:        #F25F8C;
 
     color-scheme: light;
 }
@@ -337,6 +367,11 @@ body[data-palette="abricot"].white-theme {
         --on-danger:      #FFFFFF;
         --overlay:        rgba(31, 42, 68, 0.40);
         --ref:            #6F8C9E;
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #EE6C2D;
+        --chart-good:          #0EA841;
+        --chart-warn:          #C4880B;
+        --chart-danger:        #F25F8C;
 
         color-scheme: light;
     }
@@ -385,6 +420,11 @@ body[data-palette="carbon"].white-theme {
     --danger:         #B81D1D;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(14, 18, 14, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #59A600;
+    --chart-good:          #0EA75C;
+    --chart-warn:          #D97C00;
+    --chart-danger:        #F26565;
 
     color-scheme: light;
 }
@@ -408,6 +448,11 @@ body[data-palette="carbon"].white-theme {
         --danger:         #B81D1D;
         --on-danger:      #FFFFFF;
         --overlay:        rgba(14, 18, 14, 0.60);
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #59A600;
+        --chart-good:          #0EA75C;
+        --chart-warn:          #D97C00;
+        --chart-danger:        #F26565;
 
         color-scheme: light;
     }
@@ -456,6 +501,11 @@ body[data-palette="forest"].white-theme {
     --danger:         #B81D38;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(16, 30, 23, 0.56);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #0DA676;
+    --chart-good:          #0EA94F;
+    --chart-warn:          #D67D00;
+    --chart-danger:        #F2627B;
 
     color-scheme: light;
 }
@@ -479,6 +529,11 @@ body[data-palette="forest"].white-theme {
         --danger:         #B81D38;
         --on-danger:      #FFFFFF;
         --overlay:        rgba(16, 30, 23, 0.56);
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #0DA676;
+        --chart-good:          #0EA94F;
+        --chart-warn:          #D67D00;
+        --chart-danger:        #F2627B;
 
         color-scheme: light;
     }
@@ -527,6 +582,11 @@ body[data-palette="cobalt"].white-theme {
     --danger:         #B91C1C;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(18, 22, 41, 0.56);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #8D85F5;
+    --chart-good:          #0EA76A;
+    --chart-warn:          #D67D00;
+    --chart-danger:        #F26565;
 
     color-scheme: light;
 }
@@ -550,6 +610,11 @@ body[data-palette="cobalt"].white-theme {
         --danger:         #B91C1C;
         --on-danger:      #FFFFFF;
         --overlay:        rgba(18, 22, 41, 0.56);
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #8D85F5;
+        --chart-good:          #0EA76A;
+        --chart-warn:          #D67D00;
+        --chart-danger:        #F26565;
 
         color-scheme: light;
     }
@@ -598,6 +663,11 @@ body[data-palette="crimson"].white-theme {
     --danger:         #B81D1D;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(30, 18, 21, 0.56);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #F2627D;
+    --chart-good:          #0EA95D;
+    --chart-warn:          #D97C00;
+    --chart-danger:        #F26565;
 
     color-scheme: light;
 }
@@ -621,6 +691,11 @@ body[data-palette="crimson"].white-theme {
         --danger:         #B81D1D;
         --on-danger:      #FFFFFF;
         --overlay:        rgba(30, 18, 21, 0.56);
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #F2627D;
+        --chart-good:          #0EA95D;
+        --chart-warn:          #D97C00;
+        --chart-danger:        #F26565;
 
         color-scheme: light;
     }
@@ -670,6 +745,11 @@ body[data-palette="sunburst"].outdoor-theme {
     --danger:         #8C0A0A;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(18, 15, 11, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #F56700;
+    --chart-good:          #0EA85B;
+    --chart-warn:          #DB7B00;
+    --chart-danger:        #F46464;
 
     color-scheme: light;
 }
@@ -693,6 +773,11 @@ body[data-palette="sunburst"].outdoor-theme {
         --danger:         #8C0A0A;
         --on-danger:      #FFFFFF;
         --overlay:        rgba(18, 15, 11, 0.60);
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #F56700;
+        --chart-good:          #0EA85B;
+        --chart-warn:          #DB7B00;
+        --chart-danger:        #F46464;
 
         color-scheme: light;
     }
@@ -742,6 +827,11 @@ body[data-palette="glacier"].outdoor-theme {
     --danger:         #8C0000;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(10, 16, 23, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #2B95FF;
+    --chart-good:          #0AA671;
+    --chart-warn:          #DB7B00;
+    --chart-danger:        #FF5959;
 
     color-scheme: light;
 }
@@ -765,6 +855,11 @@ body[data-palette="glacier"].outdoor-theme {
         --danger:         #8C0000;
         --on-danger:      #FFFFFF;
         --overlay:        rgba(10, 16, 23, 0.60);
+        /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+        --chart-accent:        #2B95FF;
+        --chart-good:          #0AA671;
+        --chart-warn:          #DB7B00;
+        --chart-danger:        #FF5959;
 
         color-scheme: light;
     }
@@ -790,6 +885,11 @@ body[data-palette="slate"].outdoor-theme {
     --danger:         #8C1E00;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(0, 0, 0, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #5092F2;
+    --chart-good:          #0EA930;
+    --chart-warn:          #CF8000;
+    --chart-danger:        #FF5D30;
 
     color-scheme: light;
 }
@@ -812,6 +912,11 @@ body[data-palette="abricot"].outdoor-theme {
     --danger:         #8A0E34;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(0, 0, 0, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #EE6C2D;
+    --chart-good:          #0EA944;
+    --chart-warn:          #CC8300;
+    --chart-danger:        #F2608D;
 
     color-scheme: light;
 }
@@ -834,6 +939,11 @@ body[data-palette="carbon"].outdoor-theme {
     --danger:         #8C0000;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(0, 0, 0, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #50A600;
+    --chart-good:          #0CA85A;
+    --chart-warn:          #DB7900;
+    --chart-danger:        #FF5959;
 
     color-scheme: light;
 }
@@ -856,6 +966,11 @@ body[data-palette="forest"].outdoor-theme {
     --danger:         #8A0C22;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(0, 0, 0, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #0BA877;
+    --chart-good:          #0EA951;
+    --chart-warn:          #DB7B00;
+    --chart-danger:        #F2637C;
 
     color-scheme: light;
 }
@@ -878,6 +993,11 @@ body[data-palette="cobalt"].outdoor-theme {
     --danger:         #8C0E0E;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(0, 0, 0, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #8E86F5;
+    --chart-good:          #0EA76A;
+    --chart-warn:          #DB7B00;
+    --chart-danger:        #F26464;
 
     color-scheme: light;
 }
@@ -900,6 +1020,11 @@ body[data-palette="crimson"].outdoor-theme {
     --danger:         #8C0000;
     --on-danger:      #FFFFFF;
     --overlay:        rgba(0, 0, 0, 0.60);
+    /* charts: brighter twins (3:1 is enough for lines and areas; text keeps the ones above) */
+    --chart-accent:        #F2627E;
+    --chart-good:          #0EA85B;
+    --chart-warn:          #DB7900;
+    --chart-danger:        #FF5959;
 
     color-scheme: light;
 }
