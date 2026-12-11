@@ -209,6 +209,33 @@ describe('<challenge-studio> and <challenge-check>', () => {
     expect(Number(end.value)).toBeGreaterThanOrEqual(2550);
   });
 
+  test('an uploaded .gpx with altitude carries its elevation profile; one without has none', async () => {
+    const gpx = (ele) => `<?xml version="1.0"?><gpx version="1.1"><trk><name>Hill</name><trkseg>${Array.from({ length: 41 }, (_, i) =>
+      `<trkpt lat="${45.2 + (i * 25) / 111_195}" lon="5.7">${ele ? `<ele>${200 + i * 2}</ele>` : ''}</trkpt>`).join('')}</trkseg></trk></gpx>`;
+    const upload = async (text) => {
+      document.body.innerHTML = '';
+      const el = document.createElement('challenge-studio');
+      document.body.append(el);
+      el.querySelector('[data-cs="pick-block"][data-arg="segment"]').click();
+      await tick();
+      const input = el.querySelector('input[name="segmentFile"]');
+      const file = new File([text], 'hill.gpx', { type: 'application/gpx+xml' });
+      if (!file.text) file.text = async () => text;
+      Object.defineProperty(input, 'files', { value: [file] });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      for (let i = 0; i < 4; i++) await tick();
+      return el;
+    };
+    const withEle = await upload(gpx(true));
+    expect(withEle.querySelector('[data-cs-seg-figs] svg.elev-svg')).not.toBeNull();
+    const e = withEle.buildSpec().spec.block.elevation;
+    expect(e[0]).toBe(200);
+    expect(e.at(-1)).toBe(280);
+    const flat = await upload(gpx(false));
+    expect(flat.querySelector('[data-cs-seg-figs] svg.elev-svg')).toBeNull();
+    expect(flat.buildSpec().spec.block.elevation).toBeUndefined();
+  });
+
   test('a running workout becomes pace targets; running bests say treadmill and trail runs do not count', () => {
     const el = document.createElement('challenge-studio');
     document.body.append(el);

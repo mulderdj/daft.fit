@@ -54,7 +54,7 @@ function challengeHtml(n, short = false) {
         </div>
         ${mine ? `<p class="cc-joined">${esc(t('ccha.youJoined'))}</p>`
             : `<button type="button" class="btn btn--primary cc-join" data-join>${esc(t('ccha.join'))}</button>`}
-    </div>${short ? '' : `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"></challenge-details>
+    </div>${short ? '' : `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"${n.asset ? ` data-asset="${esc(JSON.stringify({sha256: n.asset.sha256, key: n.asset.key}))}"` : ''}></challenge-details>
     <challenge-standings data-circle="${esc(n.circle)}" data-event="${esc(JSON.stringify(c.event))}"></challenge-standings>`}`;
 }
 
