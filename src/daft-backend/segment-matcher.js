@@ -323,13 +323,19 @@ function matchSegment(segment, samples) {
       prev = { x: px, y: py };
       const hi = Math.min(ref.length - 1, cursor + maxJumpSteps);
       const lo = Math.max(0, cursor - 3);
-      let hitMax = -1;
+      // the nearest point of the line in the worm, not the furthest: on switchbacks closer
+      // together than the worm is wide, the next leg is within reach near a turn, and jumping
+      // to it left the rest of this leg behind (a wide worm failed where a narrow one passed)
+      const d2 = (/** @type {number} */ r) => (px - ref[r].x) ** 2 + (py - ref[r].y) ** 2;
+      let hitMax = -1, nearest = Infinity;
       for (let r = lo; r <= hi; r++) {
-        const dx = px - ref[r].x, dy = py - ref[r].y;
-        if (dx * dx + dy * dy <= corridor2) {
-          covered[r] = 1;
-          if (r > hitMax) hitMax = r;
-        }
+        const d = d2(r);
+        if (d <= corridor2 && d < nearest) { nearest = d; hitMax = r; }
+      }
+      // covered: the stretch of line around it that is in the worm, unbroken (never another leg)
+      if (hitMax >= 0) {
+        for (let r = hitMax; r >= lo && d2(r) <= corridor2; r--) covered[r] = 1;
+        for (let r = hitMax + 1; r <= hi && d2(r) <= corridor2; r++) covered[r] = 1;
       }
       // out of the worm for a while: found again further along, no further than it could have ridden
       if (hitMax < 0) {

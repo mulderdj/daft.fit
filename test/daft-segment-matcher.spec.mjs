@@ -219,3 +219,32 @@ test('12. off course: how much of the worm the ride stayed in, and where it firs
   assert.ok(res.coveragePct >= 60 && res.coveragePct < 80, String(res.coveragePct));
   assert.ok(res.leftAtM >= 400 && res.leftAtM <= 440, String(res.leftAtM));
 });
+
+// switchbacks closer together than the worm is wide: 300 m legs, 30 m apart
+function switchbacks() {
+  const pts = [];
+  for (let leg = 0; leg < 6; leg++) {
+    for (let i = 0; i <= 30; i++) pts.push(enuToLatLon(leg % 2 ? 300 - i * 10 : i * 10, leg * 30));
+  }
+  return pts;
+}
+
+test('13. tight switchbacks: a wide worm passes the ride a narrow one does (it jumped to the next leg near each turn); a cut across still fails', () => {
+  const pts = switchbacks();
+  const ride = [{ t: 0, ...enuToLatLon(-30, 0) }, { t: 1, ...enuToLatLon(-10, 0) }];
+  let t = 2;
+  for (let i = 0; i < pts.length - 1; i++) for (const f of [0, 0.5]) ride.push({ t: t++, lat: pts[i].lat + (pts[i + 1].lat - pts[i].lat) * f, lon: pts[i].lon + (pts[i + 1].lon - pts[i].lon) * f });
+  ride.push({ t: t++, ...enuToLatLon(-20, 150) }, { t: t++, ...enuToLatLon(-40, 150) });
+  for (const w of [10, 20, 30, 40]) {
+    const res = matchSegment({ ...segmentFromTrack(pts), corridorM: w, gateM: Math.max(10, w) }, ride);
+    assert.equal(res.matched, true, `${w} m`);
+    assert.equal(res.best.coveragePct, 100, `${w} m`);
+  }
+  // up the middle of the switchbacks instead: start, then straight across the legs to the finish
+  const cut = [{ t: 0, ...enuToLatLon(-30, 0) }, { t: 1, ...enuToLatLon(-10, 0) }];
+  t = 2;
+  for (let x = 0; x <= 150; x += 5) cut.push({ t: t++, ...enuToLatLon(x, 0) });
+  for (let y = 5; y <= 150; y += 5) cut.push({ t: t++, ...enuToLatLon(150, y) });
+  for (let x = 145; x >= -40; x -= 5) cut.push({ t: t++, ...enuToLatLon(x, 150) });
+  assert.equal(matchSegment({ ...segmentFromTrack(pts), corridorM: 40, gateM: 40 }, cut).matched, false);
+});
