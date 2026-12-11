@@ -60,3 +60,27 @@ describe('the message after an import', () => {
         expect(importMessage({added: [], skipped: [], unreadable: []})).toBe('No .fit files chosen.');
     });
 });
+
+// a recorded ride as a phone app or Strava exports it: times, heart rate, cadence and power in the extensions
+function gpxRide(name, start, seconds = 120) {
+    const pts = Array.from({length: seconds}, (_, i) => `<trkpt lat="${45.2 + i * 0.00007}" lon="5.7"><ele>${200 + i * 0.1}</ele><time>${new Date(start + i * 1000).toISOString()}</time>
+        <extensions><power>210</power><gpxtpx:TrackPointExtension><gpxtpx:hr>140</gpxtpx:hr><gpxtpx:cad>88</gpxtpx:cad></gpxtpx:TrackPointExtension></extensions></trkpt>`).join('');
+    return new File([`<?xml version="1.0"?><gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"><trk><name>Ride</name><type>cycling</type><trkseg>${pts}</trkseg></trk></gpx>`], name);
+}
+
+test('.gpx and .tcx recordings import as rides, with what they hold; a route without times is no activity', async () => {
+    const tcxPts = Array.from({length: 90}, (_, i) => `<Trackpoint><Time>${new Date(T + 86400000 + i * 1000).toISOString()}</Time><Position><LatitudeDegrees>${45.2 + i * 0.00003}</LatitudeDegrees><LongitudeDegrees>5.7</LongitudeDegrees></Position><DistanceMeters>${i * 3}</DistanceMeters><HeartRateBpm><Value>150</Value></HeartRateBpm></Trackpoint>`).join('');
+    const tcx = new File([`<?xml version="1.0"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Running"><Lap><Track>${tcxPts}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`], 'Run.tcx');
+    const route = new File(['<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="45.2" lon="5.7"><ele>200</ele></trkpt><trkpt lat="45.21" lon="5.7"><ele>210</ele></trkpt></trkseg></trk></gpx>'], 'Route.gpx');
+    const res = await importFitFiles([gpxRide('Saturday.gpx', T), tcx, route], {ftp: 250, weight: 75});
+    expect(res.added).toEqual(['Saturday.gpx', 'Run.tcx']);
+    expect(res.unreadable).toEqual(['Route.gpx']);
+    const rides = await history.summaries();
+    const ride = rides.find(r => r.name === 'Saturday'), run = rides.find(r => r.name === 'Run');
+    expect([ride.id, ride.source, ride.avgPower, ride.duration]).toEqual([`fit-${T}`, 'fit', 210, 120]);
+    expect(Math.round(ride.distance / 10)).toBe(Math.round(119 * 7.8 / 10));   // 0.00007° of latitude a second ≈ 7.8 m
+    expect(run.sport).toBe('run');
+    expect(Math.round(run.distance)).toBe(267);
+    // the same again: skipped, as a .fit
+    expect((await importFitFiles([gpxRide('Saturday.gpx', T)])).skipped).toEqual(['Saturday.gpx']);
+});

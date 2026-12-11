@@ -564,7 +564,7 @@ export const nl = Object.freeze({
     'training.topicRunning': 'Hardlopen',
     'training.topicLoad': 'Belasting',
     'training.topicHealth': 'Gezondheid',
-    'training.importFit': '.fit-bestanden importeren',
+    'training.importFit': 'Activiteiten importeren (.fit, .gpx, .tcx)',
     'training.emptyTitle': 'Nog geen activiteiten',
     'training.emptyDesc': 'Neem een rit op in DAFT.fit of importeer .fit-bestanden (uit Garmin Connect, intervals.icu of een andere app) om hier je activiteiten, schema en voortgang te zien.',
     'training.weeklyVolume': 'Weekvolume',

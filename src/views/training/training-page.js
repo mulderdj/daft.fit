@@ -97,7 +97,7 @@ class TrainingPage extends HTMLElement {
                 ${this.view === 'feed' ? `<button type="button" class="btn btn--icon page-head__import" data-import-fit data-i18n-aria="training.importFit" data-i18n-title="training.importFit" aria-label="${esc(t('training.importFit'))}" title="${esc(t('training.importFit'))}">
                     <svg width="22" height="22" aria-hidden="true"><use href="#icon-upload_file"></use></svg>
                 </button>
-                <input type="file" class="tp-file" accept=".fit,application/vnd.ant.fit" multiple hidden>` : ''}
+                <input type="file" class="tp-file" accept=".fit,.gpx,.tcx,application/vnd.ant.fit,application/gpx+xml" multiple hidden>` : ''}
                 ${this.view === 'progress' ? `<button type="button" class="btn btn--icon page-head__layout" data-tl-edit data-i18n-aria="layout.editLayout" data-i18n-title="layout.editLayout" aria-label="${esc(t('layout.editLayout'))}" title="${esc(t('layout.editLayout'))}" aria-pressed="false">
                     <svg width="22" height="22" aria-hidden="true"><use href="#icon-dashboard"></use></svg>
                 </button>` : ''}
