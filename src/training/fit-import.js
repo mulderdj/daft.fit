@@ -1,20 +1,33 @@
 // @ts-check
 //
-// .fit import on the Training page: rides intervals.icu can't provide
-// (Strava-sourced, or Garmin's when its API access is blocked). Each
-// readable activity becomes a ride summary with id fit-<start>, kept with
-// the external rides and sent to the account; the .fit itself is not kept.
+// Activity import on the Training page (.fit, and .gpx / .tcx recordings):
+// rides intervals.icu can't provide (Strava-sourced, or Garmin's when its
+// API access is blocked). Each readable activity becomes a ride summary with
+// id fit-<start>, kept with the external rides and sent to the account; the
+// file itself is not kept.
 //
 
 import { history, toDataView } from './history.js';
 import { fitToSamples } from './fit-records.js';
+import { activityFromTrack } from './track-activity.js';
 import { rideSummary } from './summary.js';
 import { t } from '../i18n/index.js';
 
 const SAME_START_MS = 120000; // a ride already there that started within 2 min is the same ride
 
+/** A file's text (FileReader where Blob.text is missing). @param {Blob} file @returns {Promise<string>} */
+function textOf(file) {
+    if(typeof file.text === 'function') return file.text();
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(file);
+    });
+}
+
 function baseName(name = '') {
-    return String(name).replace(/\.fit$/i, '') || 'Imported ride';
+    return String(name).replace(/\.(fit|gpx|tcx)$/i, '') || 'Imported ride';
 }
 
 async function importFitFiles(files = [], {ftp = undefined, weight = undefined} = {}) {
@@ -24,7 +37,9 @@ async function importFitFiles(files = [], {ftp = undefined, weight = undefined} 
     for(const file of files) {
         let read;
         try {
-            read = fitToSamples(await toDataView(file));
+            read = /\.(gpx|tcx)$/i.test(file.name ?? '')
+                ? activityFromTrack(await textOf(file), file.name)
+                : fitToSamples(await toDataView(file));
         } catch(e) {
             read = null;
         }
@@ -40,7 +55,7 @@ async function importFitFiles(files = [], {ftp = undefined, weight = undefined} 
             id: `fit-${read.start}`, start: read.start, name: baseName(file.name), workoutId: null,
             ftp: read.ftp ?? ftp, weight, distance: read.distance,
         });
-        await history.saveImported({...s, ...(read.sport ? {sport: read.sport} : {}), source: 'fit'});
+        await history.saveImported({...s, ...(read.sport ? {sport: read.sport} : {}), source: 'fit'});   // an imported file, whichever kind
         starts.push(read.start);
         added.push(file.name);
     }

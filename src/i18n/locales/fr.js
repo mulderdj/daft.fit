@@ -564,7 +564,7 @@ export const fr = Object.freeze({
     'training.topicRunning': 'Course',
     'training.topicLoad': 'Charge',
     'training.topicHealth': 'Santé',
-    'training.importFit': 'Importer des fichiers .fit',
+    'training.importFit': 'Importer des activités (.fit, .gpx, .tcx)',
     'training.emptyTitle': 'Aucune activité pour l\'instant',
     'training.emptyDesc': 'Enregistrez une sortie dans DAFT.fit ou importez des fichiers .fit (depuis Garmin Connect, intervals.icu ou une autre app) pour voir vos activités, votre plan et vos progrès ici.',
     'training.weeklyVolume': 'Volume hebdomadaire',
