@@ -11,7 +11,7 @@ import { formatSpinDownSetting, formatSpinDownStatus } from '../spin-down.js';
 import { CHATTINESS, cleanChattiness, chattinessLabel } from '../voice-coach/coach.js';
 import { TONES, cleanTone, toneLabel } from '../voice-coach/phrases.js';
 import { t, onLocaleChange } from '../i18n/index.js';
-import { LocalStorageItem } from '../storage/local-storage.js';
+import { mapTone, setMapTone } from './map-tone.js';
 import { createLocalSpeech } from '../voice-coach/speech.js';
 import { GEMINI_VOICES } from '../voice-coach/gemini-speech.js';
 import { applyMaterialTheme, clearMaterialTheme, extractSeedFromFile, normalizeSeed } from '../theme-material.js';
@@ -1914,30 +1914,14 @@ class MapStyleLayout extends HTMLElement {
 
 customElements.define('map-style-layout', MapStyleLayout);
 
-// Map colours: as the app (light maps with a light theme), or always light, or always dark.
-const mapTone = LocalStorageItem({key: 'mapTone', fallback: 'auto', isValid: (/** @type {unknown} */ v) => v === 'auto' || v === 'light' || v === 'dark'});
-/** @param {string} tone */
-function applyMapTone(tone) {
-    if(typeof document === 'undefined' || !document.body) return;
-    if(tone === 'light' || tone === 'dark') document.body.dataset.mapTone = tone;
-    else delete document.body.dataset.mapTone;
-}
-const readMapTone = () => { try { return String(mapTone.get() ?? 'auto'); } catch { return 'auto'; } };
-if(typeof window !== 'undefined') {
-    applyMapTone(readMapTone());
-    // another rider: their own choice
-    window.addEventListener('riders:changed', () => applyMapTone(readMapTone()));
-}
-
+// Map colours: as the app, always light, or always dark (map-tone.js).
 class MapToneSelect extends HTMLElement {
     connectedCallback() {
-        const tone = readMapTone();
+        const tone = mapTone();
         this.innerHTML = `<select class="input map-style__select" aria-label="${t('settings.mapTone')}">${['auto', 'light', 'dark']
             .map(v => `<option value="${v}"${v === tone ? ' selected' : ''}>${t(`settings.mapTone.${v}`)}</option>`).join('')}</select>`;
         this.querySelector('select')?.addEventListener('change', e => {
-            const v = /** @type {HTMLSelectElement} */ (e.target).value;
-            try { mapTone.set(v); } catch { /* kept for now only */ }
-            applyMapTone(v);
+            setMapTone(/** @type {HTMLSelectElement} */ (e.target).value);
         });
     }
 }
