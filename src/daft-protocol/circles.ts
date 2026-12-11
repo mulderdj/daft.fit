@@ -95,7 +95,14 @@ export type CircleReact = (typeof CIRCLE_REACTIONS)[number] | "none";
 const isReact = (x: unknown): x is CircleReact => x === "none" || (CIRCLE_REACTIONS as readonly unknown[]).includes(x);
 /** A ride (summary) or a note. Versions before notes skip a post without a summary. */
 export interface CirclePostPayload { v: number; summary?: SharedSummary; file?: CirclePostFile | null; note?: CircleNote; claim?: CirclePostClaim; /** the rider's name, for the circle only */ by?: string;
-  /** photos with a shared ride; versions before them skip it */ photos?: CirclePostPhoto[] }
+  /** photos with a shared ride; versions before them skip it */ photos?: CirclePostPhoto[];
+  /** the member's own profile, on their CIRCLE_PROFILE_POST; versions before it skip it */ profile?: CircleProfile }
+/** A member's profile in a circle: their photo, an encrypted image (null: none any more). */
+export interface CircleProfile { avatar: CirclePostFile | null }
+/** The post each member's profile lives on: one per member and circle, replaced when it changes. */
+export const CIRCLE_PROFILE_POST = "00000000000000000000000000000001";
+/** The most a profile photo may weigh, encrypted (the app keeps them far smaller). */
+export const CIRCLE_AVATAR_MAX_BYTES = 80_000;
 
 export const CIRCLE_NOTE_MAX = 4000;
 /** The most a photo may weigh, encrypted: the app shrinks one to well under this. */
@@ -130,6 +137,13 @@ function readGroupRide(value: unknown): ReadNote["ride"] | null {
   const route = file && (r.format === "gpx" || r.format === "tcx" || r.format === "fit") && distanceM
     ? { ...file, format: r.format, name: str(r.name, 120), distanceM, climbM: metres(r.climbM, 100_000) } as ReadRoute : null;
   return { title, startAt: v.startAt as number, place, route };
+}
+
+/** A profile checked: its photo's file, or null for none. */
+export function readCircleProfile(value: unknown): { avatar: { sha256: string; key: string } | null } | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  return { avatar: v.avatar ? readCirclePostFile(v.avatar) : null };
 }
 
 /** One photo checked, or null. */
@@ -310,7 +324,7 @@ export async function openCirclePost(
     const [n, c] = event.content.split(".");
     const plain = await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(d as string));
     const payload = JSON.parse(dec.decode(plain)) as CirclePostPayload;
-    if (payload?.v !== CIRCLE_POST_VERSION || !(payload.summary || readCircleNote(payload.note))) return null;
+    if (payload?.v !== CIRCLE_POST_VERSION || !(payload.summary || readCircleNote(payload.note) || (ids.post === CIRCLE_PROFILE_POST && readCircleProfile(payload.profile)))) return null;
     return { ...ids, author: event.pubkey, createdAt: event.created_at, payload };
   } catch {
     return null;

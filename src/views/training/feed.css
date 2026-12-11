@@ -474,3 +474,6 @@ dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
 .pv-prev { left: 8px; top: 50%; transform: translateY(-50%); }
 .pv-next { right: 8px; top: 50%; transform: translateY(-50%); }
 .pv-close { right: 8px; top: 8px; }
+
+/* a member's photo over their first letter, until it has come */
+.af-avatar > img[data-avatar], .af-avatar > .af-avatar__letter { grid-area: 1 / 1; }

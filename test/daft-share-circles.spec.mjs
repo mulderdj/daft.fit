@@ -248,6 +248,33 @@ test('several photos on a post: all read back, the first also as `photo` for old
   await w.close();
 });
 
+test('profile photos: each member\'s, encrypted, in the circles they are in; sent once, replaced, taken away', async () => {
+  const w = world();
+  const owner = w.rider('Ann'), bob = w.rider('Bob');
+  const circle = await owner.circles.create({ name: 'Crew', mutual: false });
+  await bob.circles.accept(owner.circles.inviteLink(circle.id));
+  await owner.circles.refresh();
+  await bob.circles.refresh();
+
+  const photo = (n) => `data:image/jpeg;base64,${Buffer.from(new Uint8Array(1500).fill(n)).toString('base64')}`;
+  assert.equal(await bob.circles.setProfile(photo(1)), 1);
+  assert.equal(await bob.circles.setProfile(photo(1)), 0, 'the same photo is not sent again');
+  await owner.circles.refresh();
+  const seen = owner.circles.avatarOf(bob.pk);
+  assert.ok(seen, 'Ann sees Bob\'s photo');
+  assert.deepEqual(await owner.circles.fetchFile(seen), new Uint8Array(1500).fill(1));
+  assert.ok(!JSON.stringify(w.net.wire).includes(Buffer.from(new Uint8Array(1500).fill(1)).toString('base64').slice(0, 40)), 'a photo readable on the relay');
+  assert.equal(owner.circles.notes().length + owner.circles.rides().length, 0, 'a profile is neither a post nor a ride');
+
+  await bob.circles.setProfile(photo(2));
+  await owner.circles.refresh();
+  assert.deepEqual(await owner.circles.fetchFile(owner.circles.avatarOf(bob.pk)), new Uint8Array(1500).fill(2));
+  await bob.circles.setProfile(null);
+  await owner.circles.refresh();
+  assert.equal(owner.circles.avatarOf(bob.pk), null);
+  await w.close();
+});
+
 test('rules messages: checked field by field', () => {
   const circle = 'a'.repeat(32), pk = 'b'.repeat(64);
   assert.deepEqual(readCircleMessage({ t: 'rules', circle, admins: [pk, pk], rules: { announce: 'all', rides: 'nobody' }, at: 5 }),

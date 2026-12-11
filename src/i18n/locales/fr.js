@@ -48,6 +48,10 @@ export const fr = Object.freeze({
     'settings.advanced': 'Avancé',
     'requests.title': 'Demandes de votre ordinateur',
     'share.serversLead': 'Où vos sorties partagées et les publications des cercles sont envoyées et conservées. Le partage en demande au moins un.',
+    'share.avatar': 'Montrer ma photo de profil dans mes cercles',
+    'share.avatarHint': 'Chiffrée ; seuls les membres de vos cercles la voient.',
+    'share.avatarOn': 'Votre photo va dans vos cercles',
+    'share.avatarOff': 'Votre photo est retirée de vos cercles',
 
     'ride.freeRide': 'Sortie libre',
     'ride.start': 'Démarrer la sortie',

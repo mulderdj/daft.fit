@@ -48,6 +48,10 @@ export const en = Object.freeze({
     'settings.advanced': 'Advanced',
     'requests.title': 'Requests from your computer',
     'share.serversLead': 'Where your shared rides and circle posts are sent and kept. Sharing needs at least one.',
+    'share.avatar': 'Show my profile photo in my circles',
+    'share.avatarHint': 'Encrypted; only members of your circles see it.',
+    'share.avatarOn': 'Your photo goes to your circles',
+    'share.avatarOff': 'Your photo is taken out of your circles',
 
     'ride.freeRide': 'Free ride',
     'ride.start': 'Start ride',

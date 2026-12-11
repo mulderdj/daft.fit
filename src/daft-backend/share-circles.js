@@ -14,6 +14,7 @@
 //
 
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import {
   CIRCLE_COMMENT_KIND,
   CIRCLE_REACTIONS,
@@ -22,6 +23,9 @@ import {
   CIRCLE_NOTE_MAX,
   CIRCLE_PHOTO_MAX_BYTES,
   CIRCLE_PHOTOS_MAX,
+  CIRCLE_PROFILE_POST,
+  CIRCLE_AVATAR_MAX_BYTES,
+  readCircleProfile,
   CIRCLE_ROUTE_MAX_BYTES,
   GIFT_WRAP_KIND,
   buildCircleComment,
@@ -86,6 +90,9 @@ const SEAL_MAX_BYTES = 60_000;
 const COMMENTS_KEY = 'daftfit:share:circle-comments.v1';
 const COMMENTS_MAX = 300;
 const NOTES_KEY = 'daftfit:share:circle-notes.v1';
+// members' profile photos (sealed: they hold file keys), and what this rider last put in each circle
+const PROFILES_KEY = 'daftfit:share:circle-profiles.v1';
+const MY_PROFILE_KEY = 'daftfit:share:circle-profile-mine.v1';
 // per circle, like rides
 const NOTES_MAX = 50;
 const NAME_MAX = 40;
@@ -652,6 +659,50 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const active = new Set(list().filter((c) => c.status === 'active').map((c) => c.id));
     return /** @type {CircleNote[]} */ (openPieces(NOTES_KEY)).filter((r) => active.has(r.circle));
   }
+  // --- profiles -------------------------------------------------------------------
+
+  /** @returns {Array<{author: string, createdAt: number, avatar: {sha256: string, key: string} | null}>} */
+  const profiles = () => openPieces(PROFILES_KEY);
+  /** Each member's newest profile, from any circle. @param {ReturnType<typeof profiles>} fresh */
+  function keepProfiles(fresh) {
+    const by = new Map(profiles().map((p) => [p.author, p]));
+    for (const p of fresh) if ((by.get(p.author)?.createdAt ?? -1) <= p.createdAt) by.set(p.author, p);
+    sealPieces(PROFILES_KEY, [...by.values()]);
+  }
+  /** A member's profile photo, as a circle file, or null. @param {string} author */
+  const avatarOf = (author) => profiles().find((p) => p.author === author)?.avatar ?? null;
+
+  /**
+   * Puts the rider's profile photo (a data: URL, already small) in each circle
+   * they are in, or takes it away (null). Only circles where it changed hear of it.
+   * @param {string | null} dataUrl
+   */
+  async function setProfile(dataUrl) {
+    const bytes = dataUrl ? Uint8Array.from(atob(dataUrl.split(',')[1] ?? ''), (ch) => ch.charCodeAt(0)) : null;
+    const hash = bytes?.length ? bytesToHex(sha256(bytes)) : '';
+    const mine = read(MY_PROFILE_KEY, /** @type {Record<string, string>} */ ({}));
+    const due = list().filter((c) => c.status === 'active' && c.epoch && mine[c.id] !== hash);
+    if (!due.length) return 0;
+    let avatar = null;
+    if (hash && bytes) {
+      const sealed = await encryptFile(bytes);
+      if (sealed.data.byteLength > CIRCLE_AVATAR_MAX_BYTES) throw new Error('The photo is too large');
+      const [stored] = await sharing.uploadBlob(sealed.data);
+      avatar = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key };
+    }
+    const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
+    for (const c of due) {
+      const key = keyFor(c.id, /** @type {string} */ (c.epoch));
+      if (!key) continue;
+      await sharing.publish(await buildCirclePost({ circle: c.id, post: CIRCLE_PROFILE_POST, epoch: /** @type {string} */ (c.epoch), key,
+        payload: { v: 1, profile: { avatar }, ...(by ? { by } : {}) }, nowS: nowS() }));
+      mine[c.id] = hash;
+      write(MY_PROFILE_KEY, mine);
+    }
+    if (avatar) keepProfiles([{ author: getPubkey(), createdAt: nowS(), avatar: readCirclePostFile(avatar) }]);
+    return due.length;
+  }
+
   /** @param {CircleNote[]} all */
   function saveNotes(all) {
     sealPieces(NOTES_KEY, firstPer([...all].sort((a, b) => b.createdAt - a.createdAt), (r) => r.circle, NOTES_MAX));
@@ -805,16 +856,24 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const found = [];
     /** @type {CircleNote[]} */
     const foundNotes = [];
+    /** @type {Array<{author: string, createdAt: number, avatar: {sha256: string, key: string} | null}>} */
+    const seenProfiles = [];
     for (const c of list().filter((x) => x.status === 'active')) {
       for (const p of await feed(c.id).catch(() => [])) {
         const by = typeof p.payload.by === 'string' ? p.payload.by.trim().slice(0, NAME_MAX) : '';
         const base = { circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt };
+        if (p.post === CIRCLE_PROFILE_POST) {
+          const profile = readCircleProfile(p.payload.profile);
+          if (profile) seenProfiles.push({ author: p.author, createdAt: p.createdAt, avatar: profile.avatar });
+          continue;
+        }
         const summary = p.payload.summary ? readSharedSummary(p.payload.summary) : null;
         if (summary) { found.push({ ...base, summary, file: readCirclePostFile(p.payload.file), photos: readCirclePhotos(p.payload.photos) }); continue; }
         const note = readCircleNote(p.payload.note);
         if (note) foundNotes.push({ ...base, ...note });
       }
     }
+    if (seenProfiles.length) keepProfiles(seenProfiles);
     const known = [...rides(), ...notesAll()];
     const authors = [...new Set(known.map((r) => r.author))];
     const gone = known.length === 0 ? [] : await sharing.query([
@@ -900,6 +959,6 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     rulesOf: (/** @type {string} */ id) => { const c = get(id); return c ? rulesOf(c) : defaultCircleRules(); },
     adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
-    sync, share, unshare, takeBack, isMine, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    sync, share, unshare, takeBack, isMine, avatarOf, setProfile, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
   };
 }
