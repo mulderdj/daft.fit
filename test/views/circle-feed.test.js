@@ -6,6 +6,7 @@ const mockState = {circles: [], rides: [], comments: new Map()};
 const mockRefresh = jest.fn(async () => {});
 const mockPost = jest.fn(async () => {});
 const mockRsvp = jest.fn(async () => {});
+const mockReact = jest.fn(async () => {});
 const mockCh = {defs: [], kept: jest.fn()};
 const mockPlan = {entries: [], add: jest.fn(async () => {}), remove: jest.fn(async () => {})};
 jest.mock('../../src/training/history.js', () => ({history: {
@@ -24,6 +25,8 @@ jest.mock('../../src/daft-backend/index.js', () => ({
             rsvps: () => mockState.rsvps ?? new Map(),
             rsvp: (...a) => mockRsvp(...a),
             comments: () => mockState.comments,
+            reactions: () => mockState.reactions ?? new Map(),
+            react: (...a) => mockReact(...a),
         };
     },
     refreshCircles: () => mockRefresh(),
@@ -234,8 +237,35 @@ describe('<circle-feed>', () => {
         const c = (by, text) => ({id: text, author: 'a', by, createdAt: 1, text});
         mockState.comments = new Map([[`30078:${'ab'.repeat(32)}:daft.fit:circle:${ID}:${'d'.repeat(32)}`, [c('Ann', 'First'), c('Cas', '<b>Last</b>')]]]);
         const el = mount();
-        expect(el.querySelector('.cf-notes').textContent).toBe('2');
+        expect(el.querySelector('.cf-bar [data-open]').textContent.trim()).toBe('2');
+        expect(el.querySelector('.cf-bar [data-open]').getAttribute('aria-label')).toBe('Comments: 2');
         expect(el.querySelector('.cf-latest').textContent).toBe('Cas: <b>Last</b>');
+    });
+
+    test('the bar: reactions counted, the picker sends one, the same again takes it back, comments open the ride', async () => {
+        mockState.rides = [ride()];
+        const on = `30078:${'ab'.repeat(32)}:daft.fit:circle:${ID}:${'d'.repeat(32)}`;
+        mockState.reactions = new Map([[on, [{author: 'a', react: 'fire'}, {author: 'me', react: 'like'}]]]);
+        const el = mount();
+        const open = el.querySelector('[data-react-open]');
+        expect(open.textContent.replace(/\s+/g, ' ').trim()).toBe('👍🔥 2');
+        expect(open.classList.contains('is-mine')).toBe(true);
+        expect(el.querySelector('[data-react]')).toBeNull();
+        open.click();
+        expect(el.querySelector('[data-react-open]').getAttribute('aria-expanded')).toBe('true');
+        expect(el.querySelector('[data-react=like]').getAttribute('aria-pressed')).toBe('true');
+        el.querySelector('[data-react=clap]').click();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockReact).toHaveBeenLastCalledWith(mockState.rides[0], 'clap');
+        el.querySelector('[data-react-open]').click();
+        el.querySelector('[data-react=like]').click();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockReact).toHaveBeenLastCalledWith(mockState.rides[0], 'none');
+        const opened = jest.fn();
+        window.addEventListener('ride:open', e => opened(e.detail), {once: true});
+        el.querySelector('.cf-bar [data-open]').click();
+        expect(opened).toHaveBeenCalled();
+        mockState.reactions = undefined;
     });
 
     test('twenty at first, the rest with Show more', () => {

@@ -388,6 +388,38 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 /* a group ride: when, where, who comes, and the answer */
 .cf-post--ride { border-left: var(--stripe-w, 4px) solid var(--good, var(--accent)); }
 .cf-post--ride .cf-badge { background: var(--good, var(--accent)); }
+
+/* the bar under a tile: reactions, comments, going or not */
+.cf-barwrap { display: grid; gap: var(--space-1); min-width: 0; }
+.af-list > li > .cf-barwrap { padding: var(--space-1) var(--space-3) 0; }
+.cf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.cf-bar .cg-answers { margin: 0 0 0 auto; }
+.cf-bar__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+    border-radius: var(--radius-pill, 999px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.cf-bar__btn.is-mine { border-color: var(--accent); }
+.cf-bar__pick { gap: var(--space-1); }
+.cf-bar__emoji {
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill, 999px);
+    background: var(--surface-2, rgba(127, 127, 127, 0.15));
+    font-size: 1.25rem;
+    cursor: pointer;
+}
+.cf-bar__emoji[aria-pressed="true"] { border-color: var(--accent); }
 .cg { display: grid; gap: .25rem; margin: .5rem 0; }
 .cg p { margin: 0; }
 .cg-title { font-weight: 700; font-size: var(--text-l, 1.1rem); }
