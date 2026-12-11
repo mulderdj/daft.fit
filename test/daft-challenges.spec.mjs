@@ -459,6 +459,36 @@ test('phone signer: rides are graded again with the thresholds kept from their o
   assert.deepEqual([seen[0].athlete.lthr, seen[0].athlete.runningPace], [160, 250]);
 });
 
+test('edit: signed again under the same id, the newer kept everywhere; medals earned before are marked as under the earlier rules', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  const sharing = { async publish(t) { return { event: finalizeEvent(t, sk) }; }, async query() { return []; } };
+  let clock = 1_765_300_000_000;
+  const make = () => createChallenges({ storage: mem(), sharing, clubs: createClubs({ storage: mem(), sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  const ch = make(), member = make();
+  const spec = (gold) => ({ v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { gold } } });
+  const first = await ch.createV2({ id: '6'.repeat(16), title: 'Ten', sport: 'cycling', spec: spec(10_000) });
+  member.keepDefinition(first.event, { join: true });
+  const ride = { start: clock + 5000, sport: 'cycling', pauses: [], samples: Array.from({ length: 1301 }, (_, t) => ({ t, distance: t * 8, power: 200 })) };
+  await member.autoGradeRides([{ rideId: 'r', ride, fitBytes: new TextEncoder().encode('ride'), athlete: {} }]);
+  assert.equal(member.earned()[0].earlierRules, false);
+
+  clock += 60_000;
+  const second = await ch.createV2({ id: '6'.repeat(16), title: 'Twenty', sport: 'cycling', spec: spec(20_000) });
+  assert.equal(second.coordinate, first.coordinate, 'the same challenge');
+  assert.deepEqual(ch.definitions().map((c) => c.rules.title), ['Twenty'], 'replaced, not added');
+  // a member's app keeps the newer one, joined still; the medal stays, marked
+  member.keepDefinition(second.event);
+  member.keepDefinition(first.event);
+  assert.equal(member.definition(first.coordinate).rules.title, 'Twenty', 'an older copy never comes back');
+  assert.equal(member.isJoined(first.coordinate), true);
+  const [medal] = member.earned();
+  assert.deepEqual([medal.medal, medal.earlierRules], ['gold', true]);
+});
+
 test('withdraw: only the organiser; a deletion is published, the copy goes for good, medals stay; remove is local', async () => {
   const { createChallenges } = await import('../src/daft-backend/challenges.js');
   const { createClubs } = await import('../src/daft-backend/clubs.js');

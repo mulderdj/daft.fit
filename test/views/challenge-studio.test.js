@@ -3,12 +3,14 @@
  */
 const mockDryRun = jest.fn();
 const mockPublishStudio = jest.fn();
+const mockEditStudio = jest.fn();
 const mockCompletedBy = jest.fn();
 const mockClaimFor = jest.fn();
 
 jest.mock('../../src/views/challenge-actions.js', () => ({
   dryRunDraft: (...args) => mockDryRun(...args),
   publishStudioChallenge: (...args) => mockPublishStudio(...args),
+  editStudioChallenge: (...args) => mockEditStudio(...args),
   completedBy: (...args) => mockCompletedBy(...args),
   claimFor: (...args) => mockClaimFor(...args),
   publishChallenge: jest.fn(),
@@ -22,9 +24,9 @@ const mockCropCandidates = jest.fn(async () => []);
 const mockActivityTrack = jest.fn(async () => []);
 
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure';
-import { buildChallengeV2Template } from '../../src/daft-protocol/challenges.js';
+import { buildChallengeV2Template, encodePolyline, parseChallenge } from '../../src/daft-protocol/challenges.js';
 import { setLocale } from '../../src/i18n/index.js';
-import { stepsFromWorkout, v2GoalsText } from '../../src/views/challenge-studio.js';
+import { stepsFromWorkout, v2GoalsText, stateFromChallenge } from '../../src/views/challenge-studio.js';
 import { trackOf } from '../../src/daft-backend/segment-crop.js';
 import '../../src/views/challenge-check.js';
 
@@ -291,5 +293,41 @@ describe('<challenge-studio> and <challenge-check>', () => {
       expect(EMOJI_RE.test(el.textContent)).toBe(false);
       expect(JARGON_RE.test(el.textContent)).toBe(false);
     }
+  });
+
+  test('editing: the Studio filled in from a challenge builds the same rules again, and saves as an edit', async () => {
+    const sk = generateSecretKey();
+    const pts = Array.from({ length: 30 }, (_, i) => ({ lat: 45.1 + i * 0.001, lon: 5.7 + i * 0.0005 }));
+    const specs = [
+      { v: 2, gv: 2, env: 'outdoor', window: { kind: 'dates', from: '2026-12-01', to: '2026-12-31', countEarlierInWindow: true },
+        limits: { minDurationS: 1800, maxDriftTenths: 55 }, block: { kind: 'totals', metric: 'distance_m', medals: { bronze: 100_000, gold: 312_500 }, minSessionS: 2700 } },
+      { v: 2, gv: 2, window: { kind: 'rolling', days: 14 }, block: { kind: 'segment', polyline: encodePolyline(pts), lengthM: 3300, startBearingDeg: 20, finishBearingDeg: 25,
+        gateM: 25, corridorM: 40, minCoveragePct: 90, elevation: [200, 260, 330], medals: { bronze: 900, silver: 750.5, gold: 600 } } },
+      { v: 2, gv: 2, block: { kind: 'best_effort', scale: 'absolute', metric: 'power_wkg', targetWindow: 1200, medals: { bronze: 3.2, gold: 4.25 } } },
+    ];
+    for (const spec of specs) {
+      const c = parseChallenge(finalizeEvent(buildChallengeV2Template({ id: 'abcdefabcdef0123', title: 'Ed', description: 'Again', sport: 'cycling', emblem: { shape: 'shield', color: '#2e86de' }, spec }, 1_800_000_000), sk));
+      const el = document.createElement('challenge-studio');
+      document.body.append(el);
+      el._s = stateFromChallenge(c);
+      expect(el._s.editing).toBe(c.coordinate);
+      expect([el._s.id, el._s.title, el._s.description, el._s.emblem.shape]).toEqual(['abcdefabcdef0123', 'Ed', 'Again', 'shield']);
+      expect(el.buildSpec().spec).toEqual(c.spec);
+      el.remove();
+    }
+    // the last step saves an edit: no circles to pick, Save changes
+    const c = parseChallenge(finalizeEvent(buildChallengeV2Template({ id: 'abcdefabcdef0123', title: 'Ed', sport: 'cycling', spec: specs[0] }, 1_800_000_000), sk));
+    const el = document.createElement('challenge-studio');
+    document.body.append(el);
+    el._s = { ...stateFromChallenge(c), step: 4 };
+    el.render();
+    expect(el.querySelector('h4').textContent).toBe('Edit challenge');
+    expect(el.querySelector('[name=circle]')).toBeNull();
+    mockEditStudio.mockResolvedValue({ state: 'edited', challenge: c, circles: 2 });
+    el.querySelector('[data-cs-form=step4]').requestSubmit();
+    await tick(); await tick();
+    expect(mockEditStudio).toHaveBeenCalledWith(expect.objectContaining({ id: 'abcdefabcdef0123', title: 'Ed', spec: c.spec }), { assetBytes: null });
+    expect(el.textContent).toContain('Saved. The new version went to 2 circle post(s).');
+    expect(mockPublishStudio).not.toHaveBeenCalled();
   });
 });

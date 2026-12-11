@@ -584,9 +584,11 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * top) or back, where the circle lets this rider.
    * @param {CircleNote} n
    * @param {{text?: string, pinned?: boolean, ride?: {title: string, startAt: number, place?: string},
-   *   photos?: {keep: string[], add?: Array<{bytes: Uint8Array, w: number, h: number}>}, mentions?: string[]}} changes
+   *   photos?: {keep: string[], add?: Array<{bytes: Uint8Array, w: number, h: number}>}, mentions?: string[],
+   *   challenge?: any, challengeAsset?: Uint8Array | null}} changes challenge: the organiser's edited version of
+   *   the challenge the post carries (same challenge), with its file when it has one
    */
-  async function edit(n, { text, pinned, ride, photos: pics, mentions } = {}) {
+  async function edit(n, { text, pinned, ride, photos: pics, mentions, challenge, challengeAsset = null } = {}) {
     if (!isMine(n)) throw new Error('Only its writer may edit a post');
     const c = get(n.circle);
     if (!c || c.status !== 'active' || !c.epoch) throw new Error('Not an active member of this circle');
@@ -613,9 +615,18 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       const route = n.ride.route ? { ...file(n.ride.route), format: n.ride.route.format, name: n.ride.route.name, distanceM: n.ride.route.distanceM, climbM: n.ride.route.climbM } : null;
       groupRide = { title: String(r.title).trim().slice(0, 120), startAt: r.startAt, place: String(r.place ?? '').trim().slice(0, 200), route };
     }
-    const asset = n.asset ? { url: '', size: 0, sha256: n.asset.sha256, key: n.asset.key } : null;
+    // the challenge, edited: the same one (its coordinate), signed again
+    const newer = challenge ? parseChallenge(challenge) : null;
+    if (challenge && (!newer || !n.challenge || newer.coordinate !== parseChallenge(n.challenge)?.coordinate)) throw new Error('Not the same challenge');
+    let asset = n.asset && (!newer || newer.blob?.sha256 === n.asset.plainSha256) ? { url: '', size: 0, sha256: n.asset.sha256, key: n.asset.key } : null;
+    if (newer?.blob && !asset && challengeAsset) {
+      const sealed = await encryptFile(challengeAsset);
+      if (sealed.data.byteLength > CIRCLE_ROUTE_MAX_BYTES) throw new Error('The challenge file is too large');
+      const [stored] = await sharing.uploadBlob(sealed.data);
+      asset = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key };
+    }
     const note = { type, text: body, photo: photos[0] ?? null, ...(photos.length > 1 ? { photos } : {}),
-      ...(n.challenge ? { challenge: n.challenge } : {}), ...(asset ? { asset } : {}), ...(n.children?.length ? { children: n.children } : {}),
+      ...(n.challenge ? { challenge: newer ? newer.event : n.challenge } : {}), ...(asset ? { asset } : {}), ...(n.children?.length ? { children: n.children } : {}),
       ...(groupRide ? { ride: groupRide } : {}), postedAt: n.postedAt ?? n.createdAt };
     const named = namedIn(n.circle, mentions ?? n.mentions ?? []);
     if (named.length) Object.assign(note, { mentions: named });
@@ -623,8 +634,9 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const template = await buildCirclePost({ circle: n.circle, post: n.post, epoch: c.epoch, key, payload: { v: 1, note, ...(by ? { by } : {}) }, nowS: nowS() });
     const result = await sharing.publish(template);
     write(POSTS_KEY, posts().map((p) => (p.circle === n.circle && p.post === n.post
-      ? { ...p, eventId: result.event.id, fileSha256: photos[0]?.sha256 ?? n.ride?.route?.sha256 ?? n.asset?.sha256 ?? null } : p)));
+      ? { ...p, eventId: result.event.id, fileSha256: photos[0]?.sha256 ?? n.ride?.route?.sha256 ?? asset?.sha256 ?? null } : p)));
     for (const p of had) if (!photos.some((x) => x.sha256 === p.sha256)) await sharing.removeBlob(p.sha256).catch(() => false);
+    if (n.asset && asset?.sha256 !== n.asset.sha256) await sharing.removeBlob(n.asset.sha256).catch(() => false);
     const read = readCircleNote(note);
     if (!read) throw new Error('Nothing to post');
     const kept = /** @type {CircleNote} */ ({ circle: n.circle, post: n.post, author: getPubkey(), by, eventId: result.event.id, createdAt: result.event.created_at, ...read });

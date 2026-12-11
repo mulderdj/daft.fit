@@ -24,7 +24,7 @@ import { shrinkPhotos } from '../photo-shrink.js';
 import { mediaHtml, fillMedia, openPhotoViewer } from '../media-strip.js';
 import { readRide } from '../../training/fit-records.js';
 import { answer, planGroupRide, replanGroupRide, readRoute, groupRideHtml, answersHtml } from '../group-rides.js';
-import { challengeHtml, challengeArt, challengeTrack, joinHtml, standingsHtml, join } from '../circle-challenges.js';
+import { challengeOf, challengeHtml, challengeArt, challengeTrack, joinHtml, standingsHtml, join } from '../circle-challenges.js';
 import '../charts/route-map.js';
 import '../challenge-studio.js';
 import { riders } from '../../riders.js';
@@ -246,6 +246,8 @@ class CircleFeed extends HTMLElement {
             // the writer's own: edit, pin or unpin
             const menu = el.closest?.('[data-menu]');
             if(menu) { const i = Number(menu.getAttribute('data-menu')); this.menu = this.menu === i ? null : i; return this.render(); }
+            const fixing = el.closest?.('[data-edit-challenge]');
+            if(fixing) return this.studio(challengeOf(/** @type {CircleNote} */ (this.items[Number(fixing.getAttribute('data-edit-challenge'))]))?.coordinate);
             const editing = el.closest?.('[data-edit]');
             if(editing) return this.compose(true, 'edit', Number(editing.getAttribute('data-edit')));
             const pinning = el.closest?.('[data-pin]');
@@ -445,16 +447,20 @@ class CircleFeed extends HTMLElement {
             </div>
             ${open ? `<div class="cf-menu cluster" role="group" aria-label="${esc(t('cpost.options'))}">
                 <button type="button" class="btn btn--secondary" data-edit="${i}"><svg aria-hidden="true"><use href="#icon-edit"></use></svg> ${esc(t('cpost.edit'))}</button>
+                ${note?.type === 'challenge' && note.challenge?.pubkey === note.author && challengeOf(note)?.spec ? `<button type="button" class="btn btn--secondary" data-edit-challenge="${i}"><svg aria-hidden="true"><use href="#icon-edit"></use></svg> ${esc(t('cpost.editChallenge'))}</button>` : ''}
                 ${canPin ? `<button type="button" class="btn btn--secondary" data-pin="${i}">${note?.type === 'announce' ? '<svg aria-hidden="true"><use href="#icon-keep_off"></use></svg>' : '<svg aria-hidden="true"><use href="#icon-keep"></use></svg>'} ${esc(t(note?.type === 'announce' ? 'cpost.unpin' : 'cpost.pinIt'))}</button>` : ''}
             </div>` : ''}`;
     }
 
-    /** Opens the Challenge Studio in the compose box, posting to the chosen circle. */
-    studio() {
+    /** Opens the Challenge Studio in the compose box, posting to the chosen circle (or editing one of the rider's). @param {string} [edit] */
+    studio(edit) {
+        this.writing = true;
+        this.menu = null;
         const box = /** @type {HTMLElement} */ (this.querySelector('[data-compose]'));
         const picked = /** @type {HTMLSelectElement | null} */ (box.querySelector('[name="circle"]'));
         const circle = picked?.value || chosenCircle(this.mayIn(activeCircles(), 'challenges'))?.id || '';
-        box.innerHTML = `<div class="card cf-compose"><challenge-studio data-circle="${esc(circle)}"></challenge-studio></div>`;
+        box.innerHTML = `<div class="card cf-compose"><challenge-studio data-circle="${esc(circle)}"${edit ? ` data-edit="${esc(edit)}"` : ''}></challenge-studio></div>`;
+        if(edit) box.scrollIntoView?.({block: 'nearest'});
     }
 
     /**

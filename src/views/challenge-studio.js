@@ -15,6 +15,7 @@ import {
   TITLE_MAX_CHARS,
   TOTAL_METRICS,
   checkSpecV2,
+  decodePolyline,
   inviteLink,
   workoutStepsSha256,
 } from '../daft-protocol/challenges.js';
@@ -30,7 +31,7 @@ import { zwo } from '../workouts/zwo.js';
 import { toZwo } from '../workouts/formats.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { emblemSvg } from './emblem.js';
-import { dryRunDraft, publishStudioChallenge, studioCircles, cropCandidates, activityTrack } from './challenge-actions.js';
+import { dryRunDraft, publishStudioChallenge, editStudioChallenge, studioCircles, cropCandidates, activityTrack } from './challenge-actions.js';
 import { offeredSports } from '../sports-choice.js';
 import { trackOf, cropTrack, elevationSamples } from '../daft-backend/segment-crop.js';
 import { elevationProfileSvg } from './charts/elevation-profile.js';
@@ -346,8 +347,72 @@ function defaultStudioState() {
     circleNote: '',
     /** @type {any} */
     published: null,
+    /** @type {string | null} the coordinate of the rider's own challenge being edited */
+    editing: null,
     error: '',
   };
+}
+
+/**
+ * The Studio filled in from one of the rider's challenges, to edit it: its
+ * rules, goals and medals as the Studio's fields hold them.
+ * @param {any} c a parsed v2 challenge @param {string | null} [assetText] its segment line or workout steps, when kept apart
+ */
+function stateFromChallenge(c, assetText = null) {
+  const s = defaultStudioState();
+  const spec = c.spec, b = spec.block, r = c.rules;
+  s.editing = c.coordinate;
+  s.id = r.id;
+  s.title = r.title ?? '';
+  s.description = r.description ?? '';
+  s.sport = r.sport ?? s.sport;
+  if (r.emblem) s.emblem = { ...r.emblem };
+  s.env = spec.env ?? 'any';
+  const w = spec.window;
+  s.windowMode = w?.kind === 'dates' ? 'dates' : w?.kind === 'rolling' ? 'rolling' : 'none';
+  if (w?.kind === 'dates') { s.windowFrom = w.from; s.windowTo = w.to; }
+  if (w?.kind === 'rolling') s.windowDays = String(w.days);
+  s.countEarlier = w?.countEarlierInWindow === true;
+  const lim = spec.limits ?? {};
+  const num = (/** @type {number | undefined} */ v, k = 1) => (v === undefined ? '' : String(Math.round((v / k) * 10) / 10));
+  s.limits = { minDurationMin: num(lim.minDurationS, 60), maxAvgHrBpm: num(lim.maxAvgHrBpm), maxAvgHrPctLthr: num(lim.maxAvgHrPctLthr),
+    maxDriftPct: num(lim.maxDriftTenths, 10), minWbalPct: num(lim.minWbalPct) };
+  s.blockKind = b.kind;
+  const elapsed = b.kind === 'segment' || (b.kind === 'best_effort' && b.metric === 'run_distance_s');
+  const mult = b.kind === 'totals' ? (b.metric === 'distance_m' ? 1000 : b.metric === 'duration_s' ? 60 : 1) : 1;
+  if (b.medals) {
+    s.medalsInput = /** @type {any} */ (Object.fromEntries(MEDALS.map((k) => [k, b.medals[k] === undefined ? ''
+      : elapsed ? formatElapsedS(b.medals[k]) : String(Math.round((b.medals[k] / mult) * 1000) / 1000)])));
+  }
+  if (b.kind === 'totals') {
+    s.metric = b.metric;
+    s.minSessionMin = num(b.minSessionS, 60);
+  } else if (b.kind === 'segment') {
+    const polyline = b.polyline ?? assetText ?? '';
+    s.segment = /** @type {any} */ ({
+      points: polyline ? decodePolyline(polyline) : [], polyline, inline: !!b.polyline,
+      assetBytes: b.polyline ? null : new TextEncoder().encode(polyline),
+      lengthM: b.lengthM, startBearingDeg: b.startBearingDeg, finishBearingDeg: b.finishBearingDeg,
+      gateM: b.gateM, corridorM: b.corridorM, minCoveragePct: b.minCoveragePct,
+      ...(b.elevation ? { elevation: [...b.elevation] } : {}),
+    });
+  } else if (b.kind === 'best_effort') {
+    s.effortMetric = b.metric;
+    s.effortWindow = String(b.metric === 'run_distance_s' ? b.targetWindow / 1000 : Math.round((b.targetWindow / 60) * 100) / 100);
+  } else if (b.kind === 'workout') {
+    const steps = b.steps ?? (assetText ? JSON.parse(assetText) : null);
+    s.workout = steps ? { steps, scale: b.scale, name: r.title, pace: b.targetType === 'pace' } : null;
+    s.minCompletedPct = b.minCompletedPct === undefined ? '' : String(b.minCompletedPct);
+  } else if (b.kind === 'quest') {
+    s.questMode = b.mode;
+    s.questParts = [...b.parts];
+    s.questSameRide = b.sameRide === true;
+    s.questMinParts = String(b.minParts ?? 1);
+    s.questRule = b.medalRule;
+    s.questFixed = b.fixedTier ?? 'gold';
+  }
+  s.step = 2;
+  return s;
 }
 
 class ChallengeStudio extends HTMLElement {
@@ -356,6 +421,7 @@ class ChallengeStudio extends HTMLElement {
     const signal = { signal: this.abort.signal };
     this._s = defaultStudioState();
     if (this.dataset.circle) this._s.selectedCircles = [this.dataset.circle];
+    if (this.dataset.edit) this.loadEdit(this.dataset.edit);
     /** @type {Array<{id: string, name: string}> | null} the phone's circles, when the phone signs for this computer */
     this._phoneCircles = null;
     if (typeof studioCircles === 'function') {
@@ -372,6 +438,16 @@ class ChallengeStudio extends HTMLElement {
   disconnectedCallback() {
     this.abort?.abort();
     this._offLocale?.();
+  }
+
+  /** Fills the Studio in from the rider's challenge, to edit it. @param {string} coordinate */
+  async loadEdit(coordinate) {
+    const c = challengeStore.definition(coordinate);
+    if (!c?.spec) { this._s.error = t('ch.edit.missing'); this.render(); return; }
+    const text = c.blob ? await challengeStore.getAsset(c.blob.sha256).catch(() => null) : null;
+    if (c.blob && !text) { this._s.error = t('ch.edit.missing'); this.render(); return; }
+    this._s = stateFromChallenge(c, text);
+    this.render();
   }
 
   /** Converts UI inputs into raw protocol medal numbers. */
@@ -451,7 +527,7 @@ class ChallengeStudio extends HTMLElement {
         // a cropped stretch, or an uploaded file with altitude, carries its profile so members see the climb too
         ...(() => {
           const pts = s.crop ? cropTrack(s.crop.track, s.crop.from, s.crop.to).points : s.uploadTrack;
-          const e = pts ? elevationSamples(pts) : null;
+          const e = pts ? elevationSamples(pts) : /** @type {any} */ (s.segment).elevation ?? null;
           return e ? { elevation: e } : {};
         })(),
         medals,
@@ -542,7 +618,7 @@ class ChallengeStudio extends HTMLElement {
     const s = this._s;
     const steps = [t('ch.studio.step1'), t('ch.studio.step2'), t('ch.studio.step3'), t('ch.studio.step4')];
     const head = `<div class="cs-head">
-        <h4 class="rm--h">${esc(t('ch.studio.title'))}</h4>
+        <h4 class="rm--h">${esc(t(s.editing ? 'ch.edit.title' : 'ch.studio.title'))}</h4>
         <ol class="ch-steps">${steps.map((label, idx) => `<li${idx + 1 === s.step ? ' aria-current="step"' : ''}>${esc(label)}</li>`).join('')}</ol>
       </div>
       ${s.error ? `<p class="rm--flash" role="alert">${esc(s.error)}</p>` : ''}`;
@@ -929,6 +1005,21 @@ class ChallengeStudio extends HTMLElement {
           <button type="button" class="btn rm--btn" data-cs="close">${esc(t('ch.build.done'))}</button>
         </div>`;
     }
+    if (s.published?.state === 'edited') {
+      return `<p class="rm--note" role="status">${esc(t('ch.edit.saved', { n: s.published.circles }))}</p>
+        <div class="ch-actions">
+          <button type="button" class="btn rm--btn" data-cs="close">${esc(t('ch.build.done'))}</button>
+        </div>`;
+    }
+    if (s.editing) {
+      return `<form class="rm--form ch-form" data-cs-form="step4">
+        <p class="rm--note">${esc(t('ch.edit.note'))}</p>
+        <div class="ch-actions">
+          <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-cs="back-3">${esc(t('ch.build.back'))}</button>
+          <button type="submit" class="btn rm--btn">${esc(t('ch.edit.save'))}</button>
+        </div>
+      </form>`;
+    }
     if (s.published) {
       const ch = s.published.challenge;
       const link = inviteLink(ch.event);
@@ -1233,15 +1324,21 @@ class ChallengeStudio extends HTMLElement {
       if (built.error || !built.spec) { s.error = built.error; this.render(); return; }
       try {
         s.error = '';
+        const input = {
+          id: s.id,
+          title: s.title.trim(),
+          ...(s.description.trim() ? { description: s.description.trim() } : {}),
+          sport: s.sport,
+          emblem: s.emblem,
+          spec: built.spec,
+        };
+        if (s.editing) {
+          s.published = await editStudioChallenge(input, { assetBytes: built.assetBytes ?? null });
+          this.render();
+          return;
+        }
         s.published = await publishStudioChallenge(
-          {
-            id: s.id,
-            title: s.title.trim(),
-            ...(s.description.trim() ? { description: s.description.trim() } : {}),
-            sport: s.sport,
-            emblem: s.emblem,
-            spec: built.spec,
-          },
+          input,
           {
             assetBytes: built.assetBytes ?? null,
             circles: s.selectedCircles,
@@ -1258,4 +1355,4 @@ class ChallengeStudio extends HTMLElement {
 
 if (!customElements.get('challenge-studio')) customElements.define('challenge-studio', ChallengeStudio);
 
-export { ChallengeStudio, renderSegmentSvg, renderWorkoutSvg, stepsFromWorkout, v2GoalsText, formatBlockValue, formatElapsedS, parseElapsedInput };
+export { ChallengeStudio, stateFromChallenge, renderSegmentSvg, renderWorkoutSvg, stepsFromWorkout, v2GoalsText, formatBlockValue, formatElapsedS, parseElapsedInput };

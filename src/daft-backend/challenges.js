@@ -55,6 +55,7 @@ import { gradeBlock, gradeQuestV2, gradeRide, gradeRideV2, gradeTotalsV2, medalR
  *   publishedEventId: string | null,
  *   supersededEventId?: string | null,
  *   upgradedFrom?: Tier | null,
+ *   definitionId?: string | null,
  * }} EarnedCompletion
  */
 
@@ -202,6 +203,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
    *   earned: Record<string, EarnedCompletion>,
    *   trophyPick: string[],
    *   withdrawn?: string[],
+   *   revised?: Record<string, number>,
    * }}
    */
   function load() {
@@ -216,6 +218,8 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
           earned: s.earned && typeof s.earned === 'object' ? s.earned : {},
           trophyPick: Array.isArray(s.trophyPick) ? s.trophyPick : [],
           ...(Array.isArray(s.withdrawn) ? { withdrawn: s.withdrawn } : {}),
+          // when an edited version replaced an earlier one (its created_at, unix s), by coordinate
+          ...(s.revised && typeof s.revised === 'object' ? { revised: s.revised } : {}),
         };
       }
     } catch { /* start again */ }
@@ -270,6 +274,8 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const old = s.definitions.map(parseChallenge).find((x) => x?.coordinate === c.coordinate);
     const chosen = old && old.event.created_at >= c.event.created_at ? old : c;
     if (!old || old.event.created_at < c.event.created_at) {
+      // an edit: medals earned before it were earned under the earlier rules
+      if (old) s.revised = { ...(s.revised ?? {}), [c.coordinate]: c.event.created_at };
       s.definitions = s.definitions.filter((e) => parseChallenge(e)?.coordinate !== c.coordinate);
       s.definitions.push(event);
       if (s.definitions.length > MAX_DEFINITIONS) throw new Error('Too many challenges');
@@ -380,6 +386,8 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
       proofJson,
       rideIds: [...new Set(rideIds.map(String))],
       earnedAt: now(),
+      // the version it was earned under: an edit later tags it
+      definitionId: definition(coordinate)?.event.id ?? null,
       publishedEventId: null,
       ...(prev?.publishedEventId ? { supersededEventId: prev.publishedEventId } : prev?.supersededEventId ? { supersededEventId: prev.supersededEventId } : {}),
       ...(prev ? { upgradedFrom: prev.medal } : {}),
@@ -389,12 +397,26 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     return { updated: true, completion: next };
   }
 
+  /**
+   * Whether a medal was earned under an earlier version of an edited challenge:
+   * by the version it names, else by when (unix s) against the edit.
+   * @param {string} coordinate @param {string | null} definitionId @param {number} at
+   */
+  function earlierRules(coordinate, definitionId, at) {
+    const current = definition(coordinate);
+    if (!current) return false;
+    if (definitionId) return definitionId !== current.event.id;
+    const revisedAt = load().revised?.[coordinate];
+    return Number.isFinite(revisedAt) && at < /** @type {number} */ (revisedAt);
+  }
+
   /** All local earned completions, enriched with their challenge definition and trust. */
   function earned() {
     const s = load();
     const published = new Map(awards({ athlete: getPubkey() }).map((a) => [a.id, a]));
     return Object.values(s.earned).map((e) => ({
       ...e,
+      earlierRules: earlierRules(e.coordinate, e.definitionId ?? null, Math.floor(e.earnedAt / 1000)),
       challenge: definition(e.coordinate),
       publishedAward: e.publishedEventId ? (published.get(e.publishedEventId) ?? null) : null,
     }));
@@ -692,6 +714,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
         ...a,
         trust: clubs.trustOf(/** @type {Award} */ (a), peers),
         challenge: definition(/** @type {Award} */ (a).coordinate),
+        earlierRules: earlierRules(/** @type {Award} */ (a).coordinate, null, /** @type {Award} */ (a).createdAt),
         rideId: rides[/** @type {Award} */ (a).id] ?? null,
       }));
   }

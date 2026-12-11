@@ -19,6 +19,7 @@ import { goalsText } from './challenges-panel.js';
 import { renderWorkoutSvg } from './challenge-studio.js';
 import { decodePolyline } from '../daft-protocol/challenges.js';
 import { whoOf } from './circle-rides.js';
+import { xf } from '../functions.js';
 
 /** @typedef {import('../daft-backend/share-circles.js').CircleNote} CircleNote */
 
@@ -130,4 +131,30 @@ async function join(n) {
     await shareCircles.rsvp(n, 'joined');
 }
 
-export { challengeOf, joinedTo, challengeHtml, challengeArt, challengeTrack, joinHtml, standingsHtml, join };
+/**
+ * A challenge the organiser edited, as it came in a circle post: kept here in
+ * place of the one before (when the rider has it), with its file. Medals
+ * already earned stay, marked as under the earlier rules.
+ * @param {CircleNote} n
+ */
+async function adoptEdited(n) {
+    const c = challengeOf(n);
+    if(!c || !challenges.definition(c.coordinate)) return false;
+    if(n.asset && c.blob && !(await challenges.getAsset(c.blob.sha256).catch(() => null))) {
+        const bytes = await shareCircles.fetchFile({sha256: n.asset.sha256, key: n.asset.key});
+        if(bytesToHex(sha256(bytes)) !== n.asset.plainSha256) return false;
+        await challenges.putAsset(bytes);
+    }
+    challenges.keepDefinition(n.challenge);
+    return true;
+}
+
+if(typeof window !== 'undefined') {
+    xf.sub('circles:updated', async (/** @type {CircleNote[]} */ notes) => {
+        let any = false;
+        for(const n of notes) if(n.type === 'challenge') any = (await adoptEdited(n).catch(() => false)) || any;
+        if(any) xf.dispatch('challenges:changed', Date.now());
+    });
+}
+
+export { adoptEdited, challengeOf, joinedTo, challengeHtml, challengeArt, challengeTrack, joinHtml, standingsHtml, join };
