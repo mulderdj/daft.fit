@@ -257,7 +257,16 @@ async function signingPhone() {
  */
 async function completedBy(id) {
   const { challenges } = await backend();
-  const { gradeRide, gradeRideV2 } = await import('../daft-backend/challenge-grader.js');
+  const { gradeRide, gradeRideV2, medalRankOf } = await import('../daft-backend/challenge-grader.js');
+  /**
+   * What this ride's medal is beside the rider's best for the challenge: an upgrade only when
+   * this ride made it (and the medals differ), the best when it is higher than this ride's.
+   * @param {any} e the earned record @param {any} medal this ride's
+   */
+  const against = (e, medal) => ({
+    upgradedFrom: e && e.rideIds.includes(String(id)) && e.medal === medal && e.upgradedFrom && e.upgradedFrom !== medal ? e.upgradedFrom : null,
+    best: e && medalRankOf(e.medal) > medalRankOf(medal) ? e.medal : null,
+  });
   const defs = challenges.definitions();
   if (!defs.length) return [];
   const allSummaries = await history.summaries().catch(() => []);
@@ -286,7 +295,7 @@ async function completedBy(id) {
           out.push({
             challenge,
             medal: e.medal,
-            upgradedFrom: e.upgradedFrom ?? null,
+            ...against(e, e.medal),
             graded: { pass: true, proof: e.proof, medal: e.medal },
             claimed: Boolean(e.publishedEventId) || publishedCoords.has(challenge.coordinate),
           });
@@ -316,7 +325,7 @@ async function completedBy(id) {
           out.push({
             challenge,
             medal: g.medal,
-            upgradedFrom: e?.upgradedFrom ?? null,
+            ...against(e, g.medal),
             graded: g,
             claimed: Boolean(e?.publishedEventId) || publishedCoords.has(challenge.coordinate),
           });

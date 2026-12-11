@@ -138,6 +138,18 @@ describe('<challenge-studio> and <challenge-check>', () => {
 
     expect(el.textContent).toContain('Upgraded from Bronze to Silver');
     expect(el.textContent).toContain('12:18');
+
+    // a ride below the rider's best says so (never "upgraded from Bronze to Bronze")
+    mockCompletedBy.mockResolvedValue([{
+      challenge: { coordinate: '30009:aa:daft.fit:challenge:1122334455667788', rules: { title: 'Alpe Climb', tier: 'gold' }, spec: { block: { kind: 'segment' } } },
+      medal: 'bronze', upgradedFrom: null, best: 'silver', graded: { proof: { segment_time_s: 800 } }, claimed: false,
+    }]);
+    const other = document.createElement('challenge-check');
+    other.setAttribute('ride', 'ride-43');
+    document.body.append(other);
+    await tick(); await tick();
+    expect(other.textContent).toContain('Bronze on this ride · your best is Silver');
+    expect(other.textContent).not.toContain('Upgraded');
     const btn = el.querySelector('[data-claim]');
     expect(btn.textContent).toBe('Publish award');
   });

@@ -34,12 +34,13 @@ class ChallengeCheck extends HTMLElement {
   render() {
     if (!this._done.length) { this.innerHTML = ''; return; }
     this.innerHTML = `<section class="card ch-done" aria-label="${esc(t('ch.done.title'))}">
-      ${this._done.map(({ challenge, medal, upgradedFrom, graded, claimed }) => {
+      ${this._done.map(({ challenge, medal, upgradedFrom, best, graded, claimed }) => {
         const p = graded.proof;
         const earnedMedal = medal ?? p?.medal ?? challenge.rules.tier;
         const metric = proofHeadline(challenge, p);
         const headline = upgradedFrom
           ? t('ch.done.upgraded', { from: t(`ch.tier.${upgradedFrom}`), to: t(`ch.tier.${earnedMedal}`) })
+          : best ? t('ch.done.belowBest', { medal: t(`ch.tier.${earnedMedal}`), best: t(`ch.tier.${best}`) })
           : claimed ? t('ch.done.completed') : t('ch.done.earnedLocal', { medal: t(`ch.tier.${earnedMedal}`) });
         return `<div class="ch-done__row">${emblemSvg({ tier: earnedMedal, emblem: challenge.rules.emblem }, { size: 40 })}
           <div class="ch-done__text"><b>${esc(headline)}</b><span>${esc(challenge.rules.title)} · ${esc(metric)}</span></div>
