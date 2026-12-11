@@ -46,12 +46,13 @@ async function planGroupRide(n) {
     const r = n.ride, id = circleRideId(n);
     if(!r || (await history.planEntries()).some(e => e.groupRide === id)) return;
     const time = new Date(r.startAt).toLocaleTimeString(dateLocale(), {hour: '2-digit', minute: '2-digit'});
-    await history.addGoalEvent(dayOf(r.startAt), {
+    const entry = await history.addGoalEvent(dayOf(r.startAt), {
         name: r.title, priority: 'C', eventType: 'group-ride',
         notes: [time, r.place, circleOf(n)].filter(Boolean).join(' · ').slice(0, 500),
-        // its route goes along, so the calendar draws it (also offline, or out of the circle)
-        route: await groupRouteOf(n),
     }, id);
+    // its route goes along once it is here (never holding up the calendar), so the
+    // calendar draws it, also offline or once out of the circle
+    groupRouteOf(n).then(route => (route && entry?.id ? history.updateGoalEvent(entry.id, {route}) : null)).catch(() => {});
 }
 
 /** A group ride's route, small, for its calendar event; null without one (or when it can't be had). @param {CircleNote} n */
