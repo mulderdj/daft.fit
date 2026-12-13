@@ -6,6 +6,7 @@
 //
 
 import { registerPlugin } from '@capacitor/core';
+import { lock } from '../../lock.js';
 
 /** @type {any} */
 const PhoneLink = registerPlugin('PhoneLink');
@@ -13,11 +14,28 @@ const PhoneLink = registerPlugin('PhoneLink');
 /** @returns {import('../../daft-backend/phone-host.js').NativeLink} */
 function nativePhoneLink() {
     return {
-        start: ({port = 0, awake = true} = {}) => PhoneLink.start({port, awake}),
-        awake: (on) => PhoneLink.awake({on}),
+        start: async ({port = 0, awake = true} = {}) => {
+            try {
+                const res = await PhoneLink.start({port, awake});
+                if(awake) lock.hold('pairing');
+                else lock.release('pairing');
+                return res;
+            } catch(err) {
+                lock.release('pairing');
+                throw err;
+            }
+        },
+        awake: (on) => {
+            if(on) lock.hold('pairing');
+            else lock.release('pairing');
+            return Promise.resolve();
+        },
         send: async (id, data) => Boolean((await PhoneLink.send({id, data}))?.sent),
         disconnect: (id) => PhoneLink.disconnect({id}),
-        stop: () => PhoneLink.stop(),
+        stop: () => {
+            lock.release('pairing');
+            return PhoneLink.stop();
+        },
         on(event, fn) {
             const handle = PhoneLink.addListener(event, fn);
             return () => { Promise.resolve(handle).then(h => h?.remove?.()).catch(() => {}); };

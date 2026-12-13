@@ -7,7 +7,6 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Build;
-import android.view.WindowManager;
 
 import androidx.core.content.ContextCompat;
 
@@ -147,7 +146,6 @@ public class PhoneLinkPlugin extends Plugin {
                 });
             int port = s.start();
             server = s;
-            keepScreenOn(call.getBoolean("awake", true));
             JSObject res = new JSObject();
             res.put("hosts", new JSArray(hosts));
             res.put("port", port);
@@ -182,10 +180,9 @@ public class PhoneLinkPlugin extends Plugin {
         call.resolve();
     }
 
-    /** keeps the screen on while a computer is copying, not while merely serving */
+    /** Screen wake state is managed by the shared ref-counted wake lock (KeepAwake). */
     @PluginMethod
     public void awake(PluginCall call) {
-        keepScreenOn(server != null && Boolean.TRUE.equals(call.getBoolean("on", false)));
         call.resolve();
     }
 
@@ -204,20 +201,6 @@ public class PhoneLinkPlugin extends Plugin {
             server.stop();
             server = null;
         }
-        keepScreenOn(false);
-    }
-
-    /**
-     * While a code is showing or a computer copies, the screen stays on: once the phone dozes,
-     * Android cuts the app's network and the computer's connection just hangs
-     * (seen on the OnePlus test phone).
-     */
-    private void keepScreenOn(boolean on) {
-        if (getActivity() == null) return;
-        getActivity().runOnUiThread(() -> {
-            if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        });
     }
 
     @Override
