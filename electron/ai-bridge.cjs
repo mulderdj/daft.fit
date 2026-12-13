@@ -139,6 +139,7 @@ function createSocketServer({answer, dataDir, limits = {}}) {
 function createPageLink({answerMs = ANSWER_MS} = {}) {
     let page = null, last = 0;
     const waiting = new Map();
+    const watched = new WeakSet();
     const fail = code => Object.assign(new Error(code), {code});
     const drop = () => {
         page = null;
@@ -147,7 +148,8 @@ function createPageLink({answerMs = ANSWER_MS} = {}) {
     };
     return {
         ready(contents) {
-            if(page !== contents) {
+            if(!watched.has(contents)) {
+                watched.add(contents);
                 contents.once('destroyed', () => { if(page === contents) drop(); });
                 contents.on('did-start-navigation', e => { if(page === contents && e.isMainFrame && !e.isSameDocument) drop(); });
             }

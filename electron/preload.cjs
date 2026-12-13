@@ -66,4 +66,9 @@ contextBridge.exposeInMainWorld('daftDesktop', {
             return () => ipcRenderer.removeListener('pairing:link', listener);
         },
     },
+    onPowerState: fn => {
+        const listener = (_e, state) => fn(state);
+        ipcRenderer.on('desktop:power-state', listener);
+        return () => ipcRenderer.removeListener('desktop:power-state', listener);
+    },
 });

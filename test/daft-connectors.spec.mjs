@@ -1146,3 +1146,59 @@ test('desktop HTTP bridge: exact bytes both ways, only the connectors\' hosts, o
         delete globalThis.daftDesktop;
     }
 });
+
+test('desktop HTTP bridge enforces streaming maxBytes, timeoutMs, and same-origin redirects', async () => {
+    const { createConnectorHttp } = require('../electron/connector-http.cjs');
+    const url = 'https://intervals.icu/api/v1/athlete/0/activities';
+
+    // Streaming overflow without content-length header cancels and rejects
+    const overStream = new ReadableStream({
+        start(ctl) {
+            ctl.enqueue(new Uint8Array(60));
+            ctl.enqueue(new Uint8Array(60));
+            ctl.close();
+        },
+    });
+    const capped = createConnectorHttp({
+        net: { fetch: async () => new Response(overStream, { status: 200 }) },
+        isTrusted: () => true,
+        maxBytes: 100,
+    });
+    await assert.rejects(capped.request({}, { url }), /too large/);
+
+    // Request timeout aborts stalled responses
+    const stalled = createConnectorHttp({
+        net: {
+            fetch: (_u, init) => new Promise((_res, rej) => {
+                const keepAlive = setTimeout(() => rej(new Error('keepalive')), 2000);
+                init.signal.addEventListener('abort', () => {
+                    clearTimeout(keepAlive);
+                    rej(init.signal.reason ?? new Error('TimeoutError'));
+                }, { once: true });
+            }),
+        },
+        isTrusted: () => true,
+        timeoutMs: 25,
+    });
+    await assert.rejects(stalled.request({}, { url }), (err) => err?.name === 'TimeoutError' || /timeout/i.test(err?.message ?? ''));
+
+    // Redirects allow same-origin allowlisted path and block cross-origin or foreign redirects
+    const hops = [];
+    const redir = createConnectorHttp({
+        net: {
+            fetch: async (target) => {
+                hops.push(target);
+                if (target.endsWith('/step1')) return new Response(null, { status: 302, headers: { location: '/step2' } });
+                if (target.endsWith('/cross-allowed')) return new Response(null, { status: 302, headers: { location: 'https://personal.connectapi.garmin.com/x' } });
+                if (target.endsWith('/cross-evil')) return new Response(null, { status: 302, headers: { location: 'https://evil.example/steal' } });
+                return new Response(new Uint8Array([7, 8]), { status: 200 });
+            },
+        },
+        isTrusted: () => true,
+    });
+    const ok = await redir.request({}, { url: 'https://intervals.icu/step1' });
+    assert.deepEqual([...ok.body], [7, 8]);
+    assert.deepEqual(hops, ['https://intervals.icu/step1', 'https://intervals.icu/step2']);
+    await assert.rejects(redir.request({}, { url: 'https://intervals.icu/cross-allowed' }), /Redirect blocked/);
+    await assert.rejects(redir.request({}, { url: 'https://intervals.icu/cross-evil' }), /Redirect blocked/);
+});

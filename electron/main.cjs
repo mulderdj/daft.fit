@@ -10,7 +10,7 @@
 
 let electronApi = {};
 try { electronApi = require('electron'); } catch(_) {}
-const { app, BrowserWindow, protocol, net, session, dialog, shell, ipcMain, screen, nativeTheme, Menu, safeStorage } = electronApi;
+const { app, BrowserWindow, protocol, net, session, dialog, shell, ipcMain, screen, nativeTheme, Menu, safeStorage, powerMonitor } = electronApi;
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -27,7 +27,9 @@ const IN_ELECTRON = !!(app && typeof app.commandLine?.appendSwitch === 'function
 
 if(IN_ELECTRON) {
     // Web Bluetooth is behind this switch on Linux
-    app.commandLine.appendSwitch('enable-experimental-web-platform-features');
+    if(process.platform === 'linux') {
+        app.commandLine.appendSwitch('enable-experimental-web-platform-features');
+    }
     app.setName('DAFT.fit');
 
     protocol.registerSchemesAsPrivileged([
@@ -308,12 +310,23 @@ if(!IN_ELECTRON) {
         keyVault();
         phonePairing();
         createConnectorHttp({net, isTrusted: fromApp}).register(ipcMain);
-        createBackupFolder({app, dialog, isTrusted: fromApp}).register(ipcMain);
+        const backupFolder = createBackupFolder({app, dialog, isTrusted: fromApp});
+        backupFolder.register(ipcMain);
         const dataDir = app.getPath('userData');
         const aiAccess = createAiAccess({dataDir, grantsFile: path.join(dataDir, 'ai-access.json'), mcpFile: path.join(__dirname, 'daft-mcp.mjs'), isTrusted: fromApp});
         aiAccess.register(ipcMain);
         if(!process.env.DAFT_SMOKE) aiAccess.start();
-        app.on('will-quit', () => aiAccess.stop());
+        const sendPowerState = state => {
+            for(const w of BrowserWindow.getAllWindows()) {
+                if(!w.isDestroyed()) w.webContents.send('desktop:power-state', state);
+            }
+        };
+        powerMonitor?.on('suspend', () => sendPowerState('suspend'));
+        powerMonitor?.on('resume', () => sendPowerState('resume'));
+        app.on('will-quit', () => {
+            backupFolder.cleanupAll?.();
+            aiAccess.stop();
+        });
         serve();
         const win = createWindow();
         // DAFT_SMOKE=1: load, print what the page has, quit (a build check)

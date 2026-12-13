@@ -272,3 +272,53 @@ test('the MCP server is put in the data folder, and again only when it changed',
     assert.equal(fs.readFileSync(to, 'utf8'), 'two');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('createPageLink attaches WebContents listeners only once and revoke surfaces save failure', async (t) => {
+  const { EventEmitter } = await import('node:events');
+  const { createPageLink } = await import('../electron/ai-bridge.cjs');
+  const link = createPageLink({ answerMs: 50 });
+  const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: () => {} });
+  link.ready(contents);
+  link.ready(contents);
+  contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  link.ready(contents);
+  assert.equal(contents.listenerCount('destroyed'), 1);
+  assert.equal(contents.listenerCount('did-start-navigation'), 1);
+
+  const dir = tmp(t);
+  const file = path.join(dir, 'grants.json');
+  const grants = createGrants({ file });
+  const { grant } = grants.create({ name: 'Test', rider: 'default' });
+  fs.rmSync(file);
+  fs.mkdirSync(file); // make renameSync(tmp, file) fail with EISDIR/EPERM
+  const errors = [];
+  const origError = console.error;
+  console.error = (...a) => errors.push(a.join(' '));
+  try {
+    assert.throws(() => grants.revoke(grant.id, 'default'));
+  } finally {
+    console.error = origError;
+  }
+  assert.ok(errors.some((line) => line.includes(':ai-grants :save')));
+});
+
+test('MCP registerTools and electron/ai-contract.cjs share exact 14-tool parity', async () => {
+  const { registerTools } = await import('../server/mcp/tools.mjs');
+  const registered = new Map();
+  const fakeServer = { registerTool: (name, config) => registered.set(name, config) };
+  registerTools(fakeServer, async () => ({}));
+
+  const mcpNames = [...registered.keys()].sort();
+  const contractToolNames = Object.keys(contract.TOOLS).sort();
+  const contractOutputNames = Object.keys(contract.OUTPUT).sort();
+  assert.equal(mcpNames.length, 14);
+  assert.deepEqual(mcpNames, contractToolNames);
+  assert.deepEqual(contractOutputNames, contractToolNames);
+  for (const [name, scope] of Object.entries(contract.TOOLS)) {
+    assert.ok(contract.SCOPES.includes(scope), `${name}: unknown scope ${scope}`);
+    const cfg = registered.get(name);
+    assert.ok(cfg?.inputSchema, `${name}: missing inputSchema`);
+    assert.equal(typeof cfg?.annotations?.readOnlyHint, 'boolean', `${name}: missing readOnlyHint`);
+    assert.equal(cfg.annotations.readOnlyHint, scope === 'read' || scope === 'health' || name === 'propose_plan');
+  }
+});
