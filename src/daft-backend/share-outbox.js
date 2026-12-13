@@ -12,6 +12,7 @@
 
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
 import { verifyEvent } from 'nostr-tools/pure';
+import { withTabLock } from '../storage/tab-lock.js';
 
 /** @typedef {import('nostr-tools/pure').Event} NostrEvent */
 /** @typedef {{event: NostrEvent, addedAt: number, tries: number, nextAt: number, done: string[], gaveUp: string[], lastError: string}} OutboxEntry */
@@ -25,9 +26,12 @@ const FINAL = /^(blocked|invalid|pow|restricted|duplicate)/i;
 
 /**
  * @param {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void}} storage
- * @param {{now?: () => number}} [options]
+ * @param {{now?: () => number, lockName?: string}} [options]
  */
-export function createShareOutbox(storage, { now = Date.now } = {}) {
+export function createShareOutbox(storage, { now = Date.now, lockName = 'daft:outbox' } = {}) {
+  /** @type {Promise<{sent: number, waiting: number, failed: number}> | null} */
+  let flushing = null;
+
   /** @returns {OutboxEntry[]} */
   function list() {
     try {
@@ -64,38 +68,46 @@ export function createShareOutbox(storage, { now = Date.now } = {}) {
    * @param {string[]} relays
    * @returns {Promise<{sent: number, waiting: number, failed: number}>}
    */
-  async function flush(client, relays) {
-    let sent = 0;
-    for (const entry of list()) {
-      const t = now();
-      if (entry.nextAt > t || entry.tries >= MAX_TRIES) continue;
-      const todo = relays.filter((r) => !entry.done.includes(r) && !entry.gaveUp.includes(r));
-      if (todo.length === 0) continue;
-      const results = await client.publish(todo, entry.event);
-      // read again: another flush or a drop may have run meanwhile
-      const entries = list();
-      const cur = entries.find((e) => e.event.id === entry.event.id);
-      if (!cur) continue;
-      for (const r of results) {
-        if (r.ok || /^duplicate/i.test(r.reason)) cur.done.push(r.url);
-        else if (FINAL.test(r.reason)) cur.gaveUp.push(r.url);
-        else cur.lastError = r.reason;
-      }
-      cur.tries += 1;
-      cur.nextAt = t + BACKOFF_MS[Math.min(cur.tries, BACKOFF_MS.length - 1)];
-      if (relays.every((r) => cur.done.includes(r) || cur.gaveUp.includes(r))) {
-        if (cur.done.length > 0) {
-          entries.splice(entries.indexOf(cur), 1);
-          sent += 1;
-        } else {
-          cur.tries = MAX_TRIES;
-          cur.lastError = results.find((r) => !r.ok)?.reason || 'refused by every relay';
+  function flush(client, relays) {
+    if (flushing) return flushing;
+    flushing = withTabLock(lockName, async () => {
+      let sent = 0;
+      for (const entry of list()) {
+        const t = now();
+        if (entry.nextAt > t || entry.tries >= MAX_TRIES) continue;
+        const todo = relays.filter((r) => !entry.done.includes(r) && !entry.gaveUp.includes(r));
+        if (todo.length === 0) continue;
+        const results = await client.publish(todo, entry.event);
+        // read again: another flush or a drop may have run meanwhile
+        const entries = list();
+        const cur = entries.find((e) => e.event.id === entry.event.id);
+        if (!cur) continue;
+        for (const r of results) {
+          if (r.ok || /^duplicate/i.test(r.reason)) {
+            if (!cur.done.includes(r.url)) cur.done.push(r.url);
+          } else if (FINAL.test(r.reason)) {
+            if (!cur.gaveUp.includes(r.url)) cur.gaveUp.push(r.url);
+          } else {
+            cur.lastError = r.reason;
+          }
         }
+        cur.tries += 1;
+        cur.nextAt = t + BACKOFF_MS[Math.min(cur.tries, BACKOFF_MS.length - 1)];
+        if (relays.every((r) => cur.done.includes(r) || cur.gaveUp.includes(r))) {
+          if (cur.done.length > 0) {
+            entries.splice(entries.indexOf(cur), 1);
+            sent += 1;
+          } else {
+            cur.tries = MAX_TRIES;
+            cur.lastError = results.find((r) => !r.ok)?.reason || 'refused by every relay';
+          }
+        }
+        save(entries);
       }
-      save(entries);
-    }
-    const left = list();
-    return { sent, waiting: left.filter((e) => e.tries < MAX_TRIES).length, failed: left.filter((e) => e.tries >= MAX_TRIES).length };
+      const left = list();
+      return { sent, waiting: left.filter((e) => e.tries < MAX_TRIES).length, failed: left.filter((e) => e.tries >= MAX_TRIES).length };
+    }).finally(() => { flushing = null; });
+    return flushing;
   }
 
   return { add, drop, flush, list };

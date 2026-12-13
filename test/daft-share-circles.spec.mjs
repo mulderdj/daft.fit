@@ -751,3 +751,77 @@ test('circle wrap/post/comment reject events whose metadata changed even when ve
   assert.equal(await openCircleComment({ ...commEv, created_at: commEv.created_at + 10 }, rides, keyFor), null);
 });
 
+test('inbox durability: transient handle() failure leaves wrap unseen for retry, and unsolicited invites cap at 100', async () => {
+  const w = world();
+  const owner = w.rider('Owner');
+  const bob = w.rider('Bob');
+
+  // Owner with custom failing-then-succeeding onWitness
+  let failOnce = true;
+  const witnessed = [];
+  const ownerCircles = createShareCircles({
+    sharing: owner.sharing,
+    storage: owner.storage,
+    getSecretKey: () => owner.sk,
+    getPubkey: () => owner.pk,
+    getSettings: owner.posts.getSettings,
+    getName: () => 'Owner',
+    onWitness: async (m) => {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error('transient disk error');
+      }
+      witnessed.push(m);
+    },
+  });
+
+  const circle = await ownerCircles.create({ name: 'Recovery crew', mutual: false });
+  await ownerCircles.invite(circle.id, bob.pk);
+  await bob.circles.sync();
+  await bob.circles.accept(bob.circles.invites()[0]);
+  await ownerCircles.sync();
+  await bob.circles.sync();
+
+  // Send a witness message via relay directly to owner's inbox
+  const coord = `30009:${owner.pk}:daft.fit:challenge:${'a'.repeat(16)}`;
+  const sig = 'b'.repeat(128);
+  const witnessWrap = wrapCircleMessage(
+    { t: 'witness', circle: circle.id, coordinate: coord, proof: '1', sig },
+    bob.sk,
+    owner.pk,
+    Math.floor(Date.now() / 1000)
+  );
+  await bob.sharing.publishSigned(witnessWrap);
+
+  // First sync fails transiently inside onWitness -> must reject, not mark seen, and not record witness
+  await assert.rejects(ownerCircles.sync(), /transient disk error/);
+  assert.deepEqual(witnessed, []);
+
+  // Second sync recovers the unmarked wrap and delivers onWitness cleanly
+  const recoveredCount = await ownerCircles.sync();
+  assert.equal(recoveredCount, 1);
+  assert.equal(witnessed.length, 1);
+  assert.equal(witnessed[0].sig, sig);
+
+  // Flooding 120 unsolicited invites caps stored invites at 100, keeping newest
+  const victim = w.rider('Victim');
+  const relayEvents = w.net.stored.get(RELAY) ?? [];
+  for (let i = 0; i < 120; i++) {
+    const strangerSk = generateSecretKey();
+    const wrap = wrapCircleMessage(
+      { t: 'invite', circle: i.toString(16).padStart(32, '0'), name: `Spam ${i}`, code: 'c'.repeat(32), mutual: true },
+      strangerSk,
+      victim.pk,
+      1000 + i
+    );
+    relayEvents.push(wrap);
+  }
+  w.net.stored.set(RELAY, relayEvents);
+  await victim.circles.sync();
+  const kept = victim.circles.invites();
+  assert.equal(kept.length, 100);
+  assert.equal(kept[0].name, 'Spam 20');
+  assert.equal(kept[99].name, 'Spam 119');
+  await w.close();
+});
+

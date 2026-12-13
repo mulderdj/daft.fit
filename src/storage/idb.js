@@ -38,7 +38,13 @@ function createIdbManager() {
 
     function attachConnection(conn) {
         database = conn;
-        database.onversionchange = () => database?.close();
+        database.onversionchange = () => {
+            database?.close();
+            database = undefined;
+            if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+                window.dispatchEvent(new CustomEvent('idb:versionchange'));
+            }
+        };
     }
 
     function createStore(name, keyPath = 'id') {
@@ -54,17 +60,39 @@ function createIdbManager() {
         });
     }
 
-    function open(name, version = 6, storeNames = DEFAULT_STORES) {
+    function open(name, version = 6, storeNames = DEFAULT_STORES, { blockedTimeoutMs = 10_000 } = {}) {
         const factory = getIndexedDB();
         const request = factory.open(name, version);
 
         return new Promise((resolve, reject) => {
+            /** @type {ReturnType<typeof setTimeout> | null} */
+            let blockedTimer = null;
+            const clearBlocked = () => {
+                if (blockedTimer !== null) {
+                    clearTimeout(blockedTimer);
+                    blockedTimer = null;
+                }
+            };
+            request.onblocked = () => {
+                console.warn(':idb :blocked', name, version);
+                if (blockedTimer === null && blockedTimeoutMs > 0) {
+                    blockedTimer = setTimeout(() => {
+                        reject(new Error(`IndexedDB open blocked for "${name}"`));
+                    }, blockedTimeoutMs);
+                    /** @type {any} */ (blockedTimer)?.unref?.();
+                }
+            };
             request.onupgradeneeded = () => {
+                clearBlocked();
                 attachConnection(request.result);
                 ensureStores(storeNames);
             };
-            request.onerror = () => reject(request.error);
+            request.onerror = () => {
+                clearBlocked();
+                reject(request.error);
+            };
             request.onsuccess = () => {
+                clearBlocked();
                 attachConnection(request.result);
                 resolve(request.result);
             };
@@ -90,7 +118,7 @@ function createIdbManager() {
 
     function runStoreOp(storeName, method, arg = undefined, mode = /** @type {IDBTransactionMode} */ ('readonly')) {
         if (!database || !database.objectStoreNames.contains(storeName)) {
-            return undefined;
+            return Promise.resolve(method === 'getAll' ? [] : method === 'get' ? null : undefined);
         }
 
         const tx = database.transaction(storeName, mode);
@@ -108,7 +136,7 @@ function createIdbManager() {
             });
         }
 
-        return wrapRequest(req).catch(() => []);
+        return wrapRequest(req).catch(() => (method === 'getAll' ? [] : null));
     }
 
     function add(storeName, item) {

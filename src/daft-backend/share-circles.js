@@ -53,6 +53,7 @@ import { parseChallenge } from '../daft-protocol/challenges.js';
 import { CIRCLE_POST_KIND } from '../daft-protocol/share-endpoints.js';
 import { readSharedSummary, redactForShare, shareSwitches } from '../daft-protocol/share-privacy.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
+import { withTabLock } from '../storage/tab-lock.js';
 import { redactedFit } from './share-posts.js';
 
 /** @typedef {import('../daft-protocol/circles.js').CircleMessage} CircleMessage */
@@ -104,6 +105,7 @@ const NAME_MAX = 40;
 const OLD_PLAIN_KEYS = ['daftfit:nostr:epochs.v1', 'daftfit:nostr:grants.v1'];
 const MAX_EPOCHS = 300;
 const SEEN_MAX = 1000;
+const MAX_INVITES = 100;
 // gift wraps carry a created_at up to two days in the past (NIP-59)
 const WRAP_SKEW_S = 2 * 86_400 + 600;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -350,7 +352,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       case 'invite':
         if (c?.status === 'active') return;
         write(INVITES_KEY, [...invites().filter((i) => i.circle !== msg.circle),
-          { circle: msg.circle, owner: from, name: msg.name, code: msg.code, mutual: msg.mutual }]);
+          { circle: msg.circle, owner: from, name: msg.name, code: msg.code, mutual: msg.mutual }].slice(-MAX_INVITES));
         return;
       case 'accept': {
         if (!c || c.role !== 'owner' || keysOf(c.id).code !== msg.code) return;
@@ -424,15 +426,24 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const news = wraps.filter((w) => !seen(w.id)).map((w) => ({ w, opened: unwrapCircleMessage(w, sk()) }))
       .sort((a, b) => (a.opened?.sentAt ?? 0) - (b.opened?.sentAt ?? 0));
     for (const { w, opened } of news) {
-      const box = read(INBOX_KEY, { seen: [], since: 0 });
-      box.seen = [...box.seen, w.id].slice(-SEEN_MAX);
-      write(INBOX_KEY, box);
-      if (!opened) continue;
-      fresh += 1;
-      await handle(opened);
+      await withTabLock('daft:circles', async () => {
+        if (seen(w.id)) return;
+        if (opened) {
+          await handle(opened);
+          fresh += 1;
+        }
+        const box = read(INBOX_KEY, { seen: [], since: 0 });
+        box.seen = [...box.seen, w.id].slice(-SEEN_MAX);
+        write(INBOX_KEY, box);
+      });
     }
     // only once a relay sent something: offline, the next check must not skip ahead
-    if (wraps.length > 0) write(INBOX_KEY, { ...read(INBOX_KEY, { seen: [], since: 0 }), since: nowS() });
+    if (wraps.length > 0) {
+      await withTabLock('daft:circles', async () => {
+        const box = read(INBOX_KEY, { seen: [], since: 0 });
+        write(INBOX_KEY, { ...box, since: Math.max(box.since ?? 0, nowS()) });
+      });
+    }
     return fresh;
   }
 
