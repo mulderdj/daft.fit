@@ -11,6 +11,7 @@ import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from '@capacit
 import { barStyleFor } from './bar-style.js';
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { xf } from '../../functions.js';
+import { lock } from '../../lock.js';
 import { fileHandler } from '../../file.js';
 import { setNativeSpeechPlugin } from '../../voice-coach/speech.js';
 import { installNativeBluetooth } from './bluetooth.js';
@@ -38,14 +39,14 @@ if(installNativeBluetooth()) {
     startCutout();
     fileHandler.setExporter(shareNativeFile);
 
-    // Keep the screen awake only while a ride is actively running or paused
-    const syncWake = status => {
-        const active = status === 'started' || status === 'paused';
+    // Keep the screen awake while any hold (active/paused ride or phone pairing) is held
+    const syncWake = active => {
         (active ? KeepAwake.keepAwake() : KeepAwake.allowSleep())
             .catch(e => console.warn(':native :keep-awake', e));
     };
-    syncWake('stopped');
-    xf.sub('db:watchStatus', syncWake);
+    xf.sub('wake:active', syncWake);
+    lock.useNativeWakeLock(true);
+    syncWake(lock.isHeld());
 
     // Keep system status/navigation bar icons legible across dark and light themes
     const syncBarStyle = mode => {
