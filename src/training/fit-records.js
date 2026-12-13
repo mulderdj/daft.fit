@@ -107,7 +107,7 @@ function fitToSamples(view) {
     const subSport = fitSubSportOf(rawSub, rawSport);
     const ftp = ftpOf(decoded);
 
-    const out = samplesFromRecords(of('record'), [], of('event'));
+    const out = samplesFromRecords(of('record'), [], of('event'), {semicircles: true});
     if(out.samples.length === 0) return {start: null, distance: null, ftp, ...(sport ? {sport} : {}), ...(subSport ? {subSport} : {}), samples: []};
 
     const paused = new Uint8Array(out.samples.length);
@@ -144,20 +144,22 @@ const SINT32_INVALID = 0x7fffffff;
 /**
  * @param {any} x
  * @param {number} limit
+ * @param {boolean} [semicircles]
  * @returns {number | null}
  */
-function toDeg(x, limit) {
+function toDeg(x, limit, semicircles = false) {
     if(typeof x !== 'number' || !Number.isFinite(x) || x === SINT32_INVALID || x === -2147483648) return null;
-    const deg = Math.abs(x) <= 180 ? x : x * SEMICIRCLE_TO_DEG;
+    const deg = semicircles ? x * SEMICIRCLE_TO_DEG : (Math.abs(x) <= 180 ? x : x * SEMICIRCLE_TO_DEG);
     return Math.abs(deg) <= limit ? deg : null;
 }
 
 /**
  * @param {Record<string, any> | undefined} f
+ * @param {boolean} [semicircles]
  */
-function gpsPair(f) {
-    const lat = toDeg(f?.position_lat, 90);
-    const lon = toDeg(f?.position_long, 180);
+function gpsPair(f, semicircles = false) {
+    const lat = toDeg(f?.position_lat, 90, semicircles);
+    const lon = toDeg(f?.position_long, 180, semicircles);
     if(lat === null || lon === null) return null;
     if(lat === 0 && lon === 0) return null;
     return {lat, lon};
@@ -251,8 +253,13 @@ function timerPauses(events = []) {
  * @param {Array<Record<string, any>>} [records]
  * @param {Array<Record<string, any>>} [lapRecords]
  * @param {Array<Record<string, any>>} [eventRecords]
+ * @param {{ semicircles?: boolean }} [opts]
  */
-function samplesFromRecords(records = [], lapRecords = [], eventRecords = []) {
+const MAX_RIDE_SPAN_S = 7 * 86400;
+const MAX_SAMPLES = 250_000;
+const MAX_GAP_MS = 24 * 3600 * 1000;
+
+function samplesFromRecords(records = [], lapRecords = [], eventRecords = [], {semicircles = false} = {}) {
     const rows = /** @type {Array<{ ms: number, f: Record<string, any> }>} */ (
         records
             .map(f => ({ms: toMs(f?.timestamp), f}))
@@ -260,12 +267,32 @@ function samplesFromRecords(records = [], lapRecords = [], eventRecords = []) {
     ).sort((a, b) => a.ms - b.ms);
     if(rows.length === 0) return {start: null, samples: [], laps: [], pauses: [], recorded: 0};
 
-    const presentExtras = EXTRA_KEYS.filter(k => rows.some(({f}) => EXTRA_FIELDS[k](f) !== null));
+    // a corrupt or hostile file must not allocate a sample per second across an RTC jump (>24 h):
+    // partition on gaps > MAX_GAP_MS and keep the contiguous run with the most records (ties prefer earlier)
+    let bestStart = 0, bestEnd = 1;
+    let runStart = 0;
+    for(let i = 1; i <= rows.length; i++) {
+        if(i === rows.length || rows[i].ms - rows[i - 1].ms > MAX_GAP_MS) {
+            if(i - runStart > bestEnd - bestStart) {
+                bestStart = runStart;
+                bestEnd = i;
+            }
+            runStart = i;
+        }
+    }
+    const run = rows.slice(bestStart, bestEnd);
+
+    const presentExtras = EXTRA_KEYS.filter(k => run.some(({f}) => EXTRA_FIELDS[k](f) !== null));
     const keys = presentExtras.length > 0 ? [...BASE_KEYS, ...presentExtras] : BASE_KEYS;
 
-    const start = rows[0].ms;
+    const start = run[0].ms;
     /** @param {number} ms */
     const sec = ms => Math.round((ms - start) / 1000);
+    const maxT = Math.min(MAX_RIDE_SPAN_S, MAX_SAMPLES - 1);
+    /** @param {string} k @param {Record<string, any>} f */
+    const fieldValue = (k, f) => (k === 'lat' ? gpsPair(f, semicircles)?.lat ?? null
+        : k === 'lon' ? gpsPair(f, semicircles)?.lon ?? null
+        : ALL_FIELDS[k](f));
     /** @type {Record<string, number>} */
     const last = {};
     /** @type {Record<string, number>} */
@@ -290,18 +317,21 @@ function samplesFromRecords(records = [], lapRecords = [], eventRecords = []) {
     };
 
     let prev = -1;
-    for(const {ms, f} of rows) {
+    let recorded = 0;
+    for(const {ms, f} of run) {
         const t = sec(ms);
         if(t < prev) continue;
+        if(t > maxT) break;
+        recorded++;
         if(t === prev) {                                  // two records in one second: merge
-            for(const k of keys) { const v = ALL_FIELDS[k](f); if(v !== null) { last[k] = v; seen[k] = t; } }
+            for(const k of keys) { const v = fieldValue(k, f); if(v !== null) { last[k] = v; seen[k] = t; } }
             samples[t] = sample(t);
             continue;
         }
         const pause = prev >= 0 && t - prev > HOLD_S;
         if(pause) pauses.push({start: prev + 1, end: t});
         for(let g = prev + 1; g < t; g++) samples[g] = pause ? emptySample(g) : sample(g);
-        for(const k of keys) { const v = ALL_FIELDS[k](f); if(v !== null) { last[k] = v; seen[k] = t; } }
+        for(const k of keys) { const v = fieldValue(k, f); if(v !== null) { last[k] = v; seen[k] = t; } }
         samples[t] = sample(t);
         prev = t;
     }
@@ -336,7 +366,7 @@ function samplesFromRecords(records = [], lapRecords = [], eventRecords = []) {
         })
         .filter(l => l.start !== null && l.end !== null && Number.isFinite(l.start) && Number.isFinite(l.end) && l.end > l.start)
         .map(l => ({start: Math.max(0, sec(/** @type {number} */ (l.start))), end: sec(/** @type {number} */ (l.end)), trigger: l.trigger}));
-    return {start, samples, laps, pauses, recorded: rows.length};
+    return {start, samples, laps, pauses, recorded};
 }
 
 /**
@@ -386,7 +416,7 @@ function readRide(view) {
     const data = decoded.filter(r => r?.type === 'data' && r.fields);
     /** @param {string} name */
     const of = name => data.filter(r => r.name === name).map(r => r.fields);
-    const out = samplesFromRecords(of('record'), of('lap'), of('event'));
+    const out = samplesFromRecords(of('record'), of('lap'), of('event'), {semicircles: true});
     const sport = of('session')[0]?.sport ?? of('sport')[0]?.sport ?? null;
     const rawSub = of('session')[0]?.sub_sport ?? of('sport')[0]?.sub_sport ?? null;
     const subSport = fitSubSportOf(rawSub, sport);

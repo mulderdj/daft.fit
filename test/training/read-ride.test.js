@@ -100,4 +100,46 @@ describe('reading a .fit', () => {
     test('garbage gives an empty ride, never an error', () => {
         expect(readRide(new DataView(new ArrayBuffer(30))).samples).toEqual([]);
     });
+
+    test('bounds 10-year RTC timestamp jumps without OOM and keeps the valid ride', () => {
+        const valid = Array.from({length: 60}, (_, i) => rec(i, {power: 200 + i}));
+        const gapMs = 10 * 365 * 86400 * 1000;
+        const withLeading = [{timestamp: T - gapMs, power: 99}, ...valid];
+        const t0 = performance.now();
+        const r1 = samplesFromRecords(withLeading);
+        expect(performance.now() - t0).toBeLessThan(50);
+        expect(r1.samples).toHaveLength(60);
+        expect(r1.samples[0].power).toBe(200);
+
+        const withTrailing = [...valid, {timestamp: T + gapMs, power: 99}];
+        const r2 = samplesFromRecords(withTrailing);
+        expect(r2.samples).toHaveLength(60);
+        expect(r2.samples[59].power).toBe(259);
+    });
+
+    test('caps multi-gap spans to 250_000 samples', () => {
+        const records = [];
+        for(let day = 0; day < 4; day++) {
+            const base = day * 80_000;
+            records.push(rec(base, {power: 200}), rec(base + 1, {power: 205}));
+        }
+        const r = samplesFromRecords(records);
+        expect(r.samples.length).toBeLessThanOrEqual(250_000);
+        expect(r.samples[80_001].power).toBe(205);
+    });
+
+    test('binary .fit near Greenwich (position_long = 100 semicircles) decodes as ~0 deg, not 100 deg', () => {
+        const greenwichLat = Math.round(51.4779 * 2147483648 / 180);
+        const view = fit.localActivity.encode({
+            records: [
+                {timestamp: T, position_lat: greenwichLat, position_long: 100, speed: 8, distance: 0},
+                {timestamp: T + 1000, position_lat: greenwichLat, position_long: 150, speed: 8, distance: 8},
+            ],
+            laps: [],
+            events: [],
+        });
+        const r = readRide(view);
+        expect(r.samples[0].lon).toBeCloseTo(100 * (180 / 2147483648), 8);
+        expect(r.samples[1].lon).toBeCloseTo(150 * (180 / 2147483648), 8);
+    });
 });

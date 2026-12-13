@@ -12,11 +12,11 @@ import { createClubs } from '../src/daft-backend/clubs.js';
 import { createChallenges } from '../src/daft-backend/challenges.js';
 import { createWitnessing } from '../src/daft-backend/witness.js';
 import { createSignRequests } from '../src/daft-backend/sign-requests.js';
-import { gradeRide } from '../src/daft-backend/challenge-grader.js';
+import { gradeRide, gradeRideV2 } from '../src/daft-backend/challenge-grader.js';
 import { qrMatrix } from '../src/daft-backend/qr-code.js';
 import { localActivity } from '../src/fit/local-activity.js';
 import { readRide } from '../src/training/fit-records.js';
-import { buildChallengeTemplate, canonicalProof, inviteLink, readInviteLink } from '../src/daft-protocol/challenges.js';
+import { buildChallengeTemplate, canonicalProof, encodePolyline, inviteLink, readInviteLink, workoutStepsSha256 } from '../src/daft-protocol/challenges.js';
 import { wrapCircleMessage } from '../src/daft-protocol/circles.js';
 import { createFakeRelays, createFakeBlossom, memoryStorage } from './share-fakes.mjs';
 
@@ -287,3 +287,106 @@ test('the phone carries out a computer\'s request only after the rider confirms,
   assert.doesNotMatch(JSON.stringify(w.net.wire), /45\.19|5\.72/, 'GPS is off for circles: no position left the device');
   await w.close();
 });
+
+test('Verify (Studio v2): segment, best_effort, and workout re-grade; tampered metrics, totals/quests, and version mismatch fail', async () => {
+  const { segmentFromTrack } = await import('../src/daft-backend/segment-matcher.js');
+  const w = world();
+  const { ana, ben, circle } = await circleOfThree(w);
+
+  // Build a cycling ride matching both a 1 km straight segment (past default 500 m privacy trim) and a structured power workout
+  const pts = Array.from({ length: 41 }, (_, i) => ({ lat: 45.1 + (600 + i * 25) / 111_195, lon: 5.7 }));
+  const seg = segmentFromTrack(pts);
+  const steps = [{ d: 60, from: 60 }, { d: 120, from: 120 }, { d: 120, from: 60 }];
+  const intervals = steps.map((st) => ({ duration: st.d, steps: [{ duration: st.d, power: Math.round((st.from / 100) * FTP) }] }));
+  const records = [];
+  for (const iv of intervals) {
+    for (let i = 0; i < iv.duration; i++) {
+      const t = records.length;
+      records.push({
+        timestamp: START + t * 1000,
+        power: iv.steps[0].power,
+        heartRate: 145,
+        cadence: 90,
+        speed: 10,
+        distance: t * 10,
+        lat: 45.1 + (t * 10) / 111_195,
+        lon: 5.7,
+      });
+    }
+  }
+  const view = localActivity.encode({ records, sport: 'cycling', ftp: FTP, workout: { meta: { name: 'V2' }, intervals } });
+  const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+  const ride = readRide(new DataView(bytes.buffer));
+
+  const segDef = await ana.challenges.createV2({
+    id: 'd1d1d1d1d1d1d1d1', title: 'Climb V2', sport: 'cycling',
+    spec: {
+      v: 2, gv: 2,
+      block: {
+        kind: 'segment', polyline: seg.polyline, lengthM: seg.lengthM,
+        startBearingDeg: seg.startBearingDeg, finishBearingDeg: seg.finishBearingDeg,
+        gateM: seg.gateM, corridorM: seg.corridorM, minCoveragePct: seg.minCoveragePct,
+        medals: { bronze: 150, silver: 120, gold: 105 },
+      },
+    },
+  });
+  const effortDef = await ana.challenges.createV2({
+    id: 'e2e2e2e2e2e2e2e2', title: 'Peak 2m Power', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'best_effort', scale: 'absolute', metric: 'power_w', targetWindow: 120, medals: { bronze: 250, silver: 280, gold: 295 } } },
+  });
+  const workDef = await ana.challenges.createV2({
+    id: 'f3f3f3f3f3f3f3f3', title: 'Workout V2', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'workout', scale: 'personal', targetType: 'power', steps, workoutSha256: workoutStepsSha256(steps), medals: { bronze: 70, silver: 85, gold: 95 } } },
+  });
+  const totalsDef = await ana.challenges.createV2({
+    id: 'a4a4a4a4a4a4a4a4', title: 'Totals V2', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { gold: 1000 } } },
+  });
+  const questDef = await ana.challenges.createV2({
+    id: 'b5b5b5b5b5b5b5b5', title: 'Quest V2', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'quest', mode: 'all', parts: [effortDef.coordinate, workDef.coordinate], medalRule: 'lowest' } },
+  });
+  for (const def of [segDef, effortDef, workDef, totalsDef, questDef]) ben.challenges.keepDefinition(def.event);
+
+  ana.circles.setCategories(circle.id, { gps: true, powerHr: true });
+  const summary = rideToShare({ start: START, name: 'V2 ride', sport: 'cycling', duration: ride.samples.length, avgPower: 225 });
+  const shareClaim = async (def, proofObj, { withFile = true, rid = def.coordinate, samples = ride.samples, workout = ride.workout } = {}) => {
+    const proof = canonicalProof(proofObj);
+    await ana.circles.share({ circle: circle.id, rideId: rid, ride: summary, samples, withFile, claim: { coordinate: def.coordinate, proof }, workout, ftp: FTP });
+    const feed = await ben.circles.feed(circle.id);
+    return feed.find((p) => p.payload.claim?.proof === proof && p.payload.claim?.coordinate === def.coordinate);
+  };
+
+  // Valid segment, best_effort, and workout claims pass and can be verified
+  const gSeg = gradeRideV2({ ride, fitBytes: bytes, sport: 'cycling', spec: segDef.spec, athlete: { ftp: FTP } });
+  const gEffort = gradeRideV2({ ride, fitBytes: bytes, sport: 'cycling', spec: effortDef.spec, athlete: { ftp: FTP } });
+  const gWork = gradeRideV2({ ride, fitBytes: bytes, sport: 'cycling', spec: workDef.spec, athlete: { ftp: FTP } });
+  assert.ok(gSeg.pass && gEffort.pass && gWork.pass);
+
+  for (const [def, g] of [[segDef, gSeg], [effortDef, gEffort], [workDef, gWork]]) {
+    const post = await shareClaim(def, g.proof, { rid: `ok-${def.coordinate}` });
+    assert.equal(await ben.witnessing.check(post), 'ok', `valid ${def.spec.block.kind}`);
+    await ben.witnessing.verify(post);
+  }
+
+  // Tampered medal, segment_time_s, best_value, omitted v2 field, v1 proof against v2 def
+  assert.equal(await ben.witnessing.check(await shareClaim(segDef, { ...gSeg.proof, medal: 'silver' }, { rid: 'bad-medal' })), 'does-not-match');
+  assert.equal(await ben.witnessing.check(await shareClaim(segDef, { ...gSeg.proof, segment_time_s: gSeg.proof.segment_time_s - 25 }, { rid: 'bad-seg' })), 'does-not-match');
+  assert.equal(await ben.witnessing.check(await shareClaim(effortDef, { ...gEffort.proof, best_value: gEffort.proof.best_value + 40 }, { rid: 'bad-effort' })), 'does-not-match');
+  const { best_value: _omitted, ...noBest } = gEffort.proof;
+  assert.equal(await ben.witnessing.check(await shareClaim(effortDef, noBest, { rid: 'omit-v2' })), 'does-not-match');
+  const v1Proof = { v: 1, fit_sha256_prefix: gWork.proof.fit_sha256_prefix, completed_at: gWork.proof.completed_at, duration_s: gWork.proof.duration_s, compliance_pct: 100, cardiac_drift_pct: null, min_w_bal_pct: null };
+  assert.equal(await ben.witnessing.check(await shareClaim(workDef, v1Proof, { rid: 'v1-on-v2' })), 'does-not-match');
+
+  // Trivial/failing ride returns did-not-pass (e.g., GPS stripped for segment)
+  ana.circles.setCategories(circle.id, { gps: false, powerHr: true });
+  assert.equal(await ben.witnessing.check(await shareClaim(segDef, gSeg.proof, { rid: 'nogps-seg' })), 'did-not-pass');
+
+  // Totals and Quests span multiple rides and are rejected for single-post witnessing
+  const totalsProof = { v: 2, gv: 2, medal: 'gold', fit_sha256_prefix: gEffort.proof.fit_sha256_prefix, completed_at: gEffort.proof.completed_at, duration_s: 240, compliance_pct: null, cardiac_drift_pct: null, min_w_bal_pct: null, total_value: 2400 };
+  assert.equal(await ben.witnessing.check(await shareClaim(totalsDef, totalsProof, { rid: 'totals' })), 'does-not-match');
+  assert.equal(await ben.witnessing.check(await shareClaim(questDef, gEffort.proof, { rid: 'quest' })), 'does-not-match');
+
+  await w.close();
+});
+

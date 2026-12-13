@@ -402,6 +402,49 @@ describe('our FIT codec', () => {
         expect(summarySamples.samples[0].cadence).toBe(89.5);
     });
 
+    test('unsafe developer field names (__proto__, constructor) are skipped without polluting Object.prototype', () => {
+        const ts = Math.round((T0 - FIT_EPOCH_MS) / 1000);
+        const str = s => [...new TextEncoder().encode(s), 0];
+        const protoName = str('__proto__');
+        const ctorName = str('constructor');
+        const units = str('u');
+        const body = [
+            0x40, 0, 0, 0, 0, 2, 0, 1, 0x00, 4, 4, 0x86,
+            0x00, 4, ...le32(ts),
+            0x41, 0, 0, 207, 0, 2, 1, 16, 0x0D, 3, 1, 0x02,
+            0x01, ...Array.from({length: 16}, (_, i) => i + 1), 0,
+            0x42, 0, 0, 206, 0, 5, 0, 1, 0x02, 1, 1, 0x02, 2, 1, 0x02, 3, protoName.length, 0x07, 8, units.length, 0x07,
+            0x02, 0, 0, 0x84, ...protoName, ...units,
+            0x42, 0, 0, 206, 0, 5, 0, 1, 0x02, 1, 1, 0x02, 2, 1, 0x02, 3, ctorName.length, 0x07, 8, units.length, 0x07,
+            0x02, 0, 1, 0x84, ...ctorName, ...units,
+            0x63, 0, 0, 20, 0, 2, 253, 4, 0x86, 7, 2, 0x84,
+            2, 0, 2, 0, 1, 2, 0,
+            0x03, ...le32(ts), ...le16(200), ...le16(42), ...le16(99),
+        ];
+        const decoded = decodeFit(new DataView(fileOf(body).buffer));
+        const recMsg = decoded.find(m => m.name === 'record');
+        expect(({}).polluted).toBeUndefined();
+        expect(Object.getPrototypeOf(recMsg.developer_fields)).toBeNull();
+        expect(Object.prototype.hasOwnProperty.call(recMsg.developer_fields, '__proto__')).toBe(false);
+        expect(Object.prototype.hasOwnProperty.call(recMsg.developer_fields, 'constructor')).toBe(false);
+    });
+
+    test('encodes degree-only Greenwich lat/lon unconditionally as semicircles while preserving large semicircles', () => {
+        const semiLat = Math.round(51.4779 * SEMICIRCLES_PER_DEG);
+        const view = fit.localActivity.encode({
+            records: [
+                {timestamp: T0, lat: 51.4779, lon: 0.0005, speed: 8, distance: 0},
+                {timestamp: T0 + 1000, position_lat: semiLat, position_long: 100, speed: 8, distance: 8},
+            ],
+            laps: [],
+        });
+        const recs = byName(fit.FITjs.decode(view), 'record');
+        expect(recs[0].position_lat).toBe(semiLat);
+        expect(recs[0].position_long).toBe(Math.round(0.0005 * SEMICIRCLES_PER_DEG));
+        expect(recs[1].position_lat).toBe(semiLat);
+        expect(recs[1].position_long).toBe(100);
+    });
+
     test('gracefully returns empty array on malformed or non-FIT inputs', () => {
         expect(decodeFit(null)).toEqual([]);
         expect(decodeFit(new ArrayBuffer(0))).toEqual([]);

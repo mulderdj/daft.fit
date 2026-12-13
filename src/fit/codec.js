@@ -271,7 +271,7 @@ function readData(view, at, def, devFields) {
     /** @type {any} */
     const msg = {type: 'data', name, mesgNum: def.mesgNum, fields, rawTimestamp};
     if(def.dev.length) {
-        const named = {}, indexed = {};
+        const named = Object.create(null), indexed = Object.create(null);
         for(const d of def.dev) {
             const key = `${d.index}_${d.num}`;
             const desc = devFields.get(key);
@@ -286,6 +286,7 @@ function readData(view, at, def, devFields) {
             indexed[key] = v;
             if(typeof desc?.field_name === 'string' && desc.field_name.trim()) {
                 const n = snake(desc.field_name.trim().replace(/\s+/g, '_'));
+                if(n === '__proto__' || n === 'constructor' || n === 'prototype') continue;
                 named[n] = v;
                 if(fields[n] === undefined) fields[n] = v;
             }
