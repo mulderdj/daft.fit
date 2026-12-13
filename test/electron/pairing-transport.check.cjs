@@ -12,8 +12,9 @@ const path = require('node:path');
 const https = require('node:https');
 const { WebSocketServer } = require('ws');
 const { createPairingTransport, certificateSha256 } = require('../../electron/pairing-transport.cjs');
+const { withSecurityHeaders } = require('../../electron/app-csp.cjs');
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 app.on('window-all-closed', () => {});
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'daftfit-pin-test-'));
@@ -68,7 +69,7 @@ async function until(fn, ms = 5000) {
 
 app.whenReady().then(async () => {
     if (!lanIp) { console.log('SKIP  no private IPv4 address on this machine'); app.exit(0); return; }
-    protocol.handle('app', () => new Response('<!doctype html><title>test</title>', { headers: { 'content-type': 'text/html' } }));
+    protocol.handle('app', () => withSecurityHeaders(new Response('<!doctype html><title>test</title><script>window.__inlineRan = true;</script>', { headers: { 'content-type': 'text/html' } })));
     const transport = createPairingTransport({
         electron: require('electron'),
         isTrusted: e => String(e.senderFrame?.url ?? '').startsWith('app://daft/'),
@@ -86,6 +87,11 @@ app.whenReady().then(async () => {
     const page = await appWindow();
     const js = (w, code) => w.webContents.executeJavaScript(code);
     const connect = (w, pin) => js(w, `window.daftDesktop.pairing.connect(${JSON.stringify(pin)})`);
+
+    const cspMeta = await js(page, `fetch('app://daft/').then(r => ({ ran: !!window.__inlineRan, csp: r.headers.get('content-security-policy'), nosniff: r.headers.get('x-content-type-options') }))`);
+    check('app://daft/ CSP blocks inline script and sets security headers',
+        !cspMeta.ran && cspMeta.csp?.includes("script-src 'self'") && cspMeta.nosniff === 'nosniff',
+        JSON.stringify(cspMeta));
 
     const good = makeCert('good'), evil = makeCert('evil'), rekeyed = makeCert('rekeyed');
     const PORT_A = 48791, PORT_EVIL = 48792, PORT_NONE = 48793, PORT_LOCAL = 48794;

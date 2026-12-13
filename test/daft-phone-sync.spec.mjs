@@ -614,6 +614,37 @@ test('forgetting the phone removes its data from the computer, and nothing else'
   assert.equal(p.computer.phones.get(p.who.pubkey), null);
 });
 
+test('pin-mismatch maps to cert-mismatch, pauses automatic retries, and resets on forget', async () => {
+  const p = await peers();
+  let connectCalls = 0;
+  const statuses = [];
+  const conn = createPhoneConnection({
+    phones: p.computer.phones,
+    replica: p.computer.replica,
+    queue: p.queue,
+    deviceKeys: p.computer.deviceKeys,
+    profile: () => 'me',
+    rideBytes: async () => null,
+    everyMs: 15,
+    afterChangeMs: 10,
+    connect: async () => {
+      connectCalls += 1;
+      throw new PairingError('pin-mismatch', 'unexpected cert');
+    },
+    onStatus: (s) => statuses.push(s),
+  });
+  conn.start();
+  await until(() => statuses.some((s) => s.state === 'cert-mismatch'), 'cert-mismatch state');
+  assert.equal(statuses.at(-1).state, 'cert-mismatch');
+  assert.equal(connectCalls, 1);
+  // Interval timer and changed() must NOT automatically retry while cert-mismatch holds
+  conn.changed();
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(connectCalls, 1);
+  await conn.forget(p.who.pubkey);
+  assert.equal(statuses.at(-1).state, 'none');
+});
+
 test('no key crosses in either direction', async () => {
   const p = await peers();
   await p.addRide('r1', T0);

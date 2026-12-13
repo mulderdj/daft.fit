@@ -119,11 +119,13 @@ class YourPhone extends HTMLElement {
     const s = this._status;
     this.hidden = !s?.rider;
     if (!s?.rider) { this.innerHTML = ''; return; }
-    const usable = s.state !== 'revoked' && s.state !== 'pair-again';
+    const mismatch = s.state === 'cert-mismatch';
+    const usable = s.state !== 'revoked' && s.state !== 'pair-again' && !mismatch;
     const held = /** @type {HTMLElement | null} */ (this.contains(document.activeElement) ? document.activeElement : null)?.dataset.ypAct;
     this.innerHTML = `
       <h3 class="rm--h">${esc(t('yourPhone.title'))}</h3>
-      <div role="status" data-yp-state="${esc(s.state)}">
+      <div role="${mismatch ? 'alert' : 'status'}"${mismatch ? ' class="rm--vault-banner"' : ''} data-yp-state="${esc(s.state)}">
+        ${mismatch ? `<div class="rm--vault-head"><svg aria-hidden="true"><use href="#icon-lock"></use></svg><span>${esc(t('yourPhone.title'))}</span></div>` : ''}
         ${statusLines(s).map((l) => `<p class="rm--note">${esc(l)}</p>`).join('')}
         ${this._say ? `<p class="rm--note">${esc(this._say)}</p>` : ''}
       </div>

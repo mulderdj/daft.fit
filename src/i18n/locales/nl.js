@@ -829,6 +829,7 @@ export const nl = Object.freeze({
     'yourPhone.state.busy': 'Je telefoon is bezig met een andere computer. Deze probeert het vanzelf opnieuw.',
     'yourPhone.state.other-rider': 'Je telefoon staat op het profiel van een andere atleet. Kies daar je eigen naam.',
     'yourPhone.state.pair-again': 'Je telefoon kent deze computer niet meer. Verbind opnieuw met een nieuwe code.',
+    'yourPhone.state.cert-mismatch': 'Er antwoordde iets anders op het adres van je telefoon, dus automatisch synchroniseren is gepauzeerd en er is niets gedeeld. Vergeet deze telefoon en verbind hem opnieuw met een nieuwe code.',
     'yourPhone.state.revoked': 'Je telefoon heeft de toegang van deze computer ingetrokken. De kopie van de gegevens is hier verwijderd.',
     'yourPhone.state.failed': 'De laatste synchronisatie is niet afgemaakt. Deze computer probeert het vanzelf opnieuw.',
     'yourPhone.waiting': '{n} wijzigingen wachten op je telefoon.',

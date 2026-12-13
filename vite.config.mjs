@@ -62,6 +62,30 @@ function daftIconsPlugin() {
     };
 }
 
+// Production CSP for bundled index.html (Android WebView & static hosts); omitted in dev so Vite HMR keeps working.
+const BUILD_CSP = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "worker-src 'self' blob:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self'",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https: wss:",
+    "object-src 'none'",
+    "base-uri 'self'",
+].join('; ');
+
+function daftCspPlugin() {
+    const meta = `        <meta http-equiv="Content-Security-Policy" content="${BUILD_CSP}">`;
+    return {
+        name: 'daft-csp',
+        apply: 'build',
+        transformIndexHtml(html) {
+            return html.replace('<meta charset="UTF-8"/>', `<meta charset="UTF-8"/>\n${meta}`);
+        },
+    };
+}
+
 function httpsConfig() {
     if(process.env.VITE_HTTPS !== '1') return undefined;
     return {
@@ -73,7 +97,7 @@ function httpsConfig() {
 export default defineConfig({
     root: SRC,
     base: '/',
-    plugins: [daftIconsPlugin(), daftPwaPlugin()],
+    plugins: [daftIconsPlugin(), daftCspPlugin(), daftPwaPlugin()],
     resolve: {
         alias: {
             '@daft/ui': path.join(ROOT, 'packages/ui'),

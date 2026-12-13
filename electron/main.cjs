@@ -18,6 +18,7 @@ const { createPairingTransport, pairingLinkFromArgv } = require('./pairing-trans
 const { createConnectorHttp } = require('./connector-http.cjs');
 const { createAiAccess } = require('./ai-bridge.cjs');
 const { createBackupFolder } = require('./backup-folder.cjs');
+const { withSecurityHeaders } = require('./app-csp.cjs');
 
 const SCHEME = 'app';
 const HOST = 'daft';
@@ -95,7 +96,7 @@ function serve() {
         const file = path.normalize(path.join(ROOT, pathname));
         const inside = file.startsWith(ROOT + path.sep);
         const target = inside && fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(ROOT, 'index.html');
-        return net.fetch(pathToFileURL(target).toString());
+        return withSecurityHeaders(await net.fetch(pathToFileURL(target).toString()));
     });
 }
 

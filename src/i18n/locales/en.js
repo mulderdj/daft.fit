@@ -829,6 +829,7 @@ export const en = Object.freeze({
     'yourPhone.state.busy': 'Your phone is busy with another computer. This one tries again by itself.',
     'yourPhone.state.other-rider': 'Your phone is on another rider. Switch to your own name there.',
     'yourPhone.state.pair-again': 'Your phone doesn\'t know this computer any more. Connect it again with a new code.',
+    'yourPhone.state.cert-mismatch': 'Something else answered at your phone\'s address, so automatic sync is paused and nothing was shared. Forget this phone and connect it again with a new code.',
     'yourPhone.state.revoked': 'Your phone took this computer\'s access away. The copy of its data was removed here.',
     'yourPhone.state.failed': 'The last sync didn\'t finish. This computer tries again by itself.',
     'yourPhone.waiting': '{n} changes waiting for your phone.',

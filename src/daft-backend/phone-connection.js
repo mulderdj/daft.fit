@@ -21,7 +21,7 @@ const SCOPE = { plan: 'write:plan', workouts: 'write:plan', rides: 'write:rides'
  * none: no phone for this profile. offline: not reachable now. busy: it is
  * talking to another computer. pair-again: the phone doesn't know this
  * computer any more.
- * @typedef {'none' | 'syncing' | 'synced' | 'offline' | 'busy' | 'other-rider' | 'pair-again' | 'revoked' | 'failed'} PhoneState
+ * @typedef {'none' | 'syncing' | 'synced' | 'offline' | 'busy' | 'other-rider' | 'pair-again' | 'cert-mismatch' | 'revoked' | 'failed'} PhoneState
  * @typedef {{state: PhoneState, rider: string | null, waiting: number, restricted: number, lastSyncAt: number | null, scopes: string[]}} PhoneStatus
  */
 
@@ -164,9 +164,11 @@ function createPhoneConnection({ phones, replica, queue, deviceKeys, profile, co
       }
       if (changed) onData();
       if (code === 'unknown') console.warn(':phone-connection', err);
+      if (code === 'pin-mismatch') clearTimeout(soon);
       await report(code === 'revoked' || code === 'busy' || code === 'other-rider' ? code
         : code === 'not-allowed' ? 'pair-again'
-          : code === 'unreachable' || code === 'closed' || code === 'pin-mismatch' ? 'offline' : 'failed');
+          : code === 'pin-mismatch' ? 'cert-mismatch'
+            : code === 'unreachable' || code === 'closed' ? 'offline' : 'failed');
     } finally {
       open = null;
       sync?.stop();
@@ -190,16 +192,21 @@ function createPhoneConnection({ phones, replica, queue, deviceKeys, profile, co
     /** the rider changed something here: soon, with what follows it */
     changed() {
       clearTimeout(soon);
+      if (state === 'cert-mismatch') {
+        status().then(onStatus).catch(() => {});
+        return;
+      }
       soon = setTimeout(() => { sync().catch((e) => console.error(':phone-connection', e)); }, afterChangeMs);
       /** @type {any} */ (soon)?.unref?.();
       status().then(onStatus).catch(() => {});
     },
     start() {
       const go = () => { sync().catch((e) => console.error(':phone-connection', e)); };
+      const auto = () => { if (usable() && state !== 'cert-mismatch') go(); };
       clearInterval(timer);
-      timer = setInterval(() => { if (usable()) go(); }, everyMs);
+      timer = setInterval(auto, everyMs);
       /** @type {any} */ (timer)?.unref?.();
-      globalThis.addEventListener?.('online', go);
+      globalThis.addEventListener?.('online', () => { if (state !== 'cert-mismatch') go(); });
       go();
     },
     /** the phone, its copy and what waits for it, gone from this computer @param {string} rider */
