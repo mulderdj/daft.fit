@@ -147,6 +147,55 @@ describe('IDB', () => {
         expect(await mgr.getAll('workouts')).toEqual([{ id: 'keep-w', name: 'keep' }]);
         expect(await mgr.getAll('bikes')).toEqual([{ id: 'keep-b', name: 'keep-bike' }]);
     });
+
+    test('get() errors and missing stores return null/[] Promises safely instead of [] or undefined', async () => {
+        const unopened = createIdbManager();
+        await expect(unopened.get('workouts', 'x')).resolves.toBeNull();
+        await expect(unopened.getAll('workouts')).resolves.toEqual([]);
+
+        const mgr = createIdbManager();
+        const db = await mgr.open('err-fallback', 1, ['workouts']);
+        const origTx = db.transaction.bind(db);
+        jest.spyOn(db, 'transaction').mockImplementationOnce((names, mode) => {
+            const tx = origTx(names, mode);
+            const origObjectStore = tx.objectStore.bind(tx);
+            tx.objectStore = (storeName) => {
+                const store = origObjectStore(storeName);
+                store.get = () => {
+                    const req = { onsuccess: null, onerror: null, error: new Error('read failed') };
+                    queueMicrotask(() => req.onerror?.());
+                    return req;
+                };
+                return store;
+            };
+            return tx;
+        });
+        await expect(mgr.get('workouts', 'missing')).resolves.toBeNull();
+    });
+
+    test('onversionchange clears cached connection handle and dispatches idb:versionchange', async () => {
+        const mgr = createIdbManager();
+        const db = await mgr.open('version-change-test', 1, ['workouts']);
+        const events = [];
+        const onEvent = () => events.push('changed');
+        window.addEventListener('idb:versionchange', onEvent);
+        db.onversionchange?.({});
+        window.removeEventListener('idb:versionchange', onEvent);
+
+        expect(events).toEqual(['changed']);
+        await expect(mgr.get('workouts', 'any')).resolves.toBeNull();
+        await expect(mgr.replaceStoresAtomically(['workouts'], { workouts: [] })).rejects.toThrow(/not open/);
+    });
+
+    test('open() rejects when blocked beyond blockedTimeoutMs instead of hanging', async () => {
+        const fakeReq = {};
+        const openSpy = jest.spyOn(globalThis.indexedDB, 'open').mockReturnValueOnce(/** @type {any} */ (fakeReq));
+        const mgr = createIdbManager();
+        const pending = mgr.open('blocked-db', 2, ['workouts'], { blockedTimeoutMs: 25 });
+        fakeReq.onblocked?.();
+        await expect(pending).rejects.toThrow(/IndexedDB open blocked/);
+        openSpy.mockRestore();
+    });
 });
 
 

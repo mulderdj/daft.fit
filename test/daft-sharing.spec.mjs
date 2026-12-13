@@ -12,6 +12,7 @@ import {
   WORKOUT_RECORD_KIND,
 } from '../src/daft-protocol/share-endpoints.js';
 import { createSharingController, readShareEndpoints } from '../src/daft-backend/sharing.js';
+import { createShareOutbox } from '../src/daft-backend/share-outbox.js';
 import { createRelayClient } from '../src/daft-backend/relay-client.js';
 import { createBlossomClient } from '../src/daft-backend/blossom-client.js';
 import { createDaftBackendController } from '../src/daft-backend/backend.js';
@@ -258,5 +259,54 @@ test('canContact rejects http/ws scheme downgrades; blossom ignores foreign desc
   assert.equal(up.url, `https://blossom.mine.test/${hash}`);
   await assert.rejects(client.get('https://blossom.mine.test', hash), (e) => e.code === 'too-large');
   await assert.rejects(client.get('https://stream.mine.test', hash), (e) => e.code === 'too-large');
+});
+
+test('outbox: concurrent flush() calls serialize and never double-publish or drop relay progress', async () => {
+  const storage = memoryStorage();
+  const sk = generateSecretKey();
+  const ev = finalizeEvent(note('concurrent outbox'), sk);
+  let publishCount = 0;
+
+  const outboxA = createShareOutbox(storage, { now: () => 1_000_000, lockName: 'daft:outbox:test-race' });
+  const outboxB = createShareOutbox(storage, { now: () => 1_000_000, lockName: 'daft:outbox:test-race' });
+  outboxA.add(ev);
+
+  // Overlapping flush calls on the same outbox share one flight and only publish once per relay
+  const singleFlightClient = {
+    async publish(urls) {
+      publishCount += 1;
+      await new Promise((r) => setTimeout(r, 25));
+      return urls.map((url) => ({ url, ok: url === RELAY, reason: url === RELAY ? '' : 'temporary outage' }));
+    },
+  };
+  const [r1, r2] = await Promise.all([
+    outboxA.flush(singleFlightClient, [RELAY, RELAY2]),
+    outboxA.flush(singleFlightClient, [RELAY, RELAY2]),
+  ]);
+  assert.equal(publishCount, 1);
+  assert.equal(r1.waiting, 1);
+  assert.deepEqual(r1, r2);
+  assert.deepEqual(outboxA.list()[0].done, [RELAY]);
+
+  // Across two separate instances sharing storage + lockName, the second waits for the first to commit
+  // so RELAY2 sees the persisted done: [RELAY] state cleanly
+  const serialClient = {
+    publishedTo: [],
+    async publish(urls) {
+      serialClient.publishedTo.push(urls);
+      await new Promise((r) => setTimeout(r, 15));
+      return urls.map((url) => ({ url, ok: true, reason: '' }));
+    },
+  };
+  // Advance past backoff of tries=1 (30s) via another two outbox instances
+  const outboxC = createShareOutbox(storage, { now: () => 1_060_000, lockName: 'daft:outbox:test-race' });
+  const outboxD = createShareOutbox(storage, { now: () => 1_060_000, lockName: 'daft:outbox:test-race' });
+  await Promise.all([
+    outboxC.flush(serialClient, [RELAY, RELAY2]),
+    outboxD.flush(serialClient, [RELAY, RELAY2]),
+  ]);
+  assert.equal(serialClient.publishedTo.length, 1);
+  assert.deepEqual(serialClient.publishedTo[0], [RELAY2]);
+  assert.deepEqual(outboxD.list(), []);
 });
 
