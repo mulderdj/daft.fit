@@ -178,6 +178,69 @@ function createIdbManager() {
         return runStoreOp(storeName, 'clear', undefined, 'readwrite');
     }
 
+    /**
+     * Clears and repopulates multiple object stores inside a single IndexedDB
+     * readwrite transaction so any write/quota error aborts all stores together.
+     * @param {readonly string[]} stores
+     * @param {Record<string, any[]>} dataByStore
+     * @returns {Promise<number>}
+     */
+    function replaceStoresAtomically(stores, dataByStore) {
+        if (!database) return Promise.reject(new Error('The database is not open'));
+        /** @type {string[]} */
+        const targetStores = [];
+        for (const storeName of Array.from(stores)) {
+            const rows = dataByStore?.[storeName];
+            if (rows !== undefined && !Array.isArray(rows)) {
+                return Promise.reject(new Error(`Invalid records for store "${storeName}"`));
+            }
+            if (!database.objectStoreNames.contains(storeName)) {
+                if (rows && rows.length > 0) {
+                    return Promise.reject(new Error(`IndexedDB store "${storeName}" does not exist`));
+                }
+                continue;
+            }
+            targetStores.push(storeName);
+        }
+        if (targetStores.length === 0) return Promise.resolve(0);
+
+        const tx = database.transaction(targetStores, 'readwrite');
+        return new Promise((resolve, reject) => {
+            let settled = false;
+            let count = 0;
+            /** @type {unknown} */
+            let failure = null;
+            const finishResolve = (/** @type {number} */ n) => {
+                if (settled) return;
+                settled = true;
+                resolve(n);
+            };
+            const finishReject = (/** @type {unknown} */ err) => {
+                if (settled) return;
+                settled = true;
+                reject(err);
+            };
+            tx.oncomplete = () => finishResolve(count);
+            tx.onabort = () => finishReject(failure ?? tx.error ?? new Error('IndexedDB transaction aborted'));
+            tx.onerror = () => { if (!failure) failure = tx.error; };
+            try {
+                for (const storeName of targetStores) {
+                    const store = tx.objectStore(storeName);
+                    const clearReq = store.clear();
+                    clearReq.onerror = () => { if (!failure) failure = clearReq.error; };
+                    for (const row of dataByStore?.[storeName] ?? []) {
+                        const putReq = store.put(row);
+                        putReq.onerror = () => { if (!failure) failure = putReq.error; };
+                        count += 1;
+                    }
+                }
+            } catch (e) {
+                failure = e;
+                try { tx.abort(); } catch (_) { finishReject(e); }
+            }
+        });
+    }
+
     function setId(item, explicitId = undefined) {
         if (!exists(item.id)) {
             item.id = exists(explicitId) ? explicitId : uuid();
@@ -198,6 +261,7 @@ function createIdbManager() {
         remove,
         change,
         clear,
+        replaceStoresAtomically,
         setId,
     });
 }

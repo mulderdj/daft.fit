@@ -55,7 +55,12 @@ function riderKeys(local, riderId) {
  * @typedef {{
  *   local: Storage,
  *   durable: {setItem(k: string, v: string): void, removeItem(k: string): void},
- *   idb: {getAll(store: string): Promise<any[]>, clear(store: string): Promise<any>, put(store: string, v: any): Promise<any>},
+ *   idb: {
+ *     getAll(store: string): Promise<any[]>,
+ *     replaceStoresAtomically(stores: readonly string[], dataByStore: Record<string, any[]>): Promise<number>,
+ *     clear?: (store: string) => Promise<any>,
+ *     put?: (store: string, v: any) => Promise<any>,
+ *   },
  *   vault?: {getMeta(s: string): any, openCredentials(s: string): Promise<any>, saveCredentials(s: string, secrets: any, meta?: any): Promise<any>, wipeCredentials(s: string): void},
  *   riderId: string,
  *   stores?: readonly string[],
@@ -103,23 +108,77 @@ async function riderHasData({local, idb, riderId, stores = DEFAULT_STORES}) {
  * @param {any} payload @param {RiderDeps} deps
  */
 async function applyRider(payload, {local, durable, idb, vault, riderId, stores = DEFAULT_STORES}) {
-    if(!payload || payload.v !== PAYLOAD_VERSION) throw new Error('This backup holds data in a form this app can\'t read.');
+    if(!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.v !== PAYLOAD_VERSION) {
+        throw new Error('This backup holds data in a form this app can\'t read.');
+    }
+    if(payload.local !== undefined && (!payload.local || typeof payload.local !== 'object' || Array.isArray(payload.local))) {
+        throw new Error('This backup holds data in a form this app can\'t read.');
+    }
+    if(payload.idb !== undefined && (!payload.idb || typeof payload.idb !== 'object' || Array.isArray(payload.idb))) {
+        throw new Error('This backup holds data in a form this app can\'t read.');
+    }
+    if(typeof idb?.replaceStoresAtomically !== 'function') {
+        throw new Error('IndexedDB atomic restore is unavailable.');
+    }
+    /** @type {Record<string, any[]>} */
+    const dataByStore = {};
+    for(const store of stores) {
+        const rows = payload.idb?.[store];
+        if(rows !== undefined && !Array.isArray(rows)) {
+            throw new Error('This backup holds data in a form this app can\'t read.');
+        }
+        const list = rows ?? [];
+        for(const row of list) {
+            if(!row || typeof row !== 'object' || Array.isArray(row)) {
+                throw new Error('This backup holds data in a form this app can\'t read.');
+            }
+        }
+        dataByStore[store] = list;
+    }
     const prefix = riderId === 'default' ? '' : `rider:${riderId}:`;
-    for(const k of riderKeys(local, riderId).values()) durable.removeItem(k);
-    let keys = 0;
+    /** @type {Array<[string, string]>} */
+    const localEntries = [];
     for(const [name, v] of Object.entries(payload.local ?? {})) {
         if(typeof v !== 'string' || deviceOnly(name) || name.startsWith('rider:')) continue;
-        durable.setItem(prefix + name, v);
-        keys += 1;
+        localEntries.push([prefix + name, v]);
     }
-    let records = 0;
+
+    /** @type {Array<[string, string]>} */
+    const prevLocal = [];
+    for(const k of riderKeys(local, riderId).values()) {
+        const v = local.getItem(k);
+        if(v !== null) prevLocal.push([k, v]);
+    }
+    /** @type {Record<string, any[]>} */
+    const prevIdb = {};
     for(const store of stores) {
-        await idb.clear(store);
-        for(const row of payload.idb?.[store] ?? []) {
-            await idb.put(store, row);
-            records += 1;
-        }
+        const rows = await idb.getAll(store);
+        prevIdb[store] = Array.isArray(rows) ? rows : [];
     }
+
+    const records = await idb.replaceStoresAtomically(stores, dataByStore);
+
+    /** @type {Set<string>} */
+    const writtenKeys = new Set();
+    let keys = 0;
+    try {
+        for(const [k] of prevLocal) durable.removeItem(k);
+        for(const [k, v] of localEntries) {
+            durable.setItem(k, v);
+            writtenKeys.add(k);
+            keys += 1;
+        }
+    } catch(err) {
+        for(const k of writtenKeys) {
+            try { durable.removeItem(k); } catch(_) {}
+        }
+        for(const [k, v] of prevLocal) {
+            try { durable.setItem(k, v); } catch(_) {}
+        }
+        try { await idb.replaceStoresAtomically(stores, prevIdb); } catch(_) {}
+        throw err;
+    }
+
     /** @type {string[]} */
     const connectorsRestored = [];
     /** @type {string[]} */
