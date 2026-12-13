@@ -829,6 +829,7 @@ export const fr = Object.freeze({
     'yourPhone.state.busy': 'Votre téléphone est occupé avec un autre ordinateur. Nouvel essai automatique.',
     'yourPhone.state.other-rider': 'Votre téléphone est sur le profil d’un autre athlète. Repassez-y sur le vôtre.',
     'yourPhone.state.pair-again': 'Votre téléphone ne reconnaît plus cet ordinateur. Reconnectez-le avec un nouveau code.',
+    'yourPhone.state.cert-mismatch': 'Un autre appareil a répondu à l’adresse de votre téléphone : la synchronisation automatique est en pause et rien n’a été partagé. Oubliez ce téléphone et reconnectez-le avec un nouveau code.',
     'yourPhone.state.revoked': 'Votre téléphone a retiré l\'accès à cet ordinateur. La copie de ses données a été supprimée ici.',
     'yourPhone.state.failed': 'La dernière synchronisation n\'a pas abouti. Nouvel essai automatique.',
     'yourPhone.waiting': '{n} modifications en attente du téléphone.',

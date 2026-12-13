@@ -145,13 +145,17 @@ describe('<your-phone>', () => {
         const {el, p} = await mount(status());
         for(const [lang, dict] of [['en', en], ['fr', fr], ['nl', nl]]) {
             setLocale(lang, {persist: false});
-            for(const state of ['none', 'syncing', 'synced', 'offline', 'busy', 'other-rider', 'pair-again', 'revoked', 'failed']) {
+            for(const state of ['none', 'syncing', 'synced', 'offline', 'busy', 'other-rider', 'pair-again', 'cert-mismatch', 'revoked', 'failed']) {
                 p.s = status({state});
                 xf.dispatch('phone-sync:status', p.s);
                 await tick();
                 expect(says(el)).toBe(dict[`yourPhone.state.${state}`]);
-                expect(!!el.querySelector('[data-yp-act="sync"]')).toBe(!['revoked', 'pair-again'].includes(state));
+                expect(!!el.querySelector('[data-yp-act="sync"]')).toBe(!['revoked', 'pair-again', 'cert-mismatch'].includes(state));
                 expect(el.querySelector('[data-yp-act="forget"]')).not.toBeNull();
+                const box = el.querySelector('[data-yp-state]');
+                expect(box.getAttribute('role')).toBe(state === 'cert-mismatch' ? 'alert' : 'status');
+                expect(box.classList.contains('rm--vault-banner')).toBe(state === 'cert-mismatch');
+                expect(!!box.querySelector('svg use[href="#icon-lock"]')).toBe(state === 'cert-mismatch');
             }
         }
     });
