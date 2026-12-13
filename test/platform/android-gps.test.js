@@ -45,3 +45,17 @@ describe('native geolocation', () => {
         expect(navigator.geolocation).toBe(nativeGeolocation);
     });
 });
+
+describe('getCurrentPosition timeout', () => {
+    test('gives up with code 3 and removes the watcher', async () => {
+        jest.useFakeTimers();
+        try {
+            mockPlugin.removeWatcher.mockClear();
+            const errors = [];
+            nativeGeolocation.getCurrentPosition(() => {}, e => errors.push(e.code), {timeout: 50});
+            await jest.advanceTimersByTimeAsync(100);
+            expect(errors).toEqual([3]);
+            expect(mockPlugin.removeWatcher).toHaveBeenCalled();
+        } finally { jest.useRealTimers(); }
+    });
+});

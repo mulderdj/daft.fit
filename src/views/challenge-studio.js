@@ -8,6 +8,7 @@
 // Zero jargon on primary screens, zero external map tile requests, zero emojis,
 // clean at 412 px mobile and desktop split-pane.
 
+import { printQrElement, exportQrSvg } from './qr-print.js';
 import {
   CHALLENGE_POINTER_LINK,
   DESCRIPTION_V2_MAX_BYTES,
@@ -1130,6 +1131,7 @@ class ChallengeStudio extends HTMLElement {
             <b>${esc(ch.rules.title)}</b>
             <button type="button" class="btn rm--btn" data-cs="copy" data-arg="${esc(link)}">${esc(t('ch.qr.copy'))}</button>
             <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-cs="print">${esc(t('ch.qr.print'))}</button>
+            <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-cs="save-qr">${esc(t('ch.qr.saveSvg'))}</button>
           </div>
         </div>
         <div class="ch-actions">
@@ -1222,11 +1224,13 @@ class ChallengeStudio extends HTMLElement {
         return;
       case 'print': {
         const qr = btn.closest('.ch-qr');
-        const w = window.open('', '_blank', 'noopener=no');
-        if (!qr || !w) return;
-        w.document.write(`<!doctype html><title>${esc(t('ch.qr.print'))}</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;font:600 20px system-ui">${qr.querySelector('.ch-qr__code')?.innerHTML ?? ''}<p>${esc(qr.querySelector('b')?.textContent ?? '')}</p></body>`);
-        w.document.close();
-        w.print();
+        printQrElement(qr, qr?.querySelector('b')?.textContent ?? '');
+        return;
+      }
+      case 'save-qr': {
+        const qr = btn.closest('.ch-qr');
+        exportQrSvg(qr, qr?.querySelector('b')?.textContent ?? '');
+        return;
       }
     }
   }

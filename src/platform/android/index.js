@@ -17,6 +17,7 @@ import { setNativeSpeechPlugin } from '../../voice-coach/speech.js';
 import { installNativeBluetooth } from './bluetooth.js';
 import { installNativeGeolocation } from './gps.js';
 import { startCutout, shareNativeFile } from './cutout.js';
+import { receiveDeepLink } from '../../daft-backend/deep-links.js';
 import { Preferences } from '@capacitor/preferences';
 import { durable } from '../../storage/durable.js';
 
@@ -28,13 +29,19 @@ async function restoreStorage() {
     return durable.restore();
 }
 
-export { restoreStorage };
+function initAndroidPlatform() {
+    if(!Capacitor.isNativePlatform()) return false;
 
-if(Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('NativeTts')) {
-    setNativeSpeechPlugin(registerPlugin('NativeTts'));
-}
+    if(Capacitor.isPluginAvailable('NativeTts')) {
+        setNativeSpeechPlugin(registerPlugin('NativeTts'));
+    }
 
-if(installNativeBluetooth()) {
+    try {
+        installNativeBluetooth();
+    } catch(e) {
+        console.warn(':native :bluetooth', e);
+    }
+
     installNativeGeolocation();
     startCutout();
     fileHandler.setExporter(shareNativeFile);
@@ -67,4 +74,21 @@ if(installNativeBluetooth()) {
         const full = /** @type {CustomEvent} */ (e).detail === true;
         (full ? SystemBars.hide() : SystemBars.show()).catch(err => console.warn(':native :system-bars', err));
     });
+
+    // Cold-start & warm-start daftfit:// intents routed cleanly through MainActivity & CutoutPlugin
+    /** @type {any} */ (window).__daftDeepLinkReady = true;
+    window.addEventListener('daft:deeplink', e => {
+        const url = /** @type {CustomEvent} */ (e).detail;
+        if(typeof url === 'string') receiveDeepLink(url);
+    });
+    const Cutout = /** @type {any} */ (registerPlugin('Cutout'));
+    Cutout?.takeDeepLink?.().then((/** @type {any} */ res) => {
+        if(res?.url) receiveDeepLink(res.url);
+    }).catch(() => {});
+
+    return true;
 }
+
+initAndroidPlatform();
+
+export { restoreStorage, initAndroidPlatform };

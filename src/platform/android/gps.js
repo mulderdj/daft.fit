@@ -8,6 +8,7 @@
 //
 
 import { registerPlugin } from '@capacitor/core';
+import { t } from '../../i18n/index.js';
 
 /** @type {any} */
 const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
@@ -44,8 +45,8 @@ const nativeGeolocation = {
     watchPosition(onPosition, onError) {
         const id = next++;
         watchers.set(id, BackgroundGeolocation.addWatcher({
-            backgroundTitle: 'DAFT.fit',
-            backgroundMessage: 'Recording your ride with GPS',
+            backgroundTitle: t('gps.recordingTitle'),
+            backgroundMessage: t('gps.recordingMessage'),
             requestPermissions: true,
             stale: false,
             distanceFilter: 1,
@@ -67,10 +68,37 @@ const nativeGeolocation = {
     /**
      * @param {(pos: any) => void} onPosition
      * @param {(err: any) => void} [onError]
+     * @param {{timeout?: number}} [options]
      */
-    getCurrentPosition(onPosition, onError) {
-        const id = this.watchPosition(pos => { this.clearWatch(id); onPosition(pos); },
-                                      err => { this.clearWatch(id); onError?.(err); });
+    getCurrentPosition(onPosition, onError, options) {
+        const rawTimeout = options?.timeout;
+        const timeoutMs = rawTimeout === Infinity ? Infinity
+            : (typeof rawTimeout === 'number' && Number.isFinite(rawTimeout) && rawTimeout > 0) ? rawTimeout
+            : 15_000;
+        let settled = false;
+        /** @type {number | null} */
+        let id = null;
+        /** @type {ReturnType<typeof setTimeout> | null} */
+        let timer = null;
+        const finish = (cb, arg) => {
+            if(settled) return;
+            settled = true;
+            if(timer !== null) { clearTimeout(timer); timer = null; }
+            if(id !== null) this.clearWatch(id);
+            cb?.(arg);
+        };
+        id = this.watchPosition(
+            pos => finish(onPosition, pos),
+            err => finish(onError, err),
+        );
+        if(settled && id !== null) {
+            this.clearWatch(id);
+        } else if(Number.isFinite(timeoutMs)) {
+            timer = setTimeout(() => {
+                finish(onError, {code: 3, message: 'Position timeout'});
+            }, timeoutMs);
+            /** @type {any} */ (timer)?.unref?.();
+        }
     },
 };
 

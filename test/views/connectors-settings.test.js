@@ -174,3 +174,23 @@ describe('<connectors-settings> Settings UI', () => {
         expect(el.querySelector('[data-garmin-status]').textContent).toBe('Ingetrokken');
     });
 });
+
+describe('web CORS notice', () => {
+    const mount = (plat) => {
+        setLocale('en');
+        const el = new ConnectorsSettings();
+        el.controller = createStubController();
+        el._platform = plat;
+        document.body.append(el);
+        return el;
+    };
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    test('shown on plain web', () => {
+        expect(mount({ desktop: false, android: false }).querySelector('[data-connectors-web-notice]')).not.toBeNull();
+    });
+    test('hidden on desktop and android', () => {
+        expect(mount({ desktop: true, android: false }).querySelector('[data-connectors-web-notice]')).toBeNull();
+        expect(mount({ desktop: false, android: true }).querySelector('[data-connectors-web-notice]')).toBeNull();
+    });
+});

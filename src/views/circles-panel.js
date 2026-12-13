@@ -11,6 +11,7 @@ import { daftBackend, shareCircles } from '../daft-backend/index.js';
 import { circleInviteUrl, parseCircleInviteUrl } from '../daft-protocol/circles.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { xf } from '../functions.js';
+import { takePendingDeepLink } from '../daft-backend/deep-links.js';
 import { GROUPS } from './share-switches.js';
 import { vaultBannerHtml, handleVaultBannerClick } from './vault-banner.js';
 
@@ -58,6 +59,14 @@ class CirclesPanel extends HTMLElement {
     xf.sub('daft:identity', () => { this.render(); this.check(); }, signal);
     xf.sub('daft:vault-state', () => this.renderUnlessTyping(), signal);
     xf.sub('circles:changed', () => this.renderUnlessTyping(), signal);
+    // A circle deep link only pre-fills the join field; joining needs an explicit tap.
+    /** @type {string} */ this._pendingJoinLink = takePendingDeepLink('circle') ?? '';
+    xf.sub('daft:deeplink', (/** @type {any} */ d) => {
+      if (d?.kind !== 'circle' || !d.url) return;
+      takePendingDeepLink('circle');
+      this._pendingJoinLink = d.url;
+      this.render();
+    }, signal);
     this._offLocale = onLocaleChange(() => this.render());
     this.render();
     this.check();
@@ -230,7 +239,7 @@ class CirclesPanel extends HTMLElement {
         </form>
         ${this.noteHtml('new')}
         <form class="rm--form rm--inline" data-daft-form="circle-join">
-          <input class="input" name="link" placeholder="daftfit://circle?…" required aria-label="${esc(t('share.joinLink'))}">
+          <input class="input" name="link" value="${esc(this._pendingJoinLink ?? '')}" placeholder="daftfit://circle?…" required aria-label="${esc(t('share.joinLink'))}">
           <button type="submit" class="btn rm--btn">${esc(t('share.join'))}</button>
         </form>
         ${this.noteHtml('join')}

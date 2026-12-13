@@ -91,4 +91,15 @@ public class CutoutPlugin extends Plugin {
             call.reject("Could not share file: " + e.getMessage(), e);
         }
     }
+
+    @PluginMethod
+    public void takeDeepLink(PluginCall call) {
+        String url = null;
+        if (getActivity() instanceof MainActivity) {
+            url = ((MainActivity) getActivity()).takePendingDeepLink();
+        }
+        JSObject ret = new JSObject();
+        ret.put("url", url);
+        call.resolve(ret);
+    }
 }

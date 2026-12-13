@@ -22,6 +22,7 @@ import { xf } from '../functions.js';
 import { riders } from '../riders.js';
 import { deviceKeys, pairedPhones, replica } from '../daft-backend/index.js';
 import { connectToPhone, desktopBridge, onPairingLinks, readPairingLink } from '../daft-backend/phone-link.js';
+import { takePendingDeepLink } from '../daft-backend/deep-links.js';
 import { t } from '../i18n/index.js';
 import { COPY, ago, copiedSummary, errorCopy, filesProgress, filesSummary, mergeChanged, spacedCode, timeLeft } from './phone-connect-copy.js';
 
@@ -75,7 +76,15 @@ class PhoneConnect extends HTMLElement {
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('submit', (e) => this.onSubmit(e), signal);
     this.stopLinks = onPairingLinks((r) => this.showLink(r), this.bridge);
+    // A pair deep link only previews; connecting needs an explicit tap.
+    xf.sub('daft:deeplink', (/** @type {any} */ d) => {
+      if (d?.kind !== 'pair' || !d.url) return;
+      takePendingDeepLink('pair');
+      this.showLink(readPairingLink(d.url));
+    }, signal);
     this.render();
+    const pendingPair = takePendingDeepLink('pair');
+    if (pendingPair) this.showLink(readPairingLink(pendingPair));
   }
 
   disconnectedCallback() {
