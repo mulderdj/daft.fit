@@ -47,9 +47,9 @@ function routeForEvent(track, {name = '', distanceM = 0, climbM = null} = {}) {
 
 /** @param {Uint8Array} bytes @param {string} fileName @returns {EventRoute} */
 function routeFromFile(bytes, fileName) {
-    const fit = /\.fit$/i.test(fileName);
+    const fit = /\.fit$/i.test(fileName) || (bytes.length > 12 && String.fromCharCode(...bytes.slice(8, 12)) === '.FIT');
     const course = fit ? localCourse.decode(bytes, fileName) : routeFile.parse(new TextDecoder().decode(bytes), fileName);
-    const deg = (/** @type {number} */ v) => (Math.abs(v) <= 180 ? v : v * (180 / 2147483648));
+    const deg = fit ? (/** @type {number} */ v) => v * (180 / 2147483648) : (/** @type {number} */ v) => v;
     const track = course.points.filter((/** @type {any} */ p) => Number.isFinite(p.position_lat) && Number.isFinite(p.position_long))
         .map((/** @type {any} */ p) => ({lat: deg(p.position_lat), lon: deg(p.position_long), altitude: p.y}));
     // the climb as a group ride counts it (group-rides.js): on the simplified course

@@ -85,9 +85,6 @@ async function answer(n, answer) {
     await (answer === 'going' ? planGroupRide(n) : unplanGroupRide(n));
 }
 
-/** degrees, also from FIT semicircles @param {number} v */
-const degrees = v => (Math.abs(v) > 180 ? v * (180 / 2 ** 31) : v);
-
 /** @param {ReturnType<typeof localCourse.fromTrack>} course */
 function climbOf(course) {
     let up = 0;
@@ -105,8 +102,9 @@ function readRoute(bytes, fileName = '') {
     const text = fit ? '' : new TextDecoder().decode(bytes);
     if(!fit && !routeFile.isRoute(text, fileName)) throw new Error(t('cgroup.badRoute'));
     const course = fit ? localCourse.decode(bytes, fileName) : routeFile.parse(text, fileName);
+    const toDeg = fit ? (/** @type {number} */ v) => v * (180 / 2 ** 31) : (/** @type {number} */ v) => v;
     const track = course.points.filter(p => Number.isFinite(p.position_lat) && Number.isFinite(p.position_long))
-        .map(p => ({lat: degrees(p.position_lat), lon: degrees(p.position_long), altitude: p.y, distance: p.distance}));
+        .map(p => ({lat: toDeg(/** @type {number} */ (p.position_lat)), lon: toDeg(/** @type {number} */ (p.position_long)), altitude: p.y, distance: p.distance}));
     if(!(course.meta.distance > 0) || track.length < 2) throw new Error(t('cgroup.badRoute'));
     const format = /** @type {'gpx' | 'tcx' | 'fit'} */ (fit ? 'fit' : /<TrainingCenterDatabase[\s>]/.test(text.slice(0, 2000)) ? 'tcx' : 'gpx');
     return {format, name: course.meta.name, distanceM: course.meta.distance, climbM: climbOf(course), track};

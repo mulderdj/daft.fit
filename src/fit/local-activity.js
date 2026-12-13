@@ -162,9 +162,12 @@ function sanitizeRecords(records = []) {
         if(ms === undefined || fitTs === undefined) continue;
 
         const gps = hasValidGps(r);
+        const hasPosFields = r.position_lat != null || r.positionLat != null || r.position_long != null || r.positionLong != null;
         const rawLat = r.position_lat ?? r.positionLat ?? r.lat;
         const rawLon = r.position_long ?? r.positionLong ?? r.lon;
-        const pos = gps ? toFitPosition(rawLat, rawLon) : null;
+        const pos = !gps ? null : hasPosFields
+            ? toFitPosition(rawLat, rawLon)
+            : {lat: Math.round(rawLat * SEMICIRCLES_PER_DEGREE), lon: Math.round(rawLon * SEMICIRCLES_PER_DEGREE)};
 
         const hr = r.heart_rate ?? r.heartRate;
         const thb = r.total_hemoglobin_conc ?? r.totalHemoglobinConc;
