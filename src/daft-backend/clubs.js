@@ -13,6 +13,7 @@
 import { CLUBS_LIST_D, FOLLOW_SET_KIND } from '../daft-protocol/challenges.js';
 import { openForSelf, sealForSelf } from '../daft-protocol/circles.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
+import { verifySignedEvent } from '../daft-protocol/nostr.js';
 
 /** @typedef {import('../daft-protocol/challenges.js').Award} Award */
 /** @typedef {'curated' | 'peer_witnessed' | 'personal'} TrustSource */
@@ -119,7 +120,13 @@ function createClubs({ storage, sharing, getSecretKey = () => null, getPubkey = 
     const s = load();
     if (!s.sync || !sharing) return list();
     const events = await sharing.query([{ kinds: [FOLLOW_SET_KIND], authors: [getPubkey()], '#d': [CLUBS_LIST_D] }]);
-    const latest = events.filter((/** @type {any} */ e) => e.pubkey === getPubkey()).sort((/** @type {any} */ a, /** @type {any} */ b) => b.created_at - a.created_at)[0];
+    const latest = events
+      .map((/** @type {any} */ e) => verifySignedEvent(e))
+      .filter((/** @type {any} */ e) => e
+        && e.pubkey === getPubkey()
+        && e.kind === FOLLOW_SET_KIND
+        && e.tags.some((/** @type {string[]} */ t) => t[0] === 'd' && t[1] === CLUBS_LIST_D))
+      .sort((/** @type {any} */ a, /** @type {any} */ b) => b.created_at - a.created_at)[0];
     if (!latest) return list();
     /** @type {any[]} */
     let entries = [];

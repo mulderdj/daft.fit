@@ -725,3 +725,29 @@ test('a busy circle does not push a quiet one\'s rides out; rides kept by the fi
   assert.deepEqual(ann.circles.rides(), kept);
   await w.close();
 });
+
+test('circle wrap/post/comment reject events whose metadata changed even when verifiedSymbol is cached', async () => {
+  const { verifyEvent } = await import('nostr-tools/pure');
+  const { buildCirclePost, openCirclePost, buildCircleComment, openCircleComment, newCircleId, newEpochId, newEpochKey } = await import('../src/daft-protocol/circles.js');
+  const aSk = generateSecretKey(), bSk = generateSecretKey(), bPk = getPublicKey(bSk);
+  const cid = newCircleId(), epoch = newEpochId(), key = newEpochKey();
+  const keyFor = (c, e) => (c === cid && e === epoch ? key : null);
+
+  const wrap = wrapCircleMessage({ t: 'invite', circle: cid, name: 'Test', code: newCircleId(), mutual: false }, aSk, bPk, 1000);
+  assert.equal(verifyEvent(wrap), true);
+  assert.equal(unwrapCircleMessage({ ...wrap, created_at: wrap.created_at + 1 }, bSk), null);
+
+  const postId = newCircleId();
+  const postEv = finalizeEvent(await buildCirclePost({ circle: cid, post: postId, epoch, key, payload: { v: 1, summary: { sport: 'cycling', name: 'R', startMs: START, durationS: 60, distanceM: 1000, elevationGainM: 0 } }, nowS: 1000 }), aSk);
+  assert.equal(verifyEvent(postEv), true);
+  assert.ok(await openCirclePost(postEv, keyFor));
+  assert.equal(await openCirclePost({ ...postEv, created_at: postEv.created_at + 5 }, keyFor), null);
+
+  const coord = circlePostCoordinate({ circle: cid, post: postId, author: postEv.pubkey });
+  const rides = new Map([[coord, { circle: cid, post: postId, author: postEv.pubkey }]]);
+  const commEv = finalizeEvent(await buildCircleComment({ ride: { circle: cid, post: postId, author: postEv.pubkey }, epoch, key, text: 'Nice', by: 'A', nowS: 1001 }), aSk);
+  assert.equal(verifyEvent(commEv), true);
+  assert.ok(await openCircleComment(commEv, rides, keyFor));
+  assert.equal(await openCircleComment({ ...commEv, created_at: commEv.created_at + 10 }, rides, keyFor), null);
+});
+

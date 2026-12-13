@@ -98,12 +98,20 @@ export function normalizeShareEndpoints(value: unknown): { endpoints: ShareEndpo
 
 /** May the app open this URL? Always for a listed host; others only with onlyMyHosts off. */
 export function canContact(url: string, endpoints: ShareEndpoints): boolean {
-  let host: string;
+  let origin: string;
   let scheme: string;
-  try { const u = new URL(url); host = u.host; scheme = u.protocol; } catch { return false; }
+  try {
+    const u = new URL(url);
+    if (u.username || u.password) return false;
+    scheme = u.protocol;
+    origin = `${u.protocol}//${u.host.toLowerCase()}`;
+  } catch { return false; }
   if (!["wss:", "ws:", "https:", "http:"].includes(scheme)) return false;
   const mine = [...endpoints.relays, ...endpoints.blossom].some((e) => {
-    try { return new URL(e).host === host; } catch { return false; }
+    try {
+      const eu = new URL(e);
+      return `${eu.protocol}//${eu.host.toLowerCase()}` === origin;
+    } catch { return false; }
   });
   if (mine) return true;
   if (endpoints.onlyMyHosts) return false;

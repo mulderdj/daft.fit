@@ -566,3 +566,24 @@ test('leaderboard: members\' published medals only, each one\'s best, fastest fi
     [getPublicKey(bob), 'gold', 340.2], [getPublicKey(ann), 'gold', 351], [getPublicKey(cy), 'bronze', 590],
   ], 'eve is not in the circle; ann counts once, with her best');
 });
+
+test('QR pointer relayHint requires wss://, permitting ws:// only on loopback', async () => {
+  const { encodeChallengePointer, decodeChallengePointer, pointerInviteLink, readInviteLink } = await import('../src/daft-protocol/challenges.js');
+  const sk = generateSecretKey();
+  const ev = finalizeEvent(buildChallengeTemplate({ id: 'a1b2c3d4e5f60718', title: 'Hint check', tier: 'gold', sport: 'cycling', minDurationS: 1800 }, T), sk);
+  assert.throws(() => pointerInviteLink(ev, { relayHint: 'ws://evil.example' }), /Bad relay hint/);
+  assert.throws(() => encodeChallengePointer(ev, { relayHint: 'ws://192.168.1.50:7777' }), /Bad relay hint/);
+  const okWss = readInviteLink(pointerInviteLink(ev, { relayHint: 'wss://relay.daft.test' }));
+  assert.equal(okWss.pointer.relayHint, 'wss://relay.daft.test');
+  const okLoop = readInviteLink(pointerInviteLink(ev, { relayHint: 'ws://127.0.0.1:7777' }));
+  assert.equal(okLoop.pointer.relayHint, 'ws://127.0.0.1:7777');
+
+  // Manually craft binary pointer containing ws://evil.host:7777 and verify decode rejects it
+  const validBin = encodeChallengePointer(ev, { relayHint: 'ws://localhost:7777' });
+  const evilBin = new Uint8Array(validBin);
+  const pos = evilBin.length - 'Hint check'.length - 'ws://localhost:7777'.length;
+  evilBin.set(new TextEncoder().encode('ws://evil.host:7777'), pos);
+  assert.equal(decodeChallengePointer(evilBin), null);
+});
+
+

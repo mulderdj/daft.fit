@@ -7,6 +7,7 @@
 // them. An optional .fit on Blossom is described by an `imeta` tag (NIP-92).
 
 import { assertNoSecrets } from "./device-sync";
+import { verifySignedEvent } from "./nostr";
 import { WORKOUT_RECORD_KIND } from "./share-endpoints";
 import type { RedactedRide, SharedSummary } from "./share-privacy";
 
@@ -104,10 +105,26 @@ const numTag = (tags: string[][], name: string): number | null => {
   return Number.isFinite(v) ? v : null;
 };
 
-/** Reads a kind 1301 from any app; fields it doesn't have come back null. */
-export function parseWorkoutRecord(event: { id: string; pubkey: string; kind: number; created_at: number; tags: unknown; content: unknown }): WorkoutPost | null {
-  if (event?.kind !== WORKOUT_RECORD_KIND || !Array.isArray(event.tags)) return null;
-  const tags = (event.tags as unknown[]).filter((t): t is string[] => Array.isArray(t) && t.every((x) => typeof x === "string"));
+function isSafeImetaUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.username || u.password) return false;
+    if (u.protocol === "https:") return true;
+    if (u.protocol === "http:") {
+      const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      return h === "localhost" || h === "127.0.0.1" || h === "::1";
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Reads a cryptographically signed kind 1301 from any app; unsigned/forged events return null. */
+export function parseWorkoutRecord(event: unknown): WorkoutPost | null {
+  const verified = verifySignedEvent(event);
+  if (!verified || verified.kind !== WORKOUT_RECORD_KIND) return null;
+  const tags = verified.tags;
   const get = (n: string) => tags.find((t) => t[0] === n);
   const dist = get("distance");
   let distanceM: number | null = null;
@@ -123,12 +140,13 @@ export function parseWorkoutRecord(event: { id: string; pubkey: string; kind: nu
   if (imeta) {
     const field = (k: string) => imeta.find((x) => x.startsWith(`${k} `))?.slice(k.length + 1) ?? "";
     const sha = field("x").toLowerCase();
-    if (HEX64.test(sha) && /^https?:\/\//.test(field("url"))) file = { url: field("url"), sha256: sha, size: Number(field("size")) || 0 };
+    const url = field("url");
+    if (HEX64.test(sha) && isSafeImetaUrl(url)) file = { url, sha256: sha, size: Number(field("size")) || 0 };
   }
   return {
-    id: event.id,
-    pubkey: event.pubkey,
-    createdAt: event.created_at,
+    id: verified.id,
+    pubkey: verified.pubkey,
+    createdAt: verified.created_at,
     title: String(get("title")?.[1] ?? "").slice(0, 120),
     exercise: String(get("exercise")?.[1] ?? "").slice(0, 40),
     startS: start,

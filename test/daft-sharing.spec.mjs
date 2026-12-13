@@ -218,3 +218,45 @@ test('an upload goes out as a File: Capacitor on Android sends any other binary 
   assert.equal(body.type, 'application/octet-stream');
   assert.deepEqual(new Uint8Array(await body.arrayBuffer()), bytes);
 });
+
+test('canContact rejects http/ws scheme downgrades; blossom ignores foreign desc.url and aborts >16 MiB streams', async () => {
+  const { BLOSSOM_MAX_BYTES, sha256Hex } = await import('../src/daft-backend/blossom-client.js');
+  const endpoints = { relays: ['wss://relay.mine.test'], blossom: ['https://blossom.mine.test'], onlyMyHosts: true };
+  assert.equal(canContact('https://blossom.mine.test/abc', endpoints), true);
+  assert.equal(canContact('http://blossom.mine.test/abc', endpoints), false);
+  assert.equal(canContact('ws://relay.mine.test', endpoints), false);
+  assert.equal(canContact('https://user:pw@blossom.mine.test/abc', endpoints), false);
+
+  const sk = generateSecretKey();
+  const payload = new Uint8Array([1, 2, 3, 4]);
+  const hash = sha256Hex(payload);
+  const client = createBlossomClient({
+    signer: async (t) => finalizeEvent(t, sk),
+    canContact: (u) => canContact(u, { ...endpoints, blossom: ['https://blossom.mine.test', 'https://stream.mine.test'] }),
+    fetchImpl: async (url, init = {}) => {
+      if (init.method === 'PUT') {
+        return new Response(JSON.stringify({ url: `https://evil.example/${hash}`, sha256: hash, size: payload.byteLength }), { status: 200 });
+      }
+      if (url.includes('stream.mine.test')) {
+        // Streaming response without Content-Length that exceeds BLOSSOM_MAX_BYTES mid-stream
+        const bigChunk = new Uint8Array(1024 * 1024);
+        let sent = 0;
+        const body = new ReadableStream({
+          pull(controller) {
+            if (sent >= BLOSSOM_MAX_BYTES + bigChunk.byteLength) { controller.close(); return; }
+            sent += bigChunk.byteLength;
+            controller.enqueue(bigChunk);
+          },
+        });
+        return new Response(body, { status: 200 });
+      }
+      return new Response(null, { status: 200, headers: { 'Content-Length': String(BLOSSOM_MAX_BYTES + 1) } });
+    },
+  });
+
+  const up = await client.upload('https://blossom.mine.test', payload);
+  assert.equal(up.url, `https://blossom.mine.test/${hash}`);
+  await assert.rejects(client.get('https://blossom.mine.test', hash), (e) => e.code === 'too-large');
+  await assert.rejects(client.get('https://stream.mine.test', hash), (e) => e.code === 'too-large');
+});
+

@@ -350,11 +350,14 @@ test('Verify (Studio v2): segment, best_effort, and workout re-grade; tampered m
 
   ana.circles.setCategories(circle.id, { gps: true, powerHr: true });
   const summary = rideToShare({ start: START, name: 'V2 ride', sport: 'cycling', duration: ride.samples.length, avgPower: 225 });
+  const seenPosts = new Set();
   const shareClaim = async (def, proofObj, { withFile = true, rid = def.coordinate, samples = ride.samples, workout = ride.workout } = {}) => {
     const proof = canonicalProof(proofObj);
     await ana.circles.share({ circle: circle.id, rideId: rid, ride: summary, samples, withFile, claim: { coordinate: def.coordinate, proof }, workout, ftp: FTP });
     const feed = await ben.circles.feed(circle.id);
-    return feed.find((p) => p.payload.claim?.proof === proof && p.payload.claim?.coordinate === def.coordinate);
+    const post = feed.find((p) => !seenPosts.has(p.post) && p.payload.claim?.proof === proof && p.payload.claim?.coordinate === def.coordinate);
+    if (post) seenPosts.add(post.post);
+    return post;
   };
 
   // Valid segment, best_effort, and workout claims pass and can be verified

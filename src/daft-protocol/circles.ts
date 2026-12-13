@@ -14,11 +14,12 @@
 
 import * as nip44 from "nostr-tools/nip44";
 import * as nip59 from "nostr-tools/nip59";
-import { getPublicKey, verifyEvent } from "nostr-tools/pure";
+import { getPublicKey } from "nostr-tools/pure";
 import { aesGcmDecrypt, aesGcmEncrypt, base64ToBytes, bytesToBase64, generateAes256Key } from "./crypto";
 import { CIRCLE_POST_D_PREFIX, CIRCLE_POST_KIND } from "./share-endpoints";
 import type { SharedSummary } from "./share-privacy";
 import { parseChallenge } from "./challenges";
+import { verifySignedEvent } from "./nostr";
 import type { Event as NostrEvent } from "nostr-tools/pure";
 
 export const CIRCLE_RUMOR_KIND = 1304;
@@ -278,8 +279,8 @@ export function wrapCircleMessage(msg: CircleMessage, senderSecretKey: Uint8Arra
 /** Opens a gift wrap addressed to us; null for anything that isn't a valid circle message. */
 export function unwrapCircleMessage(wrap: unknown, secretKey: Uint8Array): { from: string; msg: CircleMessage; /** when it was sent (s); the wrap's own time is random */ sentAt: number } | null {
   try {
-    const w = wrap as SignedEvent;
-    if (w?.kind !== GIFT_WRAP_KIND || !verifyEvent(w)) return null;
+    const w = verifySignedEvent(wrap);
+    if (!w || w.kind !== GIFT_WRAP_KIND) return null;
     const me = getPublicKey(secretKey);
     if (!w.tags.some((t) => t[0] === "p" && t[1] === me)) return null;
     const rumor = nip59.unwrapEvent(w as never, secretKey);   // checks the seal's signature and author
@@ -331,18 +332,19 @@ export async function openCirclePost(
   keyFor: (circle: string, epoch: string) => string | null,
 ): Promise<{ circle: string; post: string; author: string; createdAt: number; payload: CirclePostPayload } | null> {
   try {
-    if (event.kind !== CIRCLE_POST_KIND || !verifyEvent(event as never)) return null;
-    const d = event.tags.find((t) => t[0] === "d")?.[1];
+    const verified = verifySignedEvent(event);
+    if (!verified || verified.kind !== CIRCLE_POST_KIND) return null;
+    const d = verified.tags.find((t) => t[0] === "d")?.[1];
     const ids = readCirclePostDTag(d);
-    const epoch = event.tags.find((t) => t[0] === "epoch")?.[1] ?? "";
+    const epoch = verified.tags.find((t) => t[0] === "epoch")?.[1] ?? "";
     if (!ids || !HEX16.test(epoch)) return null;
     const key = keyFor(ids.circle, epoch);
     if (!key) return null;
-    const [n, c] = event.content.split(".");
+    const [n, c] = verified.content.split(".");
     const plain = await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(d as string));
     const payload = JSON.parse(dec.decode(plain)) as CirclePostPayload;
     if (payload?.v !== CIRCLE_POST_VERSION || !(payload.summary || readCircleNote(payload.note) || (ids.post === CIRCLE_PROFILE_POST && readCircleProfile(payload.profile)))) return null;
-    return { ...ids, author: event.pubkey, createdAt: event.created_at, payload };
+    return { ...ids, author: verified.pubkey, createdAt: verified.created_at, payload };
   } catch {
     return null;
   }
@@ -377,20 +379,21 @@ export async function openCircleComment<R extends { circle: string; post: string
   keyFor: (circle: string, epoch: string) => string | null,
 ): Promise<{ on: string; author: string; createdAt: number; text: string; by: string; rsvp?: CircleRsvp; react?: CircleReact; mentions?: string[] } | null> {
   try {
-    if (event.kind !== CIRCLE_COMMENT_KIND || !verifyEvent(event as never)) return null;
-    const a = event.tags.find((t) => t[0] === "a")?.[1] ?? "";
-    const epoch = event.tags.find((t) => t[0] === "epoch")?.[1] ?? "";
+    const verified = verifySignedEvent(event);
+    if (!verified || verified.kind !== CIRCLE_COMMENT_KIND) return null;
+    const a = verified.tags.find((t) => t[0] === "a")?.[1] ?? "";
+    const epoch = verified.tags.find((t) => t[0] === "epoch")?.[1] ?? "";
     const ride = rides.get(a);
     const key = ride && HEX16.test(epoch) ? keyFor(ride.circle, epoch) : null;
     if (!key) return null;
-    const [n, c] = event.content.split(".");
+    const [n, c] = verified.content.split(".");
     const p = JSON.parse(dec.decode(await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(a))));
     const text = typeof p?.text === "string" ? p.text.trim().slice(0, CIRCLE_COMMENT_MAX) : "";
     const rsvp = p?.rsvp === "going" || p?.rsvp === "no" || p?.rsvp === "joined" ? (p.rsvp as CircleRsvp) : null;
     const react = isReact(p?.react) ? p.react : null;
     if (p?.v !== CIRCLE_POST_VERSION || (!text && !rsvp && !react)) return null;
     const mentions = rsvp || react ? [] : readMentions(p?.mentions);
-    return { on: a, author: event.pubkey, createdAt: event.created_at, text: rsvp || react ? "" : text, by: typeof p.by === "string" ? p.by : "",
+    return { on: a, author: verified.pubkey, createdAt: verified.created_at, text: rsvp || react ? "" : text, by: typeof p.by === "string" ? p.by : "",
       ...(rsvp ? { rsvp } : react ? { react } : {}), ...(mentions.length ? { mentions } : {}) };
   } catch {
     return null;

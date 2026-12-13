@@ -15,6 +15,7 @@ import {
   ProtocolValidationError,
   type ActivityEvent,
   type ActivityManifestV1,
+  type NostrEvent,
 } from "./types";
 
 const utf8Encoder = new TextEncoder();
@@ -234,5 +235,36 @@ export function verifyActivityEvent(event: unknown): VerifyActivityEventResult {
       ok: false,
       error: new ProtocolValidationError("INVALID_VALUE", detail),
     };
+  }
+}
+
+/**
+ * Validates Nostr event shape, copies fields into a fresh object (stripping
+ * nostr-tools's cached `verifiedSymbol`), checks the NIP-01 event ID hash, and
+ * verifies the BIP-340 Schnorr signature. Returns the clean verified event or null.
+ */
+export function verifySignedEvent(raw: unknown): NostrEvent | null {
+  try {
+    assertValidNostrEventShape(raw);
+    const clean: NostrEvent = {
+      id: raw.id,
+      pubkey: raw.pubkey,
+      created_at: raw.created_at,
+      kind: raw.kind,
+      tags: raw.tags.map((t) => [...t]),
+      content: raw.content,
+      sig: raw.sig,
+    };
+    const expectedId = getEventHash({
+      pubkey: clean.pubkey,
+      created_at: clean.created_at,
+      kind: clean.kind,
+      tags: clean.tags,
+      content: clean.content,
+    });
+    if (expectedId !== clean.id) return null;
+    return verifyEvent(clean) ? clean : null;
+  } catch {
+    return null;
   }
 }

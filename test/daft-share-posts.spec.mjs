@@ -264,3 +264,56 @@ test('a shared run keeps its workout (pace targets), so a circle partner can gra
   assert.equal(back.sport, 'running');
   assert.deepEqual(back.workout?.intervals.map((i) => i.duration), [600, 300]);
 });
+
+test('feed and parser reject unsigned/forged events, tampered verifiedSymbol events, unsafe imeta URLs, and unfollowed deletions', async () => {
+  const { verifyEvent } = await import('nostr-tools/pure');
+  const aliceSk = generateSecretKey();
+  const alicePk = getPublicKey(aliceSk);
+  const strangerSk = generateSecretKey();
+  const strangerPk = getPublicKey(strangerSk);
+  const sha = 'b'.repeat(64);
+  const validEv = finalizeEvent({
+    kind: 1301,
+    created_at: 1_765_000_000,
+    content: 'Alice ride',
+    tags: [['d', 'r1'], ['title', 'Alice ride'], ['exercise', 'cycling'], ['imeta', `url https://blossom.mine.test/${sha}`, 'm application/vnd.ant.fit', `x ${sha}`, 'size 10']],
+  }, aliceSk);
+  assert.equal(verifyEvent(validEv), true);
+
+  // Tampered event carrying cached verifiedSymbol must still fail parseWorkoutRecord
+  const tampered = { ...validEv, tags: [['d', 'r1'], ['title', 'Tampered'], ['exercise', 'cycling']] };
+  assert.equal(parseWorkoutRecord(tampered), null);
+  assert.equal(parseWorkoutRecord({ ...validEv, sig: '0'.repeat(128) }), null);
+
+  // Unsafe imeta URLs are ignored (file comes back null), while https and loopback http pass
+  const httpEvilEv = finalizeEvent({
+    kind: 1301, created_at: 1_765_000_001, content: 'x',
+    tags: [['title', 'Bad URL'], ['exercise', 'cycling'], ['imeta', 'url http://evil.example/blob', 'm application/vnd.ant.fit', `x ${sha}`, 'size 10']],
+  }, aliceSk);
+  assert.equal(parseWorkoutRecord(httpEvilEv).file, null);
+
+  const localHttpEv = finalizeEvent({
+    kind: 1301, created_at: 1_765_000_002, content: 'x',
+    tags: [['title', 'Local'], ['exercise', 'cycling'], ['imeta', `url http://127.0.0.1:8080/${sha}`, 'm application/vnd.ant.fit', `x ${sha}`, 'size 10']],
+  }, aliceSk);
+  assert.equal(parseWorkoutRecord(localHttpEv).file.url, `http://127.0.0.1:8080/${sha}`);
+
+  // Hostile relay returning unfollowed pubkey, wrong kind, forged event, and forged deletion
+  const strangerEv = finalizeEvent({ kind: 1301, created_at: 1_765_000_010, content: 'stranger', tags: [['title', 'Stranger']] }, strangerSk);
+  const wrongKindEv = finalizeEvent({ kind: 1, created_at: 1_765_000_011, content: 'note', tags: [['title', 'Note']] }, aliceSk);
+  const forgedDel = { ...finalizeEvent({ kind: 5, created_at: 1_765_000_020, content: '', tags: [['e', validEv.id]] }, aliceSk), created_at: 1_765_000_999 };
+  const strangerDel = finalizeEvent({ kind: 5, created_at: 1_765_000_021, content: '', tags: [['e', validEv.id]] }, strangerSk);
+
+  const maliciousSharing = {
+    async query(filters) {
+      if (filters[0].kinds.includes(1301)) return [validEv, tampered, strangerEv, wrongKindEv];
+      if (filters[0].kinds.includes(5)) return [forgedDel, strangerDel];
+      return [];
+    },
+  };
+  const posts = createSharePosts({ sharing: maliciousSharing, storage: memoryStorage(), getFollows: () => [alicePk] });
+  const list = await posts.feed();
+  assert.deepEqual(list.map((p) => p.title), ['Alice ride']);
+  assert.equal(strangerPk !== alicePk, true);
+});
+
