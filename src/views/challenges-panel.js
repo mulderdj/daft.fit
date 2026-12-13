@@ -26,6 +26,7 @@ import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
 import { allowsSport, offeredSports } from '../sports-choice.js';
 import './challenge-studio.js';
 import './challenge-details.js';
+import { vaultBannerHtml, handleVaultBannerClick } from './vault-banner.js';
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
@@ -123,6 +124,7 @@ class ChallengesPanel extends HTMLElement {
     this.addEventListener('studio:close', () => { this._studio = false; this.refreshProgress(); this.render(); }, signal);
     this.addEventListener('studio:classic', () => { this._studio = false; this._builder = { step: 1 }; this.render(); }, signal);
     xf.sub('challenges:changed', () => this.render(), signal);
+    xf.sub('daft:vault-state', () => this.render(), signal);
     this._offLocale = onLocaleChange(() => this.render());
     this.render();
     if (this.getAttribute('section') !== 'clubs') this.refreshProgress();
@@ -171,7 +173,7 @@ class ChallengesPanel extends HTMLElement {
     const body = tab === 'trophies' ? this.trophyHtml()
       : tab === 'join' ? this.joinHtml() + this.challengesHtml() + this.clubsHtml()
         : this.activeHtml();
-    this.innerHTML = `${this.flashHtml()}
+    this.innerHTML = `${vaultBannerHtml()}${this.flashHtml()}
       ${challengesPart ? `<div class="ch-tabs" role="tablist">${TABS.map((k) => `<button type="button" role="tab" class="ch-tab" data-ch="tab" data-arg="${k}" aria-selected="${k === tab}">${esc(t(`ch.tab.${k}`))}</button>`).join('')}</div>
         <div role="tabpanel">${body}</div>` : ''}
       ${clubsPart ? this.circlesHtml() : ''}`;
@@ -583,6 +585,10 @@ class ChallengesPanel extends HTMLElement {
 
   /** @param {Event} e */
   onClick(e) {
+    if (/** @type {HTMLElement} */ (e.target).closest?.('[data-vault-act]')) {
+      handleVaultBannerClick(e).then(() => this.render());
+      return;
+    }
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-ch]'));
     if (!b) return;
     const arg = b.dataset.arg ?? '';

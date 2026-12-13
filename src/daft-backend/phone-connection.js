@@ -82,7 +82,7 @@ function createPhoneConnection({ phones, replica, queue, deviceKeys, profile, co
 
   /** @param {any} sync @param {any} item @param {{rider: string, grantId: string}} p @returns {Promise<boolean>} whether the phone took it */
   async function sendOne(sync, item, p) {
-    const { secretKey } = deviceKeys.ensure();
+    const { secretKey } = await (deviceKeys.ensureAsync ? deviceKeys.ensureAsync() : deviceKeys.ensure());
     try {
       if (item.collection === 'rides') {
         const bytes = await rideBytes(item.id);

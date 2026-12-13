@@ -95,6 +95,18 @@ async function persist() {
     }
 }
 
-const durable = Object.freeze({getItem, setItem, removeItem, useMirror, restore, persist});
+function keys() {
+    const out = [];
+    try {
+        const store = local();
+        for(let i = 0; store && i < store.length; i++) {
+            const k = store.key(i);
+            if(k !== null) out.push(k);
+        }
+    } catch(e) { /* restricted storage */ }
+    return out;
+}
+
+const durable = Object.freeze({getItem, setItem, removeItem, keys, useMirror, restore, persist});
 
 export { durable };

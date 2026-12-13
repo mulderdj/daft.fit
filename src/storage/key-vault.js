@@ -157,6 +157,57 @@ async function platformSealers(platform) {
 
 // --- sealed storage ---------------------------------------------------------------
 
+class KeyVaultError extends Error {
+    /**
+     * @param {'no-sealer' | 'seal-failed' | 'bad-record' | 'plain-write-forbidden'} code
+     * @param {string} message
+     */
+    constructor(code, message) {
+        super(message);
+        this.name = 'KeyVaultError';
+        this.code = code;
+    }
+}
+
+/** @param {any} store @returns {string[]} */
+function keysOf(store) {
+    if(!store) return [];
+    if(typeof store.keys === 'function') return [...store.keys()];
+    if(store.map instanceof Map) return [...store.map.keys()];
+    if(typeof store.length === 'number' && typeof store.key === 'function') {
+        const out = [];
+        for(let i = 0; i < store.length; i++) {
+            const k = store.key(i);
+            if(k !== null) out.push(k);
+        }
+        return out;
+    }
+    return [];
+}
+
+/**
+ * Seals a secret record and verifies round-trip integrity before returning the persisted v2 envelope.
+ * @param {Sealer} sealer
+ * @param {any} rec
+ * @param {string} text
+ * @returns {Promise<string>}
+ */
+async function sealEnvelope(sealer, rec, text) {
+    let data;
+    try {
+        data = await sealer.seal(text);
+        if(await sealer.open(data) !== text) throw new Error('sealed key does not open to the same key');
+    } catch(e) {
+        warn('seal', e);
+        throw new KeyVaultError('seal-failed', 'Could not seal key in secure storage');
+    }
+    const envelope = JSON.stringify({v: 2, pubkey: rec.pubkey, createdAt: rec.createdAt, sealed: {kind: sealer.kind, data}});
+    if(typeof rec.secretKeyHex === 'string' && rec.secretKeyHex.length >= 16 && envelope.includes(rec.secretKeyHex)) {
+        throw new KeyVaultError('seal-failed', 'Refusing to persist unsealed secret material');
+    }
+    return envelope;
+}
+
 /**
  * Key-value storage that seals the records isSecret() picks.
  * @param {KeyValue} base
@@ -172,29 +223,10 @@ function createKeyVault(base, {isSecret, sealers = []}) {
 
     const byKind = kind => list.find(s => s.kind === kind);
 
-    /** seals a plain record in place; true once the sealed record is stored */
-    async function seal(k, text) {
-        const sealer = list[0];
-        const rec = parse(text);
-        if(!sealer || !rec?.secretKeyHex) return false;
-        try {
-            const data = await sealer.seal(text);
-            if(await sealer.open(data) !== text) throw new Error('sealed key does not open to the same key');
-            if(opened.get(k) !== text) return false;   // changed meanwhile: that change seals itself
-            base.setItem(k, JSON.stringify({v: 2, pubkey: rec.pubkey, createdAt: rec.createdAt, sealed: {kind: sealer.kind, data}}));
-            return true;
-        } catch(e) {
-            warn('seal', e);   // stays plain text: never lose the key
-            return false;
-        }
-    }
-
     /** @param {string} k */
     function getItem(k) {
         if(!isSecret(k)) return base.getItem(k);
-        if(opened.has(k)) return opened.get(k) ?? null;
-        const raw = base.getItem(k);
-        return parse(raw)?.sealed ? null : raw;   // sealed and not opened yet: open() first
+        return opened.get(k) ?? null;
     }
 
     /** a sealed record that isn't opened (yet) @param {string} k */
@@ -204,20 +236,44 @@ function createKeyVault(base, {isSecret, sealers = []}) {
 
     /** @param {string} k @param {string} v */
     function setItem(k, v) {
-        if(!isSecret(k)) { base.setItem(k, v); return; }
-        const raw = base.getItem(k);
-        const existing = parse(raw);
-        if(existing?.sealed && !opened.has(k)) {
-            base.setItem(`${k}.unopened.${Date.now()}`, JSON.stringify(existing));   // a key we couldn't open: kept
-        } else {
-            const before = parse(opened.get(k) ?? raw);
-            if(raw && before?.secretKeyHex && before.secretKeyHex !== parse(v)?.secretKeyHex) {
-                base.setItem(`${k}.replaced.${Date.now()}`, raw);   // e.g. Recover Account over a key: kept, as stored
-            }
+        if(isSecret(k)) {
+            throw new KeyVaultError('plain-write-forbidden', 'Secret records must be sealed asynchronously via setSecret()');
         }
-        opened.set(k, v);
-        base.setItem(k, v);   // plain until sealed: a key is never only in memory
-        pending = pending.then(() => seal(k, v));
+        base.setItem(k, v);
+    }
+
+    /**
+     * Seals a secret record before writing to underlying storage (fail-closed: never writes plain text).
+     * @param {string} k
+     * @param {string} v
+     * @returns {Promise<void>}
+     */
+    async function setSecret(k, v) {
+        if(!isSecret(k)) { base.setItem(k, v); return; }
+        const sealer = list[0];
+        if(!sealer) throw new KeyVaultError('no-sealer', 'Secure key storage is unavailable on this device');
+        const rec = parse(v);
+        if(!rec?.secretKeyHex) throw new KeyVaultError('bad-record', 'Secret record is missing secretKeyHex');
+
+        const task = (async () => {
+            const envelope = await sealEnvelope(sealer, rec, v);
+            const raw = base.getItem(k);
+            const existing = parse(raw);
+            if(existing?.sealed && !opened.has(k)) {
+                base.setItem(`${k}.unopened.${Date.now()}`, JSON.stringify(existing));
+            } else {
+                const prevText = opened.get(k) ?? raw;
+                const before = parse(prevText);
+                if(prevText && before?.secretKeyHex && before.secretKeyHex !== rec.secretKeyHex) {
+                    const aside = existing?.sealed ? /** @type {string} */ (raw) : await sealEnvelope(sealer, before, prevText);
+                    base.setItem(`${k}.replaced.${Date.now()}`, aside);
+                }
+            }
+            opened.set(k, v);
+            base.setItem(k, envelope);
+        })();
+        pending = pending.then(() => task, () => task).catch(() => {});
+        return task;
     }
 
     /** @param {string} k */
@@ -226,12 +282,29 @@ function createKeyVault(base, {isSecret, sealers = []}) {
         base.removeItem(k);
     }
 
+    /** Sweeps and seals any legacy plaintext `${k}.replaced.*` entries left by older versions. @param {string} k */
+    async function sealLegacyReplaced(k) {
+        const sealer = list[0];
+        if(!sealer) return;
+        const prefix = `${k}.replaced.`;
+        for(const rk of keysOf(base)) {
+            if(!rk.startsWith(prefix)) continue;
+            const rawRk = base.getItem(rk);
+            const recRk = parse(rawRk);
+            if(!rawRk || !recRk || recRk.sealed || !recRk.secretKeyHex) continue;
+            try {
+                base.setItem(rk, await sealEnvelope(sealer, recRk, rawRk));
+            } catch(_) { /* warn already logged by sealEnvelope */ }
+        }
+    }
+
     /**
-     * Opens the record for k (or seals one stored in plain text).
+     * Opens the record for k (or seals a legacy plain-text record in place).
      * @param {string} k
-     * @returns {Promise<'none' | 'opened' | 'sealed' | 'plain' | 'locked'>}
+     * @returns {Promise<'none' | 'opened' | 'sealed' | 'unsealed' | 'locked'>}
      */
     async function open(k) {
+        await sealLegacyReplaced(k);
         const raw = base.getItem(k);
         const rec = parse(raw);
         if(!raw || !rec) return 'none';
@@ -247,24 +320,40 @@ function createKeyVault(base, {isSecret, sealers = []}) {
             }
         }
         if(!rec.secretKeyHex) return 'none';
+        // Legacy v1 migration: keep readable in memory so an existing rider can still export a backup,
+        // and seal in place when a sealer is working; report 'unsealed' (never silent) if sealing fails.
         opened.set(k, raw);
-        const done = seal(k, raw);
-        pending = pending.then(() => done);
-        return (await done) ? 'sealed' : 'plain';
+        const sealer = list[0];
+        if(!sealer) {
+            warn('seal', new Error('no sealer available to migrate legacy key'));
+            return 'unsealed';
+        }
+        const done = (async () => {
+            try {
+                const envelope = await sealEnvelope(sealer, rec, raw);
+                if(opened.get(k) === raw) base.setItem(k, envelope);
+                return true;
+            } catch(_) {
+                return false;
+            }
+        })();
+        pending = pending.then(() => done, () => done);
+        return (await done) ? 'sealed' : 'unsealed';
     }
 
     return Object.freeze({
         getItem,
         setItem,
+        setSecret,
         removeItem,
         isLocked,
         open,
         /** @param {Sealer[]} next */
         useSealers(next) { list = next; },
         get kind() { return list[0]?.kind ?? 'none'; },
-        /** resolves when every write so far is sealed (or left plain) */
-        settled: () => pending,
+        /** resolves when every write so far is sealed */
+        settled: () => pending.catch(() => {}),
     });
 }
 
-export { createKeyVault, platformSealers, webCryptoSealer, safeStorageSealer, keystoreSealer, idbKeyStore };
+export { createKeyVault, KeyVaultError, platformSealers, webCryptoSealer, safeStorageSealer, keystoreSealer, idbKeyStore };

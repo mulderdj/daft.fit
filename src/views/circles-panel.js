@@ -12,6 +12,7 @@ import { circleInviteUrl, parseCircleInviteUrl } from '../daft-protocol/circles.
 import { t, onLocaleChange } from '../i18n/index.js';
 import { xf } from '../functions.js';
 import { GROUPS } from './share-switches.js';
+import { vaultBannerHtml, handleVaultBannerClick } from './vault-banner.js';
 
 /** @param {unknown} s */
 function esc(s) {
@@ -55,6 +56,7 @@ class CirclesPanel extends HTMLElement {
       if (id) { if (/** @type {HTMLDetailsElement} */ (e.target).open) this._open.add(id); else this._open.delete(id); }
     }, { capture: true, ...signal });
     xf.sub('daft:identity', () => { this.render(); this.check(); }, signal);
+    xf.sub('daft:vault-state', () => this.renderUnlessTyping(), signal);
     xf.sub('circles:changed', () => this.renderUnlessTyping(), signal);
     this._offLocale = onLocaleChange(() => this.render());
     this.render();
@@ -112,6 +114,7 @@ class CirclesPanel extends HTMLElement {
 
   /** @param {Event} e */
   async onClick(e) {
+    if (await handleVaultBannerClick(e)) { this.render(); return; }
     const btn = /** @type {Element} */ (e.target).closest('[data-daft-act]');
     if (!btn) return;
     const act = btn.getAttribute('data-daft-act');
@@ -275,6 +278,7 @@ class CirclesPanel extends HTMLElement {
     const pubkey = this.pubkey();
     this.innerHTML = `
       <div class="daft-box">
+        ${vaultBannerHtml()}
         ${this.circlesHtml()}
         ${pubkey ? `<p class="rm--note">
           ${esc(t('rider.daftPubkey'))} <code>${esc(pubkey.slice(0, 16))}…${esc(pubkey.slice(-8))}</code>

@@ -47,7 +47,21 @@ function createMemoryStorage() {
   };
 }
 
+export class IdentityLockedError extends Error {
+  /**
+   * @param {'locked' | 'no-sealer'} code
+   * @param {string} message
+   */
+  constructor(code, message) {
+    super(message);
+    this.name = 'IdentityLockedError';
+    this.code = code;
+  }
+}
+
 export function createDaftIdentityManager(storage = globalThis.localStorage ?? createMemoryStorage()) {
+  const hasVault = () => typeof /** @type {any} */ (storage)?.setSecret === 'function';
+
   function loadStored() {
     try {
       const raw = storage.getItem(STORAGE_KEY_IDENTITY);
@@ -69,14 +83,23 @@ export function createDaftIdentityManager(storage = globalThis.localStorage ?? c
     return null;
   }
 
-  function saveSecretKey(secretKeyInput) {
+  function buildRecord(secretKeyInput) {
     const sk = typeof secretKeyInput === 'string'
       ? hexToBytes(secretKeyInput.trim().toLowerCase())
       : new Uint8Array(secretKeyInput);
     const hex = bytesToHex(sk);
     const pk = getPublicKey(sk);
-    const rec = { secretKeyHex: hex, pubkey: pk, createdAt: Date.now() };
-    storage.setItem(STORAGE_KEY_IDENTITY, JSON.stringify(rec));
+    return { sk, hex, pk, rec: { secretKeyHex: hex, pubkey: pk, createdAt: Date.now() } };
+  }
+
+  async function saveSecretKey(secretKeyInput) {
+    const { sk, hex, pk, rec } = buildRecord(secretKeyInput);
+    const json = JSON.stringify(rec);
+    if (hasVault()) {
+      await /** @type {any} */ (storage).setSecret(STORAGE_KEY_IDENTITY, json);
+    } else {
+      storage.setItem(STORAGE_KEY_IDENTITY, json);
+    }
     return { secretKey: sk, secretKeyHex: hex, pubkey: pk, createdAt: rec.createdAt };
   }
 
@@ -85,7 +108,23 @@ export function createDaftIdentityManager(storage = globalThis.localStorage ?? c
   function ensureIdentity() {
     const stored = loadStored();
     if (stored) return stored;
-    if (storage.isLocked?.(STORAGE_KEY_IDENTITY)) throw new Error('Your account key is locked: restart the app and try again');
+    if (storage.isLocked?.(STORAGE_KEY_IDENTITY)) {
+      throw new IdentityLockedError('locked', 'Your account key is locked: restart the app and try again');
+    }
+    if (hasVault()) {
+      throw new IdentityLockedError('no-sealer', 'Your account key is locked or secure key storage is unavailable on this device');
+    }
+    const { sk, hex, pk, rec } = buildRecord(generateSecretKey());
+    storage.setItem(STORAGE_KEY_IDENTITY, JSON.stringify(rec));
+    return { secretKey: sk, secretKeyHex: hex, pubkey: pk, createdAt: rec.createdAt };
+  }
+
+  async function ensureIdentityAsync() {
+    const stored = loadStored();
+    if (stored) return stored;
+    if (storage.isLocked?.(STORAGE_KEY_IDENTITY)) {
+      throw new IdentityLockedError('locked', 'Your account key is locked: restart the app and try again');
+    }
     return saveSecretKey(generateSecretKey());
   }
 
@@ -94,7 +133,7 @@ export function createDaftIdentityManager(storage = globalThis.localStorage ?? c
     return encryptSecretKey(id.secretKey, password, logN);
   }
 
-  function importBackup(ncryptsec, password) {
+  async function importBackup(ncryptsec, password) {
     const decrypted = decryptSecretKey(ncryptsec, password);
     return saveSecretKey(decrypted.secretKey);
   }
@@ -114,6 +153,7 @@ export function createDaftIdentityManager(storage = globalThis.localStorage ?? c
     getIdentity: loadStored,
     publicKey,
     ensureIdentity,
+    ensureIdentityAsync,
     setSecretKey: saveSecretKey,
     exportBackup,
     importBackup,
