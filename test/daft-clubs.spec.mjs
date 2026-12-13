@@ -167,3 +167,30 @@ test("a circle's owner and admins count as organisers the rider follows; never t
   assert.equal(clubs.trustOf(award), 'personal');
   assert.deepEqual(clubs.list(), [], 'circle leaders are not added to the followed list');
 });
+
+test('clubs.pull ignores wrong kind, wrong d tag, wrong pubkey, and verifiedSymbol-forged events', async () => {
+  const { verifyEvent } = await import('nostr-tools/pure');
+  const { sealForSelf } = await import('../src/daft-protocol/circles.js');
+  const { CLUBS_LIST_D, FOLLOW_SET_KIND } = await import('../src/daft-protocol/challenges.js');
+  const sk = generateSecretKey(), pk = getPublicKey(sk);
+  const attackerSk = generateSecretKey();
+  const forgedClub = getPublicKey(generateSecretKey());
+  const content = sealForSelf([['p', forgedClub, 'Fake Club']], sk);
+
+  const goodLike = finalizeEvent({ kind: FOLLOW_SET_KIND, created_at: 100, tags: [['d', CLUBS_LIST_D]], content }, sk);
+  assert.equal(verifyEvent(goodLike), true);
+  const forgedTimestamp = { ...goodLike, created_at: 999 }; // tampered after verifyEvent
+  const wrongD = finalizeEvent({ kind: FOLLOW_SET_KIND, created_at: 200, tags: [['d', 'other']], content }, sk);
+  const wrongKind = finalizeEvent({ kind: 30001, created_at: 300, tags: [['d', CLUBS_LIST_D]], content }, sk);
+  const wrongPubkey = finalizeEvent({ kind: FOLLOW_SET_KIND, created_at: 400, tags: [['d', CLUBS_LIST_D]], content }, attackerSk);
+
+  const clubs = createClubs({
+    storage: memoryStorage(),
+    sharing: { async query() { return [forgedTimestamp, wrongD, wrongKind, wrongPubkey]; } },
+    getSecretKey: () => sk,
+    getPubkey: () => pk,
+  });
+  clubs.setSync(true);
+  assert.deepEqual(await clubs.pull(), []);
+});
+

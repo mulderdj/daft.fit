@@ -15,6 +15,7 @@ import { normalizeShareSettings, redactForShare, shareSwitches } from '../daft-p
 import { buildWorkoutRecord, parseWorkoutRecord } from '../daft-protocol/workout-record.js';
 import { WORKOUT_RECORD_KIND } from '../daft-protocol/share-endpoints.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
+import { verifySignedEvent } from '../daft-protocol/nostr.js';
 import { localActivity } from '../fit/local-activity.js';
 
 /** @typedef {import('../daft-protocol/share-privacy.js').ShareSettings} ShareSettings */
@@ -203,23 +204,28 @@ export function createSharePosts({ sharing, storage, getFollows = () => [], now 
   async function feed({ limit = 50, until, includeOwn } = {}) {
     const authors = [...new Set([...getFollows(), ...(includeOwn ? [includeOwn] : [])])].filter((p) => /^[0-9a-f]{64}$/.test(p));
     if (authors.length === 0) return [];
+    const allowed = new Set(authors);
     /** @type {import('nostr-tools/filter').Filter} */
     const filter = { kinds: [WORKOUT_RECORD_KIND], authors, limit };
     if (until) filter.until = until;
-    const events = await sharing.query([filter]);
-    const ids = events.map((e) => e.id);
+    const rawEvents = await sharing.query([filter]);
+    const posts = rawEvents
+      .map(parseWorkoutRecord)
+      .filter((p) => p !== null && allowed.has(p.pubkey));
+    const ids = posts.map((p) => p.id);
     const deletions = ids.length ? await sharing.query([{ kinds: [DELETION_KIND], authors, '#e': ids }]) : [];
     const gone = new Set();
+    const byId = new Map(posts.map((p) => [p.id, p]));
     for (const d of deletions) {
-      for (const t of d.tags) {
-        const target = events.find((e) => e.id === t[1]);
-        if (t[0] === 'e' && target && target.pubkey === d.pubkey) gone.add(t[1]);
+      const vd = verifySignedEvent(d);
+      if (!vd || vd.kind !== DELETION_KIND || !allowed.has(vd.pubkey)) continue;
+      for (const t of vd.tags) {
+        const target = byId.get(t[1]);
+        if (t[0] === 'e' && target && target.pubkey === vd.pubkey) gone.add(t[1]);
       }
     }
-    return events
-      .filter((e) => !gone.has(e.id))
-      .map(parseWorkoutRecord)
-      .filter((p) => p !== null)
+    return posts
+      .filter((p) => !gone.has(p.id))
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, limit);
   }

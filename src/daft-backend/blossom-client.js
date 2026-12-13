@@ -12,7 +12,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { bytesToBase64 } from '../daft-protocol/crypto.js';
-import { hostOf } from '../daft-protocol/share-endpoints.js';
+import { hostOf, isOwnNetworkHost } from '../daft-protocol/share-endpoints.js';
 
 /** @typedef {import('nostr-tools/pure').EventTemplate} EventTemplate */
 /** @typedef {import('nostr-tools/pure').VerifiedEvent} VerifiedEvent */
@@ -85,9 +85,21 @@ export function createBlossomClient({ signer, canContact, fetchImpl = globalThis
       body: new File([/** @type {BlobPart} */ (/** @type {unknown} */ (bytes))], 'blob', { type: 'application/octet-stream' }),
     });
     if (!res.ok) throw refused(res, `upload to ${hostOf(url)}`);
+    const fallbackUrl = target(server, hash);
     const desc = await res.json().catch(() => null);
     if (desc?.sha256 !== hash) throw new BlossomError('mismatch', `${hostOf(url)} stored a different blob`);
-    return { url: typeof desc.url === 'string' ? desc.url : target(server, hash), sha256: hash, size: bytes.byteLength };
+    let finalUrl = fallbackUrl;
+    if (typeof desc.url === 'string') {
+      try {
+        const expected = new URL(server);
+        const given = new URL(desc.url);
+        const sameOrigin = `${given.protocol}//${given.host.toLowerCase()}` === `${expected.protocol}//${expected.host.toLowerCase()}`;
+        if (!given.username && !given.password && sameOrigin && (given.protocol === 'https:' || (given.protocol === 'http:' && isOwnNetworkHost(given.hostname))) && canContact(desc.url)) {
+          finalUrl = desc.url;
+        }
+      } catch { /* fall back to target(server, hash) */ }
+    }
+    return { url: finalUrl, sha256: hash, size: bytes.byteLength };
   }
 
   /**
@@ -101,8 +113,38 @@ export function createBlossomClient({ signer, canContact, fetchImpl = globalThis
     let res = await send(url, { method: 'GET', redirect: 'error' });
     if (res.status === 401) res = await send(url, { method: 'GET', redirect: 'error', headers: { Authorization: await authHeader('get', hash) } });
     if (!res.ok) throw refused(res, `get from ${hostOf(url)}`);
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.byteLength > BLOSSOM_MAX_BYTES) throw new BlossomError('too-large', 'blob over 16 MiB');
+    const rawLen = res.headers?.get?.('content-length');
+    const declaredLen = rawLen !== null && rawLen !== undefined && rawLen !== '' ? Number(rawLen) : NaN;
+    if (Number.isFinite(declaredLen) && declaredLen > BLOSSOM_MAX_BYTES) {
+      await res.body?.cancel?.().catch(() => {});
+      throw new BlossomError('too-large', 'blob over 16 MiB');
+    }
+    /** @type {Uint8Array} */
+    let bytes;
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      /** @type {Uint8Array[]} */
+      const chunks = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+        total += chunk.byteLength;
+        if (total > BLOSSOM_MAX_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new BlossomError('too-large', 'blob over 16 MiB');
+        }
+        chunks.push(chunk);
+      }
+      bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) { bytes.set(c, offset); offset += c.byteLength; }
+    } else {
+      bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.byteLength > BLOSSOM_MAX_BYTES) throw new BlossomError('too-large', 'blob over 16 MiB');
+    }
     if (sha256Hex(bytes) !== hash) throw new BlossomError('mismatch', `${hostOf(url)} sent a different blob`);
     return bytes;
   }

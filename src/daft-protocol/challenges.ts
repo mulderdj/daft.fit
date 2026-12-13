@@ -1172,6 +1172,22 @@ export function decodeClubCard(data: Uint8Array): ClubCard | null {
   }
 }
 
+function isAllowedRelayHint(raw: string): boolean {
+  if (!/^wss?:\/\/[^\s/?#@]+$/i.test(raw)) return false;
+  try {
+    const u = new URL(raw);
+    if (u.username || u.password || u.search || u.hash) return false;
+    if (u.protocol === "wss:") return Boolean(u.hostname);
+    if (u.protocol === "ws:") {
+      const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      return h === "localhost" || h === "127.0.0.1" || h === "::1";
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Content-pinned pointer binary form for rich v2 definitions:
  * version(1=0x01) | pubkey(32) | id(8) | event_id_sha256(32) | flags(1)
@@ -1184,7 +1200,7 @@ export function encodeChallengePointer(event: Event, { relayHint }: { relayHint?
   let cleanRelay = "";
   if (relayHint) {
     const trimmed = relayHint.trim();
-    if (!/^wss?:\/\/[^\s/?#]+$/i.test(trimmed) || bytes(trimmed) > 120) bad("Bad relay hint");
+    if (!isAllowedRelayHint(trimmed) || bytes(trimmed) > 120) bad("Bad relay hint");
     cleanRelay = trimmed;
   }
   const sportIdx = SPORTS.indexOf(c.rules.sport);
@@ -1219,7 +1235,7 @@ export function decodeChallengePointer(data: Uint8Array): ChallengePointer | nul
       const rLen = take(1)[0];
       if (rLen === 0 || rLen > 120) return null;
       relayHint = dec.decode(take(rLen));
-      if (!/^wss?:\/\/[^\s/?#]+$/i.test(relayHint)) return null;
+      if (!isAllowedRelayHint(relayHint)) return null;
     }
     const title = dec.decode(data.subarray(i));
     if (!title.trim() || title !== title.trim() || bytes(title) > TITLE_MAX_BYTES || [...title].length > TITLE_MAX_CHARS) return null;
