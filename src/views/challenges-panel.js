@@ -26,6 +26,8 @@ import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
 import { allowsSport, offeredSports } from '../sports-choice.js';
 import './challenge-studio.js';
 import './challenge-details.js';
+import { printQrElement, exportQrSvg } from './qr-print.js';
+import { takePendingDeepLink } from '../daft-backend/deep-links.js';
 import { vaultBannerHtml, handleVaultBannerClick } from './vault-banner.js';
 
 /** @param {unknown} s */
@@ -125,8 +127,18 @@ class ChallengesPanel extends HTMLElement {
     this.addEventListener('studio:classic', () => { this._studio = false; this._builder = { step: 1 }; this.render(); }, signal);
     xf.sub('challenges:changed', () => this.render(), signal);
     xf.sub('daft:vault-state', () => this.render(), signal);
+    // Deep links only open a preview; joining always needs an explicit tap.
+    const onDeepLink = (/** @type {any} */ d) => {
+      if (d?.kind !== 'challenge' || !d.url) return;
+      takePendingDeepLink('challenge');
+      this._tab = 'join';
+      this.open(d.url);
+    };
+    xf.sub('daft:deeplink', onDeepLink, signal);
     this._offLocale = onLocaleChange(() => this.render());
     this.render();
+    const pending = takePendingDeepLink('challenge');
+    if (pending) onDeepLink({ kind: 'challenge', url: pending });
     if (this.getAttribute('section') !== 'clubs') this.refreshProgress();
   }
 
@@ -359,6 +371,7 @@ class ChallengesPanel extends HTMLElement {
         <b>${esc(name)}</b>
         <button type="button" class="btn rm--btn" data-ch="copy" data-arg="${esc(link)}">${esc(t('ch.qr.copy'))}</button>
         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="print">${esc(t('ch.qr.print'))}</button>
+        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="save-qr">${esc(t('ch.qr.saveSvg'))}</button>
       </div>
     </div>`;
   }
@@ -631,6 +644,7 @@ class ChallengesPanel extends HTMLElement {
         return;
       case 'copy': navigator.clipboard?.writeText(arg).then(() => this.say(t('ch.qr.copied')), () => this.say(arg)); return;
       case 'print': this.printQr(b); return;
+      case 'save-qr': exportQrSvg(b.closest('.ch-qr'), b.closest('.ch-qr')?.querySelector('b')?.textContent ?? ''); return;
       case 'studio': this._studio = true; this._editing = null; this._builder = null; this._flash = ''; this.render(); return;
       case 'edit': this._studio = true; this._editing = arg; this._builder = null; this._flash = ''; this.render(); return;
       case 'build': this._builder = { step: 1 }; this._studio = false; this._flash = ''; this.render(); return;
@@ -665,11 +679,7 @@ class ChallengesPanel extends HTMLElement {
   /** @param {HTMLElement} b */
   printQr(b) {
     const qr = b.closest('.ch-qr');
-    const w = window.open('', '_blank', 'noopener=no');
-    if (!qr || !w) return;
-    w.document.write(`<!doctype html><title>${esc(t('ch.qr.print'))}</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;font:600 20px system-ui">${qr.querySelector('.ch-qr__code')?.innerHTML ?? ''}<p>${esc(qr.querySelector('b')?.textContent ?? '')}</p></body>`);
-    w.document.close();
-    w.print();
+    printQrElement(qr, qr?.querySelector('b')?.textContent ?? '');
   }
 
   /** @param {Event} e */

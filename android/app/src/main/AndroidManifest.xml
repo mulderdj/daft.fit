@@ -26,6 +26,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="daftfit" android:host="pair" />
+                <data android:scheme="daftfit" android:host="circle" />
+                <data android:scheme="daftfit" android:host="challenge" />
+                <data android:scheme="daftfit" android:host="cp" />
+                <data android:scheme="daftfit" android:host="club" />
+            </intent-filter>
+
         </activity>
 
         <provider

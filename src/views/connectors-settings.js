@@ -8,6 +8,7 @@
 import { xf } from '../functions.js';
 import { connectors as defaultConnectors } from '../connectors/index.js';
 import { t, onLocaleChange } from '../i18n/index.js';
+import { platform as defaultPlatform } from '../platform/index.js';
 
 /** @param {unknown} v */
 function esc(v) {
@@ -49,6 +50,7 @@ class ConnectorsSettings extends HTMLElement {
         super();
         /** @type {typeof defaultConnectors | null} */
         this._controller = null;
+        this._platform = null;
         /** @type {'garmin' | 'intervals' | null} */
         this._busy = null;
         /** @type {{ garmin?: string | null, intervals?: string | null }} */
@@ -207,7 +209,13 @@ class ConnectorsSettings extends HTMLElement {
         }
         const icuError = this._feedback.intervals ?? icu.lastError;
 
+        const plat = this._platform ?? defaultPlatform;
+        const webNotice = !plat.desktop && !plat.android
+            ? `<p class="connector-card__notice connector-card__notice--platform" role="note" data-connectors-web-notice>${esc(t('connectors.webCorsNotice'))}</p>`
+            : '';
+
         this.innerHTML = `
+            ${webNotice}
             <div class="connectors-grid">
                 <article class="connector-card" data-connector="garmin">
                     <div class="connector-card__head">
