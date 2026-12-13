@@ -464,13 +464,21 @@ xf.reg('gps:position', (pos, state) => {
     state.position_long = pos.lon;
 });
 
-// Wake lock session checkpoints
+// Wake lock & lifecycle session checkpoints
 xf.reg('lock:beforeunload', (_, state) => {
-    models.session.backup(state);
+    Promise.resolve(models.session.backup(state)).catch(() => {});
+});
+
+xf.reg('lock:pagehide', (_, state) => {
+    Promise.resolve(models.session.backup(state)).catch(() => {});
+});
+
+xf.reg('lock:hidden', (_, state) => {
+    Promise.resolve(models.session.backup(state)).catch(() => {});
 });
 
 xf.reg('lock:release', (_, state) => {
-    models.session.backup(state);
+    Promise.resolve(models.session.backup(state)).catch(() => {});
 });
 
 // ANT+ device pairing

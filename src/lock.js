@@ -26,6 +26,9 @@ class ScreenWakeLock {
             window.addEventListener('beforeunload', () => {
                 xf.dispatch('lock:beforeunload');
             });
+            window.addEventListener('pagehide', () => {
+                xf.dispatch('lock:pagehide');
+            });
         }
     }
 
@@ -37,6 +40,8 @@ class ScreenWakeLock {
         this.isVisible = this.checkVisibility();
         if (this.isVisible) {
             this.lockScreen();
+        } else {
+            xf.dispatch('lock:hidden');
         }
     }
 

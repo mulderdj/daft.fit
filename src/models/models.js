@@ -601,6 +601,7 @@ class Activity extends BaseModel {
         const record = { id, blob, summary };
 
         await idb.put('activity', record);
+        await Promise.resolve(idb.clear('session')).catch(() => {});
         this.add(summary, dbState.activity);
         xf.dispatch('activity:add', summary);
     }
@@ -808,6 +809,8 @@ class Workouts extends BaseModel {
 
 function createSessionModel() {
     const storeName = 'session';
+    let lastCheckpointedIdx = 0;
+    let nextChunkId = 1;
 
     function dbToSession(dbState) {
         return {
@@ -869,25 +872,84 @@ function createSessionModel() {
         return Object.assign(dbState, snapshot);
     }
 
+    function dbToSessionMeta(dbState, chunkCount, recordCount) {
+        return {
+            ...dbToSession(dbState),
+            id: 0,
+            records: [],
+            chunked: true,
+            chunkCount,
+            recordCount,
+        };
+    }
+
+    function reassembleSnapshot(rows) {
+        if (empty(rows)) return { snapshot: null, maxChunkId: 0 };
+        const meta = rows.find(r => r?.id === 0);
+        if (!meta) return { snapshot: last(rows), maxChunkId: 0 };
+        if (!meta.chunked) return { snapshot: meta, maxChunkId: 0 };
+
+        const limit = typeof meta.chunkCount === 'number' ? meta.chunkCount : Infinity;
+        const chunks = rows
+            .filter(r => typeof r?.id === 'number' && r.id >= 1 && r.id <= limit && Array.isArray(r.records))
+            .sort((a, b) => a.id - b.id);
+        /** @type {any[]} */
+        const records = [];
+        for (const chunk of chunks) {
+            records.push(...chunk.records);
+        }
+        const { id: _id, chunked: _chunked, chunkCount: _chunkCount, recordCount: _recordCount, ...rest } = meta;
+        const maxChunkId = typeof meta.chunkCount === 'number' ? meta.chunkCount : chunks.length;
+        return { snapshot: { ...rest, records }, maxChunkId };
+    }
+
     function backup(dbState) {
-        idb.put(storeName, idb.setId(dbToSession(dbState), 0));
+        const records = Array.isArray(dbState.records) ? dbState.records : [];
+        if (!(dbState.elapsed > 0) && records.length === 0) return Promise.resolve();
+        if (records.length < lastCheckpointedIdx) {
+            lastCheckpointedIdx = 0;
+            nextChunkId = 1;
+        }
+        const delta = records.slice(lastCheckpointedIdx);
+        let chunkId = null;
+        if (delta.length > 0) {
+            chunkId = nextChunkId;
+            nextChunkId += 1;
+            lastCheckpointedIdx = records.length;
+        }
+        const meta = dbToSessionMeta(dbState, nextChunkId - 1, records.length);
+        const writes = [];
+        if (chunkId !== null) {
+            writes.push(Promise.resolve(idb.put(storeName, { id: chunkId, records: delta })));
+        }
+        writes.push(Promise.resolve(idb.put(storeName, meta)));
+        return Promise.all(writes).then(() => undefined);
     }
 
     async function restore(dbState) {
-        const snapshots = (await idb.getAll(storeName)) ?? [];
-        xf.dispatch(`${storeName}:restore`, snapshots);
+        const rows = (await idb.getAll(storeName)) ?? [];
+        const { snapshot, maxChunkId } = reassembleSnapshot(rows);
 
-        if (!empty(snapshots)) {
-            const latest = last(snapshots);
-            if (latest.elapsed > 0) {
-                sessionToDb(dbState, latest);
-            } else {
-                idb.clear(storeName);
+        if (snapshot && snapshot.elapsed > 0) {
+            lastCheckpointedIdx = Array.isArray(snapshot.records) ? snapshot.records.length : 0;
+            nextChunkId = maxChunkId + 1;
+            sessionToDb(dbState, snapshot);
+            xf.dispatch(`${storeName}:restore`, [snapshot]);
+        } else {
+            lastCheckpointedIdx = 0;
+            nextChunkId = 1;
+            if (!empty(rows)) {
+                await Promise.resolve(idb.clear(storeName)).catch(() => {});
             }
+            xf.dispatch(`${storeName}:restore`, []);
         }
     }
 
     function reset(dbState) {
+        lastCheckpointedIdx = 0;
+        nextChunkId = 1;
+        Promise.resolve(idb.clear(storeName)).catch(() => {});
+
         dbState.records = [];
         dbState.workoutRan = false;
         dbState.lap = [];
@@ -975,12 +1037,13 @@ function createSessionModel() {
         dbState.records.push(sample);
         if (!empty(dbState.rrInterval)) {
             dbState.records.push({ time: pad([...dbState.rrInterval], 5, 0xffff) });
+            dbState.rrInterval = [];
         }
 
         dbState.lap.push(sample);
 
         if (equals(dbState.elapsed % 60, 0)) {
-            backup(dbState);
+            Promise.resolve(backup(dbState)).catch(() => {});
         }
     }
 
