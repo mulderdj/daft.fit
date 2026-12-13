@@ -3067,4 +3067,7 @@ export const nl = Object.freeze({
     'vc.atWatts': 'op {w} watt',
     'vc.atPercent': 'op {p} procent helling',
     'rc.wbal': 'W′-balans',
+    'sw.updateAfterRide': 'Update klaar — herlaad na je rit.',
+    'sw.updateReady': 'Update klaar.',
+    'sw.reload': 'Herladen',
 });

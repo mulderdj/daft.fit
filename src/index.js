@@ -1,6 +1,7 @@
 import { platform, startPlatform } from './platform/index.js';
 import { xf } from './functions.js';
-import { initI18n } from './i18n/index.js';
+import { initI18n, t } from './i18n/index.js';
+import { registerServiceWorker } from './sw-register.js';
 import '@daft/ui/components/metric-tile.js';
 import '@daft/ui/components/stat-card.js';
 import '@daft/ui/components/zone-bar.js';
@@ -37,15 +38,13 @@ startVoiceCoach();
 const devServer = Boolean(import.meta.env?.DEV);
 
 function startServiceWorker() {
-    if(!('serviceWorker' in navigator) || platform.native) return;   // the apps carry their files
-    if(devServer) {
-        navigator.serviceWorker.getRegistrations?.()
-            .then(regs => regs.forEach(r => r.unregister())).catch(() => {});
-        return;
-    }
-    navigator.serviceWorker.register('/sw.js', {type: 'module'})
-        .then(() => console.log(':sw :registered'))
-        .catch(err => console.warn(':sw :register', err));   // e.g. an untrusted certificate
+    registerServiceWorker({
+        sw: 'serviceWorker' in navigator ? navigator.serviceWorker : undefined,
+        xf,
+        t,
+        devServer,
+        native: platform.native,
+    });
 }
 
 function start() {

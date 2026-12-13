@@ -3067,4 +3067,7 @@ export const fr = Object.freeze({
     'vc.atWatts': 'à {w} watts',
     'vc.atPercent': 'à {p} pour cent de pente',
     'rc.wbal': 'Réserve W′',
+    'sw.updateAfterRide': 'Mise à jour prête — rechargez après votre sortie.',
+    'sw.updateReady': 'Mise à jour prête.',
+    'sw.reload': 'Recharger',
 });
