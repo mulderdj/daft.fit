@@ -4,6 +4,7 @@
 // and renders a non-blocking live Bluetooth device chooser dialog.
 //
 
+import { xf } from '../functions.js';
 import { t } from '../i18n/index.js';
 
 function readThemeState() {
@@ -103,10 +104,19 @@ function installBluetoothChooser(desktop) {
     });
 }
 
+function installPowerMonitor(desktop) {
+    if(typeof desktop?.onPowerState !== 'function') return () => {};
+    return desktop.onPowerState(state => {
+        if(state === 'suspend') xf.dispatch('lock:hidden');
+        xf.dispatch('desktop:power-state', state);
+    });
+}
+
 const desktop = /** @type {any} */ (typeof window !== 'undefined' ? window : null)?.daftDesktop;
 if(desktop) {
     installDesktopTheme(desktop);
     installBluetoothChooser(desktop);
+    installPowerMonitor(desktop);
 }
 
-export { installDesktopTheme, installBluetoothChooser };
+export { installDesktopTheme, installBluetoothChooser, installPowerMonitor };

@@ -12,6 +12,7 @@
 // renamed into place on close, so a half-written backup never looks finished.
 
 const fs = require('node:fs');
+const fsp = fs.promises;
 const path = require('node:path');
 const crypto = require('node:crypto');
 
@@ -21,7 +22,8 @@ const MAX_CHUNK = 8 * 1024 * 1024;
 function createBackupFolder({ app, dialog, isTrusted, configFile, defaultDir }) {
     const config = configFile ?? path.join(app.getPath('userData'), 'backup-folder.json');
     const fallback = defaultDir ?? path.join(app.getPath('documents'), 'DAFT.fit Backups');
-    const open = new Map();   // id -> {fd, tmp, final}
+    const open = new Map();   // id -> {fh, tmp, final, owner, chain, closed}
+    const watchedSenders = new WeakSet();
 
     const chosen = () => {
         try {
@@ -40,8 +42,42 @@ function createBackupFolder({ app, dialog, isTrusted, configFile, defaultDir }) 
     };
     const guard = fn => (e, ...args) => {
         if (!isTrusted(e)) throw new Error('Not allowed.');
-        return fn(...args);
+        return fn(e, ...args);
     };
+
+    async function cleanupEntry(id, f) {
+        if (open.get(id) !== f) return;
+        open.delete(id);
+        f.closed = true;
+        await f.chain.catch(() => {});
+        try { await f.fh.close(); } catch (_) {}
+        try { await fsp.unlink(f.tmp); } catch (_) {}
+    }
+
+    function cleanupOwner(sender) {
+        const jobs = [];
+        for (const [id, f] of open.entries()) {
+            if (f.owner === sender) jobs.push(cleanupEntry(id, f));
+        }
+        return Promise.all(jobs);
+    }
+
+    function cleanupAll() {
+        const jobs = [];
+        for (const [id, f] of open.entries()) {
+            jobs.push(cleanupEntry(id, f));
+        }
+        return Promise.all(jobs);
+    }
+
+    function watchSender(sender) {
+        if (!sender || typeof sender !== 'object' || watchedSenders.has(sender)) return;
+        watchedSenders.add(sender);
+        if (typeof sender.once === 'function') {
+            sender.once('destroyed', () => { cleanupOwner(sender); });
+            sender.once('render-process-gone', () => { cleanupOwner(sender); });
+        }
+    }
 
     function register(ipcMain) {
         ipcMain.handle('backup:folder', guard(() => dir()));
@@ -51,49 +87,78 @@ function createBackupFolder({ app, dialog, isTrusted, configFile, defaultDir }) 
             save(res.filePaths[0]);
             return res.filePaths[0];
         }));
-        ipcMain.handle('backup:open', guard(name => {
+        ipcMain.handle('backup:open', guard((e, name) => {
             const final = named(name);
-            fs.mkdirSync(path.dirname(final), { recursive: true, mode: 0o700 });
-            const tmp = `${final}.part`;
-            const fd = fs.openSync(tmp, 'w', 0o600);
-            const id = crypto.randomUUID();
-            open.set(id, { fd, tmp, final });
-            return id;
+            return (async () => {
+                await fsp.mkdir(path.dirname(final), { recursive: true, mode: 0o700 });
+                const tmp = `${final}.part`;
+                const fh = await fsp.open(tmp, 'w', 0o600);
+                if (e?.sender?.isDestroyed?.()) {
+                    await fh.close().catch(() => {});
+                    await fsp.unlink(tmp).catch(() => {});
+                    throw new Error('Renderer closed.');
+                }
+                const id = crypto.randomUUID();
+                const entry = { fh, tmp, final, owner: e?.sender ?? null, chain: Promise.resolve(), closed: false };
+                open.set(id, entry);
+                watchSender(e?.sender);
+                return id;
+            })();
         }));
-        ipcMain.handle('backup:chunk', guard((id, part) => {
+        ipcMain.handle('backup:chunk', guard((_e, id, part) => {
             const f = open.get(id);
-            if (!f) throw new Error('No such backup file open.');
+            if (!f || f.closed) throw new Error('No such backup file open.');
             if (!(part instanceof Uint8Array) || part.length > MAX_CHUNK) throw new Error('Bad chunk.');
-            fs.writeSync(f.fd, part);
-            return true;
+            const run = f.chain.then(async () => {
+                if (open.get(id) !== f || f.closed) throw new Error('No such backup file open.');
+                let offset = 0;
+                while (offset < part.length) {
+                    const { bytesWritten } = await f.fh.write(part, offset, part.length - offset);
+                    if (bytesWritten <= 0) throw new Error('Short write.');
+                    offset += bytesWritten;
+                }
+                return true;
+            });
+            f.chain = run.catch(() => {});
+            return run;
         }));
-        ipcMain.handle('backup:close', guard(id => {
+        ipcMain.handle('backup:close', guard((_e, id) => {
             const f = open.get(id);
-            if (!f) throw new Error('No such backup file open.');
+            if (!f || f.closed) throw new Error('No such backup file open.');
+            f.closed = true;
             open.delete(id);
-            fs.fsyncSync(f.fd);
-            fs.closeSync(f.fd);
-            fs.renameSync(f.tmp, f.final);
-            return true;
+            return (async () => {
+                await f.chain.catch(() => {});
+                try {
+                    await f.fh.sync();
+                    await f.fh.close();
+                    await fsp.rename(f.tmp, f.final);
+                    return true;
+                } catch (err) {
+                    try { await f.fh.close(); } catch (_) {}
+                    try { await fsp.unlink(f.tmp); } catch (_) {}
+                    throw err;
+                }
+            })();
         }));
-        ipcMain.handle('backup:abort', guard(id => {
+        ipcMain.handle('backup:abort', guard((_e, id) => {
             const f = open.get(id);
             if (!f) return false;
-            open.delete(id);
-            try { fs.closeSync(f.fd); } catch (_) {}
-            try { fs.unlinkSync(f.tmp); } catch (_) {}
-            return true;
+            return cleanupEntry(id, f).then(() => true);
         }));
-        ipcMain.handle('backup:list', guard(() => {
-            try { return fs.readdirSync(dir()).filter(n => BACKUP_NAME.test(n)); } catch (_) { return []; }
-        }));
-        ipcMain.handle('backup:remove', guard(name => {
-            fs.unlinkSync(named(name));
-            return true;
+        ipcMain.handle('backup:list', guard(() => (async () => {
+            try { return (await fsp.readdir(dir())).filter(n => BACKUP_NAME.test(n)); } catch (_) { return []; }
+        })()));
+        ipcMain.handle('backup:remove', guard((_e, name) => {
+            const final = named(name);
+            return (async () => {
+                await fsp.unlink(final);
+                return true;
+            })();
         }));
     }
 
-    return { register, dir };
+    return { register, dir, cleanupAll };
 }
 
 module.exports = { createBackupFolder, BACKUP_NAME };

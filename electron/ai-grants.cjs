@@ -36,11 +36,15 @@ function createGrants({file, now = Date.now, onChange = () => {}}) {
     // on disk first, then in memory: a key that couldn't be saved doesn't exist
     function save(next) {
         fs.mkdirSync(path.dirname(file), {recursive: true});
-        const tmp = `${file}.tmp`;
-        fs.rmSync(tmp, {force: true});
-        fs.writeFileSync(tmp, JSON.stringify({v: 1, grants: next}, null, 2) + '\n', {mode: 0o600});
-        fs.renameSync(tmp, file);
-        grants = next;
+        const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+        try {
+            fs.writeFileSync(tmp, JSON.stringify({v: 1, grants: next}, null, 2) + '\n', {mode: 0o600});
+            fs.renameSync(tmp, file);
+            grants = next;
+        } catch(err) {
+            try { fs.rmSync(tmp, {force: true}); } catch(_) {}
+            throw err;
+        }
     }
 
     return {
@@ -70,7 +74,12 @@ function createGrants({file, now = Date.now, onChange = () => {}}) {
             if(next.length === grants.length) return false;
             grants = next;           // gone now, even if the disk is full
             onChange();
-            save(next);
+            try {
+                save(next);
+            } catch(err) {
+                console.error(':ai-grants :save', err?.message ?? err);
+                throw err;
+            }
             return true;
         },
 
@@ -80,7 +89,12 @@ function createGrants({file, now = Date.now, onChange = () => {}}) {
             if(next.length === grants.length) return;
             grants = next;
             onChange();
-            save(next);
+            try {
+                save(next);
+            } catch(err) {
+                console.error(':ai-grants :save', err?.message ?? err);
+                throw err;
+            }
         },
 
         /** the grant of a key, or null */

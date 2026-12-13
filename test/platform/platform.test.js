@@ -37,3 +37,22 @@ test('only the platform layer imports Capacitor', () => {
     walk(root);
     expect(offenders).toEqual([]);
 });
+
+test('installPowerMonitor forwards suspend as lock:hidden and emits desktop:power-state', () => {
+    const { xf } = require('../../src/functions.js');
+    const { installPowerMonitor } = require('../../src/platform/desktop.js');
+    let handler = null;
+    const stop = installPowerMonitor({ onPowerState: fn => { handler = fn; return () => { handler = null; }; } });
+    const events = [];
+    const sub1 = xf.sub('lock:hidden', () => events.push('lock:hidden'));
+    const sub2 = xf.sub('desktop:power-state', state => events.push(state));
+    try {
+        handler('suspend');
+        handler('resume');
+        expect(events).toEqual(['lock:hidden', 'suspend', 'resume']);
+    } finally {
+        stop();
+        xf.unsub('lock:hidden', sub1);
+        xf.unsub('desktop:power-state', sub2);
+    }
+});
