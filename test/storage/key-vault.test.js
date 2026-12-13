@@ -2,17 +2,19 @@
  * @jest-environment node
  */
 import { webcrypto } from 'node:crypto';
-import { createKeyVault, webCryptoSealer, safeStorageSealer, keystoreSealer, platformSealers } from '../../src/storage/key-vault.js';
+import { createKeyVault, KeyVaultError, webCryptoSealer, safeStorageSealer, keystoreSealer, platformSealers } from '../../src/storage/key-vault.js';
 
 const KEY = 'daftfit:nostr:identity.v1';
 const record = (hex = 'ab'.repeat(32)) => JSON.stringify({secretKeyHex: hex, pubkey: `pub-${hex.slice(0, 4)}`, createdAt: 1});
 
 function memory(initial = {}) {
     const map = new Map(Object.entries(initial));
+    const writes = [];
     return {
         map,
+        writes,
         getItem: k => (map.has(k) ? map.get(k) : null),
-        setItem: (k, v) => { map.set(k, String(v)); },
+        setItem: (k, v) => { writes.push([k, String(v)]); map.set(k, String(v)); },
         removeItem: k => { map.delete(k); },
     };
 }
@@ -112,64 +114,88 @@ describe('the key vault', () => {
         expect(reopened.getItem(KEY)).toBe(record());
     });
 
-    test('a new key is stored at once, then replaced by its sealed record', async () => {
+    test('setSecret seals BEFORE touching storage: zero plaintext ever reaches base.setItem', async () => {
         const base = memory();
         const vault = createKeyVault(base, {isSecret, sealers: [fakeSealer('webcrypto')]});
-        vault.setItem(KEY, record('cd'.repeat(32)));
-        expect(base.getItem(KEY)).toBe(record('cd'.repeat(32)));   // never only in memory
-        await vault.settled();
+        const secret = 'cd'.repeat(32);
+        await vault.setSecret(KEY, record(secret));
+        expect(base.writes).toHaveLength(1);
+        expect(base.writes[0][1]).not.toContain(secret);
         expect(JSON.parse(base.getItem(KEY)).sealed.kind).toBe('webcrypto');
-        expect(vault.getItem(KEY)).toBe(record('cd'.repeat(32)));
+        expect(vault.getItem(KEY)).toBe(record(secret));
     });
 
-    test('sealing that fails, or opens to another key, leaves the key in plain text', async () => {
+    test('synchronous setItem on a secret key is forbidden and writes nothing', () => {
+        const base = memory();
+        const vault = createKeyVault(base, {isSecret, sealers: [fakeSealer('webcrypto')]});
+        expect(() => vault.setItem(KEY, record())).toThrow(KeyVaultError);
+        expect(base.writes).toEqual([]);
+        expect(base.getItem(KEY)).toBeNull();
+    });
+
+    test('setSecret fails closed when no sealer exists or sealing fails (no plaintext fallback)', async () => {
+        const noSealerBase = memory();
+        const noSealerVault = createKeyVault(noSealerBase, {isSecret});
+        await expect(noSealerVault.setSecret(KEY, record())).rejects.toMatchObject({code: 'no-sealer'});
+        expect(noSealerBase.writes).toEqual([]);
+
         for(const sealer of [fakeSealer('keystore', {failSeal: true}), fakeSealer('keystore', {wrongOpen: true})]) {
-            const base = memory({[KEY]: record()});
+            const base = memory();
             const vault = createKeyVault(base, {isSecret, sealers: [sealer]});
-            expect(await vault.open(KEY)).toBe('plain');
-            expect(base.getItem(KEY)).toBe(record());
+            await expect(vault.setSecret(KEY, record())).rejects.toMatchObject({code: 'seal-failed'});
+            expect(base.writes).toEqual([]);
+            expect(vault.getItem(KEY)).toBeNull();
+        }
+    });
+
+    test('legacy plaintext migration reports unsealed when sealer fails, keeping existing key readable in memory', async () => {
+        for(const sealers of [[], [fakeSealer('keystore', {failSeal: true})], [fakeSealer('keystore', {wrongOpen: true})]]) {
+            const base = memory({[KEY]: record()});
+            const vault = createKeyVault(base, {isSecret, sealers});
+            expect(await vault.open(KEY)).toBe('unsealed');
             expect(vault.getItem(KEY)).toBe(record());
         }
     });
 
-    test('no sealer at all: plain text, as before', async () => {
-        const base = memory({[KEY]: record()});
-        const vault = createKeyVault(base, {isSecret});
-        expect(await vault.open(KEY)).toBe('plain');
-        expect(vault.kind).toBe('none');
-        expect(base.getItem(KEY)).toBe(record());
-    });
-
-    test('a sealed key that cannot be opened is set aside, never overwritten', async () => {
+    test('a sealed key that cannot be opened is set aside when recovering, never overwritten', async () => {
         const sealed = JSON.stringify({v: 2, pubkey: 'pub-old', createdAt: 1, sealed: {kind: 'keystore', data: 'x'}});
         const base = memory({[KEY]: sealed});
-        const vault = createKeyVault(base, {isSecret, sealers: [fakeSealer('keystore', {failOpen: true})]});
-        expect(await vault.open(KEY)).toBe('locked');
-        expect(vault.getItem(KEY)).toBeNull();
-        vault.setItem(KEY, record());
+        const failing = createKeyVault(base, {isSecret, sealers: [fakeSealer('keystore', {failOpen: true})]});
+        expect(await failing.open(KEY)).toBe('locked');
+        expect(failing.getItem(KEY)).toBeNull();
+        failing.useSealers([fakeSealer('webcrypto')]);
+        await failing.setSecret(KEY, record());
         const aside = [...base.map.keys()].find(k => k.startsWith(`${KEY}.unopened.`));
         expect(base.getItem(aside)).toBe(sealed);
     });
 
-    test('Recover Account over another key keeps the old one aside, as it was stored', async () => {
-        const base = memory();
+    test('Recover Account over another key seals .replaced.* backups (including legacy plaintext) and open() migrates legacy .replaced.*', async () => {
+        const oldHex = 'ab'.repeat(32);
+        const newHex = 'cd'.repeat(32);
+        const legacyReplacedKey = `${KEY}.replaced.100`;
+        const base = memory({[KEY]: record(oldHex), [legacyReplacedKey]: record('11'.repeat(32))});
         const vault = createKeyVault(base, {isSecret, sealers: [fakeSealer('keystore')]});
-        vault.setItem(KEY, record());
-        await vault.settled();
-        const sealedOld = base.getItem(KEY);
-        vault.setItem(KEY, record('cd'.repeat(32)));
-        await vault.settled();
-        const aside = [...base.map.keys()].find(k => k.startsWith(`${KEY}.replaced.`));
-        expect(base.getItem(aside)).toBe(sealedOld);
-        expect(vault.getItem(KEY)).toBe(record('cd'.repeat(32)));
-        vault.setItem(KEY, record('cd'.repeat(32)));   // the same key again: nothing set aside
-        expect([...base.map.keys()].filter(k => k.includes('.replaced.'))).toHaveLength(1);
+
+        // Replacing before open() still seals the old plaintext record before storing it in .replaced.*
+        await vault.setSecret(KEY, record(newHex));
+        const replacedKeys = [...base.map.keys()].filter(k => k.startsWith(`${KEY}.replaced.`) && k !== legacyReplacedKey);
+        expect(replacedKeys).toHaveLength(1);
+        expect(base.getItem(replacedKeys[0])).not.toContain(oldHex);
+        expect(JSON.parse(base.getItem(replacedKeys[0])).sealed.kind).toBe('keystore');
+
+        // open() also sweeps and seals any legacy plaintext .replaced.* keys from older app versions
+        expect(await vault.open(KEY)).toBe('opened');
+        expect(base.getItem(legacyReplacedKey)).not.toContain('11'.repeat(16));
+        expect(JSON.parse(base.getItem(legacyReplacedKey)).sealed.kind).toBe('keystore');
+
+        // Setting the same key again sets nothing else aside
+        await vault.setSecret(KEY, record(newHex));
+        expect([...base.map.keys()].filter(k => k.includes('.replaced.'))).toHaveLength(2);
     });
 
     test('a key sealed by another sealer on this device still opens', async () => {
         const base = memory();
-        createKeyVault(base, {isSecret, sealers: [fakeSealer('webcrypto')]}).setItem(KEY, record());
-        await new Promise(r => setTimeout(r, 0));
+        await createKeyVault(base, {isSecret, sealers: [fakeSealer('webcrypto')]}).setSecret(KEY, record());
         const vault = createKeyVault(base, {isSecret, sealers: [fakeSealer('safeStorage'), fakeSealer('webcrypto')]});
         expect(await vault.open(KEY)).toBe('opened');
         expect(vault.getItem(KEY)).toBe(record());
@@ -180,9 +206,8 @@ describe('the key vault', () => {
         const vault = createKeyVault(base, {isSecret, sealers: [fakeSealer('keystore')]});
         vault.setItem('daftfit:nostr:endpoints.v1', '{"relays":[]}');
         expect(base.getItem('daftfit:nostr:endpoints.v1')).toBe('{"relays":[]}');
-        vault.setItem(`rider:r2:${KEY}`, record('ef'.repeat(32)));
-        vault.setItem(KEY, record());
-        await vault.settled();
+        await vault.setSecret(`rider:r2:${KEY}`, record('ef'.repeat(32)));
+        await vault.setSecret(KEY, record());
         expect(vault.getItem(`rider:r2:${KEY}`)).toBe(record('ef'.repeat(32)));
         expect(vault.getItem(KEY)).toBe(record());
         vault.removeItem(KEY);

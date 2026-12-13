@@ -82,14 +82,31 @@ function createDeviceKeyStore(storage) {
     if (!rec || !HEX64.test(rec.secretKeyHex ?? '') || getPublicKey(hexToBytes(rec.secretKeyHex)) !== rec.pubkey) return null;
     return rec;
   }
+  function freshRecord() {
+    const sk = generateSecretKey();
+    return { pubkey: getPublicKey(sk), secretKeyHex: bytesToHex(sk), createdAt: Math.floor(Date.now() / 1000), kind: 'device' };
+  }
   return Object.freeze({
     /** @returns {{pubkey: string, secretKey: Uint8Array}} */
     ensure() {
       let rec = read();
       if (!rec) {
-        const sk = generateSecretKey();
-        rec = { pubkey: getPublicKey(sk), secretKeyHex: bytesToHex(sk), createdAt: Math.floor(Date.now() / 1000), kind: 'device' };
+        rec = freshRecord();
         storage.setItem(DEVICE_KEY, JSON.stringify(rec));
+      }
+      return { pubkey: rec.pubkey, secretKey: hexToBytes(rec.secretKeyHex) };
+    },
+    /** @returns {Promise<{pubkey: string, secretKey: Uint8Array}>} */
+    async ensureAsync() {
+      let rec = read();
+      if (!rec) {
+        rec = freshRecord();
+        const json = JSON.stringify(rec);
+        if (typeof /** @type {any} */ (storage).setSecret === 'function') {
+          await /** @type {any} */ (storage).setSecret(DEVICE_KEY, json);
+        } else {
+          storage.setItem(DEVICE_KEY, json);
+        }
       }
       return { pubkey: rec.pubkey, secretKey: hexToBytes(rec.secretKeyHex) };
     },
@@ -817,15 +834,14 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
     });
     transport.onClose((reason) => (closed ? closed(reason) : failed(reason ?? new PairingError('closed', 'The phone disconnected'))));
 
-    try {
-      const keys = deviceKeys.ensure();
+    (async () => {
+      const keys = await (deviceKeys.ensureAsync ? deviceKeys.ensureAsync() : deviceKeys.ensure());
+      if (done) { keys.secretKey.fill(0); return; }
       pairing = createComputerPairing({ uri, deviceSecretKey: keys.secretKey, deviceName, now });
       keys.secretKey.fill(0);
       onStatus({ state: 'confirm-code', code: pairing.code, hosts: pairing.pin.hosts });
       transport.send(pairing.hello);
-    } catch (err) {
-      failed(err);
-    }
+    })().catch(failed);
   });
 }
 
@@ -849,6 +865,7 @@ function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus
     const record = phones.get(rider);
     /** @type {ReturnType<typeof createComputerSignIn> | null} */
     let signIn = null;
+    let signingIn = false;
     let done = false;
     /** @type {((frame: any) => void) | null} */
     let forward = null;
@@ -868,12 +885,14 @@ function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus
     transport.onMessage((msg) => {
       if (forward) return forward(msg);
       if (done) return;
-      try {
+      (async () => {
         const refused = closedError(msg);
         if (refused) throw refused;
         if (msg?.type === 'error') throw new PairingError('not-allowed', 'The phone refused this computer');
         if (!signIn) {
-          const keys = deviceKeys.ensure();
+          if (signingIn) return;
+          signingIn = true;
+          const keys = await (deviceKeys.ensureAsync ? deviceKeys.ensureAsync() : deviceKeys.ensure());
           try {
             signIn = createComputerSignIn({
               message: msg, fingerprint: fromBase64Url(record.pin.fingerprint, 32), grantId: record.grantId, rider, deviceSecretKey: keys.secretKey,
@@ -881,7 +900,7 @@ function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus
           } finally {
             keys.secretKey.fill(0);
           }
-          transport.send(signIn.reply);
+          if (!done) transport.send(signIn.reply);
           return;
         }
         const { welcome, channel } = signIn.open(msg);
@@ -900,9 +919,7 @@ function signInToPhone({ rider, deviceKeys, transport, phones, replica, onStatus
           onStatus({ state: 'connected', scopes: welcome.grant.scopes });
           resolve({ sync, scopes: welcome.grant.scopes });
         }).catch((err) => { sync.stop(); reject(err); });
-      } catch (err) {
-        failed(err);
-      }
+      })().catch(failed);
     });
     transport.onClose((reason) => (closed ? closed(reason) : failed(reason ?? new PairingError('closed', 'The phone disconnected'))));
 

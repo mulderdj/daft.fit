@@ -37,12 +37,33 @@ const replica = createReplicaStore({ kv: idbKeyValue('daftfit-replica') });
 // keys, relays and grants belong to the rider, like their own database: one
 // identity per rider. The first rider keeps the unscoped keys from before.
 let unlocked = false;   // unlockDaftIdentity() has run
+/** @type {'unlocking' | 'ready' | 'locked' | 'no-sealer'} */
+let vaultState = 'unlocking';
+
+function getVaultStatus() {
+  if (!unlocked) return 'unlocking';
+  if (keyVault.isLocked(riders.key(IDENTITY_KEY))) return 'locked';
+  return vaultState;
+}
+
+let creating = false;
+
 const riderStorage = {
-  isLocked: (k) => !unlocked || keyVault.isLocked(riders.key(k)),
+  isLocked: (k) => (!unlocked && !creating) || keyVault.isLocked(riders.key(k)),
   getItem: (k) => keyVault.getItem(riders.key(k)),
   setItem: (k, v) => keyVault.setItem(riders.key(k), v),
+  setSecret: async (k, v) => {
+    await keyVault.setSecret(riders.key(k), v);
+    if (k === IDENTITY_KEY && vaultState !== 'ready') {
+      vaultState = 'ready';
+      xf.dispatch('daft:vault-state', vaultState);
+      xf.dispatch('daft:identity');
+    }
+  },
   removeItem: (k) => keyVault.removeItem(riders.key(k)),
 };
+
+const daftBackend = createDaftBackendController({ storage: riderStorage });
 
 // before the app starts: this platform's sealers, and the current rider's
 // key opened (or, stored in plain text by an older version, sealed). Views
@@ -51,14 +72,40 @@ async function unlockDaftIdentity() {
   try {
     keyVault.useSealers(await platformSealers(platform));
     await keyVault.open(DEVICE_KEY);
-    return await keyVault.open(riders.key(IDENTITY_KEY));
+    const status = await keyVault.open(riders.key(IDENTITY_KEY));
+    if (status === 'opened' || status === 'sealed') {
+      vaultState = 'ready';
+    } else if (status === 'locked') {
+      vaultState = 'locked';
+    } else if (status === 'unsealed') {
+      vaultState = 'no-sealer';
+    } else if (status === 'none') {
+      if (keyVault.kind === 'none') {
+        vaultState = 'no-sealer';
+      } else {
+        try {
+          creating = true;
+          await daftBackend.identity.ensureIdentityAsync();
+          vaultState = 'ready';
+        } catch (err) {
+          console.warn(':key-vault :create', err);
+          vaultState = 'no-sealer';
+        } finally {
+          creating = false;
+        }
+      }
+    }
+    return status;
   } finally {
     unlocked = true;
+    xf.dispatch('daft:vault-state', vaultState);
     xf.dispatch('daft:identity');
   }
 }
 
-const daftBackend = createDaftBackendController({ storage: riderStorage });
+function retryUnlockDaftIdentity() {
+  return unlockDaftIdentity();
+}
 
 // Phase 9: the rider's own relays, Blossom servers and outbox. The key is
 // read from the opened identity at the moment of signing, never kept.
@@ -196,6 +243,8 @@ export {
   pairedPhones,
   replica,
   unlockDaftIdentity,
+  retryUnlockDaftIdentity,
+  getVaultStatus,
   startDaftBackend,
   publishRideToDaft,
 };

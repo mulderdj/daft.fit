@@ -345,6 +345,32 @@ athlete-profile hr-thresholds {
 .rm--ai-new .input { flex: 1; min-width: 0; }
 .rm--mono { font-family: var(--font-mono); font-size: var(--text-s); }
 
+.rm--vault-banner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-block: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+    border: var(--line-w) solid var(--warn);
+    border-radius: var(--radius-s);
+    background-color: var(--surface-2);
+}
+
+.rm--vault-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-weight: var(--weight-bold);
+}
+
+.rm--vault-head svg {
+    width: var(--icon);
+    height: var(--icon);
+    flex: none;
+    fill: currentColor;
+}
+
 .rm--svc-body {
     display: flex;
     flex-direction: column;

@@ -51,7 +51,8 @@ describe('<welcome-screen>', () => {
         expect(dialog(mount()).hasAttribute('open')).toBe(false);
     });
 
-    test('Recover Account: the backup and its passphrase bring the account back', () => {
+    test('Recover Account: the backup and its passphrase bring the account back', async () => {
+        mockImport.mockResolvedValueOnce({pubkey: 'pub-1'});
         const el = mount();
         const recovered = jest.fn();
         xf.sub('daft:account:recovered', recovered);
@@ -60,19 +61,21 @@ describe('<welcome-screen>', () => {
         form.querySelector('[name="backup"]').value = '  ncryptsec1abc  ';
         form.querySelector('[name="passphrase"]').value = 'correct horse';
         form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        await new Promise(r => setTimeout(r, 0));
         expect(mockImport).toHaveBeenCalledWith('ncryptsec1abc', 'correct horse');
         expect(dialog(el).hasAttribute('open')).toBe(false);
         expect(recovered).toHaveBeenCalledWith('pub-1');
     });
 
-    test('a backup and passphrase that don\'t match say so and stay open', () => {
-        mockImport.mockImplementation(() => { throw new Error('bad'); });
+    test('a backup and passphrase that don\'t match say so and stay open', async () => {
+        mockImport.mockRejectedValueOnce(new Error('bad'));
         const el = mount();
         el.querySelector('[data-recover]').click();
         const form = el.querySelector('[data-form="recover"]');
         form.querySelector('[name="backup"]').value = 'ncryptsec1abc';
         form.querySelector('[name="passphrase"]').value = 'wrong';
         form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        await new Promise(r => setTimeout(r, 0));
         expect(el.querySelector('.welcome__error').hidden).toBe(false);
         expect(el.querySelector('.welcome__error').textContent).toMatch(/don't match/);
         expect(dialog(el).hasAttribute('open')).toBe(true);

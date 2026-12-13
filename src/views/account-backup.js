@@ -11,6 +11,7 @@ import { riders } from '../riders.js';
 import { xf } from '../functions.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
+import { vaultBannerHtml, handleVaultBannerClick } from './vault-banner.js';
 
 class AccountBackup extends HTMLElement {
     connectedCallback() {
@@ -21,6 +22,7 @@ class AccountBackup extends HTMLElement {
         this.addEventListener('click', e => this.onClick(e), signal);
         this.addEventListener('submit', e => this.onSubmit(e), signal);
         xf.sub('daft:identity', () => this.render(), signal);
+        xf.sub('daft:vault-state', () => this.render(), signal);
         this._offLocale = onLocaleChange(() => this.render());
         this.render();
     }
@@ -35,6 +37,12 @@ class AccountBackup extends HTMLElement {
 
     /** @param {Event} e */
     async onClick(e) {
+        if (await handleVaultBannerClick(e, {
+            onFocusRecover: () => /** @type {HTMLElement | null} */ (this.querySelector('[data-backup-form="import"] [name="ncryptsec"]'))?.focus(),
+        })) {
+            this.render();
+            return;
+        }
         const btn = /** @type {Element} */ (e.target).closest('[data-backup-act]');
         if(btn?.getAttribute('data-backup-act') !== 'copy-pubkey') return;
         const pk = daftBackend.identity.ensureIdentity().pubkey;
@@ -44,7 +52,7 @@ class AccountBackup extends HTMLElement {
     }
 
     /** @param {Event} e */
-    onSubmit(e) {
+    async onSubmit(e) {
         e.preventDefault();
         const form = /** @type {HTMLFormElement} */ (e.target);
         const kind = form.getAttribute('data-backup-form');
@@ -54,7 +62,7 @@ class AccountBackup extends HTMLElement {
                 this._backupOutput = daftBackend.identity.exportBackup(String(fd.get('backupPassword') || ''), 16);
                 this._flash = t('rider.backupGenerated');
             } else if(kind === 'import') {
-                const restored = daftBackend.identity.importBackup(String(fd.get('ncryptsec') || '').trim(), String(fd.get('restorePassword') || ''));
+                const restored = await daftBackend.identity.importBackup(String(fd.get('ncryptsec') || '').trim(), String(fd.get('restorePassword') || ''));
                 this._flash = t('rider.restoredIdentity', {pubkey: restored.pubkey.slice(0, 12)});
             } else return;
         } catch(err) {
@@ -67,6 +75,7 @@ class AccountBackup extends HTMLElement {
         let pubkey = '';   // no ID until the key is opened; Recover works without it
         try { pubkey = daftBackend.identity.ensureIdentity().pubkey; } catch(_) { /* locked */ }
         this.innerHTML = `
+            ${vaultBannerHtml({ showRecoverLink: false })}
             <p class="rm--note">${esc(t('rider.accountKeptLocal', {name: riders.current().name}))}</p>
             ${this._flash ? `<p class="rm--note" role="status"><b>${esc(this._flash)}</b></p>` : ''}
             <h3 class="rm--h">${esc(t('rider.backupRecoverTitle'))}</h3>

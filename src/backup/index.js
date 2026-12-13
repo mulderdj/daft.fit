@@ -84,7 +84,7 @@ function createBackups({identity, riders, local, durable, idb, vault, app = '', 
             beforeRestore = file.name;
         }
         const result = await applyRider(opened.payload, riderDeps());
-        identity.setSecretKey(opened.secretKey);
+        await identity.setSecretKey(opened.secretKey);
         durable.setItem(riders.key(NCRYPTSEC_KEY), JSON.stringify({ncryptsec: opened.ncryptsec, pubkey: opened.pubkey}));
         applyProfile(opened);
         return {...result, pubkey: opened.pubkey, createdAt: opened.header.createdAt, beforeRestore};

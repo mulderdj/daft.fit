@@ -5,14 +5,14 @@ import { bytesToHex } from 'nostr-tools/utils';
 import { createDaftBackendController } from '../src/daft-backend/backend.js';
 import { renderQrSvg } from '../src/daft-backend/qr-code.js';
 
-test('NIP-49 ncryptsec backup/restore round-trip', () => {
+test('NIP-49 ncryptsec backup/restore round-trip', async () => {
   const backend = createDaftBackendController();
   const original = backend.identity.ensureIdentity();
   const backup = backend.identity.exportBackup('correct-horse-battery-staple', 16);
   assert.ok(backup.startsWith('ncryptsec1'));
 
   const fresh = createDaftBackendController();
-  const restored = fresh.identity.importBackup(backup, 'correct-horse-battery-staple');
+  const restored = await fresh.identity.importBackup(backup, 'correct-horse-battery-staple');
   assert.equal(restored.pubkey, original.pubkey);
   assert.equal(bytesToHex(restored.secretKey), original.secretKeyHex);
 });

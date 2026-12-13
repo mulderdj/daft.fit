@@ -308,12 +308,13 @@ test('the device key is this computer\'s own, stable, and sealed at rest in a ke
   const sealer = { kind: 'test', seal: async (t) => Buffer.from(t).toString('base64').split('').reverse().join(''), open: async (d) => Buffer.from(d.split('').reverse().join(''), 'base64').toString() };
   const vault = createKeyVault(base, { isSecret: (k) => k === DEVICE_KEY, sealers: [sealer] });
   const keys = createDeviceKeyStore(vault);
-  const a = keys.ensure();
+  assert.throws(() => keys.ensure(), /plain-write-forbidden|setSecret/);
+  assert.equal(base.getItem(DEVICE_KEY), null);
+  const a = await keys.ensureAsync();
   assert.equal(keys.ensure().pubkey, a.pubkey);
   assert.notEqual(a.pubkey, riderPubkey);
-  await vault.settled();
   const stored = JSON.parse(base.getItem(DEVICE_KEY));
-  assert.ok(stored.sealed, 'sealed at rest');
+  assert.ok(stored.sealed, 'sealed at rest immediately without intermediate plaintext write');
   assert.equal(stored.secretKeyHex, undefined);
   assert.equal(stored.pubkey, a.pubkey);
   // reopened by a fresh vault, the same key

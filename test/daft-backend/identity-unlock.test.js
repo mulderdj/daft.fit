@@ -52,16 +52,23 @@ describe('the rider\'s key while the app starts', () => {
         expect(app.daftBackend.identity.ensureIdentity().pubkey).toMatch(/^[0-9a-f]{64}$/);
     });
 
-    test('a key that can\'t be opened is kept, and the app still starts', async () => {
-        await storedRider();
+    test('a key that can\'t be opened reports locked vault status, keeps the record, and unlocks on retry', async () => {
+        const pubkey = await storedRider();
         const before = localStorage.getItem(IDENTITY);
         mockSealer.fail = true;
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
         const app = load();
+        expect(app.getVaultStatus()).toBe('unlocking');
         await app.unlockDaftIdentity();
+        expect(app.getVaultStatus()).toBe('locked');
         expect(() => app.startDaftBackend()).not.toThrow();
         expect(() => app.daftBackend.identity.ensureIdentity()).toThrow(/locked/);
         expect(localStorage.getItem(IDENTITY)).toBe(before);
+
+        mockSealer.fail = false;
+        await app.retryUnlockDaftIdentity();
+        expect(app.getVaultStatus()).toBe('ready');
+        expect(app.daftBackend.identity.ensureIdentity().pubkey).toBe(pubkey);
         warn.mockRestore();
     });
 });

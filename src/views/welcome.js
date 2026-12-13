@@ -152,18 +152,19 @@ class WelcomeScreen extends HTMLElement {
         }
     }
 
-    onSubmit(e) {
+    async onSubmit(e) {
         const form = /** @type {HTMLFormElement} */ (/** @type {HTMLElement} */ (e.target).closest('form'));
         if(!form) return;
         e.preventDefault();
         if(form.dataset.form === 'restore-file') { this.restoreFile(form); return; }
         const data = /** @type {Record<string, string>} */ (Object.fromEntries(new FormData(form).entries()));
         try {
-            daftBackend.identity.importBackup(String(data.backup ?? '').trim(), String(data.passphrase ?? ''));
+            const restored = await daftBackend.identity.importBackup(String(data.backup ?? '').trim(), String(data.passphrase ?? ''));
             this.skip();
-            xf.dispatch('daft:account:recovered', daftBackend.identity.getIdentity()?.pubkey);
+            xf.dispatch('daft:account:recovered', restored?.pubkey ?? daftBackend.identity.getIdentity()?.pubkey);
         } catch(err) {
-            this.say(t('welcome.mismatch'));
+            const code = /** @type {any} */ (err)?.code;
+            this.say(code === 'no-sealer' || code === 'seal-failed' ? t('rider.vaultUnavailable') : t('welcome.mismatch'));
         }
     }
 }
