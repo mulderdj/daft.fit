@@ -10,7 +10,12 @@ jest.mock('../../src/daft-backend/index.js', () => ({
 }));
 
 const mockRestore = jest.fn();
-jest.mock('../../src/backup/app.js', () => ({backups: {restoreBackup: (...a) => mockRestore(...a)}}));
+const mockConfirm = jest.fn(async () => true);
+jest.mock('../../src/backup/app.js', () => ({backups: {
+    restoreBackup: (...a) => mockRestore(...a),
+    readHeader: () => ({riderName: 'DJ'}),
+}}));
+jest.mock('../../src/views/confirm.js', () => ({confirmAction: (...a) => mockConfirm(...a)}));
 
 const { xf } = require('../../src/functions.js');
 const { welcomeMode, SKIPPED } = require('../../src/views/welcome.js');
@@ -32,6 +37,9 @@ describe('<welcome-screen>', () => {
     beforeEach(() => {
         localStorage.clear();
         mockImport.mockReset();
+        mockRestore.mockReset();
+        mockConfirm.mockReset();
+        mockConfirm.mockResolvedValue(true);
     });
     afterEach(() => { document.body.innerHTML = ''; });
 
@@ -106,5 +114,36 @@ describe('<welcome-screen>', () => {
         fd.mockRestore();
         expect(mockRestore).toHaveBeenCalledTimes(1);
         expect(el.querySelector('.welcome__error').textContent).toContain('does not open this backup');
+    });
+
+    test('restoring from welcome prompts before overwriting existing unbacked data', async () => {
+        const el = mount();
+        el.querySelector('[data-recover]').click();
+        const form = el.querySelector('[data-form="restore-file"]');
+        const file = new File(['{"daftBackup":1}\n'], 'b.daftbackup');
+        file.arrayBuffer ??= async () => new TextEncoder().encode('x').buffer;
+        const fd = jest.spyOn(window, 'FormData').mockImplementation(function() { return {get: k => k === 'file' ? file : 'right passphrase'}; });
+        const unbacked = new Error('unbacked'); unbacked.code = 'unbacked-data';
+
+        mockRestore.mockRejectedValueOnce(unbacked);
+        mockConfirm.mockResolvedValueOnce(false);
+        form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        await new Promise(r => setTimeout(r, 10));
+        expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('no automatic safety copy'),
+            confirmLabel: 'Replace existing data',
+            danger: true,
+        }));
+        expect(mockRestore).toHaveBeenCalledTimes(1);
+        expect(el.querySelector('.welcome__error').hidden).toBe(true);
+
+        mockRestore.mockRejectedValueOnce(unbacked).mockResolvedValueOnce({connectorsFailed: []});
+        mockConfirm.mockResolvedValueOnce(true);
+        form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+        await new Promise(r => setTimeout(r, 10));
+        fd.mockRestore();
+        expect(mockRestore).toHaveBeenCalledTimes(3);
+        expect(mockRestore).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'right passphrase', {forceOverwrite: true});
+        expect(el.querySelector('.welcome__error').textContent).toContain('Restored.');
     });
 });

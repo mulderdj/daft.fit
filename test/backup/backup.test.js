@@ -31,6 +31,17 @@ function memIdb(initial = {}) {
         getAll: async (s) => [...(stores.get(s) ?? [])],
         clear: async (s) => { stores.set(s, []); },
         put: async (s, row) => { const l = stores.get(s) ?? []; l.push(row); stores.set(s, l); },
+        replaceStoresAtomically: async (storesList, dataByStore) => {
+            let count = 0;
+            const next = new Map();
+            for(const s of storesList) {
+                const rows = dataByStore?.[s] ?? [];
+                next.set(s, [...rows]);
+                count += rows.length;
+            }
+            for(const [s, rows] of next) stores.set(s, rows);
+            return count;
+        },
         rows: (s) => stores.get(s) ?? [],
     };
 }
@@ -166,7 +177,10 @@ describe('createBackups', () => {
         expect(new TextDecoder().decode(bytes)).not.toContain('garmin-key-123');
 
         const b = device({riderId: 'default', local: {'ftp': '200', 'old-only': 'y', 'rider:zz:ftp': '150', 'daftfit:paired-phones.v1': '[2]'}, idb: {activity: [{id: 'old'}]}, vault: {intervals: {secrets: {apiKey: 'iv'}}}});
-        const res = await b.backups.restoreBackup(bytes, PASS);
+        await expect(b.backups.restoreBackup(bytes, PASS)).rejects.toMatchObject({code: 'unbacked-data'});
+        expect(b.local.dump().ftp).toBe('200');
+        expect(b.idb.rows('activity').map(r => r.id)).toEqual(['old']);
+        const res = await b.backups.restoreBackup(bytes, PASS, {forceOverwrite: true});
 
         expect(res).toMatchObject({pubkey: derivePublicKey(sk), connectorsRestored: ['garmin'], connectorsFailed: [], beforeRestore: null});
         expect(b.identity.setSecretKey).toHaveBeenCalledWith(sk);
@@ -250,6 +264,73 @@ describe('createBackups', () => {
         const saved = hook.mock.calls[0][0].bytes;
         const back = await openBackupFile(saved, 'another long passphrase');
         expect(back.payload.idb.bikes).toEqual([{id: 'mine'}]);
+    });
+
+    test('IDB QuotaExceededError aborts restore cleanly without changing existing data or key', async () => {
+        const a = device({local: {ftp: '300'}, idb: {bikes: [{id: 'new-bike'}]}});
+        a.backups.setPassphrase(PASS);
+        const {bytes} = await a.backups.createBackup();
+
+        const b = device({local: {ftp: '200', keep: 'yes'}, idb: {bikes: [{id: 'mine'}]}});
+        const oldPubkey = b.identity.ensureIdentity().pubkey;
+        b.backups.setPassphrase('b passphrase here');
+        const oldNcryptsec = b.local.getItem(NCRYPTSEC_KEY);
+        b.idb.replaceStoresAtomically = async () => {
+            const err = new Error('Quota exceeded');
+            err.name = 'QuotaExceededError';
+            throw err;
+        };
+
+        await expect(b.backups.restoreBackup(bytes, PASS, {forceOverwrite: true})).rejects.toThrow(/Quota exceeded/);
+        expect(b.local.dump().ftp).toBe('200');
+        expect(b.local.dump().keep).toBe('yes');
+        expect(b.local.getItem(NCRYPTSEC_KEY)).toBe(oldNcryptsec);
+        expect(b.idb.rows('bikes')).toEqual([{id: 'mine'}]);
+        expect(b.identity.ensureIdentity().pubkey).toBe(oldPubkey);
+    });
+
+    test('localStorage QuotaExceededError rolls back localStorage, IDB, NCRYPTSEC_KEY, and identity key', async () => {
+        const a = device({local: {ftp: '300', weight: 'x'.repeat(200)}, idb: {bikes: [{id: 'new-bike'}]}});
+        a.backups.setPassphrase(PASS);
+        const {bytes} = await a.backups.createBackup();
+
+        const b = device({local: {ftp: '200', old: 'keep'}, idb: {bikes: [{id: 'mine'}]}});
+        const oldPubkey = b.identity.ensureIdentity().pubkey;
+        b.backups.setPassphrase('b passphrase here');
+        const oldNcryptsec = b.local.getItem(NCRYPTSEC_KEY);
+
+        const origSetItem = b.durable.setItem.bind(b.durable);
+        b.durable.setItem = (k, v) => {
+            if(k !== NCRYPTSEC_KEY && String(v).length > 100) {
+                const err = new Error('QuotaExceededError');
+                err.name = 'QuotaExceededError';
+                throw err;
+            }
+            return origSetItem(k, v);
+        };
+
+        await expect(b.backups.restoreBackup(bytes, PASS, {forceOverwrite: true})).rejects.toThrow(/QuotaExceededError/);
+        expect(b.local.dump().ftp).toBe('200');
+        expect(b.local.dump().old).toBe('keep');
+        expect(b.local.dump().weight).toBeUndefined();
+        expect(b.local.getItem(NCRYPTSEC_KEY)).toBe(oldNcryptsec);
+        expect(b.idb.rows('bikes')).toEqual([{id: 'mine'}]);
+        expect(b.identity.ensureIdentity().pubkey).toBe(oldPubkey);
+    });
+
+    test('failing identity.setSecretKey aborts before touching IDB or localStorage', async () => {
+        const a = device({local: {ftp: '300'}, idb: {bikes: [{id: 'new-bike'}]}});
+        a.backups.setPassphrase(PASS);
+        const {bytes} = await a.backups.createBackup();
+
+        const b = device({local: {ftp: '200'}, idb: {bikes: [{id: 'mine'}]}});
+        const oldPubkey = b.identity.ensureIdentity().pubkey;
+        b.identity.setSecretKey.mockRejectedValueOnce(Object.assign(new Error('No sealer'), {code: 'no-sealer'}));
+
+        await expect(b.backups.restoreBackup(bytes, PASS, {forceOverwrite: true})).rejects.toMatchObject({code: 'no-sealer'});
+        expect(b.local.dump()).toEqual({ftp: '200'});
+        expect(b.idb.rows('bikes')).toEqual([{id: 'mine'}]);
+        expect(b.identity.ensureIdentity().pubkey).toBe(oldPubkey);
     });
 
     test('device sync refuses a stored ncryptsec', () => {

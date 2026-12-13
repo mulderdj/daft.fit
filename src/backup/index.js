@@ -73,19 +73,42 @@ function createBackups({identity, riders, local, durable, idb, vault, app = '', 
 
     /**
      * @param {Uint8Array} bytes @param {string} passphrase
-     * @param {{onBeforeRestore?: (file: {bytes: Uint8Array, name: string}) => Promise<void>}} [opts]
+     * @param {{onBeforeRestore?: (file: {bytes: Uint8Array, name: string}) => Promise<void>, forceOverwrite?: boolean}} [opts]
      */
-    async function restoreBackup(bytes, passphrase, {onBeforeRestore} = {}) {
+    async function restoreBackup(bytes, passphrase, {onBeforeRestore, forceOverwrite = false} = {}) {
         const opened = await openBackupFile(bytes, passphrase);   // throws before anything changes
+        const hasData = await riderHasData(riderDeps());
         let beforeRestore = null;
-        if(onBeforeRestore && ncryptsecNow() && await riderHasData(riderDeps())) {
-            const file = await createBackup({suffix: 'before-restore'});
-            await onBeforeRestore(file);
-            beforeRestore = file.name;
+        if(hasData) {
+            if(onBeforeRestore && ncryptsecNow()) {
+                const file = await createBackup({suffix: 'before-restore'});
+                await onBeforeRestore(file);
+                beforeRestore = file.name;
+            } else if(!forceOverwrite) {
+                throw new BackupError('unbacked-data', 'This athlete already has data on this device that cannot be backed up automatically before restoring.');
+            }
         }
-        const result = await applyRider(opened.payload, riderDeps());
+        /** @type {Uint8Array | null} */
+        let prevSecretKey = null;
+        try { prevSecretKey = identity.ensureIdentity().secretKey; } catch(_) {}
+        const ncryptsecStorageKey = riders.key(NCRYPTSEC_KEY);
+        const prevNcryptsecRaw = durable.getItem(ncryptsecStorageKey);
+
         await identity.setSecretKey(opened.secretKey);
-        durable.setItem(riders.key(NCRYPTSEC_KEY), JSON.stringify({ncryptsec: opened.ncryptsec, pubkey: opened.pubkey}));
+        let result;
+        try {
+            durable.setItem(ncryptsecStorageKey, JSON.stringify({ncryptsec: opened.ncryptsec, pubkey: opened.pubkey}));
+            result = await applyRider(opened.payload, riderDeps());
+        } catch(err) {
+            try {
+                if(prevNcryptsecRaw === null) durable.removeItem(ncryptsecStorageKey);
+                else durable.setItem(ncryptsecStorageKey, prevNcryptsecRaw);
+            } catch(_) {}
+            if(prevSecretKey) {
+                try { await identity.setSecretKey(prevSecretKey); } catch(_) {}
+            }
+            throw err;
+        }
         applyProfile(opened);
         return {...result, pubkey: opened.pubkey, createdAt: opened.header.createdAt, beforeRestore};
     }
@@ -93,6 +116,7 @@ function createBackups({identity, riders, local, durable, idb, vault, app = '', 
     return {
         setPassphrase,
         hasPassphrase: () => Boolean(ncryptsecNow()),
+        hasData: () => riderHasData(riderDeps()),
         createBackup,
         restoreBackup,
         readHeader: readBackupHeader,

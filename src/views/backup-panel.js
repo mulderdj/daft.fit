@@ -52,7 +52,15 @@ class BackupPanel extends HTMLElement {
     /** @param {unknown} err */
     fail(err) {
         const code = /** @type {any} */ (err)?.code;
-        const known = {'wrong-passphrase': 'backup.wrongPassphrase', 'damaged': 'backup.damaged', 'not-a-backup': 'backup.notABackup', 'unsupported': 'backup.unsupported'};
+        const known = {
+            'wrong-passphrase': 'backup.wrongPassphrase',
+            'damaged': 'backup.damaged',
+            'not-a-backup': 'backup.notABackup',
+            'unsupported': 'backup.unsupported',
+            'unbacked-data': 'backup.unbackedData',
+            'no-sealer': 'rider.vaultUnavailable',
+            'seal-failed': 'rider.vaultUnavailable',
+        };
         this.say(code in known ? t(known[code]) : (err instanceof Error ? err.message : String(err)), true);
     }
 
@@ -130,26 +138,52 @@ class BackupPanel extends HTMLElement {
             return;
         }
         if(kind === 'restore' && this._picked) {
+            const picked = this._picked;
+            const pass = String(fd.get('passphrase') ?? '');
+            const riderName = picked.header.riderName || '?';
+            const noAutoSnapshot = !backups.hasPassphrase() || folder.kind === 'download';
+            const hasData = noAutoSnapshot ? await backups.hasData?.().catch(() => false) : false;
+            const warnNoBackup = Boolean(hasData && noAutoSnapshot);
             const ok = await confirmAction({
                 title: t('backup.restoreTitle'),
-                message: t('backup.restoreConfirm', {name: this._picked.header.riderName || '?'}),
-                confirmLabel: t('backup.restoreBtn'),
+                message: t(warnNoBackup ? 'backup.restoreConfirmNoBackup' : 'backup.restoreConfirm', {name: riderName}),
+                confirmLabel: t(warnNoBackup ? 'backup.restoreOverwriteBtn' : 'backup.restoreBtn'),
                 danger: true,
             });
             if(!ok) return;
             this._busy = true;
             this.say(t('backup.restoring'));
-            try {
-                // a copy of what is here first, where there is a folder to keep it in
-                const keep = folder.kind !== 'download' && await folder.ready(true).catch(() => false);
-                const res = await backups.restoreBackup(this._picked.bytes, String(fd.get('passphrase') ?? ''), {
-                    onBeforeRestore: keep ? (file) => folder.write(file.name, file.bytes) : undefined,
-                });
+            const finish = (/** @type {any} */ res) => {
                 this._picked = null;
+                this._busy = false;
                 const done = res.connectorsFailed.length ? t('backup.restoredNoConnectors') : t('backup.restored');
                 this.say(res.beforeRestore ? `${t('backup.keptBefore', {file: res.beforeRestore})} ${done}` : done);
                 setTimeout(() => { try { window.location.reload(); } catch(_) {} }, 1200);
+            };
+            try {
+                // a copy of what is here first, where there is a folder to keep it in
+                const keep = folder.kind !== 'download' && await folder.ready(true).catch(() => false);
+                const res = await backups.restoreBackup(picked.bytes, pass, {
+                    onBeforeRestore: keep ? (file) => folder.write(file.name, file.bytes) : undefined,
+                    forceOverwrite: warnNoBackup,
+                });
+                finish(res);
             } catch(err) {
+                if(/** @type {any} */ (err)?.code === 'unbacked-data') {
+                    const overwriteOk = await confirmAction({
+                        title: t('backup.restoreTitle'),
+                        message: t('backup.restoreConfirmNoBackup', {name: riderName}),
+                        confirmLabel: t('backup.restoreOverwriteBtn'),
+                        danger: true,
+                    });
+                    if(!overwriteOk) { this._busy = false; this.say(''); return; }
+                    try {
+                        finish(await backups.restoreBackup(picked.bytes, pass, {forceOverwrite: true}));
+                        return;
+                    } catch(retryErr) {
+                        err = retryErr;
+                    }
+                }
                 this._busy = false;
                 this.fail(err);
             }

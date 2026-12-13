@@ -11,6 +11,7 @@
 import { xf } from '../functions.js';
 import { daftBackend } from '../daft-backend/index.js';
 import { backups } from '../backup/app.js';
+import { confirmAction } from './confirm.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
@@ -139,14 +140,43 @@ class WelcomeScreen extends HTMLElement {
         const fd = new FormData(form);
         const file = fd.get('file');
         if(!(file instanceof File) || !file.size) return;
-        const known = {'wrong-passphrase': 'backup.wrongPassphrase', 'damaged': 'backup.damaged', 'not-a-backup': 'backup.notABackup', 'unsupported': 'backup.unsupported'};
-        try {
-            this.say(t('backup.restoring'));
-            const res = await backups.restoreBackup(new Uint8Array(await file.arrayBuffer()), String(fd.get('passphrase') ?? ''));
+        const pass = String(fd.get('passphrase') ?? '');
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const known = {
+            'wrong-passphrase': 'backup.wrongPassphrase',
+            'damaged': 'backup.damaged',
+            'not-a-backup': 'backup.notABackup',
+            'unsupported': 'backup.unsupported',
+            'unbacked-data': 'backup.unbackedData',
+            'no-sealer': 'rider.vaultUnavailable',
+            'seal-failed': 'rider.vaultUnavailable',
+        };
+        const finish = (/** @type {any} */ res) => {
             try { localStorage.setItem(SKIPPED, '1'); } catch(_) {}
             this.say(res.connectorsFailed.length ? t('backup.restoredNoConnectors') : t('backup.restored'));
             setTimeout(() => { try { window.location.reload(); } catch(_) {} }, 1200);
+        };
+        try {
+            this.say(t('backup.restoring'));
+            finish(await backups.restoreBackup(bytes, pass));
         } catch(err) {
+            if(/** @type {any} */ (err)?.code === 'unbacked-data') {
+                const name = (() => { try { return backups.readHeader?.(bytes)?.riderName || '?'; } catch(_) { return '?'; } })();
+                const ok = await confirmAction({
+                    title: t('backup.restoreTitle'),
+                    message: t('backup.restoreConfirmNoBackup', {name}),
+                    confirmLabel: t('backup.restoreOverwriteBtn'),
+                    danger: true,
+                });
+                if(!ok) { this.say(''); return; }
+                try {
+                    this.say(t('backup.restoring'));
+                    finish(await backups.restoreBackup(bytes, pass, {forceOverwrite: true}));
+                    return;
+                } catch(retryErr) {
+                    err = retryErr;
+                }
+            }
             const code = /** @type {any} */ (err)?.code;
             this.say(code in known ? t(known[code]) : (err instanceof Error ? err.message : String(err)));
         }

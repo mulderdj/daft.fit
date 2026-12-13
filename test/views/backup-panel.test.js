@@ -3,18 +3,25 @@
  */
 const mockBackups = {
     ready: false,
+    hasExistingData: false,
+    forceFailUnbackedOnce: false,
     passphrases: [],
     restored: [],
     hasPassphrase() { return this.ready; },
+    async hasData() { return this.hasExistingData; },
     setPassphrase(p) { this.passphrases.push(p); this.ready = true; },
     async createBackup() { return {bytes: new Uint8Array([1, 2, 3]), name: 'daft-dj-abcdef01-2026-12-08-200000.daftbackup'}; },
     readHeader(bytes) {
         if(bytes[0] !== 0x7b) { const e = new Error('x'); e.code = 'not-a-backup'; throw e; }
         return {pubkey: 'ab'.repeat(32), riderName: 'DJ', createdAt: '2026-12-08T19:00:00Z'};
     },
-    async restoreBackup(bytes, p) {
+    async restoreBackup(bytes, p, opts = {}) {
+        if(this.forceFailUnbackedOnce && !opts.forceOverwrite) {
+            this.forceFailUnbackedOnce = false;
+            const e = new Error('unbacked'); e.code = 'unbacked-data'; throw e;
+        }
         if(p !== 'right passphrase') { const e = new Error('x'); e.code = 'wrong-passphrase'; throw e; }
-        this.restored.push(p);
+        this.restored.push({p, opts});
         return {connectorsFailed: []};
     },
 };
@@ -28,12 +35,13 @@ const mockSchedule = {
     async backupNow() { const f = await mockBackups.createBackup(); mockSaved.push(f.name); return f; },
 };
 const mockFolder = {kind: 'desktop', label: async () => '/home/dj/Backups', pick: async () => '/elsewhere', ready: async () => true, write: async () => {}};
+const mockConfirm = jest.fn(async () => true);
 jest.mock('../../src/backup/app.js', () => ({
     get backups() { return mockBackups; },
     get schedule() { return mockSchedule; },
     get folder() { return mockFolder; },
 }));
-jest.mock('../../src/views/confirm.js', () => ({confirmAction: async () => true}));
+jest.mock('../../src/views/confirm.js', () => ({confirmAction: (...a) => mockConfirm(...a)}));
 
 import { setLocale } from '../../src/i18n/index.js';
 import '../../src/views/backup-panel.js';
@@ -56,8 +64,10 @@ const pick = async (el, text) => {
 
 beforeEach(() => {
     setLocale('en');
-    Object.assign(mockBackups, {ready: false, passphrases: [], restored: []});
+    Object.assign(mockBackups, {ready: false, hasExistingData: false, forceFailUnbackedOnce: false, passphrases: [], restored: []});
     mockSaved.length = 0;
+    mockConfirm.mockReset();
+    mockConfirm.mockResolvedValue(true);
 });
 afterEach(() => { document.body.innerHTML = ''; });
 
@@ -104,5 +114,45 @@ describe('<backup-panel>', () => {
         await flush(); await flush();
         expect(el.textContent).toContain('does not open this backup');
         expect(mockBackups.restored).toEqual([]);
+    });
+
+    test('warns explicitly and sets forceOverwrite when restoring over data without a passphrase', async () => {
+        mockBackups.hasExistingData = true;
+        const el = mount();
+        await pick(el, '{"daftBackup":1}\n');
+        mockConfirm.mockResolvedValueOnce(false);
+        submit(el, 'restore', {passphrase: 'right passphrase'});
+        await flush(); await flush();
+        expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.stringContaining('no automatic safety copy'),
+            confirmLabel: 'Replace existing data',
+            danger: true,
+        }));
+        expect(mockBackups.restored).toEqual([]);
+
+        submit(el, 'restore', {passphrase: 'right passphrase'});
+        await flush(); await flush();
+        expect(mockBackups.restored).toEqual([{
+            p: 'right passphrase',
+            opts: expect.objectContaining({forceOverwrite: true}),
+        }]);
+    });
+
+    test('prompts overwrite retry if restore rejects with unbacked-data after folder prompt declines', async () => {
+        mockBackups.ready = true;
+        mockBackups.forceFailUnbackedOnce = true;
+        const el = mount();
+        await pick(el, '{"daftBackup":1}\n');
+        submit(el, 'restore', {passphrase: 'right passphrase'});
+        await flush(); await flush(); await flush();
+        expect(mockConfirm).toHaveBeenCalledTimes(2);
+        expect(mockConfirm).toHaveBeenLastCalledWith(expect.objectContaining({
+            message: expect.stringContaining('no automatic safety copy'),
+            confirmLabel: 'Replace existing data',
+        }));
+        expect(mockBackups.restored).toEqual([{
+            p: 'right passphrase',
+            opts: expect.objectContaining({forceOverwrite: true}),
+        }]);
     });
 });

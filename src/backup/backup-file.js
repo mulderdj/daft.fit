@@ -26,7 +26,7 @@ const NEWLINE = 0x0a;
 const MIN_PASSPHRASE_LENGTH = 12;
 
 class BackupError extends Error {
-    /** @param {'not-a-backup' | 'unsupported' | 'wrong-passphrase' | 'damaged' | 'weak-passphrase' | 'bad-value'} code @param {string} message */
+    /** @param {'not-a-backup' | 'unsupported' | 'wrong-passphrase' | 'damaged' | 'weak-passphrase' | 'bad-value' | 'unbacked-data'} code @param {string} message */
     constructor(code, message) {
         super(message);
         this.name = 'BackupError';
