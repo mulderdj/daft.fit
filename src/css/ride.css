@@ -125,6 +125,10 @@ ride-bike[hidden], body[data-shell-mode="riding"] ride-bike { display: none; }
 .ride-bike__pill[data-warning="service"] { background-color: color-mix(in srgb, var(--danger) 22%, var(--surface)); }
 /* it opens You > Equipment: a finger-sized target round the small pill, as the slim controls */
 a.ride-bike__pill {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
     margin: calc(-1 * var(--slim-hit));
     border: var(--slim-hit) solid transparent;
     background-clip: padding-box;
