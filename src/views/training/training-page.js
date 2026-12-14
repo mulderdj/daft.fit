@@ -26,6 +26,7 @@ import './run-progress-cards.js';
 import './feed.js';
 import './circle-feed.js';
 import '../live-now.js';
+import './following-feed.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
 import { esc } from './format.js';
 
@@ -118,6 +119,7 @@ class TrainingPage extends HTMLElement {
                     <next-up class="card tp-next"></next-up>
                     <week-card class="card tp-week"></week-card>
                     <circle-feed class="tp-circles"></circle-feed>
+                    <following-feed class="tp-following"></following-feed>
                     <activity-feed class="tp-feed"></activity-feed>
                 </div>
                 <day-dialog></day-dialog>`;

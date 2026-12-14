@@ -18,6 +18,7 @@ import { getPublicKey } from "nostr-tools/pure";
 import { aesGcmDecrypt, aesGcmEncrypt, base64ToBytes, bytesToBase64, generateAes256Key } from "./crypto";
 import { CIRCLE_POST_D_PREFIX, CIRCLE_POST_KIND } from "./share-endpoints";
 import type { SharedSummary } from "./share-privacy";
+import { cleanRelays } from "./relay-lists";
 import { parseChallenge } from "./challenges";
 import { verifySignedEvent } from "./nostr";
 import type { Event as NostrEvent } from "nostr-tools/pure";
@@ -442,20 +443,22 @@ export function openForSelf<T>(sealed: string, secretKey: Uint8Array): T {
 export { CIRCLE_POST_VERSION };
 
 /** An invite as a link (and QR): daftfit://circle?c=&o=&n=&k=&m= . The code in it lets the holder ask to join. */
-export function circleInviteUrl(inv: { circle: string; owner: string; name: string; code: string; mutual: boolean }): string {
+export function circleInviteUrl(inv: { circle: string; owner: string; name: string; code: string; mutual: boolean; relays?: readonly string[] }): string {
   const q = new URLSearchParams({ c: inv.circle, o: inv.owner, n: inv.name, k: inv.code, m: inv.mutual ? "1" : "0" });
+  // the owner's relays, so the one invited reaches them before knowing their relay list
+  for (const r of cleanRelays(inv.relays ?? [])) q.append("r", r);
   return `daftfit://circle?${q.toString()}`;
 }
 
 /** Reads a circle invite link; null for anything else (never throws). */
-export function parseCircleInviteUrl(text: unknown): { circle: string; owner: string; name: string; code: string; mutual: boolean } | null {
+export function parseCircleInviteUrl(text: unknown): { circle: string; owner: string; name: string; code: string; mutual: boolean; relays: string[] } | null {
   try {
     const s = String(text ?? "").trim();
     if (!s.startsWith("daftfit://circle?")) return null;
     const q = new URLSearchParams(s.slice("daftfit://circle?".length));
     const circle = q.get("c") ?? "", owner = q.get("o") ?? "", code = q.get("k") ?? "";
     if (!HEX32.test(circle) || !HEX64.test(owner) || !HEX32.test(code)) return null;
-    return { circle, owner, name: (q.get("n") ?? "").trim().slice(0, 60), code, mutual: q.get("m") !== "0" };
+    return { circle, owner, name: (q.get("n") ?? "").trim().slice(0, 60), code, mutual: q.get("m") !== "0", relays: cleanRelays(q.getAll("r")) };
   } catch {
     return null;
   }

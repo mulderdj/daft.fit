@@ -3,7 +3,7 @@
  */
 // Sharing settings: suggested public servers are offered, never saved until the rider says so.
 const mockSet = jest.fn(() => ({problems: []}));
-const mockEndpoints = {relays: ['wss://my.relay'], blossom: [], onlyMyHosts: true};
+const mockEndpoints = {relays: ['wss://my.relay'], blossom: [], onlyMyHosts: true, peerRelays: true};
 jest.mock('../../src/daft-backend/index.js', () => {
     const {defaultShareSettings} = jest.requireActual('../../src/daft-protocol/share-privacy.ts');
     return {
@@ -29,5 +29,5 @@ test('Use suggested servers fills the fields beside the rider\'s own, and only S
     el.querySelector('[data-sharing-act="suggest"]').click();   // twice adds nothing twice
     expect(el.querySelector('[name="relays"]').value.split('\n')).toHaveLength(relays.length);
     el.querySelector('[data-sharing-form="endpoints"]').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    expect(mockSet).toHaveBeenCalledWith({relays, blossom: [...SUGGESTED_ENDPOINTS.blossom], onlyMyHosts: true});
+    expect(mockSet).toHaveBeenCalledWith({relays, blossom: [...SUGGESTED_ENDPOINTS.blossom], onlyMyHosts: true, peerRelays: true});
 });

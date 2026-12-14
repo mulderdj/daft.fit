@@ -185,6 +185,7 @@ class RiderSetup extends HTMLElement {
                     relays: [...new Set([...ep.relays, ...SUGGESTED_ENDPOINTS.relays])],
                     blossom: [...new Set([...ep.blossom, ...SUGGESTED_ENDPOINTS.blossom])],
                     onlyMyHosts: ep.onlyMyHosts,
+                    peerRelays: ep.peerRelays,
                 });
             }
             break;

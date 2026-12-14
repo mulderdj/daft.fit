@@ -7,7 +7,7 @@
 // <account-backup>); requests from a computer in <phone-requests>.
 //
 
-import { daftBackend, shareCircles } from '../daft-backend/index.js';
+import { daftBackend, shareCircles, sharing, peerRelays } from '../daft-backend/index.js';
 import { circleInviteUrl, parseCircleInviteUrl } from '../daft-protocol/circles.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { xf } from '../functions.js';
@@ -139,7 +139,7 @@ class CirclesPanel extends HTMLElement {
       }
       case 'circle-link': return this.run(circle, async () => {
         this._inviteOutput = '';
-        this._inviteOutput = circleInviteUrl(shareCircles.inviteLink(circle));
+        this._inviteOutput = circleInviteUrl({ ...shareCircles.inviteLink(circle), relays: sharing.getEndpoints().relays });
         this._inviteFor = circle;
         await navigator.clipboard?.writeText(this._inviteOutput).catch(() => {});
       }, t('share.linkCopied'));
@@ -154,6 +154,12 @@ class CirclesPanel extends HTMLElement {
       case 'circle-admin': return this.run(circle, () => shareCircles.setAdmin(circle, who, btn.getAttribute('data-on') === '1'));
       case 'circle-preset': return this.run(circle, () => shareCircles.setCategories(circle, PRESETS[/** @type {'coach' | 'buddies'} */ (who)] ?? null));
       case 'circles-sync': return this.run('sync', () => shareCircles.sync(), t('share.checked'));
+      case 'follow': {
+        daftBackend.addFollow(circle, btn.getAttribute('data-name') ?? '');
+        xf.dispatch('follows:changed', Date.now());
+        xf.dispatch('ui:toast', { text: t('follow.followed'), duration: 2000 });
+        return this.render();
+      }
     }
   }
 
@@ -193,6 +199,8 @@ class CirclesPanel extends HTMLElement {
     if (kind === 'circle-join') {
       const inv = parseCircleInviteUrl(fd.get('link'));
       if (!inv) return this.say('join', t('share.linkBad'));
+      // the owner's relays, so the request reaches them
+      peerRelays.learn(inv.owner, inv.relays);
       return this.run('join', () => shareCircles.accept(inv), t('share.asked'));
     }
 
@@ -227,6 +235,7 @@ class CirclesPanel extends HTMLElement {
             <input class="input" name="pubkey" placeholder="${esc(t('share.inviteKey'))}" pattern="[0-9a-fA-F]{64}" required>
             <button type="submit" class="btn rm--btn">${esc(t('share.invite'))}</button>
           </form>` : ''}
+        ${c.status === 'active' ? this.followHtml(c) : ''}
         ${c.status === 'active' ? this.seesHtml(c) : ''}
         ${c.status === 'active' ? this.liveHtml(c) : ''}
         ${c.status === 'active' ? this.rulesHtml(c, owner, admins.includes(me)) : ''}
@@ -272,6 +281,23 @@ class CirclesPanel extends HTMLElement {
         ? `<label class="rm--rule"><span>${esc(t('share.ruleLive'))}</span> <select class="input" data-circle-rule="${id}:live">
             ${['normal', 'coach'].map((v) => `<option value="${v}" ${(rules.live ?? 'normal') === v ? 'selected' : ''}>${esc(t(v === 'coach' ? 'share.liveCoach' : 'share.liveNormal'))}</option>`).join('')}</select></label>`
         : `<p class="rm--rule"><span>${esc(t('share.ruleLive'))}</span> <b>${esc(t(rules.live === 'coach' ? 'share.liveCoach' : 'share.liveNormal'))}</b></p>`}
+    </details>`;
+  }
+
+  /** The members, with Follow for those not followed yet (their public rides then show on Feed). @param {any} c */
+  followHtml(c) {
+    /** @type {{pubkey: string, name: string}[]} */
+    let list = [];
+    try { list = shareCircles.memberNames(c.id); } catch { return ''; }
+    if (!list.length) return '';
+    const followed = new Set(daftBackend.getFollows().map((/** @type {{pubkey: string}} */ f) => f.pubkey));
+    const id = esc(c.id);
+    return `<details class="rm--sees" data-circle-sees="${id}:members" ${this._open.has(`${c.id}:members`) ? 'open' : ''}>
+      <summary>${esc(t('follow.members'))}</summary>
+      <ul class="rm--list">${list.map((m) => `<li>${esc(m.name || short(m.pubkey))}
+        ${followed.has(m.pubkey)
+          ? `<span class="rm--tag">${esc(t('follow.following'))}</span>`
+          : `<button type="button" class="btn rm--btn rm--quiet btn--quiet" data-daft-act="follow" data-arg="${esc(m.pubkey)}" data-name="${esc(m.name || '')}">${esc(t('follow.follow'))}</button>`}</li>`).join('')}</ul>
     </details>`;
   }
 

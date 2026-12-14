@@ -13,6 +13,7 @@ import { createClubs } from './clubs.js';
 import { createChallenges } from './challenges.js';
 import { createWitnessing } from './witness.js';
 import { createLiveBeacon } from './live-beacon.js';
+import { createPeerRelays } from './peer-relays.js';
 import { readRide } from '../training/fit-records.js';
 import {
   DEVICE_KEY,
@@ -162,6 +163,18 @@ const witnessing = createWitnessing({
   getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
   readRide,
 });
+// Peers' relays (outbox model): the riders followed and every circle's members,
+// joining ones too, so a circle owner reaches a new member
+const peerRelays = createPeerRelays({
+  sharing,
+  storage: riderStorage,
+  getPeers: () => [
+    ...daftBackend.getFollows().map((f) => f.pubkey),
+    ...shareCircles.list().flatMap((c) => [c.owner, ...c.members.map((m) => m.pubkey)]),
+  ],
+});
+sharing.setPeerRelays(peerRelays);
+
 // Phase 9c: the rider's live beacon to one circle, and their circles' beacons.
 // Nothing about it is stored: it lives as long as the page.
 const liveBeacon = createLiveBeacon({
@@ -175,11 +188,22 @@ const liveBeacon = createLiveBeacon({
 });
 let started = false;
 
+// the peers' relay lists, and the rider's own: at start, then at most hourly
+const PEERS_EVERY_MS = 3_600_000;
+let peersAt = 0;
+async function refreshPeers() {
+  if (Date.now() - peersAt < PEERS_EVERY_MS) return;
+  peersAt = Date.now();
+  await peerRelays.refresh().catch(() => {});
+  await peerRelays.publishOwn().catch(() => {});
+}
+
 // new messages and rides from the rider's circles: at start and when Feed
 // opens. Asks the relays only when the rider is in a circle.
 const CIRCLES_EVERY_MS = 20_000;
 let circlesAt = 0;
 async function refreshCircles() {
+  refreshPeers().catch(() => {});
   if (!shareCircles.list().some((c) => c.status === 'active' || c.status === 'joining')) return;
   if (Date.now() - circlesAt < CIRCLES_EVERY_MS) return;
   circlesAt = Date.now();
@@ -234,12 +258,13 @@ function startDaftBackend() {
 
   xf.sub('daft:endpoints:set', next => {
     sharing.setEndpoints(next || {});
+    peerRelays.publishOwn().catch(() => {});
     dispatchDaftStatus('idle', 'Updated daft.fit endpoints');
   });
 
   // send what waits in the outbox now, and whenever the device is back online
   sharing.flush().catch(() => {});
-  refreshCircles();
+  refreshPeers().finally(() => refreshCircles());
   globalThis.addEventListener?.('online', () => { sharing.flush().catch(() => {}); });
 
   const closeRelays = () => { sharing.close().catch(() => {}); };
@@ -264,6 +289,8 @@ export {
   challenges,
   witnessing,
   liveBeacon,
+  peerRelays,
+  refreshPeers,
   keyVault,
   deviceKeys,
   pairedPhones,

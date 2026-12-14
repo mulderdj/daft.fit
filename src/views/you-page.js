@@ -20,6 +20,7 @@ import { t, onLocaleChange } from '../i18n/index.js';
 import { pickAvatar, avatarMarkup } from './athlete-profile.js';
 import './athletes-panel.js';
 import './circles-panel.js';
+import './following-panel.js';
 import './challenges-panel.js';
 import './shoes-panel.js';
 import './bikes-panel.js';
@@ -33,6 +34,7 @@ const SECTIONS = Object.freeze({
     profile:    {title: 'settings.profileThresholds', body: '<athlete-profile></athlete-profile>'},
     equipment:  {title: 'equipment.title', hint: 'you.equipmentHint', body: '<shoes-panel></shoes-panel><bikes-panel></bikes-panel>'},
     challenges: {title: 'you.challenges', hint: 'you.challengesHint', body: '<challenges-panel section="challenges"></challenges-panel>'},
+    following:  {title: 'follow.title', hint: 'follow.hint', body: '<following-panel></following-panel>'},
     circles:    {title: 'you.circles', hint: 'you.circlesHint', body: '<circles-panel></circles-panel><challenges-panel section="clubs"></challenges-panel>'},   // section clubs: Verify only
     athletes:   {title: 'rider.athletesOnDevice', body: '<athletes-panel></athletes-panel>'},
 });

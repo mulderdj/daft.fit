@@ -102,7 +102,7 @@ class SharingSettings extends HTMLElement {
         const fd = new FormData(form);
         if(kind === 'endpoints') {
             const lines = (/** @type {string} */ name) => String(fd.get(name) || '').split(/[\n,\s]+/).map(s => s.trim()).filter(Boolean);
-            const {problems} = sharing.setEndpoints({relays: lines('relays'), blossom: lines('blossom'), onlyMyHosts: fd.get('onlyMyHosts') === 'on'});
+            const {problems} = sharing.setEndpoints({relays: lines('relays'), blossom: lines('blossom'), onlyMyHosts: fd.get('onlyMyHosts') === 'on', peerRelays: fd.get('peerRelays') === 'on'});
             return this.say(problems.length
                 ? t('rider.endpointsSkipped', {urls: problems.map(p => p.url).join(', ')})
                 : t('rider.savedEndpoints'));
@@ -181,6 +181,10 @@ class SharingSettings extends HTMLElement {
                     <label class="rm--check">
                         <input type="checkbox" name="onlyMyHosts" ${ep.onlyMyHosts ? 'checked' : ''}>
                         <span>${esc(t('rider.onlyMyHosts'))}</span>
+                    </label>
+                    <label class="rm--check">
+                        <input type="checkbox" name="peerRelays" ${ep.peerRelays ? 'checked' : ''}>
+                        <span>${esc(t('rider.peerRelays'))}</span>
                     </label>
                     <div class="rm--buttons">
                         <button type="button" class="btn rm--btn btn--secondary" data-sharing-act="suggest">${esc(t('share.suggestServers'))}</button>

@@ -75,12 +75,12 @@ test('endpoints: own servers only, safe schemes, no credentials in URLs', () => 
 
 test('endpoints: no placeholders carried over from older versions, nothing shipped by default', () => {
   const storage = memoryStorage();
-  assert.deepEqual(readShareEndpoints(storage), { relays: [], blossom: [], onlyMyHosts: true });
+  assert.deepEqual(readShareEndpoints(storage), { relays: [], blossom: [], onlyMyHosts: true, peerRelays: true });
   storage.setItem('daftfit:nostr:endpoints.v1', JSON.stringify({
     relays: ['wss://relay.rides.example.org', RELAY],
     blossomUrl: 'https://blossom.rides.example.org',
   }));
-  assert.deepEqual(readShareEndpoints(storage), { relays: [RELAY], blossom: [], onlyMyHosts: true });
+  assert.deepEqual(readShareEndpoints(storage), { relays: [RELAY], blossom: [], onlyMyHosts: true, peerRelays: true });
 
   const backend = createDaftBackendController({ storage: memoryStorage() });
   assert.deepEqual(backend.getEndpoints(), { relays: [], blossomUrl: '', useGiftWrapGrants: true });

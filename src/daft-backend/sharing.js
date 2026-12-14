@@ -18,6 +18,7 @@ import {
 } from '../daft-protocol/share-endpoints.js';
 import { assertNoSecrets } from '../daft-protocol/device-sync.js';
 import { createRelayClient } from './relay-client.js';
+import { isPeerRelay } from '../daft-protocol/relay-lists.js';
 import { createBlossomClient } from './blossom-client.js';
 import { createShareOutbox } from './share-outbox.js';
 
@@ -72,11 +73,34 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
   }
 
   const getEndpoints = () => readShareEndpoints(storage);
-  const canContact = (/** @type {string} */ url) => canContactWith(url, getEndpoints());
+  /** Peers' relays (peer-relays.js): read too, and where a gift wrap to them goes. */
+  /** @type {{all: () => string[], of: (pubkey: string) => string[]}} */
+  let peers = { all: () => [], of: () => [] };
+  // a peer's relay may be opened when the rider allows it, even with "only my servers" on
+  const isPeers = (/** @type {string} */ url) => getEndpoints().peerRelays && isPeerRelay(url) && peers.all().includes(url);
+  const canContact = (/** @type {string} */ url) => canContactWith(url, getEndpoints()) || isPeers(url);
 
   const relays = createRelayClient({ signer, canContact, WebSocketImpl, log });
   const blossom = createBlossomClient({ signer, canContact, fetchImpl, now });
   const outbox = createShareOutbox(storage, { now });
+
+  /** @param {{all: () => string[], of: (pubkey: string) => string[]}} p */
+  const setPeerRelays = (p) => { peers = p; };
+  /** The rider's relays, then their peers'. */
+  const readRelays = () => [...new Set([...getEndpoints().relays, ...(getEndpoints().peerRelays ? peers.all() : [])])];
+
+  /**
+   * Sends a signed event once, now, to these relays (a peer's): no outbox.
+   * @param {string[]} urls @param {import('nostr-tools/pure').Event} event
+   */
+  async function publishTo(urls, event) {
+    assertNoSecrets(event);
+    const list = urls.filter(canContact);
+    if (!list.length) return { sent: 0, failed: 0 };
+    const results = await relays.publish(list, event);
+    const sent = results.filter((r) => r.ok).length;
+    return { sent, failed: results.length - sent };
+  }
 
   /**
    * Saves what the rider typed; bad entries are left out and returned.
@@ -115,6 +139,12 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
   async function publishSigned(event) {
     assertNoSecrets(event);
     outbox.add(event);
+    // a gift wrap also goes straight to where its recipient reads
+    if (event.kind === 1059) {
+      const own = new Set(getEndpoints().relays);
+      const to = event.tags.filter((t) => t[0] === 'p').flatMap((t) => peers.of(t[1])).filter((u) => !own.has(u));
+      if (to.length) await publishTo([...new Set(to)], event).catch(() => {});
+    }
     const result = await flush();
     return { event, ...result };
   }
@@ -135,7 +165,7 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
 
   /** @param {import('nostr-tools/filter').Filter[]} filters @param {{timeoutMs?: number}} [options] */
   function query(filters, options) {
-    return relays.query(getEndpoints().relays, filters, options);
+    return relays.query(readRelays(), filters, options);
   }
 
   /**
@@ -174,6 +204,8 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
     publish,
     publishSigned,
     publishNow,
+    publishTo,
+    setPeerRelays,
     flush,
     query,
     uploadBlob,

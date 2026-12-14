@@ -31,12 +31,12 @@ afterEach(() => {
 });
 
 describe('You page', () => {
-    test('shows the athlete, the DAFT.fit ID and five rows, each a #you/<section> link', () => {
+    test('shows the athlete, the DAFT.fit ID and six rows, each a #you/<section> link', () => {
         const el = mount();
         expect(el.querySelector('.you__name').textContent).toBe('Athlete 1');
         expect(el.querySelector('.you__id code').textContent).toBe('abababab…abab');
         expect([...el.querySelectorAll('.you__row')].map(a => a.getAttribute('href')))
-            .toEqual(['#you/profile', '#you/equipment', '#you/challenges', '#you/circles', '#you/athletes']);
+            .toEqual(['#you/profile', '#you/equipment', '#you/challenges', '#you/following', '#you/circles', '#you/athletes']);
         expect(el.querySelector('[data-you-row="profile"] .you__row-hint').textContent).toMatch(/^FTP \d+ W · \d+ kg$/);
         expect(el.querySelector('.you__requests')).toBeNull();
     });
