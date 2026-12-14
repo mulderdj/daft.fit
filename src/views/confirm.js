@@ -9,13 +9,15 @@
 //       danger: true,
 //   });
 //
+// With altLabel a third button resolves 'alt' (e.g. Activity / Workout).
+//
 
 import { esc } from './training/format.js';
 import { t } from '../i18n/index.js';
 
 let pending = null;
 
-function confirmAction({title = t('common.confirm'), message = '', confirmLabel = t('common.confirm'), cancelLabel = t('common.cancel'), danger = false} = {}) {
+function confirmAction({title = t('common.confirm'), message = '', confirmLabel = t('common.confirm'), cancelLabel = t('common.cancel'), altLabel = '', danger = false} = {}) {
     if(typeof document === 'undefined' || !document.body) return Promise.resolve(false);
     // cancel any superseded dialog cleanly
     if(pending) { pending.resolve(false); pending = null; }
@@ -36,6 +38,7 @@ function confirmAction({title = t('common.confirm'), message = '', confirmLabel 
         <p id="confirm-dialog-message" class="confirm-dialog__msg">${esc(message)}</p>
         <div class="confirm-dialog__actions">
             <button type="button" class="btn btn--secondary" data-confirm="cancel">${esc(cancelLabel)}</button>
+            ${altLabel ? `<button type="button" class="btn btn--primary" data-confirm="alt">${esc(altLabel)}</button>` : ''}
             <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-confirm="ok">${esc(confirmLabel)}</button>
         </div>`;
 
@@ -70,6 +73,7 @@ function confirmAction({title = t('common.confirm'), message = '', confirmLabel 
             const target = /** @type {Element | null} */ (e.target);
             if(target?.closest('[data-confirm="cancel"]')) finish(false);
             else if(target?.closest('[data-confirm="ok"]')) finish(true);
+            else if(target?.closest('[data-confirm="alt"]')) finish('alt');
             else if(target === dlg && (downOnBackdrop || !e.isTrusted)) finish(false);
             downOnBackdrop = false;
         };

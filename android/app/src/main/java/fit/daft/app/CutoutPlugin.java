@@ -19,8 +19,10 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -184,5 +186,36 @@ public class CutoutPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("url", url);
         call.resolve(ret);
+    }
+
+    private static final int MAX_OPENED_FILE = 50 * 1024 * 1024;
+
+    /** The .fit/.gpx/.tcx file the app was opened with (or shared to): {name, data (base64)}, or {} */
+    @PluginMethod
+    public void takeOpenedFile(PluginCall call) {
+        Object[] file = getActivity() instanceof MainActivity ? ((MainActivity) getActivity()).takePendingFile() : null;
+        JSObject ret = new JSObject();
+        if (file == null) {
+            call.resolve(ret);
+            return;
+        }
+        try (InputStream in = getContext().getContentResolver().openInputStream((Uri) file[0])) {
+            if (in == null) throw new IOException("no stream");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                if (out.size() + n > MAX_OPENED_FILE) {
+                    call.reject("too-large");
+                    return;
+                }
+                out.write(buf, 0, n);
+            }
+            ret.put("name", (String) file[1]);
+            ret.put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("unreadable", e);
+        }
     }
 }
