@@ -27,6 +27,15 @@ async function bytesOf(record) {
  * @param {Uint8Array} bytes
  * @param {{ ftp?: number, weight?: number }} [profile]
  */
+// the file's start, unless Garmin says otherwise by more than a day (a
+// device clock gone wrong): then Garmin's
+const DAY_MS = 86400000;
+/** @param {any} fromFile @param {any} fromGarmin */
+function startFrom(fromFile, fromGarmin) {
+    if (!Number.isFinite(fromFile)) return fromGarmin;
+    return Number.isFinite(fromGarmin) && Math.abs(fromFile - fromGarmin) > DAY_MS ? fromGarmin : fromFile;
+}
+
 function summaryWithFit(row, bytes, profile = {}) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     /** @type {Record<string, any>} */
@@ -36,7 +45,7 @@ function summaryWithFit(row, bytes, profile = {}) {
 
     const s = rideSummary(read.samples, {
         id: row.id,
-        start: read.start ?? row.start,
+        start: startFrom(read.start, row.start),
         name: row.name,
         workoutId: row.workoutId ?? null,
         ftp: positive(read.ftp) ?? positive(row.ftp) ?? positive(profile.ftp),

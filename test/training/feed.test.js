@@ -26,3 +26,18 @@ describe('<activity-feed> notes', () => {
         expect(a.querySelector('[data-day]')).toBeNull();                     // the whole card opens the ride
     });
 });
+
+describe('<activity-feed> order', () => {
+    test('newest day first; a start time that disagrees with its day doesn\'t move a ride', () => {
+        const el = document.createElement('activity-feed');
+        document.body.append(el);
+        const at = (id, day, start) => ({...ride(id, day), start});
+        el.data = {summaries: [
+            at('old', '2024-06-17', Date.UTC(2027, 0, 1)),        // a start gone wrong
+            at('new', '2026-12-14', Date.UTC(2026, 11, 14, 22)),
+            at('mid', '2026-12-05', Date.UTC(2026, 11, 5, 9)),
+        ], comments: []};
+        const ids = [...el.querySelectorAll('df-activity-row.af-item')].map(r => r.dataset.analyse);
+        expect(ids).toEqual(['new', 'mid', 'old']);
+    });
+});

@@ -33,6 +33,11 @@ function zoneAttr(r) {
 
 const openDay = (el, day) => el.dispatchEvent(new CustomEvent('day-open', {bubbles: true, detail: {day}}));
 
+// newest first, by the day shown on the card, then by start time (a start
+// that disagrees with its day never moves a ride out of place)
+const startOf = r => (Number.isFinite(r?.start) ? r.start : 0);
+const newestFirst = (a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : startOf(b) - startOf(a));
+
 class NextUp extends HTMLElement {
     set data(d) { this._data = d; this.render(); }
     get data() { return this._data; }
@@ -131,7 +136,7 @@ class ActivityFeed extends HTMLElement {
                 <option value="any"${filter === 'any' ? ' selected' : ''}>${esc(t('feed.allShared', {n: shared.size}))}</option>
                 ${audiences.map(a => `<option value="${esc(a.key)}"${filter === a.key ? ' selected' : ''}>${esc(`${a.name} (${a.rides.length})`)}</option>`).join('')}
             </select></label>` : '';
-        const all = [...(d.summaries ?? [])].filter(r => passes(shared.get(String(r.id)), filter)).sort((a, b) => (b.start ?? 0) - (a.start ?? 0) || (a.day < b.day ? 1 : -1));
+        const all = [...(d.summaries ?? [])].filter(r => passes(shared.get(String(r.id)), filter)).sort(newestFirst);
         // a ride's notes: its own thread and its day's general comments
         const comments = [...(d.comments ?? [])].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
         // (in a team feed, only that athlete's)
