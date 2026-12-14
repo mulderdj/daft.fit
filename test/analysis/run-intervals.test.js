@@ -122,14 +122,15 @@ describe('intervals from pace', () => {
 });
 
 describe('the run page\'s extra cards', () => {
-    test('pace curve: 30 s to the run\'s length, against the 90 days before', () => {
+    test('pace curve: 15 s to the run\'s length, against the 90 days before', () => {
         const samples = session();
         const run = analyseRun(samples);
         const summaries = [{id: 'old', sport: 'running', day: '2026-11-10', name: 'Track', bestGap: {300: 4.6, 60: 5.0}},
                            {id: 'older', sport: 'running', day: '2026-06-01', bestGap: {300: 9}}];
         const c = runPaceCurve(run, samples, {summaries, day: '2026-12-01', id: 'this'});
         const at = d => c.run[c.durations.indexOf(d)];
-        expect(c.durations[0]).toBe(30);                     // shorter, GPS speed is noise
+        expect(c.durations[0]).toBe(15);
+        expect(at(15)).toBeGreaterThan(4.3);
         expect(at(30)).toBeGreaterThan(4.3);
         expect(at(60)).toBeGreaterThan(4.3);
         expect(c.before[c.durations.indexOf(300)].speed).toBe(4.6);    // June is more than 90 days back

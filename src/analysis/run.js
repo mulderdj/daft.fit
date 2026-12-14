@@ -22,6 +22,7 @@
 //
 
 import { gradeAlong } from './climbs.js';
+import { despikeHampel, smoothScalarRTS } from './gps-kalman.js';
 
 const MOVING = 0.5;                  // m/s: below this the runner stands
 const SLOWEST = 1000 / (20 * 60);    // 20 min/km: slower than this isn't a pace to show
@@ -31,12 +32,12 @@ const MILE = 1609.344;
 const LAST_SPLIT_MIN = 100;
 const DECOUPLING_MIN = 30 * 60;
 // durations (s) for a run's best grade-adjusted speeds: the pace curve and critical speed
-const RUN_DURATIONS = [60, 120, 180, 300, 420, 600, 720, 900, 1200, 1800, 2700, 3600, 5400, 7200];
+const RUN_DURATIONS = [15, 30, 60, 120, 180, 300, 420, 600, 720, 900, 1200, 1800, 2700, 3600, 5400, 7200];
 // distances (m) for best efforts kept with a run
 const EFFORT_DISTANCES = [400, 1000, 1609, 3000, 5000, 10000, 21097, 42195];
 // a run's fields (bestGap, bestPace, bestRunPower, ...) worked out again when stored with an older version
-// 2: altitude spikes removed, best efforts never across a stop, best pace and running power
-const RUN_VERSION = 2;
+// 3: Kalman + RTS smoothing on speed and altitude, 15 s / 30 s pace and power curves
+const RUN_VERSION = 3;
 const SPIKE_WINDOW = 15;   // s
 const SPIKE_M = 8;         // m from the window's median
 const GRADE_UNKNOWN = 0.45;
@@ -85,31 +86,36 @@ function speedsOf(samples) {
     });
 }
 
-const STEADY = 11;      // s
-
-// speed per sample: the median of the watch's speed over the 11 s around it
-// (never across a pause). A GPS blip of a few seconds drops out, and a jump in
-// the GPS distance (an underpass, a tunnel) never shows, as it would in
-// distance over time.
+// speed per sample: Hampel despike (strips 1-3 s GPS blips) followed by zero-phase
+// Kalman + RTS smoother (never across pauses), with cadence=0 ZUPT when available
 function steadySpeeds(samples, speed, pauses = []) {
-    const n = samples.length, half = Math.floor(STEADY / 2);
-    const paused = t => pauses.some(p => t >= p.start && t < p.end);
-    return speed.map((v, i) => {
-        if(!num(v)) return v;
-        const xs = [];
-        for(let k = i; k >= Math.max(0, i - half) && !paused(k); k--) if(num(speed[k])) xs.push(speed[k]);
-        for(let k = i + 1; k <= Math.min(n - 1, i + half) && !paused(k); k++) if(num(speed[k])) xs.push(speed[k]);
-        if(xs.length < 3) return v;
-        xs.sort((x, y) => x - y);
-        return xs[Math.floor(xs.length / 2)];
+    const isPaused = i => {
+        const t = samples[i]?.t ?? i;
+        return pauses.some(p => t >= p.start && t < p.end);
+    };
+    return smoothScalarRTS(speed, {
+        paused: isPaused,
+        cadence: samples.map(s => (num(s?.cadence) ? s.cadence : null)),
+        hampel: true,
+        hampelHalf: 3,
+        hampelMinDelta: 0.6,
+        hampelSigma: 3.5,
+        processNoise: 0.25,
+        measNoise: 0.35,
+        rateDecayTau: 6,
+        initRateVar: 0.5,
+        minValue: 0,
+        maxValue: 15,
+        maxRate: 6,
     });
 }
 
-// altitude with spikes replaced by the median of the 15 s around them
+// altitude with spikes replaced by the median of the 15 s around them, then
+// zero-phase Kalman + RTS smoothed (splitting cleanly at cliff re-anchors)
 function despiked(samples) {
     const half = Math.floor(SPIKE_WINDOW / 2);
     let changed = false;
-    const out = samples.map((s, i) => {
+    const base = samples.map((s, i) => {
         if(!num(s?.altitude)) return s;
         const xs = [];
         for(let k = Math.max(0, i - half); k <= Math.min(samples.length - 1, i + half); k++) if(num(samples[k]?.altitude)) xs.push(samples[k].altitude);
@@ -119,6 +125,24 @@ function despiked(samples) {
         if(Math.abs(s.altitude - m) <= SPIKE_M) return s;
         changed = true;
         return {...s, altitude: m};
+    });
+    const alts = base.map(s => (num(s?.altitude) ? s.altitude : null));
+    const smoothed = smoothScalarRTS(alts, {
+        hampel: false,
+        processNoise: 0.04,
+        measNoise: 1.2,
+        rateDecayTau: 15,
+        initRateVar: 0.25,
+        gateReject: 4.5,
+        gateHuber: 2.5,
+        minValue: -500,
+        maxValue: 9000,
+        maxRate: 5,
+    });
+    const out = base.map((s, i) => {
+        if(!num(smoothed[i]) || smoothed[i] === s.altitude) return s;
+        changed = true;
+        return {...s, altitude: smoothed[i]};
     });
     return changed ? out : samples;
 }
@@ -167,8 +191,8 @@ function analyseRun(samples = [], {pauses = [], thresholdSpeed = null} = {}) {
     const paused = t => pauses.some(p => t >= p.start && t < p.end);
     const speed = speedsOf(samples);
     const grade = gradeAlong(despiked(samples)).map(g => (num(g) && Math.abs(g) > GRADE_UNKNOWN ? null : g));
-    // GAP from the watch's speed steadied over 11 s, not second by second: a
-    // GPS blip on a steep climb, times the gradient, isn't a pace
+    // GAP from the watch's speed smoothed with Hampel + Kalman + RTS, not second
+    // by second: a GPS blip on a steep climb, times the gradient, isn't a pace
     const steady = steadySpeeds(samples, speed, pauses);
     const gap = steady.map((v, i) => (num(v) ? v * gapFactor(grade[i] ?? 0) : null));
     const moving = samples.map((s, i) => !paused(s.t ?? i) && num(speed[i]) && speed[i] >= MOVING);
@@ -197,6 +221,13 @@ function analyseRun(samples = [], {pauses = [], thresholdSpeed = null} = {}) {
     const powers = pick('power');
     const segments = segmentsOf(samples, moving, paused);
     const hasPower = powers.length >= movingSeconds * 0.5;
+    const rawPower = samples.map(s => (num(s?.power) && s.power > 0 ? s.power : null));
+    const steadyPower = hasPower ? despikeHampel(rawPower, {
+        paused: i => paused(samples[i]?.t ?? i),
+        halfWindow: 3,
+        minDelta: 60,
+        thresholdSigma: 3.5,
+    }) : [];
     const dynamics = {
         cadence: cadences.length ? round(mean(cadences) * 2) : null,               // steps per minute
         stepLength: pick('stepLength').length ? round(mean(pick('stepLength')) / 1000, 2) : null,   // mm → m
@@ -230,11 +261,16 @@ function analyseRun(samples = [], {pauses = [], thresholdSpeed = null} = {}) {
         dynamics, decoupling,
         bestGap: bestOverSegments(segments, i => gap[i]),
         bestPace: bestOverSegments(segments, i => steady[i]),
-        bestRunPower: hasPower ? bestOverSegments(segments, i => (num(samples[i].power) && samples[i].power > 0 ? samples[i].power : 0)) : {},
+        bestRunPower: hasPower ? bestOverSegments(segments, i => (num(steadyPower[i]) && steadyPower[i] > 0 ? steadyPower[i] : 0)) : {},
         splits: splitsOf(samples, {speed, gap, grade, moving}),
         mileSplits: splitsOf(samples, {speed, gap, grade, moving}, MILE),
-        // the chart's lines break while paused or standing
-        series: {speed: speed.map((v, i) => (moving[i] ? v : null)), gap: gap.map((v, i) => (moving[i] ? v : null)), grade},
+        // the chart's lines break while paused or standing; `speed` keeps raw watch speed, `steadySpeed` carries KF+RTS speed
+        series: {
+            speed: speed.map((v, i) => (moving[i] ? v : null)),
+            steadySpeed: steady.map((v, i) => (moving[i] ? v : null)),
+            gap: gap.map((v, i) => (moving[i] ? v : null)),
+            grade,
+        },
     };
 }
 

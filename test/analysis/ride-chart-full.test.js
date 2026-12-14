@@ -134,4 +134,27 @@ describe('split panes and zoom-aware smoothing', () => {
         expect(el.plots).toHaveLength(1);
         expect(el.plots[0].series.map(s => s.key)).toEqual(['power', 'hr']);
     });
+
+    test('run pace smooths speed harmonically before converting to s/km and prefers series.steadySpeed', () => {
+        document.body.innerHTML = '<ride-chart></ride-chart>';
+        const el = document.querySelector('ride-chart');
+        // 3600 s so _smoothWin = 15 s (capped to w = 5 for non-power); alternate 2 and 4 m/s
+        // arithmetic mean of pace = (500 + 250) / 2 = 375 s/km, harmonic = 1000 / 3 = 333.3 s/km
+        const steadySpeed = Array.from({length: 3600}, (_, t) => (t % 2 === 0 ? 2 : 4));
+        const rawSpeed = Array.from({length: 3600}, () => 1.5);
+        const samples = Array.from({length: 3600}, (_, t) => ({t, heartRate: 150, speed: rawSpeed[t]}));
+        const run = {
+            gain: 0,
+            loss: 0,
+            series: {speed: rawSpeed, steadySpeed, gap: steadySpeed, grade: new Array(3600).fill(0)},
+        };
+        el.data = {samples, analysis: {hasPower: false, target: null, wbal: null, intervals: []}, ftp: 250, run};
+
+        const pacePane = el.plots.find(p => p.series.some(s => s.key === 'pace'));
+        const paceValues = pacePane.plot.data[1];
+        // At index 100, window of 5 has [2, 4, 2, 4, 2] -> mean speed 2.8 m/s -> 357.14 s/km (vs arithmetic ~400 s/km)
+        // At index 101, window of 5 has [4, 2, 4, 2, 4] -> mean speed 3.2 m/s -> 312.5 s/km (vs arithmetic ~350 s/km)
+        expect(paceValues[100]).toBeCloseTo(1000 / 2.8, 1);
+        expect(paceValues[101]).toBeCloseTo(1000 / 3.2, 1);
+    });
 });

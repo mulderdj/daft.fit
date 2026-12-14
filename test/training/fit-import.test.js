@@ -5,6 +5,7 @@ import './fake-idb.js';
 import { idb } from '../../src/storage/idb.js';
 import { history } from '../../src/training/history.js';
 import { importFitFiles } from '../../src/training/fit-import.js';
+import { activityFromTrack } from '../../src/training/track-activity.js';
 import { fit } from '../../src/fit/fit.js';
 
 const STORES = ['session', 'workouts', 'activity', 'rideSummaries', 'plan', 'externalRides', 'hiddenRides', 'wellness', 'rideRatings'];
@@ -83,4 +84,36 @@ test('.gpx and .tcx recordings import as rides, with what they hold; a route wit
     expect(Math.round(run.distance)).toBe(267);
     // the same again: skipped, as a .fit
     expect((await importFitFiles([gpxRide('Saturday.gpx', T)])).skipped).toEqual(['Saturday.gpx']);
+});
+
+test('noisy .gpx track with GPS jitter and multipath spike is smoothed without inflating speed or distance', async () => {
+    const start = T + 3 * 86400000;
+    const mPerDegLon = (6371008.8 * Math.PI / 180) * Math.cos(45.2 * Math.PI / 180);
+    const mPerDegLat = 6371008.8 * Math.PI / 180;
+    // Deterministic pseudo-Gaussian jitter (+/- 3.5 m) around 0.00007 deg/s (~7.78 m/s)
+    let seed = 1337;
+    const gaussian = () => {
+        seed = (1664525 * seed + 1013904223) >>> 0;
+        const u1 = Math.max(1e-9, ((seed + 0.5) / 4294967296));
+        seed = (1664525 * seed + 1013904223) >>> 0;
+        const u2 = (seed + 0.5) / 4294967296;
+        return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    };
+    const pts = Array.from({length: 120}, (_, i) => {
+        let lat = 45.2 + i * 0.00007 + (gaussian() * 3.5) / mPerDegLat;
+        let lon = 5.7 + (gaussian() * 3.5) / mPerDegLon;
+        if(i === 60) lon += 0.00105; // 80 m multipath outlier
+        return `<trkpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"><ele>${200 + i * 0.05}</ele><time>${new Date(start + i * 1000).toISOString()}</time></trkpt>`;
+    }).join('');
+    const xml = `<?xml version="1.0"?><gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Noisy</name><type>cycling</type><trkseg>${pts}</trkseg></trk></gpx>`;
+    const parsed = activityFromTrack(xml, 'Noisy.gpx');
+    expect(parsed).toBeTruthy();
+    const maxSpeed = Math.max(...parsed.samples.map(s => s.speed ?? 0));
+    expect(maxSpeed).toBeLessThan(15);
+
+    const trueDist = 119 * 0.00007 * mPerDegLat;
+    const res = await importFitFiles([new File([xml], 'Noisy.gpx')], {ftp: 250, weight: 75});
+    expect(res.added).toEqual(['Noisy.gpx']);
+    const ride = (await history.summaries()).find(r => r.name === 'Noisy');
+    expect(Math.abs(ride.distance - trueDist) / trueDist).toBeLessThan(0.05);
 });

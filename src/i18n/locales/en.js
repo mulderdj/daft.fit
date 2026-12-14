@@ -672,7 +672,7 @@ export const en = Object.freeze({
     'analysis.rideCurveNote': 'This ride\'s best power for each duration against your best of the 90 days before it and your all-time best up to that day.',
     'analysis.runPowerCurveNote': 'This run\'s best power for each duration, from your watch or pod. Running power isn\'t the bike\'s, so it isn\'t compared with your rides.',
     'analysis.powerHrNote': 'Every 30 s of the ride as a point. When the second half (red) lies higher than the first (blue) at the same power, your heart rate drifted.',
-    'analysis.runPaceCurveNote': 'This run\'s best grade-adjusted pace for each duration (from 30 s: shorter, GPS is too noisy) against your best of the 90 days before it.',
+    'analysis.runPaceCurveNote': 'This run\'s best grade-adjusted pace for each duration (from 15 s, Kalman-filtered) against your best of the 90 days before it.',
     'analysis.runGradeNote': 'Your stride on each gradient, in the first half of the run and the second. Uphill, cadence usually rises and steps shorten; late in a run, ground contact that grows on the descents is tiredness.',
     'analysis.readingActivity': 'Reading the {kind}…',
 

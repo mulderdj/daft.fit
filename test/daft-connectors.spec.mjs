@@ -16,6 +16,7 @@ import { createReplicaStore, memoryKeyValue } from '../src/daft-backend/device-s
 import { createPhoneDataSource } from '../src/daft-backend/phone-data.js';
 import { extractFitPayload } from '../src/connectors/garmin.js';
 import { connectorFetch } from '../src/connectors/transport.js';
+import { RUN_VERSION } from '../src/analysis/run.js';
 
 const require = createRequire(import.meta.url);
 
@@ -883,12 +884,12 @@ test('a run read with older maths is read again from its file, without downloadi
     });
     await sync.syncGarmin({ manual: true });
     const row = await idb.get('externalRides', 'garmin-402');
-    assert.equal(row.runVersion, 2);
+    assert.equal(row.runVersion, RUN_VERSION);
     assert.ok(row.bestPace[300] > 0);
     await idb.put('externalRides', { ...row, runVersion: 1, bestPace: undefined });
     await sync.syncGarmin({ manual: true });
     const again = await idb.get('externalRides', 'garmin-402');
-    assert.equal(again.runVersion, 2);
+    assert.equal(again.runVersion, RUN_VERSION);
     assert.ok(again.bestPace[300] > 0);
     assert.deepEqual(state.downloads, ['402']);
 });

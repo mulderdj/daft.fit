@@ -2,7 +2,7 @@
 //
 // One run, looked at more closely (the run page's extra cards):
 //
-//   runPaceCurve      the run's best grade-adjusted speed from 30 s to 2 h,
+//   runPaceCurve      the run's best grade-adjusted speed from 15 s to 2 h,
 //                     against the best of the 90 days before it
 //   dynamicsByGrade   cadence, step length, ground contact and vertical ratio
 //                     by gradient (steep down … steep up), first half vs second
@@ -14,8 +14,7 @@
 
 import { bestMeans, RUN_DURATIONS } from './run.js';
 
-const SHORT = [30];      // shorter than 30 s, a watch's GPS speed is too noisy to be a best
-const CURVE = [...SHORT, ...RUN_DURATIONS];
+const CURVE = [...RUN_DURATIONS];
 const num = x => typeof x === 'number' && Number.isFinite(x);
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const round = (x, d = 0) => (num(x) ? Math.round(x * 10 ** d) / 10 ** d : null);

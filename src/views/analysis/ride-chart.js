@@ -274,16 +274,17 @@ class RideChart extends HTMLElement {
             // a run: pace (min/km or min/mi, faster up) against grade-adjusted pace, steps per minute, the running dynamics
             const mile = this._data.unit === 'mile';
             const pace = v => { const p = paceOf(v); return p === null ? null : mile ? p * 1.609344 : p; };
+            const paceSpeed = run.series.steadySpeed ?? run.series.speed;
             const unit = mile ? '/mi' : '/km';
-            list.push({key: 'pace', pane: 'power', label: tr('analysis.pace'), scale: 'pace', unit, raw: run.series.speed.map(pace), smooth: true, show: true, width: 1.5, fmt: fmtPace});
-            list.push({key: 'gap', pane: 'power', label: tr('analysis.gap'), scale: 'pace', unit, raw: run.series.gap.map(pace), smooth: true, show: run.gain > 0 || run.loss > 0, width: 1, dash: [4, 3], fmt: fmtPace});
+            list.push({key: 'pace', pane: 'power', label: tr('analysis.pace'), scale: 'pace', unit, raw: paceSpeed.map(pace), speedRaw: paceSpeed, toDisplay: pace, smooth: true, show: true, width: 1.5, fmt: fmtPace});
+            list.push({key: 'gap', pane: 'power', label: tr('analysis.gap'), scale: 'pace', unit, raw: run.series.gap.map(pace), speedRaw: run.series.gap, toDisplay: pace, smooth: true, show: run.gain > 0 || run.loss > 0, width: 1, dash: [4, 3], fmt: fmtPace});
             if(has('cadence')) list.push({key: 'cadence', pane: 'other', label: tr('analysis.cadence'), scale: 'spm', unit: 'spm', raw: samples.map(s => (num(s.cadence) && s.cadence > 0 ? s.cadence * 2 : null)), smooth: true, show: false, width: 1});
             if(has('stanceTime')) list.push({key: 'gct', pane: 'other', label: tr('analysis.groundContact'), scale: 'ms', unit: 'ms', raw: samples.map(s => s.stanceTime ?? null), smooth: true, show: false, width: 1});
             if(has('verticalOscillation')) list.push({key: 'vo', pane: 'other', label: tr('analysis.verticalOscillation'), scale: 'cm', unit: 'cm', raw: samples.map(s => (num(s.verticalOscillation) ? s.verticalOscillation / 10 : null)), smooth: true, show: false, width: 1, digits: 1});
             if(has('stepLength')) list.push({key: 'step', pane: 'other', label: tr('analysis.stepLength'), scale: 'mlen', unit: 'm', raw: samples.map(s => (num(s.stepLength) ? s.stepLength / 1000 : null)), smooth: true, show: false, width: 1, digits: 2});
         } else if(has('cadence')) list.push({key: 'cadence', pane: 'other', label: tr('analysis.cadence'), scale: 'rpm', unit: 'rpm', raw: samples.map(s => s.cadence), smooth: true, show: false, width: 1});
         if(analysis.wbal && !run) list.push({key: 'wbal', pane: 'other', label: tr('rc.wbal'), scale: 'kj', unit: 'kJ', raw: analysis.wbal.series.map(w => (num(w) ? w / 1000 : null)), show: !narrow || !hr, width: 1.5, digits: 1});
-        if(has('speed') && !run) list.push({key: 'speed', pane: 'other', label: tr('rc.speed'), scale: 'kmh', unit: 'km/h', raw: samples.map(s => (num(s.speed) ? s.speed * 3.6 : null)), show: !power, width: 1, digits: 1});
+        if(has('speed') && !run) list.push({key: 'speed', pane: 'other', label: tr('rc.speed'), scale: 'kmh', unit: 'km/h', raw: samples.map(s => (num(s.speed) ? s.speed * 3.6 : null)), smooth: true, show: !power, width: 1, digits: 1});
         if(samples.some(s => num(s.altitude))) list.push({key: 'alt', pane: 'other', label: tr('analysis.elevation'), scale: 'm', unit: 'm', raw: samples.map(s => s.altitude), show: !power, width: 1, fill: true});
         return list;
     }
@@ -305,6 +306,7 @@ class RideChart extends HTMLElement {
         if(!series.smooth || win <= 1) return series.raw;
         // cadence gets a lighter window than power so pedalling pauses stay crisp
         const w = series.key === 'power' ? win : Math.min(win, 5);
+        if(series.speedRaw && series.toDisplay) return smoothSeries(series.speedRaw, w).map(series.toDisplay);
         return smoothSeries(series.raw, w);
     }
 

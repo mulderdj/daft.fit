@@ -10,21 +10,13 @@
 //
 
 import { samplesFromRecords } from './fit-records.js';
+import { smoothTrack2DKF, smoothScalarRTS } from '../analysis/gps-kalman.js';
 
 const num = (/** @type {unknown} */ v) => (v === null || v === undefined || String(v).trim() === '' ? NaN : Number(v));
 /** child elements by local name, whatever the namespace */
 const all = (/** @type {Element | Document} */ el, /** @type {string} */ name) => Array.from(el.getElementsByTagNameNS('*', name));
 const one = (/** @type {Element | Document} */ el, /** @type {string} */ name) => all(el, name)[0] ?? null;
 const text = (/** @type {Element | Document | null} */ el, /** @type {string} */ name) => (el ? one(el, name)?.textContent?.trim() ?? '' : '');
-const R = 6371008.8;
-
-/** @param {{lat: number, lon: number}} a @param {{lat: number, lon: number}} b */
-function metres(a, b) {
-    const r = Math.PI / 180;
-    const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
-    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 
 /** The sport a file names, as the app says it. @param {string} raw */
 function sportOf(raw) {
@@ -53,37 +45,94 @@ function activityFromTrack(source, fileName = '') {
     if(doc.getElementsByTagName('parsererror').length) return null;
     const tcx = /\.tcx$/i.test(fileName) || !!one(doc, 'TrainingCenterDatabase');
     const points = tcx ? all(doc, 'Trackpoint') : (all(doc, 'trkpt').length ? all(doc, 'trkpt') : []);
-    /** @type {Array<Record<string, any>>} */
-    const records = [];
-    let prev = null, along = 0;
+
+    const parsed = [];
     for(const p of points) {
         const ms = Date.parse(text(p, tcx ? 'Time' : 'time'));
         if(!Number.isFinite(ms)) continue;
         const lat = tcx ? num(text(p, 'LatitudeDegrees')) : num(p.getAttribute('lat'));
         const lon = tcx ? num(text(p, 'LongitudeDegrees')) : num(p.getAttribute('lon'));
         const here = Number.isFinite(lat) && Number.isFinite(lon) ? {lat, lon} : null;
-        const given = tcx ? num(text(p, 'DistanceMeters')) : NaN;
-        if(here && prev?.here) along += metres(prev.here, here);
-        const distance = Number.isFinite(given) ? given : here ? along : NaN;
+        const givenDistance = tcx ? num(text(p, 'DistanceMeters')) : NaN;
         const speedGiven = ext(p, ['Speed', 'speed']);
-        const dt = prev ? (ms - prev.ms) / 1000 : 0;
-        const speed = Number.isFinite(speedGiven) ? speedGiven
-            : prev && dt > 0 && Number.isFinite(distance) && Number.isFinite(prev.distance) ? Math.max(0, (distance - prev.distance) / dt) : NaN;
         const hr = tcx ? num(text(one(p, 'HeartRateBpm'), 'Value')) : ext(p, ['hr', 'heartrate', 'HeartRate']);
         const cad = ext(p, tcx ? ['Cadence', 'RunCadence'] : ['cad', 'cadence', 'Cadence']);
         const power = ext(p, tcx ? ['Watts'] : ['power', 'PowerInWatts', 'Watts']);
         const alt = num(text(p, tcx ? 'AltitudeMeters' : 'ele'));
+        parsed.push({ms, here, givenDistance, speedGiven, hr, cad, power, alt});
+    }
+    if(parsed.length < 2) return null;
+
+    /** @type {Array<{lat: number, lon: number, speed: number, distance: number}|null>} */
+    const kfTrack = new Array(parsed.length).fill(null);
+    /** @type {number[]} */
+    const coordIndices = [];
+    /** @type {Array<{tMs: number, lat: number, lon: number}>} */
+    const coordPoints = [];
+    for(let i = 0; i < parsed.length; i++) {
+        const here = parsed[i].here;
+        if(here) {
+            coordIndices.push(i);
+            coordPoints.push({tMs: parsed[i].ms, lat: here.lat, lon: here.lon});
+        }
+    }
+    if(coordPoints.length >= 2) {
+        const smoothedCoords = smoothTrack2DKF(coordPoints);
+        for(let j = 0; j < coordIndices.length; j++) {
+            kfTrack[coordIndices[j]] = smoothedCoords[j];
+        }
+    }
+
+    const dts = [];
+    for(let i = 1; i < parsed.length; i++) {
+        const dt = (parsed[i].ms - parsed[i - 1].ms) / 1000;
+        if(dt > 0 && dt <= 30) dts.push(dt);
+    }
+    dts.sort((a, b) => a - b);
+    const medDt = dts.length ? Math.max(0.5, Math.min(10, dts[dts.length >> 1])) : 1;
+    const rawAlts = parsed.map(p => (Number.isFinite(p.alt) ? p.alt : null));
+    const smoothAlts = rawAlts.filter(a => a !== null).length >= 3
+        ? smoothScalarRTS(rawAlts, {
+            dt: medDt,
+            paused: i => i > 0 && (parsed[i].ms - parsed[i - 1].ms) / 1000 > 30,
+            hampel: true,
+            hampelHalf: 3,
+            hampelMinDelta: 8,
+            processNoise: 0.04,
+            measNoise: 1.2,
+            minValue: -500,
+            maxValue: 9000,
+        })
+        : rawAlts;
+
+    /** @type {Array<Record<string, any>>} */
+    const records = [];
+    let prev = null;
+    for(let i = 0; i < parsed.length; i++) {
+        const p = parsed[i];
+        const kf = kfTrack[i];
+        const distance = Number.isFinite(p.givenDistance) ? p.givenDistance : kf ? kf.distance : NaN;
+        const dt = prev ? (p.ms - prev.ms) / 1000 : 0;
+        const speed = Number.isFinite(p.speedGiven) ? p.speedGiven
+            : kf ? kf.speed
+                : prev && dt > 0 && Number.isFinite(distance) && Number.isFinite(prev.distance)
+                    ? Math.max(0, (distance - prev.distance) / dt)
+                    : NaN;
+        const alt = smoothAlts[i];
         /** @type {Record<string, any>} */
-        const r = {timestamp: ms};
-        if(here) { r.position_lat = lat; r.position_long = lon; }
+        const r = {timestamp: p.ms};
+        if(p.here) {
+            r.position_lat = kf ? kf.lat : p.here.lat;
+            r.position_long = kf ? kf.lon : p.here.lon;
+        }
         if(Number.isFinite(distance)) r.distance = distance;
         if(Number.isFinite(speed)) r.speed = speed;
-        if(Number.isFinite(hr)) r.heart_rate = hr;
-        if(Number.isFinite(cad)) r.cadence = cad;
-        if(Number.isFinite(power)) r.power = power;
-        if(Number.isFinite(alt)) r.altitude = alt;
+        if(Number.isFinite(p.hr)) r.heart_rate = p.hr;
+        if(Number.isFinite(p.cad)) r.cadence = p.cad;
+        if(Number.isFinite(p.power)) r.power = p.power;
+        if(typeof alt === 'number' && Number.isFinite(alt)) r.altitude = alt;
         records.push(r);
-        prev = {ms, here, distance};
+        prev = {ms: p.ms, distance};
     }
     if(records.length < 2) return null;
     const out = samplesFromRecords(records, [], []);
