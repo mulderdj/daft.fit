@@ -4,6 +4,7 @@ import { riders } from '../riders.js';
 import { durable } from '../storage/durable.js';
 import { createKeyVault, platformSealers } from '../storage/key-vault.js';
 import { platform } from '../platform/index.js';
+import { MAX_NIP49_LOG_N, MOBILE_MAX_NIP49_LOG_N } from '../daft-protocol/nip49.js';
 import { createDaftBackendController } from './backend.js';
 import { createSharingController } from './sharing.js';
 import { createSharePosts, rideToShare } from './share-posts.js';
@@ -63,7 +64,10 @@ const riderStorage = {
   removeItem: (k) => keyVault.removeItem(riders.key(k)),
 };
 
-const daftBackend = createDaftBackendController({ storage: riderStorage });
+const daftBackend = createDaftBackendController({
+  storage: riderStorage,
+  maxLogN: () => (platform.desktop ? MAX_NIP49_LOG_N : MOBILE_MAX_NIP49_LOG_N),
+});
 
 // before the app starts: this platform's sealers, and the current rider's
 // key opened (or, stored in plain text by an older version, sealed). Views

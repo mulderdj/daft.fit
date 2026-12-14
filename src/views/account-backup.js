@@ -54,12 +54,18 @@ class AccountBackup extends HTMLElement {
     /** @param {Event} e */
     async onSubmit(e) {
         e.preventDefault();
+        if(this._busy) return;
         const form = /** @type {HTMLFormElement} */ (e.target);
         const kind = form.getAttribute('data-backup-form');
         const fd = new FormData(form);
+        this._busy = true;
         try {
             if(kind === 'export') {
-                this._backupOutput = daftBackend.identity.exportBackup(String(fd.get('backupPassword') || ''), 16);
+                const pw = String(fd.get('backupPassword') || '');
+                const id = daftBackend.identity;
+                this._backupOutput = typeof id.exportBackupAsync === 'function'
+                    ? await id.exportBackupAsync(pw, 16)
+                    : id.exportBackup(pw, 16);
                 this._flash = t('rider.backupGenerated');
             } else if(kind === 'import') {
                 const restored = await daftBackend.identity.importBackup(String(fd.get('ncryptsec') || '').trim(), String(fd.get('restorePassword') || ''));
@@ -67,6 +73,8 @@ class AccountBackup extends HTMLElement {
             } else return;
         } catch(err) {
             this._flash = err instanceof Error ? err.message : String(err);
+        } finally {
+            this._busy = false;
         }
         this.render();
     }

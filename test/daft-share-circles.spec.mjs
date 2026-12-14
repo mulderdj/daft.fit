@@ -825,3 +825,51 @@ test('inbox durability: transient handle() failure leaves wrap unseen for retry,
   await w.close();
 });
 
+test('circle key and encrypted-piece memoization invalidates on writes and rider switches', async () => {
+  const w = world();
+  const alice = w.rider('Alice');
+  let activeStorage = alice.storage;
+  let activeSk = alice.sk;
+  let activePk = alice.pk;
+  let getsForKeys = 0;
+  const wrappedStorage = {
+    getItem: (k) => { if (k.startsWith('daftfit:share:circle-keys.v1:')) getsForKeys++; return activeStorage.getItem(k); },
+    setItem: (k, v) => activeStorage.setItem(k, v),
+    removeItem: (k) => activeStorage.removeItem?.(k),
+  };
+  const circles = createShareCircles({
+    sharing: alice.sharing,
+    storage: wrappedStorage,
+    getSecretKey: () => activeSk,
+    getPubkey: () => activePk,
+    getSettings: alice.posts.getSettings,
+    getName: () => 'Alice',
+  });
+
+  const c1 = await circles.create({ name: 'Memo crew', mutual: false });
+  const inv1 = circles.inviteLink(c1.id);
+  const before = getsForKeys;
+  // Repeated reads still check storage raw value, and return correct result without corruption
+  for (let i = 0; i < 10; i++) assert.equal(circles.inviteLink(c1.id).code, inv1.code);
+  assert.ok(getsForKeys >= before + 10);
+
+  // Switch active rider/storage behind the same instance -> must invalidate memoized keys & pieces cleanly
+  const bob = w.rider('Bob');
+  activeStorage = bob.storage;
+  activeSk = bob.sk;
+  activePk = bob.pk;
+  assert.deepEqual(circles.list(), []);
+  assert.deepEqual(circles.rides(), []);
+  const c2 = await circles.create({ name: 'Bob crew', mutual: false });
+  assert.notEqual(circles.inviteLink(c2.id).code, inv1.code);
+  assert.deepEqual(circles.list().map((c) => c.name), ['Bob crew']);
+
+  // Switching back to Alice restores Alice's invite code and list immediately
+  activeStorage = alice.storage;
+  activeSk = alice.sk;
+  activePk = alice.pk;
+  assert.equal(circles.inviteLink(c1.id).code, inv1.code);
+  assert.deepEqual(circles.list().map((c) => c.name), ['Memo crew']);
+  await w.close();
+});
+

@@ -14,7 +14,8 @@
 // codec so IndexedDB records (Uint8Array, ArrayBuffer, Blob, Date) come back
 // exactly.
 //
-import { encryptSecretKey, decryptSecretKey } from '../daft-protocol/nip49.js';
+import { encryptSecretKey, Nip49Error } from '../daft-protocol/nip49.js';
+import { encryptSecretKeyAsync, decryptSecretKeyAsync } from '../workers/crypto-client.js';
 
 const FILE_VERSION = 1;
 const CIPHER = 'aes-256-gcm';
@@ -140,6 +141,14 @@ function makeNcryptsec(secretKey, passphrase, logN = 16) {
     return encryptSecretKey(secretKey, passphrase, logN);
 }
 
+/** @param {Uint8Array} secretKey @param {string} passphrase @param {number} [logN] */
+async function makeNcryptsecAsync(secretKey, passphrase, logN = 16) {
+    if(typeof passphrase !== 'string' || [...passphrase].length < MIN_PASSPHRASE_LENGTH) {
+        throw new BackupError('weak-passphrase', `Use a passphrase of at least ${MIN_PASSPHRASE_LENGTH} characters.`);
+    }
+    return encryptSecretKeyAsync(secretKey, passphrase, logN);
+}
+
 // ---------- file ----------
 
 /**
@@ -200,12 +209,19 @@ function readBackupHeader(bytes) {
 
 /**
  * @param {Uint8Array} bytes @param {string} passphrase
+ * @param {{maxLogN?: number | (() => number)}} [opts]
  * @returns {Promise<{secretKey: Uint8Array, pubkey: string, ncryptsec: string, header: any, payload: any}>}
  */
-async function openBackupFile(bytes, passphrase) {
+async function openBackupFile(bytes, passphrase, opts = {}) {
     const {header, head, body} = splitFile(bytes);
     let id;
-    try { id = decryptSecretKey(header.ncryptsec, passphrase); } catch(_) {
+    const cap = typeof opts.maxLogN === 'function' ? opts.maxLogN() : opts.maxLogN;
+    try {
+        id = await decryptSecretKeyAsync(header.ncryptsec, passphrase, cap !== undefined ? { maxLogN: cap } : undefined);
+    } catch(err) {
+        if(err instanceof Nip49Error && err.code === 'UNSUPPORTED_LOG_N') {
+            throw new BackupError('unsupported', err.message);
+        }
         throw new BackupError('wrong-passphrase', 'That passphrase does not open this backup.');
     }
     if(id.pubkey !== header.pubkey) throw new BackupError('damaged', 'This backup file is damaged.');
@@ -236,6 +252,6 @@ const BACKUP_NAME = /^daft-[a-z0-9-]+-[0-9a-f]{8}-\d{4}-\d{2}-\d{2}-\d{6}(-befor
 
 export {
     BackupError, BACKUP_NAME, MIN_PASSPHRASE_LENGTH,
-    encodeValue, decodeValue, makeNcryptsec,
+    encodeValue, decodeValue, makeNcryptsec, makeNcryptsecAsync,
     writeBackupFile, readBackupHeader, openBackupFile, backupFileName,
 };

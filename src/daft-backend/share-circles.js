@@ -127,6 +127,30 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   // keys from the old followers code were stored unsealed: gone (Phase 9 decision 6)
   for (const k of OLD_PLAIN_KEYS) storage.removeItem?.(k);
 
+  const KEYS_CACHE_MAX = 200;
+  const PIECES_CACHE_MAX = 64;
+  /** @type {Map<string, {raw: string, pk: string, val: CircleKeys}>} */
+  const keysCache = new Map();
+  /** @type {Map<string, {raw: string, pk: string, val: any[]}>} */
+  const piecesCache = new Map();
+
+  /** @template V @param {Map<string, V>} map @param {string} key @param {V} val @param {number} max */
+  function setBounded(map, key, val, max) {
+    if (map.has(key)) map.delete(key);
+    else if (map.size >= max) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(key, val);
+  }
+
+  function currentPk() {
+    try { return getPubkey() || ''; } catch { return ''; }
+  }
+
+  /** @param {CircleKeys} k @returns {CircleKeys} */
+  const cloneKeys = (k) => ({ epochs: { ...(k.epochs ?? {}) }, order: [...(k.order ?? [])], code: k.code ?? null });
+
   function sk() {
     const key = getSecretKey();
     if (!key) throw new Error('This device has no rider key: use circles from your phone');
@@ -156,13 +180,23 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   /** @param {string} id @returns {CircleKeys} */
   function keysOf(id) {
     const raw = storage.getItem(KEYS_PREFIX + id);
-    if (!raw) return { epochs: {}, order: [], code: null };
-    try { return openForSelf(raw, sk()); } catch { return { epochs: {}, order: [], code: null }; }
+    if (!raw) { keysCache.delete(id); return { epochs: {}, order: [], code: null }; }
+    const pk = currentPk();
+    const hit = keysCache.get(id);
+    if (hit && hit.raw === raw && hit.pk === pk) return cloneKeys(hit.val);
+    try {
+      const opened = cloneKeys(openForSelf(raw, sk()));
+      setBounded(keysCache, id, { raw, pk, val: opened }, KEYS_CACHE_MAX);
+      return cloneKeys(opened);
+    } catch { return { epochs: {}, order: [], code: null }; }
   }
   /** @param {string} id @param {CircleKeys} keys */
   function saveKeys(id, keys) {
     while (keys.order.length > MAX_EPOCHS) delete keys.epochs[/** @type {string} */ (keys.order.shift())];
-    storage.setItem(KEYS_PREFIX + id, sealForSelf(keys, sk()));
+    const clean = cloneKeys(keys);
+    const sealed = sealForSelf(clean, sk());
+    storage.setItem(KEYS_PREFIX + id, sealed);
+    setBounded(keysCache, id, { raw: sealed, pk: currentPk(), val: clean }, KEYS_CACHE_MAX);
   }
   /** @param {string} circle @param {string} epoch */
   const keyFor = (circle, epoch) => keysOf(circle).epochs[epoch] ?? null;
@@ -707,16 +741,23 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       pieces[pieces.length - 1].push(x);
       size += n;
     }
-    storage.setItem(key, JSON.stringify(pieces.map((x) => sealForSelf(x, sk()))));
+    const sealed = JSON.stringify(pieces.map((x) => sealForSelf(x, sk())));
+    storage.setItem(key, sealed);
+    setBounded(piecesCache, key, { raw: sealed, pk: currentPk(), val: [...all] }, PIECES_CACHE_MAX);
   }
   /** @param {string} key @returns {any[]} */
   function openPieces(key) {
     const raw = storage.getItem(key);
-    if (!raw) return [];
+    if (!raw) { piecesCache.delete(key); return []; }
+    const pk = currentPk();
+    const hit = piecesCache.get(key);
+    if (hit && hit.raw === raw && hit.pk === pk) return [...hit.val];
     try {
       // the first version kept the rides in one piece
       const pieces = raw.startsWith('[') ? JSON.parse(raw) : [raw];
-      return pieces.flatMap((/** @type {string} */ piece) => /** @type {any[]} */ (openForSelf(piece, sk())));
+      const opened = pieces.flatMap((/** @type {string} */ piece) => /** @type {any[]} */ (openForSelf(piece, sk())));
+      setBounded(piecesCache, key, { raw, pk, val: opened }, PIECES_CACHE_MAX);
+      return [...opened];
     } catch { return []; }
   }
   /** The first `max` of each group, in order. @template T @param {T[]} all @param {(x: T) => string} groupOf @param {number} max @returns {T[]} */

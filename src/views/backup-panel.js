@@ -127,7 +127,11 @@ class BackupPanel extends HTMLElement {
             this._busy = true;
             this.say(t('backup.working'));
             try {
-                backups.setPassphrase(pass);
+                if(typeof /** @type {any} */ (backups).setPassphraseAsync === 'function') {
+                    await /** @type {any} */ (backups).setPassphraseAsync(pass);
+                } else {
+                    backups.setPassphrase(pass);
+                }
                 this._changing = false;
                 this._busy = false;
                 this.say(t('backup.passphraseSet'));
