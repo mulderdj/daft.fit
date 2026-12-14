@@ -14,6 +14,7 @@ import { xf } from '../functions.js';
 import { takePendingDeepLink } from '../daft-backend/deep-links.js';
 import { GROUPS } from './share-switches.js';
 import { vaultBannerHtml, handleVaultBannerClick } from './vault-banner.js';
+import { isPinned, notifiesFor, setCirclePref } from '../live-share.js';
 
 /** @param {unknown} s */
 function esc(s) {
@@ -165,6 +166,12 @@ class CirclesPanel extends HTMLElement {
       this.run(id, () => shareCircles.setRules(id, { [what]: el.value }));
       return;
     }
+    const local = el.getAttribute?.('data-circle-local');
+    if (local) {
+      const [id, what] = local.split(':');
+      setCirclePref(id, { [what]: el.checked });
+      return;
+    }
     const sw = el.getAttribute?.('data-circle-cat');
     if (!sw) return;
     const [circle, cat] = sw.split(':');
@@ -221,6 +228,7 @@ class CirclesPanel extends HTMLElement {
             <button type="submit" class="btn rm--btn">${esc(t('share.invite'))}</button>
           </form>` : ''}
         ${c.status === 'active' ? this.seesHtml(c) : ''}
+        ${c.status === 'active' ? this.liveHtml(c) : ''}
         ${c.status === 'active' ? this.rulesHtml(c, owner, admins.includes(me)) : ''}
         ${this.noteHtml(c.id)}
         ${this._inviteOutput && this._inviteFor === c.id ? `<input class="input" readonly value="${esc(this._inviteOutput)}" aria-label="${esc(t('share.copyLink'))}">` : ''}
@@ -261,6 +269,15 @@ class CirclesPanel extends HTMLElement {
             ${['admins', 'all'].map((v) => `<option value="${v}" ${rules[what] === v ? 'selected' : ''}>${esc(who(v))}</option>`).join('')}</select></label>`
         : `<p class="rm--rule"><span>${esc(t(label))}</span> <b>${esc(who(rules[what]))}</b></p>`).join('')}
     </details>`;
+  }
+
+  /** Pin and live notifications: on this device only, never sent to members. @param {any} c */
+  liveHtml(c) {
+    const id = esc(c.id);
+    return `<div class="rm--live">
+      <label class="rm--check"><input type="checkbox" data-circle-local="${id}:pinned" ${isPinned(c.id) ? 'checked' : ''}> <span>${esc(t('circles.pin'))}</span></label>
+      <label class="rm--check"><input type="checkbox" data-circle-local="${id}:notify" ${notifiesFor(c.id) ? 'checked' : ''}> <span>${esc(t('beacon.notifyToggle'))}</span></label>
+    </div>`;
   }
 
   /** What this circle sees: for the rider's own rides. @param {any} c */

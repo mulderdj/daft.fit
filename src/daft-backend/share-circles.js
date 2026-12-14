@@ -201,6 +201,24 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   /** @param {string} circle @param {string} epoch */
   const keyFor = (circle, epoch) => keysOf(circle).epochs[epoch] ?? null;
 
+  /**
+   * Phase 9c: an active circle's current epoch, its key and who is in it now,
+   * for the live beacon; null without a current key.
+   * @param {string} id
+   * @returns {{circle: string, epoch: string, key: string, members: string[]} | null}
+   */
+  function liveKeyOf(id) {
+    const c = get(id);
+    if (!c || c.status !== 'active' || !c.epoch) return null;
+    const key = keyFor(c.id, c.epoch);
+    if (!key) return null;
+    const members = [...new Set([c.owner, ...c.members.filter((m) => m.status === 'member').map((m) => m.pubkey)])];
+    return { circle: c.id, epoch: c.epoch, key, members };
+  }
+
+  /** Every active circle's live key, for following their beacons. */
+  const liveKeys = () => list().map((c) => liveKeyOf(c.id)).filter((k) => k !== null);
+
   /** @param {CircleMessage} msg @param {string} to */
   async function send(msg, to) {
     if (to === getPubkey()) return;
@@ -1169,5 +1187,6 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
     sync, share, unshare, takeBack, edit, isUpdated, markSeen, takeUpdates, isMentioned, takeMentions, memberNames, isMine, avatarOf, setProfile, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    liveKeyOf, liveKeys,
   };
 }

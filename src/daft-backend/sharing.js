@@ -119,6 +119,20 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
     return { event, ...result };
   }
 
+  /**
+   * Sends a signed event once, now, without the outbox: a live update that
+   * misses its moment is never worth sending later. Whether a relay took it.
+   * @param {import('nostr-tools/pure').Event} event
+   */
+  async function publishNow(event) {
+    assertNoSecrets(event);
+    const urls = getEndpoints().relays;
+    if (urls.length === 0) return { sent: 0, failed: 0 };
+    const results = await relays.publish(urls, event);
+    const sent = results.filter((r) => r.ok).length;
+    return { sent, failed: results.length - sent };
+  }
+
   /** @param {import('nostr-tools/filter').Filter[]} filters @param {{timeoutMs?: number}} [options] */
   function query(filters, options) {
     return relays.query(getEndpoints().relays, filters, options);
@@ -159,6 +173,7 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
     canContact,
     publish,
     publishSigned,
+    publishNow,
     flush,
     query,
     uploadBlob,
