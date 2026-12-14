@@ -92,6 +92,166 @@ describe('calendar', () => {
     });
 });
 
+describe('calendar through the years', () => {
+    // two years of history: a ride every 3 days in 2024, a few in 2025
+    const history = [];
+    for(let i = 0; i < 366; i += 3) {
+        const d = new Date(2024, 0, 1 + i, 12);
+        const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        history.push({id: `h${i}`, day, name: 'Base', duration: 3600, tss: 40 + (i % 5) * 30, start: i});
+    }
+    history.push({id: 'y1', day: '2025-06-10', name: 'Long', duration: 18000, tss: 300, start: 1});
+    const years = {...data, summaries: [...data.summaries, ...history]};
+
+    function cal(layout) {
+        document.body.innerHTML = `<training-calendar layout="${layout}"></training-calendar>`;
+        const el = document.querySelector('training-calendar');
+        el.data = years;
+        return el;
+    }
+
+    afterEach(() => localStorage.clear());
+
+    test('the title opens a picker with every year that has activities, newest first', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-jump-open]').click();
+        const dlg = document.querySelector('dialog.cal-picker');
+        expect(dlg.open).toBe(true);
+        expect([...dlg.querySelectorAll('.cal-picker__ytitle')].map(h => h.textContent)).toEqual(['2026', '2025', '2024']);
+        expect(dlg.querySelectorAll('[data-jump]')).toHaveLength(36);
+        // the month in view is marked and has focus
+        const current = dlg.querySelector('[aria-current]');
+        expect(current.dataset.jump).toBe('2026-11');
+        expect(document.activeElement).toBe(current);
+        // counts and TSS in words, not only a shade
+        const june = dlg.querySelector('[data-jump="2025-06"]');
+        expect(june.textContent).toContain('1 activity');
+        expect(june.getAttribute('aria-label')).toBe('June 2025: 1 activity, 300 TSS');
+        expect(dlg.querySelector('[data-jump="2025-01"]').className).toContain('cal-lvl-0');
+        expect(june.className).not.toContain('cal-lvl-0');
+    });
+
+    test('picking a month shows it and closes the picker', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-jump-open]').click();
+        document.querySelector('[data-jump="2024-03"]').click();
+        expect(document.querySelector('dialog.cal-picker').open).toBe(false);
+        expect(el.anchor).toBe('2024-03-01');
+        expect(el.querySelector('.cal-title').textContent).toMatch(/March 2024/);
+        expect(el.querySelector('.cal-day[data-day="2024-03-04"] .cal-ride')).not.toBeNull();
+    });
+
+    test('on a phone the picked month opens at its first week', () => {
+        const el = cal('phone');
+        el.querySelector('[data-jump-open]').click();
+        document.querySelector('[data-jump="2024-09"]').click();
+        expect(el.querySelector('.cal-day[data-day="2024-09-01"]')).not.toBeNull();
+        expect(el.querySelectorAll('.cal-day')).toHaveLength(7);
+    });
+
+    test('Escape closes the picker', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-jump-open]').click();
+        const dlg = document.querySelector('dialog.cal-picker');
+        dlg.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+        expect(dlg.open).toBe(false);
+        expect(el.anchor).toBe(today);
+    });
+
+    test('year view: a cell per day, shaded by TSS, plan days outlined, totals in the title', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-mode="year"]').click();
+        expect(el.querySelectorAll('.cal-yday[data-day]')).toHaveLength(365);
+        expect(el.querySelector('.cal-title').textContent).toMatch(/2026/);
+        expect(el.querySelector('.cal-year-totals').textContent).toBe('1 activity · 1.1 h · 70 TSS');
+        expect(el.querySelector('[data-day="2026-11-24"]').className).toContain('cal-lvl-2');
+        expect(el.querySelector('[data-day="2026-11-25"]').className).toContain('cal-lvl-0');
+        expect(el.querySelector('[data-day="2026-11-27"]').classList.contains('has-plan')).toBe(true);
+        expect(el.querySelectorAll('.cal-ymonth')).toHaveLength(12);
+        // a leap year, and every step from TSS
+        el.querySelector('[data-nav="prev"]').click();
+        el.querySelector('[data-nav="prev"]').click();
+        expect(el.querySelectorAll('.cal-yday[data-day]')).toHaveLength(366);
+        const levels = new Set([...el.querySelectorAll('.cal-yday[data-day]')].map(c => c.className.match(/cal-lvl-(\d)/)[1]));
+        expect([...levels].sort()).toEqual(['0', '1', '2', '3', '4']);
+        expect(el.querySelector('[data-day="2024-01-01"]').getAttribute('aria-label')).toMatch(/1 activity, 40 TSS/);
+    });
+
+    test('year view: a day opens it, a month label shows that month', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-mode="year"]').click();
+        const days = [];
+        el.addEventListener('day-open', e => days.push(e.detail.day));
+        el.querySelector('.cal-yday[data-day="2026-03-14"]').click();
+        expect(days).toEqual(['2026-03-14']);
+        el.querySelector('.cal-ymonth[data-month="2026-03"]').click();
+        expect(el.mode).toBe('days');
+        expect(el.querySelector('.cal-title').textContent).toMatch(/March 2026/);
+    });
+
+    test('the mode is kept on this device; the default is the week list / month grid', () => {
+        expect(cal('phone').querySelectorAll('.cal-day')).toHaveLength(7);
+        cal('phone').querySelector('[data-mode="year"]').click();
+        const again = cal('phone');
+        expect(again.querySelector('.cal-year')).not.toBeNull();
+        expect(again.querySelector('[data-mode="year"]').getAttribute('aria-pressed')).toBe('true');
+        again.querySelector('[data-mode="days"]').click();
+        expect(cal('phone').querySelectorAll('.cal-day')).toHaveLength(7);
+    });
+
+    const touch = (el, type, x, y, target = el) => {
+        const e = new Event(type, {bubbles: true});
+        const p = [{clientX: x, clientY: y}];
+        Object.defineProperty(e, type === 'touchend' ? 'changedTouches' : 'touches', {value: p});
+        target.dispatchEvent(e);
+    };
+
+    test('a horizontal swipe steps; a vertical one or one on the heatmap does not', () => {
+        const el = cal('phone');
+        const nav = jest.spyOn(el, 'navigate');
+        const body = el.querySelector('.cal-days');
+        touch(el, 'touchstart', 200, 100, body); touch(el, 'touchend', 100, 110, body);
+        expect(nav).toHaveBeenLastCalledWith('next');
+        touch(el, 'touchstart', 100, 100, el.querySelector('.cal-days')); touch(el, 'touchend', 200, 90, el.querySelector('.cal-days'));
+        expect(nav).toHaveBeenLastCalledWith('prev');
+        nav.mockClear();
+        touch(el, 'touchstart', 100, 100, el.querySelector('.cal-days')); touch(el, 'touchend', 160, 300, el.querySelector('.cal-days'));
+        touch(el, 'touchstart', 100, 100, el.querySelector('.cal-days')); touch(el, 'touchend', 120, 100, el.querySelector('.cal-days'));
+        expect(nav).not.toHaveBeenCalled();
+        el.querySelector('[data-mode="year"]').click();
+        const scroll = el.querySelector('.cal-year-scroll .cal-yday');
+        touch(el, 'touchstart', 300, 100, scroll); touch(el, 'touchend', 100, 100, scroll);
+        expect(nav).not.toHaveBeenCalled();
+    });
+
+    test('PageUp/PageDown and arrows step, but not inside an input', () => {
+        const el = cal('desktop');
+        const nav = jest.spyOn(el, 'navigate');
+        const key = (k, target = el) => target.dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+        key('PageDown');
+        expect(nav).toHaveBeenLastCalledWith('next');
+        expect(el.querySelector('.cal-title').textContent).toMatch(/December 2026/);
+        key('ArrowLeft', el.querySelector('[data-nav="today"]'));
+        expect(nav).toHaveBeenLastCalledWith('prev');
+        key('PageUp');
+        expect(el.querySelector('.cal-title').textContent).toMatch(/October 2026/);
+        nav.mockClear();
+        const input = document.createElement('input');
+        el.append(input);
+        key('ArrowRight', input);
+        key('ArrowDown');
+        expect(nav).not.toHaveBeenCalled();
+    });
+
+    test('in year mode prev/next step a year', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-mode="year"]').click();
+        el.querySelector('[data-nav="next"]').click();
+        expect(el.querySelector('.cal-yday[data-day="2027-01-01"]')).not.toBeNull();
+        expect(el.querySelector('[data-nav="next"]').getAttribute('aria-label')).toBe('Next year');
+    });
+});
+
 describe('intervals.icu entries', () => {
     const icu = {...data, plan: [...data.plan,
         {id: 'i1', day: '2026-11-27', workout: workout('wi', 'Threshold'), rideId: null, deleted: false, origin: 'intervals'},
