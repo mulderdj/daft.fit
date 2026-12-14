@@ -14,6 +14,7 @@ import { rideSummary } from './summary.js';
 import { t } from '../i18n/index.js';
 import { idb } from '../storage/idb.js';
 import { IMPORTED_FIT } from './ride-files.js';
+import { decodeFit } from '../fit/decoder.js';
 
 const SAME_START_MS = 120000; // a ride already there that started within 2 min is the same ride
 
@@ -30,6 +31,17 @@ function textOf(file) {
 
 function baseName(name = '') {
     return String(name).replace(/\.(fit|gpx|tcx)$/i, '') || 'Imported ride';
+}
+
+// the workout the ride followed, by its name in the file (DAFT.fit and Garmin write it)
+function workoutName(view) {
+    try {
+        const w = (decodeFit(view) ?? []).find(r => r?.type === 'data' && r.name === 'workout');
+        const name = String(w?.fields?.wkt_name ?? '').trim();
+        return name || null;
+    } catch {
+        return null;
+    }
 }
 
 // an imported .fit, kept for the ride page (deleting the ride removes it)
@@ -61,12 +73,16 @@ async function importFitFiles(files = [], {ftp = undefined, weight = undefined} 
         if(starts.some(s => Math.abs(s - read.start) < SAME_START_MS)) {
             // imported before, when files weren't kept: its file now
             const id = `fit-${read.start}`, row = view ? await idb.get('externalRides', id) : null;
-            if(row && !(await idb.get('activity', id))) await keepFile(id, row.name, read.start, row.duration, view);
+            if(row && !(await idb.get('activity', id))) {
+                const named = workoutName(view);
+                if(named && row.name === baseName(file.name)) await history.saveImported({...row, name: named});
+                await keepFile(id, named ?? row.name, read.start, row.duration, view);
+            }
             skipped.push(file.name);
             continue;
         }
         const s = rideSummary(read.samples, {
-            id: `fit-${read.start}`, start: read.start, name: baseName(file.name), workoutId: null,
+            id: `fit-${read.start}`, start: read.start, name: (view && workoutName(view)) || baseName(file.name), workoutId: null,
             ftp: read.ftp ?? ftp, weight, distance: read.distance,
         });
         if(view) await keepFile(s.id, s.name, read.start, s.duration, view);

@@ -138,3 +138,11 @@ test('a ride imported before files were kept gets its file when imported again',
     expect(again.skipped).toEqual(['Old.fit']);
     expect((await idb.get('activity', `fit-${T}`)).source).toBe('imported-fit');
 });
+
+test('a ride that followed a workout is named after it', async () => {
+    const records = Array.from({length: 120}, (_, i) => ({timestamp: T + i * 1000, power: 200, cadence: 85, speed: 8, heart_rate: 135, distance: i * 8}));
+    const workout = {meta: {name: 'Endurance + Strides'}, intervals: [{duration: 120, steps: [{duration: 120, power: 0.8}]}]};
+    const view = fit.localActivity.encode({records, laps: [], events: [], ftp: 250, workout});
+    await importFitFiles([new File([view.buffer], 'workout-14-12-2026-at-23-01h.fit')], {ftp: 250});
+    expect((await idb.get('externalRides', `fit-${T}`)).name).toBe('Endurance + Strides');
+});
