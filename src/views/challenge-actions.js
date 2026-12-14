@@ -594,6 +594,42 @@ function countsSince(joined) {
 }
 
 /**
+ * Looks for the rider's earlier efforts on a one-ride challenge: each ride of the
+ * last `days` with its file on this device, one at a time so the screen stays
+ * responsive. Grades only; nothing is earned or published.
+ * @param {string} coordinate
+ * @param {{days?: number, onProgress?: (done: number, total: number) => void}} [opts]
+ * @returns {Promise<number>} how many rides had an effort
+ */
+async function findEarlierEfforts(coordinate, { days = 365, onProgress = () => {} } = {}) {
+  const { challenges } = await backend();
+  const c = challenges.definition(coordinate);
+  if (!c || !challenges.efforts(coordinate)) return 0;
+  const since = Date.now() - days * 86_400_000;
+  const sport = c.rules.sport;
+  const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
+  const allCountable = countable(all);
+  const baseAthlete = await athleteNow();
+  const rides = all
+    .filter((s) => Number(s.start ?? 0) >= since && (sport === 'multisport' || familyOf(s) === sport))
+    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0));
+  let found = 0;
+  for (let i = 0; i < rides.length; i++) {
+    onProgress(i, rides.length);
+    const s = rides[i];
+    const loaded = await loadForGrading(String(s.id), s).catch(() => null);
+    if (loaded) {
+      const entry = { rideId: String(s.id), day: s.day ?? '', ride: loaded.ride, fitBytes: loaded.bytes, summary: s, athlete: athleteForSummary(s, allCountable, baseAthlete) };
+      found += (await challenges.scanEfforts(coordinate, [entry]).catch(() => 0)) ?? 0;
+    }
+    // let the screen breathe between rides
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  onProgress(rides.length, rides.length);
+  return found;
+}
+
+/**
  * Re-evaluates all joined challenges locally and returns active progress map.
  */
 async function refreshActiveProgress() {
@@ -731,6 +767,7 @@ export {
   publishStudioChallenge,
   dryRunDraft,
   refreshActiveProgress,
+  findEarlierEfforts,
   startAutoChallengeGrading,
   verifyPost,
   signRequestsHere,
