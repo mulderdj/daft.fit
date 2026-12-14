@@ -169,8 +169,11 @@ export function createLiveBeacon({
 
   /** @type {Map<string, {beacon: string, circle: string, rider: string, point: import('../daft-protocol/live-beacon.js').LivePoint, trail: Array<{lat: number, lon: number}>}>} */
   const beacons = new Map();
+  /** @type {any} */
   let followTimer = null;
   let following = false;
+  /** @type {(o: {beacon: string, circle: string, rider: string}) => void} */
+  let wentLive = () => {};
 
   /** Asks the relays for the circles' updates once, and keeps what opens. */
   async function poll() {
@@ -193,7 +196,7 @@ export function createLiveBeacon({
       if (opened.point.pos) { trail.push(opened.point.pos); if (trail.length > TRAIL_MAX) trail.shift(); }
       beacons.set(opened.beacon, { ...opened, trail });
       changed = true;
-      if (!known && opened.point.status !== 'ended') xf_wentLive(opened);
+      if (!known && opened.point.status !== 'ended') wentLive(opened);
     }
     // a beacon with nothing new for 10 min goes
     for (const [id, b] of beacons) if (!isLiveShown(b.point, now())) { beacons.delete(id); changed = true; }
@@ -201,9 +204,6 @@ export function createLiveBeacon({
     return changed;
   }
 
-  /** @type {(o: {beacon: string, circle: string, rider: string}) => void} */
-  let wentLive = () => {};
-  const xf_wentLive = (/** @type {{beacon: string, circle: string, rider: string}} */ o) => wentLive(o);
 
   /**
    * Follows the circles' beacons every 15 s until unfollow().
