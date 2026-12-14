@@ -20,8 +20,8 @@ Status at a glance (audit of main at 2edaaca, 2026-12-14)
 | 9b: clubs, challenges, Trophy Case | Done | PR #6 (12290a6), [spec](spec-phase-9-challenges-quests.md) |
 | Branding | Done; launcher icon, themed icon and splash not yet checked on the Android emulator | PR #7, [spec](spec-branding.md) |
 | 8c: bike gear tracker | Done | PR #11 (c47c037), [spec](spec-cycling-gear.md) |
-| 8b: indoor and outdoor running | Merged (PR #102), hold Play to pick the activity in review (PR #103): activity selector, run recording, treadmill (FTMS), foot pods and Stryd, run workouts, pace tile; not yet checked on real hardware | [spec](spec-phase-8b-indoor-running.md) |
-| 9c: Circle Live Beacon | Built, in review: encrypted live updates to one circle on the rider's relays, privacy zones, start trim and circle switches applied live; started from the Play hold menu, red badges on Play and the You pill while live; Live Now card on Feed; pin and notify per circle. Not yet: live check on two devices (Batch 4), starting from a computer without the rider key, Android system notifications | [spec](spec-live-beacon.md) |
+| 8b: indoor and outdoor running | Done (PR #102; hold Play to pick the activity, PR #103): activity selector, run recording, treadmill (FTMS), foot pods and Stryd, run workouts, pace tile; not yet checked on real hardware | [spec](spec-phase-8b-indoor-running.md) |
+| 9c: Circle Live Beacon | Merged (PR #104, coach mode PR #105), not yet checked live on two devices: encrypted live updates to one circle on the rider's relays, privacy zones, start trim and circle switches applied live; started from the Play hold menu, red badges on Play and the You pill while live; Live Now card on Feed; pin and notify per circle. Not yet: live check on two devices (Batch 4), starting from a computer without the rider key, Android system notifications | [spec](spec-live-beacon.md) |
 | Audit hardening | Done: CRIT-01–03, HIGH-01–10, MED-01–10, LOW-01–03 (security, storage, lifecycle, performance, strict TS and lint, multi-locale visual CI) | PRs #86–#101 (b8a512d–2edaaca) |
 
 Next up, in order:

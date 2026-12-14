@@ -286,7 +286,7 @@ rider-menu {
     position: relative;
 }
 
-.rm--live {
+.rm--live-badge {
     position: absolute;
     top: -6px;
     left: -6px;
@@ -303,17 +303,17 @@ rider-menu {
 }
 
 /* a 48 px target around the small badge */
-.rm--live::before {
+.rm--live-badge::before {
     content: "";
     position: absolute;
     inset: -13px;
 }
 
-.rm--live[hidden] {
+.rm--live-badge[hidden] {
     display: none;
 }
 
-.rm--live svg {
+.rm--live-badge svg {
     fill: currentColor;
 }
 
