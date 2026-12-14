@@ -8,7 +8,7 @@
 //
 
 import { history, toDataView } from './history.js';
-import { fitToSamples } from './fit-records.js';
+import { fitToSamplesAsync } from '../workers/crypto-client.js';
 import { activityFromTrack } from './track-activity.js';
 import { rideSummary } from './summary.js';
 import { t } from '../i18n/index.js';
@@ -39,7 +39,7 @@ async function importFitFiles(files = [], {ftp = undefined, weight = undefined} 
         try {
             read = /\.(gpx|tcx)$/i.test(file.name ?? '')
                 ? activityFromTrack(await textOf(file), file.name)
-                : fitToSamples(await toDataView(file));
+                : await fitToSamplesAsync(await toDataView(file));
         } catch(e) {
             read = null;
         }

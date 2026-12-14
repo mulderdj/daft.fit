@@ -62,6 +62,17 @@ import { gradeBlock, gradeQuestV2, gradeRide, gradeRideV2, gradeTotalsV2, medalR
 const STORE_KEY = 'daftfit:challenges.v1';
 const MAX_DEFINITIONS = 500;
 const MAX_AWARDS = 2000;
+const MAX_VERIFIED_CACHE = 4000;
+
+/** @template V @param {Map<string, V>} map @param {string} key @param {V} val @param {number} max */
+function setBounded(map, key, val, max = MAX_VERIFIED_CACHE) {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, val);
+}
 
 /** @param {Uint8Array} bytes */
 const sha256Hex = (bytes) => bytesToHex(sha256(bytes));
@@ -193,8 +204,43 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   const nowS = () => Math.floor(now() / 1000);
   /** @type {Map<string, string>} sha256 -> utf8 text mirror for synchronous access after load/put */
   const memoryAssets = new Map();
+  /** @type {Map<string, {raw: string, parsed: Challenge}>} */
+  const verifiedChallenges = new Map();
+  /** @type {Map<string, {raw: string, parsed: Award}>} */
+  const verifiedAwards = new Map();
+  /** @type {{raw: string | null, state: ReturnType<typeof parseState>, defs: Challenge[], byCoord: Map<string, Challenge>, awardsList: Award[]} | null} */
+  let snapshot = null;
+
+  /** @param {any} e @returns {Challenge | null} */
+  function parseChallengeCached(e) {
+    if (!e || typeof e !== 'object' || typeof e.id !== 'string' || typeof e.sig !== 'string') {
+      return parseChallenge(e);
+    }
+    const cacheKey = `${e.id}:${e.sig}`;
+    const raw = JSON.stringify(e);
+    const hit = verifiedChallenges.get(cacheKey);
+    if (hit && hit.raw === raw) return hit.parsed;
+    const parsed = parseChallenge(e);
+    if (parsed) setBounded(verifiedChallenges, cacheKey, { raw, parsed }, MAX_VERIFIED_CACHE);
+    return parsed;
+  }
+
+  /** @param {any} e @returns {Award | null} */
+  function parseAwardCached(e) {
+    if (!e || typeof e !== 'object' || typeof e.id !== 'string' || typeof e.sig !== 'string') {
+      return parseAward(e);
+    }
+    const cacheKey = `${e.id}:${e.sig}`;
+    const raw = JSON.stringify(e);
+    const hit = verifiedAwards.get(cacheKey);
+    if (hit && hit.raw === raw) return hit.parsed;
+    const parsed = parseAward(e);
+    if (parsed) setBounded(verifiedAwards, cacheKey, { raw, parsed }, MAX_VERIFIED_CACHE);
+    return parsed;
+  }
 
   /**
+   * @param {string | null} raw
    * @returns {{
    *   definitions: any[],
    *   awards: any[],
@@ -206,9 +252,9 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
    *   revised?: Record<string, number>,
    * }}
    */
-  function load() {
+  function parseState(raw) {
     try {
-      const s = JSON.parse(storage.getItem(STORE_KEY) ?? 'null');
+      const s = JSON.parse(raw ?? 'null');
       if (s && Array.isArray(s.definitions) && Array.isArray(s.awards)) {
         return {
           definitions: s.definitions,
@@ -226,10 +272,29 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     return { definitions: [], awards: [], rides: {}, joined: {}, earned: {}, trophyPick: [] };
   }
 
-  /** @param {ReturnType<typeof load>} s */
+  function getSnapshot() {
+    const raw = storage.getItem(STORE_KEY);
+    if (snapshot && snapshot.raw === raw) return snapshot;
+    const state = parseState(raw);
+    const defs = state.definitions.map(parseChallengeCached).filter((c) => c !== null);
+    /** @type {Map<string, Challenge>} */
+    const byCoord = new Map();
+    for (const c of defs) byCoord.set(c.coordinate, c);
+    const awardsList = state.awards.map(parseAwardCached).filter((a) => a !== null);
+    snapshot = { raw, state, defs, byCoord, awardsList };
+    return snapshot;
+  }
+
+  /** @returns {ReturnType<typeof parseState>} */
+  function load() {
+    return parseState(storage.getItem(STORE_KEY));
+  }
+
+  /** @param {ReturnType<typeof parseState>} s */
   function save(s) {
     assertNoSecrets(s);
     storage.setItem(STORE_KEY, JSON.stringify(s));
+    snapshot = null;
   }
 
   /** Stores a large segment/workout text asset in IndexedDB (and memory cache), keyed by SHA-256. @param {string | Uint8Array} raw */
@@ -256,9 +321,9 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   }
 
   /** @returns {Challenge[]} */
-  const definitions = () => load().definitions.map(parseChallenge).filter((c) => c !== null);
+  const definitions = () => [...getSnapshot().defs];
   /** @param {string} coordinate */
-  const definition = (coordinate) => definitions().find((c) => c.coordinate === coordinate) ?? null;
+  const definition = (coordinate) => getSnapshot().byCoord.get(coordinate) ?? null;
 
   /**
    * Keeps a signed definition (from a QR code, a club, a circle, a relay): the
@@ -267,16 +332,16 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
    * @param {{join?: boolean, joinedAt?: number}} [opts]
    */
   function keepDefinition(event, opts = {}) {
-    const c = parseChallenge(event);
+    const c = parseChallengeCached(event);
     if (!c) throw new Error('Not a valid challenge');
     const s = load();
     if ((s.withdrawn ?? []).includes(c.coordinate)) throw new Error('This challenge was withdrawn');
-    const old = s.definitions.map(parseChallenge).find((x) => x?.coordinate === c.coordinate);
+    const old = s.definitions.map(parseChallengeCached).find((x) => x?.coordinate === c.coordinate);
     const chosen = old && old.event.created_at >= c.event.created_at ? old : c;
     if (!old || old.event.created_at < c.event.created_at) {
       // an edit: medals earned before it were earned under the earlier rules
       if (old) s.revised = { ...(s.revised ?? {}), [c.coordinate]: c.event.created_at };
-      s.definitions = s.definitions.filter((e) => parseChallenge(e)?.coordinate !== c.coordinate);
+      s.definitions = s.definitions.filter((e) => parseChallengeCached(e)?.coordinate !== c.coordinate);
       s.definitions.push(event);
       if (s.definitions.length > MAX_DEFINITIONS) throw new Error('Too many challenges');
     }
@@ -285,7 +350,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     }
     // a joined quest's parts are graded too: join those kept here
     if (s.joined[chosen.coordinate] !== undefined && chosen.spec?.block.kind === 'quest') {
-      const kept = new Set(s.definitions.map((e) => parseChallenge(e)?.coordinate));
+      const kept = new Set(s.definitions.map((e) => parseChallengeCached(e)?.coordinate));
       for (const part of chosen.spec.block.parts) {
         if (kept.has(part) && s.joined[part] === undefined) s.joined[part] = s.joined[chosen.coordinate];
       }
@@ -294,7 +359,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     // so a stage the rider left stays left)
     if (!old && s.joined[chosen.coordinate] === undefined) {
       for (const e of s.definitions) {
-        const q = parseChallenge(e);
+        const q = parseChallengeCached(e);
         if (q?.spec?.block.kind === 'quest' && s.joined[q.coordinate] !== undefined && q.spec.block.parts.includes(chosen.coordinate)) {
           s.joined[chosen.coordinate] = s.joined[q.coordinate];
           break;
@@ -326,15 +391,15 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   }
 
   /** @param {string} coordinate */
-  const joinedAt = (coordinate) => load().joined[coordinate] ?? null;
+  const joinedAt = (coordinate) => getSnapshot().state.joined[coordinate] ?? null;
   /** @param {string} coordinate */
-  const isJoined = (coordinate) => load().joined[coordinate] !== undefined;
+  const isJoined = (coordinate) => getSnapshot().state.joined[coordinate] !== undefined;
   /** All challenges currently joined by the rider, with joinedAt. */
   function joinedChallenges() {
-    const s = load();
-    return definitions()
-      .filter((c) => s.joined[c.coordinate] !== undefined)
-      .map((c) => ({ challenge: c, joinedAt: s.joined[c.coordinate] }));
+    const snap = getSnapshot();
+    return snap.defs
+      .filter((c) => snap.state.joined[c.coordinate] !== undefined)
+      .map((c) => ({ challenge: c, joinedAt: snap.state.joined[c.coordinate] }));
   }
 
   /** Makes and publishes a v1 challenge. @param {Omit<ChallengeRules, 'id'> & {id?: string}} rules */
@@ -401,23 +466,24 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
    * Whether a medal was earned under an earlier version of an edited challenge:
    * by the version it names, else by when (unix s) against the edit.
    * @param {string} coordinate @param {string | null} definitionId @param {number} at
+   * @param {ReturnType<typeof getSnapshot>} [snap]
    */
-  function earlierRules(coordinate, definitionId, at) {
-    const current = definition(coordinate);
+  function earlierRules(coordinate, definitionId, at, snap = getSnapshot()) {
+    const current = snap.byCoord.get(coordinate) ?? null;
     if (!current) return false;
     if (definitionId) return definitionId !== current.event.id;
-    const revisedAt = load().revised?.[coordinate];
+    const revisedAt = snap.state.revised?.[coordinate];
     return Number.isFinite(revisedAt) && at < /** @type {number} */ (revisedAt);
   }
 
   /** All local earned completions, enriched with their challenge definition and trust. */
   function earned() {
-    const s = load();
+    const snap = getSnapshot();
     const published = new Map(awards({ athlete: getPubkey() }).map((a) => [a.id, a]));
-    return Object.values(s.earned).map((e) => ({
+    return Object.values(snap.state.earned).map((e) => ({
       ...e,
-      earlierRules: earlierRules(e.coordinate, e.definitionId ?? null, Math.floor(e.earnedAt / 1000)),
-      challenge: definition(e.coordinate),
+      earlierRules: earlierRules(e.coordinate, e.definitionId ?? null, Math.floor(e.earnedAt / 1000), snap),
+      challenge: snap.byCoord.get(e.coordinate) ?? null,
       publishedAward: e.publishedEventId ? (published.get(e.publishedEventId) ?? null) : null,
     }));
   }
@@ -694,7 +760,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
 
   /** Keeps a signed award (the rider's own, or one seen in a circle). @param {any} event */
   function keepAward(event) {
-    const a = parseAward(event);
+    const a = parseAwardCached(event);
     if (!a) throw new Error('Not a valid award');
     const s = load();
     if (!s.awards.some((e) => e.id === event.id)) {
@@ -707,15 +773,17 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
 
   /** Awards with how they count right now. @param {{athlete?: string}} [filter] */
   function awards({ athlete } = {}) {
+    const snap = getSnapshot();
     const peers = getKnownPeers();
-    const { rides } = load();
-    return load().awards.map(parseAward).filter((a) => a !== null && (!athlete || a.athlete === athlete))
+    const { rides } = snap.state;
+    return snap.awardsList
+      .filter((a) => !athlete || a.athlete === athlete)
       .map((a) => ({
         ...a,
-        trust: clubs.trustOf(/** @type {Award} */ (a), peers),
-        challenge: definition(/** @type {Award} */ (a).coordinate),
-        earlierRules: earlierRules(/** @type {Award} */ (a).coordinate, null, /** @type {Award} */ (a).createdAt),
-        rideId: rides[/** @type {Award} */ (a).id] ?? null,
+        trust: clubs.trustOf(a, peers),
+        challenge: snap.byCoord.get(a.coordinate) ?? null,
+        earlierRules: earlierRules(a.coordinate, null, a.createdAt, snap),
+        rideId: rides[a.id] ?? null,
       }));
   }
 
@@ -726,11 +794,11 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
    * @returns {Array<[string, Record<string, any>]>}
    */
   function replicaRecords() {
-    const s = load();
+    const s = getSnapshot().state;
     /** @type {Array<[string, Record<string, any>]>} */
     const out = [];
     for (const e of s.definitions) {
-      const c = parseChallenge(e);
+      const c = parseChallengeCached(e);
       if (c) out.push([`d:${c.coordinate}`, { event: e, joinedAt: s.joined[c.coordinate] ?? null }]);
     }
     for (const e of s.awards) out.push([`a:${e.id}`, { event: e, rideId: s.rides[e.id] ?? null }]);
@@ -772,7 +840,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
   }
 
   /** Persisted Trophy Case selection IDs (up to 4). */
-  const trophySelection = () => load().trophyPick;
+  const trophySelection = () => [...getSnapshot().state.trophyPick];
   /** @param {string[]} ids */
   function setTrophySelection(ids) {
     const s = load();
@@ -848,7 +916,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
    */
   function forget(coordinate, { withdrawn = false } = {}) {
     const s = load();
-    s.definitions = s.definitions.filter((e) => parseChallenge(e)?.coordinate !== coordinate);
+    s.definitions = s.definitions.filter((e) => parseChallengeCached(e)?.coordinate !== coordinate);
     delete s.joined[coordinate];
     if (withdrawn) s.withdrawn = [...new Set([...(s.withdrawn ?? []), coordinate])].slice(-500);
     save(s);
@@ -895,7 +963,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
       return x.at < y.at;
     };
     for (const e of events) {
-      const a = parseAward(e);
+      const a = parseAwardCached(e);
       if (!a || a.coordinate !== coordinate || !who.includes(a.athlete)) continue;
       const row = { athlete: a.athlete, medal: /** @type {Tier | null} */ (a.proof.medal ?? c?.rules.tier ?? about.tier ?? null), value: valueOf(a.proof), at: a.proof.completed_at, witnesses: a.witnesses.length };
       const prev = best.get(a.athlete);
@@ -938,7 +1006,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
       const events = await sharing.query([{ kinds: [CHALLENGE_KIND], authors: [ptr.issuer], '#d': [ptr.d] }]);
       const exact = events.find((/** @type {any} */ e) => e?.id === ptr.eventId);
       if (!exact) throw new Error('Challenge could not be fetched from your connected servers');
-      const parsed = parseChallenge(exact);
+      const parsed = parseChallengeCached(exact);
       if (!parsed || parsed.event.id !== ptr.eventId) throw new Error('Challenge signature or content hash did not match the invite');
       return { type: /** @type {const} */ ('challenge'), challenge: keepDefinition(parsed.event, { join: true }) };
     }

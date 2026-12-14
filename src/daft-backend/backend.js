@@ -10,7 +10,8 @@
 
 import { getPublicKey, generateSecretKey } from 'nostr-tools/pure';
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils';
-import { encryptSecretKey, decryptSecretKey } from '../daft-protocol/nip49.js';
+import { encryptSecretKey } from '../daft-protocol/nip49.js';
+import { encryptSecretKeyAsync, decryptSecretKeyAsync } from '../workers/crypto-client.js';
 import { readShareEndpoints } from './sharing.js';
 
 const STORAGE_KEY_IDENTITY = 'daftfit:nostr:identity.v1';
@@ -59,7 +60,11 @@ export class IdentityLockedError extends Error {
   }
 }
 
-export function createDaftIdentityManager(storage = globalThis.localStorage ?? createMemoryStorage()) {
+/**
+ * @param {any} [storage]
+ * @param {{maxLogN?: number | (() => number)}} [opts]
+ */
+export function createDaftIdentityManager(storage = globalThis.localStorage ?? createMemoryStorage(), { maxLogN } = /** @type {{maxLogN?: number | (() => number)}} */ ({})) {
   const hasVault = () => typeof /** @type {any} */ (storage)?.setSecret === 'function';
 
   function loadStored() {
@@ -133,8 +138,16 @@ export function createDaftIdentityManager(storage = globalThis.localStorage ?? c
     return encryptSecretKey(id.secretKey, password, logN);
   }
 
-  async function importBackup(ncryptsec, password) {
-    const decrypted = decryptSecretKey(ncryptsec, password);
+  async function exportBackupAsync(password, logN = 16) {
+    const id = ensureIdentity();
+    return encryptSecretKeyAsync(id.secretKey, password, logN);
+  }
+
+  /** @param {string} ncryptsec @param {string} password @param {{maxLogN?: number}} [opts] */
+  async function importBackup(ncryptsec, password, opts = {}) {
+    const rawCap = opts.maxLogN !== undefined ? opts.maxLogN : maxLogN;
+    const cap = typeof rawCap === 'function' ? rawCap() : rawCap;
+    const decrypted = await decryptSecretKeyAsync(ncryptsec, password, cap !== undefined ? { maxLogN: cap } : undefined);
     return saveSecretKey(decrypted.secretKey);
   }
 
@@ -156,14 +169,19 @@ export function createDaftIdentityManager(storage = globalThis.localStorage ?? c
     ensureIdentityAsync,
     setSecretKey: saveSecretKey,
     exportBackup,
+    exportBackupAsync,
     importBackup,
   };
 }
 
+/**
+ * @param {{storage?: any, maxLogN?: number | (() => number)}} [opts]
+ */
 export function createDaftBackendController({
   storage = globalThis.localStorage ?? createMemoryStorage(),
-} = {}) {
-  const identityManager = createDaftIdentityManager(storage);
+  maxLogN = undefined,
+} = /** @type {{storage?: any, maxLogN?: number | (() => number)}} */ ({})) {
+  const identityManager = createDaftIdentityManager(storage, { maxLogN });
   const readStorageJson = (key, fallback) => readJsonFrom(storage, key, fallback);
   const writeStorageJson = (key, value) => writeJsonTo(storage, key, value);
 

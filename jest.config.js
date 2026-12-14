@@ -13,6 +13,7 @@ module.exports = {
     "moduleFileExtensions": ["js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "node"],
     "moduleNameMapper": {
         "^((?:\\.{1,2}/)+(?:src/)?daft-protocol/.*)\\.js$": "$1.ts",
+        "(?:^|/)spawn-crypto-worker\\.js$": "<rootDir>/test/workers/spawn-crypto-worker.mock.cjs",
         "^@daft/ui/(.*)$": "<rootDir>/packages/ui/$1",
         "\\.css$": "<rootDir>/test/style-mock.js"
     },

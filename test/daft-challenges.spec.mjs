@@ -586,4 +586,77 @@ test('QR pointer relayHint requires wss://, permitting ws:// only on loopback', 
   assert.equal(decodeChallengePointer(evilBin), null);
 });
 
+test('verified cache: 100 definitions x 200 awards renders in < 50 ms and invalidates on edit or rider switch', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const { buildAwardTemplate, buildChallengeTemplate } = await import('../src/daft-protocol/challenges.js');
+  let activeMap = new Map();
+  const storage = {
+    getItem: (k) => activeMap.get(k) ?? null,
+    setItem: (k, v) => activeMap.set(k, String(v)),
+  };
+  let pk = getPublicKey(generateSecretKey());
+  const sharing = { async publish() { throw new Error('offline'); }, async query() { return []; } };
+  const ch = createChallenges({
+    storage,
+    sharing,
+    clubs: createClubs({ storage, sharing, getPubkey: () => pk }),
+    getPubkey: () => pk,
+  });
 
+  const orgSk = generateSecretKey();
+  const athleteSk = generateSecretKey();
+  const athletePk = getPublicKey(athleteSk);
+  const coords = [];
+  const defs = [];
+  for (let i = 0; i < 100; i++) {
+    const id = i.toString(16).padStart(16, '0');
+    const ev = finalizeEvent(buildChallengeTemplate({ id, title: `Def ${i}`, tier: 'bronze', sport: 'cycling', minDurationS: 1800 }, T + i), orgSk);
+    defs.push(ev);
+    coords.push(`30009:${getPublicKey(orgSk)}:daft.fit:challenge:${id}`);
+  }
+  const awardEvs = [];
+  for (let j = 0; j < 200; j++) {
+    const coord = coords[j % 100];
+    const proof = { ...PROOF, fit_sha256_prefix: j.toString(16).padStart(12, '0'), duration_s: 1800 + j };
+    awardEvs.push(finalizeEvent(buildAwardTemplate({ athlete: athletePk, coordinate: coord, proof, createdAt: T + j }), athleteSk));
+  }
+  storage.setItem('daftfit:challenges.v1', JSON.stringify({
+    definitions: defs,
+    awards: awardEvs,
+    rides: {},
+    joined: {},
+    earned: {},
+    trophyPick: [],
+  }));
+
+  // First call warms both the verified-event cache and the snapshot index
+  const warm = ch.awards();
+  assert.equal(warm.length, 200);
+  const t0 = performance.now();
+  const listed = ch.awards();
+  const elapsedMs = performance.now() - t0;
+  assert.equal(listed.length, 200);
+  assert.ok(listed.every((a) => a.challenge?.coordinate === a.coordinate));
+  assert.ok(elapsedMs < 50, `Expected ch.awards() < 50 ms, got ${elapsedMs.toFixed(2)} ms`);
+
+  // Definition edit via keepDefinition() updates snapshot immediately
+  const edited = finalizeEvent(
+    buildChallengeTemplate({ id: defs[0].tags.find((t) => t[0] === 'd')[1].split(':').at(-1), title: 'Def 0 Edited', tier: 'gold', sport: 'cycling', minDurationS: 1800 }, T + 9999),
+    orgSk,
+  );
+  ch.keepDefinition(edited);
+  assert.equal(ch.definition(coords[0])?.rules.title, 'Def 0 Edited');
+  assert.equal(ch.awards().find((a) => a.coordinate === coords[0])?.challenge?.rules.title, 'Def 0 Edited');
+
+  // External rider storage switch invalidates snapshot automatically
+  const rider2Map = new Map();
+  const org2Sk = generateSecretKey();
+  const r2Def = finalizeEvent(buildChallengeTemplate({ id: 'ffffffffffffffff', title: 'Rider 2 Def', tier: 'silver', sport: 'running', minDurationS: 1200 }, T + 50), org2Sk);
+  rider2Map.set('daftfit:challenges.v1', JSON.stringify({ definitions: [r2Def], awards: [], rides: {}, joined: {}, earned: {}, trophyPick: [] }));
+  activeMap = rider2Map;
+  pk = getPublicKey(generateSecretKey());
+  assert.equal(ch.definitions().length, 1);
+  assert.equal(ch.definitions()[0].rules.title, 'Rider 2 Def');
+  assert.equal(ch.awards().length, 0);
+});

@@ -11,7 +11,7 @@
 // Folders, the schedule and the UI come in later batches; this module only
 // turns a rider into bytes and back.
 //
-import { writeBackupFile, openBackupFile, readBackupHeader, makeNcryptsec, backupFileName, BackupError } from './backup-file.js';
+import { writeBackupFile, openBackupFile, readBackupHeader, makeNcryptsec, makeNcryptsecAsync, backupFileName, BackupError } from './backup-file.js';
 import { collectRider, applyRider, riderHasData } from './rider-data.js';
 
 const NCRYPTSEC_KEY = 'daftfit:backup:ncryptsec.v1';
@@ -26,9 +26,10 @@ const NCRYPTSEC_KEY = 'daftfit:backup:ncryptsec.v1';
  *   vault?: import('./rider-data.js').RiderDeps['vault'],
  *   app?: string,
  *   now?: () => Date,
+ *   maxLogN?: number | (() => number),
  * }} deps
  */
-function createBackups({identity, riders, local, durable, idb, vault, app = '', now = () => new Date()}) {
+function createBackups({identity, riders, local, durable, idb, vault, app = '', now = () => new Date(), maxLogN = undefined}) {
     const riderDeps = () => ({local, durable, idb, vault, riderId: riders.current().id});
 
     function stored() {
@@ -48,6 +49,13 @@ function createBackups({identity, riders, local, durable, idb, vault, app = '', 
     function setPassphrase(passphrase) {
         const id = identity.ensureIdentity();
         const ncryptsec = makeNcryptsec(id.secretKey, passphrase);
+        durable.setItem(riders.key(NCRYPTSEC_KEY), JSON.stringify({ncryptsec, pubkey: id.pubkey}));
+    }
+
+    /** @param {string} passphrase */
+    async function setPassphraseAsync(passphrase) {
+        const id = identity.ensureIdentity();
+        const ncryptsec = await makeNcryptsecAsync(id.secretKey, passphrase);
         durable.setItem(riders.key(NCRYPTSEC_KEY), JSON.stringify({ncryptsec, pubkey: id.pubkey}));
     }
 
@@ -76,7 +84,7 @@ function createBackups({identity, riders, local, durable, idb, vault, app = '', 
      * @param {{onBeforeRestore?: (file: {bytes: Uint8Array, name: string}) => Promise<void>, forceOverwrite?: boolean}} [opts]
      */
     async function restoreBackup(bytes, passphrase, {onBeforeRestore, forceOverwrite = false} = {}) {
-        const opened = await openBackupFile(bytes, passphrase);   // throws before anything changes
+        const opened = await openBackupFile(bytes, passphrase, { maxLogN });   // throws before anything changes
         const hasData = await riderHasData(riderDeps());
         let beforeRestore = null;
         if(hasData) {
@@ -115,6 +123,7 @@ function createBackups({identity, riders, local, durable, idb, vault, app = '', 
 
     return {
         setPassphrase,
+        setPassphraseAsync,
         hasPassphrase: () => Boolean(ncryptsecNow()),
         hasData: () => riderHasData(riderDeps()),
         createBackup,

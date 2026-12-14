@@ -15,6 +15,7 @@ import { durable } from '../storage/durable.js';
 import { idb } from '../storage/idb.js';
 import { fileHandler } from '../file.js';
 import { xf } from '../functions.js';
+import { MAX_NIP49_LOG_N, MOBILE_MAX_NIP49_LOG_N } from '../daft-protocol/nip49.js';
 
 const backups = createBackups({
     identity: daftBackend.identity,
@@ -24,6 +25,7 @@ const backups = createBackups({
     idb,
     vault: connectors.vault,
     app: '0.1.0',
+    maxLogN: () => (platform.desktop ? MAX_NIP49_LOG_N : MOBILE_MAX_NIP49_LOG_N),
 });
 
 // the platform's folder, made on first use (the Android plugin is loaded only there)
