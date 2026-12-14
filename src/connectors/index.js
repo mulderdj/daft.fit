@@ -57,7 +57,16 @@ const GARMIN_PAGE_SIZE = 100;
 const GARMIN_FILES_BACKGROUND = 25;   // .fit files per sync the rider didn't ask for; Sync Now gets them all
 const GARMIN_FILES_NOTIFY = 25;       // the screens follow after this many files
 const GARMIN_FILE_PAUSE_MS = 250;
-const GARMIN_FILE_FAILURES = 3;       // in a row: leave the rest for the next sync
+const GARMIN_FILE_FAILURES = 3;
+// older history, on the rider's request: a few 28-day health windows per sync
+// (8 requests each), so Garmin never sees a burst; activities in one go
+const GARMIN_HISTORY_RANGES = /** @type {const} */ ({ '3m': 91, '6m': 182, '1y': 365, '2y': 730, all: null });
+const GARMIN_HISTORY_ALL_FROM = '2000-01-01';
+const GARMIN_HISTORY_WINDOWS = 3;
+const GARMIN_HISTORY_WINDOWS_MANUAL = 6;
+const GARMIN_HISTORY_EMPTY_STOP = 4;      // 'all': this many empty windows in a row, nothing older
+const GARMIN_HISTORY_PAUSE_MS = 1500;
+const GARMIN_WINDOW_DAYS = 28;       // in a row: leave the rest for the next sync
 
 /** @param {number} ms */
 function isoDay(ms) {
@@ -440,6 +449,126 @@ function createConnectorSync(options = {}) {
     }
 
     /**
+     * One window of Garmin daily health, saved. @returns {Promise<any[]>} the days saved
+     * @param {ReturnType<typeof garminSession>} session @param {string} a @param {string} b @param {string} riderId
+     */
+    async function fetchHealth(session, a, b, riderId) {
+        const q = `startDate=${a}&endDate=${b}`;
+        const daysMap = garminWellnessFrom({
+            hrv: await session.get(`/hrv-service/hrv/daily/${a}/${b}`, { optional: true }),
+            daily: await session.get(`/usersummary-service/v2/dailysummaries?${q}`, { optional: true }),
+            sleep: await session.get(`/sleep-service/sleep/dailySleepSummariesByDate?${q}`, { optional: true }),
+            bodyBattery: await session.get(`/wellness-service/wellness/bodyBattery/reports/daily?${q}`, { optional: true }),
+            stress: await session.get(`/usersummary-service/stats/stress/daily/${a}/${b}`, { optional: true }),
+            spo2: await session.get(`/wellness-service/wellness/dailySpo2/${a}/${b}`, { optional: true }),
+            weight: await session.get(`/weight-service/weight/range/${a}/${b}?includeAll=true`, { optional: true }),
+            vo2: await session.get(`/metrics-service/metrics/maxmet/daily/${a}/${b}`, { optional: true }),
+        });
+        return upsertWellnessBatch({ rider: riderId, source: 'garmin', days: daysMap, idb, now: now() });
+    }
+
+    /**
+     * Garmin's activities between two days, stored; figures read from a file stay.
+     * @param {ReturnType<typeof garminSession>} session @param {string} fromAct @param {string} toAct @param {Set<string>} ignored
+     */
+    async function importActivities(session, fromAct, toAct, ignored) {
+        let imported = 0;
+        let skipped = 0;
+        for (let start = 0, page = 0; page < 50; start += GARMIN_PAGE_SIZE, page++) {
+            const res = await session.get(
+                `/activitylist-service/activities/search/activities?start=${start}&limit=${GARMIN_PAGE_SIZE}&startDate=${fromAct}&endDate=${toAct}`,
+            );
+            const list = Array.isArray(res) ? res : (Array.isArray(res?.activityList) ? res.activityList : []);
+            for (const raw of list) {
+                const summary = garminActivityToSummary(raw);
+                if (!summary) continue;
+                if (isIgnoredSummary(summary, ignored)) {
+                    skipped += 1;
+                    continue;
+                }
+                const prev = await idb.get('externalRides', summary.id);
+                // figures read from the activity's own file stay; its name may change at Garmin
+                const merged = prev?.hasFit ? { ...summary, ...prev, name: summary.name, notes: prev.notes ?? summary.notes ?? null } : {
+                    ...summary,
+                    fitStatus: prev?.fitStatus ?? null,
+                    notes: prev?.notes ?? summary.notes ?? null,
+                    workoutId: prev?.workoutId ?? summary.workoutId ?? null,
+                    decoupling: prev?.decoupling ?? summary.decoupling ?? null,
+                    durability: prev?.durability ?? summary.durability ?? null,
+                };
+                await idb.put('externalRides', merged);
+                imported += 1;
+            }
+            if (list.length < GARMIN_PAGE_SIZE) break;
+        }
+        return { imported, skipped };
+    }
+
+    /** How far back Garmin history goes, and how far it got. */
+    function garminHistory() {
+        const m = vault.getMeta('garmin') ?? {};
+        const t = now();
+        return {
+            range: typeof m.historyRange === 'string' ? m.historyRange : null,
+            from: m.historyFrom ?? null,
+            healthOldest: m.healthOldest ?? isoDay(t - GARMIN_HEALTH_FIRST_DAYS * DAY_MS),
+            activitiesOldest: m.actOldest ?? isoDay(t - GARMIN_ACTIVITY_FIRST_DAYS * DAY_MS),
+            done: !m.historyFrom || !!m.historyDone,
+        };
+    }
+
+    /**
+     * Goes back further: '3m' … '2y' or 'all'. Activities come at once; health
+     * a few weeks per sync, until it reaches that day (or, for all, finds
+     * nothing older). Starts a sync now.
+     * @param {keyof typeof GARMIN_HISTORY_RANGES} range
+     */
+    async function setGarminHistory(range) {
+        if (!(range in GARMIN_HISTORY_RANGES)) throw new Error('Unknown history range');
+        const days = GARMIN_HISTORY_RANGES[range];
+        const from = days === null ? GARMIN_HISTORY_ALL_FROM : isoDay(now() - days * DAY_MS);
+        vault.updateMeta('garmin', { historyRange: range, historyFrom: from, historyAll: days === null, historyDone: false, historyEmpty: 0 });
+        emitStatus();
+        return syncGarmin({ manual: true });
+    }
+
+    /**
+     * One step of the history the rider asked for: activities back to that
+     * day, and a few health windows going back from the oldest one here.
+     * @param {ReturnType<typeof garminSession>} session @param {Set<string>} ignored @param {boolean} manual @param {() => boolean} connected
+     */
+    async function backfillHistory(session, ignored, manual, connected) {
+        const m = vault.getMeta('garmin') ?? {};
+        if (!m.historyFrom || m.historyDone) return { activities: 0, health: 0 };
+        const from = m.historyFrom;
+        const h = garminHistory();
+        let activities = 0;
+        if (h.activitiesOldest > from) {
+            activities = (await importActivities(session, from, h.activitiesOldest, ignored)).imported;
+            vault.updateMeta('garmin', { actOldest: from });
+        }
+        const riderId = currentRiderId();
+        let oldest = h.healthOldest;
+        let empty = m.historyEmpty ?? 0;
+        let health = 0;
+        const max = manual ? GARMIN_HISTORY_WINDOWS_MANUAL : GARMIN_HISTORY_WINDOWS;
+        const fromMs = Date.parse(`${from}T00:00:00Z`);
+        for (let i = 0; i < max && oldest > from && !(m.historyAll && empty >= GARMIN_HISTORY_EMPTY_STOP); i++) {
+            if (!connected()) break;
+            if (i > 0) await sleep(GARMIN_HISTORY_PAUSE_MS);
+            const endMs = Date.parse(`${oldest}T00:00:00Z`) - DAY_MS;
+            const a = isoDay(Math.max(fromMs, endMs - (GARMIN_WINDOW_DAYS - 1) * DAY_MS));
+            const saved = await fetchHealth(session, a, isoDay(endMs), riderId);
+            health += saved.length;
+            empty = saved.length ? 0 : empty + 1;
+            oldest = a;
+            vault.updateMeta('garmin', { healthOldest: oldest, historyEmpty: empty });
+        }
+        if (oldest <= from || (m.historyAll && empty >= GARMIN_HISTORY_EMPTY_STOP)) vault.updateMeta('garmin', { historyDone: true });
+        return { activities, health };
+    }
+
+    /**
      * Pulls Garmin LTHR zones, 28-day wellness windows, activities, and the
      * .fit files still missing (all of them on Sync Now).
      * @param {{ manual?: boolean, maxFiles?: number }} [opts]
@@ -487,24 +616,7 @@ function createConnectorSync(options = {}) {
                 let wellnessUpdated = 0;
                 let newestHealthDay = meta.lastHealthDay ?? null;
                 for (const [a, b] of buildGarminDateWindows(fromHealth, toHealth)) {
-                    const q = `startDate=${a}&endDate=${b}`;
-                    const daysMap = garminWellnessFrom({
-                        hrv: await session.get(`/hrv-service/hrv/daily/${a}/${b}`, { optional: true }),
-                        daily: await session.get(`/usersummary-service/v2/dailysummaries?${q}`, { optional: true }),
-                        sleep: await session.get(`/sleep-service/sleep/dailySleepSummariesByDate?${q}`, { optional: true }),
-                        bodyBattery: await session.get(`/wellness-service/wellness/bodyBattery/reports/daily?${q}`, { optional: true }),
-                        stress: await session.get(`/usersummary-service/stats/stress/daily/${a}/${b}`, { optional: true }),
-                        spo2: await session.get(`/wellness-service/wellness/dailySpo2/${a}/${b}`, { optional: true }),
-                        weight: await session.get(`/weight-service/weight/range/${a}/${b}?includeAll=true`, { optional: true }),
-                        vo2: await session.get(`/metrics-service/metrics/maxmet/daily/${a}/${b}`, { optional: true }),
-                    });
-                    const saved = await upsertWellnessBatch({
-                        rider: riderId,
-                        source: 'garmin',
-                        days: daysMap,
-                        idb,
-                        now: now(),
-                    });
+                    const saved = await fetchHealth(session, a, b, riderId);
                     wellnessUpdated += saved.length;
                     for (const row of saved) {
                         if (!newestHealthDay || row.day > newestHealthDay) newestHealthDay = row.day;
@@ -522,39 +634,17 @@ function createConnectorSync(options = {}) {
                 const toAct = isoDay(now() + DAY_MS);
                 const ignored = await ignoredSet();
 
-                let activitiesImported = 0;
-                let activitiesIgnored = 0;
-                for (let start = 0, page = 0; page < 50; start += GARMIN_PAGE_SIZE, page++) {
-                    const res = await session.get(
-                        `/activitylist-service/activities/search/activities?start=${start}&limit=${GARMIN_PAGE_SIZE}&startDate=${fromAct}&endDate=${toAct}`,
-                    );
-                    const list = Array.isArray(res) ? res : (Array.isArray(res?.activityList) ? res.activityList : []);
-                    for (const raw of list) {
-                        const summary = garminActivityToSummary(raw);
-                        if (!summary) continue;
-                        if (isIgnoredSummary(summary, ignored)) {
-                            activitiesIgnored += 1;
-                            continue;
-                        }
-                        const prev = await idb.get('externalRides', summary.id);
-                        // figures read from the activity's own file stay; its name may change at Garmin
-                        const merged = prev?.hasFit ? { ...summary, ...prev, name: summary.name, notes: prev.notes ?? summary.notes ?? null } : {
-                            ...summary,
-                            fitStatus: prev?.fitStatus ?? null,
-                            notes: prev?.notes ?? summary.notes ?? null,
-                            workoutId: prev?.workoutId ?? summary.workoutId ?? null,
-                            decoupling: prev?.decoupling ?? summary.decoupling ?? null,
-                            durability: prev?.durability ?? summary.durability ?? null,
-                        };
-                        await idb.put('externalRides', merged);
-                        activitiesImported += 1;
-                    }
-                    if (list.length < GARMIN_PAGE_SIZE) break;
-                }
+                const got = await importActivities(session, fromAct, toAct, ignored);
+                let activitiesImported = got.imported;
+                const activitiesIgnored = got.skipped;
 
                 if (!connected()) return { skipped: 'disconnected', status: getStatus().garmin };
                 // what came in so far counts, whatever happens to the files
                 vault.updateMeta('garmin', { lastHealthDay: newestHealthDay, activitiesBackfilled: true });
+                // 3b. older history, if the rider asked for it: a step per sync
+                const older = await backfillHistory(session, ignored, manual, connected);
+                activitiesImported += older.activities;
+                wellnessUpdated += older.health;
                 if (wellnessUpdated > 0 || activitiesImported > 0) notifyTrainingChanged();
 
                 // 4. The .fit files still missing, also of activities imported earlier
@@ -898,6 +988,8 @@ function createConnectorSync(options = {}) {
         connectGarmin,
         disconnectGarmin,
         syncGarmin,
+        setGarminHistory,
+        garminHistory,
         ensureRideFile,
         connectIntervals,
         disconnectIntervals,

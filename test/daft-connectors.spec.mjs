@@ -700,7 +700,7 @@ function garminItem(id, startMs, { type = 'road_biking', duration = 600, ...extr
 async function garminSetup({ items = [], files = {}, seed = [] } = {}) {
     const idb = await resetSharedHistoryDb();
     for (const row of seed) await idb.put('externalRides', row);
-    const state = { items, files, clock: T0, downloads: [], events: [] };
+    const state = { items, files, clock: T0, downloads: [], events: [], urls: [] };
     const jwt = makeFakeJwt(Math.floor(T0 / 1000) + 24 * 3600);
     const sync = createConnectorSync({
         storage: createMemoryStorage(),
@@ -712,6 +712,7 @@ async function garminSetup({ items = [], files = {}, seed = [] } = {}) {
         profile: () => ({ ftp: 240, weight: 70 }),
         fetch: async (url, init) => {
             const u = new URL(String(url));
+            state.urls.push(u.pathname + u.search);
             if (u.pathname.endsWith('/token')) return new Response(jwt, { status: 200 });
             if (u.pathname.includes('/activities/search/activities')) return new Response(JSON.stringify(state.items), { status: 200 });
             const m = /\/download-service\/files\/activity\/(\d+)$/.exec(u.pathname);
@@ -1222,4 +1223,43 @@ test('desktop HTTP bridge enforces streaming maxBytes, timeoutMs, and same-origi
     assert.deepEqual(hops, ['https://intervals.icu/step1', 'https://intervals.icu/step2']);
     await assert.rejects(redir.request({}, { url: 'https://intervals.icu/cross-allowed' }), /Redirect blocked/);
     await assert.rejects(redir.request({}, { url: 'https://intervals.icu/cross-evil' }), /Redirect blocked/);
+});
+
+test('Garmin history: activities back to the day asked at once, health a few windows per sync until there, never older', async () => {
+    const { sync, state } = await garminSetup();
+    await sync.syncGarmin({ manual: true });
+    const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+    const from = day(T0 - 730 * 86_400_000);
+    state.urls.length = 0;
+    await sync.setGarminHistory('2y');
+    const acts = state.urls.filter((u) => u.includes('/activities/search/activities'));
+    assert.ok(acts.some((u) => u.includes(`startDate=${from}`) && u.includes(`endDate=${day(T0 - 365 * 86_400_000)}`)), 'the older activities in one go');
+    const hrv = () => state.urls.filter((u) => u.startsWith('/hrv-service/hrv/daily/'));
+    // the regular window(s) plus 6 older ones on a manual step
+    const older = hrv().filter((u) => u.split('/')[4] < day(T0 - 90 * 86_400_000));
+    assert.equal(older.length, 6);
+    assert.equal(sync.garminHistory().done, false);
+    for (let i = 0; i < 10 && !sync.garminHistory().done; i++) {
+        state.clock += 60_000;
+        await sync.syncGarmin();
+    }
+    const h = sync.garminHistory();
+    assert.equal(h.done, true);
+    assert.equal(h.healthOldest, from);
+    assert.ok(hrv().every((u) => u.split('/')[4] >= from), 'never asks for health older than the day chosen');
+    // each background step asks at most 3 windows (24 requests)
+    state.urls.length = 0;
+    await sync.setGarminHistory('2y');
+    assert.equal(hrv().filter((u) => u.split('/')[4] < from).length, 0);
+});
+
+test('Garmin history, everything: stops once a few windows in a row have nothing', async () => {
+    const { sync, state } = await garminSetup();
+    await sync.syncGarmin({ manual: true });
+    await sync.setGarminHistory('all');
+    for (let i = 0; i < 5 && !sync.garminHistory().done; i++) { state.clock += 60_000; await sync.syncGarmin(); }
+    const h = sync.garminHistory();
+    assert.equal(h.done, true);
+    assert.equal(h.activitiesOldest, '2000-01-01');
+    assert.ok(h.healthOldest > '2020-01-01', 'gave up after the empty windows, not at 2000');
 });
