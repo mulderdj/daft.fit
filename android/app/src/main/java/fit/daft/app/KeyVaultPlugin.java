@@ -33,19 +33,57 @@ public class KeyVaultPlugin extends Plugin {
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
 
-    private SecretKey key() throws Exception {
+    @FunctionalInterface
+    interface KeySupplier {
+        SecretKey get() throws Exception;
+    }
+
+    synchronized SecretKey resolveKey(KeySupplier existing, KeySupplier generator) throws Exception {
+        SecretKey found = existing.get();
+        if (found != null) return found;
+        return generator.get();
+    }
+
+    private synchronized SecretKey key() throws Exception {
         KeyStore ks = KeyStore.getInstance(KEYSTORE);
         ks.load(null);
-        if (ks.containsAlias(ALIAS)) {
-            return ((KeyStore.SecretKeyEntry) ks.getEntry(ALIAS, null)).getSecretKey();
+        return resolveKey(
+            () -> {
+                if (!ks.containsAlias(ALIAS)) return null;
+                KeyStore.Entry entry = ks.getEntry(ALIAS, null);
+                return entry instanceof KeyStore.SecretKeyEntry ? ((KeyStore.SecretKeyEntry) entry).getSecretKey() : null;
+            },
+            () -> {
+                KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
+                gen.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build());
+                return gen.generateKey();
+            }
+        );
+    }
+
+    static byte[] sealBytes(byte[] plaintext, SecretKey key) throws Exception {
+        if (plaintext == null) throw new IllegalArgumentException("plaintext is required");
+        Cipher cipher = Cipher.getInstance(TRANSFORM);
+        cipher.init(Cipher.ENCRYPT_MODE, key);   // the Keystore picks the IV
+        byte[] iv = cipher.getIV();
+        if (iv == null || iv.length != IV_BYTES) {
+            throw new IllegalStateException("Unexpected IV length");
         }
-        KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE);
-        gen.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build());
-        return gen.generateKey();
+        byte[] ct = cipher.doFinal(plaintext);
+        return ByteBuffer.allocate(iv.length + ct.length).put(iv).put(ct).array();
+    }
+
+    static byte[] openBytes(byte[] packed, SecretKey key) throws Exception {
+        if (packed == null || packed.length <= IV_BYTES + (TAG_BITS / 8)) {
+            throw new IllegalArgumentException("Sealed key is too short");
+        }
+        Cipher cipher = Cipher.getInstance(TRANSFORM);
+        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, packed, 0, IV_BYTES));
+        return cipher.doFinal(packed, IV_BYTES, packed.length - IV_BYTES);
     }
 
     @PluginMethod
@@ -53,11 +91,7 @@ public class KeyVaultPlugin extends Plugin {
         String text = call.getString("text");
         if (text == null) { call.reject("text is required"); return; }
         try {
-            Cipher cipher = Cipher.getInstance(TRANSFORM);
-            cipher.init(Cipher.ENCRYPT_MODE, key());   // the Keystore picks the IV
-            byte[] iv = cipher.getIV();
-            byte[] ct = cipher.doFinal(text.getBytes(StandardCharsets.UTF_8));
-            byte[] out = ByteBuffer.allocate(iv.length + ct.length).put(iv).put(ct).array();
+            byte[] out = sealBytes(text.getBytes(StandardCharsets.UTF_8), key());
             JSObject res = new JSObject();
             res.put("data", Base64.encodeToString(out, Base64.NO_WRAP));
             call.resolve(res);
@@ -72,10 +106,7 @@ public class KeyVaultPlugin extends Plugin {
         if (data == null) { call.reject("data is required"); return; }
         try {
             byte[] in = Base64.decode(data, Base64.NO_WRAP);
-            if (in.length <= IV_BYTES) { call.reject("Sealed key is too short"); return; }
-            Cipher cipher = Cipher.getInstance(TRANSFORM);
-            cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(TAG_BITS, in, 0, IV_BYTES));
-            byte[] pt = cipher.doFinal(in, IV_BYTES, in.length - IV_BYTES);
+            byte[] pt = openBytes(in, key());
             JSObject res = new JSObject();
             res.put("text", new String(pt, StandardCharsets.UTF_8));
             call.resolve(res);

@@ -530,7 +530,7 @@ ride-cards {
     cursor: pointer;
 }
 .rs-unit__btn[aria-pressed="true"] { border-color: var(--ink); font-weight: var(--weight-medium); }
-.rc-shoe { width: 100%; min-height: 44px; font: inherit; color: var(--ink); background: var(--surface); border: var(--line-w) solid var(--line); border-radius: var(--radius-s); padding: 0 var(--space-2); }
+.rc-shoe { width: 100%; min-height: var(--tap); font: inherit; color: var(--ink); background: var(--surface); border: var(--line-w) solid var(--line); border-radius: var(--radius-s); padding: 0 var(--space-2); }
 .rs-km {
     min-width: 36px;
     min-height: 32px;
@@ -673,7 +673,7 @@ ride-cards {
 .rc-keep { fill: var(--accent); opacity: .18; }
 .rc-line { stroke: var(--muted); stroke-width: 1.5; }
 .rc-field { display: grid; gap: var(--space-1); }
-.rc-range { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.rc-range { width: 100%; min-height: var(--tap); accent-color: var(--accent); }
 .rc-actions { gap: var(--space-2); }
 /* a post's or shared ride's photos: tap one to see it full screen */
 .cr-photo-btn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }

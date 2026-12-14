@@ -43,7 +43,7 @@ const SIZES = {
     'desktop':         {width: 1600, height: 900},
 };
 const THEMES = ['dark', 'light', 'outdoor'];
-const IGNORED_ERRORS = /api\.auuki\.com|ERR_FAILED|\/api\/.*50[24]|status of 50[24]/;
+const IGNORED_ERRORS = null;
 
 function arg(name, fallback) {
     const i = process.argv.indexOf(`--${name}`);
@@ -122,7 +122,7 @@ function inspect({isPhone, longValues}) {
             // a figure's label (.term) is tapped through its larger ::before hit area
             const hit = el.classList.contains('term') ? getComputedStyle(el, '::before') : null;
             const r = hit ? {width: Math.max(box.width, parseFloat(hit.width) || 0), height: Math.max(box.height, parseFloat(hit.height) || 0)} : box;
-            if(r.width < 44 - 0.5 || r.height < 44 - 0.5) {
+            if(r.width < 48 - 0.5 || r.height < 48 - 0.5) {
                 problems.push(`tap target ${Math.round(r.width)}×${Math.round(r.height)}: ${label(el)}`);
             }
         }
@@ -219,7 +219,7 @@ async function main() {
             const page = await context.newPage();
             const errors = [];
             page.on('pageerror', e => errors.push(e.message));
-            page.on('console', m => { if(m.type() === 'error' && !IGNORED_ERRORS.test(m.text())) errors.push(m.text().slice(0, 200)); });
+            page.on('console', m => { if(m.type() === 'error' && (!IGNORED_ERRORS || !IGNORED_ERRORS.test(m.text()))) errors.push(m.text().slice(0, 200)); });
 
             await page.goto(`${url}/?simulate&history`, {waitUntil: 'networkidle'});
             await page.waitForTimeout(800);
