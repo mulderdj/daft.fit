@@ -63,7 +63,11 @@ export type CircleMessage =
   | { t: "leave"; circle: string }
   | { t: "removed"; circle: string }
   // Phase 9b: a member witnessed the athlete's award after re-grading the circle's .fit
-  | { t: "witness"; circle: string; coordinate: string; proof: string; sig: string };
+  | { t: "witness"; circle: string; coordinate: string; proof: string; sig: string }
+  // Mutual follows: "I follow you" or "I no longer do", privately (gift-wrapped,
+  // so relays never see who follows whom). circle: the sender's hidden mutual
+  // circle, whose keys follow once both follow each other. at (ms): the newest counts.
+  | { t: "follow" | "unfollow"; circle: string; at: number };
 
 export interface CirclePostFile { url: string; sha256: string; size: number; key: string }
 /** Phase 9b: the athlete's claim for this ride, so circle members can witness it */
@@ -261,6 +265,9 @@ export function readCircleMessage(value: unknown): CircleMessage | null {
     case "leave":
     case "removed":
       return { t: v.t, circle: v.circle };
+    case "follow":
+    case "unfollow":
+      return Number.isSafeInteger(v.at) && (v.at as number) > 0 ? { t: v.t, circle: v.circle, at: v.at as number } : null;
     case "witness":
       return typeof v.coordinate === "string" && /^30009:[0-9a-f]{64}:daft\.fit:challenge:[0-9a-f]{16}$/.test(v.coordinate)
         && typeof v.proof === "string" && v.proof.length <= 1000 && typeof v.sig === "string" && /^[0-9a-f]{128}$/.test(v.sig)

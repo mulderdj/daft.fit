@@ -14,6 +14,7 @@ import { createChallenges } from './challenges.js';
 import { createWitnessing } from './witness.js';
 import { createLiveBeacon } from './live-beacon.js';
 import { createPeerRelays } from './peer-relays.js';
+import { createFollows } from './follows.js';
 import { readRide } from '../training/fit-records.js';
 import {
   DEVICE_KEY,
@@ -132,6 +133,7 @@ const shareCircles = createShareCircles({
   getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
   getSettings: () => sharePosts.getSettings(),
   getName: () => riders.current().name,
+  getFollows: () => daftBackend.getFollows().map((f) => f.pubkey),
   // Phase 9b: a circle partner witnessed one of the rider's awards
   onWitness: (mark) => challenges.takeWitness(mark).then(() => xf.dispatch('challenges:changed', Date.now())),
 });
@@ -175,6 +177,17 @@ const peerRelays = createPeerRelays({
 });
 sharing.setPeerRelays(peerRelays);
 
+// Following riders: private notices make follows mutual, a private list keeps devices in step
+const follows = createFollows({
+  backend: daftBackend,
+  circles: shareCircles,
+  sharing,
+  storage: riderStorage,
+  getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
+  getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
+  peerRelays,
+});
+
 // Phase 9c: the rider's live beacon to one circle, and their circles' beacons.
 // Nothing about it is stored: it lives as long as the page.
 const liveBeacon = createLiveBeacon({
@@ -196,15 +209,18 @@ async function refreshPeers() {
   peersAt = Date.now();
   await peerRelays.refresh().catch(() => {});
   await peerRelays.publishOwn().catch(() => {});
+  // the private follow list: another device's changes, or ours out
+  if ((await follows.pull().catch(() => 'same')) === 'pulled') xf.dispatch('follows:changed', Date.now());
 }
 
-// new messages and rides from the rider's circles: at start and when Feed
-// opens. Asks the relays only when the rider is in a circle.
+// new messages and rides from the rider's circles and mutual follows: at start
+// and when Feed opens. Asks the relays only once the rider has a relay.
 const CIRCLES_EVERY_MS = 20_000;
 let circlesAt = 0;
 async function refreshCircles() {
   refreshPeers().catch(() => {});
-  if (!shareCircles.list().some((c) => c.status === 'active' || c.status === 'joining')) return;
+  // follow notices reach a rider in no circle too
+  if (!sharing.getEndpoints().relays.length) return;
   if (Date.now() - circlesAt < CIRCLES_EVERY_MS) return;
   circlesAt = Date.now();
   try {
@@ -291,6 +307,7 @@ export {
   liveBeacon,
   peerRelays,
   refreshPeers,
+  follows,
   keyVault,
   deviceKeys,
   pairedPhones,

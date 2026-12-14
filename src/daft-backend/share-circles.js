@@ -12,6 +12,15 @@
 // invite codes are kept per circle, encrypted to the rider themselves
 // (circles.ts sealForSelf), and never logged or synced.
 //
+// Mutual follows: each rider has one hidden circle (hidden: 'mutual') whose
+// members are the riders they follow who follow them back. Follow and unfollow
+// notices travel gift-wrapped (NIP-59), so relays never see who follows whom.
+// reconcile() makes the circle match (follows ∩ followers) and rotates its key
+// only when that set changes. A key goes to each mutual with only [owner, them]
+// as members, so mutuals never learn of each other. The hidden circle never
+// shows in all(), and invites, admins, rules, removing and leaving refuse it.
+// See docs/superpowers/spec-following-feed.md.
+//
 
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -68,7 +77,8 @@ import { redactedFit } from './share-posts.js';
  *   categories: CategorySwitches | null, createdAt: number,
  *   epochAt?: number,
  *   admins?: string[], rules?: import('../daft-protocol/circles.js').CircleRules, rulesAt?: number,
- * }} Circle admins: besides the owner, who is always one
+ *   hidden?: 'mutual',
+ * }} Circle admins: besides the owner, who is always one; hidden: a mutual-follows circle, never shown as a circle
  */
 /** @typedef {{epochs: Record<string, string>, order: string[], code: string | null}} CircleKeys */
 /** @typedef {{circle: string, owner: string, name: string, code: string, mutual: boolean}} CircleInvite */
@@ -98,6 +108,11 @@ const UPDATED_KEY = 'daftfit:share:circle-updated.v1';
 const MENTIONED_KEY = 'daftfit:share:circle-mentioned.v1';
 // members' profile photos (sealed: they hold file keys), and what this rider last put in each circle
 const PROFILES_KEY = 'daftfit:share:circle-profiles.v1';
+// who told the rider they follow them: {pubkey: {circle, at, on}}
+const FOLLOWERS_KEY = 'daftfit:share:followers.v1';
+// the rider's hidden mutual circle (the same id on every device: follows.js)
+const MUTUAL_KEY = 'daftfit:share:mutual-circle.v1';
+const MUTUALS_MAX = 1000;
 const MY_PROFILE_KEY = 'daftfit:share:circle-profile-mine.v1';
 // per circle, like rides
 const NOTES_MAX = 50;
@@ -109,6 +124,7 @@ const MAX_INVITES = 100;
 // gift wraps carry a created_at up to two days in the past (NIP-59)
 const WRAP_SKEW_S = 2 * 86_400 + 600;
 const HEX64 = /^[0-9a-f]{64}$/;
+const HEX32 = /^[0-9a-f]{32}$/;
 
 /**
  * @param {{
@@ -118,11 +134,12 @@ const HEX64 = /^[0-9a-f]{64}$/;
  *   getPubkey: () => string,
  *   getSettings: () => import('../daft-protocol/share-privacy.js').ShareSettings,
  *   getName?: () => string,
+ *   getFollows?: () => string[],
  *   now?: () => number,
  *   onWitness?: (m: {circle: string, from: string, coordinate: string, proof: string, sig: string}) => Promise<void>,
  * }} options
  */
-export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, getSettings, getName = () => '', now = Date.now, onWitness = async () => {} }) {
+export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, getSettings, getName = () => '', getFollows = () => [], now = Date.now, onWitness = async () => {} }) {
   const nowS = () => Math.floor(now() / 1000);
   // keys from the old followers code were stored unsealed: gone (Phase 9 decision 6)
   for (const k of OLD_PLAIN_KEYS) storage.removeItem?.(k);
@@ -168,12 +185,20 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   }
 
   /** @returns {Circle[]} */
-  const list = () => (Array.isArray(read(CIRCLES_KEY, [])) ? read(CIRCLES_KEY, []) : []);
+  const all = () => (Array.isArray(read(CIRCLES_KEY, [])) ? read(CIRCLES_KEY, []) : []);
+  /** The circles the rider sees and manages: never the hidden mutual one. @returns {Circle[]} */
+  const list = () => all().filter((c) => !c.hidden);
   /** @param {string} id */
-  const get = (id) => list().find((c) => c.id === id) ?? null;
+  function manageable(id) {
+    const c = get(id);
+    if (c?.hidden) throw new Error('Not a circle you manage');
+    return c;
+  }
+  /** @param {string} id */
+  const get = (id) => all().find((c) => c.id === id) ?? null;
   /** @param {Circle} circle */
   function save(circle) {
-    write(CIRCLES_KEY, [...list().filter((c) => c.id !== circle.id), circle]);
+    write(CIRCLES_KEY, [...all().filter((c) => c.id !== circle.id), circle]);
     return circle;
   }
 
@@ -241,7 +266,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     save({ ...circle, epoch, epochAt: at });
     const members = activeMembers(circle);
     const admins = adminsOf(circle).filter((a) => a !== circle.owner);
-    for (const m of members) await send({ t: 'key', circle: circle.id, name: circle.name, epoch, key, members, at, admins, rules: rulesOf(circle) }, m);
+    // a mutual circle's key names only the owner and that one rider: mutuals never learn of each other
+    for (const m of members) await send({ t: 'key', circle: circle.id, name: circle.name, epoch, key, members: circle.hidden ? [circle.owner, m] : members, at, admins, rules: rulesOf(circle) }, m);
     return epoch;
   }
 
@@ -272,7 +298,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** Owner: makes a member an admin, or not. @param {string} id @param {string} pubkey @param {boolean} on */
   async function setAdmin(id, pubkey, on) {
-    const c = get(id);
+    const c = manageable(id);
     if (!c || c.role !== 'owner') throw new Error('Only the circle owner can choose admins');
     if (pubkey === c.owner) return c;
     if (on && !c.members.some((m) => m.pubkey === pubkey && m.status === 'member')) throw new Error('Not a member of this circle');
@@ -282,7 +308,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** Owner: who may post what. @param {string} id @param {Partial<import('../daft-protocol/circles.js').CircleRules>} patch */
   async function setRules(id, patch) {
-    const c = get(id);
+    const c = manageable(id);
     if (!c || c.role !== 'owner') throw new Error('Only the circle owner can change this');
     return sendRules({ ...c, rules: readCircleRules({ ...rulesOf(c), ...patch }) });
   }
@@ -306,7 +332,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** What an invite link or QR carries (Batch 4 draws it). Owner only. @param {string} id @returns {CircleInvite} */
   function inviteLink(id) {
-    const c = get(id);
+    const c = manageable(id);
     if (!c || c.role !== 'owner') throw new Error('Only the circle owner can invite');
     const code = keysOf(id).code;
     if (!code) throw new Error('Circle has no invite code');
@@ -326,6 +352,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   /** Accepts an invite (from a link or one received). @param {CircleInvite} inv */
   async function accept(inv) {
     if (!HEX64.test(inv?.owner) || !/^[0-9a-f]{32}$/.test(inv?.circle) || !/^[0-9a-f]{32}$/.test(inv?.code)) throw new Error('Not a circle invite');
+    manageable(inv.circle);
     if (get(inv.circle)?.status === 'active') return get(inv.circle);
     const circle = save({
       id: inv.circle, name: String(inv.name ?? '').slice(0, 60), owner: inv.owner, role: 'member', status: 'joining',
@@ -343,7 +370,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** Owner: lets a pending rider in. @param {string} id @param {string} pubkey */
   async function approve(id, pubkey) {
-    const c = get(id);
+    const c = manageable(id);
     if (!c || c.role !== 'owner') throw new Error('Only the circle owner can approve');
     const m = c.members.find((x) => x.pubkey === pubkey && x.status === 'pending');
     if (!m) throw new Error('Nobody waiting with that key');
@@ -355,7 +382,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** Owner: takes a rider out; the next key leaves them out. @param {string} id @param {string} pubkey */
   async function remove(id, pubkey) {
-    const c = get(id);
+    const c = manageable(id);
     if (!c || c.role !== 'owner') throw new Error('Only the circle owner can remove');
     const m = c.members.find((x) => x.pubkey === pubkey && x.status !== 'removed');
     if (!m || pubkey === c.owner) return;
@@ -371,7 +398,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** Member: leaves; the owner makes a new key without them. @param {string} id */
   async function leave(id) {
-    const c = get(id);
+    const c = manageable(id);
     if (!c || c.role !== 'member') throw new Error('Only a member can leave');
     save({ ...c, status: 'left' });
     await send({ t: 'leave', circle: id }, c.owner);
@@ -391,6 +418,111 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return save({ ...c, categories: next });
   }
 
+  // --- mutual follows ---------------------------------------------------------
+
+  /** Who told the rider they follow them. @returns {Record<string, {circle: string, at: number, on: boolean}>} */
+  function followers() {
+    const v = read(FOLLOWERS_KEY, {});
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  }
+  /** @param {Record<string, {circle: string, at: number, on: boolean}>} f */
+  function saveFollowers(f) {
+    const entries = Object.entries(f).sort((a, b) => b[1].at - a[1].at).slice(0, MUTUALS_MAX);
+    write(FOLLOWERS_KEY, Object.fromEntries(entries));
+  }
+
+  /** The rider's hidden mutual circle id, made once. */
+  function mutualId() {
+    let id = storage.getItem(MUTUAL_KEY) ?? '';
+    if (!HEX32.test(id)) { id = newCircleId(); storage.setItem(MUTUAL_KEY, id); }
+    return id;
+  }
+  /** The rider's hidden mutual circle, made when first needed. @returns {Circle} */
+  function mutualCircle() {
+    const id = mutualId();
+    const c = get(id);
+    if (c && c.role === 'owner') return c;
+    const me = getPubkey();
+    return save({ id, name: '', owner: me, role: 'owner', status: 'active', hidden: 'mutual', mutual: false,
+      members: [{ pubkey: me, status: 'member', at: now() }], epoch: null, categories: null, createdAt: now() });
+  }
+
+  /** @param {string} pubkey */
+  const isMutual = (pubkey) => getFollows().includes(pubkey) && followers()[pubkey]?.on === true;
+  /** Riders the rider follows who follow them back. */
+  const mutuals = () => [...new Set(getFollows())].filter(isMutual).slice(0, MUTUALS_MAX);
+
+  /**
+   * Makes the hidden circle hold exactly the mutual follows. A new key only when
+   * that set changed (or this device has no key yet): a one-way follow or
+   * unfollow changes nothing. A notice that never comes only leaves the set as
+   * it was. Callers hold the circles lock (readInbox does; the public ones take it).
+   */
+  async function reconcile() {
+    const c = mutualCircle();
+    const me = getPubkey();
+    const want = mutuals();
+    const have = activeMembers(c).filter((p) => p !== me);
+    const same = want.length === have.length && want.every((p) => have.includes(p));
+    if (same && c.epoch && keyFor(c.id, c.epoch)) return false;
+    const was = new Map(c.members.map((m) => [m.pubkey, m]));
+    const keep = (/** @type {string} */ p) => (was.get(p)?.status === 'member' ? /** @type {Member} */ (was.get(p)) : { pubkey: p, status: /** @type {MemberStatus} */ ('member'), at: now() });
+    await rotate(save({ ...c, members: [keep(me), ...want.map(keep)] }));
+    return true;
+  }
+  /** @template T @param {() => Promise<T>} fn */
+  const locked = (fn) => withTabLock('daft:circles', fn);
+  const reconcileMutual = () => locked(reconcile);
+
+  /** The rider started following someone: tell them privately, and update the mutual circle. @param {string} pubkey */
+  function followed(pubkey) {
+    if (!HEX64.test(pubkey) || pubkey === getPubkey()) throw new Error('Not a rider key');
+    return locked(async () => {
+      // their hidden circle, left when the rider unfollowed before: its next key is welcome again
+      const theirs = get(followers()[pubkey]?.circle ?? '');
+      if (theirs?.hidden && theirs.owner === pubkey && theirs.status !== 'active') save({ ...theirs, status: 'joining' });
+      await send({ t: 'follow', circle: mutualId(), at: now() }, pubkey);
+      return reconcile();
+    });
+  }
+
+  /** The rider stopped following someone: tell them privately; a new key leaves them out at once. @param {string} pubkey */
+  function unfollowed(pubkey) {
+    if (!HEX64.test(pubkey)) throw new Error('Not a rider key');
+    return locked(async () => {
+      const theirs = get(followers()[pubkey]?.circle ?? '');
+      if (theirs?.hidden && theirs.owner === pubkey) save({ ...theirs, status: 'left' });
+      await send({ t: 'unfollow', circle: mutualId(), at: now() }, pubkey);
+      return reconcile();
+    });
+  }
+
+  /** Followers from the rider's private list (another device): the newest per rider counts. @param {Record<string, {circle: string, at: number, on: boolean}>} theirs */
+  function mergeFollowers(theirs) {
+    return locked(async () => {
+      const f = followers();
+      let changed = false;
+      for (const [pk, x] of Object.entries(theirs ?? {})) {
+        if (!HEX64.test(pk) || (f[pk]?.at ?? 0) >= x.at) continue;
+        f[pk] = x;
+        changed = true;
+      }
+      if (changed) saveFollowers(f);
+      return changed;
+    });
+  }
+
+  /** Takes on the mutual circle id another device made first, so followers' notices keep pointing at it. @param {string} id */
+  function adoptMutual(id) {
+    if (!HEX32.test(id) || id === storage.getItem(MUTUAL_KEY)) return Promise.resolve(false);
+    return locked(async () => {
+      const old = storage.getItem(MUTUAL_KEY);
+      write(CIRCLES_KEY, all().filter((c) => !(c.id === old && c.hidden && c.role === 'owner')));
+      storage.setItem(MUTUAL_KEY, id);
+      return true;
+    });
+  }
+
   /** @param {string} wrapId */
   function seen(wrapId) {
     const inbox = read(INBOX_KEY, { seen: [], since: 0 });
@@ -399,8 +531,27 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** @param {{from: string, msg: CircleMessage, sentAt: number}} m */
   async function handle({ from, msg, sentAt }) {
-    const c = get(msg.circle);
+    let c = get(msg.circle);
+    // a hidden mutual circle only takes keys; invites, rules, leaving and the like are refused
+    if (c?.hidden && msg.t !== 'key' && msg.t !== 'follow' && msg.t !== 'unfollow') return;
     switch (msg.t) {
+      case 'follow':
+      case 'unfollow': {
+        if (from === getPubkey()) return;
+        const f = followers();
+        // the newest counts, whatever order they arrive in
+        if ((f[from]?.at ?? 0) >= msg.at) return;
+        const before = f[from];
+        f[from] = { circle: msg.circle, at: msg.at, on: msg.t === 'follow' };
+        saveFollowers(f);
+        // they stopped following, or moved to another circle id: their old mutual circle is done
+        for (const id of new Set([before?.circle, msg.t === 'unfollow' ? msg.circle : null])) {
+          const theirs = id ? get(id) : null;
+          if (theirs?.hidden && theirs.owner === from && (msg.t === 'unfollow' || id !== msg.circle)) save({ ...theirs, status: 'removed' });
+        }
+        await reconcile();
+        return;
+      }
       case 'invite':
         if (c?.status === 'active') return;
         write(INVITES_KEY, [...invites().filter((i) => i.circle !== msg.circle),
@@ -416,6 +567,14 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
         return;
       }
       case 'key': {
+        // the first key of a mutual's hidden circle: only from someone the rider follows who said this is theirs
+        if (!c) {
+          const f = followers()[from];
+          if (f?.on && f.circle === msg.circle && getFollows().includes(from)) {
+            c = save({ id: msg.circle, name: '', owner: from, role: 'member', status: 'joining', hidden: 'mutual', mutual: false,
+              members: [], epoch: null, categories: null, createdAt: now() });
+          }
+        }
         if (!c || c.role !== 'member' || from !== c.owner || c.status === 'left') return;
         if (!msg.members.includes(getPubkey())) return;
         const keys = keysOf(c.id);
@@ -791,7 +950,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** The rides last seen in the rider's active circles, newest first; works offline. @returns {CircleRide[]} */
   function rides() {
-    const active = new Set(list().filter((c) => c.status === 'active').map((c) => c.id));
+    const active = new Set(all().filter((c) => c.status === 'active').map((c) => c.id));
     return /** @type {CircleRide[]} */ (openPieces(RIDES_KEY)).filter((r) => active.has(r.circle));
   }
   /** @param {CircleRide[]} all */
@@ -801,7 +960,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** Notes kept from the rider's active circles, newest first. @returns {CircleNote[]} */
   function notesAll() {
-    const active = new Set(list().filter((c) => c.status === 'active').map((c) => c.id));
+    const active = new Set(all().filter((c) => c.status === 'active').map((c) => c.id));
     return /** @type {CircleNote[]} */ (openPieces(NOTES_KEY)).filter((r) => active.has(r.circle));
   }
   // --- profiles -------------------------------------------------------------------
@@ -826,7 +985,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const bytes = dataUrl ? Uint8Array.from(atob(dataUrl.split(',')[1] ?? ''), (ch) => ch.charCodeAt(0)) : null;
     const hash = bytes?.length ? bytesToHex(sha256(bytes)) : '';
     const mine = read(MY_PROFILE_KEY, /** @type {Record<string, string>} */ ({}));
-    const due = list().filter((c) => c.status === 'active' && c.epoch && mine[c.id] !== hash);
+    const due = all().filter((c) => c.status === 'active' && c.epoch && mine[c.id] !== hash);
     if (!due.length) return 0;
     let avatar = null;
     if (hash && bytes) {
@@ -1004,7 +1163,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const foundNotes = [];
     /** @type {Array<{author: string, createdAt: number, avatar: {sha256: string, key: string} | null}>} */
     const seenProfiles = [];
-    for (const c of list().filter((x) => x.status === 'active')) {
+    for (const c of all().filter((x) => x.status === 'active')) {
       for (const p of await feed(c.id).catch(() => [])) {
         const by = typeof p.payload.by === 'string' ? p.payload.by.trim().slice(0, NAME_MAX) : '';
         const base = { circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt };
@@ -1186,7 +1345,12 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     rulesOf: (/** @type {string} */ id) => { const c = get(id); return c ? rulesOf(c) : defaultCircleRules(); },
     adminsOf: (/** @type {string} */ id) => { const c = get(id); return c ? adminsOf(c) : []; },
     setCategories, categoriesOf: (/** @type {string} */ id) => { const c = get(id); return c ? categoriesOf(c) : getSettings().categories.circle; },
-    sync, share, unshare, takeBack, edit, isUpdated, markSeen, takeUpdates, isMentioned, takeMentions, memberNames, isMine, avatarOf, setProfile, feed, rides, notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
+    sync, share, unshare, takeBack, edit, isUpdated, markSeen, takeUpdates, isMentioned, takeMentions, memberNames, isMine, avatarOf, setProfile, feed,
+    rides: () => rides().filter((r) => !get(r.circle)?.hidden),
+    /** Rides that mutual follows shared with the rider (their hidden circles), newest first. */
+    mutualRides: () => rides().filter((r) => { const c = get(r.circle); return !!c?.hidden && c.role === 'member' && r.author !== getPubkey(); }),
+    mutualId, isMutual, mutuals, followed, unfollowed, reconcileMutual, followers, mergeFollowers, adoptMutual,
+    notes, post, rsvps, rsvp, reactions, react, comments, addComment, removeComment, refresh, fetchFile, posts, sendWitness, peers,
     liveKeyOf, liveKeys,
   };
 }
