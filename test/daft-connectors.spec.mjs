@@ -894,6 +894,26 @@ test('a run read with older maths is read again from its file, without downloadi
     assert.deepEqual(state.downloads, ['402']);
 });
 
+test('at start, runs stored with older maths are read again from the file here, without Garmin, once', async () => {
+    const { createGarminFiles } = await import('../src/connectors/garmin-files.js');
+    const start = T0 - 3600_000;
+    const { sync, idb, state } = await garminSetup({
+        items: [garminItem(403, start, { type: 'running', averageHR: 150 })],
+        files: { 403: encodeTestFitBytes({ startMs: start, durationSec: 900, watts: 280 }) },
+    });
+    await sync.syncGarmin({ manual: true });
+    const row = await idb.get('externalRides', 'garmin-403');
+    await idb.put('externalRides', { ...row, runVersion: 2, bestPace: undefined, bestRunPower: undefined });
+    const files = createGarminFiles({ idb, profile: () => ({}) });
+    assert.equal(await files.recalcRuns({ pauseMs: 0 }), 1);
+    const again = await idb.get('externalRides', 'garmin-403');
+    assert.equal(again.runVersion, RUN_VERSION);
+    assert.ok(again.bestPace[300] > 0);
+    assert.ok(again.bestPace[15] > 0, 'the new 15 s point');
+    assert.equal(await files.recalcRuns({ pauseMs: 0 }), 0, 'nothing left to do the next time');
+    assert.deepEqual(state.downloads, ['403']);
+});
+
 test('an activity without a .fit at Garmin is asked for once, not at every sync', async () => {
     const { sync, state } = await garminSetup({ items: [garminItem(501, T0 - 3600_000)] });
     const first = await sync.syncGarmin({ manual: true });
