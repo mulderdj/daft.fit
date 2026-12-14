@@ -28,7 +28,8 @@ export interface PrivacyZone { lat: number; lon: number; radiusM: number }
 export interface ShareSettings {
   /** mutual: the riders who follow each other (the default once the rider has a relay: share-posts.js) */
   defaultAudience: ShareAudience | "mutual";
-  categories: { circle: CategorySwitches; public: CategorySwitches };
+  /** mutual: the hidden circle of mutual followers, its own column (share-circles.js categoriesOf) */
+  categories: { circle: CategorySwitches; mutual: CategorySwitches; public: CategorySwitches };
   zones: PrivacyZone[];
   trimM: number;
 }
@@ -172,6 +173,9 @@ export function defaultShareSettings(): ShareSettings {
       // cadence, speed, elevation and laps went with every file before they had switches
       circle: { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false,
         cadence: true, speed: true, elevation: false, laps: true, dynamics: true, sensors: false, thresholds: false, gear: false },
+      // riders who follow each other: less than a training circle (no route, no notes or wellness)
+      mutual: { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false,
+        cadence: true, speed: true, elevation: false, laps: false, dynamics: false, sensors: false, thresholds: false, gear: false },
       public: { power: false, hr: false, load: false, gps: false, file: false, notes: false, wellness: false, plan: false,
         cadence: true, speed: true, elevation: false, laps: false, dynamics: false, sensors: false, thresholds: false, gear: false },
     },
@@ -212,6 +216,7 @@ export function normalizeShareSettings(value: unknown): ShareSettings {
     defaultAudience: audience,
     categories: {
       circle: switches(v.categories?.circle, d.categories.circle),
+      mutual: switches(v.categories?.mutual, d.categories.mutual),
       public: switches(v.categories?.public, d.categories.public),
     },
     zones,

@@ -1110,6 +1110,7 @@ export const nl = Object.freeze({
     'share.audience.private': 'Alleen ik',
     'share.audience.circle': 'Trainingskring',
     'share.audience.public': 'Openbaar',
+    'share.col.mutual': 'Wederzijds',
     'share.audience.mutual': 'Wederzijds volgend: wie jij volgt en jou terug volgt',
     'share.trimLabel': 'Verberg de eerste en laatste meters van een route',
     'share.save': 'Opslaan',

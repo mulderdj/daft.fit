@@ -193,3 +193,20 @@ test('relays never see who follows whom; a second device rebuilds follows and mu
   assert.equal(bob.circles.mutualRides().length, 1);
   await w.close();
 });
+
+test('mutual followers get their own switches, not the training circle\'s; older settings get the safe default', async () => {
+  const { defaultShareSettings, normalizeShareSettings } = await import('../src/daft-protocol/share-privacy.ts');
+  const d = defaultShareSettings();
+  assert.equal(d.categories.mutual.gps, false);
+  // settings saved before the Mutual column: a circle with the route on doesn't hand it to mutuals
+  const old = normalizeShareSettings({ categories: { circle: { ...d.categories.circle, gps: true }, public: d.categories.public } });
+  assert.equal(old.categories.circle.gps, true);
+  assert.deepEqual(old.categories.mutual, d.categories.mutual);
+  const w = world();
+  const ann = w.rider(), bob = w.rider();
+  await bob.follows.follow(ann.pk);
+  await ann.circles.sync();
+  await ann.follows.follow(bob.pk);
+  assert.deepEqual(ann.circles.categoriesOf(ann.circles.mutualId()), normalizeShareSettings({}).categories.mutual);
+  await w.close();
+});

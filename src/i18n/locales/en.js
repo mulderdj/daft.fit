@@ -1110,6 +1110,7 @@ export const en = Object.freeze({
     'share.audience.private': 'Only me',
     'share.audience.circle': 'Training circle',
     'share.audience.public': 'Public',
+    'share.col.mutual': 'Mutual',
     'share.audience.mutual': 'Mutual followers: riders you follow who follow you back',
     'share.trimLabel': 'Hide the first and last metres of a route',
     'share.save': 'Save',

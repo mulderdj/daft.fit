@@ -406,7 +406,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
 
   /** What a circle gets: its own switches, else those of the share settings. @param {{categories?: unknown}} c */
   function categoriesOf(c) {
-    const base = getSettings().categories.circle;
+    // the hidden mutual circle has its own column in the share settings
+    const base = /** @type {any} */ (c).hidden ? getSettings().categories.mutual : getSettings().categories.circle;
     return c.categories ? shareSwitches(c.categories, base) : base;
   }
 

@@ -31,3 +31,12 @@ test('Use suggested servers fills the fields beside the rider\'s own, and only S
     el.querySelector('[data-sharing-form="endpoints"]').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
     expect(mockSet).toHaveBeenCalledWith({relays, blossom: [...SUGGESTED_ENDPOINTS.blossom], onlyMyHosts: true, peerRelays: true});
 });
+
+test('the switches table has a Mutual column beside Training circle and Public', () => {
+    setLocale('en');
+    const el = document.createElement('sharing-settings');
+    document.body.append(el);
+    expect([...el.querySelectorAll('.rm--table thead th')].map(th => th.textContent)).toEqual(['', 'Training circle', 'Mutual', 'Public']);
+    expect(el.querySelector('[data-share-switch="mutual:gps"]').checked).toBe(false);
+    el.remove();
+});

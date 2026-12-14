@@ -1110,6 +1110,7 @@ export const fr = Object.freeze({
     'share.audience.private': 'Moi seul',
     'share.audience.circle': 'Cercle d’entraînement',
     'share.audience.public': 'Public',
+    'share.col.mutual': 'Mutuels',
     'share.audience.mutual': 'Abonnements mutuels : ceux que vous suivez et qui vous suivent',
     'share.trimLabel': 'Masquer les premiers et derniers mètres d’un parcours',
     'share.save': 'Enregistrer',
