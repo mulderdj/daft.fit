@@ -169,3 +169,15 @@ test('the coach grid: step, target, zones and climb on the tile; a tap opens it 
     expect(tile.querySelectorAll('.live-now__spark polyline').length).toBe(2);
     expect(tile.querySelector('route-map')).not.toBeNull();
 });
+
+test('the You pill live badge and the circle Pin / Notify switches use their own classes (the badge CSS once pulled the switches into the corner)', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const panel = fs.readFileSync(path.join(__dirname, '../../src/views/circles-panel.js'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '../../src/css/base.css'), 'utf8');
+    expect(panel).toContain('class="rm--circle-prefs"');
+    expect(panel).not.toMatch(/class="rm--live[" ]/);
+    expect(css).not.toMatch(/^\.rm--live[ {:[]/m);
+    document.body.innerHTML = '<rider-menu></rider-menu>';
+    expect(document.querySelector('[data-live-badge]').classList.contains('rm--live-badge')).toBe(true);
+});

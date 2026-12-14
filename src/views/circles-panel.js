@@ -278,7 +278,7 @@ class CirclesPanel extends HTMLElement {
   /** Pin and live notifications: on this device only, never sent to members. @param {any} c */
   liveHtml(c) {
     const id = esc(c.id);
-    return `<div class="rm--live">
+    return `<div class="rm--circle-prefs">
       <label class="rm--check"><input type="checkbox" data-circle-local="${id}:pinned" ${isPinned(c.id) ? 'checked' : ''}> <span>${esc(t('circles.pin'))}</span></label>
       <label class="rm--check"><input type="checkbox" data-circle-local="${id}:notify" ${notifiesFor(c.id) ? 'checked' : ''}> <span>${esc(t('beacon.notifyToggle'))}</span></label>
     </div>`;

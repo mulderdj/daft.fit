@@ -20,7 +20,7 @@ class RiderMenu extends HTMLElement {
                 <span class="rm--dot" aria-hidden="true"></span>
                 <span class="rm--badge" data-you-badge hidden></span>
             </button>
-            <button type="button" class="rm--live" data-live-badge hidden>
+            <button type="button" class="rm--live-badge" data-live-badge hidden>
                 <svg width="14" height="14" aria-hidden="true"><use href="#icon-sensors"></use></svg>
             </button>`;
 
