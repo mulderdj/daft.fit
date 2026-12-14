@@ -94,3 +94,27 @@ describe('laps and detection', () => {
         expect(pickIntervals({laps: [], samples: samples.map(s => ({...s, power: null})), pauses, ftp: FTP}).source).toBe('none');
     });
 });
+
+describe('an endurance ride with strides', () => {
+    // 60 % FTP with 20 s strides at 70–120 %, 45 % recoveries, 4 min blocks, a 60 % cool-down
+    const step = (duration, power) => ({duration, steps: [{duration, power}]});
+    const workout = {intervals: [
+        step(120, 0.6), step(20, 0.7), step(60, 0.45), step(120, 0.6), step(20, 1.2), step(60, 0.45),
+        step(600, 0.6), step(240, 0.9), step(240, 0.8), step(240, 0.6),
+    ]};
+    test('the strides and the harder blocks are the reps, not the endurance and recovery around them', () => {
+        const samples = Array.from({length: 2000}, (_, t) => ({t, power: 150}));
+        const {intervals} = intervalsFromSteps(workout, samples, {ftp: 250});
+        expect(intervals.map(iv => iv.kind)).toEqual(['rest', 'work', 'rest', 'rest', 'work', 'rest', 'rest', 'work', 'work', 'rest']);
+        expect(intervals.filter(iv => iv.kind === 'work').map(iv => iv.rep)).toEqual([1, 2, 3, 4]);
+    });
+});
+
+test('the workout\'s target stays when the rider chose other intervals', () => {
+    const workout = {intervals: [{duration: 60, steps: [{duration: 60, power: 0.5}]}, {duration: 60, steps: [{duration: 60, power: 1}]}]};
+    const samples = Array.from({length: 120}, (_, t) => ({t, power: 150}));
+    const picked = pickIntervals({workout, samples, ftp: 200, choice: {mode: 'none'}});
+    expect(picked.source).toBe('none');
+    expect(picked.target[10]).toBe(100);
+    expect(picked.target[90]).toBe(200);
+});
