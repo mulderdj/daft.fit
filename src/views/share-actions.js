@@ -107,11 +107,11 @@ const EARLIER_MAX = 50;
  * Shares the rider's earlier rides of this device, newest first, with the
  * mutual followers or publicly, each with that audience's own switches.
  * Rides already shared with it are skipped; one that fails doesn't stop the rest.
- * @param {{audience: 'mutual' | 'public', days?: number | null, onProgress?: (done: number, total: number) => void, now?: number}} opts days: null for all
+ * @param {{audience: 'mutual' | 'public', days?: number | null, onProgress?: (done: number, total: number) => void, now?: number, gapMs?: number}} opts days: null for all; gapMs: between rides, gentle on the relays
  * @param {{sharePosts: any, shareCircles: any, share: typeof shareHere}} [deps] for tests
  * @returns {Promise<{shared: number, skipped: number, failed: number}>}
  */
-async function shareEarlier({ audience, days = null, onProgress = () => {}, now = Date.now() }, deps) {
+async function shareEarlier({ audience, days = null, onProgress = () => {}, now = Date.now(), gapMs = 1500 }, deps) {
   const { sharePosts, shareCircles } = deps ?? await backend();
   const share = deps?.share ?? shareHere;
   const circle = audience === 'mutual' ? shareCircles.mutualId?.() : null;
@@ -131,6 +131,7 @@ async function shareEarlier({ audience, days = null, onProgress = () => {}, now 
   let shared = 0, failed = 0;
   onProgress(0, todo.length);
   for (const s of todo) {
+    if (shared + failed > 0 && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
     try {
       const ride = await loadRide(String(s.id));
       if (!ride) throw new Error('Not on this device');

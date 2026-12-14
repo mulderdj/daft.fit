@@ -33,7 +33,7 @@ test('a summary without a sport takes the sport its file says', async () => {
 
 test('earlier rides go to the mutual followers newest first, skipping those already there; one failing doesn\'t stop the rest', async () => {
     const progress = [];
-    const res = await shareEarlier({audience: 'mutual', days: 90, now: NOW, onProgress: (d, n) => progress.push([d, n])}, deps);
+    const res = await shareEarlier({audience: 'mutual', days: 90, now: NOW, gapMs: 0, onProgress: (d, n) => progress.push([d, n])}, deps);
     expect(mockReconcile).toHaveBeenCalled();
     expect(sent.mock.calls.map(c => [c[0].summary.id, c[1]])).toEqual([['r4', {audience: 'circle', circle: 'm1', withFile: true}], ['r2', {audience: 'circle', circle: 'm1', withFile: true}]]);
     expect(res).toEqual({shared: 1, skipped: 1, failed: 1});
@@ -43,7 +43,7 @@ test('earlier rides go to the mutual followers newest first, skipping those alre
 test('earlier rides in public: all of them, those already public skipped, the public file switch kept', async () => {
     sent.mockClear();
     sent.mockImplementation(async () => ({}));
-    const res = await shareEarlier({audience: 'public', now: NOW}, deps);
+    const res = await shareEarlier({audience: 'public', now: NOW, gapMs: 0}, deps);
     expect(sent.mock.calls.map(c => [c[0].summary.id, c[1]])).toEqual([['r1', {audience: 'public', withFile: false}], ['r4', {audience: 'public', withFile: false}], ['r3', {audience: 'public', withFile: false}]]);
     expect(res).toEqual({shared: 3, skipped: 1, failed: 0});
 });

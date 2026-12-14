@@ -113,11 +113,21 @@ export function createSharingController({ storage, getSecretKey, WebSocketImpl, 
     return { endpoints, problems };
   }
 
-  /** Sends what waits in the outbox to the rider's relays. */
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let later = null;
+  /** Sends what waits in the outbox to the rider's relays; what is left goes when it is due. */
   async function flush() {
     const ep = getEndpoints();
     if (ep.relays.length === 0) return { sent: 0, waiting: outbox.list().length, failed: 0 };
-    return outbox.flush(relays, ep.relays);
+    const result = await outbox.flush(relays, ep.relays);
+    const at = outbox.nextDue(ep.relays);
+    if (later) clearTimeout(later);
+    later = null;
+    if (at !== null) {
+      later = setTimeout(() => { later = null; flush().catch(() => {}); }, Math.min(Math.max(at - now(), 5_000), 3_600_000));
+      /** @type {any} */ (later).unref?.();   // never keeps a test or script alive
+    }
+    return result;
   }
 
   /**
