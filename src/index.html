@@ -291,6 +291,10 @@
                                 <speed-switch id="speed-value"
                                               class="tile__value">--</speed-switch>
                         </div>
+                        <div class="tile" id="data-tile--pace">
+                            <h2 class="tile__label" data-i18n="ride.pace">Pace</h2>
+                            <pace-value class="tile__value">--</pace-value>
+                        </div>
                         <div class="tile" id="data-tile--distance">
                             <h2 class="tile__label" data-i18n="ride.distance">Distance</h2>
                             <div class="tile__value-cont">
@@ -846,6 +850,73 @@
                             </div>
                         </div>
                     </details> <!-- end cycling-speed-and-cadence settings -->
+
+                    <!-- foot pod settings (Running Speed and Cadence; Stryd adds power) -->
+                    <details class="device-card">
+                        <summary class="device-card--head">
+                            <connection-switch for="ble:footPod"
+                                            class="connection-icon-switch"
+                                            indicatorClass="connection-icon-switch--indicator"
+                                            role="button"
+                                            tabindex="0"
+                                            data-i18n-aria="ride.connectFootPod" aria-label="Connect foot pod">
+                                <svg class="connection-icon-switch--icon icon" aria-hidden="true">
+                                    <use href="#icon-bluetooth"></use>
+                                </svg>
+                                <div class="connection-icon-switch--indicator off"></div>
+                            </connection-switch>
+                            <div class="device-card--info">
+                                <span class="device-card--title" data-i18n="ride.footPod">Foot pod</span>
+                                <data-view class="data-view device-card--name" prop="ble:footPod:name">--</data-view>
+                            </div>
+                            <div class="device-card--meta">
+                                <battery-level for="ble:footPod">
+                                    <div class="battery--level"></div>
+                                </battery-level>
+                                <svg class="device-card--chevron" aria-hidden="true"><use href="#icon-keyboard_arrow_down"></use></svg>
+                            </div>
+                        </summary>
+                        <div class="device-card--body">
+                            <div class="device-card--sources grid-2">
+                                <source-switch class="source-switch"
+                                               for="speed"
+                                               use="ble:footPod">
+                                    <div class="source-switch--info">
+                                        <span class="source-switch--label" data-i18n="ride.speed">Speed</span>
+                                        <speed-value class="data-view source-switch--value">--</speed-value>
+                                    </div>
+                                    <svg class="toggle--button" aria-hidden="true">
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
+                                    </svg>
+                                </source-switch>
+                                <source-switch class="source-switch"
+                                               for="cadence"
+                                               use="ble:footPod">
+                                    <div class="source-switch--info">
+                                        <span class="source-switch--label" data-i18n="ride.cadence">Cadence</span>
+                                        <cadence-value class="data-view source-switch--value">--</cadence-value>
+                                    </div>
+                                    <svg class="toggle--button" aria-hidden="true">
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
+                                    </svg>
+                                </source-switch>
+                                <source-switch class="source-switch"
+                                               for="power"
+                                               use="ble:footPod">
+                                    <div class="source-switch--info">
+                                        <span class="source-switch--label" data-i18n="ride.power">Power</span>
+                                        <power-value class="data-view source-switch--value">--</power-value>
+                                    </div>
+                                    <svg class="toggle--button" aria-hidden="true">
+                                        <use class="on" href="#icon-toggle_on-fill"></use>
+                                        <use class="off" href="#icon-toggle_off"></use>
+                                    </svg>
+                                </source-switch>
+                            </div>
+                        </div>
+                    </details> <!-- end foot pod settings -->
 
                     <!-- hrm settings -->
                     <details class="device-card">
@@ -1437,6 +1508,7 @@
 
             <app-bar class="app-bar" data-mode="idle" data-page="home">
                 <div class="app-bar__dock" data-bar-dock>
+                    <activity-kind-select class="app-bar__kind"></activity-kind-select>
                     <workout-name id="workout-name" class="app-bar__name" data-i18n="ride.freeRide">Free ride</workout-name>
                     <div class="app-bar__live" data-bar-live hidden aria-live="off"></div>
                     <watch-control id="watch" class="watch app-bar__controls">

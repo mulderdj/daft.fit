@@ -7,6 +7,7 @@ import { riders } from './riders.js';
 import { cleanupLegacyPrefs } from './legacy-prefs.js';
 import { ControlMode } from './ble/enums.js';
 import { TimerStatus } from './activity/enums.js';
+import { storedKind, rememberKind } from './activity-kind.js';
 
 const db = {
     // Live telemetry
@@ -57,6 +58,11 @@ const db = {
     resistanceTarget: models.resistanceTarget.default,
     slopeTarget: models.slopeTarget.default,
     cadenceTarget: models.cadenceTarget.default,
+    speedTarget: 0,     // m/s: a run's step, the treadmill's belt
+    inclineTarget: 0,   // %
+
+    // ride or run, indoors or out (activity-kind.js)
+    activityKind: storedKind(),
 
     mode: models.mode.default,
     page: models.page.default,
@@ -262,6 +268,21 @@ xf.reg('ui:resistance-target-inc', (_, state) => {
 });
 xf.reg('ui:resistance-target-dec', (_, state) => {
     state.resistanceTarget = models.resistanceTarget.dec(state.resistanceTarget);
+});
+
+// a run's targets: belt speed (m/s) and incline (%)
+xf.reg('ui:speed-target-set', (target, state) => {
+    state.speedTarget = Number.isFinite(target) && target > 0 ? Math.min(target, 10) : 0;
+});
+xf.reg('ui:incline-target-set', (target, state) => {
+    state.inclineTarget = Number.isFinite(target) ? Math.max(-5, Math.min(40, target)) : 0;
+});
+
+// the activity's kind, fixed while it runs
+xf.reg('activityKind', (kind, state) => {
+    if (state.watchStatus === TimerStatus.started || state.watchStatus === TimerStatus.paused) return;
+    state.activityKind = kind;
+    rememberKind(kind);
 });
 
 xf.reg('ui:slope-target-set', (target, state) => {

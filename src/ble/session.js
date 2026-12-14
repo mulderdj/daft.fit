@@ -13,6 +13,11 @@ import {
 } from './web-ble.js';
 import {
     decodeIndoorBikeData,
+    decodeTreadmillData,
+    encodeTargetSpeed,
+    encodeTargetInclination,
+    decodeSupportedSpeedRange,
+    decodeSupportedInclinationRange,
     encodeRequestControl,
     encodeReset,
     encodeStartOrResume,
@@ -37,6 +42,7 @@ import {
 import { createCyclingPowerDecoder } from './protocols/cps.js';
 import { createCscDecoder } from './protocols/csc.js';
 import { decodeHeartRateMeasurement } from './protocols/heart-rate.js';
+import { decodeRscMeasurement } from './protocols/rsc.js';
 import { decodeBatteryLevel } from './protocols/battery.js';
 import { decodeMoxyMeasurement } from './protocols/moxy.js';
 import { decodeCoreTemperature } from './protocols/core-temp.js';
@@ -187,6 +193,12 @@ function createBleSession(config) {
     let supportedPowerRange = null;
     /** @type {{ min: number, max: number, increment: number } | null} */
     let supportedResistanceRange = null;
+    /** @type {{ min: number, max: number, increment: number } | null} km/h */
+    let supportedSpeedRange = null;
+    /** @type {{ min: number, max: number, increment: number } | null} % */
+    let supportedInclinationRange = null;
+    // a treadmill (FTMS Treadmill Data): steered by belt speed and incline, not watts
+    let treadmill = false;
 
     // Live trainer control state
     /** @type {string} */
@@ -196,6 +208,8 @@ function createBleSession(config) {
     let powerMatchActive = false;
     let resistanceTarget = 0;
     let slopeTarget = 0;
+    let speedTarget = 0;        // m/s, a run's step on a treadmill
+    let inclineTarget = 0;      // %
     let released = false;       // the ride stopped: no resistance until there is a new target
     let stopping = false;       // what the stop itself sets is not a new target
 
@@ -354,6 +368,8 @@ function createBleSession(config) {
     /** The lowest resistance; a level road on a trainer without resistance control. */
     function releaseTrainer() {
         if (!control || !canControlTrainer()) return Promise.resolve(false);
+        // a treadmill's belt is never started, stopped or slowed by the app: the runner's own keys do that
+        if (treadmill) return Promise.resolve(false);
         return control.channel.target(control.ftms ? {
             bytes: encodeResistancePercent(0, supportedResistanceRange),
             what: 'Release resistance',
@@ -381,6 +397,20 @@ function createBleSession(config) {
 
     function applyCurrentControlTarget() {
         if (!canControlTrainer()) return Promise.resolve(false);
+        if (treadmill) {
+            // a stopped run leaves the belt to the rider: no speed is sent, the treadmill's own stop key rules
+            if (released || !(speedTarget > 0)) return Promise.resolve(false);
+            // one after the other: the channel keeps only the newest of two waiting targets
+            return sendTrainerCommand(
+                encodeTargetSpeed(speedTarget, supportedSpeedRange),
+                encodeTargetSpeed(speedTarget, supportedSpeedRange),
+                `Speed ${(speedTarget * 3.6).toFixed(1)} km/h`,
+            ).then(() => sendTrainerCommand(
+                encodeTargetInclination(inclineTarget, supportedInclinationRange),
+                encodeTargetInclination(inclineTarget, supportedInclinationRange),
+                `Incline ${Math.round(inclineTarget * 10) / 10} %`,
+            ));
+        }
         if (released) return releaseTrainer();
         if (mode === ControlMode.resistance) {
             return sendTrainerCommand(
@@ -405,7 +435,7 @@ function createBleSession(config) {
     }
 
     function resetTrainer() {
-        if (!control?.ftms || !canControlTrainer()) return Promise.resolve(false);
+        if (!control?.ftms || !canControlTrainer() || treadmill) return Promise.resolve(false);
         log('control', 'Reset trainer (FTMS)');
         return control.channel.again([encodeRequestControl(), encodeReset(), encodeRequestControl()]);
     }
@@ -442,6 +472,7 @@ function createBleSession(config) {
 
         let hasFtmsTelemetry = false;
         let hasCpsTelemetry = false;
+        treadmill = false;
         /** @type {string[]} */
         const found = [];
 
@@ -465,7 +496,30 @@ function createBleSession(config) {
             }
 
             const bikeDataChar = await tryGetCharacteristic(ftmsService, CharacteristicUUIDs.indoorBikeData);
-            found.push('FTMS');
+            const treadmillChar = bikeDataChar ? null : await tryGetCharacteristic(ftmsService, CharacteristicUUIDs.treadmillData);
+            found.push(treadmillChar ? 'FTMS treadmill' : 'FTMS');
+            treadmill = Boolean(treadmillChar);
+            if (treadmillChar) {
+                hasFtmsTelemetry = true;
+                for (const [uuid, decode, set] of /** @type {const} */ ([
+                    [CharacteristicUUIDs.supportedSpeedRange, decodeSupportedSpeedRange, (/** @type {any} */ r) => { supportedSpeedRange = r; }],
+                    [CharacteristicUUIDs.supportedInclinationRange, decodeSupportedInclinationRange, (/** @type {any} */ r) => { supportedInclinationRange = r; }],
+                ])) {
+                    const ch = await tryGetCharacteristic(ftmsService, uuid);
+                    if (!ch || typeof ch.readValue !== 'function') continue;
+                    try {
+                        const raw = await gattQueue.enqueue(() => ch.readValue());
+                        if (raw) set(decode(raw));
+                    } catch (_) {}
+                }
+                await subscribe(treadmillChar, view => {
+                    const parsed = decodeTreadmillData(view);
+                    if (parsed.speed !== undefined) emitSpeed(parsed.speed);
+                    if (parsed.inclination !== undefined) emitMetric('incline', parsed.inclination);
+                    if (parsed.power !== undefined) emitPower(parsed.power);
+                    if (parsed.heartRate !== undefined && parsed.heartRate > 0) emitHeartRate(parsed.heartRate);
+                });
+            }
             if (bikeDataChar) {
                 hasFtmsTelemetry = true;
                 await subscribe(bikeDataChar, view => {
@@ -494,7 +548,8 @@ function createBleSession(config) {
                     }, unsubs);
                     try {
                         await channel.request(encodeRequestControl());
-                        await channel.request(encodeStartOrResume());
+                        // Start or Resume sets a treadmill's belt going: the runner starts it
+                        if (!treadmill) await channel.request(encodeStartOrResume());
                     } catch (e) {
                         log('error', `Request control failed: ${errorText(e)}`);
                     }
@@ -572,6 +627,24 @@ function createBleSession(config) {
                         if (!parsed) return;
                         if (parsed.cadence !== undefined) emitCadence(parsed.cadence);
                         if (parsed.speed !== undefined) emitSpeed(parsed.speed);
+                    });
+                }
+            }
+        }
+
+        // 4b. Running Speed and Cadence (0x1814): foot pods; Stryd gives its power over 3. above
+        if (!hasFtmsTelemetry) {
+            const rscService = await tryGetService(server, ServiceUUIDs.runningSpeedCadence);
+            if (rscService) {
+                const rscChar = await tryGetCharacteristic(rscService, CharacteristicUUIDs.rscMeasurement);
+                if (rscChar) {
+                    found.push('Running Speed & Cadence');
+                    await subscribe(rscChar, view => {
+                        const parsed = decodeRscMeasurement(view);
+                        if (!parsed) return;
+                        emitSpeed(parsed.speed);
+                        emitCadence(parsed.cadence);
+                        if (parsed.strideLength !== undefined) emitMetric('strideLength', parsed.strideLength);
                     });
                 }
             }
@@ -969,6 +1042,16 @@ function createBleSession(config) {
         bus.sub('db:slopeTarget', nextSlope => {
             slopeTarget = Number.isFinite(nextSlope) ? nextSlope : 0;
             if (mode === ControlMode.sim) onTarget(slopeTarget !== 0);
+        }, signal);
+
+        bus.sub('db:speedTarget', next => {
+            speedTarget = Number.isFinite(next) && next > 0 ? next : 0;
+            if (treadmill) onTarget(speedTarget > 0);
+        }, signal);
+
+        bus.sub('db:inclineTarget', next => {
+            inclineTarget = Number.isFinite(next) ? next : 0;
+            if (treadmill && speedTarget > 0) onTarget(true);
         }, signal);
 
         bus.sub('watch:stopped', onRideStopped, signal);

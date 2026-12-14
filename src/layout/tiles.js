@@ -49,6 +49,7 @@ const RIDE_TILES = [
     {id: 'cadence-lap',           cat: 'cadence', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'speed',                 cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'speed-avg',             cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'pace',                  cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'distance',              cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'partner-gap',           cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'route-left',            cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},

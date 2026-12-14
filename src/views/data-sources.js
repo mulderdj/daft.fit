@@ -16,7 +16,7 @@ import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
 const METRICS = /** @type {const} */ (['power', 'cadence', 'speed', 'heartRate']);
-const BLE = ['ble:controllable', 'ble:powerMeter', 'ble:speedCadenceSensor', 'ble:heartRateMonitor'];
+const BLE = ['ble:controllable', 'ble:powerMeter', 'ble:speedCadenceSensor', 'ble:footPod', 'ble:heartRateMonitor'];
 // what a sensor gives whose readings don't carry its name (ANT+, GPS): by its kind
 /** @type {Record<string, ReadonlyArray<string>>} */
 const KNOWN = {'ant:controllable': ['power', 'cadence', 'speed'], 'ant:hrm': ['heartRate'], 'gps': ['speed']};

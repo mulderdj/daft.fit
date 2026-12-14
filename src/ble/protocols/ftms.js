@@ -413,11 +413,175 @@ function decodeSupportedResistanceRange(raw) {
     };
 }
 
+/**
+ * Parse FTMS Treadmill Data (0x2ACD). Like Indoor Bike Data, bit 0 "More Data"
+ * set means no Instantaneous Speed. Speed in m/s (`speed`) and km/h
+ * (`speedKmh`); inclination in %; distance in m. A field that doesn't fit ends
+ * the packet.
+ *
+ * @param {DataView | ArrayBuffer | ArrayBufferView} raw
+ */
+function decodeTreadmillData(raw) {
+    const view = toDataView(raw);
+    if (view.byteLength < 2) return { flags: 0 };
+    const flags = view.getUint16(0, true);
+    let offset = 2;
+    /** @type {{
+     *   flags: number,
+     *   speed?: number, speedKmh?: number, averageSpeedKmh?: number,
+     *   distance?: number, inclination?: number, rampAngle?: number,
+     *   elevationGain?: number, elevationLoss?: number,
+     *   energy?: number, heartRate?: number, elapsedTime?: number,
+     *   remainingTime?: number, beltForce?: number, power?: number,
+     * }} */
+    const result = { flags };
+
+    let cut = false;
+    const fits = (/** @type {number} */ bit, /** @type {number} */ size) => {
+        if (cut || (flags & (1 << bit)) === 0) return false;
+        cut = offset + size > view.byteLength;
+        return !cut;
+    };
+
+    // Bit 0: More Data (0 = Instantaneous Speed present)
+    if ((flags & 1) === 0) {
+        if (offset + 2 > view.byteLength) {
+            cut = true;
+        } else {
+            const speedKmh = view.getUint16(offset, true) * 0.01;
+            result.speedKmh = speedKmh;
+            result.speed = speedKmh / 3.6;
+            offset += 2;
+        }
+    }
+    // Bit 1: Average Speed (uint16, 0.01 km/h)
+    if (fits(1, 2)) { result.averageSpeedKmh = view.getUint16(offset, true) * 0.01; offset += 2; }
+    // Bit 2: Total Distance (uint24, 1 m)
+    if (fits(2, 3)) {
+        result.distance = view.getUint16(offset, true) + (view.getUint8(offset + 2) << 16);
+        offset += 3;
+    }
+    // Bit 3: Inclination (sint16, 0.1 %) and Ramp Angle Setting (sint16, 0.1 deg)
+    if (fits(3, 4)) {
+        const incline = view.getInt16(offset, true);
+        const ramp = view.getInt16(offset + 2, true);
+        // 0x7FFF: not available
+        if (incline !== 0x7fff) result.inclination = incline * 0.1;
+        if (ramp !== 0x7fff) result.rampAngle = ramp * 0.1;
+        offset += 4;
+    }
+    // Bit 4: Positive and Negative Elevation Gain (uint16 each, 0.1 m)
+    if (fits(4, 4)) {
+        result.elevationGain = view.getUint16(offset, true) * 0.1;
+        result.elevationLoss = view.getUint16(offset + 2, true) * 0.1;
+        offset += 4;
+    }
+    // Bit 5: Instantaneous Pace (uint8, 0.1 km/min); bit 6: Average Pace (uint8)
+    if (fits(5, 1)) offset += 1;
+    if (fits(6, 1)) offset += 1;
+    // Bit 7: Expended Energy (total uint16, per hour uint16, per minute uint8)
+    if (fits(7, 5)) {
+        const total = view.getUint16(offset, true);
+        if (total !== 0xffff) result.energy = total;
+        offset += 5;
+    }
+    // Bit 8: Heart Rate (uint8, bpm)
+    if (fits(8, 1)) { result.heartRate = view.getUint8(offset); offset += 1; }
+    // Bit 9: Metabolic Equivalent (uint8, 0.1)
+    if (fits(9, 1)) offset += 1;
+    // Bit 10: Elapsed Time (uint16, s); bit 11: Remaining Time (uint16, s)
+    if (fits(10, 2)) { result.elapsedTime = view.getUint16(offset, true); offset += 2; }
+    if (fits(11, 2)) { result.remainingTime = view.getUint16(offset, true); offset += 2; }
+    // Bit 12: Force on Belt (sint16, N) and Power Output (sint16, W)
+    if (fits(12, 4)) {
+        result.beltForce = view.getInt16(offset, true);
+        const watts = view.getInt16(offset + 2, true);
+        if (watts !== 0x7fff && watts >= 0) result.power = watts;
+        offset += 4;
+    }
+    return result;
+}
+
+/**
+ * Encode Set Target Speed (0x02): uint16 in 0.01 km/h, from m/s, held to the
+ * treadmill's Supported Speed Range (km/h) when it was read.
+ *
+ * @param {number} mps
+ * @param {{ min?: number, max?: number } | null} [range] km/h
+ * @returns {Uint8Array}
+ */
+function encodeTargetSpeed(mps, range = null) {
+    const kmh = Number.isFinite(mps) ? mps * 3.6 : 0;
+    const min = range?.min ?? 0;
+    const max = range?.max ?? 25;
+    const raw = clamp(0, 65535, Math.round(clamp(min, max, kmh) * 100));
+    const buf = new ArrayBuffer(3);
+    const view = new DataView(buf);
+    view.setUint8(0, FtmsOpCode.setTargetSpeed);
+    view.setUint16(1, raw, true);
+    return new Uint8Array(buf);
+}
+
+/**
+ * Encode Set Target Inclination (0x03): sint16 in 0.1 %, held to the
+ * treadmill's Supported Inclination Range when it was read.
+ *
+ * @param {number} percent
+ * @param {{ min?: number, max?: number } | null} [range]
+ * @returns {Uint8Array}
+ */
+function encodeTargetInclination(percent, range = null) {
+    const clean = Number.isFinite(percent) ? percent : 0;
+    const min = range?.min ?? -3;
+    const max = range?.max ?? 15;
+    const raw = clamp(-32768, 32767, Math.round(clamp(min, max, clean) * 10));
+    const buf = new ArrayBuffer(3);
+    const view = new DataView(buf);
+    view.setUint8(0, FtmsOpCode.setTargetInclination);
+    view.setInt16(1, raw, true);
+    return new Uint8Array(buf);
+}
+
+/**
+ * Decode Supported Speed Range (0x2AD4): uint16 min, max, increment, in 0.01 km/h.
+ *
+ * @param {DataView | ArrayBuffer | ArrayBufferView} raw
+ */
+function decodeSupportedSpeedRange(raw) {
+    const view = toDataView(raw);
+    if (view.byteLength < 6) return null;
+    return {
+        min: view.getUint16(0, true) * 0.01,
+        max: view.getUint16(2, true) * 0.01,
+        increment: view.getUint16(4, true) * 0.01,
+    };
+}
+
+/**
+ * Decode Supported Inclination Range (0x2AD5): sint16 min, sint16 max, uint16 increment, in 0.1 %.
+ *
+ * @param {DataView | ArrayBuffer | ArrayBufferView} raw
+ */
+function decodeSupportedInclinationRange(raw) {
+    const view = toDataView(raw);
+    if (view.byteLength < 6) return null;
+    return {
+        min: view.getInt16(0, true) * 0.1,
+        max: view.getInt16(2, true) * 0.1,
+        increment: view.getUint16(4, true) * 0.1,
+    };
+}
+
 export {
     FtmsOpCode,
     FtmsResultCode,
     FtmsStatusCode,
     decodeIndoorBikeData,
+    decodeTreadmillData,
+    encodeTargetSpeed,
+    encodeTargetInclination,
+    decodeSupportedSpeedRange,
+    decodeSupportedInclinationRange,
     encodeRequestControl,
     encodeReset,
     encodeStartOrResume,

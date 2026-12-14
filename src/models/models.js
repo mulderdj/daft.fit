@@ -17,6 +17,7 @@ import { fit } from '../fit/fit.js';
 import { Device, Status, ControlMode } from '../ble/enums.js';
 import { TimerStatus, EventType } from '../activity/enums.js';
 import { isRecordedHere } from '../training/ride-files.js';
+import { isRun, fitSportOf } from '../activity-kind.js';
 import { t as tr } from '../i18n/index.js';
 
 class BaseModel {
@@ -596,6 +597,7 @@ class Activity extends BaseModel {
             timestamp: Date.now(),
             name,
             duration: dbState.elapsed ?? 0,
+            ...fitSportOf(dbState.activityKind),
             status: { strava: 'none', intervals: 'none', trainingPeaks: 'none' },
         };
         const record = { id, blob, summary };
@@ -639,6 +641,8 @@ class Activity extends BaseModel {
             ftp: dbState.ftp,
             // the workout ridden, so the file says what the ride followed
             workout: dbState.workoutRan ? dbState.workout : null,
+            // a run, or a ride outdoors, says so; a ride indoors keeps the file's own choice
+            ...fitSportOf(dbState.activityKind),
         });
     }
 
@@ -747,6 +751,8 @@ class Workout extends BaseModel {
             ftp: dbState.ftp,
             // the workout ridden, so the file says what the ride followed
             workout: dbState.workoutRan ? dbState.workout : null,
+            // a run, or a ride outdoors, says so; a ride indoors keeps the file's own choice
+            ...fitSportOf(dbState.activityKind),
         });
     }
 
@@ -1002,7 +1008,9 @@ function createSessionModel() {
             Number.isFinite(dbState.position_long) &&
             !(dbState.position_lat === 0 && dbState.position_long === 0);
 
+        const running = isRun(dbState.activityKind);
         const useMeasuredSpeed =
+            running ||
             equals(dbState.sources.virtualState, 'speed') ||
             equals(dbState.sources.speed, 'gps') ||
             (hasGps && dbState.speed > 0 && !(dbState.speedVirtual > 0));
@@ -1019,7 +1027,8 @@ function createSessionModel() {
         const sample = {
             timestamp: Date.now(),
             power: dbState.power1s,
-            cadence: dbState.cadence,
+            // a run's file keeps strides per minute, as FIT does: half the steps a foot pod counts
+            cadence: running && dbState.cadence > 0 ? Math.round(dbState.cadence / 2) : dbState.cadence,
             speed: activeSpeed,
             heart_rate: dbState.heartRate > 0 ? dbState.heartRate : undefined,
             distance: dbState.distance,
@@ -1448,6 +1457,8 @@ class VirtualState extends ReactiveModel {
 
     onUpdate(_power, dbState) {
         if (!equals(this.source, this.prop)) return;
+        // a run's distance is the speed measured (treadmill, foot pod, GPS), never one from power
+        if (isRun(dbState.activityKind)) return;
         const hasGps = this.hasActiveGps(dbState);
         if (hasGps && equals(dbState.sources?.speed, 'gps')) return;
 
@@ -1496,10 +1507,19 @@ class SpeedState extends VirtualState {
         };
     }
 
+    subs() {
+        super.subs();
+        // when a sensor last gave the speed; without one for 5 s GPS counts a run's distance (gps.js)
+        this.sensorAt = -Infinity;
+        xf.sub('speed:sensor', at => { this.sensorAt = at; }, this.signal);
+    }
+
     onUpdate(measuredSpeed, dbState) {
-        if (!equals(this.source, this.prop)) return;
+        const running = isRun(dbState.activityKind);
+        if (!equals(this.source, this.prop) && !running) return;
         const hasGps = this.hasActiveGps(dbState);
         if (hasGps && equals(dbState.sources?.speed, 'gps')) return;
+        if (running && hasGps && Date.now() - this.sensorAt > 5000) return;
 
         const nowMs = Date.now();
         const rawDt = this.lastUpdate === undefined ? 0.25 : (nowMs - this.lastUpdate) / 1000;
@@ -1508,7 +1528,8 @@ class SpeedState extends VirtualState {
         const dt = Math.min(rawDt, 5);
 
         const next = this.cycling.trainerSpeed({
-            slope: dbState.slopeTarget / 100,
+            // a treadmill climbs at its incline
+            slope: (running ? dbState.inclineTarget : dbState.slopeTarget) / 100,
             speed: dbState.speed,
             distance: dbState.distance,
             altitude: dbState.altitude,

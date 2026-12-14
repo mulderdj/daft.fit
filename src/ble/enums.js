@@ -20,7 +20,7 @@ const Status = names({
 
 // Bluetooth roles carry a 'ble:' prefix, ANT+ ones 'ant:'
 const Device = names({
-    ...Object.fromEntries(['controllable', 'powerMeter', 'speedCadenceSensor', 'heartRateMonitor', 'smo2', 'coreTemp', 'openBikeControl']
+    ...Object.fromEntries(['controllable', 'powerMeter', 'speedCadenceSensor', 'heartRateMonitor', 'smo2', 'coreTemp', 'openBikeControl', 'footPod']
         .map(role => [role, `ble:${role}`])),
     antHrm: 'ant:hrm',
     antControllable: 'ant:controllable',

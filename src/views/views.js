@@ -28,6 +28,8 @@ import './settings-sections.js';
 import './workout-graph.js';
 import './moxy-graph.js';
 import './watch.js';
+import './activity-kind-select.js';
+import './pace-value.js';
 import './toast.js';
 import './sensor-dropout.js';
 import './keyboard.js';

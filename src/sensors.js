@@ -20,6 +20,7 @@ const ROLES = {
     'ble:heartRateMonitor':   'Heart rate',
     'ble:powerMeter':         'Power meter',
     'ble:speedCadenceSensor': 'Speed / cadence',
+    'ble:footPod':            'Foot pod',
     'ble:smo2':               'Moxy',
     'ble:coreTemp':           'Core temperature',
     'ble:openBikeControl':    'Bike controls',
