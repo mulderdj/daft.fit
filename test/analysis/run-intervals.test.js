@@ -212,12 +212,37 @@ describe('power curve on the run page', () => {
         const rides = [{id: 'b1', sport: 'cycling', day: '2026-11-20', best: {5: 900, 60: 450, 1200: 300}}];   // only some durations, like older summaries
         const asRun = rideCurveChart({samples, summaries: rides, today: '2026-12-01', id: 'x', run: {}});
         expect(asRun.model.series.map(s => s.label)).toEqual(['This run']);
+        expect(asRun.model.x[0]).toBe(5);
         const asRide = rideCurveChart({samples, summaries: rides, today: '2026-12-01', id: 'x'});
+        expect(asRide.model.x[0]).toBe(1);
         const ninety = asRide.model.series.find(s => s.label === 'Last 90 days');
         const at = d => ninety.values[asRide.model.x.indexOf(d)];
         expect(at(30)).toBe(450);              // the 1-min best counts for 30 s too: no gap
         expect(at(300)).toBe(300);
         expect(ninety.spanGaps).toBe(true);
+    });
+
+    test('running power curve strips 1-2 s power spikes and never bridges across pauses', () => {
+        const samples = Array.from({length: 120}, (_, t) => ({t, power: 280, heartRate: 155}));
+        // Two 2 s sensor spikes
+        samples[20].power = 900; samples[21].power = 900;
+        const despiked = rideCurveChart({samples, summaries: [], today: '2026-12-01', id: 'x', run: {}});
+        expect(despiked.model.x[0]).toBe(5);
+        expect(despiked.mine[5]).toBe(280);
+        expect(despiked.mine[15]).toBe(280);
+
+        // Two 30 s reps at 400 W separated by a 60 s pause: no 60 s best at 400 W
+        const pausedSamples = Array.from({length: 120}, (_, t) => ({t, power: 400, heartRate: 165}));
+        const pausedCurve = rideCurveChart({
+            samples: pausedSamples,
+            pauses: [{start: 30, end: 90}],
+            summaries: [],
+            today: '2026-12-01',
+            id: 'x',
+            run: {},
+        });
+        expect(pausedCurve.mine[30]).toBe(400);
+        expect(pausedCurve.mine[60]).toBeNull();
     });
 });
 

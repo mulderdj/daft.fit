@@ -50,7 +50,7 @@ class RideCurveCard extends InsightCard {
     get note() {
         return this.data?.run ? t('analysis.runPowerCurveNote') : t('analysis.rideCurveNote');
     }
-    chart() { return rideCurveChart({samples: this.data.samples, summaries: this.data.summaries, today: this.data.day, id: this.data.id, run: this.data.run}, colors(this)); }
+    chart() { return rideCurveChart({samples: this.data.samples, pauses: this.data.pauses, summaries: this.data.summaries, today: this.data.day, id: this.data.id, run: this.data.run}, colors(this)); }
 }
 
 class PowerHrCard extends InsightCard {
@@ -62,7 +62,7 @@ class PowerHrCard extends InsightCard {
 const CARDS = [
     ['reps-card', RepsCard, d => repsChart({analysis: d.analysis, ftp: d.ftp, run: d.run})],
     ['recovery-card', RecoveryCard, d => recoveryChart(d)],
-    ['ride-curve-card', RideCurveCard, d => rideCurveChart({samples: d.samples, summaries: d.summaries, today: d.day, id: d.id, run: d.run})],
+    ['ride-curve-card', RideCurveCard, d => rideCurveChart({samples: d.samples, pauses: d.pauses, summaries: d.summaries, today: d.day, id: d.id, run: d.run})],
     ['power-hr-card', PowerHrCard, d => powerHrChart(d)],
 ];
 for(const [tag, cls] of CARDS) customElements.define(tag, cls);

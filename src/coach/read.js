@@ -189,7 +189,7 @@ function createReadTools(source) {
         });
 
         // this ride's best power against the 90 days before it (other rides)
-        const mine = rideCurve(ride.samples);
+        const mine = rideCurve(ride.samples, {run: !!r, pauses: ride.pauses ?? []});
         const before = meanMaximal(all.filter(s => s.id !== id), summary.day);
         const vs90 = Object.entries(mine).filter(([, w]) => num(w)).map(([d, w]) => {
             const b = before?.[d];

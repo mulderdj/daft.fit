@@ -18,6 +18,7 @@
 //
 
 import { bestPowers, DURATIONS, DECOUPLING_MIN, STEADY_VI, DURABILITY_KJ } from '../training/summary.js';
+import { despikeHampel } from './gps-kalman.js';
 import { workoutSteps, plannedTss, planStatus, isGoalEvent } from '../training/plan.js';
 import { dailyTss, pmc } from '../training/load.js';
 import { isCycling } from '../training/merge.js';
@@ -30,6 +31,7 @@ const round = (x, d = 0) => (num(x) ? Math.round(x * 10 ** d) / 10 ** d : null);
 const WORK = 0.88;
 const RECOVERY = 60, RECOVERY_MIN = 30;
 const STEADY_IF = 0.85, STEADY_MIN = 30 * 60;
+const RUN_POWER_MIN_S = 5;
 
 function addDays(day, n) {
     const d = new Date(`${day}T00:00:00Z`);
@@ -84,9 +86,43 @@ function hrRecovery(samples = [], analysis, ftp, pauses = []) {
     return out.length >= 2 ? out : [];
 }
 
-function rideCurve(samples = []) {
-    const all = bestPowers(samples.map(s => s.power));
-    return Object.fromEntries(DURATIONS.map(d => [d, all[d] ?? null]));
+/**
+ * @param {Array<Record<string, any>>} [samples]
+ * @param {{run?: boolean, pauses?: Array<{start: number, end: number}>}} [opts]
+ */
+function rideCurve(samples = [], {run = false, pauses = []} = {}) {
+    if(!run) {
+        const all = bestPowers(samples.map(s => s.power));
+        return Object.fromEntries(DURATIONS.map(d => [d, all[d] ?? null]));
+    }
+    const pausedAt = i => inPause(samples[i]?.t ?? i, pauses);
+    const raw = samples.map(s => (num(s?.power) && s.power > 0 ? s.power : null));
+    const clean = despikeHampel(raw, {
+        paused: pausedAt,
+        halfWindow: 4,
+        minDelta: 60,
+        thresholdSigma: 3.0,
+    });
+    /** @type {Record<number, number>} */
+    const best = {};
+    let i = 0;
+    while(i < samples.length) {
+        if(pausedAt(i)) { i++; continue; }
+        /** @type {number[]} */
+        const seg = [];
+        while(i < samples.length && !pausedAt(i)) {
+            const p = clean[i];
+            seg.push(num(p) && p > 0 ? p : 0);
+            i++;
+        }
+        const part = bestPowers(seg);
+        for(const d of DURATIONS) {
+            if(d < RUN_POWER_MIN_S) continue;
+            const v = part[d];
+            if(num(v) && (!(best[d] >= v))) best[d] = v;
+        }
+    }
+    return Object.fromEntries(DURATIONS.map(d => [d, d >= RUN_POWER_MIN_S ? (best[d] ?? null) : null]));
 }
 
 function powerHr(samples = [], pauses = [], window = 30) {
