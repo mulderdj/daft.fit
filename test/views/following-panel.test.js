@@ -15,16 +15,22 @@ jest.mock('../../src/daft-backend/index.js', () => ({
         removeFollow: jest.fn(pubkey => { mockFollows.splice(mockFollows.findIndex(f => f.pubkey === pubkey), 1); }),
     },
     sharing: {getEndpoints: () => ({relays: ['wss://relay.mine.example']})},
-    peerRelays: {learn: (...a) => mockLearn(...a), refresh: jest.fn(async () => false)},
+    follows: {
+        follow: jest.fn(async (pubkey, {label, relays}) => { mockFollows.push({pubkey, label: label || pubkey.slice(0, 12)}); mockLearn(pubkey, relays); }),
+        unfollow: jest.fn(async pubkey => { mockFollows.splice(mockFollows.findIndex(f => f.pubkey === pubkey), 1); }),
+    },
+    shareCircles: {isMutual: () => false},
 }));
 
 const { riderLink } = require('../../src/daft-protocol/relay-lists.js');
 require('../../src/views/following-panel.js');
 
 const mount = () => { const el = document.createElement('following-panel'); document.body.append(el); return el; };
-const follow = (el, text) => {
+const flush = () => new Promise(r => setTimeout(r, 0));
+const follow = async (el, text) => {
     el.querySelector('[name="rider"]').value = text;
     el.querySelector('form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    await flush();
 };
 
 beforeEach(() => { document.body.innerHTML = ''; mockFollows.length = 0; mockLearn.mockClear(); });
@@ -36,22 +42,23 @@ test('shows your own rider link, with your relays', () => {
     expect(link).toContain(encodeURIComponent('wss://relay.mine.example'));
 });
 
-test('a pasted link follows the rider and keeps their relays; Unfollow removes them', () => {
+test('a pasted link follows the rider and keeps their relays; Unfollow removes them', async () => {
     const el = mount();
-    follow(el, riderLink({pubkey: ANN, name: 'Ann', relays: ['wss://relay.ann.example']}));
+    await follow(el, riderLink({pubkey: ANN, name: 'Ann', relays: ['wss://relay.ann.example']}));
     expect(mockFollows).toEqual([{pubkey: ANN, label: 'Ann'}]);
     expect(mockLearn).toHaveBeenCalledWith(ANN, ['wss://relay.ann.example']);
     expect(el.textContent).toContain('Ann');
     el.querySelector('[data-follow-act="unfollow"]').click();
+    await flush();
     expect(mockFollows).toEqual([]);
     expect(el.querySelector('[data-follow-act="unfollow"]')).toBeNull();
 });
 
-test('yourself and junk are refused', () => {
+test('yourself and junk are refused', async () => {
     const el = mount();
-    follow(el, mockMe);
+    await follow(el, mockMe);
     expect(el.querySelector('[role="status"]').textContent).toBe('That’s you.');
-    follow(el, 'not a rider');
+    await follow(el, 'not a rider');
     expect(el.querySelector('[role="status"]').textContent).toMatch(/isn’t a rider link/);
     expect(mockFollows).toEqual([]);
 });

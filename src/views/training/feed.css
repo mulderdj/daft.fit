@@ -279,6 +279,10 @@ feed-switch .segmented__opt { flex: 1; }
 training-page[data-feed="circles"] .tp-empty,
 training-page[data-feed="circles"] .training--feed > :not(circle-feed),
 training-page:not([data-feed="circles"]) circle-feed { display: none; }
+/* Following: a feed of its own */
+training-page[data-feed="following"] .tp-empty,
+training-page[data-feed="following"] .training--feed > :not(following-feed),
+training-page:not([data-feed="following"]) following-feed { display: none; }
 
 /* which circle: a list behind the arrow on Circle feed; the native picker
    opens on a tap, and takes any number of circles */

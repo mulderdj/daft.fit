@@ -26,7 +26,8 @@ export type CategorySwitches = Record<ShareCategory, boolean>;
 export interface PrivacyZone { lat: number; lon: number; radiusM: number }
 
 export interface ShareSettings {
-  defaultAudience: ShareAudience;
+  /** mutual: the riders who follow each other (the default once the rider has a relay: share-posts.js) */
+  defaultAudience: ShareAudience | "mutual";
   categories: { circle: CategorySwitches; public: CategorySwitches };
   zones: PrivacyZone[];
   trimM: number;
@@ -198,7 +199,7 @@ const num = (x: unknown): number | null => (typeof x === "number" && Number.isFi
 export function normalizeShareSettings(value: unknown): ShareSettings {
   const d = defaultShareSettings();
   const v = (value && typeof value === "object" ? value : {}) as Record<string, any>;
-  const audience = ["private", "circle", "public"].includes(v.defaultAudience) ? v.defaultAudience : d.defaultAudience;
+  const audience = ["private", "mutual", "circle", "public"].includes(v.defaultAudience) ? v.defaultAudience : d.defaultAudience;
   const zones: PrivacyZone[] = [];
   for (const z of Array.isArray(v.zones) ? v.zones : []) {
     const lat = num(z?.lat), lon = num(z?.lon), r = num(z?.radiusM);

@@ -96,12 +96,22 @@ async function openShareDialog(rideId) {
   const circles = shareCircles.list().filter((c) => c.status === 'active');
   const shared = sharePosts.posts().some((p) => p.rideId === rideId);
   const shows = relevant(ride);
-  const audiences = [{ key: 'public', name: t('share.public') }, ...circles.map((c) => ({ key: `circle:${c.id}`, name: c.name }))];
+  // mutual follows: the rider's hidden circle (share-circles.js), shown as its own audience
+  const mutualKey = shareCircles.mutualId ? `circle:${shareCircles.mutualId()}` : '';
+  const audiences = [{ key: 'public', name: t('share.public') },
+    ...(mutualKey ? [{ key: mutualKey, name: `${t('follow.mutualAudience')} (${shareCircles.mutuals().length})` }] : []),
+    ...circles.map((c) => ({ key: `circle:${c.id}`, name: c.name }))];
   /** @type {string[]} */
   let last = [];
   try { last = JSON.parse(localStorage.getItem(LAST_KEY) ?? '[]'); } catch { /* none yet */ }
   const startWith = new Set((Array.isArray(last) ? last : []).filter((k) => audiences.some((a) => a.key === k)));
-  if (!startWith.size && !circles.length) startWith.add('public');
+  // nothing chosen before: who new shares go to (Mutual by default once there is a relay)
+  if (!startWith.size) {
+    const def = sharePosts.getSettings().defaultAudience;
+    if (def === 'mutual' && mutualKey) startWith.add(mutualKey);
+    else if (def === 'public') startWith.add('public');
+    else if (def === 'circle') for (const c of circles) startWith.add(`circle:${c.id}`);
+  }
 
   /** @type {HTMLDialogElement | null} */
   let dlg = document.querySelector('#dialog--share');

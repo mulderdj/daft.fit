@@ -70,6 +70,8 @@ async function shareHere({ summary, samples, workout = null, ftp = null, laps, p
   // Phase 9b: a challenge claimed for this ride goes with it, so circle members can witness it
   const award = challenges.awards().find((a) => a.rideId === String(summary.id));
   const claim = award ? { coordinate: award.coordinate, proof: award.proofJson } : undefined;
+  // mutual follows: their hidden circle gets its first key (or catches up) before the ride goes
+  if (choice.circle === shareCircles.mutualId?.()) await shareCircles.reconcileMutual();
   return shareCircles.share({ ...args, circle: choice.circle, claim, workout, ftp: ftp ?? undefined, ...(choice.photos?.length ? { photos: choice.photos } : {}) });
 }
 

@@ -177,7 +177,7 @@ class RiderSetup extends HTMLElement {
         case 'privacy': {
             const s = sharePosts.getSettings();
             const audience = val('audience');
-            sharePosts.setSettings({...s, ...(audience ? {defaultAudience: audience} : {}), trimM: Number(val('trimM') || s.trimM)});
+            sharePosts.setSettings({...s, ...(audience ? {defaultAudience: audience, audienceChosen: true} : {}), trimM: Number(val('trimM') || s.trimM)});
             setSharesAvatar(fd.get('circleAvatar') === 'on');
             if(fd.get('suggested') === 'on') {
                 const ep = sharing.getEndpoints();
@@ -244,7 +244,7 @@ class RiderSetup extends HTMLElement {
             const trims = [...new Set([0, 200, 300, 500, 1000, s.trimM])].sort((a, b) => a - b);
             return `
             <fieldset class="setup__set"><legend>${esc(t('setup.audienceQ'))}</legend>${this.radios('audience', [
-                ['private', t('setup.audience.private')], ['circle', t('setup.audience.circle')], ['public', t('setup.audience.public')]], s.defaultAudience)}</fieldset>
+                ['private', t('setup.audience.private')], ['mutual', t('setup.audience.mutual')], ['circle', t('setup.audience.circle')], ['public', t('setup.audience.public')]], s.defaultAudience)}</fieldset>
             <label class="field setup__field"><span>${esc(t('setup.trim'))}</span><select class="input" name="trimM">${trims.map(m =>
                 `<option value="${m}"${m === s.trimM ? ' selected' : ''}>${esc(m ? t('setup.trimM', {m}) : t('setup.trimNone'))}</option>`).join('')}</select>
                 <small class="welcome__note">${esc(t('setup.trimHint'))}</small></label>

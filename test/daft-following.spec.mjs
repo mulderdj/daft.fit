@@ -105,3 +105,20 @@ test('a gift wrap to a peer also goes straight to their relay', async () => {
   assert.ok((net.stored.get(MINE) ?? []).some((e) => e.id === wrap.id));
   await Promise.all([ann.sharing.close(), bob.sharing.close()]);
 });
+
+test('who new shares go to: Mutual by default only once there is a relay; a choice counts, but never Mutual or Public without a relay', () => {
+  const storage = memoryStorage();
+  let relays = [];
+  const posts = createSharePosts({ sharing: { getEndpoints: () => ({ relays }) }, storage });
+  assert.equal(posts.getSettings().defaultAudience, 'private', 'no relay: private');
+  relays = [MINE];
+  assert.equal(posts.getSettings().defaultAudience, 'mutual', 'a relay: mutual');
+  posts.setSettings({ ...posts.getSettings(), trimM: 500 });
+  relays = [];
+  assert.equal(posts.getSettings().defaultAudience, 'private', 'saving other settings does not pin the default');
+  relays = [MINE];
+  posts.setSettings({ ...posts.getSettings(), defaultAudience: 'public', audienceChosen: true });
+  assert.equal(posts.getSettings().defaultAudience, 'public');
+  relays = [];
+  assert.equal(posts.getSettings().defaultAudience, 'private', 'without a relay nothing goes out by default');
+});

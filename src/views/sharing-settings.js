@@ -11,7 +11,7 @@ import { esc } from './training/format.js';
 import { SUGGESTED_ENDPOINTS } from '../daft-protocol/share-endpoints.js';
 import { sharesAvatar, setSharesAvatar } from './circle-avatar.js';
 
-const AUDIENCES = /** @type {const} */ (['private', 'circle', 'public']);
+const AUDIENCES = /** @type {const} */ (['private', 'mutual', 'circle', 'public']);
 import { GROUPS, CIRCLE_ONLY } from './share-switches.js';
 
 class SharingSettings extends HTMLElement {
@@ -55,7 +55,7 @@ class SharingSettings extends HTMLElement {
             return;
         }
         if(el.name === 'defaultAudience') {
-            sharePosts.setSettings({...sharePosts.getSettings(), defaultAudience: el.value});
+            sharePosts.setSettings({...sharePosts.getSettings(), defaultAudience: el.value, audienceChosen: true});
             this.render();
         }
     }

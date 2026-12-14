@@ -7,7 +7,7 @@
 // <account-backup>); requests from a computer in <phone-requests>.
 //
 
-import { daftBackend, shareCircles, sharing, peerRelays } from '../daft-backend/index.js';
+import { daftBackend, shareCircles, sharing, peerRelays, follows } from '../daft-backend/index.js';
 import { circleInviteUrl, parseCircleInviteUrl } from '../daft-protocol/circles.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { xf } from '../functions.js';
@@ -155,7 +155,7 @@ class CirclesPanel extends HTMLElement {
       case 'circle-preset': return this.run(circle, () => shareCircles.setCategories(circle, PRESETS[/** @type {'coach' | 'buddies'} */ (who)] ?? null));
       case 'circles-sync': return this.run('sync', () => shareCircles.sync(), t('share.checked'));
       case 'follow': {
-        daftBackend.addFollow(circle, btn.getAttribute('data-name') ?? '');
+        await follows.follow(circle, { label: btn.getAttribute('data-name') ?? '' }).catch(() => {});
         xf.dispatch('follows:changed', Date.now());
         xf.dispatch('ui:toast', { text: t('follow.followed'), duration: 2000 });
         return this.render();

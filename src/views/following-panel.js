@@ -7,7 +7,7 @@
 import { xf } from '../functions.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
-import { daftBackend, sharing, peerRelays } from '../daft-backend/index.js';
+import { daftBackend, sharing, follows, shareCircles } from '../daft-backend/index.js';
 import { riders } from '../riders.js';
 import { riderLink, parseRider } from '../daft-protocol/relay-lists.js';
 
@@ -47,22 +47,20 @@ class FollowingPanel extends HTMLElement {
             xf.dispatch('ui:toast', {text: t('follow.copied'), duration: 2000});
         }
         if(act === 'unfollow') {
-            daftBackend.removeFollow(btn.getAttribute('data-pubkey') ?? '');
+            await follows.unfollow(btn.getAttribute('data-pubkey') ?? '').catch(() => {});
             xf.dispatch('follows:changed', Date.now());
         }
     }
 
     /** @param {Event} e */
-    onSubmit(e) {
+    async onSubmit(e) {
         e.preventDefault();
         const form = /** @type {HTMLFormElement} */ (e.target);
         const who = parseRider(new FormData(form).get('rider'));
         if(!who) { this.note = t('follow.bad'); this.render(); return; }
         if(who.pubkey === daftBackend.identity.publicKey()) { this.note = t('follow.self'); this.render(); return; }
-        daftBackend.addFollow(who.pubkey, who.name);
-        peerRelays.learn(who.pubkey, who.relays);
-        peerRelays.refresh().catch(() => {});
         this.note = t('follow.followed');
+        await follows.follow(who.pubkey, {label: who.name, relays: who.relays}).catch(err => { this.note = err instanceof Error ? err.message : String(err); });
         xf.dispatch('follows:changed', Date.now());
     }
 
@@ -86,6 +84,7 @@ class FollowingPanel extends HTMLElement {
                 ${this.note ? `<p class="rm--note" role="status">${esc(this.note)}</p>` : ''}
                 ${list.length
                     ? `<ul class="rm--list">${list.map(f => `<li>${esc(f.label || f.pubkey.slice(0, 12))}
+                        ${shareCircles.isMutual(f.pubkey) ? `<span class="rm--tag">${esc(t('follow.mutual'))}</span>` : ''}
                         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-follow-act="unfollow" data-pubkey="${esc(f.pubkey)}">${esc(t('follow.unfollow'))}</button></li>`).join('')}</ul>`
                     : `<p class="rm--note">${esc(t('follow.none'))}</p>`}
             </div>`;

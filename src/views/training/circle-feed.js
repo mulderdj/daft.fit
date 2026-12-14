@@ -13,7 +13,7 @@
 
 import './feed.css';
 import { xf } from '../../functions.js';
-import { shareCircles, refreshCircles, challenges } from '../../daft-backend/index.js';
+import { shareCircles, refreshCircles, challenges, daftBackend } from '../../daft-backend/index.js';
 import { familyOf } from '../../training/sports.js';
 import { t, onLocaleChange, dateLocale } from '../../i18n/index.js';
 import { esc, fmtDuration, sportLabelFor } from './format.js';
@@ -167,7 +167,7 @@ class FeedSwitch extends HTMLElement {
             feedChoice.set(view);
             this.render();
             /** @type {HTMLElement | null} */ (this.querySelector('[aria-pressed="true"]'))?.focus();
-            if(view === 'circles') refreshCircles();
+            if(view === 'circles' || view === 'following') refreshCircles();
         }, signal);
         // which circle: the list behind the arrow on Circle feed
         this.addEventListener('change', e => {
@@ -179,7 +179,7 @@ class FeedSwitch extends HTMLElement {
             /** @type {HTMLElement | null} */ (this.querySelector('[data-circle-choose]'))?.focus();
             xf.dispatch('feed:circle', el.value);
         }, signal);
-        for(const ev of ['db:page', 'circles:changed', 'daft:identity']) xf.sub(ev, () => this.render(), signal);
+        for(const ev of ['db:page', 'circles:changed', 'daft:identity', 'follows:changed']) xf.sub(ev, () => this.render(), signal);
         this._offLocale = onLocaleChange(() => this.render());
         this.render();
     }
@@ -192,19 +192,23 @@ class FeedSwitch extends HTMLElement {
 
     render() {
         const circles = activeCircles(), inCircle = circles.length > 0;
-        const view = inCircle && feedChoice.get() === 'circles' ? 'circles' : 'mine';
+        // Following: its own feed, once the rider follows someone
+        const following = (daftBackend?.getFollows?.() ?? []).length > 0;
+        const want = feedChoice.get();
+        const view = inCircle && want === 'circles' ? 'circles' : following && want === 'following' ? 'following' : 'mine';
         this.closest('training-page')?.setAttribute('data-feed', view);
-        this.hidden = !inCircle;
+        this.hidden = !inCircle && !following;
         const chosen = chosenCircle(circles);
         const name = circles.find(c => c.id === chosen)?.name;
         const opt = (/** @type {string} */ id, /** @type {string} */ label) => `<option value="${esc(id)}" ${chosen === id ? 'selected' : ''}>${esc(label)}</option>`;
-        this.innerHTML = inCircle ? `<div class="segmented" role="group" aria-label="${esc(t('cfeed.which'))}">
+        this.innerHTML = inCircle || following ? `<div class="segmented" role="group" aria-label="${esc(t('cfeed.which'))}">
             ${option('data-feed-view', 'mine', t('cfeed.mine'), view === 'mine')}
-            <span class="fs-circles">
+            ${inCircle ? `<span class="fs-circles">
                 ${option('data-feed-view', 'circles', name ?? t('cfeed.circles'), view === 'circles')}
                 <span class="fs-chev" aria-hidden="true"></span>
                 <select class="fs-pick" data-circle-choose aria-label="${esc(t('cfeed.choose'))}">${opt('all', t('cfeed.all'))}${circles.map(c => opt(c.id, c.name)).join('')}</select>
-            </span></div>` : '';
+            </span>` : ''}
+            ${following ? option('data-feed-view', 'following', t('follow.tabFollowing'), view === 'following') : ''}</div>` : '';
     }
 }
 

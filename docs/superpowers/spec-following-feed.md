@@ -30,7 +30,17 @@ Status: building (2026-12-14). Decision (DJ): option (a), the app may contact th
 - Rider: `daftfit://rider?p=<hex>&n=<name>&r=<wss>&r=…`
 - Circle invite: as before, plus `r=` for the owner's relays.
 
-## 5. Not in this
+## 5. Mutual follows (decision a, 2026-12-14)
+
+- **A separate feed:** Feed's switch gets a third choice, Following: the public rides of everyone you follow, plus the rides mutual follows shared with their mutuals (marked Mutual).
+- **A sharing level:** "Mutual followers" sits beside Public and the circles in the share dialog. It is the default for new shares, but only once the rider has a relay; without one the default is Private, and a chosen Mutual or Public also falls back to Private.
+- **Private notices:** following or unfollowing someone sends them a `follow` / `unfollow` circle message, gift-wrapped (NIP-59: a one-time key signs the wrap, its time is random), so relays never see who follows whom. No public contact list (kind 3) is published. The notice names the sender's hidden mutual circle and carries `at` (ms): the newest per rider counts, whatever order they arrive in.
+- **The hidden mutual circle:** each rider owns one circle marked `hidden: 'mutual'`, holding exactly the riders they follow who follow them back. Reconciling (after any notice, follow, unfollow or list sync) compares that set with the circle's members and makes a new key only when it changed, or when this device has no key yet. A one-way follow or unfollow never rotates. Each mutual's key message names only the owner and that rider, so mutuals never learn of each other.
+- **Unfollow:** the rider's own circle rotates at once without them, and the unfollow notice lets the other side do the same. A client that never sends one only leaves the set as it was: nothing breaks, and the rider can still unfollow them.
+- **Isolation:** the hidden circle is never in `list()` (so never in the circles screens, live beacon or witnessing); invites, admins, rules, removing, leaving and accepting refuse it, and only keys and follow notices are taken for it. Follow changes are queued one at a time, and inbox handling holds the circles lock, so quick taps settle in order.
+- **Devices (NIP-51 style):** the follow list, the hidden circle's id and the known followers go in one kind 30000 event (`d` = `daft.fit:follows`), its content encrypted to the rider (NIP-44); only the `d` tag is in the clear. The newest list wins: a new device takes the follows and the circle id, and rebuilds who follows it from its inbox, read from the start.
+
+## 6. Not in this
 
 - Comments and reactions on public rides
 - A search or directory of riders
