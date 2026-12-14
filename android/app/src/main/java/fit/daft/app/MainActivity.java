@@ -1,7 +1,10 @@
 package fit.daft.app;
 
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
@@ -20,6 +23,64 @@ public class MainActivity extends BridgeActivity {
 
     private final Object deepLinkLock = new Object();
     private String pendingDeepLink = null;
+    private Uri pendingFileUri = null;
+    private String pendingFileName = null;
+
+    /**
+     * The name an opened or shared file is imported under: its own name when it
+     * ends in .fit, .gpx or .tcx, else one from its type (chat apps send .fit as
+     * octet-stream: the app checks the bytes). null for any other file.
+     */
+    static String openedFileName(String name, String mime) {
+        String n = name == null ? "" : name.trim().replaceAll("[\\\\/\\p{Cntrl}]", "_");
+        if (n.length() > 120) n = n.substring(n.length() - 120);
+        if (n.toLowerCase(Locale.ROOT).matches(".*\\.(fit|gpx|tcx)$")) return n;
+        String m = mime == null ? "" : mime.toLowerCase(Locale.ROOT);
+        String base = n.isEmpty() ? "activity" : n;
+        if (m.equals("application/gpx+xml")) return base + ".gpx";
+        if (m.equals("application/vnd.garmin.tcx+xml")) return base + ".tcx";
+        if (m.equals("application/vnd.ant.fit") || m.equals("application/fit") || m.equals("application/x-fit")
+            || m.equals("application/octet-stream")) return base + ".fit";
+        return null;
+    }
+
+    /** The opened or shared file waiting for the app: {uri, name}, cleared. */
+    public Object[] takePendingFile() {
+        synchronized (deepLinkLock) {
+            Object[] out = pendingFileUri == null ? null : new Object[] { pendingFileUri, pendingFileName };
+            pendingFileUri = null;
+            pendingFileName = null;
+            return out;
+        }
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0);
+        } catch (Exception ignored) {
+            // no name: the type gives one
+        }
+        return uri.getLastPathSegment();
+    }
+
+    private void captureFile(Intent intent, boolean dispatchIfReady) {
+        if (intent == null) return;
+        Uri uri = null;
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) uri = intent.getData();
+        else if (Intent.ACTION_SEND.equals(intent.getAction())) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri == null || !"content".equalsIgnoreCase(uri.getScheme())) return;
+        String mime = intent.getType() != null ? intent.getType() : getContentResolver().getType(uri);
+        String name = openedFileName(displayName(uri), mime);
+        if (name == null) return;
+        synchronized (deepLinkLock) {
+            pendingFileUri = uri;
+            pendingFileName = name;
+        }
+        if (dispatchIfReady && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                "window.__daftDeepLinkReady&&window.dispatchEvent(new CustomEvent('daft:openfile'))", null);
+        }
+    }
 
     static String sanitizeDeepLinkUrl(String raw) {
         if (raw == null) return null;
@@ -82,6 +143,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         captureDeepLink(getIntent(), false);
+        captureFile(getIntent(), false);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -107,5 +169,6 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         captureDeepLink(intent, true);
+        captureFile(intent, true);
     }
 }

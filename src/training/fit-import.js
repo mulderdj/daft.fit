@@ -3,8 +3,8 @@
 // Activity import on the Training page (.fit, and .gpx / .tcx recordings):
 // rides intervals.icu can't provide (Strava-sourced, or Garmin's when its
 // API access is blocked). Each readable activity becomes a ride summary with
-// id fit-<start>, kept with the external rides and sent to the account; the
-// file itself is not kept.
+// id fit-<start>, kept with the external rides and sent to the account; a
+// .fit file is kept on this device too (the ride page reads it), as Garmin's are.
 //
 
 import { history, toDataView } from './history.js';
@@ -12,6 +12,9 @@ import { fitToSamplesAsync } from '../workers/crypto-client.js';
 import { activityFromTrack } from './track-activity.js';
 import { rideSummary } from './summary.js';
 import { t } from '../i18n/index.js';
+import { idb } from '../storage/idb.js';
+import { IMPORTED_FIT } from './ride-files.js';
+import { decodeFit } from '../fit/decoder.js';
 
 const SAME_START_MS = 120000; // a ride already there that started within 2 min is the same ride
 
@@ -30,16 +33,36 @@ function baseName(name = '') {
     return String(name).replace(/\.(fit|gpx|tcx)$/i, '') || 'Imported ride';
 }
 
+// the workout the ride followed, by its name in the file (DAFT.fit and Garmin write it)
+function workoutName(view) {
+    try {
+        const w = (decodeFit(view) ?? []).find(r => r?.type === 'data' && r.name === 'workout');
+        const name = String(w?.fields?.wkt_name ?? '').trim();
+        return name || null;
+    } catch {
+        return null;
+    }
+}
+
+// an imported .fit, kept for the ride page (deleting the ride removes it)
+async function keepFile(id, name, start, duration, view) {
+    const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+    await idb.put('activity', {
+        id, source: IMPORTED_FIT, blob: new Blob([bytes]),
+        summary: {id, name: name ?? null, timestamp: start, duration: duration ?? 0},
+    });
+}
+
 async function importFitFiles(files = [], {ftp = undefined, weight = undefined} = {}) {
     const added = [], skipped = [], unreadable = [];
     const starts = (await history.summaries()).map(s => Number(s.start)).filter(Number.isFinite);
 
     for(const file of files) {
-        let read;
+        let read, view = null;
         try {
             read = /\.(gpx|tcx)$/i.test(file.name ?? '')
                 ? activityFromTrack(await textOf(file), file.name)
-                : await fitToSamplesAsync(await toDataView(file));
+                : await fitToSamplesAsync(view = await toDataView(file));
         } catch(e) {
             read = null;
         }
@@ -48,13 +71,21 @@ async function importFitFiles(files = [], {ftp = undefined, weight = undefined} 
             continue;
         }
         if(starts.some(s => Math.abs(s - read.start) < SAME_START_MS)) {
+            // imported before, when files weren't kept: its file now
+            const id = `fit-${read.start}`, row = view ? await idb.get('externalRides', id) : null;
+            if(row && !(await idb.get('activity', id))) {
+                const named = workoutName(view);
+                if(named && row.name === baseName(file.name)) await history.saveImported({...row, name: named});
+                await keepFile(id, named ?? row.name, read.start, row.duration, view);
+            }
             skipped.push(file.name);
             continue;
         }
         const s = rideSummary(read.samples, {
-            id: `fit-${read.start}`, start: read.start, name: baseName(file.name), workoutId: null,
+            id: `fit-${read.start}`, start: read.start, name: (view && workoutName(view)) || baseName(file.name), workoutId: null,
             ftp: read.ftp ?? ftp, weight, distance: read.distance,
         });
+        if(view) await keepFile(s.id, s.name, read.start, s.duration, view);
         await history.saveImported({...s, ...(read.sport ? {sport: read.sport} : {}), source: 'fit'});   // an imported file, whichever kind
         starts.push(read.start);
         added.push(file.name);

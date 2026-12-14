@@ -18,6 +18,7 @@ import { installNativeBluetooth } from './bluetooth.js';
 import { installNativeGeolocation } from './gps.js';
 import { startCutout, shareNativeFile } from './cutout.js';
 import { receiveDeepLink } from '../../daft-backend/deep-links.js';
+import { t } from '../../i18n/index.js';
 import { Preferences } from '@capacitor/preferences';
 import { durable } from '../../storage/durable.js';
 
@@ -85,6 +86,17 @@ function initAndroidPlatform() {
     Cutout?.takeDeepLink?.().then((/** @type {any} */ res) => {
         if(res?.url) receiveDeepLink(res.url);
     }).catch(() => {});
+
+    // a .fit / .gpx / .tcx file opened with the app or shared to it (MainActivity): Activity or Workout?
+    const takeFile = () => Cutout?.takeOpenedFile?.().then((/** @type {any} */ res) => {
+        if(!res?.data || !res?.name) return;
+        return import('../../views/open-file.js').then(m => m.openFile(m.fileFromBase64(res.data, res.name)));
+    }).catch((/** @type {any} */ e) => {
+        console.warn(':native :open-file', e);
+        xf.dispatch('ui:toast', {text: t('open.failed'), tone: 'warn', duration: 5000});
+    });
+    window.addEventListener('daft:openfile', takeFile);
+    takeFile();
 
     return true;
 }

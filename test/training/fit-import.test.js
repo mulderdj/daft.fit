@@ -7,6 +7,7 @@ import { history } from '../../src/training/history.js';
 import { importFitFiles } from '../../src/training/fit-import.js';
 import { activityFromTrack } from '../../src/training/track-activity.js';
 import { fit } from '../../src/fit/fit.js';
+import { isRecordedHere } from '../../src/training/ride-files.js';
 
 const STORES = ['session', 'workouts', 'activity', 'rideSummaries', 'plan', 'externalRides', 'hiddenRides', 'wellness', 'rideRatings'];
 let n = 0;
@@ -116,4 +117,32 @@ test('noisy .gpx track with GPS jitter and multipath spike is smoothed without i
     expect(res.added).toEqual(['Noisy.gpx']);
     const ride = (await history.summaries()).find(r => r.name === 'Noisy');
     expect(Math.abs(ride.distance - trueDist) / trueDist).toBeLessThan(0.05);
+});
+
+test('an imported .fit is kept for the ride page, not as a ride recorded here', async () => {
+    const {added} = await importFitFiles([fitFile('Kept.fit', T)], {ftp: 250});
+    expect(added).toEqual(['Kept.fit']);
+    const id = `fit-${T}`;
+    const record = await idb.get('activity', id);
+    expect(record.source).toBe('imported-fit');
+    const file = await history.rideFile(id);
+    expect(file.source).toBe('imported-fit');
+    expect(file.view.byteLength).toBeGreaterThan(100);
+    expect(isRecordedHere(record)).toBe(false);
+});
+
+test('a ride imported before files were kept gets its file when imported again', async () => {
+    await importFitFiles([fitFile('Old.fit', T)], {ftp: 250});
+    await idb.remove('activity', `fit-${T}`);
+    const again = await importFitFiles([fitFile('Old.fit', T)], {ftp: 250});
+    expect(again.skipped).toEqual(['Old.fit']);
+    expect((await idb.get('activity', `fit-${T}`)).source).toBe('imported-fit');
+});
+
+test('a ride that followed a workout is named after it', async () => {
+    const records = Array.from({length: 120}, (_, i) => ({timestamp: T + i * 1000, power: 200, cadence: 85, speed: 8, heart_rate: 135, distance: i * 8}));
+    const workout = {meta: {name: 'Endurance + Strides'}, intervals: [{duration: 120, steps: [{duration: 120, power: 0.8}]}]};
+    const view = fit.localActivity.encode({records, laps: [], events: [], ftp: 250, workout});
+    await importFitFiles([new File([view.buffer], 'workout-14-12-2026-at-23-01h.fit')], {ftp: 250});
+    expect((await idb.get('externalRides', `fit-${T}`)).name).toBe('Endurance + Strides');
 });
