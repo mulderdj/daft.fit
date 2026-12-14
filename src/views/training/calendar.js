@@ -177,9 +177,11 @@ class TrainingCalendar extends HTMLElement {
         this.renderKeepingFocus();
     }
 
-    // show a month ('YYYY-MM'): the month grid, or the week of its 1st
+    // show a month ('YYYY-MM'): the month grid, or its first week that is
+    // mostly in it (a 1st on Friday to Sunday: the Monday after)
     jump(month) {
-        this.anchor = `${month}-01`;
+        const first = `${month}-01`, dow = dayToDate(first).getDay();
+        this.anchor = this.week() && (dow === 0 || dow >= 5) ? addDays(first, dow === 0 ? 1 : 8 - dow) : first;
         if(this.mode !== 'days') this.setMode('days');
         else this.renderKeepingFocus();
     }

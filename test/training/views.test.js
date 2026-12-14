@@ -141,12 +141,16 @@ describe('calendar through the years', () => {
         expect(el.querySelector('.cal-day[data-day="2024-03-04"] .cal-ride')).not.toBeNull();
     });
 
-    test('on a phone the picked month opens at its first week', () => {
+    test('on a phone the picked month opens at its first week that is mostly in it', () => {
         const el = cal('phone');
         el.querySelector('[data-jump-open]').click();
-        document.querySelector('[data-jump="2024-09"]').click();
-        expect(el.querySelector('.cal-day[data-day="2024-09-01"]')).not.toBeNull();
+        document.querySelector('[data-jump="2024-09"]').click();     // 1 Sep 2024 is a Sunday
+        expect(el.querySelector('.cal-day[data-day="2024-09-02"]')).not.toBeNull();
+        expect(el.querySelector('.cal-day[data-day="2024-09-01"]')).toBeNull();
         expect(el.querySelectorAll('.cal-day')).toHaveLength(7);
+        el.querySelector('[data-jump-open]').click();
+        document.querySelector('[data-jump="2025-01"]').click();     // 1 Jan 2025 is a Wednesday: its own week
+        expect(el.querySelector('.cal-day[data-day="2025-01-01"]')).not.toBeNull();
     });
 
     test('Escape closes the picker', () => {
