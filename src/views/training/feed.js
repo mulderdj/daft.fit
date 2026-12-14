@@ -20,6 +20,8 @@ import { isValidAvatar } from '../../avatar.js';
 import { esc, fmtDuration, fmtDay, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
 import { familyOf, subSportName } from '../../training/sports.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
+import { xf } from '../../functions.js';
+import { sharedIndex } from '../shared-with.js';
 
 const PAGE = 20;
 const NEXT = 3;
@@ -97,14 +99,18 @@ class ActivityFeed extends HTMLElement {
             });
         }
         if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
+        this.abort = new AbortController();
+        xf.sub('share:changed', () => this.render(), {signal: this.abort.signal});
         this.render();
     }
     disconnectedCallback() {
         if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
+        this.abort?.abort();
     }
     render() {
         const d = this._data;
         if(!d || !this.isConnected) return;
+        const shared = sharedIndex();
         const all = [...(d.summaries ?? [])].sort((a, b) => (b.start ?? 0) - (a.start ?? 0) || (a.day < b.day ? 1 : -1));
         // a ride's notes: its own thread and its day's general comments
         const comments = [...(d.comments ?? [])].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
@@ -140,6 +146,7 @@ class ActivityFeed extends HTMLElement {
                     <span class="af-head cluster" data-slot="header">
                         <span class="af-avatar" aria-hidden="true">${who.avatar}</span>
                         <span class="af-who">${esc(who.name)}</span>
+                        ${r.athlete ? '' : (shared.get(String(r.id)) ?? []).map(x => `<span class="af-shared af-shared--${x.kind}" title="${esc(t('share.sharedWith', {who: x.name}))}">${esc(x.short)}</span>`).join('')}
                         ${n ? `<span class="af-notes" aria-label="${esc(t(n === 1 ? 'feed.note' : 'feed.notes', {n}))}"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${n}</span>` : ''}
                     </span>
                     ${footer}

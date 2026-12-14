@@ -11,6 +11,7 @@ import { daftBackend, sharing, sharePosts, follows, shareCircles } from '../daft
 import { riders } from '../riders.js';
 import { riderLink, parseRider } from '../daft-protocol/relay-lists.js';
 import { shareEarlier } from './share-actions.js';
+import { sharedCounts } from './shared-with.js';
 
 class FollowingPanel extends HTMLElement {
     connectedCallback() {
@@ -73,6 +74,7 @@ class FollowingPanel extends HTMLElement {
         }
         this.busy = false;
         this.render();
+        xf.dispatch('share:changed', null);
         xf.dispatch('follows:changed', Date.now());
     }
 
@@ -95,6 +97,7 @@ class FollowingPanel extends HTMLElement {
                 <button type="button" class="btn rm--btn" data-follow-act="earlier"${this.busy ? ' disabled' : ''}>${esc(t('follow.earlierGo'))}</button>
             </div>
             ${mutual ? '' : `<p class="rm--note">${esc(t('follow.noMutualHint'))}</p>`}
+            <p class="rm--note" data-shared-count>${esc(t('follow.sharedCount', sharedCounts()))}</p>
             ${this.earlierNote ? `<p class="rm--note" role="status">${esc(this.earlierNote)}</p>` : ''}`;
     }
 

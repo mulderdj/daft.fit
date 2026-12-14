@@ -19,6 +19,7 @@ import { GROUPS, FILE_ONLY, CIRCLE_ONLY, LIVE_ONLY, HINTS } from './share-switch
 import { sharing, sharePosts, shareCircles } from '../daft-backend/index.js';
 import { rideToShare } from '../daft-backend/share-posts.js';
 import { shrinkPhotos } from './photo-shrink.js';
+import { sharedWith } from './shared-with.js';
 
 /** the audiences chosen last time, so a rider who always shares with the same circle doesn't choose again */
 const LAST_KEY = 'daft.share.lastTo';
@@ -94,7 +95,7 @@ async function openShareDialog(rideId) {
   const ride = phone ? null : await loadRide(rideId);
   const servers = sharing.getEndpoints();
   const circles = shareCircles.list().filter((c) => c.status === 'active');
-  const shared = sharePosts.posts().some((p) => p.rideId === rideId);
+  const shared = phone ? [] : sharedWith(rideId);
   const shows = relevant(ride);
   // mutual follows: the rider's hidden circle (share-circles.js), shown as its own audience
   const mutualKey = shareCircles.mutualId ? `circle:${shareCircles.mutualId()}` : '';
@@ -130,6 +131,11 @@ async function openShareDialog(rideId) {
   };
   d.innerHTML = `
     <h2 id="share-dialog-title" class="card__title">${esc(t('share.title'))}</h2>
+    ${shared.length ? `<div class="share-dialog__shared" data-share-shared>
+      <p class="rm--note">${esc(t('share.sharedWith', { who: shared.map((x) => x.name).join(', ') }))}</p>
+      <ul class="rm--list">${shared.map((x) => `<li>${esc(x.name)}
+        <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-share="unshare" data-key="${esc(x.key)}">${esc(t('share.takeBack'))}</button></li>`).join('')}</ul>
+    </div>` : ''}
     ${noServers ? `<p class="confirm-dialog__msg">${esc(t('share.noRelays'))}</p>` : `
     <form method="dialog" class="rm--form" data-share-form>
       <fieldset class="rm--choices share-dialog__who">
@@ -152,7 +158,6 @@ async function openShareDialog(rideId) {
       <p class="rm--note">${esc(phone ? t('share.viaPhone') : t('share.copiesNote'))}</p>
     </form>`}
     <div class="confirm-dialog__actions">
-      ${shared && !phone ? `<button type="button" class="btn btn--secondary" data-share="unshare">${esc(t('share.takeBack'))}</button>` : ''}
       <button type="button" class="btn btn--secondary" data-share="cancel">${esc(t('common.cancel'))}</button>
       ${noServers ? '' : `<button type="button" class="btn btn--primary" data-share="ok">${esc(phone ? t('share.askPhone') : t('share.shareBtn'))}</button>`}
     </div>`;
@@ -242,8 +247,11 @@ async function openShareDialog(rideId) {
       if (!act) return;
       if (act === 'cancel') return done();
       if (act === 'unshare') {
+        const key = /** @type {Element} */ (e.target).closest?.('[data-key]')?.getAttribute('data-key') ?? 'public';
         try {
-          await sharePosts.unshare(rideId);
+          if (key === 'public') await sharePosts.unshare(rideId);
+          else await shareCircles.unshare(key.slice(7), rideId);
+          xf.dispatch('share:changed', rideId);
           xf.dispatch('ui:toast', t('share.takenBack'));
         } catch (err) {
           xf.dispatch('ui:toast', { text: err instanceof Error ? err.message : String(err), tone: 'warn', duration: 8000 });
@@ -273,6 +281,7 @@ async function openShareDialog(rideId) {
       }
       if (failed.length) xf.dispatch('ui:toast', { text: t('share.failedFor', { what: failed.join('; ') }), tone: 'warn', duration: 10000 });
       if (results.length) {
+        xf.dispatch('share:changed', rideId);
         const one = results.every((r) => r === results[0]) ? results[0] : 'waiting';
         xf.dispatch('ui:toast', results.length > 1 && one === 'shared' ? t('share.result.sharedMany', { n: results.length }) : t(`share.result.${one}`));
       }
