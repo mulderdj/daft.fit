@@ -279,6 +279,10 @@ feed-switch .segmented__opt { flex: 1; }
 training-page[data-feed="circles"] .tp-empty,
 training-page[data-feed="circles"] .training--feed > :not(circle-feed),
 training-page:not([data-feed="circles"]) circle-feed { display: none; }
+/* Following: a feed of its own */
+training-page[data-feed="following"] .tp-empty,
+training-page[data-feed="following"] .training--feed > :not(following-feed),
+training-page:not([data-feed="following"]) following-feed { display: none; }
 
 /* which circle: a list behind the arrow on Circle feed; the native picker
    opens on a tap, and takes any number of circles */
@@ -580,3 +584,38 @@ dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
 .live-now__legend { display: flex; gap: var(--space-3); margin: 0; font-size: var(--text-s, 0.875rem); }
 .live-now__legend-power { color: var(--accent, var(--ink)); }
 .live-now__legend-hr { color: var(--danger); }
+
+/* the public rides of the riders you follow */
+.tp-following[hidden] { display: none; }
+.ff__title { margin: 0 0 var(--space-2); font-size: var(--text-m); }
+.ff__list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.ff__post { display: grid; gap: var(--space-1); padding: var(--space-3); }
+.ff__who, .ff__name, .ff__stats, .ff__empty { margin: 0; }
+.ff__name { font-weight: 600; }
+.ff__stats { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-variant-numeric: tabular-nums; }
+
+/* who a ride is shared with: Public, Mutual, a circle */
+.af-shared {
+    display: inline-block;
+    padding: 0 var(--space-2);
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.75em;
+    line-height: 1.5;
+    opacity: 0.75;
+    white-space: nowrap;
+    max-width: 10em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* My feed: only the rides shared with … */
+.af-filter {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    font-size: 0.9em;
+}
+.af-filter .input { width: auto; max-width: 100%; }
+.af-empty { opacity: 0.75; }

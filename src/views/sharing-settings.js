@@ -11,7 +11,7 @@ import { esc } from './training/format.js';
 import { SUGGESTED_ENDPOINTS } from '../daft-protocol/share-endpoints.js';
 import { sharesAvatar, setSharesAvatar } from './circle-avatar.js';
 
-const AUDIENCES = /** @type {const} */ (['private', 'circle', 'public']);
+const AUDIENCES = /** @type {const} */ (['private', 'mutual', 'circle', 'public']);
 import { GROUPS, CIRCLE_ONLY } from './share-switches.js';
 
 class SharingSettings extends HTMLElement {
@@ -50,12 +50,12 @@ class SharingSettings extends HTMLElement {
         if(sw) {
             const [audience, cat] = sw.split(':');
             const s = sharePosts.getSettings();
-            sharePosts.setSettings({...s, categories: {...s.categories, [audience]: {...s.categories[/** @type {'circle' | 'public'} */ (audience)], [cat]: el.checked}}});
+            sharePosts.setSettings({...s, categories: {...s.categories, [audience]: {...s.categories[/** @type {'circle' | 'mutual' | 'public'} */ (audience)], [cat]: el.checked}}});
             this.render();
             return;
         }
         if(el.name === 'defaultAudience') {
-            sharePosts.setSettings({...sharePosts.getSettings(), defaultAudience: el.value});
+            sharePosts.setSettings({...sharePosts.getSettings(), defaultAudience: el.value, audienceChosen: true});
             this.render();
         }
     }
@@ -102,7 +102,7 @@ class SharingSettings extends HTMLElement {
         const fd = new FormData(form);
         if(kind === 'endpoints') {
             const lines = (/** @type {string} */ name) => String(fd.get(name) || '').split(/[\n,\s]+/).map(s => s.trim()).filter(Boolean);
-            const {problems} = sharing.setEndpoints({relays: lines('relays'), blossom: lines('blossom'), onlyMyHosts: fd.get('onlyMyHosts') === 'on'});
+            const {problems} = sharing.setEndpoints({relays: lines('relays'), blossom: lines('blossom'), onlyMyHosts: fd.get('onlyMyHosts') === 'on', peerRelays: fd.get('peerRelays') === 'on'});
             return this.say(problems.length
                 ? t('rider.endpointsSkipped', {urls: problems.map(p => p.url).join(', ')})
                 : t('rider.savedEndpoints'));
@@ -132,8 +132,10 @@ class SharingSettings extends HTMLElement {
     render() {
         const s = sharePosts.getSettings();
         const ep = sharing.getEndpoints();
-        const row = (/** @type {string} */ cat, /** @type {string} */ label) => `<tr><td>${esc(t(label))}</td>${['circle', 'public'].map(a => `
-                        <td>${a === 'public' && CIRCLE_ONLY.has(cat) ? '' : `<input type="checkbox" data-share-switch="${a}:${cat}" aria-label="${esc(t(label))}, ${esc(t(`share.audience.${a}`))}" ${s.categories[/** @type {'circle' | 'public'} */ (a)][/** @type {import('../daft-protocol/share-privacy.js').ShareCategory} */ (cat)] ? 'checked' : ''}>`}</td>`).join('')}</tr>`;
+        const cols = /** @type {const} */ (['circle', 'mutual', 'public']);
+        const colName = (/** @type {string} */ a) => t(a === 'mutual' ? 'share.col.mutual' : `share.audience.${a}`);
+        const row = (/** @type {string} */ cat, /** @type {string} */ label) => `<tr><td>${esc(t(label))}</td>${cols.map(a => `
+                        <td>${a === 'public' && CIRCLE_ONLY.has(cat) ? '' : `<input type="checkbox" data-share-switch="${a}:${cat}" aria-label="${esc(t(label))}, ${esc(colName(a))}" ${s.categories[a][/** @type {import('../daft-protocol/share-privacy.js').ShareCategory} */ (cat)] ? 'checked' : ''}>`}</td>`).join('')}</tr>`;
         this.innerHTML = `
             ${this._flash ? `<p class="rm--note" role="status"><b>${esc(this._flash)}</b></p>` : ''}
             ${this.outboxHtml()}
@@ -143,11 +145,11 @@ class SharingSettings extends HTMLElement {
                 ${AUDIENCES.map(a => `<label class="rm--check"><input type="radio" name="defaultAudience" value="${a}" ${s.defaultAudience === a ? 'checked' : ''}> <span>${esc(t(`share.audience.${a}`))}</span></label>`).join('')}
             </fieldset>
             <table class="rm--table">
-                <thead><tr><th></th><th>${esc(t('share.audience.circle'))}</th><th>${esc(t('share.audience.public'))}</th></tr></thead>
+                <thead><tr><th></th>${cols.map(a => `<th>${esc(colName(a))}</th>`).join('')}</tr></thead>
                 <tbody>
-                    <tr><td>${esc(t('share.catSummary'))}</td><td><input type="checkbox" checked disabled aria-label="${esc(t('share.catSummary'))}, ${esc(t('share.audience.circle'))}"></td><td><input type="checkbox" checked disabled aria-label="${esc(t('share.catSummary'))}, ${esc(t('share.audience.public'))}"></td></tr>
+                    <tr><td>${esc(t('share.catSummary'))}</td>${cols.map(a => `<td><input type="checkbox" checked disabled aria-label="${esc(t('share.catSummary'))}, ${esc(colName(a))}"></td>`).join('')}</tr>
                     ${row('file', 'share.catFile')}
-                    ${GROUPS.map(g => `<tr class="rm--group"><th colspan="3" scope="rowgroup">${esc(t(g.label))}</th></tr>${g.cats.map(([cat, label]) => row(cat, label)).join('')}`).join('')}
+                    ${GROUPS.map(g => `<tr class="rm--group"><th colspan="4" scope="rowgroup">${esc(t(g.label))}</th></tr>${g.cats.map(([cat, label]) => row(cat, label)).join('')}`).join('')}
                 </tbody>
             </table>
             <label class="rm--check"><input type="checkbox" name="circleAvatar" ${sharesAvatar() ? 'checked' : ''}> <span>${esc(t('share.avatar'))}<small class="rm--note">${esc(t('share.avatarHint'))}</small></span></label>
@@ -181,6 +183,10 @@ class SharingSettings extends HTMLElement {
                     <label class="rm--check">
                         <input type="checkbox" name="onlyMyHosts" ${ep.onlyMyHosts ? 'checked' : ''}>
                         <span>${esc(t('rider.onlyMyHosts'))}</span>
+                    </label>
+                    <label class="rm--check">
+                        <input type="checkbox" name="peerRelays" ${ep.peerRelays ? 'checked' : ''}>
+                        <span>${esc(t('rider.peerRelays'))}</span>
                     </label>
                     <div class="rm--buttons">
                         <button type="button" class="btn rm--btn btn--secondary" data-sharing-act="suggest">${esc(t('share.suggestServers'))}</button>

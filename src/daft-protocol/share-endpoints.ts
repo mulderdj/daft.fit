@@ -5,7 +5,10 @@
 // Tailscale); a Blossom server is https:// (http:// on the same networks).
 // URLs with a user name or password are refused, so no credential is ever
 // stored in a URL. With onlyMyHosts on (the default), the app contacts only
-// the hosts listed here, never a host named in someone else's event.
+// the hosts listed here, never a host named in someone else's event. With
+// peerRelays on (the default), it may also read from, and gift-wrap to, the
+// relays of riders the rider follows and of their circle members
+// (peer-relays.js): public wss:// hosts only.
 
 import { isPrivateIPv4 } from "./pairing-v2";
 
@@ -23,6 +26,7 @@ export interface ShareEndpoints {
   relays: string[];
   blossom: string[];
   onlyMyHosts: boolean;
+  peerRelays: boolean;
 }
 
 export interface EndpointProblem {
@@ -30,7 +34,7 @@ export interface EndpointProblem {
   reason: "invalid" | "scheme" | "credentials" | "too-many";
 }
 
-export const emptyShareEndpoints = (): ShareEndpoints => ({ relays: [], blossom: [], onlyMyHosts: true });
+export const emptyShareEndpoints = (): ShareEndpoints => ({ relays: [], blossom: [], onlyMyHosts: true, peerRelays: true });
 
 /**
  * Well-known public servers the rider may choose to use: offered in Settings,
@@ -93,7 +97,7 @@ export function normalizeShareEndpoints(value: unknown): { endpoints: ShareEndpo
   const problems: EndpointProblem[] = [];
   const relays = cleanList(v.relays, "wss:", "ws:", SHARE_MAX_RELAYS, problems);
   const blossom = cleanList(v.blossom, "https:", "http:", SHARE_MAX_BLOSSOM, problems);
-  return { endpoints: { relays, blossom, onlyMyHosts: v.onlyMyHosts !== false }, problems };
+  return { endpoints: { relays, blossom, onlyMyHosts: v.onlyMyHosts !== false, peerRelays: v.peerRelays !== false }, problems };
 }
 
 /** May the app open this URL? Always for a listed host; others only with onlyMyHosts off. */

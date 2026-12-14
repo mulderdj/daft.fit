@@ -111,15 +111,31 @@ export function createSharePosts({ sharing, storage, getFollows = () => [], now 
   const newId = randomId ?? (() => bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16))));
 
   /** @returns {ShareSettings} */
+  /** What the rider stored, as is. @returns {any} */
+  function stored() {
+    try { return JSON.parse(storage.getItem(SETTINGS_KEY) ?? 'null'); } catch { return null; }
+  }
+  const hasRelays = () => (sharing.getEndpoints?.().relays?.length ?? 0) > 0;
+
+  /**
+   * The share settings. Who new shares go to: Mutual follows by default, but
+   * only once the rider has a relay; without one, Private. A choice the rider
+   * made counts (audienceChosen), except Mutual or Public without a relay.
+   */
   function getSettings() {
-    try { return normalizeShareSettings(JSON.parse(storage.getItem(SETTINGS_KEY) ?? 'null')); } catch { return normalizeShareSettings(null); }
+    const raw = stored();
+    const s = normalizeShareSettings(raw);
+    if (!raw?.audienceChosen) s.defaultAudience = hasRelays() ? 'mutual' : 'private';
+    else if (!hasRelays() && s.defaultAudience !== 'private') s.defaultAudience = 'private';
+    return s;
   }
 
-  /** @param {unknown} value */
+  /** @param {unknown} value audienceChosen: true when the rider picked who new shares go to */
   function setSettings(value) {
     const s = normalizeShareSettings(value);
-    storage.setItem(SETTINGS_KEY, JSON.stringify(s));
-    return s;
+    const chosen = Boolean(/** @type {any} */ (value)?.audienceChosen || stored()?.audienceChosen);
+    storage.setItem(SETTINGS_KEY, JSON.stringify(chosen ? { ...s, audienceChosen: true } : s));
+    return getSettings();
   }
 
   /** @returns {PublishedPost[]} */

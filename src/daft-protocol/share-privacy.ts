@@ -26,8 +26,10 @@ export type CategorySwitches = Record<ShareCategory, boolean>;
 export interface PrivacyZone { lat: number; lon: number; radiusM: number }
 
 export interface ShareSettings {
-  defaultAudience: ShareAudience;
-  categories: { circle: CategorySwitches; public: CategorySwitches };
+  /** mutual: the riders who follow each other (the default once the rider has a relay: share-posts.js) */
+  defaultAudience: ShareAudience | "mutual";
+  /** mutual: the hidden circle of mutual followers, its own column (share-circles.js categoriesOf) */
+  categories: { circle: CategorySwitches; mutual: CategorySwitches; public: CategorySwitches };
   zones: PrivacyZone[];
   trimM: number;
 }
@@ -171,6 +173,9 @@ export function defaultShareSettings(): ShareSettings {
       // cadence, speed, elevation and laps went with every file before they had switches
       circle: { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false,
         cadence: true, speed: true, elevation: false, laps: true, dynamics: true, sensors: false, thresholds: false, gear: false },
+      // riders who follow each other: less than a training circle (no route, no notes or wellness)
+      mutual: { power: true, hr: true, load: true, gps: false, file: true, notes: false, wellness: false, plan: false,
+        cadence: true, speed: true, elevation: false, laps: false, dynamics: false, sensors: false, thresholds: false, gear: false },
       public: { power: false, hr: false, load: false, gps: false, file: false, notes: false, wellness: false, plan: false,
         cadence: true, speed: true, elevation: false, laps: false, dynamics: false, sensors: false, thresholds: false, gear: false },
     },
@@ -198,7 +203,7 @@ const num = (x: unknown): number | null => (typeof x === "number" && Number.isFi
 export function normalizeShareSettings(value: unknown): ShareSettings {
   const d = defaultShareSettings();
   const v = (value && typeof value === "object" ? value : {}) as Record<string, any>;
-  const audience = ["private", "circle", "public"].includes(v.defaultAudience) ? v.defaultAudience : d.defaultAudience;
+  const audience = ["private", "mutual", "circle", "public"].includes(v.defaultAudience) ? v.defaultAudience : d.defaultAudience;
   const zones: PrivacyZone[] = [];
   for (const z of Array.isArray(v.zones) ? v.zones : []) {
     const lat = num(z?.lat), lon = num(z?.lon), r = num(z?.radiusM);
@@ -211,6 +216,7 @@ export function normalizeShareSettings(value: unknown): ShareSettings {
     defaultAudience: audience,
     categories: {
       circle: switches(v.categories?.circle, d.categories.circle),
+      mutual: switches(v.categories?.mutual, d.categories.mutual),
       public: switches(v.categories?.public, d.categories.public),
     },
     zones,

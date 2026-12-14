@@ -75,12 +75,12 @@ test('endpoints: own servers only, safe schemes, no credentials in URLs', () => 
 
 test('endpoints: no placeholders carried over from older versions, nothing shipped by default', () => {
   const storage = memoryStorage();
-  assert.deepEqual(readShareEndpoints(storage), { relays: [], blossom: [], onlyMyHosts: true });
+  assert.deepEqual(readShareEndpoints(storage), { relays: [], blossom: [], onlyMyHosts: true, peerRelays: true });
   storage.setItem('daftfit:nostr:endpoints.v1', JSON.stringify({
     relays: ['wss://relay.rides.example.org', RELAY],
     blossomUrl: 'https://blossom.rides.example.org',
   }));
-  assert.deepEqual(readShareEndpoints(storage), { relays: [RELAY], blossom: [], onlyMyHosts: true });
+  assert.deepEqual(readShareEndpoints(storage), { relays: [RELAY], blossom: [], onlyMyHosts: true, peerRelays: true });
 
   const backend = createDaftBackendController({ storage: memoryStorage() });
   assert.deepEqual(backend.getEndpoints(), { relays: [], blossomUrl: '', useGiftWrapGrants: true });
@@ -338,4 +338,51 @@ test('relay client auto-closes idle WebSocket after idleCloseMs and reconnects o
   await client.query([RELAY], [{ kinds: [1] }]);
   assert.equal(sockets.length, 2, 'reconnects transparently on next query');
   await client.close();
+});
+
+test('outbox: a relay asking to slow down rests, the rest go to the others, at most 10 a flush', async () => {
+  const storage = memoryStorage();
+  const sk = generateSecretKey();
+  let t = 5_000_000;
+  const outbox = createShareOutbox(storage, { now: () => t, lockName: 'daft:outbox:test-slow', gapMs: 0 });
+  for (let i = 0; i < 25; i++) outbox.add(finalizeEvent(note(`ride ${i}`), sk));
+  /** @type {Record<string, number>} */
+  const calls = {};
+  let limited = 2;   // RELAY takes two, then rate-limits, later bans
+  const client = {
+    async publish(urls) {
+      return urls.map((url) => {
+        calls[url] = (calls[url] ?? 0) + 1;
+        if (url === RELAY && limited-- <= 0) return { url, ok: false, reason: t < 6_000_000 ? 'rate-limited: you are noting too much' : 'banned: too many rate-limit violations, try again later' };
+        return { url, ok: true, reason: '' };
+      });
+    },
+  };
+  await outbox.flush(client, [RELAY, RELAY2]);
+  assert.equal(calls[RELAY], 3, 'stops asking the relay once it said slow down');
+  assert.equal(calls[RELAY2], 10, 'at most 10 events a flush');
+  assert.equal(outbox.list().length, 25 - 2);
+  assert.ok(outbox.list().every((e) => e.tries <= 1));
+  const due = outbox.nextDue([RELAY, RELAY2]);
+  assert.ok(due !== null && due <= t + 1, 'RELAY2 still has events due now');
+
+  // while RELAY rests, only RELAY2 is asked
+  await outbox.flush(client, [RELAY, RELAY2]);
+  assert.equal(calls[RELAY], 3);
+  assert.equal(calls[RELAY2], 20);
+
+  // after its minute it is asked once more, bans: it rests 30 minutes now
+  t += 61_000 + 1_000_000;
+  await outbox.flush(client, [RELAY, RELAY2]);
+  assert.equal(calls[RELAY], 4);
+  const rest = JSON.parse(storage.getItem('daftfit:share:relay-cooldown.v1'))[RELAY];
+  assert.ok(rest.until >= t + 60 * 60_000 && rest.strikes === 2, 'banned: 30 min, doubled on a second strike');
+});
+
+test('outbox: a rate limit costs the event no try', async () => {
+  const outbox = createShareOutbox(memoryStorage(), { now: () => 1, lockName: 'daft:outbox:test-slow2', gapMs: 0 });
+  outbox.add(finalizeEvent(note('one'), generateSecretKey()));
+  await outbox.flush({ async publish(urls) { return urls.map((url) => ({ url, ok: false, reason: 'rate-limited: slow down' })); } }, [RELAY]);
+  assert.equal(outbox.list()[0].tries, 0);
+  assert.equal(outbox.nextDue([RELAY]), 1 + 60_000, 'due again when the relay has rested');
 });

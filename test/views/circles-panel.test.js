@@ -18,6 +18,8 @@ const mockCircles = {
     setCategories: jest.fn((id, cats) => { mockState.cats = cats ? {...mockState.cats, ...cats} : {power: true, hr: true, load: true, gps: false, file: true, notes: false}; }),
 };
 jest.mock('../../src/daft-backend/index.js', () => ({
+    sharing: {getEndpoints: () => ({relays: ['wss://relay.owner.example']})},
+    peerRelays: {learn: jest.fn()},
     get daftBackend() {
         return {identity: {
             publicKey: () => (mockState.locked ? null : mockMe),

@@ -23,12 +23,22 @@ const MAX_TRIES = 8;
 const BACKOFF_MS = [0, 30_000, 120_000, 600_000, 1_800_000, 3_600_000, 6 * 3_600_000, 24 * 3_600_000];
 // relay answers that won't change by trying again (NIP-01 OK prefixes, our own block)
 const FINAL = /^(blocked|invalid|pow|restricted|duplicate)/i;
+// a relay asking to slow down: it rests a while, longer each time it asks again
+const SLOW = /^rate-limited|^banned|too many|slow down/i;
+const BANNED = /^banned/i;
+// a relay that can't be reached: not tried again for the rest of this flush
+const DOWN = /connection failed|closed by us|timed? ?out|websocket|connect/i;
+const COOLDOWN_KEY = 'daftfit:share:relay-cooldown.v1';
+const SLOW_MS = 60_000, BANNED_MS = 30 * 60_000, REST_MAX_MS = 6 * 3_600_000;
+/** events sent per flush, with a gap between them, so a long queue doesn't trip a relay's rate limit */
+const PER_FLUSH = 10;
+const GAP_MS = 400;
 
 /**
  * @param {{getItem: (k: string) => string | null, setItem: (k: string, v: string) => void}} storage
- * @param {{now?: () => number, lockName?: string}} [options]
+ * @param {{now?: () => number, lockName?: string, gapMs?: number}} [options]
  */
-export function createShareOutbox(storage, { now = Date.now, lockName = 'daft:outbox' } = {}) {
+export function createShareOutbox(storage, { now = Date.now, lockName = 'daft:outbox', gapMs = GAP_MS } = {}) {
   /** @type {Promise<{sent: number, waiting: number, failed: number}> | null} */
   let flushing = null;
 
@@ -44,6 +54,50 @@ export function createShareOutbox(storage, { now = Date.now, lockName = 'daft:ou
   function save(entries) {
     assertNoSecrets(entries);
     storage.setItem(OUTBOX_KEY, JSON.stringify(entries));
+  }
+
+  /** @returns {Record<string, {until: number, strikes: number}>} relays resting after asking to slow down */
+  function cooldowns() {
+    try {
+      const v = JSON.parse(storage.getItem(COOLDOWN_KEY) ?? '{}');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch { return {}; }
+  }
+
+  /** @param {string} url @param {string} reason */
+  function rest(url, reason) {
+    const all = cooldowns();
+    const strikes = (all[url]?.strikes ?? 0) + 1;
+    const ms = Math.min(REST_MAX_MS, (BANNED.test(reason) ? BANNED_MS : SLOW_MS) * 2 ** (strikes - 1));
+    all[url] = { until: now() + ms, strikes };
+    storage.setItem(COOLDOWN_KEY, JSON.stringify(all));
+  }
+
+  /** @param {string} url */
+  function rested(url) {
+    const all = cooldowns();
+    if (!all[url]) return;
+    delete all[url];
+    storage.setItem(COOLDOWN_KEY, JSON.stringify(all));
+  }
+
+  /**
+   * When the next flush has something to do: an entry's retry, a relay's
+   * rest ending, or soon when this one stopped at PER_FLUSH. Null: nothing waits.
+   * @param {string[]} relays
+   */
+  function nextDue(relays) {
+    const waiting = list().filter((e) => e.tries < MAX_TRIES);
+    if (!waiting.length) return null;
+    const rests = cooldowns();
+    const t = now();
+    let at = Infinity;
+    for (const e of waiting) {
+      const open = relays.filter((r) => !e.done.includes(r) && !e.gaveUp.includes(r));
+      const free = Math.min(...open.map((r) => Math.max(t, rests[r]?.until ?? 0)));
+      at = Math.min(at, Math.max(e.nextAt, free));
+    }
+    return Number.isFinite(at) ? at : null;
   }
 
   /** @param {NostrEvent} event */
@@ -71,12 +125,17 @@ export function createShareOutbox(storage, { now = Date.now, lockName = 'daft:ou
   function flush(client, relays) {
     if (flushing) return flushing;
     flushing = withTabLock(lockName, async () => {
-      let sent = 0;
+      let sent = 0, tried = 0;
+      /** relays resting, or down for this flush */
+      const skip = new Set(Object.entries(cooldowns()).filter(([, c]) => c.until > now()).map(([u]) => u));
       for (const entry of list()) {
         const t = now();
         if (entry.nextAt > t || entry.tries >= MAX_TRIES) continue;
-        const todo = relays.filter((r) => !entry.done.includes(r) && !entry.gaveUp.includes(r));
+        const todo = relays.filter((r) => !entry.done.includes(r) && !entry.gaveUp.includes(r) && !skip.has(r));
         if (todo.length === 0) continue;
+        if (tried >= PER_FLUSH) break;
+        if (tried > 0 && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+        tried += 1;
         const results = await client.publish(todo, entry.event);
         // read again: another flush or a drop may have run meanwhile
         const entries = list();
@@ -85,13 +144,20 @@ export function createShareOutbox(storage, { now = Date.now, lockName = 'daft:ou
         for (const r of results) {
           if (r.ok || /^duplicate/i.test(r.reason)) {
             if (!cur.done.includes(r.url)) cur.done.push(r.url);
+            if (r.ok) rested(r.url);
+          } else if (SLOW.test(r.reason)) {
+            // the relay's limit, not this event's fault: no try counted, and it rests
+            rest(r.url, r.reason);
+            skip.add(r.url);
+            cur.lastError = r.reason;
           } else if (FINAL.test(r.reason)) {
             if (!cur.gaveUp.includes(r.url)) cur.gaveUp.push(r.url);
           } else {
+            if (DOWN.test(r.reason)) skip.add(r.url);
             cur.lastError = r.reason;
           }
         }
-        cur.tries += 1;
+        if (!results.every((r) => SLOW.test(r.reason))) cur.tries += 1;
         cur.nextAt = t + BACKOFF_MS[Math.min(cur.tries, BACKOFF_MS.length - 1)];
         if (relays.every((r) => cur.done.includes(r) || cur.gaveUp.includes(r))) {
           if (cur.done.length > 0) {
@@ -110,5 +176,5 @@ export function createShareOutbox(storage, { now = Date.now, lockName = 'daft:ou
     return flushing;
   }
 
-  return { add, drop, flush, list };
+  return { add, drop, flush, list, nextDue };
 }

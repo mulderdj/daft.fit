@@ -855,6 +855,8 @@ function createConnectorSync(options = {}) {
             vault.useSealers(await platformSealers(platform));
         }
         emitStatus();
+        // runs stored with older pace/power maths: read again from their files, in the background
+        files.recalcRuns().then((n) => { if (n > 0) notifyTrainingChanged(); }).catch(() => {});
         await syncAll({ manual: false }).catch(() => {});
         if (!lifecycleAbort) {
             lifecycleAbort = new AbortController();

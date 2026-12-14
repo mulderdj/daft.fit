@@ -20,6 +20,8 @@ import { isValidAvatar } from '../../avatar.js';
 import { esc, fmtDuration, fmtDay, fmtTss, sportLabelFor, loadTag, loadTitle } from './format.js';
 import { familyOf, subSportName } from '../../training/sports.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
+import { xf } from '../../functions.js';
+import { sharedIndex, sharedAudiences, sharedFilter, passes } from '../shared-with.js';
 
 const PAGE = 20;
 const NEXT = 3;
@@ -30,6 +32,11 @@ function zoneAttr(r) {
 }
 
 const openDay = (el, day) => el.dispatchEvent(new CustomEvent('day-open', {bubbles: true, detail: {day}}));
+
+// newest first, by the day shown on the card, then by start time (a start
+// that disagrees with its day never moves a ride out of place)
+const startOf = r => (Number.isFinite(r?.start) ? r.start : 0);
+const newestFirst = (a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : startOf(b) - startOf(a));
 
 class NextUp extends HTMLElement {
     set data(d) { this._data = d; this.render(); }
@@ -90,6 +97,14 @@ class ActivityFeed extends HTMLElement {
                 const t = /** @type {HTMLElement} */ (e.target);
                 if(t?.closest?.('[data-more]')) { this.shown += PAGE; this.render(); }
             });
+            this.addEventListener('change', e => {
+                const el = /** @type {HTMLSelectElement} */ (e.target);
+                if(!el.matches?.('[data-shared-filter]')) return;
+                sharedFilter.set(el.value);
+                this.shown = PAGE;
+                this.render();
+                /** @type {HTMLElement | null} */ (this.querySelector('[data-shared-filter]'))?.focus();
+            });
             this.addEventListener('df-select', e => {
                 const row = /** @type {HTMLElement} */ (e.target)?.closest?.('[data-analyse]');
                 if(!row) return;
@@ -97,22 +112,39 @@ class ActivityFeed extends HTMLElement {
             });
         }
         if(!this._unsubLocale) this._unsubLocale = onLocaleChange(() => this.render());
+        this.abort = new AbortController();
+        xf.sub('share:changed', () => this.render(), {signal: this.abort.signal});
+        xf.sub('feed:shared', () => { this.shown = PAGE; this.render(); }, {signal: this.abort.signal});
         this.render();
     }
     disconnectedCallback() {
         if(this._unsubLocale) { this._unsubLocale(); this._unsubLocale = null; }
+        this.abort?.abort();
     }
     render() {
         const d = this._data;
         if(!d || !this.isConnected) return;
-        const all = [...(d.summaries ?? [])].sort((a, b) => (b.start ?? 0) - (a.start ?? 0) || (a.day < b.day ? 1 : -1));
+        const shared = sharedIndex();
+        // only the rider's own rides can be shared: no filter in a team feed
+        const team = (d.summaries ?? []).some(r => r.athlete);
+        const audiences = team ? [] : sharedAudiences();
+        const known = new Set(['', 'any', ...audiences.map(a => a.key)]);
+        const filter = known.has(sharedFilter.get()) ? sharedFilter.get() : '';
+        const filterHtml = audiences.length ? `<label class="af-filter">${esc(t('feed.sharedFilter'))}
+            <select class="input" data-shared-filter>
+                <option value=""${filter === '' ? ' selected' : ''}>${esc(t('feed.allActivities'))}</option>
+                <option value="any"${filter === 'any' ? ' selected' : ''}>${esc(t('feed.allShared', {n: shared.size}))}</option>
+                ${audiences.map(a => `<option value="${esc(a.key)}"${filter === a.key ? ' selected' : ''}>${esc(`${a.name} (${a.rides.length})`)}</option>`).join('')}
+            </select></label>` : '';
+        const all = [...(d.summaries ?? [])].filter(r => passes(shared.get(String(r.id)), filter)).sort(newestFirst);
         // a ride's notes: its own thread and its day's general comments
         const comments = [...(d.comments ?? [])].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
         // (in a team feed, only that athlete's)
         const notesOf = r => comments.filter(c => (!r.athlete || c.athlete?.id === r.athlete.id) && (c.rideId === r.id || (!c.rideId && c.day === r.day)));
         const list = all.slice(0, this.shown);
-        if(list.length === 0) { this.innerHTML = ''; return; }
-        this.innerHTML = `<h2 class="af-title">${esc(t('feed.activities'))}</h2>
+        if(list.length === 0 && !filter) { this.innerHTML = ''; return; }
+        this.innerHTML = `<h2 class="af-title">${esc(t('feed.activities'))}</h2>${filterHtml}
+            ${list.length === 0 ? `<p class="af-empty">${esc(t('feed.noneShared'))}</p>` : ''}
             <ol class="af-list list-reset">${list.map(r => {
                 const sport = subSportName(r) || sportLabelFor(r);
                 const tag = loadTag(r.loadSource);
@@ -140,6 +172,7 @@ class ActivityFeed extends HTMLElement {
                     <span class="af-head cluster" data-slot="header">
                         <span class="af-avatar" aria-hidden="true">${who.avatar}</span>
                         <span class="af-who">${esc(who.name)}</span>
+                        ${r.athlete ? '' : (shared.get(String(r.id)) ?? []).map(x => `<span class="af-shared af-shared--${x.kind}" title="${esc(t('share.sharedWith', {who: x.name}))}">${esc(x.short)}</span>`).join('')}
                         ${n ? `<span class="af-notes" aria-label="${esc(t(n === 1 ? 'feed.note' : 'feed.notes', {n}))}"><svg class="notes-icon" aria-hidden="true"><use href="#icon-chat_bubble"></use></svg>${n}</span>` : ''}
                     </span>
                     ${footer}
