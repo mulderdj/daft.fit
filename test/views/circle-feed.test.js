@@ -246,6 +246,20 @@ describe('<circle-feed>', () => {
         expect(mockEdit).toHaveBeenLastCalledWith(mine, {text: 'Coffee break\nAt 9 by the bridge', mentions: []});
     });
 
+    test('editing a post whose title names a member: the mention stays', async () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        const mine = {circle: ID, post: '8'.repeat(32), author: 'me', by: 'Me', eventId: 'x', type: 'post', text: 'Coffee with @Ann\nAt 9 by the bridge', photo: null, createdAt: 10, mentions: ['ab'.repeat(32)]};
+        mockState.notes = [mine];
+        const el = mount();
+        el.querySelector('[data-menu]').click();
+        el.querySelector('[data-edit]').click();
+        const form = el.querySelector('[data-post-form][data-kind=edit]');
+        expect(form.querySelector('input[name=title]').value).toBe('Coffee with @Ann');
+        form.requestSubmit();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockEdit).toHaveBeenLastCalledWith(mine, {text: 'Coffee with @Ann\nAt 9 by the bridge', mentions: ['ab'.repeat(32)]});
+    });
+
     test('says so when nobody shared a ride yet, and shows one when it arrives', () => {
         const el = mount();
         expect(el.textContent).toContain('No rides yet');

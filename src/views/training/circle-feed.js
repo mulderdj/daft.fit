@@ -611,7 +611,7 @@ class CircleFeed extends HTMLElement {
         const had = photosOf(n), keep = /** @type {string[]} */ (fd.getAll('keep')), files = /** @type {File[]} */ (fd.getAll('photo')).filter(f => f?.size);
         if(keep.length + files.length > CIRCLE_PHOTOS_MAX) { status.textContent = t('cpost.tooManyPhotos', {n: CIRCLE_PHOTOS_MAX}); return; }
         /** @type {{text: string, mentions: string[], ride?: {title: string, startAt: number, place: string}, photos?: {keep: string[], add: Array<{bytes: Uint8Array, w: number, h: number}>}}} */
-        const changes = {text, mentions: mentionsIn(form.querySelector('textarea'))};
+        const changes = {text, mentions: mentionsIn(form.querySelector('textarea'), text)};
         if(n.ride) {
             const title = String(fd.get('title') ?? '').trim(), startAt = new Date(String(fd.get('start') ?? '')).getTime();
             if(!title || !Number.isFinite(startAt)) { status.textContent = t('cgroup.needs'); return; }
@@ -671,7 +671,7 @@ class CircleFeed extends HTMLElement {
         try {
             status.textContent = files.length ? t('cpost.sendingPhoto') : t('cpost.sending');
             const photos = files.length ? await shrinkPhotos(files) : [];
-            const named = mentionsIn(form.querySelector('textarea'));
+            const named = mentionsIn(form.querySelector('textarea'), text);
             await shareCircles.post({circle: String(fd.get('circle') ?? ''), text, photos, announce: fd.get('announce') === 'on', ...(named.length ? {mentions: named} : {})});
             this.writing = false;
             xf.dispatch('circles:changed', Date.now());
