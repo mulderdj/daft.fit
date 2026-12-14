@@ -1,6 +1,7 @@
 import { platform, startPlatform } from './platform/index.js';
 import { xf } from './functions.js';
 import { initI18n, t } from './i18n/index.js';
+import { installErrorBoundary, showBootErrorBanner } from './error-boundary.js';
 import { registerServiceWorker } from './sw-register.js';
 import '@daft/ui/components/metric-tile.js';
 import '@daft/ui/components/stat-card.js';
@@ -11,6 +12,7 @@ import './db.js';
 import './views/views.js';
 
 initI18n();
+installErrorBoundary({ xf, t });
 import './ble/devices.js';
 import './ble/obc/controls.js';
 import './gps.js';
@@ -77,7 +79,11 @@ function stop() {
 // rider's key opened from the platform's vault, then the app
 startPlatform()
     .then(() => unlockDaftIdentity().catch(e => console.error(':key-vault :unlock', e)))
-    .then(start);
+    .then(start)
+    .catch((e) => {
+        console.error(':app :boot', e);
+        showBootErrorBanner(document, t('error.bootFailed'));
+    });
 
 // Development only: ?simulate feeds a simulated rider into the app
 // (src/dev/simulator.js). import.meta.env.DEV is statically replaced with false

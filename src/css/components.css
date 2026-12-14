@@ -724,6 +724,20 @@ div.graph--bar-group {
         cursor: pointer;
     }
 
+    .app-boot-error {
+        position: fixed;
+        inset: var(--space-3) var(--space-3) auto;
+        z-index: var(--z-toast, 200);
+        padding: var(--space-3) var(--space-4);
+        border: var(--line-w) solid var(--danger);
+        border-radius: var(--radius-s);
+        background-color: var(--surface);
+        color: var(--ink);
+        font-size: var(--text-s);
+        font-weight: var(--weight-medium);
+        text-align: center;
+    }
+
     .kb-dialog[open] {
         display: flex;
         flex-direction: column;

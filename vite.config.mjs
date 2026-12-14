@@ -7,6 +7,7 @@ import { buildSprite, SPRITE_MARKER } from './scripts/icon-sprite.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(ROOT, 'src');
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 // Emits manifest.webmanifest, PWA icons, and /sw.js with the real built asset
 // manifest and content hash — no inline importmap and no heavy PWA runtime.
@@ -97,6 +98,9 @@ function httpsConfig() {
 export default defineConfig({
     root: SRC,
     base: '/',
+    define: {
+        __DAFT_APP_VERSION__: JSON.stringify(PKG.version),
+    },
     plugins: [daftIconsPlugin(), daftCspPlugin(), daftPwaPlugin()],
     resolve: {
         alias: {

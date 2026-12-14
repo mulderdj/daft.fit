@@ -379,8 +379,8 @@ ride-chart:fullscreen { background-color: var(--surface); }
 
 .it-name { font-weight: var(--weight-bold); }
 .it-row.is-work .it-name { color: var(--ink); }
-.it-time { font-family: var(--font-num); color: var(--muted); }
-.it-avg { font-family: var(--font-num); color: var(--muted); white-space: nowrap; }
+.it-time { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--muted); }
+.it-avg { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .it-avg b { color: var(--ink); font-weight: var(--weight-bold); }
 .it-avg[data-close="good"] b { color: var(--good); }
 .it-avg[data-close="fair"] b { color: var(--warn); }
@@ -541,6 +541,7 @@ ride-cards {
     color: var(--ink);
     font: inherit;
     font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
 }
 .rs-km:hover { background-color: var(--surface-2); }
