@@ -127,6 +127,10 @@ class ChallengesPanel extends HTMLElement {
     this.addEventListener('studio:classic', () => { this._studio = false; this._builder = { step: 1 }; this.render(); }, signal);
     xf.sub('challenges:changed', () => this.render(), signal);
     xf.sub('daft:vault-state', () => this.render(), signal);
+    const stopIfScanning = () => { if (this._scanning || this._stream) this.stopScan(); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopIfScanning(); }, signal);
+    window.addEventListener('pagehide', stopIfScanning, signal);
+    xf.sub('db:page', stopIfScanning, signal);
     // Deep links only open a preview; joining always needs an explicit tap.
     const onDeepLink = (/** @type {any} */ d) => {
       if (d?.kind !== 'challenge' || !d.url) return;
@@ -310,6 +314,11 @@ class ChallengesPanel extends HTMLElement {
     } catch {
       return this.say(t('ch.join.noCamera'));
     }
+    if (!this.isConnected || document.hidden) {
+      for (const tr of this._stream?.getTracks?.() ?? []) tr.stop();
+      this._stream = null;
+      return;
+    }
     this._scanning = true;
     this.render();
     const video = /** @type {HTMLVideoElement | null} */ (this.querySelector('video.ch-scan'));
@@ -332,6 +341,8 @@ class ChallengesPanel extends HTMLElement {
   stopScan() {
     if (this._scanTimer) clearInterval(this._scanTimer);
     this._scanTimer = null;
+    const video = /** @type {HTMLVideoElement | null} */ (this.querySelector('video.ch-scan'));
+    if (video) video.srcObject = null;
     for (const tr of this._stream?.getTracks?.() ?? []) tr.stop();
     this._stream = null;
     if (this._scanning) { this._scanning = false; this.render(); }

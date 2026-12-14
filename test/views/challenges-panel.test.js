@@ -49,6 +49,7 @@ jest.mock('../../src/views/challenge-actions.js', () => ({
 }));
 
 import { setLocale } from '../../src/i18n/index.js';
+import { xf } from '../../src/functions.js';
 import '../../src/views/challenges-panel.js';
 
 const tab = (el, k) => el.querySelector(`[data-ch="tab"][data-arg="${k}"]`);
@@ -125,5 +126,52 @@ describe('<challenges-panel> Athlete Hub', () => {
     expect(again.querySelector('[data-ch-pick]').checked).toBe(true);
     expect(again.textContent).toContain('Sam');
     expect(again.textContent).not.toContain(mockFRIEND.slice(0, 8));
+  });
+});
+
+describe('<challenges-panel> camera lifecycle', () => {
+  afterEach(() => {
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    document.body.innerHTML = '';
+  });
+
+  test('visibilitychange (hidden) and db:page stop camera tracks, clear scan timer, and detach video', async () => {
+    const track = { stop: jest.fn() };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: jest.fn(async () => ({ getTracks: () => [track] })) },
+      configurable: true,
+    });
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+    const el = document.createElement('challenges-panel');
+    el.setAttribute('section', 'challenges');
+    document.body.append(el);
+    tab(el, 'join').click();
+
+    await el.startScan();
+    const video = el.querySelector('video.ch-scan');
+    expect(video).not.toBeNull();
+    expect(video.srcObject).not.toBeNull();
+    expect(el._scanTimer).not.toBeNull();
+
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(video.srcObject).toBeNull();
+    expect(el._scanTimer).toBeNull();
+    expect(el._scanning).toBe(false);
+
+    // Second scan stopped by db:page navigation
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    const track2 = { stop: jest.fn() };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: jest.fn(async () => ({ getTracks: () => [track2] })) },
+      configurable: true,
+    });
+    await el.startScan();
+    expect(el._scanning).toBe(true);
+    xf.dispatch('db:page', 'training');
+    expect(track2.stop).toHaveBeenCalledTimes(1);
+    expect(el._scanning).toBe(false);
+    expect(el._scanTimer).toBeNull();
   });
 });

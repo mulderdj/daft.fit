@@ -310,3 +310,32 @@ test('outbox: concurrent flush() calls serialize and never double-publish or dro
   assert.deepEqual(outboxD.list(), []);
 });
 
+test('relay client auto-closes idle WebSocket after idleCloseMs and reconnects on next query', async () => {
+  const net = createFakeRelays();
+  const sockets = [];
+  class SpyWebSocket extends net.WebSocketImpl {
+    constructor(url) {
+      super(url);
+      sockets.push(this);
+    }
+  }
+  const sk = generateSecretKey();
+  const client = createRelayClient({
+    signer: async (t) => finalizeEvent(t, sk),
+    canContact: () => true,
+    WebSocketImpl: SpyWebSocket,
+    idleCloseMs: 50,
+  });
+
+  await client.query([RELAY], [{ kinds: [1] }]);
+  await client.query([RELAY], [{ kinds: [1] }]);
+  assert.equal(sockets.length, 1, 'reuses open socket immediately');
+  assert.equal(sockets[0].readyState, 1);
+
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(sockets[0].readyState, 3, 'idle timer closed socket after idleCloseMs');
+
+  await client.query([RELAY], [{ kinds: [1] }]);
+  assert.equal(sockets.length, 2, 'reconnects transparently on next query');
+  await client.close();
+});

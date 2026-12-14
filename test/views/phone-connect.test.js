@@ -309,6 +309,41 @@ describe('<phone-connect>', () => {
         expect(screen(el)).toBe('preview');
         expect(track.stop).toHaveBeenCalled();
     });
+
+    test('visibilitychange (hidden) and db:page stop scan tracks, clear timer, and detach video', async () => {
+        const phone = newPhone();
+        const el = mount({bridge: fakeBridge(phone)});
+        const track1 = {stop: jest.fn()};
+        const track2 = {stop: jest.fn()};
+        let nextTrack = track1;
+        Object.defineProperty(navigator, 'mediaDevices', {
+            value: {getUserMedia: async () => ({getTracks: () => [nextTrack]})},
+            configurable: true,
+        });
+        HTMLMediaElement.prototype.play = () => Promise.resolve();
+
+        await el.startScan();
+        const video = el.querySelector('video');
+        expect(screen(el)).toBe('scan');
+        expect(video.srcObject).not.toBeNull();
+        expect(el.scanTimer).not.toBeNull();
+
+        Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(track1.stop).toHaveBeenCalledTimes(1);
+        expect(video.srcObject).toBeNull();
+        expect(el.scanTimer).toBeNull();
+        expect(screen(el)).toBe('start');
+
+        Object.defineProperty(document, 'hidden', {value: false, configurable: true});
+        nextTrack = track2;
+        await el.startScan();
+        expect(screen(el)).toBe('scan');
+        xf.dispatch('db:page', 'ride');
+        expect(track2.stop).toHaveBeenCalledTimes(1);
+        expect(el.scanTimer).toBeNull();
+        expect(screen(el)).toBe('start');
+    });
 });
 
 describe('<phone-connect>: ride files', () => {

@@ -230,6 +230,15 @@ function startDaftBackend() {
   refreshCircles();
   globalThis.addEventListener?.('online', () => { sharing.flush().catch(() => {}); });
 
+  const closeRelays = () => { sharing.close().catch(() => {}); };
+  globalThis.addEventListener?.('pagehide', closeRelays);
+  globalThis.document?.addEventListener?.('visibilitychange', () => {
+    if (globalThis.document?.hidden) closeRelays();
+  });
+  xf.sub('desktop:power-state', (state) => {
+    if (state === 'suspend') closeRelays();
+  });
+
   return daftBackend;
 }
 
