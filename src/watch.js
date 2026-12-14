@@ -6,6 +6,8 @@ import { TimerStatus, EventType } from './activity/enums.js';
 import { confirmAction } from './views/confirm.js';
 import { t } from './i18n/index.js';
 import { createAutoPause } from './auto-pause.js';
+import { isRun, runStepTargets } from './activity-kind.js';
+import { thresholds } from './training/rider-thresholds.js';
 
 const DEFAULT_CUE_DURATION_S = 10;
 const AUTO_RESUME_WATTS = 40;
@@ -536,6 +538,17 @@ xf.reg('watch:stepIndex', (index, dbState) => {
     if (!exists(step)) return;
 
     const { power: powerTarget, slope: slopeTarget, cadence: cadenceTarget, distance: distanceTarget } = step;
+
+    // a run: a share is of threshold pace (belt speed), a slope is the incline; watts are running power to follow by feel
+    if (isRun(dbState.activityKind)) {
+        if (exists(distanceTarget)) xf.dispatch('ui:distance-target-set', distanceTarget);
+        const run = runStepTargets(step, thresholds.effective().runningPace);
+        xf.dispatch('ui:cadence-target-set', run.cadence);
+        xf.dispatch('ui:incline-target-set', run.incline);
+        xf.dispatch('ui:speed-target-set', run.speed);
+        xf.dispatch('ui:power-target-set', run.power);
+        return;
+    }
 
     if (exists(slopeTarget)) {
         xf.dispatch('ui:slope-target-set', slopeTarget);

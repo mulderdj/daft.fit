@@ -160,6 +160,20 @@ body:has(#home-page.active)::before { display: none; }
     font-size: var(--text-m);
 }
 
+/* ride or run, indoors or out: beside Start, out of the way while riding */
+.app-bar__kind {
+    flex: none;
+}
+
+.app-bar__kind-select {
+    min-height: 48px;
+    max-width: 11rem;
+}
+
+.app-bar[data-mode="riding"] .app-bar__kind {
+    display: none;
+}
+
 .app-bar__live {
     min-width: 0;
     overflow: hidden;

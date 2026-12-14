@@ -42,6 +42,7 @@ const controllable = Object.freeze({
             ServiceUUIDs.fec,
             ServiceUUIDs.cyclingPower,
             ServiceUUIDs.cyclingSpeedCadence,
+            ServiceUUIDs.runningSpeedCadence,
             ServiceUUIDs.heartRate,
         ],
         COMMON_OPTIONAL_SERVICES,
@@ -77,6 +78,20 @@ const heartRateMonitor = Object.freeze({
     ],
     optionalServices: uniqueServices(
         [ServiceUUIDs.heartRate],
+        COMMON_OPTIONAL_SERVICES,
+    ),
+});
+
+// foot pods (Running Speed and Cadence); Stryd gives running power over Cycling Power
+const footPod = Object.freeze({
+    filters: [
+        { services: [ServiceUUIDs.runningSpeedCadence] },
+    ],
+    optionalServices: uniqueServices(
+        [
+            ServiceUUIDs.runningSpeedCadence,
+            ServiceUUIDs.cyclingPower,
+        ],
         COMMON_OPTIONAL_SERVICES,
     ),
 });
@@ -119,6 +134,7 @@ const ALL_PRIMARY_SERVICES = uniqueServices([
     ServiceUUIDs.fec,
     ServiceUUIDs.cyclingPower,
     ServiceUUIDs.cyclingSpeedCadence,
+    ServiceUUIDs.runningSpeedCadence,
     ServiceUUIDs.heartRate,
     ServiceUUIDs.smo2,
     ServiceUUIDs.coreTemp,
@@ -178,6 +194,7 @@ const webBle = Object.freeze({
     controllable,
     powerMeter,
     speedCadenceSensor,
+    footPod,
     heartRateMonitor,
     smo2,
     coreTemp,
@@ -197,6 +214,7 @@ export {
     controllable,
     powerMeter,
     speedCadenceSensor,
+    footPod,
     heartRateMonitor,
     smo2,
     coreTemp,

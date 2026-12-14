@@ -48,6 +48,12 @@ function createBleDevices(options = {}) {
         filter: webBle.speedCadenceSensor,
     });
 
+    const footPod = createBleSession({
+        ...shared,
+        identifier: Device.footPod,
+        filter: webBle.footPod,
+    });
+
     const heartRateMonitor = createBleSession({
         ...shared,
         identifier: Device.heartRateMonitor,
@@ -76,6 +82,7 @@ function createBleDevices(options = {}) {
         controllable,
         powerMeter,
         speedCadenceSensor,
+        footPod,
         heartRateMonitor,
         smo2,
         coreTemp,
@@ -92,6 +99,7 @@ function createBleDevices(options = {}) {
         controllable,
         powerMeter,
         speedCadenceSensor,
+        footPod,
         heartRateMonitor,
         smo2,
         coreTemp,

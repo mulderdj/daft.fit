@@ -273,6 +273,29 @@ describe('session checkpointing and HRV hygiene (HIGH-07)', () => {
         expect((await idb.getAll('activity')).length).toBe(1);
     });
 
+    test('a treadmill run records the measured speed and strides per minute, and is saved as a treadmill run', async () => {
+        await idb.clear('activity');
+        const state = makeDbState({ activityKind: 'run-indoor', speed: 3, speedVirtual: 9, cadence: 172 });
+        models.session.reset(state);
+        models.session.elapsed(1, state);
+        const sample = state.records.find(r => Number.isFinite(r.speed));
+        expect(sample.speed).toBe(3);
+        expect(sample.cadence).toBe(86);
+
+        await models.activity.createFromCurrent(state);
+        const [saved] = await idb.getAll('activity');
+        expect(saved.summary).toMatchObject({ sport: 'running', subSport: 'treadmill' });
+    });
+
+    test('a ride indoors records as before', () => {
+        const state = makeDbState({ activityKind: 'ride-indoor', speed: 3, speedVirtual: 9, cadence: 90 });
+        models.session.reset(state);
+        models.session.elapsed(1, state);
+        const sample = state.records.find(r => Number.isFinite(r.speed));
+        expect(sample.speed).toBe(9);
+        expect(sample.cadence).toBe(90);
+    });
+
     test('incremental 60s checkpoints handle 3-hour rides, reassemble faithfully, and append without duplication', async () => {
         const state = makeDbState();
         models.session.reset(state);
