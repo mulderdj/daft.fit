@@ -19,8 +19,11 @@ jest.mock('../../src/daft-backend/index.js', () => ({
         follow: jest.fn(async (pubkey, {label, relays}) => { mockFollows.push({pubkey, label: label || pubkey.slice(0, 12)}); mockLearn(pubkey, relays); }),
         unfollow: jest.fn(async pubkey => { mockFollows.splice(mockFollows.findIndex(f => f.pubkey === pubkey), 1); }),
     },
-    shareCircles: {isMutual: () => false},
+    sharePosts: {getSettings: () => ({defaultAudience: 'mutual'})},
+    shareCircles: {isMutual: () => false, mutualId: () => 'm1', mutuals: () => ['x']},
 }));
+const mockShareEarlier = jest.fn(async ({onProgress}) => { onProgress(0, 2); onProgress(2, 2); return {shared: 2, skipped: 1, failed: 0}; });
+jest.mock('../../src/views/share-actions.js', () => ({shareEarlier: (o) => mockShareEarlier(o)}));
 
 const { riderLink } = require('../../src/daft-protocol/relay-lists.js');
 require('../../src/views/following-panel.js');
@@ -61,4 +64,15 @@ test('yourself and junk are refused', async () => {
     await follow(el, 'not a rider');
     expect(el.querySelector('[role="status"]').textContent).toMatch(/isn’t a rider link/);
     expect(mockFollows).toEqual([]);
+});
+
+test('Share earlier rides: mutual followers by default, the period chosen, then what happened', async () => {
+    const el = mount();
+    expect(el.querySelector('[name="earlier-to"]').value).toBe('mutual');
+    el.querySelector('[name="earlier-days"]').value = '90';
+    el.querySelector('[data-follow-act="earlier"]').click();
+    await flush();
+    expect(mockShareEarlier).toHaveBeenCalledWith(expect.objectContaining({audience: 'mutual', days: 90}));
+    expect(el.textContent).toContain('Shared 2, already shared 1, failed 0.');
+    expect(el.querySelector('[name="earlier-days"]').value).toBe('90');
 });

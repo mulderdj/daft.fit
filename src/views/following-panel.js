@@ -7,9 +7,10 @@
 import { xf } from '../functions.js';
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
-import { daftBackend, sharing, follows, shareCircles } from '../daft-backend/index.js';
+import { daftBackend, sharing, sharePosts, follows, shareCircles } from '../daft-backend/index.js';
 import { riders } from '../riders.js';
 import { riderLink, parseRider } from '../daft-protocol/relay-lists.js';
+import { shareEarlier } from './share-actions.js';
 
 class FollowingPanel extends HTMLElement {
     connectedCallback() {
@@ -46,10 +47,54 @@ class FollowingPanel extends HTMLElement {
             await navigator.clipboard?.writeText(this.myLink()).catch(() => {});
             xf.dispatch('ui:toast', {text: t('follow.copied'), duration: 2000});
         }
+        if(act === 'earlier') await this.shareEarlier();
         if(act === 'unfollow') {
             await follows.unfollow(btn.getAttribute('data-pubkey') ?? '').catch(() => {});
             xf.dispatch('follows:changed', Date.now());
         }
+    }
+
+    /** Shares earlier rides with the chosen audience, with progress. */
+    async shareEarlier() {
+        if(this.busy) return;
+        const pick = (/** @type {string} */ name) => /** @type {HTMLSelectElement | null} */ (this.querySelector(`[name="${name}"]`))?.value ?? '';
+        const audience = pick('earlier-to') === 'public' ? 'public' : 'mutual';
+        const days = Number(pick('earlier-days')) || null;
+        this.earlierTo = audience; this.earlierDays = days ? String(days) : '';
+        this.busy = true;
+        try {
+            const res = await shareEarlier({audience, days, onProgress: (done, total) => {
+                this.earlierNote = t('follow.earlierBusy', {done, total});
+                this.render();
+            }});
+            this.earlierNote = t('follow.earlierDone', res);
+        } catch(err) {
+            this.earlierNote = err instanceof Error ? err.message : String(err);
+        }
+        this.busy = false;
+        this.render();
+        xf.dispatch('follows:changed', Date.now());
+    }
+
+    earlierHtml() {
+        let mutual = false;
+        try { mutual = !!shareCircles.mutualId?.() && shareCircles.mutuals().length > 0; } catch { /* not started */ }
+        const pub = this.earlierTo ? this.earlierTo === 'public' : sharePosts?.getSettings?.().defaultAudience === 'public';
+        const days = this.earlierDays ?? '30';
+        const opt = (/** @type {string} */ v, /** @type {string} */ key) => `<option value="${v}"${days === v ? ' selected' : ''}>${esc(t(key))}</option>`;
+        return `<h4 class="rm--h">${esc(t('follow.earlier'))}</h4>
+            <p class="rm--note">${esc(t('follow.earlierHint'))}</p>
+            <div class="rm--inline">
+                <select class="input" name="earlier-to" aria-label="${esc(t('follow.earlierWho'))}">
+                    ${mutual ? `<option value="mutual"${pub ? '' : ' selected'}>${esc(t('follow.mutualAudience'))}</option>` : ''}
+                    <option value="public"${pub || !mutual ? ' selected' : ''}>${esc(t('share.audience.public'))}</option>
+                </select>
+                <select class="input" name="earlier-days" aria-label="${esc(t('follow.earlierPeriod'))}">
+                    ${opt('30', 'follow.days30')}${opt('90', 'follow.days90')}${opt('', 'follow.daysAll')}
+                </select>
+                <button type="button" class="btn rm--btn" data-follow-act="earlier"${this.busy ? ' disabled' : ''}>${esc(t('follow.earlierGo'))}</button>
+            </div>
+            ${this.earlierNote ? `<p class="rm--note" role="status">${esc(this.earlierNote)}</p>` : ''}`;
     }
 
     /** @param {Event} e */
@@ -87,6 +132,7 @@ class FollowingPanel extends HTMLElement {
                         ${shareCircles.isMutual(f.pubkey) ? `<span class="rm--tag">${esc(t('follow.mutual'))}</span>` : ''}
                         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-follow-act="unfollow" data-pubkey="${esc(f.pubkey)}">${esc(t('follow.unfollow'))}</button></li>`).join('')}</ul>`
                     : `<p class="rm--note">${esc(t('follow.none'))}</p>`}
+                ${this.earlierHtml()}
             </div>`;
     }
 }

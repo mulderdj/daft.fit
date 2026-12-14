@@ -100,4 +100,46 @@ async function canAskPhone() {
   return phoneLayer.canAskToShare();
 }
 
-export { loadRide, isPhoneRide, shareRide, shareHere, canAskPhone };
+/** at most this many rides at once: a follower's app keeps the newest 50 per circle */
+const EARLIER_MAX = 50;
+
+/**
+ * Shares the rider's earlier rides of this device, newest first, with the
+ * mutual followers or publicly, each with that audience's own switches.
+ * Rides already shared with it are skipped; one that fails doesn't stop the rest.
+ * @param {{audience: 'mutual' | 'public', days?: number | null, onProgress?: (done: number, total: number) => void, now?: number}} opts days: null for all
+ * @param {{sharePosts: any, shareCircles: any, share: typeof shareHere}} [deps] for tests
+ * @returns {Promise<{shared: number, skipped: number, failed: number}>}
+ */
+async function shareEarlier({ audience, days = null, onProgress = () => {}, now = Date.now() }, deps) {
+  const { sharePosts, shareCircles } = deps ?? await backend();
+  const share = deps?.share ?? shareHere;
+  const circle = audience === 'mutual' ? shareCircles.mutualId?.() : null;
+  if (audience === 'mutual' && !circle) throw new Error('No mutual followers yet');
+  if (circle) await shareCircles.reconcileMutual();
+  const done = new Set(circle
+    ? shareCircles.posts().filter((p) => p.circle === circle).map((p) => p.rideId)
+    : sharePosts.posts().map((p) => p.rideId));
+  const from = days ? now - days * 86_400_000 : 0;
+  const all = (await history.summaries())
+    .filter((s) => (s.timestamp ?? 0) >= from)
+    .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+  const todo = all.filter((s) => !done.has(String(s.id))).slice(0, EARLIER_MAX);
+  const cats = circle ? shareCircles.categoriesOf(circle) : sharePosts.getSettings().categories.public;
+  /** @type {ShareChoice} */
+  const choice = circle ? { audience: 'circle', circle, withFile: !!cats.file } : { audience: 'public', withFile: !!cats.file };
+  let shared = 0, failed = 0;
+  onProgress(0, todo.length);
+  for (const s of todo) {
+    try {
+      const ride = await loadRide(String(s.id));
+      if (!ride) throw new Error('Not on this device');
+      await share(ride, choice);
+      shared++;
+    } catch { failed++; }
+    onProgress(shared + failed, todo.length);
+  }
+  return { shared, skipped: all.filter((s) => done.has(String(s.id))).length, failed };
+}
+
+export { loadRide, isPhoneRide, shareRide, shareHere, canAskPhone, shareEarlier, EARLIER_MAX };
