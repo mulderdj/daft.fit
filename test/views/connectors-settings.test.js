@@ -194,3 +194,37 @@ describe('web CORS notice', () => {
         expect(mount({ desktop: false, android: true }).querySelector('[data-connectors-web-notice]')).toBeNull();
     });
 });
+
+describe('Garmin history', () => {
+    afterEach(() => { document.body.innerHTML = ''; });
+    test('a connected Garmin offers how far back, and Get history asks for that range', async () => {
+        setLocale('en');
+        const ctl = createStubController({ garmin: { state: 'active', connected: true } });
+        let hist = { range: null, from: null, healthOldest: '2026-09-15', activitiesOldest: '2025-12-14', done: true };
+        ctl.garminHistory = () => hist;
+        ctl.setGarminHistory = async (range) => {
+            ctl.calls.push(['setGarminHistory', range]);
+            hist = { range, from: '2024-12-14', healthOldest: '2026-03-01', activitiesOldest: '2024-12-14', done: false };
+            return { status: ctl.getStatus().garmin };
+        };
+        const el = /** @type {ConnectorsSettings} */ (document.createElement('connectors-settings'));
+        el.controller = /** @type {any} */ (ctl);
+        document.body.appendChild(el);
+        const sel = el.querySelector('[data-garmin-history-range]');
+        expect([...sel.options].map(o => o.value)).toEqual(['3m', '6m', '1y', '2y', 'all']);
+        expect(el.querySelector('[data-garmin-history]').textContent).toContain('health since 2026-09-15');
+        sel.value = '2y';
+        el.querySelector('[data-connector-action="garmin-history"]').click();
+        await new Promise(r => setTimeout(r, 0));
+        expect(ctl.calls).toContainEqual(['setGarminHistory', '2y']);
+        expect(el.querySelector('[data-garmin-history]').textContent).toContain('back to 2024-12-14: now at 2026-03-01');
+    });
+    test('not shown while Garmin isn\'t connected', () => {
+        const ctl = createStubController();
+        ctl.garminHistory = () => ({ done: true });
+        const el = /** @type {ConnectorsSettings} */ (document.createElement('connectors-settings'));
+        el.controller = /** @type {any} */ (ctl);
+        document.body.appendChild(el);
+        expect(el.querySelector('[data-garmin-history]')).toBeNull();
+    });
+});

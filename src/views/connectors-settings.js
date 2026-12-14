@@ -135,6 +135,12 @@ class ConnectorsSettings extends HTMLElement {
                 const res = await this.controller.syncGarmin({ manual: true });
                 this._feedback.garmin = res?.error ?? null;
             });
+        } else if (action === 'garmin-history') {
+            const range = /** @type {HTMLSelectElement | null} */ (this.querySelector('[data-garmin-history-range]'))?.value ?? '1y';
+            await this._runAction('garmin', async () => {
+                const res = await this.controller.setGarminHistory(/** @type {any} */ (range));
+                this._feedback.garmin = res?.error ?? null;
+            });
         } else if (action === 'garmin-disconnect') {
             this.controller.disconnectGarmin();
             this._feedback.garmin = null;
@@ -167,6 +173,27 @@ class ConnectorsSettings extends HTMLElement {
             this._busy = null;
             this.render();
         }
+    }
+
+    /** Older Garmin history: how far back, and how far it got. @param {boolean} busy */
+    _historyHtml(busy) {
+        const h = this.controller.garminHistory();
+        const ranges = ['3m', '6m', '1y', '2y', 'all'];
+        const chosen = h.range ?? '1y';
+        const progress = h.from
+            ? (h.done ? t('connectors.historyDone', { health: h.healthOldest, activities: h.activitiesOldest })
+                : t('connectors.historyBusy', { health: h.healthOldest, from: h.from }))
+            : t('connectors.historyNow', { health: h.healthOldest, activities: h.activitiesOldest });
+        return `<div class="connector-card__history" data-garmin-history>
+            <p class="connector-card__meta">${esc(t('connectors.historyHint'))}</p>
+            <div class="connector-card__actions">
+                <select class="input" data-garmin-history-range aria-label="${esc(t('connectors.historyLabel'))}">
+                    ${ranges.map((r) => `<option value="${r}"${r === chosen ? ' selected' : ''}>${esc(t(`connectors.history.${r}`))}</option>`).join('')}
+                </select>
+                <button type="button" class="btn btn--secondary" data-connector-action="garmin-history" ${busy ? 'disabled' : ''}>${esc(t('connectors.historyGet'))}</button>
+            </div>
+            <p class="connector-card__meta" role="status">${esc(progress)}</p>
+        </div>`;
     }
 
     render() {
@@ -282,6 +309,7 @@ class ConnectorsSettings extends HTMLElement {
                             >${esc(t('connectors.disconnectWipe'))}</button>
                         </div>
                     </form>
+                    ${g.connected && this.controller.garminHistory ? this._historyHtml(garminBusy) : ''}
                 </article>
 
                 <article class="connector-card" data-connector="intervals">
