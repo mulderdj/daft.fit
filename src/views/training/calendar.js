@@ -39,6 +39,9 @@ const DAY_STEPS = [50, 100, 150];
 const dayLevel = (n, tss) => !n ? 0 : 1 + DAY_STEPS.filter(x => tss >= x).length;
 const legendTitles = ['0', '1–49', '50–99', '100–149', '150+'];
 
+// only well-formed days count (they end up in ids and attributes)
+const DAY_RE = /^\d{4}-\d\d-\d\d$/;
+
 const acts = n => t(n === 1 ? 'calendar.activity' : 'calendar.activities', {n});
 const num = x => Math.round(x).toLocaleString(dateLocale() ?? 'en-GB');
 
@@ -48,7 +51,7 @@ function indexOf(data) {
     const byDay = new Map(), dayTss = new Map(), byMonth = new Map(), byYear = new Map();
     const planDays = new Set(), years = new Set([data.today.slice(0, 4)]);
     for(const s of data.summaries ?? []) {
-        if(!s?.day) continue;
+        if(!DAY_RE.test(s?.day)) continue;
         const list = byDay.get(s.day);
         if(list) list.push(s); else byDay.set(s.day, [s]);
         const tss = Number.isFinite(s.tss) ? s.tss : 0;
@@ -62,7 +65,7 @@ function indexOf(data) {
         years.add(s.day.slice(0, 4));
     }
     for(const e of data.plan ?? []) {
-        if(e.deleted || !e.day) continue;
+        if(e.deleted || !DAY_RE.test(e.day)) continue;
         planDays.add(e.day);
         years.add(e.day.slice(0, 4));
     }
@@ -201,7 +204,10 @@ class TrainingCalendar extends HTMLElement {
             dlg.addEventListener('click', e => {
                 const pick = e.target.closest('[data-jump]');
                 if(pick) { close(); this.jump(pick.dataset.jump); this.querySelector('[data-jump-open]')?.focus(); return; }
-                if(e.target.closest('[data-close]') || e.target === dlg) close();
+                if(e.target.closest('[data-close]')) return close();
+                // the backdrop, not the dialog's own padding
+                const r = dlg.getBoundingClientRect?.();
+                if(e.target === dlg && (!r || !r.width || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) close();
             });
             dlg.addEventListener('keydown', e => {
                 if(e.key === 'Escape') { e.preventDefault(); close(); }
@@ -240,6 +246,8 @@ class TrainingCalendar extends HTMLElement {
         const year = this.anchor.slice(0, 4);
         const first = weekStart(`${year}-01-01`), last = `${year}-12-31`;
         const cells = [];
+        // ~370 cells: one formatter, not toLocaleDateString per cell
+        const dayFmt = new Intl.DateTimeFormat(dateLocale(), {weekday: 'short', day: 'numeric', month: 'long'});
         for(let i = 0, d = first; d <= last; i++, d = addDays(first, i)) {
             if(d.slice(0, 4) !== year) continue;
             const col = Math.floor(i / 7) + 1, row = i % 7 + 2;
@@ -248,12 +256,12 @@ class TrainingCalendar extends HTMLElement {
             }
             const n = byDay.get(d)?.length ?? 0, tss = dayTss.get(d) ?? 0;
             const plan = planDays.has(d);
-            const dayName = fmtDay(d, {weekday: 'short', day: 'numeric', month: 'long'});
+            const dayName = dayFmt.format(dayToDate(d));
             const label = [
                 n ? t('calendar.stats', {label: dayName, acts: acts(n), tss: num(tss)}) : dayName,
                 plan ? t('calendar.hasPlan') : '',
             ].filter(Boolean).join(' · ');
-            cells.push(`<button type="button" class="cal-yday cal-lvl-${dayLevel(n, tss)}${plan ? ' has-plan' : ''}${d === today ? ' is-today' : ''}" data-day="${d}" style="grid-column: ${col}; grid-row: ${row}" aria-label="${esc(label)}" title="${esc(label)}"></button>`);
+            cells.push(`<button type="button" class="cal-yday cal-lvl-${dayLevel(n, tss)}${plan ? ' has-plan' : ''}${d === today ? ' is-today' : ''}" data-day="${d}" tabindex="-1" style="grid-column: ${col}; grid-row: ${row}" aria-label="${esc(label)}" title="${esc(label)}"></button>`);
         }
         const totals = byYear.get(year);
         return {

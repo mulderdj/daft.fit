@@ -243,6 +243,34 @@ describe('calendar through the years', () => {
         expect(nav).not.toHaveBeenCalled();
     });
 
+    test('a malformed day is left out of the picker and the heatmap', () => {
+        document.body.innerHTML = '<training-calendar layout="desktop"></training-calendar>';
+        const el = document.querySelector('training-calendar');
+        el.data = {...years, summaries: [...years.summaries, {id: 'x', day: '<img src=x onerror=alert(1)>', name: 'X', tss: 10}]};
+        el.querySelector('[data-jump-open]').click();
+        const dlg = document.querySelector('dialog.cal-picker');
+        expect(dlg.querySelector('img')).toBeNull();
+        expect([...dlg.querySelectorAll('.cal-picker__ytitle')].map(h => h.textContent)).toEqual(['2026', '2025', '2024']);
+    });
+
+    test('a click on the dialog padding keeps the picker open; the backdrop closes it', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-jump-open]').click();
+        const dlg = document.querySelector('dialog.cal-picker');
+        dlg.getBoundingClientRect = () => ({left: 10, top: 10, right: 310, bottom: 410, width: 300, height: 400});
+        dlg.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: 15, clientY: 200}));
+        expect(dlg.open).toBe(true);
+        dlg.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: 400, clientY: 200}));
+        expect(dlg.open).toBe(false);
+    });
+
+    test('year view: the month labels are the tab stops, not every day', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-mode="year"]').click();
+        expect([...el.querySelectorAll('.cal-yday')].every(c => c.tabIndex === -1)).toBe(true);
+        expect([...el.querySelectorAll('.cal-ymonth')].every(c => c.tabIndex === 0)).toBe(true);
+    });
+
     test('in year mode prev/next step a year', () => {
         const el = cal('desktop');
         el.querySelector('[data-mode="year"]').click();
