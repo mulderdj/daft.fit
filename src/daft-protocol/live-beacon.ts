@@ -56,6 +56,20 @@ export interface LivePoint {
   dist: number | null;
   elapsed: number | null;
   sport: "cycling" | "running" | null;
+  /** metres climbed so far (the circle's elevation switch) */
+  climb?: number | null;
+  /** heart rate zone 1–5 and power zone 1–7, from the rider's own thresholds (thresholds switch) */
+  zones?: { hr: number | null; power: number | null } | null;
+  /** the workout step now, and what it asks for (plan switch) */
+  step?: LiveStep | null;
+}
+
+/** A workout step: which one of how many, seconds left, and its targets (speed in m/s). */
+export interface LiveStep {
+  i: number;
+  n: number;
+  left: number | null;
+  target: { power: number | null; speed: number | null; cadence: number | null; hr: number | null };
 }
 
 export interface LiveBinding { beacon: string; session: string; circle: string; epoch: string; until: number }
@@ -131,9 +145,14 @@ export function redactLivePoint(
     t: number; lat?: number | null; lon?: number | null; speed?: number | null; power?: number | null;
     hr?: number | null; cadence?: number | null; dist?: number | null; elapsed?: number | null;
     sport?: "cycling" | "running" | null;
+    climb?: number | null; hrZone?: number | null; powerZone?: number | null; step?: unknown;
   },
-  rules: { zones: readonly PrivacyZone[]; trimM: number; gps: boolean; powerHr: boolean },
+  rules: {
+    zones: readonly PrivacyZone[]; trimM: number; gps: boolean; powerHr: boolean;
+    cadence?: boolean; elevation?: boolean; thresholds?: boolean; plan?: boolean;
+  },
 ): Omit<LivePoint, "seq"> {
+  const cadenceOn = rules.cadence ?? rules.powerHr;
   const lat = num(sample.lat, -90, 90, 5), lon = num(sample.lon, -180, 180, 5);
   const hasFix = lat !== null && lon !== null && !(lat === 0 && lon === 0);
   const dist = num(sample.dist, 0, 2_000_000, 0);
@@ -148,10 +167,34 @@ export function redactLivePoint(
     speed: num(sample.speed, 0, 40, 2),
     power: rules.powerHr ? num(sample.power, 0, 3000) : null,
     hr: rules.powerHr ? num(sample.hr, 20, 250) : null,
-    cadence: rules.powerHr ? num(sample.cadence, 0, 300) : null,
+    cadence: cadenceOn ? num(sample.cadence, 0, 300) : null,
     dist,
     elapsed: num(sample.elapsed, 0, 7 * 86400),
     sport: sample.sport === "running" || sample.sport === "cycling" ? sample.sport : null,
+    climb: rules.elevation ? num(sample.climb, 0, 20_000) : null,
+    zones: rules.thresholds && rules.powerHr
+      ? readZones({ hr: sample.hrZone, power: sample.powerZone })
+      : null,
+    step: rules.plan ? readStep(sample.step) : null,
+  };
+}
+
+function readZones(z: unknown): LivePoint["zones"] {
+  if (!z || typeof z !== "object") return null;
+  const v = z as Record<string, unknown>;
+  const hr = num(v.hr, 1, 5), power = num(v.power, 1, 7);
+  return hr === null && power === null ? null : { hr, power };
+}
+
+function readStep(st: unknown): LiveStep | null {
+  if (!st || typeof st !== "object") return null;
+  const v = st as Record<string, unknown>;
+  const n = num(v.n, 1, 500), i = num(v.i, 1, 500);
+  if (n === null || i === null || i > n) return null;
+  const t = (v.target && typeof v.target === "object" ? v.target : {}) as Record<string, unknown>;
+  return {
+    i, n, left: num(v.left, 0, 86_400),
+    target: { power: num(t.power, 1, 3000), speed: num(t.speed, 0.1, 40, 2), cadence: num(t.cadence, 1, 300), hr: num(t.hr, 20, 250) },
   };
 }
 
@@ -214,6 +257,9 @@ function readPoint(p: Record<string, unknown>): LivePoint | null {
     speed: num(p.speed, 0, 40, 2), power: num(p.power, 0, 3000), hr: num(p.hr, 20, 250), cadence: num(p.cadence, 0, 300),
     dist: num(p.dist, 0, 2_000_000), elapsed: num(p.elapsed, 0, 7 * 86400),
     sport: p.sport === "running" || p.sport === "cycling" ? p.sport : null,
+    climb: num(p.climb, 0, 20_000),
+    zones: readZones(p.zones),
+    step: readStep(p.step),
   };
 }
 
@@ -267,15 +313,16 @@ export const isLiveShown = (point: Pick<LivePoint, "t">, nowMs: number): boolean
 export const isLiveSendable = (point: Pick<LivePoint, "t">, nowMs: number): boolean => nowMs - point.t <= LIVE_STALE_MS;
 
 /**
- * Seconds between updates: 15 while moving in the foreground; 30 in the
+ * Seconds between updates: 15 while moving in the foreground (5 for a coached circle); 30 in the
  * background, below 30 % battery, or after a relay refused; 60 below 15 % or
  * after standing still more than 2 min.
  */
 export function liveIntervalS(
-  { background = false, battery = null, refused = false, stillS = 0 }:
-  { background?: boolean; battery?: number | null; refused?: boolean; stillS?: number },
-): 15 | 30 | 60 {
+  { background = false, battery = null, refused = false, stillS = 0, coach = false }:
+  { background?: boolean; battery?: number | null; refused?: boolean; stillS?: number; coach?: boolean },
+): 5 | 15 | 30 | 60 {
   if ((battery !== null && battery < 0.15) || stillS > 120) return 60;
   if (background || (battery !== null && battery < 0.3) || refused) return 30;
-  return 15;
+  // a circle whose owner asked for coach updates: every 5 s while the app is open
+  return coach ? 5 : 15;
 }

@@ -31,7 +31,7 @@ function esc(s) {
 // time and climbing always go along. The ride file carries the map and charts.
 const RULES = /** @type {const} */ ([['announce', 'share.ruleAnnounce'], ['rides', 'share.ruleRides'], ['challenges', 'share.ruleChallenges']]);
 const PRESETS = {
-  coach: { power: true, hr: true, load: true, gps: true, file: true, notes: true,
+  coach: { power: true, hr: true, load: true, gps: true, file: true, notes: true, plan: true,
     cadence: true, speed: true, elevation: true, laps: true, dynamics: true, sensors: true, thresholds: true, gear: true },
   buddies: { power: false, hr: false, load: false, gps: true, file: true, notes: false,
     cadence: true, speed: true, elevation: true, laps: true, dynamics: false, sensors: false, thresholds: false, gear: true },
@@ -268,6 +268,10 @@ class CirclesPanel extends HTMLElement {
         ? `<label class="rm--rule"><span>${esc(t(label))}</span> <select class="input" data-circle-rule="${id}:${what}">
             ${['admins', 'all'].map((v) => `<option value="${v}" ${rules[what] === v ? 'selected' : ''}>${esc(who(v))}</option>`).join('')}</select></label>`
         : `<p class="rm--rule"><span>${esc(t(label))}</span> <b>${esc(who(rules[what]))}</b></p>`).join('')}
+      ${owner
+        ? `<label class="rm--rule"><span>${esc(t('share.ruleLive'))}</span> <select class="input" data-circle-rule="${id}:live">
+            ${['normal', 'coach'].map((v) => `<option value="${v}" ${(rules.live ?? 'normal') === v ? 'selected' : ''}>${esc(t(v === 'coach' ? 'share.liveCoach' : 'share.liveNormal'))}</option>`).join('')}</select></label>`
+        : `<p class="rm--rule"><span>${esc(t('share.ruleLive'))}</span> <b>${esc(t(rules.live === 'coach' ? 'share.liveCoach' : 'share.liveNormal'))}</b></p>`}
     </details>`;
   }
 

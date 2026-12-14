@@ -155,3 +155,31 @@ test('timing: stale after 60 s, hidden after 10 min, never sent when older than 
   assert.equal(liveIntervalS({ battery: 0.1 }), 60);
   assert.equal(liveIntervalS({ stillS: 150 }), 60);
 });
+
+test('coach data: cadence, climb, zones and the workout step go only with their switches, and come back as sent', () => {
+  const s = setup();
+  const sample = { t: NOW_MS, lat: 52.2, lon: 5.3, speed: 8, power: 300, hr: 160, cadence: 92, dist: 5000, elapsed: 900, sport: 'cycling',
+    climb: 240, hrZone: 4, powerZone: 5, step: { i: 4, n: 8, left: 80, target: { power: 300, speed: null, cadence: 90, hr: null } } };
+  const off = redactLivePoint(sample, { ...RULES, cadence: false });
+  assert.deepEqual([off.cadence, off.climb, off.zones, off.step], [null, null, null, null]);
+  const on = redactLivePoint(sample, { ...RULES, cadence: true, elevation: true, thresholds: true, plan: true });
+  assert.equal(on.cadence, 92);
+  assert.equal(on.climb, 240);
+  assert.deepEqual(on.zones, { hr: 4, power: 5 });
+  assert.deepEqual(on.step, { i: 4, n: 8, left: 80, target: { power: 300, speed: null, cadence: 90, hr: null } });
+  // zones need power and heart rate shared too
+  assert.equal(redactLivePoint(sample, { ...RULES, powerHr: false, thresholds: true }).zones, null);
+  // a step that makes no sense is dropped
+  assert.equal(redactLivePoint({ ...sample, step: { i: 9, n: 8 } }, { ...RULES, plan: true }).step, null);
+
+  const opened = openLiveEvent(s.event({ ...on, seq: 1 }), { circleFor: s.circleFor, nowS: NOW_S });
+  assert.deepEqual(opened.point.step, on.step);
+  assert.deepEqual(opened.point.zones, on.zones);
+  assert.equal(opened.point.climb, 240);
+});
+
+test('a coached circle gets an update every 5 s in the foreground, never on a low battery or in the background', () => {
+  assert.equal(liveIntervalS({ coach: true }), 5);
+  assert.equal(liveIntervalS({ coach: true, background: true }), 30);
+  assert.equal(liveIntervalS({ coach: true, battery: 0.1 }), 60);
+});

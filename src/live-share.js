@@ -12,6 +12,7 @@ import { db } from './db.js';
 import { t } from './i18n/index.js';
 import { isRun } from './activity-kind.js';
 import { LocalStorageItem } from './storage/local-storage.js';
+import { thresholds } from './training/rider-thresholds.js';
 import { liveBeacon, shareCircles, sharePosts } from './daft-backend/index.js';
 
 // a fix older than this is not where the rider is now
@@ -53,12 +54,45 @@ function askNotifyPermission() {
 
 // ---------- sending ----------
 
+// power zones by share of FTP (7, Coggan) and heart rate zones by share of threshold HR (5, as in analysis)
+const POWER_ZONE_TOPS = [0.55, 0.75, 0.90, 1.05, 1.20, 1.50];
+const HR_ZONE_TOPS = [0.81, 0.90, 0.94, 1.00];
+
+/** Power zone 1–7, or null without power or FTP. @param {number} w @param {number} ftp */
+export function powerZoneOf(w, ftp) {
+    if(!(w > 0) || !(ftp > 0)) return null;
+    const i = POWER_ZONE_TOPS.findIndex(top => w / ftp < top);
+    return i === -1 ? 7 : i + 1;
+}
+
+/** Heart rate zone 1–5, or null without heart rate or threshold. @param {number} bpm @param {number | null | undefined} lthr */
+export function hrZoneOf(bpm, lthr) {
+    if(!(bpm > 0) || !(Number(lthr) > 0)) return null;
+    const i = HR_ZONE_TOPS.findIndex(top => bpm / Number(lthr) < top);
+    return i === -1 ? 5 : i + 1;
+}
+
+/** The workout step now and its targets, while a workout runs. */
+export function stepNow() {
+    const intervals = /** @type {any} */ (db.workout)?.intervals;
+    if(String(db.workoutStatus) !== 'started' || !Array.isArray(intervals) || !intervals.length) return null;
+    const pos = (/** @type {unknown} */ v) => (Number.isFinite(v) && Number(v) > 0 ? Number(v) : null);
+    return {
+        i: Math.min(intervals.length, db.intervalIndex + 1),
+        n: intervals.length,
+        left: Number.isFinite(db.lapTime) ? Math.max(0, Math.round(db.lapTime)) : null,
+        target: {power: pos(db.powerTarget), speed: pos(db.speedTarget), cadence: pos(db.cadenceTarget), hr: null},
+    };
+}
+
 /** @type {{lat: number, lon: number, at: number} | null} */
 let fix = null;
 
 function pushSample() {
     if(!liveBeacon.sending() || String(db.watchStatus) !== 'started') return;
     const f = fix && Date.now() - fix.at < FIX_FRESH_MS ? fix : null;
+    const run = isRun(db.activityKind);
+    const lthr = thresholds.effective()[run ? 'running' : 'cycling'];
     liveBeacon.push({
         t: Date.now(),
         lat: f?.lat ?? null,
@@ -69,7 +103,11 @@ function pushSample() {
         cadence: db.cadence,
         dist: db.distance,
         elapsed: db.elapsed,
-        sport: isRun(db.activityKind) ? 'running' : 'cycling',
+        sport: run ? 'running' : 'cycling',
+        climb: db.ascent,
+        powerZone: run ? null : powerZoneOf(db.power, db.ftp),
+        hrZone: hrZoneOf(db.heartRate, lthr),
+        step: stepNow(),
     });
 }
 

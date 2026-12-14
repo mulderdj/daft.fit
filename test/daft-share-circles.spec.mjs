@@ -873,3 +873,10 @@ test('circle key and encrypted-piece memoization invalidates on writes and rider
   await w.close();
 });
 
+
+test('circle rules: live updates are normal unless the owner asks for coach', async () => {
+  const { readCircleRules } = await import('../src/daft-protocol/circles.js');
+  assert.equal(readCircleRules({}).live, undefined);
+  assert.equal(readCircleRules({ live: 'coach' }).live, 'coach');
+  assert.equal(readCircleRules({ live: 'turbo' }).live, undefined);
+});

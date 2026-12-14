@@ -133,3 +133,17 @@ Checked at 412 px in all three languages, the pill on the ride screen in particu
    Each circle also gets a **Notify me when someone goes live** toggle for system notifications: on by default for pinned (close) circles,
    off for the others. Circles have no pinned flag on main yet, so Batch 3 adds a local-only `pinned` setting per circle
    (never synced to members). A system notification names only the member and circle, never a place.
+
+## 9. Coach mode (DJ, 2026-12-14)
+
+The beacon is also a tool for a coach to watch their riders live.
+
+- **More in each update**, each behind the circle's own switch, read at every publish:
+  - cadence (cadence switch)
+  - metres climbed (elevation switch)
+  - heart rate and power zones from the rider's own threshold heart rate and FTP (thresholds switch, with power and heart rate on)
+  - the workout step: number of total, seconds left, and its power, speed or cadence target (a new circle-only switch, `plan`: "My workout (step and target)")
+  - The Coach preset turns all of these on.
+- **Coach updates:** the circle owner sets Live updates to "Every 5 s, for a coach" (`rules.live = "coach"`). Riders in that circle send every 5 s while the app is open (30 s in the background, 60 s on a low battery or standing still). Members of that circle poll every 5 s.
+- **Coach view:** the Live Now card is a grid, one tile per rider in name order, finished rides last. Each tile shows the step and target with a green, amber or red edge for how well the rider holds it (within 5 %, within 10 %, beyond). It also shows power and heart rate with zones, then cadence, speed or pace, distance, climb and time. A tap opens the tile wide with the map and the last 10 minutes of power and heart rate, kept in memory only.
+- **Later:** two-way coaching (the coach sends a message or changes a target).

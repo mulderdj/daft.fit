@@ -205,7 +205,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
    * Phase 9c: an active circle's current epoch, its key and who is in it now,
    * for the live beacon; null without a current key.
    * @param {string} id
-   * @returns {{circle: string, epoch: string, key: string, members: string[]} | null}
+   * @returns {{circle: string, epoch: string, key: string, members: string[], coach: boolean} | null}
    */
   function liveKeyOf(id) {
     const c = get(id);
@@ -213,7 +213,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const key = keyFor(c.id, c.epoch);
     if (!key) return null;
     const members = [...new Set([c.owner, ...c.members.filter((m) => m.status === 'member').map((m) => m.pubkey)])];
-    return { circle: c.id, epoch: c.epoch, key, members };
+    return { circle: c.id, epoch: c.epoch, key, members, coach: rulesOf(c).live === 'coach' };
   }
 
   /** Every active circle's live key, for following their beacons. */
