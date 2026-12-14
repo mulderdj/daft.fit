@@ -29,7 +29,9 @@ const NUM_BOUNDS  = {minW: 2, maxW: 12, minH: 1, maxH: 4};
 const TIME_BOUNDS = {minW: 3, maxW: 12, minH: 1, maxH: 3};
 const HERO_BOUNDS = {minW: 3, maxW: 12, minH: 1, maxH: 4};
 const IND_BOUNDS  = {minW: 4, maxW: 12, minH: 1, maxH: 3};
-const PLOT_BOUNDS = {minW: 6, maxW: 12, minH: 2, maxH: 6};
+const PLOT_BOUNDS = {minW: 4, maxW: 12, minH: 2, maxH: 6};
+// the statistics: narrow, its panels page; wide, they sit side by side
+const STATS_BOUNDS = {minW: 3, maxW: 12, minH: 2, maxH: 6};
 
 const RIDE_TILES = [
     {id: 'power',                 cat: 'power', sizes: NUMBER, size: 'large', ...HERO_BOUNDS},
@@ -78,7 +80,7 @@ const RIDE_TILES = [
     {id: 'ind-grade',             cat: 'indicators', sizes: NUMBER, size: 'wide', ...IND_BOUNDS},
     {id: 'chart',                 cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
     {id: 'workout',               cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
-    {id: 'stats',                 cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
+    {id: 'stats',                 cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...STATS_BOUNDS},
     {id: 'map',                   cat: 'graphs', sizes: GRAPH, size: 'large', graph: true, ...PLOT_BOUNDS},
 ].map(named);
 
