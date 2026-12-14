@@ -108,10 +108,10 @@ function filled(bests) {
 }
 
 // run: a run's power (a watch's or a pod's) isn't the bike's, so no comparison
-function rideCurveChart({samples, summaries = [], today, id, run = null}, c = {}) {
+function rideCurveChart({samples, pauses = [], summaries = [], today, id, run = null}, c = {}) {
     // a best over a longer time counts for every shorter time too: stops between
     // reps let 5 min average more than any 3 min, which a curve shouldn't show as a dip
-    const mine = rideCurve(samples);
+    const mine = rideCurve(samples, {run: !!run, pauses});
     let carry = null;
     for(const d of [...DURATIONS].reverse()) {
         if(num(mine[d]) && (carry === null || mine[d] >= carry)) carry = mine[d];
@@ -127,7 +127,7 @@ function rideCurveChart({samples, summaries = [], today, id, run = null}, c = {}
     const model = {
         time: false, log: true,
         x: xs,
-        xTicks: [1, 5, 15, 60, 300, 1200, 3600].filter(t => t <= xs[xs.length - 1]),
+        xTicks: (run ? [5, 15, 60, 300, 1200, 3600] : [1, 5, 15, 60, 300, 1200, 3600]).filter(t => t >= xs[0] && t <= xs[xs.length - 1]),
         xFormat: durationLabel,
         series: [
             ...(xs.some(d => num(ref(d))) ? [{label: t('training.last90Days'), color: c.muted, values: xs.map(ref), width: 2, dash: [5, 4], spanGaps: true}] : []),

@@ -40,18 +40,33 @@ describe('latLonToEnu / enuToLatLon', () => {
 });
 
 describe('despikeHampel', () => {
-    test('strips 1-3 s blips while preserving 4 s and 15 s surges at sharp edges', () => {
+    test('strips 1-3 s blips while preserving 5 s+ surges at sharp edges', () => {
         const arr = new Array(40).fill(3.0);
         // 3 s GPS spike at 8..10
         arr[8] = 5.2; arr[9] = 5.4; arr[10] = 5.1;
-        // 4 s real surge at 18..21
-        for(let i = 18; i <= 21; i++) arr[i] = 5.0;
+        // 5 s real surge at 18..22
+        for(let i = 18; i <= 22; i++) arr[i] = 5.0;
 
         const out = despikeHampel(arr);
         expect(out[8]).toBe(3.0);
         expect(out[9]).toBe(3.0);
         expect(out[10]).toBe(3.0);
-        for(let i = 18; i <= 21; i++) expect(out[i]).toBe(5.0);
+        for(let i = 18; i <= 22; i++) expect(out[i]).toBe(5.0);
+    });
+
+    test('eliminates small-window MAD masking so 2 s spikes are rejected under 1 Hz noise', () => {
+        const rng = makeRng(303);
+        const raw = Array.from({length: 3600}, () => Math.max(0.5, 3.333 + rng() * 0.25));
+        const spikeIdx = [];
+        for(let k = 0; k < 5; k++) {
+            const i = 200 + k * 600;
+            raw[i] += 1.5;
+            raw[i + 1] += 1.5;
+            spikeIdx.push(i, i + 1);
+        }
+        const out = despikeHampel(raw);
+        const rejected = spikeIdx.filter(i => out[i] < 4.2).length;
+        expect(rejected / spikeIdx.length).toBeGreaterThanOrEqual(0.85);
     });
 
     test('never crosses null or paused boundaries', () => {

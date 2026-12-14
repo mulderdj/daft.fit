@@ -55,9 +55,11 @@ function enuToLatLon(x, y, originLat, originLon) {
 }
 
 /**
- * Segment-aware Hampel outlier filter.
- * With `halfWindow = 3` (7-sample window), 1-3 s blips are <= 3/7 of the window
- * and get replaced by the baseline, while >= 4 s real efforts are preserved.
+ * Segment-aware Hampel outlier filter with per-segment scale capping.
+ * With `halfWindow = 4` (9-sample window), 1-4 s blips are <= 4/9 of the window
+ * and get replaced by the baseline, while >= 5 s real efforts are preserved.
+ * Capping local MAD inflation against the segment's overall residual scale
+ * prevents 2-3 s spikes from masking themselves on noisy signals.
  *
  * @param {Array<number|null|undefined>} values
  * @param {object} [opts]
@@ -69,33 +71,50 @@ function enuToLatLon(x, y, originLat, originLon) {
  */
 function despikeHampel(values, opts = {}) {
     const paused = opts.paused ?? null;
-    const halfWindow = Math.max(1, Math.floor(opts.halfWindow ?? 3));
-    const thresholdSigma = opts.thresholdSigma ?? 3.5;
+    const halfWindow = Math.max(1, Math.floor(opts.halfWindow ?? 4));
+    const thresholdSigma = opts.thresholdSigma ?? 3.0;
     const minDelta = opts.minDelta ?? 0.6;
     const n = values.length;
     /** @type {Array<number|null>} */
     const out = values.map(v => (num(v) ? v : null));
 
-    for(let i = 0; i < n; i++) {
-        const v = values[i];
-        if(!num(v) || paused?.(i)) continue;
+    let i = 0;
+    while(i < n) {
+        if(!num(values[i]) || paused?.(i)) {
+            i++;
+            continue;
+        }
+        const segStart = i;
+        while(i < n && num(values[i]) && !paused?.(i)) i++;
+        const segEnd = i;
+
+        /** @type {Array<{idx: number, v: number, m: number, localSigma: number}>} */
+        const entries = [];
         /** @type {number[]} */
-        const xs = [v];
-        for(let k = i - 1; k >= Math.max(0, i - halfWindow); k--) {
-            if(paused?.(k) || !num(values[k])) break;
-            xs.push(/** @type {number} */ (values[k]));
+        const absRes = [];
+        for(let k = segStart; k < segEnd; k++) {
+            const v = /** @type {number} */ (values[k]);
+            const lo = Math.max(segStart, k - halfWindow);
+            const hi = Math.min(segEnd - 1, k + halfWindow);
+            /** @type {number[]} */
+            const xs = [];
+            for(let j = lo; j <= hi; j++) xs.push(/** @type {number} */ (values[j]));
+            if(xs.length < 3) continue;
+            const m = medianOf(xs);
+            const localSigma = 1.4826 * medianOf(xs.map(x => Math.abs(x - m)));
+            entries.push({idx: k, v, m, localSigma});
+            absRes.push(Math.abs(v - m));
         }
-        for(let k = i + 1; k <= Math.min(n - 1, i + halfWindow); k++) {
-            if(paused?.(k) || !num(values[k])) break;
-            xs.push(/** @type {number} */ (values[k]));
-        }
-        if(xs.length < 3) continue;
-        const m = medianOf(xs);
-        const mad = medianOf(xs.map(x => Math.abs(x - m)));
-        const sigma = 1.4826 * mad;
-        const diff = Math.abs(v - m);
-        if(diff > minDelta && diff > thresholdSigma * sigma) {
-            out[i] = m;
+
+        const segSigma = absRes.length >= 9 ? 1.4826 * medianOf(absRes) : Infinity;
+        for(const {idx, v, m, localSigma} of entries) {
+            const sigma = Number.isFinite(segSigma)
+                ? Math.min(localSigma, Math.max(segSigma * 1.5, localSigma * 0.5))
+                : localSigma;
+            const diff = Math.abs(v - m);
+            if(diff > minDelta && diff > thresholdSigma * sigma) {
+                out[idx] = m;
+            }
         }
     }
     return out;
@@ -394,9 +413,9 @@ function smoothScalarRTS(values, opts = {}) {
     const prepared = useHampel
         ? despikeHampel(values, {
             paused,
-            halfWindow: opts.hampelHalf ?? 3,
+            halfWindow: opts.hampelHalf ?? 4,
             minDelta: opts.hampelMinDelta ?? 0.6,
-            thresholdSigma: opts.hampelSigma ?? 3.5,
+            thresholdSigma: opts.hampelSigma ?? 3.0,
         })
         : values.map(v => (num(v) ? v : null));
 

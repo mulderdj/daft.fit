@@ -97,9 +97,9 @@ function steadySpeeds(samples, speed, pauses = []) {
         paused: isPaused,
         cadence: samples.map(s => (num(s?.cadence) ? s.cadence : null)),
         hampel: true,
-        hampelHalf: 3,
+        hampelHalf: 4,
         hampelMinDelta: 0.6,
-        hampelSigma: 3.5,
+        hampelSigma: 3.0,
         processNoise: 0.25,
         measNoise: 0.35,
         rateDecayTau: 6,
@@ -224,9 +224,9 @@ function analyseRun(samples = [], {pauses = [], thresholdSpeed = null} = {}) {
     const rawPower = samples.map(s => (num(s?.power) && s.power > 0 ? s.power : null));
     const steadyPower = hasPower ? despikeHampel(rawPower, {
         paused: i => paused(samples[i]?.t ?? i),
-        halfWindow: 3,
+        halfWindow: 4,
         minDelta: 60,
-        thresholdSigma: 3.5,
+        thresholdSigma: 3.0,
     }) : [];
     const dynamics = {
         cadence: cadences.length ? round(mean(cadences) * 2) : null,               // steps per minute
