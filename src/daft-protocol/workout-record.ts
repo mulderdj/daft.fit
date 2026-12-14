@@ -55,7 +55,7 @@ function parseHms(text: unknown): number | null {
 const fixed = (x: number, d: number) => String(Number(x.toFixed(d)));
 
 function summaryLine(s: SharedSummary): string {
-  const parts = [s.name || `${s.sport[0].toUpperCase()}${s.sport.slice(1)}`];
+  const parts = [s.name || `${(s.sport[0] ?? "").toUpperCase()}${s.sport.slice(1)}`];
   if (s.distanceM) parts.push(`${fixed(s.distanceM / 1000, 2)} km`);
   parts.push(hms(s.durationS));
   if (s.elevationGainM) parts.push(`${s.elevationGainM} m climbing`);
@@ -74,7 +74,7 @@ export function buildWorkoutRecord(ride: RedactedRide, { dTag, file = null, nowS
   const startS = Math.floor(s.startMs / 1000);
   const tags: string[][] = [
     ["d", dTag],
-    ["title", s.name || summaryLine(s).split(" · ")[0]],
+    ["title", s.name || summaryLine(s).split(" · ")[0] || s.sport],
     ["exercise", s.sport],
     ["start", String(startS)],
     ["end", String(startS + s.durationS)],

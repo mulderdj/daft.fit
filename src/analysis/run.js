@@ -138,10 +138,10 @@ function segmentsOf(samples, moving, paused) {
 }
 
 // the best of bestMeans over each segment
-function bestOverSegments(segments, valueOf, durations = RUN_DURATIONS) {
+function bestOverSegments(segments, valOf, durations = RUN_DURATIONS) {
     const out = {};
     for(const seg of segments) {
-        for(const [d, v] of Object.entries(bestMeans(seg.map(valueOf), durations))) if(!(out[d] >= v)) out[d] = v;
+        for(const [d, v] of Object.entries(bestMeans(seg.map(valOf), durations))) if(!(out[d] >= v)) out[d] = v;
     }
     return out;
 }

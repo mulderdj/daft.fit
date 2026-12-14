@@ -21,7 +21,7 @@ const COLOR = /^#[0-9a-f]{6}$/;
  */
 function emblemSvg(rules, { size = 48, label = '' } = {}) {
   const rim = TIER_RIM[/** @type {keyof typeof TIER_RIM} */ (rules.tier)] ?? TIER_RIM.bronze;
-  const shape = SHAPES[/** @type {keyof typeof SHAPES} */ (rules.emblem?.shape)] ?? SHAPES.circle;
+  const shape = SHAPES[/** @type {keyof typeof SHAPES} */ (rules.emblem?.shape ?? 'circle')] ?? SHAPES.circle;
   const fill = COLOR.test(rules.emblem?.color ?? '') ? rules.emblem?.color : '#4a90d9';
   const aria = label ? `role="img" aria-label="${label.replace(/[<>&"]/g, '')}"` : 'aria-hidden="true"';
   return `<svg class="emblem" viewBox="0 0 64 64" width="${size}" height="${size}" ${aria}>`

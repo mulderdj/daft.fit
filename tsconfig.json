@@ -37,9 +37,18 @@
     "src/models/**/*.js",
     "src/storage/**/*.js",
     "src/workouts/**/*.js",
+    "src/daft-backend/**/*.js",
+    "src/fit/**/*.js",
+    "src/platform/**/*.js",
+    "src/ble/**/*.js",
+    "src/backup/**/*.js",
+    "src/workers/**/*.js",
+    "src/views/training/**/*.js",
+    "src/views/analysis/**/*.js",
     "src/*.js",
     "src/i18n/**/*.js",
     "src/css.d.ts",
+    "electron/**/*.cjs",
     "packages/ui/components/**/*.js"
   ],
   "exclude": [

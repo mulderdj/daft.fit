@@ -383,7 +383,9 @@ function canonicalMedals(m: MedalThresholds, { lowerIsBetter = false, scale = 1 
   if (out.signature !== undefined && present.length > 1) bad("Signature medal stands alone");
   const ordered = (["bronze", "silver", "gold"] as const).map((k) => out[k]).filter((v): v is number => v !== undefined);
   for (let i = 1; i < ordered.length; i++) {
-    if (lowerIsBetter ? !(ordered[i] < ordered[i - 1]) : !(ordered[i] > ordered[i - 1])) bad("Medal thresholds out of order");
+    const curr = ordered[i];
+    const prev = ordered[i - 1];
+    if (curr === undefined || prev === undefined || (lowerIsBetter ? !(curr < prev) : !(curr > prev))) bad("Medal thresholds out of order");
   }
   return out;
 }
@@ -632,9 +634,11 @@ function parseChallengeV2(checked: Event): Challenge | null {
   if (!d.startsWith(CHALLENGE_D_PREFIX)) return null;
   if (one("v")?.[1] !== "2" || one("grader_v")?.[1] !== "2") return null;
   const blobTag = one("blob");
+  const blobSha = blobTag?.[1];
+  const blobKind = blobTag?.[2];
   const blob = blobTag
-    ? (blobTag.length === 3 && HEX64.test(blobTag[1]) && (blobTag[2] === "segment" || blobTag[2] === "workout")
-      ? { sha256: blobTag[1], kind: blobTag[2] as "segment" | "workout" } : bad("Bad blob tag"))
+    ? (blobTag.length === 3 && blobSha !== undefined && HEX64.test(blobSha) && (blobKind === "segment" || blobKind === "workout")
+      ? { sha256: blobSha, kind: blobKind as "segment" | "workout" } : bad("Bad blob tag"))
     : undefined;
   let parsedSpec: ChallengeSpecV2;
   try { parsedSpec = JSON.parse(checked.content); } catch { return null; }
@@ -646,7 +650,7 @@ function parseChallengeV2(checked: Event): Challenge | null {
   const description = one("description")?.[1];
   const sport = one("sport")?.[1] as Sport;
   const emblemTag = one("emblem");
-  const emblem = emblemTag ? { shape: emblemTag[1] as EmblemShape, color: emblemTag[2] } : undefined;
+  const emblem = emblemTag ? { shape: emblemTag[1] as EmblemShape, color: emblemTag[2] ?? "" } : undefined;
   const input: ChallengeV2Input = {
     id,
     title,
@@ -689,16 +693,19 @@ export function parseChallenge(event: Event): Challenge | null {
     if (checked.content !== "") return null;
     event = checked;
     const one = (name: string) => { const t = event.tags.filter((x) => x[0] === name); return t.length > 1 ? bad("Repeated tag") : t[0]; };
-    const num = (name: string) => { const t = one(name); if (!t) return undefined; return t.length === 2 && UINT.test(t[1]) ? Number(t[1]) : bad(`Bad ${name}`); };
+    const num = (name: string) => { const t = one(name); if (!t) return undefined; const v = t[1]; return t.length === 2 && v !== undefined && UINT.test(v) ? Number(v) : bad(`Bad ${name}`); };
     const d = one("d")?.[1] ?? "";
     if (!d.startsWith(CHALLENGE_D_PREFIX)) return null;
     const drift = one("max_drift_pct");
-    if (drift && (drift.length !== 2 || !DRIFT.test(drift[1]))) bad("Bad drift");
+    const driftVal = drift?.[1];
+    if (drift && (drift.length !== 2 || driftVal === undefined || !DRIFT.test(driftVal))) bad("Bad drift");
     const emblem = one("emblem");
+    const descTag = one("description");
+    const unlocksTag = one("unlocks");
     const rules: ChallengeRules = {
       id: d.slice(CHALLENGE_D_PREFIX.length),
       title: one("name")?.[1] ?? "",
-      ...(one("description") ? { description: one("description")![1] } : {}),
+      ...(descTag ? { description: descTag[1] ?? "" } : {}),
       tier: one("tier")?.[1] as Tier,
       sport: one("sport")?.[1] as Sport,
       ...(num("min_duration_s") !== undefined ? { minDurationS: num("min_duration_s") } : {}),
@@ -707,12 +714,18 @@ export function parseChallenge(event: Event): Challenge | null {
       ...(num("min_sessions") !== undefined ? { minSessions: num("min_sessions") } : {}),
       ...(num("window_days") !== undefined ? { windowDays: num("window_days") } : {}),
       ...(num("min_compliance_pct") !== undefined ? { minCompliancePct: num("min_compliance_pct") } : {}),
-      ...(drift ? { maxDriftTenths: Math.round(Number(drift[1]) * 10) } : {}),
-      ...(one("unlocks") ? { unlocks: one("unlocks")![1] } : {}),
-      ...(emblem ? { emblem: { shape: emblem[1] as EmblemShape, color: emblem[2] } } : {}),
+      ...(drift ? { maxDriftTenths: Math.round(Number(driftVal) * 10) } : {}),
+      ...(unlocksTag ? { unlocks: unlocksTag[1] ?? "" } : {}),
+      ...(emblem ? { emblem: { shape: emblem[1] as EmblemShape, color: emblem[2] ?? "" } } : {}),
     };
     const steps = event.tags.filter((t) => t[0] === "step");
-    if (steps.length) rules.steps = steps.map((t) => (t.length === 3 && UINT.test(t[1]) && UINT.test(t[2]) ? { durationS: Number(t[1]), pct: Number(t[2]) } : bad("Bad step")));
+    if (steps.length) {
+      rules.steps = steps.map((t) => {
+        const dur = t[1];
+        const pct = t[2];
+        return t.length === 3 && dur !== undefined && pct !== undefined && UINT.test(dur) && UINT.test(pct) ? { durationS: Number(dur), pct: Number(pct) } : bad("Bad step");
+      });
+    }
     // only the tags this app writes, in its order: the QR form depends on it
     const again = buildChallengeTemplate(rules, event.created_at);
     if (JSON.stringify(again.tags) !== JSON.stringify(event.tags)) return null;
@@ -827,7 +840,7 @@ export function buildAwardTemplate({ athlete, coordinate, proof, witnesses = [],
 
 export function readCoordinate(coordinate: string): { issuer: string; d: string } | null {
   const m = COORD_RE.exec(coordinate ?? "");
-  return m ? { issuer: m[1], d: m[2] } : null;
+  return m && m[1] !== undefined && m[2] !== undefined ? { issuer: m[1], d: m[2] } : null;
 }
 
 /**
@@ -842,15 +855,19 @@ export function parseAward(event: Event): Award | null {
   const a = event.tags.filter((t) => t[0] === "a");
   const p = event.tags.filter((t) => t[0] === "p");
   const proofTag = event.tags.filter((t) => t[0] === "proof");
-  if (a.length !== 1 || p.length !== 1 || proofTag.length !== 1 || p[0][1] !== event.pubkey) return null;
-  const at = readCoordinate(a[0][1]);
-  const proof = parseProof(proofTag[0][1]);
+  const coordVal = a[0]?.[1];
+  const pVal = p[0]?.[1];
+  const proofVal = proofTag[0]?.[1];
+  if (a.length !== 1 || p.length !== 1 || proofTag.length !== 1 || pVal !== event.pubkey || coordVal === undefined || proofVal === undefined) return null;
+  const at = readCoordinate(coordVal);
+  const proof = parseProof(proofVal);
   if (!at || !proof) return null;
   const seen = new Set<string>();
-  const witnesses = event.tags.filter((t) => t[0] === "witness" && t.length === 3)
+  const witnesses: Witness[] = event.tags
+    .filter((t): t is [string, string, string] => t[0] === "witness" && t.length === 3 && typeof t[1] === "string" && typeof t[2] === "string")
     .map((t) => ({ pubkey: t[1], sig: t[2] }))
-    .filter((w) => !seen.has(w.pubkey) && verifyWitness(w, event.pubkey, a[0][1], proofTag[0][1]) && seen.add(w.pubkey));
-  return { id: event.id, athlete: event.pubkey, coordinate: a[0][1], ...at, proof, proofJson: proofTag[0][1], witnesses, createdAt: event.created_at, event };
+    .filter((w) => !seen.has(w.pubkey) && verifyWitness(w, event.pubkey, coordVal, proofVal) && seen.add(w.pubkey));
+  return { id: event.id, athlete: event.pubkey, coordinate: coordVal, ...at, proof, proofJson: proofVal, witnesses, createdAt: event.created_at, event };
 }
 
 /** The Trophy Case: the awards a rider shows on their profile (NIP-58). */
@@ -874,7 +891,7 @@ const F2 = { emblem: 1, description: 2, rawJson: 4, env: 8, windowDates: 16, win
 const FLIM = { duration: 1, hrBpm: 2, hrLthr: 4, drift: 8, wbal: 16 };
 
 function writeDay(u: (v: number, n: number) => void, day: string) {
-  const [y, m, d] = day.split("-").map(Number);
+  const [y = 0, m = 0, d = 0] = day.split("-").map(Number);
   u(y, 2); u(m, 1); u(d, 1);
 }
 function readDay(u: (n: number) => number): string {
@@ -886,7 +903,7 @@ function readDay(u: (n: number) => number): string {
 
 export function encodeChallenge(event: Event): Uint8Array {
   const c = parseChallenge(event);
-  if (!c) bad("Not a challenge");
+  if (!c) throw bad("Not a challenge");
   if (c.version === 2 && c.spec) {
     if (c.blob) bad("Blob-backed challenge uses a pointer link");
     const r = c.rules;
@@ -996,8 +1013,14 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
     if (ver === COMPACT_V2_VERSION) {
       const pubkey = bytesToHex(take(32)), sig = bytesToHex(take(64)), createdAt = u(4);
       const id = bytesToHex(take(8)), sport = SPORTS[u(1)], flags = u(1);
+      if (!sport) return null;
       const dec = new TextDecoder("utf-8", { fatal: true });
-      const emblem = (flags & F2.emblem) ? { shape: EMBLEMS[u(1)], color: "#" + bytesToHex(take(3)) } : undefined;
+      let emblem: { shape: EmblemShape; color: string } | undefined;
+      if (flags & F2.emblem) {
+        const shape = EMBLEMS[u(1)];
+        if (!shape) return null;
+        emblem = { shape, color: "#" + bytesToHex(take(3)) };
+      }
       const description = (flags & F2.description) ? dec.decode(take(u(1))) : undefined;
       if (flags & F2.rawJson) {
         const title = dec.decode(take(u(1)));
@@ -1031,6 +1054,7 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
       if (bKind === 0) {
         const metric = TOTAL_METRICS[u(1)];
         const mm = u(1);
+        if (!metric) return null;
         const medals: MedalThresholds = {};
         TIERS.forEach((tier, idx) => { if (mm & (1 << idx)) medals[tier] = u(4); });
         const minSessionS = (mm & 16) ? u(4) : undefined;
@@ -1041,6 +1065,7 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
         const metric = BEST_METRICS[sm & 0x0f];
         const targetWindow = u(4);
         const mm = u(1);
+        if (!scale || !metric) return null;
         const medals: MedalThresholds = {};
         TIERS.forEach((tier, idx) => { if (mm & (1 << idx)) medals[tier] = u(4) / 100; });
         block = { kind: "best_effort", scale, metric, targetWindow, medals };
@@ -1062,7 +1087,9 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
     }
     if (ver !== COMPACT_VERSION) return null;
     const pubkey = bytesToHex(take(32)), sig = bytesToHex(take(64)), createdAt = u(4);
-    const rules: ChallengeRules = { id: bytesToHex(take(8)), tier: TIERS[u(1)], sport: SPORTS[u(1)], title: "" };
+    const idBytes = bytesToHex(take(8)), tier = TIERS[u(1)], sport = SPORTS[u(1)];
+    if (!tier || !sport) return null;
+    const rules: ChallengeRules = { id: idBytes, tier, sport, title: "" };
     const flags = u(2);
     if (flags & F.duration) rules.minDurationS = u(4);
     if (flags & F.distance) rules.minDistanceM = u(4);
@@ -1071,7 +1098,11 @@ export function decodeChallenge(data: Uint8Array): Challenge | null {
     if (flags & F.compliance) rules.minCompliancePct = u(1);
     if (flags & F.drift) rules.maxDriftTenths = u(2);
     if (flags & F.unlocks) rules.unlocks = bytesToHex(take(8));
-    if (flags & F.emblem) rules.emblem = { shape: EMBLEMS[u(1)], color: "#" + bytesToHex(take(3)) };
+    if (flags & F.emblem) {
+      const shape = EMBLEMS[u(1)];
+      if (!shape) return null;
+      rules.emblem = { shape, color: "#" + bytesToHex(take(3)) };
+    }
     if (flags & F.steps) { const n = u(1); rules.steps = Array.from({ length: n }, () => ({ durationS: u(2), pct: u(1) })); }
     if (flags & F.description) rules.description = new TextDecoder("utf-8", { fatal: true }).decode(take(u(1)));
     rules.title = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(i));
@@ -1131,7 +1162,7 @@ export function parseClubCard(event: Event): ClubCard | null {
     if (!d.startsWith(CLUB_CARD_D_PREFIX)) return null;
     const emblem = checked.tags.find((t) => t[0] === "emblem");
     const card: ClubCardFields = { id: d.slice(CLUB_CARD_D_PREFIX.length), name: checked.tags.find((t) => t[0] === "name")?.[1] ?? "",
-      ...(emblem ? { emblem: { shape: emblem[1] as EmblemShape, color: emblem[2] } } : {}) };
+      ...(emblem ? { emblem: { shape: emblem[1] as EmblemShape, color: emblem[2] ?? "" } } : {}) };
     if (JSON.stringify(buildClubCardTemplate(card, checked.created_at).tags) !== JSON.stringify(checked.tags)) return null;
     return { issuer: checked.pubkey, d, card, event: checked };
   } catch (err) {
@@ -1160,9 +1191,13 @@ export function decodeClubCard(data: Uint8Array): ClubCard | null {
     const pubkey = bytesToHex(take(32)), sig = bytesToHex(take(64));
     const createdAt = take(4).reduce((v, b) => v * 256 + b, 0);
     const card: ClubCardFields = { id: bytesToHex(take(8)), name: "" };
-    const hasEmblem = take(1)[0];
+    const hasEmblem = take(1)[0] ?? 2;
     if (hasEmblem > 1) return null;
-    if (hasEmblem) card.emblem = { shape: EMBLEMS[take(1)[0]], color: "#" + bytesToHex(take(3)) };
+    if (hasEmblem) {
+      const shape = EMBLEMS[take(1)[0] ?? -1];
+      if (!shape) return null;
+      card.emblem = { shape, color: "#" + bytesToHex(take(3)) };
+    }
     card.name = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(i));
     const t = buildClubCardTemplate(card, createdAt);
     const id = bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, pubkey, t.created_at, t.kind, t.tags, t.content]))));
@@ -1195,7 +1230,7 @@ function isAllowedRelayHint(raw: string): boolean {
  */
 export function encodeChallengePointer(event: Event, { relayHint }: { relayHint?: string } = {}): Uint8Array {
   const c = parseChallenge(event);
-  if (!c) bad("Not a challenge");
+  if (!c) throw bad("Not a challenge");
   const blockKind: BlockKind = c.spec ? c.spec.block.kind : "totals";
   let cleanRelay = "";
   if (relayHint) {
@@ -1224,7 +1259,7 @@ export function decodeChallengePointer(data: Uint8Array): ChallengePointer | nul
     const id = bytesToHex(take(8));
     const eventId = bytesToHex(take(32));
     const flags = take(1)[0];
-    if (flags & 0xc0) return null;
+    if (flags === undefined || (flags & 0xc0)) return null;
     const hasRelay = (flags & 1) === 1;
     const sport = SPORTS[(flags >>> 1) & 0x03];
     const blockKind = BLOCK_KINDS[(flags >>> 3) & 0x07];
@@ -1232,7 +1267,7 @@ export function decodeChallengePointer(data: Uint8Array): ChallengePointer | nul
     const dec = new TextDecoder("utf-8", { fatal: true });
     let relayHint: string | undefined;
     if (hasRelay) {
-      const rLen = take(1)[0];
+      const rLen = take(1)[0] ?? 0;
       if (rLen === 0 || rLen > 120) return null;
       relayHint = dec.decode(take(rLen));
       if (!isAllowedRelayHint(relayHint)) return null;
@@ -1282,7 +1317,7 @@ export function pointerInviteLink(event: Event, opts?: { relayHint?: string }): 
 export function inviteLink(event: Event, opts?: { relayHint?: string }): string {
   if (event?.kind === CHALLENGE_KIND) {
     const c = parseChallenge(event);
-    if (!c) bad("Not a challenge");
+    if (!c) throw bad("Not a challenge");
     if (!c.blob) {
       const inline = CHALLENGE_LINK + toBase64Url(encodeChallenge(event));
       if (inline.length <= INVITE_LINK_MAX) return inline;

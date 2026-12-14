@@ -365,6 +365,7 @@ xf.reg('ui:workout:save', (workout, state) => {
     if (idx >= 0) state.workouts[idx] = item;
     else state.workouts.push(item);
     models.workouts.save(item);
+    // biome-ignore lint/correctness/noSelfAssign: triggers reactive state proxy subscribers
     state.workouts = state.workouts;
     xf.dispatch('workout:saved', item);
 });
@@ -492,6 +493,7 @@ xf.reg('ant:search:device-found', (device, state) => {
         return;
     }
     state.antSearchList.push(device);
+    // biome-ignore lint/correctness/noSelfAssign: triggers reactive state proxy subscribers
     state.antSearchList = state.antSearchList;
 });
 

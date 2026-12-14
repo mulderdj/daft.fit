@@ -165,7 +165,7 @@ class MoxyGraph extends HTMLElement {
                 this.path[key].splice(0, (diff*2)+2);
                 // shift path x values to start from 0
                 for(let i = 0, j = 0; i < length; i+=1) {
-                    if(i % 2 == 0) {
+                    if(i % 2 === 0) {
                         this.path[key][i] = j;
                         j+=1;
                     };

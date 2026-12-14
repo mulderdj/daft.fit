@@ -240,12 +240,16 @@ function routeMask(samples: SampleToShare[], trimM: number, zones: PrivacyZone[]
   const along = (order: number[]) => {
     let d = 0;
     for (let k = 0; k < order.length; k++) {
+      const curr = order[k];
+      if (curr === undefined) continue;
       if (k > 0) {
-        const a = samples[order[k - 1]], b = samples[order[k]];
-        d += haversineM(a.lat as number, a.lon as number, b.lat as number, b.lon as number);
+        const prev = order[k - 1];
+        const a = prev !== undefined ? samples[prev] : undefined;
+        const b = samples[curr];
+        if (a && b) d += haversineM(a.lat as number, a.lon as number, b.lat as number, b.lon as number);
       }
       if (d >= trimM) break;
-      keep[order[k]] = false;
+      keep[curr] = false;
     }
   };
   if (trimM > 0) {
@@ -254,7 +258,7 @@ function routeMask(samples: SampleToShare[], trimM: number, zones: PrivacyZone[]
   }
   for (const i of idx) {
     const s = samples[i];
-    if (zones.some((z) => haversineM(z.lat, z.lon, s.lat as number, s.lon as number) <= z.radiusM)) keep[i] = false;
+    if (s && zones.some((z) => haversineM(z.lat, z.lon, s.lat as number, s.lon as number) <= z.radiusM)) keep[i] = false;
   }
   if (keep.filter(Boolean).length < 2) return keep.map(() => false);
   return keep;

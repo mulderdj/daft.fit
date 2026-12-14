@@ -667,7 +667,7 @@ function gradeQuestV2({ spec, parts }) {
   let counted = /** @type {Array<{coordinate: string, medal: Tier, proof: Proof}>} */ (earnedParts);
   if (block.mode === 'any') counted = [...counted].sort((a, b) => medalRankOf(b.medal) - medalRankOf(a.medal)).slice(0, need);
   if (block.mode === 'ordered') {
-    const times = block.parts.map((c) => Date.parse(/** @type {Proof} */ (byCoord.get(c)?.proof).completed_at));
+    const times = block.parts.map((c) => Date.parse(byCoord.get(c)?.proof?.completed_at ?? ''));
     if (times.some((t, i) => i > 0 && t < times[i - 1])) return fail('order');
   }
   if (block.sameRide && new Set(counted.map((x) => x.proof.fit_sha256_prefix)).size !== 1) return fail('same-ride');
