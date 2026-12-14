@@ -49,20 +49,39 @@ const toFrac = (p, ftp) => (p >= WATTS_FROM ? (ftp > 0 ? p / ftp : 0) : p);
 const toWatts = (p, ftp) => Math.round(p >= WATTS_FROM ? p : p * ftp);
 const pausedIn = (a, b, pauses = []) => pauses.reduce((n, p) => n + Math.max(0, Math.min(b, p.end) - Math.max(a, p.start)), 0);
 
+// work or rest, per workout interval: work at tempo and up (WORK), or clearly
+// above the workout's own level (its time-weighted median): the strides of an
+// endurance ride, the efforts of a sweet-spot session
+const ABOVE_LEVEL = 1.15;
+const MIN_WORK = 0.55;  // never below this share of FTP (spin-ups in a recovery ride)
+function workKinds(workout, ftp) {
+    const avgs = (workout?.intervals ?? []).map(iv => {
+        const duration = Math.max(0, Math.round(iv.duration ?? 0));
+        const steps = (iv.steps?.length ? iv.steps : [{duration, power: iv.power}]);
+        const stepTotal = Math.max(1, steps.reduce((a, s) => a + (s.duration ?? 0), 0));
+        return {avg: steps.reduce((a, s) => a + toFrac(s.power ?? 0, ftp) * (s.duration ?? 0), 0) / stepTotal, duration};
+    });
+    const byPower = [...avgs].sort((a, b) => a.avg - b.avg);
+    const total = byPower.reduce((a, x) => a + x.duration, 0);
+    let seen = 0, level = 0;
+    for(const x of byPower) { seen += x.duration; level = x.avg; if(seen >= total / 2) break; }
+    return avgs.map(({avg}) => (avg >= WORK || (avg >= MIN_WORK && level > 0 && avg >= level * ABOVE_LEVEL) ? 'work' : 'rest'));
+}
+
 function intervalsFromSteps(workout, samples, {ftp = 0, pauses = [], laps = []} = {}) {
     const offset = lapOffset(workout, laps, pauses);
     if(offset !== null) return stepsOnLaps(workout, samples, {ftp, pauses, laps: laps.slice(offset)});
     const n = samples.length;
     const target = new Array(n).fill(null);
     const intervals = [];
-    let t = 0, rep = 0;
+    let t = 0, rep = 0, index = 0;
+    const kinds = workKinds(workout, ftp);
     const advance = () => { while(t < n && inPause(t, pauses)) t++; };
     for(const iv of workout?.intervals ?? []) {
         const duration = Math.max(0, Math.round(iv.duration ?? 0));
         const steps = (iv.steps?.length ? iv.steps : [{duration, power: iv.power}]);
         const stepTotal = Math.max(1, steps.reduce((a, s) => a + (s.duration ?? 0), 0));
-        const avg = steps.reduce((a, s) => a + toFrac(s.power ?? 0, ftp) * (s.duration ?? 0), 0) / stepTotal;
-        const kind = avg >= WORK ? 'work' : 'rest';
+        const kind = kinds[index++];
         const watts = Math.round(steps.reduce((a, s) => a + (Number.isFinite(s.power) ? toWatts(s.power, ftp) : 0) * (s.duration ?? 0), 0) / stepTotal);
         advance();
         if(t >= n) {
@@ -91,13 +110,14 @@ function stepsOnLaps(workout, samples, {ftp, pauses, laps}) {
     const target = new Array(n).fill(null);
     const intervals = [];
     let rep = 0;
+    const kinds = workKinds(workout, ftp);
     workout.intervals.forEach((iv, i) => {
         const duration = Math.max(0, Math.round(iv.duration ?? 0));
         const steps = (iv.steps?.length ? iv.steps : [{duration, power: iv.power}]);
         const stepTotal = Math.max(1, steps.reduce((a, s) => a + (s.duration ?? 0), 0));
         const avg = steps.reduce((a, s) => a + toFrac(s.power ?? 0, ftp) * (s.duration ?? 0), 0) / stepTotal;
         const watts = Math.round(steps.reduce((a, s) => a + (Number.isFinite(s.power) ? toWatts(s.power, ftp) : 0) * (s.duration ?? 0), 0) / stepTotal);
-        const kind = avg >= WORK ? 'work' : 'rest';
+        const kind = kinds[i];
         const extra = kind === 'work' ? {rep: ++rep} : {};
         const lap = laps[i];
         if(!lap || lap.start >= n) { intervals.push({start: null, end: null, kind, target: watts, planned: duration, ...extra}); return; }
