@@ -82,6 +82,7 @@ function bindActivate(el, fn, opts) {
 // onUpdate()    -> determine the rules for state update that will trigger rendering
 // transform()   -> apply transforming functions to state just before rendering
 //
+// biome-ignore lint/suspicious/noShadowRestrictedNames: legacy custom element base class name
 class DataView extends HTMLElement {
     constructor() {
         super();

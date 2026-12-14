@@ -10,6 +10,7 @@
     inset: auto;
     width: min(320px, calc(100vw - 16px));
     max-height: calc(100vh - var(--sp-top, 16px) - 8px);
+    /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh fallback before 100dvh */
     max-height: calc(100dvh - var(--sp-top, 16px) - 8px);
     overflow-y: auto;
     overscroll-behavior: contain;

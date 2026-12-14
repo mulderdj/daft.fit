@@ -953,7 +953,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const b = (c?.spec ?? about.spec)?.block;
     const lower = b?.kind === 'segment' || (b?.kind === 'best_effort' && b.metric === 'run_distance_s');
     /** @param {any} p */
-    const valueOf = (p) => p.segment_time_s ?? p.best_value ?? p.total_value ?? p.compliance_pct ?? null;
+    const valOf = (p) => p.segment_time_s ?? p.best_value ?? p.total_value ?? p.compliance_pct ?? null;
     /** @type {Map<string, {athlete: string, medal: Tier | null, value: number | null, at: string, witnesses: number}>} */
     const best = new Map();
     const better = (/** @type {any} */ x, /** @type {any} */ y) => {
@@ -965,7 +965,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     for (const e of events) {
       const a = parseAwardCached(e);
       if (!a || a.coordinate !== coordinate || !who.includes(a.athlete)) continue;
-      const row = { athlete: a.athlete, medal: /** @type {Tier | null} */ (a.proof.medal ?? c?.rules.tier ?? about.tier ?? null), value: valueOf(a.proof), at: a.proof.completed_at, witnesses: a.witnesses.length };
+      const row = { athlete: a.athlete, medal: /** @type {Tier | null} */ (a.proof.medal ?? c?.rules.tier ?? about.tier ?? null), value: valOf(a.proof), at: a.proof.completed_at, witnesses: a.witnesses.length };
       const prev = best.get(a.athlete);
       if (!prev || better(row, prev)) best.set(a.athlete, row);
     }

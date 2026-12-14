@@ -283,7 +283,7 @@ export function readWriteEvent(value: unknown): DeviceWrite | null {
   const event = checkedEvent(value, WRITE_KIND);
   const tags = event && tagsOf(event, ["d", "grant", "op", "base", "-"], ["x"]);
   if (!event || !tags) return null;
-  const [, collection, id] = /^daftfit:([a-z-]+):([^]+)$/.exec(tags.get("d")!) ?? [];
+  const [, collection, id] = /^daftfit:([a-z-]+):([\s\S]+)$/.exec(tags.get("d")!) ?? [];
   const op = tags.get("op")!;
   const base = tags.get("base")!;
   const file = tags.get("x") ?? null;

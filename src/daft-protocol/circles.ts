@@ -308,8 +308,8 @@ export const circlePostDTag = (circle: string, post: string) => `${CIRCLE_POST_D
 /** The circle and post a `d` tag names, or null when it isn't a circle post. */
 export function readCirclePostDTag(d: unknown): { circle: string; post: string } | null {
   if (typeof d !== "string" || !d.startsWith(CIRCLE_POST_D_PREFIX)) return null;
-  const [circle, post] = d.slice(CIRCLE_POST_D_PREFIX.length).split(":");
-  return HEX32.test(circle ?? "") && HEX32.test(post ?? "") ? { circle, post } : null;
+  const [circle = "", post = ""] = d.slice(CIRCLE_POST_D_PREFIX.length).split(":");
+  return HEX32.test(circle) && HEX32.test(post) ? { circle, post } : null;
 }
 
 /** An encrypted circle post, ready to sign. */
@@ -340,7 +340,8 @@ export async function openCirclePost(
     if (!ids || !HEX16.test(epoch)) return null;
     const key = keyFor(ids.circle, epoch);
     if (!key) return null;
-    const [n, c] = verified.content.split(".");
+    const [n = "", c = ""] = verified.content.split(".");
+    if (!n || !c) return null;
     const plain = await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(d as string));
     const payload = JSON.parse(dec.decode(plain)) as CirclePostPayload;
     if (payload?.v !== CIRCLE_POST_VERSION || !(payload.summary || readCircleNote(payload.note) || (ids.post === CIRCLE_PROFILE_POST && readCircleProfile(payload.profile)))) return null;
@@ -386,7 +387,8 @@ export async function openCircleComment<R extends { circle: string; post: string
     const ride = rides.get(a);
     const key = ride && HEX16.test(epoch) ? keyFor(ride.circle, epoch) : null;
     if (!key) return null;
-    const [n, c] = verified.content.split(".");
+    const [n = "", c = ""] = verified.content.split(".");
+    if (!n || !c) return null;
     const p = JSON.parse(dec.decode(await aesGcmDecrypt(base64ToBytes(c), base64ToBytes(key), base64ToBytes(n), enc.encode(a))));
     const text = typeof p?.text === "string" ? p.text.trim().slice(0, CIRCLE_COMMENT_MAX) : "";
     const rsvp = p?.rsvp === "going" || p?.rsvp === "no" || p?.rsvp === "joined" ? (p.rsvp as CircleRsvp) : null;

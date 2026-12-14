@@ -15,7 +15,8 @@
   "scripts": {
     "postinstall": "patch-package",
     "test": "jest",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.protocol.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "lint": "biome lint src electron server && node scripts/lint-boundaries.mjs",
     "start": "vite",
     "starttls": "VITE_HTTPS=1 vite",
     "build": "vite build",
@@ -37,6 +38,7 @@
     "@babel/core": "^7.29.7",
     "@babel/plugin-transform-modules-commonjs": "^7.29.7",
     "@babel/plugin-transform-typescript": "^7.29.17",
+    "@biomejs/biome": "^2.6.11",
     "@capacitor/android": "^9.0.0",
     "@capacitor/cli": "^9.0.0",
     "@material-symbols/svg-400": "^0.50.0",

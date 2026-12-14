@@ -164,13 +164,14 @@ export function isPrivateIPv4(ip: string): boolean {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
   if (!m) return false;
   const o = m.slice(1).map(Number);
-  if (o.some((n, i) => n > 255 || String(n) !== m[i + 1])) return false; // no leading zeros
-  return o[0] === 10 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) || (o[0] === 192 && o[1] === 168) || isTailnet(ip);
+  if (o.length !== 4 || o.some((n, i) => n > 255 || String(n) !== m[i + 1])) return false; // no leading zeros
+  const [o0 = -1, o1 = -1] = o;
+  return o0 === 10 || (o0 === 172 && o1 >= 16 && o1 <= 31) || (o0 === 192 && o1 === 168) || isTailnet(ip);
 }
 
 /** Tailscale's range. The phone only serves on it when Android says the interface is a VPN. */
 export function isTailnet(ip: string): boolean {
-  const [a, b] = ip.split(".").map(Number);
+  const [a = -1, b = -1] = ip.split(".").map(Number);
   return a === 100 && b >= 64 && b <= 127;
 }
 
@@ -301,7 +302,7 @@ const helloMac = (confirm: Uint8Array, transcript: Uint8Array) =>
 function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+  for (let i = 0; i < a.length; i++) d |= (a[i] ?? 0) ^ (b[i] ?? 0);
   return d === 0;
 }
 
