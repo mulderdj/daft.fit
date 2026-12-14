@@ -21,6 +21,7 @@ import { hostOf } from '../daft-protocol/share-endpoints.js';
 
 const CONNECT_TIMEOUT_MS = 8000;
 const QUERY_TIMEOUT_MS = 8000;
+const DEFAULT_IDLE_CLOSE_MS = 60_000;
 
 /**
  * @param {{
@@ -28,11 +29,52 @@ const QUERY_TIMEOUT_MS = 8000;
  *   canContact: (url: string) => boolean,
  *   WebSocketImpl?: typeof WebSocket,
  *   log?: (line: string) => void,
+ *   idleCloseMs?: number,
  * }} options
  */
-export function createRelayClient({ signer, canContact, WebSocketImpl = globalThis.WebSocket, log = () => {} }) {
+export function createRelayClient({ signer, canContact, WebSocketImpl = globalThis.WebSocket, log = () => {}, idleCloseMs = DEFAULT_IDLE_CLOSE_MS }) {
   /** @type {Map<string, Promise<AbstractRelay>>} */
   const relays = new Map();
+  /** @type {Map<string, number>} */
+  const inFlight = new Map();
+  /** @type {Map<string, ReturnType<typeof setTimeout>>} */
+  const idleTimers = new Map();
+
+  /** @param {string} url */
+  function clearIdleTimer(url) {
+    const timer = idleTimers.get(url);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      idleTimers.delete(url);
+    }
+  }
+
+  /** @param {string} url */
+  function beginUse(url) {
+    clearIdleTimer(url);
+    inFlight.set(url, (inFlight.get(url) ?? 0) + 1);
+  }
+
+  /** @param {string} url */
+  function endUse(url) {
+    const n = (inFlight.get(url) ?? 1) - 1;
+    if (n > 0) {
+      inFlight.set(url, n);
+      return;
+    }
+    inFlight.delete(url);
+    if (!(idleCloseMs > 0) || !Number.isFinite(idleCloseMs) || !relays.has(url)) return;
+    clearIdleTimer(url);
+    const timer = setTimeout(() => {
+      idleTimers.delete(url);
+      if ((inFlight.get(url) ?? 0) > 0) return;
+      const p = relays.get(url);
+      relays.delete(url);
+      p?.then((c) => c.close(), () => {});
+    }, idleCloseMs);
+    /** @type {any} */ (timer)?.unref?.();
+    idleTimers.set(url, timer);
+  }
 
   /** @param {string} url */
   function relay(url) {
@@ -42,11 +84,17 @@ export function createRelayClient({ signer, canContact, WebSocketImpl = globalTh
         const conn = new AbstractRelay(url, { verifyEvent, websocketImplementation: WebSocketImpl, enableReconnect: false });
         conn.onauth = signer;   // answers a relay's AUTH challenge (NIP-42)
         conn.onnotice = (msg) => log(`relay ${hostOf(url)} notice: ${String(msg).slice(0, 120)}`);
-        conn.onclose = () => relays.delete(url);
+        conn.onclose = () => {
+          clearIdleTimer(url);
+          relays.delete(url);
+        };
         await conn.connect({ timeout: CONNECT_TIMEOUT_MS });
         return conn;
       })();
-      r.catch(() => relays.delete(url));
+      r.catch(() => {
+        clearIdleTimer(url);
+        relays.delete(url);
+      });
       relays.set(url, r);
     }
     return r;
@@ -61,6 +109,7 @@ export function createRelayClient({ signer, canContact, WebSocketImpl = globalTh
   async function publish(urls, event) {
     return Promise.all(urls.map(async (url) => {
       if (!canContact(url)) return { url, ok: false, reason: 'blocked: not one of your servers' };
+      beginUse(url);
       try {
         const conn = await relay(url);
         try {
@@ -75,6 +124,8 @@ export function createRelayClient({ signer, canContact, WebSocketImpl = globalTh
         const reason = errText(err).slice(0, 200);
         log(`relay ${hostOf(url)} refused ${event.kind}: ${reason}`);
         return { url, ok: false, reason };
+      } finally {
+        endUse(url);
       }
     }));
   }
@@ -89,6 +140,7 @@ export function createRelayClient({ signer, canContact, WebSocketImpl = globalTh
     /** @type {Map<string, NostrEvent>} */
     const seen = new Map();
     await Promise.all(urls.filter(canContact).map(async (url) => {
+      beginUse(url);
       try {
         const conn = await relay(url);
         await new Promise((resolve) => {
@@ -114,12 +166,17 @@ export function createRelayClient({ signer, canContact, WebSocketImpl = globalTh
         });
       } catch (err) {
         log(`relay ${hostOf(url)} read failed: ${errText(err).slice(0, 120)}`);
+      } finally {
+        endUse(url);
       }
     }));
     return [...seen.values()];
   }
 
   async function close() {
+    for (const timer of idleTimers.values()) clearTimeout(timer);
+    idleTimers.clear();
+    inFlight.clear();
     const all = [...relays.values()];
     relays.clear();
     await Promise.all(all.map((p) => p.then((c) => c.close(), () => {})));

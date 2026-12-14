@@ -76,6 +76,12 @@ class PhoneConnect extends HTMLElement {
     this.addEventListener('click', (e) => this.onClick(e), signal);
     this.addEventListener('submit', (e) => this.onSubmit(e), signal);
     this.stopLinks = onPairingLinks((r) => this.showLink(r), this.bridge);
+    const stopIfScanning = () => {
+      if (this.view.screen === 'scan' || this.stream || this.scanTimer) this.go({ screen: 'start' });
+    };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopIfScanning(); }, signal);
+    window.addEventListener('pagehide', stopIfScanning, signal);
+    xf.sub('db:page', stopIfScanning, signal);
     // A pair deep link only previews; connecting needs an explicit tap.
     xf.sub('daft:deeplink', (/** @type {any} */ d) => {
       if (d?.kind !== 'pair' || !d.url) return;
@@ -227,6 +233,11 @@ class PhoneConnect extends HTMLElement {
       this.go({ screen: 'paste', note: blocked ? COPY.cameraBlocked : COPY.noCamera });
       return;
     }
+    if (!this.isConnected || document.hidden) {
+      for (const t of this.stream?.getTracks?.() ?? []) t.stop();
+      this.stream = null;
+      return;
+    }
     this.go({ screen: 'scan' });
     const video = /** @type {HTMLVideoElement | null} */ (this.querySelector('video'));
     if (!video) { this.stopScan(); return; }
@@ -251,6 +262,8 @@ class PhoneConnect extends HTMLElement {
   stopScan() {
     if (this.scanTimer) clearInterval(this.scanTimer);
     this.scanTimer = null;
+    const video = /** @type {HTMLVideoElement | null} */ (this.querySelector('video'));
+    if (video) video.srcObject = null;
     for (const t of this.stream?.getTracks?.() ?? []) t.stop();
     this.stream = null;
   }
