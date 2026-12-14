@@ -109,3 +109,12 @@ describe('an endurance ride with strides', () => {
         expect(intervals.filter(iv => iv.kind === 'work').map(iv => iv.rep)).toEqual([1, 2, 3, 4]);
     });
 });
+
+test('the workout\'s target stays when the rider chose other intervals', () => {
+    const workout = {intervals: [{duration: 60, steps: [{duration: 60, power: 0.5}]}, {duration: 60, steps: [{duration: 60, power: 1}]}]};
+    const samples = Array.from({length: 120}, (_, t) => ({t, power: 150}));
+    const picked = pickIntervals({workout, samples, ftp: 200, choice: {mode: 'none'}});
+    expect(picked.source).toBe('none');
+    expect(picked.target[10]).toBe(100);
+    expect(picked.target[90]).toBe(200);
+});

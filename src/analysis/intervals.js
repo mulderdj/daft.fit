@@ -246,7 +246,8 @@ function chosenIntervals(choice, {laps, samples, pauses, ftp, gap}) {
 // choice: the rider's (history.js), else found as below
 function pickIntervals({workout = null, laps = [], samples = [], pauses = [], ftp = 0, gap = null, choice = null} = {}) {
     const chosen = choice?.mode ? chosenIntervals(choice, {laps, samples, pauses, ftp, gap}) : null;
-    if(chosen) return chosen;
+    // the workout's target stays on the chart, whichever intervals the rider chose
+    if(chosen) return workout?.intervals?.length ? {...chosen, target: intervalsFromSteps(workout, samples, {ftp, pauses, laps}).target} : chosen;
     if(workout?.intervals?.length) {
         const {intervals, target} = intervalsFromSteps(workout, samples, {ftp, pauses, laps});
         return {source: 'workout', intervals, target};
