@@ -672,7 +672,7 @@ export const fr = Object.freeze({
     'analysis.rideCurveNote': 'Meilleure puissance de cette sortie pour chaque durée, face à votre meilleur des 90 jours précédents et à votre record jusqu’à ce jour.',
     'analysis.runPowerCurveNote': 'Meilleure puissance de cette course pour chaque durée, issue de votre montre ou capteur. La puissance en course n’est pas celle du vélo : elle n’est donc pas comparée à vos sorties.',
     'analysis.powerHrNote': 'Chaque tranche de 30 s comme un point. Quand la seconde moitié (rouge) est plus haute que la première (bleu) à même puissance, il y a dérive cardiaque.',
-    'analysis.runPaceCurveNote': 'Meilleure allure ajustée à la pente pour chaque durée (dès 30 s : en dessous, le GPS est trop imprécis), face à votre meilleur des 90 jours précédents.',
+    'analysis.runPaceCurveNote': 'Meilleure allure ajustée à la pente pour chaque durée (dès 15 s, filtrée par Kalman), face à votre meilleur des 90 jours précédents.',
     'analysis.runGradeNote': 'Votre foulée sur chaque pente, en première et seconde moitié. En montée la cadence monte et la foulée raccourcit ; en fin de course, un temps de contact plus long en descente traduit la fatigue.',
     'analysis.readingActivity': 'Lecture de la {kind}…',
 

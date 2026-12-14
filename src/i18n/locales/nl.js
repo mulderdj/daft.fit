@@ -672,7 +672,7 @@ export const nl = Object.freeze({
     'analysis.rideCurveNote': 'Het beste vermogen van deze rit per duur, t.o.v. je beste van de 90 dagen ervoor en je record tot die dag.',
     'analysis.runPowerCurveNote': 'Het beste vermogen van deze loop per duur, van je horloge of pod. Loopvermogen is geen fietsvermogen, dus het wordt niet met je ritten vergeleken.',
     'analysis.powerHrNote': 'Elke 30 s van de rit als punt. Wanneer de tweede helft (rood) hoger ligt dan de eerste (blauw) bij gelijk vermogen, is je hartslag opgelopen.',
-    'analysis.runPaceCurveNote': 'Het beste helling-gecorrigeerde tempo van deze loop per duur (vanaf 30 s: korter is de gps te onrustig), t.o.v. je beste van de 90 dagen ervoor.',
+    'analysis.runPaceCurveNote': 'Het beste helling-gecorrigeerde tempo van deze loop per duur (vanaf 15 s, Kalman-gefilterd), t.o.v. je beste van de 90 dagen ervoor.',
     'analysis.runGradeNote': 'Je pas op elke helling in de eerste en tweede helft. Bergop stijgt cadans meestal en wordt de pas korter; langer grondcontact bij afdalen laat in de loop wijst op vermoeidheid.',
     'analysis.readingActivity': 'De {kind} wordt gelezen…',
 

@@ -1,7 +1,7 @@
 //
 // <run-insights>: a run's extra cards (analysis/run-insights.js), each only
 // when the run has the data for it:
-//   <run-curve-card>     the run's best grade-adjusted pace, 30 s to 2 h, against the 90 days before
+//   <run-curve-card>     the run's best grade-adjusted pace, 15 s to 2 h, against the 90 days before
 //   <run-grade-card>     running dynamics by gradient, first half against second
 //   <run-thirds-card>    the first third against the last: pace per beat, heart rate, form
 //
@@ -25,7 +25,7 @@ const colors = el => ({accent: token(el, '--accent'), muted: token(el, '--muted'
 const empty = () => ({model: {x: [], series: []}, readout: () => null});
 const num = x => Number.isFinite(x);
 const paceText = v => (num(v) && v > 0 ? `${fmtPace(1000 / v)} /km` : '–');
-const TICKS = [30, 60, 300, 1200, 3600, 7200];
+const TICKS = [15, 30, 60, 300, 1200, 3600, 7200];
 
 function runCurveChart(d, c = {}) {
     const curve = runPaceCurve(d.run, d.samples, {summaries: d.summaries, day: d.day, id: d.id, pauses: d.pauses ?? []});

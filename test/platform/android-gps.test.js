@@ -23,13 +23,16 @@ describe('native geolocation', () => {
         expect(opts.backgroundMessage).toBeTruthy();   // keeps going with the screen off
         mockPlugin.callbacks.w1({latitude: 45.1, longitude: 5.7, accuracy: 4, altitude: 210, speed: 8.2, bearing: 90, time: 1000});
         expect(seen[0]).toEqual({coords: {latitude: 45.1, longitude: 5.7, accuracy: 4, altitude: 210,
-            altitudeAccuracy: null, heading: 90, speed: 8.2}, timestamp: 1000});
+            altitudeAccuracy: null, heading: 90, speed: 8.2, speedAccuracy: null}, timestamp: 1000});
+
+        mockPlugin.callbacks.w1({latitude: 45.2, longitude: 5.7, accuracy: 4, speed: 8.4, speedAccuracy: 0.35, time: 2000});
+        expect(seen[1].coords.speedAccuracy).toBe(0.35);
 
         nativeGeolocation.clearWatch(id);
         await flush();
         expect(mockPlugin.removeWatcher).toHaveBeenCalledWith({id: 'w1'});
-        mockPlugin.callbacks.w1({latitude: 1, longitude: 1, accuracy: 1, time: 2000});
-        expect(seen).toHaveLength(1);   // nothing after clearWatch
+        mockPlugin.callbacks.w1({latitude: 1, longitude: 1, accuracy: 1, time: 3000});
+        expect(seen).toHaveLength(2);   // nothing after clearWatch
     });
 
     test('a refused permission is code 1, as in the browser', async () => {

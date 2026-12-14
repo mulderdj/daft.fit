@@ -320,7 +320,8 @@ describe('createGpsDevice', () => {
         expect(fakeDb.records).toHaveLength(3);
         expect(fakeDb.records[0].position_lat).toBeCloseTo(52.3676, 6);
         expect(fakeDb.records[0].position_long).toBeCloseTo(4.9041, 6);
-        expect(fakeDb.records[2].speed).toBeCloseTo(9.0, 2);
+        expect(fakeDb.records[2].speed).toBeGreaterThan(8.7);
+        expect(fakeDb.records[2].speed).toBeLessThanOrEqual(9.1);
         expect(fakeDb.records[2].distance).toBeGreaterThan(20);
 
         const view = fit.localActivity.encode({
@@ -336,9 +337,77 @@ describe('createGpsDevice', () => {
         for(let i = 0; i < pts.length; i++) {
             expect(fitRecords[i].position_lat).toBe(Math.round(pts[i].lat * SEMICIRCLES_PER_DEG));
             expect(fitRecords[i].position_long).toBe(Math.round(pts[i].lon * SEMICIRCLES_PER_DEG));
-            expect(fitRecords[i].altitude).toBeCloseTo(pts[i].alt, 1);
-            expect(fitRecords[i].speed).toBeCloseTo(pts[i].speed, 2);
+            expect(Math.abs(fitRecords[i].altitude - fakeDb.records[i].altitude)).toBeLessThanOrEqual(0.11);
+            expect(Math.abs(fitRecords[i].altitude - pts[i].alt)).toBeLessThanOrEqual(1.2);
+            expect(fitRecords[i].speed).toBeCloseTo(fakeDb.records[i].speed, 2);
         }
         expect(fitRecords[2].distance).toBeCloseTo(fakeDb.records[2].distance, 1);
+    });
+
+    test('gates poor-accuracy coords.speed and altitude instead of polluting telemetry', () => {
+        fakeDb.watchStatus = 'started';
+        xf.dispatch('ui:gps:switch');
+
+        const t0 = 1700000000000;
+        geo.emitPosition({
+            coords: {latitude: 52.3676, longitude: 4.9041, accuracy: 5, altitude: 20, speed: 4.0},
+            timestamp: t0,
+        });
+        expect(fakeDb.speed).toBeCloseTo(4.0, 2);
+        expect(fakeDb.altitude).toBeCloseTo(20, 2);
+
+        // Bad accuracy fix with bogus speed and altitude must not overwrite stateDb
+        geo.emitPosition({
+            coords: {latitude: 52.3680, longitude: 4.9041, accuracy: 85, altitude: 500, speed: 25.0},
+            timestamp: t0 + 1000,
+        });
+        expect(fakeDb.speed).toBeCloseTo(4.0, 2);
+        expect(fakeDb.altitude).toBeCloseTo(20, 2);
+        expect(fakeDb.ascent).toBe(0);
+    });
+
+    test('rejects multipath teleport (> 40 m/s) without inflating distance or overwriting position', () => {
+        fakeDb.watchStatus = 'started';
+        xf.dispatch('ui:gps:switch');
+
+        const t0 = 1700000000000;
+        geo.emitPosition({
+            coords: {latitude: 52.3676, longitude: 4.9041, accuracy: 5, altitude: 10, speed: 4.0},
+            timestamp: t0,
+        });
+        // Jump ~500 m north in 1 s
+        geo.emitPosition({
+            coords: {latitude: 52.3721, longitude: 4.9041, accuracy: 5, altitude: 10, speed: 4.0},
+            timestamp: t0 + 1000,
+        });
+        expect(fakeDb.distance).toBe(0);
+        expect(fakeDb.position_lat).toBeCloseTo(52.3676, 6);
+    });
+
+    test('Kalman filter damps 1 Hz speed and altitude jitter so flat GPS ripple adds no phantom ascent', () => {
+        fakeDb.watchStatus = 'started';
+        xf.dispatch('ui:gps:switch');
+
+        const t0 = 1700000000000;
+        const altWave = [0, 0.7, -0.6, 0.8, -0.7, 0.6, -0.8, 0.7, -0.6, 0.7, -0.7, 0.5];
+        const speedWave = [0, 0.9, -0.8, 0.85, -0.9, 0.75, -0.8, 0.85, -0.7, 0.8, -0.75, 0.7];
+        const emittedSpeeds = [];
+        for(let i = 0; i < altWave.length; i++) {
+            geo.emitPosition({
+                coords: {
+                    latitude: 52.3676 + i * 0.00003,
+                    longitude: 4.9041,
+                    accuracy: 6,
+                    altitude: 50 + altWave[i],
+                    speed: 3.5 + speedWave[i],
+                },
+                timestamp: t0 + i * 1000,
+            });
+            emittedSpeeds.push(fakeDb.speed);
+        }
+        expect(fakeDb.ascent).toBe(0);
+        const rawVar = speedWave.slice(1).reduce((a, b) => a + b * b, 0);
+        const filtVar = emittedSpeeds.slice(1).reduce((a, v) => a + (v - 3.5) ** 2, 0);
+        expect(filtVar).toBeLessThan(rawVar * 0.65);
     });
 });

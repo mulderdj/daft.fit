@@ -24,6 +24,7 @@ function toPosition(loc) {
             altitudeAccuracy: loc.altitudeAccuracy ?? null,
             heading: loc.bearing ?? null,
             speed: loc.speed ?? null,
+            speedAccuracy: loc.speedAccuracy ?? null,
         },
         timestamp: loc.time ?? Date.now(),
     };

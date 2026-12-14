@@ -72,6 +72,7 @@ describe('a run analysed', () => {
         const top = Math.max(...run.series.gap.filter(Number.isFinite));
         expect(top).toBeLessThan(2.6 * gapFactor(0.15) * 1.05);           // about the climb's own GAP, not 3.8 × 2.6
         expect(run.series.speed[301]).toBe(3.8);                          // the speed line still shows what the watch said
+        expect(run.series.steadySpeed[301]).toBeCloseTo(2.6, 1);          // KF + RTS strips the 3 s blip
         // the GPS distance jumping 60 m (an underpass) on the flat: GAP stays the pace
         const flat = runAlong([[2000, 0]], {speed: 3.4});
         for(let t = 400; t < flat.length; t++) flat[t].distance += 60;
@@ -311,6 +312,24 @@ describe('Phase 8: altitude spikes, stops and curves', () => {
         const withPower = runAlong([[4000, 0]]).map(s => ({...s, power: 280}));
         expect(analyseRun(withPower).bestRunPower[600]).toBe(280);
         expect(analyseRun(runAlong([[4000, 0]])).bestRunPower).toEqual({});
+    });
+
+    test('Kalman + RTS preserves 15 s and 30 s sprints and rejects 2 s power spikes', () => {
+        const samples = runAlong([[1800, 0]], {speed: 3.0}).map(s => ({...s, power: 280}));
+        for(let i = 200; i < 215; i++) {
+            samples[i].speed = 5.0;
+            samples[i].power = 440;
+        }
+        // Inject an isolated 2 s watch power spike outside the sprint
+        samples[50].power = 900;
+        samples[51].power = 900;
+        const r = analyseRun(samples);
+        expect(r.bestPace[15]).toBeGreaterThanOrEqual(4.75);
+        expect(r.bestGap[15]).toBeGreaterThanOrEqual(4.75);
+        expect(r.bestPace[30]).toBeGreaterThan(3.85);
+        expect(r.bestGap[30]).toBeGreaterThan(3.85);
+        expect(r.bestRunPower[15]).toBe(440);
+        expect(r.bestRunPower[30]).toBe(360);
     });
 
     test('rTSS: an hour at threshold pace is 100', () => {

@@ -29,7 +29,7 @@ const clock = s => {
     const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
     return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 };
-const TICKS = [60, 300, 1200, 3600, 7200];
+const TICKS = [15, 60, 300, 1200, 3600, 7200];
 const trends = () => [['3m', tr('training.months3')], ['1y', tr('training.year1')], ['all', tr('common.all')]];
 const recentYear = () => [['3m', tr('training.months3')], ['1y', tr('training.year1')]];
 const span = (term, text) => `<span data-term="${term}">${esc(text)}</span>`;
