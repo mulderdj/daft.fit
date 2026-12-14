@@ -451,6 +451,7 @@ export const fr = Object.freeze({
     'activityKind.ride-outdoor': 'Vélo en extérieur',
     'activityKind.run-indoor': 'Course sur tapis',
     'activityKind.run-outdoor': 'Course en extérieur',
+    'activityKind.holdHint': 'Maintenir pour changer',
     'ride.pace': 'Allure',
     'ride.connectFootPod': 'Connecter le capteur de foulée',
     'ride.footPod': 'Capteur de foulée',

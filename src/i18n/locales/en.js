@@ -451,6 +451,7 @@ export const en = Object.freeze({
     'activityKind.ride-outdoor': 'Ride outdoors',
     'activityKind.run-indoor': 'Run on a treadmill',
     'activityKind.run-outdoor': 'Run outdoors',
+    'activityKind.holdHint': 'Hold to change',
     'ride.pace': 'Pace',
     'ride.connectFootPod': 'Connect foot pod',
     'ride.footPod': 'Foot pod',

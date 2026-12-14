@@ -451,6 +451,7 @@ export const nl = Object.freeze({
     'activityKind.ride-outdoor': 'Buiten fietsen',
     'activityKind.run-indoor': 'Lopen op de loopband',
     'activityKind.run-outdoor': 'Buiten lopen',
+    'activityKind.holdHint': 'Vasthouden om te wijzigen',
     'ride.pace': 'Tempo',
     'ride.connectFootPod': 'Voetsensor verbinden',
     'ride.footPod': 'Voetsensor',
