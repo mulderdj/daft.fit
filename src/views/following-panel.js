@@ -11,7 +11,8 @@ import { daftBackend, sharing, sharePosts, follows, shareCircles } from '../daft
 import { riders } from '../riders.js';
 import { riderLink, parseRider } from '../daft-protocol/relay-lists.js';
 import { shareEarlier } from './share-actions.js';
-import { sharedCounts } from './shared-with.js';
+import { sharedAudiences, showShared, takeBackAll } from './shared-with.js';
+import { confirmAction } from './confirm.js';
 
 class FollowingPanel extends HTMLElement {
     connectedCallback() {
@@ -49,6 +50,8 @@ class FollowingPanel extends HTMLElement {
             xf.dispatch('ui:toast', {text: t('follow.copied'), duration: 2000});
         }
         if(act === 'earlier') await this.shareEarlier();
+        if(act === 'show-shared') showShared(btn.getAttribute('data-key') ?? 'any');
+        if(act === 'take-back-all') await this.takeBackAll(btn.getAttribute('data-key') ?? '');
         if(act === 'unfollow') {
             await follows.unfollow(btn.getAttribute('data-pubkey') ?? '').catch(() => {});
             xf.dispatch('follows:changed', Date.now());
@@ -78,6 +81,35 @@ class FollowingPanel extends HTMLElement {
         xf.dispatch('follows:changed', Date.now());
     }
 
+    /** Takes back every ride shared with one audience, after asking. @param {string} key */
+    async takeBackAll(key) {
+        const a = sharedAudiences().find(x => x.key === key);
+        if(!a || this.busy) return;
+        const ok = await confirmAction({title: t('follow.takeBackAllTitle', {who: a.name}), message: t('follow.takeBackAllMsg', {n: a.rides.length, who: a.name}),
+            confirmLabel: t('follow.takeBackAll'), danger: true});
+        if(!ok) return;
+        this.busy = true;
+        try {
+            const res = await takeBackAll(key, {onProgress: (done, total) => { this.sharedNote = t('follow.takingBack', {done, total}); this.render(); }});
+            this.sharedNote = t('follow.tookBack', res);
+        } catch(err) {
+            this.sharedNote = err instanceof Error ? err.message : String(err);
+        }
+        this.busy = false;
+        this.render();
+    }
+
+    sharedHtml() {
+        let list = [];
+        try { list = sharedAudiences(); } catch { /* not started */ }
+        return `<h4 class="rm--h">${esc(t('follow.sharedTitle'))}</h4>
+            ${list.length ? `<ul class="rm--list">${list.map(a => `<li>${esc(t('follow.sharedLine', {who: a.name, n: a.rides.length}))}
+                <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-follow-act="show-shared" data-key="${esc(a.key)}">${esc(t('follow.show'))}</button>
+                <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-follow-act="take-back-all" data-key="${esc(a.key)}"${this.busy ? ' disabled' : ''}>${esc(t('follow.takeBackAll'))}</button></li>`).join('')}</ul>`
+                : `<p class="rm--note">${esc(t('follow.sharedNone'))}</p>`}
+            ${this.sharedNote ? `<p class="rm--note" role="status">${esc(this.sharedNote)}</p>` : ''}`;
+    }
+
     earlierHtml() {
         let mutual = false;
         try { mutual = !!shareCircles.mutualId?.() && shareCircles.mutuals().length > 0; } catch { /* not started */ }
@@ -97,7 +129,6 @@ class FollowingPanel extends HTMLElement {
                 <button type="button" class="btn rm--btn" data-follow-act="earlier"${this.busy ? ' disabled' : ''}>${esc(t('follow.earlierGo'))}</button>
             </div>
             ${mutual ? '' : `<p class="rm--note">${esc(t('follow.noMutualHint'))}</p>`}
-            <p class="rm--note" data-shared-count>${esc(t('follow.sharedCount', sharedCounts()))}</p>
             ${this.earlierNote ? `<p class="rm--note" role="status">${esc(this.earlierNote)}</p>` : ''}`;
     }
 
@@ -137,6 +168,7 @@ class FollowingPanel extends HTMLElement {
                         <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-follow-act="unfollow" data-pubkey="${esc(f.pubkey)}">${esc(t('follow.unfollow'))}</button></li>`).join('')}</ul>`
                     : `<p class="rm--note">${esc(t('follow.none'))}</p>`}
                 ${this.earlierHtml()}
+                ${this.sharedHtml()}
             </div>`;
     }
 }
