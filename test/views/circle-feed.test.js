@@ -208,6 +208,44 @@ describe('<circle-feed>', () => {
         expect(el.querySelector('[data-announce]').hidden).toBe(false);
     });
 
+    test('a new post with a title: the title is its first line; a title alone is the whole text', async () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        const el = mount();
+        el.querySelector('[data-post-open]').click();
+        let form = el.querySelector('[data-post-form]');
+        const title = form.querySelector('input[name=title]');
+        expect(title.maxLength).toBe(80);
+        expect(title.closest('label').textContent).toContain('Title (optional)');
+        title.value = '  Sunday ride ';
+        form.querySelector('textarea').value = 'Who rides Sunday?';
+        form.requestSubmit();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockPost).toHaveBeenLastCalledWith({circle: ID, text: 'Sunday ride\nWho rides Sunday?', photos: [], announce: false});
+
+        el.querySelector('[data-post-open]').click();
+        form = el.querySelector('[data-post-form]');
+        form.querySelector('input[name=title]').value = 'Just a title';
+        form.requestSubmit();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockPost).toHaveBeenLastCalledWith({circle: ID, text: 'Just a title', photos: [], announce: false});
+    });
+
+    test('editing a post with a title: the title in its own field, saved back as the first line', async () => {
+        mockState.circles = [{id: ID, name: 'Crew', status: 'active', members: [{pubkey: 'me', status: 'member'}]}];
+        const mine = {circle: ID, post: '7'.repeat(32), author: 'me', by: 'Me', eventId: 'x', type: 'post', text: 'Coffee stop\nAt 9 by the bridge', photo: null, createdAt: 10};
+        mockState.notes = [mine];
+        const el = mount();
+        el.querySelector('[data-menu]').click();
+        el.querySelector('[data-edit]').click();
+        const form = el.querySelector('[data-post-form][data-kind=edit]');
+        expect(form.querySelector('input[name=title]').value).toBe('Coffee stop');
+        expect(form.querySelector('textarea').value).toBe('At 9 by the bridge');
+        form.querySelector('input[name=title]').value = 'Coffee break';
+        form.requestSubmit();
+        await new Promise(r => setTimeout(r, 0));
+        expect(mockEdit).toHaveBeenLastCalledWith(mine, {text: 'Coffee break\nAt 9 by the bridge', mentions: []});
+    });
+
     test('says so when nobody shared a ride yet, and shows one when it arrives', () => {
         const el = mount();
         expect(el.textContent).toContain('No rides yet');
@@ -382,6 +420,18 @@ describe('<circle-feed>', () => {
         expect(second.querySelector('.cf-more')).toBeNull();
     });
 
+    test('a post that is only a title shows it as its text; a short title over a short text', () => {
+        mockState.notes = [
+            {circle: ID, post: '1'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'x', type: 'announce', text: 'Kit order\nDeadline Friday', photo: null, createdAt: 2},
+            {circle: ID, post: '2'.repeat(32), author: 'ab'.repeat(32), by: 'Ann', eventId: 'y', type: 'post', text: 'Kit order\n  ', photo: null, createdAt: 1},
+        ];
+        const [titled, lone] = mount().querySelectorAll('.cf-post');
+        expect(titled.querySelector('.cf-post__title').textContent).toBe('Kit order');
+        expect(titled.querySelector('.cf-post__text').textContent).toBe('Deadline Friday');
+        expect(lone.querySelector('.cf-post__title')).toBeNull();
+        expect(lone.querySelector('.cf-post__text').textContent).toBe('Kit order');
+    });
+
     test('pictures: one square that scrolls, photos first, then the route; a photo opens full screen, the route opens the ride', async () => {
         const pic = n => ({sha256: String(n).repeat(64), key: 'k', w: 800, h: 600});
         mockState.rides = [ride({file: {sha256: 'f'.repeat(64), key: 'k'}, photos: [pic(1), pic(2)]}), ride({post: 'e'.repeat(32), file: null})];
@@ -395,7 +445,7 @@ describe('<circle-feed>', () => {
         const viewer = document.querySelector('dialog.pv');
         expect(viewer).not.toBeNull();
         expect(viewer.querySelector('.pv-count').textContent).toBe('2 / 2');
-        viewer.querySelector('[data-pv="next"]').click();
+        viewer.querySelector('[data-pv="prev"]').click();
         expect(viewer.querySelector('.pv-count').textContent).toBe('1 / 2');
         viewer.querySelector('[data-pv="close"]').click();
         expect(document.querySelector('dialog.pv')).toBeNull();

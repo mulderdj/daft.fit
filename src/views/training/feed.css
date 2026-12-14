@@ -543,10 +543,15 @@ training-page:not([data-feed="following"]) following-feed { display: none; }
 .ms-route path { stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .ms-route circle { fill: var(--good, var(--accent)); }
 
-/* a photo full screen */
+/* the photos full screen */
 dialog.pv { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); color: #fff; }
 dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
-.pv-img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+/* one slide a photo, side by side: a swipe follows the finger */
+.pv-track { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.pv-track::-webkit-scrollbar { display: none; }
+.pv-slide { flex: 0 0 100%; width: 100%; height: 100%; display: grid; place-items: center; scroll-snap-align: start; scroll-snap-stop: always; }
+.pv-slide.is-broken .pv-img { visibility: hidden; }
+.pv-img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
 .pv-count { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); margin: 0; font-size: var(--text-s); }
 .pv-prev, .pv-next, .pv-close { position: absolute; min-width: var(--tap); min-height: var(--tap); color: #fff; background: rgba(0, 0, 0, .4); border-radius: 999px; }
 .pv-prev { left: 8px; top: 50%; transform: translateY(-50%); }

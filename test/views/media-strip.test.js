@@ -39,17 +39,59 @@ test('a track with fewer than two good points draws nothing; the route fits the 
     expect(Math.max(...ys)).toBeLessThanOrEqual(92);
 });
 
-test('the viewer: arrow keys go round, Escape-like close removes it', async () => {
-    const d = openPhotoViewer([pic(1), pic(2), pic(3)], 2, async p => `blob:${p.sha256[0]}`);
+test('the viewer: one slide a photo, opened at the one tapped, its neighbours loaded', async () => {
+    const urlOf = jest.fn(async p => `blob:${p.sha256[0]}`);
+    const d = openPhotoViewer([pic(1), pic(2), pic(3), pic(4)], 2, urlOf);
     await tick();
-    expect(d.querySelector('.pv-count').textContent).toBe('3 / 3');
-    expect(d.querySelector('.pv-img').getAttribute('src')).toBe('blob:3');
+    expect(d.querySelectorAll('.pv-track .pv-slide')).toHaveLength(4);
+    expect(d.querySelector('.pv-count').textContent).toBe('3 / 4');
+    const src = () => [...d.querySelectorAll('.pv-img')].map(i => i.getAttribute('src'));
+    expect(src()).toEqual([null, 'blob:2', 'blob:3', 'blob:4']);
+    expect(d.querySelector('[data-pv-img="0"]').getAttribute('alt')).toBe('Photo 1 of 4');
+});
+
+test('the viewer: arrow keys and buttons step and stop at the ends; close removes it', async () => {
+    const d = openPhotoViewer([pic(1), pic(2), pic(3)], 2, async p => `blob:${p.sha256[0]}`);
+    const track = d.querySelector('[data-pv-track]');
+    const to = [];
+    track.scrollTo = o => to.push(o);
+    const count = () => d.querySelector('.pv-count').textContent;
     d.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'}));
-    expect(d.querySelector('.pv-count').textContent).toBe('1 / 3');
+    expect(count()).toBe('3 / 3');
+    expect(to).toHaveLength(0);
     d.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft'}));
-    expect(d.querySelector('.pv-count').textContent).toBe('3 / 3');
+    expect(count()).toBe('2 / 3');
+    expect(to.at(-1).behavior).toBe('smooth');
+    d.querySelector('[data-pv="prev"]').click();
+    expect(count()).toBe('1 / 3');
+    d.querySelector('[data-pv="prev"]').click();
+    expect(count()).toBe('1 / 3');
+    d.querySelector('[data-pv="next"]').click();
+    expect(count()).toBe('2 / 3');
+    await tick();
+    expect(d.querySelector('[data-pv-img="0"]').getAttribute('src')).toBe('blob:1');
     d.querySelector('[data-pv="close"]').click();
     expect(document.querySelector('dialog.pv')).toBeNull();
+});
+
+test('the viewer: a swipe moves the counter once the track rests', async () => {
+    const d = openPhotoViewer([pic(1), pic(2), pic(3)], 0, async p => `blob:${p.sha256[0]}`);
+    const track = d.querySelector('[data-pv-track]');
+    Object.defineProperty(track, 'clientWidth', {value: 400});
+    Object.defineProperty(track, 'scrollLeft', {value: 790, configurable: true});
+    track.dispatchEvent(new Event('scrollend'));
+    expect(d.querySelector('.pv-count').textContent).toBe('3 / 3');
+    await tick();
+    expect(d.querySelector('[data-pv-img="1"]').getAttribute('src')).toBe('blob:2');
+    // a tap beside the photo closes it
+    d.querySelector('[data-pv-slide="2"]').click();
+    expect(document.querySelector('dialog.pv')).toBeNull();
+});
+
+test('the viewer: one photo has no counter and no arrows', () => {
+    const d = openPhotoViewer([pic(1)], 0, async () => 'blob:x');
+    expect(d.querySelector('.pv-count').textContent).toBe('');
+    expect(d.querySelector('[data-pv="next"]')).toBeNull();
 });
 
 test('photos first, then the route, then another picture; a badge in the corner; dots, not a count', () => {

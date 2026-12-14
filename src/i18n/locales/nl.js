@@ -971,6 +971,7 @@ export const nl = Object.freeze({
     'cpost.announcement': 'Mededeling',
     'cpost.circle': 'Kring',
     'cpost.inCircle': 'In {circle}',
+    'cpost.title': 'Titel (optioneel)',
     'cpost.text': 'Wat wil je de kring vertellen?',
     'cpost.photo': 'Foto',
     'cpost.pin': 'Vastzetten als mededeling',

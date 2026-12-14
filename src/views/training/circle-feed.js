@@ -36,20 +36,38 @@ import { attachMentions, mentionsIn, mentionHtml } from '../mentions.js';
 /** The most of a post's text the feed shows; the rest is a tap away. */
 const PREVIEW_CHARS = 220;
 
+/** A post's title: at most this long. */
+const TITLE_CHARS = 80;
+
 /**
- * A post's title and the start of its text: a plain post or announcement with
- * more than one line takes its first (short) line as the title.
+ * A post's title and its text: a plain post or announcement with more than one
+ * line takes its first (short) line as the title. A post that is only a title
+ * (one line) is all text.
+ * @param {CircleNote} n @returns {{title: string, body: string}}
+ */
+function splitTitle(n) {
+    const text = String(n.text ?? '').trim();
+    const [first, ...rest] = text.split('\n');
+    const titled = (n.type === 'post' || n.type === 'announce') && rest.join('').trim() !== '' && first.trim().length <= TITLE_CHARS;
+    return titled ? {title: first.trim(), body: rest.join('\n').trim()} : {title: '', body: text};
+}
+
+/**
+ * A post's text from its title and words: the title as its first line, so
+ * every app shows it. @param {string} title @param {string} body
+ */
+const joinTitle = (title, body) => (title && body ? `${title}\n${body}` : title || body);
+
+/**
+ * A post's title and the start of its text.
  * @param {CircleNote} n @returns {{title: string, start: string, more: boolean}}
  */
 function previewOf(n) {
-    const text = String(n.text ?? '').trim();
-    const [first, ...rest] = text.split('\n');
-    const titled = (n.type === 'post' || n.type === 'announce') && rest.join('').trim() !== '' && first.trim().length <= 80;
-    const body = (titled ? rest.join('\n') : text).trim();
-    if(body.length <= PREVIEW_CHARS) return {title: titled ? first.trim() : '', start: body, more: false};
+    const {title, body} = splitTitle(n);
+    if(body.length <= PREVIEW_CHARS) return {title, start: body, more: false};
     const cut = body.slice(0, PREVIEW_CHARS);
     const space = cut.lastIndexOf(' ');
-    return {title: titled ? first.trim() : '', start: (space > PREVIEW_CHARS * 0.6 ? cut.slice(0, space) : cut).trimEnd(), more: true};
+    return {title, start: (space > PREVIEW_CHARS * 0.6 ? cut.slice(0, space) : cut).trimEnd(), more: true};
 }
 
 /** A post's or ride's photos (an older post: its one photo). @param {CircleRide | CircleNote} x */
@@ -526,6 +544,7 @@ class CircleFeed extends HTMLElement {
             <h2 class="card__title">${esc(t('cpost.new'))}</h2>
             ${only ? `<input type="hidden" name="circle" value="${esc(only.id)}"><p class="card__note">${esc(t('cpost.inCircle', {circle: only.name}))}</p>`
                 : `<label class="cf-compose__row"><span>${esc(t('cpost.circle'))}</span> <select class="input" name="circle">${circles.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>`}
+            <label class="cf-compose__row"><span>${esc(t('cpost.title'))}</span> <input class="input" name="title" maxlength="${TITLE_CHARS}"></label>
             <textarea class="input" name="text" rows="3" maxlength="4000" aria-label="${esc(t('cpost.text'))}" placeholder="${esc(t('cpost.text'))}"></textarea>
             <label class="cf-compose__row"><span>${esc(t('cpost.photo'))}</span> <input type="file" name="photo" accept="image/*" multiple></label>
             <label class="rm--check" data-announce><input type="checkbox" name="announce"> <span>${esc(t('cpost.pin'))}</span></label>
@@ -549,6 +568,9 @@ class CircleFeed extends HTMLElement {
         const n = this.items[at];
         if(!n || !isNote(n) || !shareCircles.isMine(n)) { this.writing = false; this.render(); return; }
         const r = n.ride;
+        // a plain post or announcement: its title apart, as the feed shows it
+        const plain = n.type === 'post' || n.type === 'announce';
+        const {title, body} = plain ? splitTitle(n) : {title: '', body: n.text};
         const local = r ? new Date(r.startAt - new Date(r.startAt).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '';
         box.innerHTML = `<form class="card cf-compose" data-post-form data-kind="edit" data-at="${at}">
             <h2 class="card__title">${esc(t('cpost.editTitle'))}</h2>
@@ -556,7 +578,8 @@ class CircleFeed extends HTMLElement {
             ${r ? `<label class="cf-compose__row"><span>${esc(t('cgroup.title'))}</span> <input class="input" name="title" maxlength="120" required value="${esc(r.title)}"></label>
             <label class="cf-compose__row"><span>${esc(t('cgroup.start'))}</span> <input class="input" type="datetime-local" name="start" value="${local}" required></label>
             <label class="cf-compose__row"><span>${esc(t('cgroup.place'))}</span> <input class="input" name="place" maxlength="200" value="${esc(r.place)}"></label>` : ''}
-            <textarea class="input" name="text" rows="3" maxlength="4000" aria-label="${esc(t('cpost.text'))}" placeholder="${esc(t('cpost.text'))}">${esc(n.text)}</textarea>
+            ${plain ? `<label class="cf-compose__row"><span>${esc(t('cpost.title'))}</span> <input class="input" name="title" maxlength="${TITLE_CHARS}" value="${esc(title)}"></label>` : ''}
+            <textarea class="input" name="text" rows="3" maxlength="4000" aria-label="${esc(t('cpost.text'))}" placeholder="${esc(t('cpost.text'))}">${esc(body)}</textarea>
             ${photosOf(n).length ? `<div class="cf-editpics">${photosOf(n).map((p, j) => `<label class="cf-editpic"><img data-editpic="${j}" alt="${esc(t('media.photoOf', {n: j + 1, of: photosOf(n).length}))}">
                 <span><input type="checkbox" name="keep" value="${esc(p.sha256)}" checked> ${esc(t('cpost.keepPhoto'))}</span></label>`).join('')}</div>` : ''}
             <label class="cf-compose__row"><span>${esc(t('cpost.addPhotos'))}</span> <input type="file" name="photo" accept="image/*" multiple></label>
@@ -583,7 +606,8 @@ class CircleFeed extends HTMLElement {
         const status = /** @type {HTMLElement} */ (form.querySelector('[data-post-status]'));
         const button = /** @type {HTMLButtonElement} */ (form.querySelector('[type=submit]'));
         if(!n || !isNote(n)) return;
-        const text = String(fd.get('text') ?? '').trim();
+        const body = String(fd.get('text') ?? '').trim();
+        const text = n.ride ? body : joinTitle(String(fd.get('title') ?? '').trim(), body);
         const had = photosOf(n), keep = /** @type {string[]} */ (fd.getAll('keep')), files = /** @type {File[]} */ (fd.getAll('photo')).filter(f => f?.size);
         if(keep.length + files.length > CIRCLE_PHOTOS_MAX) { status.textContent = t('cpost.tooManyPhotos', {n: CIRCLE_PHOTOS_MAX}); return; }
         /** @type {{text: string, mentions: string[], ride?: {title: string, startAt: number, place: string}, photos?: {keep: string[], add: Array<{bytes: Uint8Array, w: number, h: number}>}}} */
@@ -641,7 +665,7 @@ class CircleFeed extends HTMLElement {
         const files = /** @type {File[]} */ (fd.getAll('photo')).filter(f => f?.size);
         const status = /** @type {HTMLElement} */ (form.querySelector('[data-post-status]'));
         const button = /** @type {HTMLButtonElement} */ (form.querySelector('[type=submit]'));
-        const text = String(fd.get('text') ?? '').trim();
+        const text = joinTitle(String(fd.get('title') ?? '').trim(), String(fd.get('text') ?? '').trim());
         if(!text && !files.length) { status.textContent = t('cpost.empty'); return; }
         button.disabled = true;
         try {
