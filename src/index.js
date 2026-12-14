@@ -26,6 +26,7 @@ import './partner.js';
 import './lock.js';
 import { startRiderPill } from './views/rider-pill.js';
 import { startDaftBackend, unlockDaftIdentity } from './daft-backend/index.js';
+import { startLiveFollow } from './live-share.js';
 import { durable } from './storage/durable.js';
 import { startBackupSchedule } from './backup/app.js';
 
@@ -56,6 +57,7 @@ function start() {
     startServiceWorker();
     startRiderPill();
     startDaftBackend();
+    startLiveFollow();
     startBackupSchedule();
     if(platform.android) {
         // the computers the rider allowed, once the rider's database is open

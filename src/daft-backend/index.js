@@ -12,6 +12,7 @@ import { createShareCircles } from './share-circles.js';
 import { createClubs } from './clubs.js';
 import { createChallenges } from './challenges.js';
 import { createWitnessing } from './witness.js';
+import { createLiveBeacon } from './live-beacon.js';
 import { readRide } from '../training/fit-records.js';
 import {
   DEVICE_KEY,
@@ -161,6 +162,17 @@ const witnessing = createWitnessing({
   getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
   readRide,
 });
+// Phase 9c: the rider's live beacon to one circle, and their circles' beacons.
+// Nothing about it is stored: it lives as long as the page.
+const liveBeacon = createLiveBeacon({
+  sharing,
+  circles: shareCircles,
+  getSecretKey: () => daftBackend.identity.ensureIdentity().secretKey,
+  getPubkey: () => daftBackend.identity.ensureIdentity().pubkey,
+  getSettings: () => sharePosts.getSettings(),
+  onChange: (what) => xf.dispatch('live:changed', what),
+  getConditions: () => ({ background: typeof document !== 'undefined' && document.visibilityState === 'hidden' }),
+});
 let started = false;
 
 // new messages and rides from the rider's circles: at start and when Feed
@@ -251,6 +263,7 @@ export {
   clubs,
   challenges,
   witnessing,
+  liveBeacon,
   keyVault,
   deviceKeys,
   pairedPhones,

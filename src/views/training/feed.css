@@ -551,3 +551,15 @@ dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
 
 /* a member's photo over their first letter, until it has come */
 .af-avatar > img[data-avatar], .af-avatar > .af-avatar__letter { grid-area: 1 / 1; }
+
+/* Phase 9c: circle members riding live now, above the feed */
+.tp-live[hidden] { display: none; }
+.live-now__title { display: flex; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-2); font-size: var(--text-m); }
+.live-now__dot { width: 16px; height: 16px; fill: var(--danger); }
+.live-now__rider { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-top: var(--line-w) solid var(--line); }
+.live-now__rider:first-of-type { border-top: 0; }
+.live-now__rider--stale, .live-now__rider--ended { opacity: 0.6; }
+.live-now__who, .live-now__note, .live-now__fresh { margin: 0; }
+.live-now__map { display: block; height: 180px; border-radius: var(--radius-m); overflow: hidden; }
+.live-now__strip { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; font-variant-numeric: tabular-nums; }
+.live-now__fresh { font-size: var(--text-s, 0.875rem); }

@@ -25,6 +25,7 @@ import './running-card.js';
 import './run-progress-cards.js';
 import './feed.js';
 import './circle-feed.js';
+import '../live-now.js';
 import { t, onLocaleChange } from '../../i18n/index.js';
 import { esc } from './format.js';
 
@@ -112,6 +113,7 @@ class TrainingPage extends HTMLElement {
                     <p data-i18n="training.emptyDesc">${esc(t('training.emptyDesc'))}</p>
                 </div>
                 <div class="training training--feed">
+                    <live-now class="card tp-live"></live-now>
                     <readiness-card class="card tp-readiness"></readiness-card>
                     <next-up class="card tp-next"></next-up>
                     <week-card class="card tp-week"></week-card>
