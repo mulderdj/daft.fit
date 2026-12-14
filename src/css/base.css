@@ -160,18 +160,89 @@ body:has(#home-page.active)::before { display: none; }
     font-size: var(--text-m);
 }
 
-/* ride or run, indoors or out: beside Start, out of the way while riding */
+/* ride or run, indoors or out: a badge on Start, a menu when Start is held */
 .app-bar__kind {
-    flex: none;
+    display: contents;
 }
 
-.app-bar__kind-select {
-    min-height: 48px;
-    max-width: 11rem;
+.app-bar #watch-start {
+    position: relative;
+    -webkit-touch-callout: none;
+    user-select: none;
+    touch-action: manipulation;
 }
 
-.app-bar[data-mode="riding"] .app-bar__kind {
+.watch-start__kind {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-pill);
+    background-color: var(--surface);
+    color: var(--ink);
+    border: var(--line-w) solid var(--line);
+    pointer-events: none;
+}
+
+.watch-start__kind:empty {
     display: none;
+}
+
+.watch-start__kind-icon {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+}
+
+.kind-menu {
+    position: fixed;
+    z-index: 50;
+    display: grid;
+    min-width: 14rem;
+    padding: var(--space-2);
+    background-color: var(--surface);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-m);
+    box-shadow: var(--shadow);
+}
+
+.kind-menu[hidden] {
+    display: none;
+}
+
+.kind-menu__item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 48px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-m);
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.kind-menu__item:hover,
+.kind-menu__item:focus-visible {
+    background-color: var(--surface-2);
+}
+
+.kind-menu__item[aria-checked="true"] {
+    font-weight: 600;
+    background-color: var(--surface-2);
+}
+
+.kind-menu__icon {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+    flex: none;
 }
 
 .app-bar__live {
