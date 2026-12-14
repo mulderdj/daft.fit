@@ -14,7 +14,7 @@ import { t } from '../i18n/index.js';
 import { xf } from '../functions.js';
 import { shareRide, isPhoneRide, loadRide, canAskPhone } from './share-actions.js';
 import { redactForShare, DYNAMICS_KEYS, SENSOR_KEYS } from '../daft-protocol/share-privacy.js';
-import { GROUPS, FILE_ONLY, CIRCLE_ONLY, HINTS } from './share-switches.js';
+import { GROUPS, FILE_ONLY, CIRCLE_ONLY, LIVE_ONLY, HINTS } from './share-switches.js';
 // the dialog is itself loaded on demand, so the backend can come along statically
 import { sharing, sharePosts, shareCircles } from '../daft-backend/index.js';
 import { rideToShare } from '../daft-backend/share-posts.js';
@@ -191,7 +191,7 @@ async function openShareDialog(rideId) {
       if (cat === 'file' && shows && !shows.has('file') && !row.querySelector('small')) {
         row.querySelector('span')?.insertAdjacentHTML('beforeend', `<small class="share-dialog__hint">${esc(t('share.hintNoFile'))}</small>`);
       }
-      row.hidden = (!!shows && !shows.has(cat) && cat !== 'file') || (CIRCLE_ONLY.has(cat) && onlyPublic);
+      row.hidden = (!!shows && !shows.has(cat) && cat !== 'file') || (CIRCLE_ONLY.has(cat) && onlyPublic) || LIVE_ONLY.has(cat);
     }
     for (const g of form.querySelectorAll('[data-share-group]')) {
       /** @type {HTMLElement} */ (g).hidden = ![...g.querySelectorAll('[data-cat-row]')].some((r) => !/** @type {HTMLElement} */ (r).hidden);

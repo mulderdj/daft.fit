@@ -19,7 +19,7 @@ function world({ refuse } = {}) {
   const net = createFakeRelays({ refuse });
   let clock = T0;
   const circle = newCircleId();
-  const k = { circle, epoch: newEpochId(), key: newEpochKey(), members: [] };
+  const k = { circle, epoch: newEpochId(), key: newEpochKey(), members: [], coach: false };
   let cats = { ...ALL_ON };
   const people = [];
   function person() {
@@ -31,12 +31,13 @@ function world({ refuse } = {}) {
     sharing.setEndpoints({ relays: [RELAY], blossom: [] });
     const circles = { liveKeyOf: (id) => (id === circle ? { ...k } : null), liveKeys: () => [{ ...k }], categoriesOf: () => cats };
     const changes = [];
+    const timers = [];
     const beacon = createLiveBeacon({
       sharing, circles, getSecretKey: () => sk, getPubkey: () => pk,
       getSettings: () => ({ zones: [{ lat: 52.09, lon: 5.12, radiusM: 500 }], trimM: 300 }),
-      now: () => clock, setTimer: () => 0, clearTimer: () => {}, onChange: (w) => changes.push(w),
+      now: () => clock, setTimer: (fn, ms) => { timers.push(ms); return 0; }, clearTimer: () => {}, onChange: (w) => changes.push(w),
     });
-    const p = { sk, pk, sharing, beacon, changes, storage };
+    const p = { sk, pk, sharing, beacon, changes, storage, timers };
     people.push(p);
     return p;
   }
@@ -45,6 +46,7 @@ function world({ refuse } = {}) {
     advance: (ms) => { clock += ms; },
     now: () => clock,
     setCats: (c) => { cats = c; },
+    setCoach: (on) => { k.coach = on; },
     newEpoch: () => { k.epoch = newEpochId(); k.key = newEpochKey(); },
     stored: () => net.stored.get(RELAY) ?? [],
     close: () => Promise.all(people.map((p) => p.sharing.close())),
@@ -176,5 +178,28 @@ test('start refuses a circle without a current key', async () => {
   const w = world();
   const ann = w.person();
   assert.throws(() => ann.beacon.start('not-a-circle'));
+  await w.close();
+});
+
+test('coach: a coached circle sends every 5 s, with the step and zones the switches allow; the coach keeps 10 minutes of power and heart rate', async () => {
+  const w = world();
+  const ann = w.person(), coach = w.person();
+  w.setCoach(true);
+  w.setCats({ ...ALL_ON, cadence: true, elevation: true, thresholds: true, plan: true });
+  ann.beacon.start(w.circle);
+  const step = { i: 2, n: 5, left: 120, target: { power: 250, speed: null, cadence: null, hr: null } };
+  for (let i = 0; i < 3; i++) {
+    ann.beacon.push(sample(w, { power: 240 + i, powerZone: 4, hrZone: 3, climb: 50 + i, step }));
+    await ann.beacon.tick();
+    w.advance(5_000);
+  }
+  assert.equal(ann.timers.at(-1), 5_000);
+  await coach.beacon.poll();
+  const b = coach.beacon.liveIn()[0];
+  assert.deepEqual(b.point.step, step);
+  assert.deepEqual(b.point.zones, { hr: 3, power: 4 });
+  assert.equal(b.point.climb, 52);
+  assert.ok(b.history.length >= 1);
+  assert.equal(b.history.at(-1).power, 242);
   await w.close();
 });

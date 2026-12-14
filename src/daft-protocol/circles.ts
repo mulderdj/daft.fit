@@ -36,8 +36,10 @@ const HEX64 = /^[0-9a-f]{64}$/;
 
 /** Who may post what in a circle: its admins only, or every member. */
 export type CircleWho = "admins" | "all";
-export interface CircleRules { announce: CircleWho; rides: CircleWho; challenges: CircleWho }
-export const CIRCLE_RULES: readonly (keyof CircleRules)[] = ["announce", "rides", "challenges"];
+/** Live Beacon updates in the circle: every 15 s, or every 5 s for a coach watching (Phase 9c). */
+export type CircleLive = "normal" | "coach";
+export interface CircleRules { announce: CircleWho; rides: CircleWho; challenges: CircleWho; live?: CircleLive }
+export const CIRCLE_RULES: readonly ("announce" | "rides" | "challenges")[] = ["announce", "rides", "challenges"];
 /** Announcements by admins; group rides and challenges by anyone. */
 export const defaultCircleRules = (): CircleRules => ({ announce: "admins", rides: "all", challenges: "all" });
 
@@ -46,6 +48,7 @@ export function readCircleRules(value: unknown): CircleRules {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const out = defaultCircleRules();
   for (const k of CIRCLE_RULES) if (v[k] === "admins" || v[k] === "all") out[k] = v[k] as CircleWho;
+  if (v.live === "coach") out.live = "coach";
   return out;
 }
 

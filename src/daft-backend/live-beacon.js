@@ -23,15 +23,19 @@ import {
 } from '../daft-protocol/live-beacon.js';
 
 const FOLLOW_EVERY_MS = 15_000;
+const COACH_FOLLOW_MS = 5_000;
 const TRAIL_MAX = 2000;
+// what a coach's sparkline shows
+const HISTORY_MS = 10 * 60_000;
 // a rider who moved less than this in a tick is standing still
 const STILL_M = 10;
 
 /**
  * @typedef {{t: number, lat?: number | null, lon?: number | null, speed?: number | null, power?: number | null,
  *   hr?: number | null, cadence?: number | null, dist?: number | null, elapsed?: number | null,
- *   sport?: 'cycling' | 'running' | null}} LiveSample
- * @typedef {{circle: string, epoch: string, key: string, members: string[]}} LiveKey
+ *   sport?: 'cycling' | 'running' | null, climb?: number | null, hrZone?: number | null, powerZone?: number | null,
+ *   step?: {i: number, n: number, left: number | null, target: Record<string, number | null>} | null}} LiveSample
+ * @typedef {{circle: string, epoch: string, key: string, members: string[], coach?: boolean}} LiveKey
  */
 
 /**
@@ -53,7 +57,7 @@ export function createLiveBeacon({
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t),
   onChange = () => {}, getConditions = () => ({}),
 }) {
-  /** @type {null | {beacon: string, circle: string, session: {secret: Uint8Array, pubkey: string}, binding: any, epoch: string, seq: number, pending: LiveSample | null, timer: any, refused: boolean, hidden: boolean, stillSince: number, lastPos: {lat: number, lon: number} | null}} */
+  /** @type {null | {beacon: string, circle: string, session: {secret: Uint8Array, pubkey: string}, binding: any, epoch: string, seq: number, pending: LiveSample | null, timer: any, refused: boolean, hidden: boolean, coach: boolean, stillSince: number, lastPos: {lat: number, lon: number} | null}} */
   let live = null;
 
   const nowS = () => Math.floor(now() / 1000);
@@ -75,7 +79,7 @@ export function createLiveBeacon({
     if (live) stop();
     const k = circles.liveKeyOf(circle);
     if (!k) throw new Error('Not a circle you can share with');
-    const b = { beacon: newBeaconId(), circle, session: newSessionKey(), binding: null, epoch: '', seq: 0, pending: null, timer: null, refused: false, hidden: false, stillSince: now(), lastPos: null };
+    const b = { beacon: newBeaconId(), circle, session: newSessionKey(), binding: null, epoch: '', seq: 0, pending: null, timer: null, refused: false, hidden: false, coach: Boolean(k.coach), stillSince: now(), lastPos: null };
     bind(b, k);
     live = b;
     schedule(0);
@@ -122,7 +126,13 @@ export function createLiveBeacon({
       if (k.epoch !== b.epoch) bind(b, k);
       const cats = circles.categoriesOf(b.circle) ?? {};
       const settings = getSettings();
-      const point = { ...redactLivePoint(s, { zones: settings.zones ?? [], trimM: settings.trimM ?? 300, gps: Boolean(cats.gps), powerHr: Boolean(cats.power && cats.hr) }), seq: ++b.seq };
+      const point = { ...redactLivePoint(s, {
+        zones: settings.zones ?? [], trimM: settings.trimM ?? 300,
+        gps: Boolean(cats.gps), powerHr: Boolean(cats.power && cats.hr),
+        cadence: Boolean(cats.cadence ?? (cats.power && cats.hr)), elevation: Boolean(cats.elevation),
+        thresholds: Boolean(cats.thresholds), plan: Boolean(cats.plan),
+      }), seq: ++b.seq };
+      b.coach = Boolean(k.coach);
       const event = signLiveEvent(buildLiveEvent({ beacon: b.beacon, epochKey: k.key, binding: b.binding, point, nowS: nowS() }), b.session.secret);
       const hidden = point.status === 'hidden';
       if (hidden !== b.hidden) { b.hidden = hidden; onChange('sending'); }
@@ -135,7 +145,7 @@ export function createLiveBeacon({
     }
     if (live !== b) return;
     const c = getConditions();
-    schedule(liveIntervalS({ background: c.background, battery: c.battery ?? null, refused: b.refused, stillS: still }) * 1000);
+    schedule(liveIntervalS({ background: c.background, battery: c.battery ?? null, refused: b.refused, stillS: still, coach: b.coach }) * 1000);
   }
 
   /**
@@ -167,7 +177,7 @@ export function createLiveBeacon({
 
   // ---------- following the circles' beacons ----------
 
-  /** @type {Map<string, {beacon: string, circle: string, rider: string, point: import('../daft-protocol/live-beacon.js').LivePoint, trail: Array<{lat: number, lon: number}>}>} */
+  /** @type {Map<string, {beacon: string, circle: string, rider: string, point: import('../daft-protocol/live-beacon.js').LivePoint, trail: Array<{lat: number, lon: number}>, history: Array<{t: number, power: number | null, hr: number | null}>}>} */
   const beacons = new Map();
   /** @type {any} */
   let followTimer = null;
@@ -194,7 +204,9 @@ export function createLiveBeacon({
       const known = beacons.get(opened.beacon);
       const trail = known?.trail ?? [];
       if (opened.point.pos) { trail.push(opened.point.pos); if (trail.length > TRAIL_MAX) trail.shift(); }
-      beacons.set(opened.beacon, { ...opened, trail });
+      const history = (known?.history ?? []).filter((h) => opened.point.t - h.t <= HISTORY_MS);
+      if (opened.point.status !== 'ended') history.push({ t: opened.point.t, power: opened.point.power, hr: opened.point.hr });
+      beacons.set(opened.beacon, { ...opened, trail, history });
       changed = true;
       if (!known && opened.point.status !== 'ended') wentLive(opened);
     }
@@ -215,7 +227,9 @@ export function createLiveBeacon({
     following = true;
     const loop = () => {
       if (!following) return;
-      poll().catch(() => {}).finally(() => { if (following) followTimer = setTimer(loop, FOLLOW_EVERY_MS); });
+      // a coached circle: every 5 s, as its riders send
+      const every = circles.liveKeys().some((k) => k.coach) ? COACH_FOLLOW_MS : FOLLOW_EVERY_MS;
+      poll().catch(() => {}).finally(() => { if (following) followTimer = setTimer(loop, every); });
     };
     loop();
   }

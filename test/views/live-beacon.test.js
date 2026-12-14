@@ -30,7 +30,8 @@ import { xf } from '../../src/functions.js';
 import '../../src/views/activity-kind-select.js';
 import '../../src/views/rider-menu.js';
 import '../../src/views/live-now.js';
-import { isPinned, notifiesFor, setCirclePref } from '../../src/live-share.js';
+import { isPinned, notifiesFor, setCirclePref, powerZoneOf, hrZoneOf } from '../../src/live-share.js';
+import { holdOf } from '../../src/views/live-now.js';
 
 afterEach(() => { document.body.innerHTML = ''; mockLive.sending = null; mockLive.list = []; mockZones.n = 0; });
 
@@ -84,19 +85,21 @@ const point = (over = {}) => ({status: 'live', seq: 1, t: Date.now(), pos: {lat:
 
 test('Live Now: who, where, the numbers; a stale point greys out; a finished ride says so', () => {
     mockLive.list = [
-        {beacon: 'b1', circle: 'c1', rider: 'p1', point: point(), trail: [{lat: 52, lon: 5}]},
-        {beacon: 'b2', circle: 'c2', rider: 'p1', point: point({t: Date.now() - 120_000}), trail: [{lat: 52, lon: 5}]},
-        {beacon: 'b3', circle: 'c2', rider: 'p1', point: point({status: 'ended', pos: null}), trail: []},
-        {beacon: 'b4', circle: 'c1', rider: 'p1', point: point({status: 'hidden', pos: null}), trail: []},
-        {beacon: 'b5', circle: 'c1', rider: 'p1', point: point({pos: null, sport: 'running', speed: 3.33}), trail: []},
+        {beacon: 'b1', circle: 'c1', rider: 'p1', point: point(), trail: [{lat: 52, lon: 5}], history: []},
+        {beacon: 'b2', circle: 'c2', rider: 'p1', point: point({t: Date.now() - 120_000}), trail: [{lat: 52, lon: 5}], history: []},
+        {beacon: 'b3', circle: 'c2', rider: 'p1', point: point({status: 'ended', pos: null}), trail: [], history: []},
+        {beacon: 'b4', circle: 'c1', rider: 'p1', point: point({status: 'hidden', pos: null}), trail: [], history: []},
+        {beacon: 'b5', circle: 'c1', rider: 'p1', point: point({pos: null, sport: 'running', speed: 3.33}), trail: [], history: []},
     ];
     document.body.innerHTML = '<live-now></live-now>';
     const el = document.querySelector('live-now');
-    const riders = el.querySelectorAll('.live-now__rider');
+    const by = (id) => el.querySelector(`[data-beacon="${id}"]`);
+    const riders = ['b1', 'b2', 'b3', 'b4', 'b5'].map(by);
+    expect(el.querySelector('.live-now__rider:last-child').dataset.beacon).toBe('b3');
     expect(el.hidden).toBe(false);
     expect(riders[0].textContent).toContain('Ann');
     expect(riders[0].textContent).toContain('Tuesday crew');
-    expect(riders[0].querySelector('route-map')).not.toBeNull();
+    expect(riders[0].querySelector('route-map')).toBeNull();
     expect(riders[0].textContent).toContain('240 W');
     expect(riders[0].textContent).toContain('28.8 km/h');
     expect(riders[1].classList.contains('live-now__rider--stale')).toBe(true);
@@ -104,7 +107,7 @@ test('Live Now: who, where, the numbers; a stale point greys out; a finished rid
     expect(riders[2].textContent).toContain('Ride finished');
     expect(riders[2].textContent).not.toContain('240 W');
     expect(riders[3].textContent).toContain('Location hidden');
-    expect(riders[4].textContent).toContain('Riding indoors');
+    expect(riders[4].textContent).toContain('Running indoors');
     expect(riders[4].textContent).toContain('/km');
 });
 
@@ -122,4 +125,47 @@ test('pin and notify are per circle; notify follows pin until set', () => {
     expect(notifiesFor('c1')).toBe(false);
     expect(isPinned('c1')).toBe(true);
     expect(notifiesFor('c2')).toBe(false);
+});
+
+test('zones from FTP and threshold heart rate', () => {
+    expect(powerZoneOf(100, 250)).toBe(1);
+    expect(powerZoneOf(250, 250)).toBe(4);
+    expect(powerZoneOf(400, 250)).toBe(7);
+    expect(powerZoneOf(250, 0)).toBeNull();
+    expect(hrZoneOf(150, 170)).toBe(2);
+    expect(hrZoneOf(175, 170)).toBe(5);
+    expect(hrZoneOf(150, null)).toBeNull();
+});
+
+test('holding the target: within 5 % ok, within 10 % near, else off; nothing without a target', () => {
+    const step = (target) => ({i: 1, n: 2, left: 10, target: {power: null, speed: null, cadence: null, hr: null, ...target}});
+    expect(holdOf(point({power: 290, step: step({power: 300})}))).toBe('ok');
+    expect(holdOf(point({power: 275, step: step({power: 300})}))).toBe('near');
+    expect(holdOf(point({power: 200, step: step({power: 300})}))).toBe('off');
+    expect(holdOf(point({speed: 3.3, step: step({speed: 3.33})}))).toBe('ok');
+    expect(holdOf(point({step: null}))).toBeNull();
+});
+
+test('the coach grid: step, target, zones and climb on the tile; a tap opens it wide with the last 10 minutes', () => {
+    const now = Date.now();
+    mockLive.list = [
+        {beacon: 'b1', circle: 'c1', rider: 'p1', trail: [{lat: 52, lon: 5}],
+            history: [{t: now - 60_000, power: 250, hr: 140}, {t: now - 30_000, power: 280, hr: 150}, {t: now, power: 240, hr: 160}],
+            point: point({power: 240, step: {i: 4, n: 8, left: 80, target: {power: 300, speed: null, cadence: null, hr: null}}, zones: {hr: 3, power: 4}, climb: 210})},
+    ];
+    document.body.innerHTML = '<live-now></live-now>';
+    const el = document.querySelector('live-now');
+    let tile = el.querySelector('[data-beacon="b1"]');
+    expect(tile.textContent).toContain('Step 4/8');
+    expect(tile.textContent).toContain('1:20 left');
+    expect(tile.textContent).toContain('300 W');
+    expect(tile.textContent).toContain('Z4');
+    expect(tile.textContent).toContain('+210 m');
+    expect(tile.classList.contains('live-now__rider--off')).toBe(true);
+    expect(tile.querySelector('.live-now__spark')).toBeNull();
+    tile.click();
+    tile = el.querySelector('[data-beacon="b1"]');
+    expect(tile.getAttribute('aria-expanded')).toBe('true');
+    expect(tile.querySelectorAll('.live-now__spark polyline').length).toBe(2);
+    expect(tile.querySelector('route-map')).not.toBeNull();
 });
