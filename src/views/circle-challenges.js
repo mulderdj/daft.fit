@@ -69,10 +69,12 @@ function challengeArt(n) {
     return {art, badge: emblemSvg(c.rules, {size: 32})};
 }
 
+const JOINED_ICON = '<svg class="icon cc-joined__icon" aria-hidden="true"><use href="#icon-check"></use></svg>';
+
 /** Join, or that the rider did, for the tile's bar. @param {CircleNote} n */
 function joinHtml(n) {
     if(!challengeOf(n)) return '';
-    return joinedTo(n).mine ? `<span class="cc-joined">${esc(t('ccha.youJoined'))}</span>`
+    return joinedTo(n).mine ? `<span class="cc-joined">${JOINED_ICON}${esc(t('ccha.youJoined'))}</span>`
         : `<button type="button" class="btn btn--primary cc-join" data-join>${esc(t('ccha.join'))}</button>`;
 }
 
@@ -106,7 +108,7 @@ function challengeHtml(n, short = false) {
             ${r.description ? `<p class="cc-desc">${esc(r.description)}</p>` : ''}
             <p class="cc-count">${esc(count)}${short ? '' : `: ${esc(joined.map(j => whoOf(j)).join(', '))}`}</p>
         </div>
-        ${mine ? `<p class="cc-joined">${esc(t('ccha.youJoined'))}</p>`
+        ${mine ? `<p class="cc-joined">${JOINED_ICON}${esc(t('ccha.youJoined'))}</p>`
             : `<button type="button" class="btn btn--primary cc-join" data-join>${esc(t('ccha.join'))}</button>`}
     </div>${`<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(n.author ? whoOf(n) : '')}"${n.asset ? ` data-asset="${esc(JSON.stringify({sha256: n.asset.sha256, key: n.asset.key}))}"` : ''}></challenge-details>
     <challenge-standings data-circle="${esc(n.circle)}" data-event="${esc(JSON.stringify(c.event))}"></challenge-standings>`}`;

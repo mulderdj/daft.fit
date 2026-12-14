@@ -503,7 +503,8 @@ training-page:not([data-feed="circles"]) circle-feed { display: none; }
 .cc-title { font-weight: 700; font-size: var(--text-l, 1.1rem); }
 .cc-goals, .cc-desc, .cc-count { color: var(--muted); }
 .cc-join, .cc-joined { grid-column: 1 / -1; margin-top: .5rem; }
-.cc-joined { color: var(--good); font-weight: 600; }
+.cc-joined { display: inline-flex; align-items: center; gap: 0.25em; color: var(--good); font-weight: 600; }
+.cc-joined__icon { width: 1.1em; height: 1.1em; fill: currentColor; flex: none; }
 
 /* a tile's pictures: one square that scrolls (photos, then the route, then a challenge's picture) */
 .ms { position: relative; width: 100%; aspect-ratio: 1; border-radius: var(--radius, 8px); overflow: hidden; background: var(--surface-2, rgba(127, 127, 127, 0.15)); flex: none; }

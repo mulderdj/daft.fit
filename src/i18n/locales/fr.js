@@ -959,7 +959,7 @@ export const fr = Object.freeze({
     'ccha.make': 'Créer un nouveau défi',
     'ccha.sent': 'Défi publié dans le cercle',
     'ccha.join': 'Participer',
-    'ccha.youJoined': '✓ Inscrit',
+    'ccha.youJoined': 'Inscrit',
     'ccha.joinedToast': 'Vous participez : retrouvez-le sous Vous → Défis',
     'ccha.oneJoined': '1 participant',
     'ccha.nJoined': '{n} participants',
@@ -3074,4 +3074,6 @@ export const fr = Object.freeze({
     'sw.updateAfterRide': 'Mise à jour prête — rechargez après votre sortie.',
     'sw.updateReady': 'Mise à jour prête.',
     'sw.reload': 'Recharger',
+    'error.unexpected': 'Une erreur est survenue. Vos données locales sont en sécurité.',
+    'error.bootFailed': 'Impossible de démarrer DAFT.fit sur cet appareil. Rechargez l’application ou vérifiez le stockage.',
 });

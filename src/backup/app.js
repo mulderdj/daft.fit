@@ -24,7 +24,7 @@ const backups = createBackups({
     durable,
     idb,
     vault: connectors.vault,
-    app: '0.1.0',
+    app: typeof __DAFT_APP_VERSION__ === 'string' ? __DAFT_APP_VERSION__ : '0.0.0-dev',
     maxLogN: () => (platform.desktop ? MAX_NIP49_LOG_N : MOBILE_MAX_NIP49_LOG_N),
 });
 

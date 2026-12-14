@@ -775,6 +775,7 @@ mode-lock-toggle .mode-lock--toggle--icon {
     background-color: var(--bg);
     color: var(--ink);
     font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
     font-size: var(--text-xl);
     font-weight: var(--weight-bold);
     text-align: center;

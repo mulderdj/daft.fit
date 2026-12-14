@@ -40,7 +40,7 @@ function toggleShortcutsDialog() {
     dlg.innerHTML = `
         <div class="kb-dialog__head">
             <h2 id="kb-dialog-title" class="card__title">${t('kb.title')}</h2>
-            <button type="button" class="btn btn--icon" data-kb-close aria-label="${t('common.close')}">×</button>
+            <button type="button" class="btn btn--icon" data-kb-close aria-label="${t('common.close')}"><svg aria-hidden="true"><use href="#icon-close"></use></svg></button>
         </div>
         <dl class="kb-list">
             ${shortcuts().map(([k, desc]) => `<div><dt><kbd>${k}</kbd></dt><dd>${desc}</dd></div>`).join('')}

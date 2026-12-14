@@ -959,7 +959,7 @@ export const nl = Object.freeze({
     'ccha.make': 'Nieuwe uitdaging maken',
     'ccha.sent': 'Uitdaging in de kring geplaatst',
     'ccha.join': 'Doe mee',
-    'ccha.youJoined': '✓ Je doet mee',
+    'ccha.youJoined': 'Je doet mee',
     'ccha.joinedToast': 'Je doet mee: je vindt hem onder Jij → Uitdagingen',
     'ccha.oneJoined': '1 doet mee',
     'ccha.nJoined': '{n} doen mee',
@@ -3074,4 +3074,6 @@ export const nl = Object.freeze({
     'sw.updateAfterRide': 'Update klaar — herlaad na je rit.',
     'sw.updateReady': 'Update klaar.',
     'sw.reload': 'Herladen',
+    'error.unexpected': 'Er ging iets mis. Je lokale gegevens zijn veilig.',
+    'error.bootFailed': 'Kan DAFT.fit niet starten op dit apparaat. Herlaad de app of controleer de opslag.',
 });

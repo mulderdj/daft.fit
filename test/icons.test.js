@@ -15,7 +15,11 @@ function files(dir, ext) {
     });
 }
 
-const SOURCES = [path.join(ROOT, 'src/index.html'), ...files(path.join(ROOT, 'src/views'), ['.js'])];
+const SOURCES = [
+    path.join(ROOT, 'src/index.html'),
+    ...files(path.join(ROOT, 'src/views'), ['.js']),
+    ...files(path.join(ROOT, 'src/i18n/locales'), ['.js']),
+];
 const TEXT = Object.fromEntries(SOURCES.map(f => [path.relative(ROOT, f), fs.readFileSync(f, 'utf8')]));
 const LIST = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/icons/icons.json'), 'utf8')).material;
 const BRAND = fs.readdirSync(path.join(ROOT, 'src/icons/brand')).filter(f => f.endsWith('.svg')).map(f => f.slice(0, -4));

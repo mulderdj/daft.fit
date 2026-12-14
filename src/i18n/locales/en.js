@@ -959,7 +959,7 @@ export const en = Object.freeze({
     'ccha.make': 'Make a new challenge',
     'ccha.sent': 'Challenge posted to the circle',
     'ccha.join': 'Join',
-    'ccha.youJoined': '✓ Joined',
+    'ccha.youJoined': 'Joined',
     'ccha.joinedToast': 'Joined: find it under You → Challenges',
     'ccha.oneJoined': '1 joined',
     'ccha.nJoined': '{n} joined',
@@ -3074,4 +3074,6 @@ export const en = Object.freeze({
     'sw.updateAfterRide': 'Update ready — reload after your ride.',
     'sw.updateReady': 'Update ready.',
     'sw.reload': 'Reload',
+    'error.unexpected': 'Something went wrong. Your local data is safe.',
+    'error.bootFailed': 'Could not start DAFT.fit on this device. Reload the app or check browser storage.',
 });

@@ -1,7 +1,7 @@
 {
     "name": "DAFT.fit",
     "short_name": "DAFT.fit",
-    "description": "Indoor cycling and training, on your own server",
+    "description": "Local-first indoor cycling and training",
     "start_url": "/",
     "display": "standalone",
     "orientation": "any",
