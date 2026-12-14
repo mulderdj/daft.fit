@@ -12,7 +12,7 @@ import { db } from './db.js';
 import { t } from './i18n/index.js';
 import { isRun } from './activity-kind.js';
 import { LocalStorageItem } from './storage/local-storage.js';
-import { liveBeacon, shareCircles } from './daft-backend/index.js';
+import { liveBeacon, shareCircles, sharePosts } from './daft-backend/index.js';
 
 // a fix older than this is not where the rider is now
 const FIX_FRESH_MS = 10_000;
@@ -96,6 +96,25 @@ export function startLive(circle) {
 }
 
 export const stopLive = () => liveBeacon.stop();
+
+/**
+ * What the Play menu offers: the circles the rider can share with, whether a
+ * beacon is on (and to which circle), and how many private areas they have.
+ */
+export function liveChoices() {
+    /** @type {{id: string, name: string}[]} */
+    let circles = [];
+    try { circles = shareCircles.liveKeys().map(k => ({id: k.circle, name: shareCircles.get(k.circle)?.name ?? ''})); } catch { /* not started */ }
+    let zones = 1;
+    try { zones = sharePosts.getSettings().zones.length; } catch { /* no settings yet */ }
+    const s = liveBeacon.sending();
+    return {sending: s ? {...s, name: shareCircles.get(s.circle)?.name ?? ''} : null, circles, zones};
+}
+
+// the badge on Play and on the You pill follow this
+xf.sub('live:changed', (/** @type {string} */ what) => { if(what === 'sending') xf.dispatch('live:state', liveChoices().sending); });
+// the You pill's live badge asks to stop
+xf.sub('ui:live-stop', () => stopLive());
 
 // ---------- following ----------
 

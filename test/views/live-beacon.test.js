@@ -27,39 +27,57 @@ jest.mock('../../src/daft-backend/index.js', () => ({
 }));
 
 import { xf } from '../../src/functions.js';
-import '../../src/views/live-beacon-control.js';
+import '../../src/views/activity-kind-select.js';
+import '../../src/views/rider-menu.js';
 import '../../src/views/live-now.js';
 import { isPinned, notifiesFor, setCirclePref } from '../../src/live-share.js';
 
 afterEach(() => { document.body.innerHTML = ''; mockLive.sending = null; mockLive.list = []; mockZones.n = 0; });
 
-test('the control picks a circle, then shows the pill with Stop sharing', () => {
-    document.body.innerHTML = '<live-beacon-control></live-beacon-control>';
-    const el = document.querySelector('live-beacon-control');
-    expect(el.hidden).toBe(false);
-    expect(el.textContent).toContain('Share Live Beacon');
-    el.querySelector('[data-live-act="menu"]').click();
-    expect([...el.querySelectorAll('[data-live-act="start"]')].map(b => b.textContent)).toEqual(['Tuesday crew', 'Club']);
-    expect(el.textContent).toContain('no private areas');
-    el.querySelector('[data-circle="c1"]').click();
+function mountPlay() {
+    document.body.innerHTML = `<div id="watch-start" role="button" tabindex="0"><span data-kind-badge></span></div><activity-kind-select></activity-kind-select>`;
+    const start = document.querySelector('#watch-start');
+    const open = () => start.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}));
+    return {start, menu: document.querySelector('.kind-menu'), open};
+}
+
+test('the Play menu offers the circles to share with, then Stop sharing; Play and the You pill go red while live', () => {
+    const {start, menu, open} = mountPlay();
+    document.body.insertAdjacentHTML('beforeend', '<rider-menu></rider-menu>');
+    const badge = document.querySelector('[data-live-badge]');
+    expect(badge.hidden).toBe(true);
+    open();
+    expect(menu.textContent).toContain('Share Live Beacon');
+    expect([...menu.querySelectorAll('[data-live-act="start"]')].map(b => b.textContent.trim())).toEqual(['Tuesday crew', 'Club']);
+    expect(menu.textContent).toContain('no private areas');
+    menu.querySelector('[data-circle="c1"]').click();
     expect(mockLive.start).toHaveBeenCalledWith('c1');
-    expect(el.textContent).toContain('Live with Tuesday crew');
-    el.querySelector('[data-live-act="menu"]').click();
-    el.querySelector('[data-live-act="stop"]').click();
+    xf.dispatch('live:changed', 'sending');
+    expect(start.dataset.live).toBe('1');
+    expect(badge.hidden).toBe(false);
+    expect(badge.getAttribute('aria-label')).toBe('Live with Tuesday crew');
+    open();
+    expect(menu.textContent).toContain('Live with Tuesday crew');
+    menu.querySelector('[data-live-act="stop"]').click();
     expect(mockLive.stop).toHaveBeenCalled();
-    expect(el.textContent).toContain('Share Live Beacon');
+    xf.dispatch('live:changed', 'sending');
+    expect(start.dataset.live).toBeUndefined();
+    expect(badge.hidden).toBe(true);
 });
 
-test('the pill says when the place is hidden; no tip once a private area exists', () => {
+test('during a paused ride the menu offers only the live part; the You badge says when the place is hidden', () => {
     mockZones.n = 1;
+    const {menu, open} = mountPlay();
+    document.body.insertAdjacentHTML('beforeend', '<rider-menu></rider-menu>');
+    xf.dispatch('db:watchStatus', {watchStatus: 'paused'});
+    open();
+    expect(menu.hidden).toBe(false);
+    expect(menu.querySelector('[data-kind]')).toBeNull();
+    expect(menu.textContent).not.toContain('no private areas');
     mockLive.sending = {circle: 'c2', hidden: true};
-    document.body.innerHTML = '<live-beacon-control></live-beacon-control>';
-    const el = document.querySelector('live-beacon-control');
-    expect(el.textContent).toContain('Live with Club · location hidden');
-    mockLive.sending = null;
     xf.dispatch('live:changed', 'sending');
-    el.querySelector('[data-live-act="menu"]').click();
-    expect(el.textContent).not.toContain('no private areas');
+    expect(document.querySelector('[data-live-badge]').getAttribute('aria-label')).toBe('Live with Club · location hidden');
+    xf.dispatch('db:watchStatus', {watchStatus: 'stopped'});
 });
 
 const point = (over = {}) => ({status: 'live', seq: 1, t: Date.now(), pos: {lat: 52, lon: 5}, speed: 8, power: 240, hr: 150, cadence: 90, dist: 12_300, elapsed: 1800, sport: 'cycling', ...over});

@@ -29,7 +29,6 @@ import './workout-graph.js';
 import './moxy-graph.js';
 import './watch.js';
 import './activity-kind-select.js';
-import './live-beacon-control.js';
 import './pace-value.js';
 import './toast.js';
 import './sensor-dropout.js';

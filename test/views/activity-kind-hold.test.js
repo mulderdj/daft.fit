@@ -7,6 +7,7 @@
 // opens once the activity has started.
 //
 import { jest } from '@jest/globals';
+jest.mock('../../src/live-share.js', () => ({liveChoices: () => ({sending: null, circles: [], zones: 1}), startLive: () => null, stopLive: () => {}}));
 import { xf } from '../../src/functions.js';
 import { db } from '../../src/db.js';
 import '../../src/views/activity-kind-select.js';

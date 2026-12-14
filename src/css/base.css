@@ -245,127 +245,76 @@ body:has(#home-page.active)::before { display: none; }
     flex: none;
 }
 
-/* Live Beacon: a pill beside Start, with its circle picker or Stop above it */
-.app-bar__live-beacon {
-    position: relative;
-    flex: none;
-    min-width: 0;
-}
-
-.live-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-height: 48px;
-    max-width: 14rem;
-    padding: 0 var(--space-3);
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-pill);
-    background: none;
-    color: var(--ink);
-    font: inherit;
-    cursor: pointer;
-}
-
-.live-pill--on {
+/* Live Beacon: in the Play menu; while live, Play's badge and a badge on the You pill go red */
+.app-bar #watch-start[data-live="1"] .watch-start__kind {
     background-color: var(--danger);
     border-color: var(--danger);
     color: var(--on-danger);
 }
 
-.live-pill__icon {
-    width: 18px;
-    height: 18px;
-    flex: none;
-    fill: currentColor;
+.kind-menu__sep {
+    height: var(--line-w);
+    margin: var(--space-1) 0;
+    background-color: var(--line);
 }
 
-.live-pill__text {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-/* riding: the pill takes the free width; before a ride on a phone, only its icon */
-.app-bar[data-mode="riding"] .app-bar__live-beacon {
-    flex: 0 1 auto;
-}
-
-.app-bar[data-mode="riding"] .live-pill {
-    max-width: min(22rem, calc(100vw - 7rem));
-}
-
-@media (max-width: 699px) {
-    .app-bar:not([data-mode="riding"]) .live-pill {
-        justify-content: center;
-        width: 48px;
-        padding: 0;
-    }
-
-    .app-bar:not([data-mode="riding"]) .live-pill__text {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-    }
-}
-
-.live-menu {
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + var(--space-2));
-    z-index: 50;
-    display: grid;
-    width: max-content;
-    min-width: 14rem;
-    max-width: min(20rem, calc(100vw - 2 * var(--space-2)));
-    padding: var(--space-2);
-    background-color: var(--surface);
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-m);
-    box-shadow: var(--shadow);
-}
-
-.live-menu__title {
+.kind-menu__title {
     margin: 0;
     padding: var(--space-1) var(--space-3);
     font-weight: 600;
 }
 
-.live-menu__item {
-    min-height: 48px;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: var(--radius-m);
-    background: none;
-    color: var(--ink);
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-}
-
-.live-menu__item:hover,
-.live-menu__item:focus-visible {
-    background-color: var(--surface-2);
-}
-
-.live-menu__note {
+.kind-menu__note {
     margin: 0;
     padding: var(--space-2) var(--space-3);
+    max-width: 18rem;
     color: var(--ink-2, var(--ink));
     font: inherit;
     font-size: var(--text-s, 0.875rem);
     text-align: start;
 }
 
-button.live-menu__tip {
+button.kind-menu__tip {
     min-height: 48px;
     border: 0;
     background: none;
     cursor: pointer;
     text-decoration: underline;
+}
+
+rider-menu {
+    position: relative;
+}
+
+.rm--live {
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 2px solid var(--bg);
+    border-radius: var(--radius-pill);
+    background-color: var(--danger);
+    color: var(--on-danger);
+    cursor: pointer;
+}
+
+/* a 48 px target around the small badge */
+.rm--live::before {
+    content: "";
+    position: absolute;
+    inset: -13px;
+}
+
+.rm--live[hidden] {
+    display: none;
+}
+
+.rm--live svg {
+    fill: currentColor;
 }
 
 .app-bar__live {
