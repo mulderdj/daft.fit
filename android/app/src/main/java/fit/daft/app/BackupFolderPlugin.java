@@ -17,7 +17,9 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -44,17 +46,70 @@ public class BackupFolderPlugin extends Plugin {
     private static final String PREFS = "daftfit.backup";
     private static final String TREE = "tree";
     private static final String MIME = "application/octet-stream";
-    private static final int MAX_CHUNK = 1024 * 1024;
+    static final int MAX_CHUNK = 1024 * 1024;
     private static final Pattern NAME = Pattern.compile("^daft-[a-z0-9-]+-[0-9a-f]{8}-\\d{4}-\\d{2}-\\d{2}-\\d{6}(-before-restore)?\\.daftbackup$");
 
     private static final class Open {
         final Uri doc;
         final String name;
         final OutputStream out;
-        Open(Uri doc, String name, OutputStream out) { this.doc = doc; this.name = name; this.out = out; }
+        final Runnable deletePart;
+        Open(Uri doc, String name, OutputStream out, Runnable deletePart) {
+            this.doc = doc;
+            this.name = name;
+            this.out = out;
+            this.deletePart = deletePart;
+        }
+        void closeAndDelete() {
+            try { out.close(); } catch (Exception ignored) {}
+            if (deletePart != null) {
+                try { deletePart.run(); } catch (Exception ignored) {}
+            }
+        }
     }
 
     private final Map<String, Open> open = new HashMap<>();
+
+    static boolean isValidBackupName(String name) {
+        return name != null && NAME.matcher(name).matches();
+    }
+
+    static boolean isValidChunkSize(int size) {
+        return size >= 0 && size <= MAX_CHUNK;
+    }
+
+    static String extractLabel(String id) {
+        if (id == null) return null;
+        int colon = id.indexOf(':');
+        String path = colon >= 0 ? id.substring(colon + 1) : id;
+        return path.isEmpty() ? id : path;
+    }
+
+    void trackOpenForTest(String id, String name, OutputStream out, Runnable deletePart) {
+        synchronized (open) { open.put(id, new Open(null, name, out, deletePart)); }
+    }
+
+    int openCountForTest() {
+        synchronized (open) { return open.size(); }
+    }
+
+    void closeAllOpen() {
+        List<Open> pending;
+        synchronized (open) {
+            if (open.isEmpty()) return;
+            pending = new ArrayList<>(open.values());
+            open.clear();
+        }
+        for (Open f : pending) {
+            f.closeAndDelete();
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        closeAllOpen();
+        super.handleOnDestroy();
+    }
 
     private SharedPreferences prefs() {
         return getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
@@ -77,10 +132,7 @@ public class BackupFolderPlugin extends Plugin {
 
     private String label(Uri tree) {
         if (tree == null) return null;
-        String id = DocumentsContract.getTreeDocumentId(tree);
-        int colon = id.indexOf(':');
-        String path = colon >= 0 ? id.substring(colon + 1) : id;
-        return path.isEmpty() ? id : path;
+        return extractLabel(DocumentsContract.getTreeDocumentId(tree));
     }
 
     /** name -> document uri, for files directly in the folder */
@@ -98,7 +150,7 @@ public class BackupFolderPlugin extends Plugin {
 
     private String checkName(PluginCall call) {
         String name = call.getString("name");
-        if (name == null || !NAME.matcher(name).matches()) { call.reject("Not a backup file name."); return null; }
+        if (!isValidBackupName(name)) { call.reject("Not a backup file name."); return null; }
         return name;
     }
 
@@ -161,7 +213,10 @@ public class BackupFolderPlugin extends Plugin {
             OutputStream out = cr.openOutputStream(doc, "w");
             if (out == null) { call.reject("Could not open the backup file."); return; }
             String id = UUID.randomUUID().toString();
-            synchronized (open) { open.put(id, new Open(doc, name, out)); }
+            Runnable deletePart = () -> {
+                try { DocumentsContract.deleteDocument(cr, doc); } catch (Exception ignored) {}
+            };
+            synchronized (open) { open.put(id, new Open(doc, name, out, deletePart)); }
             JSObject ret = new JSObject();
             ret.put("id", id);
             call.resolve(ret);
@@ -186,7 +241,7 @@ public class BackupFolderPlugin extends Plugin {
         if (data == null) { call.reject("data is required"); return; }
         try {
             byte[] bytes = Base64.decode(data, Base64.NO_WRAP);
-            if (bytes.length > MAX_CHUNK) { call.reject("Chunk too large."); return; }
+            if (!isValidChunkSize(bytes.length)) { call.reject("Chunk too large."); return; }
             f.out.write(bytes);
             call.resolve();
         } catch (Exception e) {
@@ -216,8 +271,7 @@ public class BackupFolderPlugin extends Plugin {
         Open f;
         synchronized (open) { f = id == null ? null : open.remove(id); }
         if (f != null) {
-            try { f.out.close(); } catch (Exception ignored) {}
-            try { DocumentsContract.deleteDocument(getContext().getContentResolver(), f.doc); } catch (Exception ignored) {}
+            f.closeAndDelete();
         }
         call.resolve();
     }

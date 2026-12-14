@@ -51,6 +51,7 @@
 .btn--danger:hover { border-color: var(--danger); }
 
 .btn--icon {
+    flex: none;
     width: var(--tap);
     padding: 0;
     border-radius: var(--radius-pill);
@@ -1096,6 +1097,14 @@ dialog.dialog {
     --slim-hit: 12px;
 }
 
+@media (pointer: coarse) {
+    :root { --slim-hit: max(12px, calc((var(--tap) - var(--slim-h)) / 2)); }
+}
+
+html.is-native-app {
+    --slim-hit: max(12px, calc((var(--tap) - var(--slim-h)) / 2));
+}
+
 .chip-select__select,
 route-map .rm-ctrl,
 .it-modes .segmented__opt {
@@ -1287,14 +1296,14 @@ dialog.picker[open] {
 .picker__navbtn {
     display: grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--tap);
+    height: var(--tap);
     border-radius: 50%;
 }
 .picker__navbtn svg { width: 24px; height: 24px; fill: currentColor; }
 .picker__navbtn:disabled { opacity: 0.3; cursor: default; }
 .picker__month {
-    min-height: 44px;
+    min-height: var(--tap);
     padding: 0 var(--space-3);
     border-radius: var(--radius-pill);
     font-size: var(--text-s);
@@ -1329,8 +1338,8 @@ dialog.picker[open] {
 }
 .picker__days > span { display: grid; place-items: center; width: 100%; }
 .picker__day {
-    width: 44px;
-    height: 44px;
+    width: var(--tap);
+    height: var(--tap);
     max-width: 100%;
     border-radius: 50%;
     font-size: var(--text-s);
@@ -1359,7 +1368,7 @@ dialog.picker[open] {
     overscroll-behavior: contain;
 }
 .picker__year {
-    min-height: 44px;
+    min-height: var(--tap);
     border-radius: var(--radius-pill);
     font-size: var(--text-s);
     font-weight: var(--weight-medium);

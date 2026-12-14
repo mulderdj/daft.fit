@@ -27,6 +27,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
@@ -50,7 +51,7 @@ jobs:
       - run: xvfb-run -a npm run test:electron
 
   android:
-    name: Android unit tests (PhoneLink)
+    name: Android unit tests
     runs-on: ubuntu-latest
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: 1
@@ -79,13 +80,17 @@ jobs:
 
   # every page at phone, tablet and desktop sizes, dark, light and outdoor, with the
   # simulated rider: console errors, sideways scrolling, small tap targets, text out
-  # of its tile, ride data lost on rotating (test/visual/check.js). Pull requests and
-  # by hand only: about 8 minutes, and each push already runs the rest twice.
+  # of its tile, ride data lost on rotating (test/visual/check.js). Runs on PRs, main,
+  # and manual dispatch across all three locales in parallel.
   visual:
-    name: Visual checks (every page, size and theme)
-    if: github.event_name != 'push'
+    name: Visual checks (${{ matrix.lang }})
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, fr, nl]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       # the Chrome the runner comes with (playwright-core brings no browser)
@@ -105,10 +110,10 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://localhost:1234/ > /dev/null && exit 0; sleep 1; done
           cat vite.log; exit 1
       - name: Visual checks
-        run: npm run check:visual -- --url http://localhost:1234 --langs en
+        run: npm run check:visual -- --url http://localhost:1234 --langs ${{ matrix.lang }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: visual-check-screenshots
+          name: visual-check-screenshots-${{ matrix.lang }}
           path: test/visual/out
           retention-days: 3

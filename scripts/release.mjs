@@ -27,6 +27,12 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const version = pkg.version;
 const OUT = path.join(ROOT, 'release', version);
 const BUILDER = path.join(ROOT, 'release', '.builder');
+const rawReleaseMode = (process.env.DAFT_RELEASE_MODE ?? '').trim();
+const releaseMode = rawReleaseMode === '' ? 'dev' : rawReleaseMode;
+if(releaseMode !== 'dev' && releaseMode !== 'release') {
+    console.error(`Invalid DAFT_RELEASE_MODE "${releaseMode}" (use "release" or "dev")`);
+    process.exit(2);
+}
 
 const arg = process.argv.indexOf('--only');
 const sumsOnly = process.argv.includes('--sums-only');
@@ -59,7 +65,7 @@ const builds = {
         copy(path.join(ROOT, 'docker-compose.yml'), 'docker-compose.yml');
     },
     android() {
-        if(process.env.DAFT_ANDROID_RELEASE === '1') {
+        if(process.env.DAFT_ANDROID_RELEASE === '1' || releaseMode === 'release') {
             run('npm run -s android:apk:release');
             copy(path.join(ROOT, 'android/app/build/outputs/apk/release/app-release.apk'), name('android.apk'));
             return;
@@ -74,6 +80,9 @@ const builds = {
         for(const f of fromBuilder(/linux-x86_64\.(AppImage|rpm)$/)) copy(f, path.basename(f));
     },
     windows() {
+        if(releaseMode === 'release' && !process.env.CSC_LINK) {
+            console.warn('Warning: DAFT_RELEASE_MODE=release without CSC_LINK — Windows artifacts will be unsigned.');
+        }
         // a wineserver left from an earlier run makes every wine call hang
         // the installer only on Windows: making its uninstaller fails under Wine
         const targets = process.platform === 'win32' ? 'nsis portable zip' : 'portable zip';
@@ -94,13 +103,24 @@ for(const t of ALL.filter(x => only.includes(x))) {
 }
 
 // checksums and what this is
-const files = fs.readdirSync(OUT, {withFileTypes: true}).filter(e => e.isFile() && e.name !== 'SHA256SUMS' && e.name !== 'BUILD.txt').map(e => e.name).sort();
+const IGNORED_META = new Set(['SHA256SUMS', 'SHA256SUMS.asc', 'BUILD.txt']);
+const files = fs.readdirSync(OUT, {withFileTypes: true}).filter(e => e.isFile() && !IGNORED_META.has(e.name)).map(e => e.name).sort();
 const sums = files.map(f => `${crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, f))).digest('hex')}  ${f}`);
-fs.writeFileSync(path.join(OUT, 'SHA256SUMS'), sums.join('\n') + '\n');
+const sumsPath = path.join(OUT, 'SHA256SUMS');
+fs.writeFileSync(sumsPath, sums.join('\n') + '\n');
+const gpgKey = (process.env.DAFT_GPG_KEY ?? '').trim();
+if(gpgKey) {
+    const ascPath = path.join(OUT, 'SHA256SUMS.asc');
+    const signed = spawnSync('gpg', ['--batch', '--yes', '--armor', '--detach-sign', '--local-user', gpgKey, '--output', ascPath, sumsPath], {stdio: 'inherit'});
+    if(signed.status !== 0) {
+        console.error(`Failed to sign ${sumsPath} with GPG key "${gpgKey}"`);
+        process.exit(signed.status || 1);
+    }
+}
 const commit = execSync('git rev-parse --short HEAD', {cwd: ROOT}).toString().trim();
 const dirty = execSync('git status --porcelain', {cwd: ROOT}).toString().trim() ? ' (with uncommitted changes)' : '';
 fs.writeFileSync(path.join(OUT, 'BUILD.txt'), [
-    `DAFT.fit ${version} (dev build)`,
+    releaseMode === 'release' ? `DAFT.fit ${version}` : `DAFT.fit ${version} (dev build)`,
     `commit ${commit}${dirty}, built ${new Date().toISOString()}`,
     sumsOnly ? `files: ${files.length} (see SHA256SUMS)` : `this run built: ${done.join(", ")} (earlier runs may have left more files: see SHA256SUMS)`,
     '',

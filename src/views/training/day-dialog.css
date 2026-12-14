@@ -16,10 +16,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-2);
 }
 
 .dd-head .card__title {
     margin: 0;
+    min-width: 0;
 }
 
 .dd-sub {
@@ -79,8 +81,8 @@
 }
 
 .dd-rpe {
-    min-width: var(--tap, 44px);
-    min-height: var(--tap, 44px);
+    min-width: var(--tap, 48px);
+    min-height: var(--tap, 48px);
     border: 1px solid var(--border-control, var(--line));
     border-radius: var(--radius-s, 8px);
     background-color: var(--surface-2);
