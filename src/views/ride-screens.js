@@ -517,7 +517,7 @@ class RideScreens extends HTMLElement {
             grid: {
                 maxW: GRID_COLS,
                 maxH: MAX_ROW_SPAN,
-                boundsOf: id => boundsFor(id, 'ride'),
+                boundsOf: id => boundsFor(id, 'ride', this.layoutName),
                 widthOf: t => widthFor(t, this.layoutName, 'ride'),
                 heightOf: t => heightFor(t, 'ride'),
                 sizeForWidth: w => sizeForWidth(w, 'ride'),

@@ -847,10 +847,16 @@ mode-lock-toggle .mode-lock--toggle--icon {
     .ride__stats-tile {
         min-height: 0;
     }
+}
 
-    .ride__stats {
+/* the statistics panels side by side once their tile is wide enough for two
+   (whatever the screen: a stats tile made narrow pages them again) */
+.ride .ride__stats-tile { container-type: inline-size; }
+
+@container (min-width: 560px) {
+    .ride .ride__stats {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
         align-content: start;
         gap: var(--space-3);
         overflow-x: hidden;
@@ -859,12 +865,12 @@ mode-lock-toggle .mode-lock--toggle--icon {
         scrollbar-width: thin;
     }
 
-    .ride__stats > .panel {
+    .ride .ride__stats > .panel {
         padding-bottom: var(--space-3);
         overflow: visible;
     }
 
-    .ride__pager {
+    .ride .ride__pager {
         display: none;
     }
 }

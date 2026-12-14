@@ -142,9 +142,19 @@ describe('the grid & resize bounds', () => {
         expect(spanFor('small', 3)).toBe(1);
         expect(spanFor('wide', 3)).toBe(2);
         expect(spanFor('large', 5)).toBe(5);
-        expect(boundsFor('chart', 'ride')).toEqual({minW: 6, maxW: 12, minH: 2, maxH: 6});
+        expect(boundsFor('chart', 'ride')).toEqual({minW: 4, maxW: 12, minH: 2, maxH: 6});
+        expect(boundsFor('stats', 'ride')).toEqual({minW: 3, maxW: 12, minH: 2, maxH: 6});
+        // on a PC or tablet, half as wide still fits the value
+        expect(boundsFor('cadence', 'ride', 'desktop').minW).toBe(1);
+        expect(boundsFor('elapsed-time', 'ride', 'desktop').minW).toBe(2);
+        expect(boundsFor('power', 'ride', 'tablet').minW).toBe(2);
+        expect(boundsFor('ind-hr', 'ride', 'tv').minW).toBe(2);
+        expect(boundsFor('chart', 'ride', 'desktop').minW).toBe(3);
+        expect(boundsFor('stats', 'ride', 'desktop').minW).toBe(2);
+        expect(boundsFor('cadence', 'ride', 'phone').minW).toBe(2);
+        expect(boundsFor('cadence', 'ride', 'phone-landscape').minW).toBe(2);
         expect(boundsFor('cadence', 'ride')).toEqual({minW: 2, maxW: 12, minH: 1, maxH: 4});
-        expect(clampSpan('chart', 2, 1, 'ride')).toEqual({w: 6, h: 2});
+        expect(clampSpan('chart', 2, 1, 'ride')).toEqual({w: 4, h: 2});
         expect(clampSpan('cadence', 20, 9, 'ride')).toEqual({w: 12, h: 4});
         expect(clampSpan('chart', 10, 3, 'ride', 6)).toEqual({w: 6, h: 3});
     });
