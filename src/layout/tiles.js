@@ -25,13 +25,15 @@ const MAX_ROW_SPAN = 6;
 const NUMBER = ['small', 'wide', 'large'];
 const GRAPH = ['wide', 'large'];
 
-const NUM_BOUNDS  = {minW: 2, maxW: 12, minH: 1, maxH: 4};
-const TIME_BOUNDS = {minW: 3, maxW: 12, minH: 1, maxH: 3};
-const HERO_BOUNDS = {minW: 3, maxW: 12, minH: 1, maxH: 4};
-const IND_BOUNDS  = {minW: 4, maxW: 12, minH: 1, maxH: 3};
-const PLOT_BOUNDS = {minW: 4, maxW: 12, minH: 2, maxH: 6};
+// minW: on a phone, where a column is ~30px; minWLarge: on a PC or tablet,
+// where a column is ~100px and half as many still fit the value
+const NUM_BOUNDS  = {minW: 2, minWLarge: 1, maxW: 12, minH: 1, maxH: 4};
+const TIME_BOUNDS = {minW: 3, minWLarge: 2, maxW: 12, minH: 1, maxH: 3};
+const HERO_BOUNDS = {minW: 3, minWLarge: 2, maxW: 12, minH: 1, maxH: 4};
+const IND_BOUNDS  = {minW: 4, minWLarge: 2, maxW: 12, minH: 1, maxH: 3};
+const PLOT_BOUNDS = {minW: 4, minWLarge: 3, maxW: 12, minH: 2, maxH: 6};
 // the statistics: narrow, its panels page; wide, they sit side by side
-const STATS_BOUNDS = {minW: 3, maxW: 12, minH: 2, maxH: 6};
+const STATS_BOUNDS = {minW: 3, minWLarge: 2, maxW: 12, minH: 2, maxH: 6};
 
 const RIDE_TILES = [
     {id: 'power',                 cat: 'power', sizes: NUMBER, size: 'large', ...HERO_BOUNDS},
@@ -237,11 +239,14 @@ function clampInt(v, min, max) {
     return Number.isInteger(v) && v >= min && v <= max ? v : null;
 }
 
-function boundsFor(id, kind = 'ride') {
+/** @param {string} id @param {string} [kind] 'ride' or 'training' @param {string} [layoutName] a large screen allows narrower ride tiles */
+function boundsFor(id, kind = 'ride', layoutName = 'phone') {
+    /** @type {any} */
     const def = kind === 'training' ? CARD_BY_ID.get(id) : RIDE_BY_ID.get(id);
     if(!def) return {minW: 2, maxW: GRID_COLS, minH: 1, maxH: MAX_ROW_SPAN};
+    const large = kind === 'ride' && screenClass(layoutName) === 'large' && Number.isInteger(def.minWLarge);
     return {
-        minW: def.minW ?? 2,
+        minW: large ? def.minWLarge : def.minW ?? 2,
         maxW: def.maxW ?? GRID_COLS,
         minH: def.minH ?? 1,
         maxH: def.maxH ?? MAX_ROW_SPAN,
