@@ -498,6 +498,7 @@ export const fr = Object.freeze({
     'follow.earlierGo': 'Partager',
     'follow.earlierBusy': 'Partage {done} sur {total}…',
     'follow.earlierDone': '{shared} partagées, {skipped} déjà partagées, {failed} en échec.',
+    'follow.noMutualHint': 'Les abonnements mutuels sont les cyclistes que vous suivez et qui vous suivent. Dès que l’un d’eux le fait, une étiquette Mutuel apparaît à côté de son nom.',
     'follow.noneMutual': 'Pas encore d’abonnement mutuel',
     'follow.loading': 'Recherche de nouvelles sorties…',
     'follow.nothing': 'Pas encore de sortie publique des personnes que vous suivez.',

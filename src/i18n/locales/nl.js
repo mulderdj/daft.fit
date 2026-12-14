@@ -498,6 +498,7 @@ export const nl = Object.freeze({
     'follow.earlierGo': 'Delen',
     'follow.earlierBusy': 'Bezig met {done} van {total}…',
     'follow.earlierDone': '{shared} gedeeld, {skipped} al gedeeld, {failed} mislukt.',
+    'follow.noMutualHint': 'Wederzijds volgend zijn rijders die jij volgt en die jou terug volgen. Zodra iemand dat doet, staat Wederzijds naast hun naam.',
     'follow.noneMutual': 'Nog niemand volgt je terug',
     'follow.loading': 'Nieuwe ritten zoeken…',
     'follow.nothing': 'Nog geen openbare ritten van wie je volgt.',

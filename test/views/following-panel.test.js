@@ -20,8 +20,9 @@ jest.mock('../../src/daft-backend/index.js', () => ({
         unfollow: jest.fn(async pubkey => { mockFollows.splice(mockFollows.findIndex(f => f.pubkey === pubkey), 1); }),
     },
     sharePosts: {getSettings: () => ({defaultAudience: 'mutual'})},
-    shareCircles: {isMutual: () => false, mutualId: () => 'm1', mutuals: () => ['x']},
+    shareCircles: {isMutual: () => false, mutualId: () => 'm1', mutuals: () => mockMutuals},
 }));
+const mockMutuals = ['x'];
 const mockShareEarlier = jest.fn(async ({onProgress}) => { onProgress(0, 2); onProgress(2, 2); return {shared: 2, skipped: 1, failed: 0}; });
 jest.mock('../../src/views/share-actions.js', () => ({shareEarlier: (o) => mockShareEarlier(o)}));
 
@@ -75,4 +76,14 @@ test('Share earlier rides: mutual followers by default, the period chosen, then 
     expect(mockShareEarlier).toHaveBeenCalledWith(expect.objectContaining({audience: 'mutual', days: 90}));
     expect(el.textContent).toContain('Shared 2, already shared 1, failed 0.');
     expect(el.querySelector('[name="earlier-days"]').value).toBe('90');
+});
+
+test('no mutual followers yet: the option shows, greyed out, with why', () => {
+    mockMutuals.length = 0;
+    const el = mount();
+    const opt = el.querySelector('[name="earlier-to"] option[value="mutual"]');
+    expect(opt.disabled).toBe(true);
+    expect(el.querySelector('[name="earlier-to"]').value).toBe('public');
+    expect(el.textContent).toContain('who follow you back');
+    mockMutuals.push('x');
 });

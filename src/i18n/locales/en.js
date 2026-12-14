@@ -498,6 +498,7 @@ export const en = Object.freeze({
     'follow.earlierGo': 'Share',
     'follow.earlierBusy': 'Sharing {done} of {total}…',
     'follow.earlierDone': 'Shared {shared}, already shared {skipped}, failed {failed}.',
+    'follow.noMutualHint': 'Mutual followers are riders you follow who follow you back. Once one does, a Mutual tag shows next to their name.',
     'follow.noneMutual': 'No mutual followers yet',
     'follow.loading': 'Looking for new rides…',
     'follow.nothing': 'No public rides from the riders you follow yet.',

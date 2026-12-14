@@ -86,7 +86,7 @@ class FollowingPanel extends HTMLElement {
             <p class="rm--note">${esc(t('follow.earlierHint'))}</p>
             <div class="rm--inline">
                 <select class="input" name="earlier-to" aria-label="${esc(t('follow.earlierWho'))}">
-                    ${mutual ? `<option value="mutual"${pub ? '' : ' selected'}>${esc(t('follow.mutualAudience'))}</option>` : ''}
+                    <option value="mutual"${mutual ? (pub ? '' : ' selected') : ' disabled'}>${esc(t('follow.mutualAudience'))}${mutual ? '' : ` (${esc(t('follow.noneMutual'))})`}</option>
                     <option value="public"${pub || !mutual ? ' selected' : ''}>${esc(t('share.audience.public'))}</option>
                 </select>
                 <select class="input" name="earlier-days" aria-label="${esc(t('follow.earlierPeriod'))}">
@@ -94,6 +94,7 @@ class FollowingPanel extends HTMLElement {
                 </select>
                 <button type="button" class="btn rm--btn" data-follow-act="earlier"${this.busy ? ' disabled' : ''}>${esc(t('follow.earlierGo'))}</button>
             </div>
+            ${mutual ? '' : `<p class="rm--note">${esc(t('follow.noMutualHint'))}</p>`}
             ${this.earlierNote ? `<p class="rm--note" role="status">${esc(this.earlierNote)}</p>` : ''}`;
     }
 
