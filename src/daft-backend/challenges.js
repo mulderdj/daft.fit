@@ -270,7 +270,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
           // when an edited version replaced an earlier one (its created_at, unix s), by coordinate
           ...(s.revised && typeof s.revised === 'object' ? { revised: s.revised } : {}),
           // the rider's own efforts on a one-ride challenge, by coordinate, newest first
-          ...(s.efforts && typeof s.efforts === 'object' ? { efforts: s.efforts } : {}),
+          ...(s.efforts && typeof s.efforts === 'object' && !Array.isArray(s.efforts) ? { efforts: s.efforts } : {}),
         };
       }
     } catch { /* start again */ }
@@ -346,6 +346,8 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     if (!old || old.event.created_at < c.event.created_at) {
       // an edit: medals earned before it were earned under the earlier rules
       if (old) s.revised = { ...(s.revised ?? {}), [c.coordinate]: c.event.created_at };
+      // efforts on an earlier segment or workout don't compare with the new one
+      if (old && s.efforts && JSON.stringify([old.spec, old.blob]) !== JSON.stringify([c.spec, c.blob])) delete s.efforts[c.coordinate];
       s.definitions = s.definitions.filter((e) => parseChallengeCached(e)?.coordinate !== c.coordinate);
       s.definitions.push(event);
       if (s.definitions.length > MAX_DEFINITIONS) throw new Error('Too many challenges');
@@ -536,14 +538,15 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
         if (g.value !== null && (bestVal === null || (lowerIsBetter ? g.value < bestVal : g.value > bestVal))) bestVal = g.value;
         // an effort of the rider's own, also before joining or outside the dates; not another sport's
         if (g.value !== null && Number.isFinite(g.value) && !g.reasons.includes('sport') && !g.reasons.includes('env')) {
-          const start = Number(item.ride?.start ?? item.summary?.start ?? 0);
+          const start = Number(item.ride?.start ?? item.summary?.start ?? 0) || 0;
           const day = item.summary?.day ?? /** @type {any} */ (item).day;
           found.push({ rideId: String(item.rideId), start, value: g.value, ...(day ? { day: String(day) } : {}) });
         }
         if (g.pass && g.medal && g.proof) hits.push({ medal: g.medal, proof: g.proof, rideIds: [item.rideId] });
         else reasons.push(...g.reasons);
       }
-      if (found.length) logEfforts(c.coordinate, found);
+      // the log never stands in the way of grading (a full storage, a damaged log)
+      if (found.length) { try { logEfforts(c.coordinate, found); } catch { /* not kept */ } }
       return { hits, value: bestVal, perRide: true, progress: { value: bestVal, medal: null, next: null }, reasons };
     }
     // v1 definitions joined by the rider
@@ -566,16 +569,23 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     return { hits, value: null, perRide: false, progress: { value: null, medal: hits.length ? c.rules.tier : null, next: null }, reasons };
   }
 
+  /** A challenge's stored log; empty when missing or damaged. @param {{efforts?: Record<string, Effort[]>}} s @param {string} coordinate @returns {Effort[]} */
+  function effortsIn(s, coordinate) {
+    const list = s.efforts?.[coordinate];
+    return Array.isArray(list) ? list.filter((e) => e && typeof e.rideId === 'string' && Number.isFinite(e.value) && Number.isFinite(e.start)) : [];
+  }
+
   /**
    * Adds efforts to a challenge's log: one per ride (the newest value wins),
    * newest first, at most MAX_EFFORTS. @param {string} coordinate @param {Effort[]} found
    */
   function logEfforts(coordinate, found) {
     const s = load();
-    const log = new Map((s.efforts?.[coordinate] ?? []).map((e) => [e.rideId, e]));
+    const prev = effortsIn(s, coordinate);
+    const log = new Map(prev.map((e) => [e.rideId, e]));
     for (const e of found) log.set(e.rideId, e);
     const list = [...log.values()].sort((a, b) => b.start - a.start).slice(0, MAX_EFFORTS);
-    if (JSON.stringify(list) === JSON.stringify(s.efforts?.[coordinate] ?? [])) return;
+    if (JSON.stringify(list) === JSON.stringify(prev)) return;
     s.efforts = { ...(s.efforts ?? {}), [coordinate]: list };
     save(s);
   }
@@ -590,7 +600,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const b = definition(coordinate)?.spec?.block;
     if (!b || (b.kind !== 'segment' && b.kind !== 'best_effort' && b.kind !== 'workout')) return null;
     const lowerIsBetter = b.kind === 'segment' || (b.kind === 'best_effort' && b.metric === 'run_distance_s');
-    const list = [...(getSnapshot().state.efforts?.[coordinate] ?? [])];
+    const list = [...effortsIn(getSnapshot().state, coordinate)];
     const best = list.reduce((/** @type {Effort | null} */ a, e) => (!a || (lowerIsBetter ? e.value < a.value : e.value > a.value) ? e : a), null);
     return { kind: b.kind, ...(b.kind === 'best_effort' ? { metric: b.metric } : {}), lowerIsBetter, list, best };
   }
@@ -608,7 +618,7 @@ function createChallenges({ storage, sharing, clubs, getPubkey, getKnownPeers = 
     const g = await gradeChallenge(c, null, entries);
     if (!g) return null;
     const ids = new Set(entries.map((e) => String(e.rideId)));
-    return (load().efforts?.[coordinate] ?? []).filter((e) => ids.has(e.rideId)).length;
+    return effortsIn(load(), coordinate).filter((e) => ids.has(e.rideId)).length;
   }
 
   /**

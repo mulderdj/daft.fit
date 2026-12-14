@@ -66,7 +66,9 @@ class ChallengeEfforts extends HTMLElement {
     const fmt = (/** @type {number} */ v) => formatBlockValue(e.kind, e.metric, v);
     const best = e.list.find((x) => e.best && x.rideId === e.best.rideId) ?? null;
     const rows = e.list.map((x) => {
-      const gap = best && x !== best ? Math.abs(x.value - best.value) : 0;
+      const diff = best && x !== best ? Math.abs(x.value - best.value) : 0;
+      // a gap too small to show reads as equal, never as "+0:00" or "−0 W"
+      const gap = diff > 0 && fmt(diff) !== fmt(Number.EPSILON) ? diff : 0;
       const gapText = x === best ? `<span class="ch-tag">${esc(t('ch.eff.pb'))}</span>`
         : gap > 0 ? `<span class="ch-eff__gap">${esc(t('ch.eff.gap', { gap: `${e.lowerIsBetter ? '+' : '−'}${fmt(gap)}` }))}</span>`
         : `<span class="ch-eff__gap">${esc(t('ch.eff.same'))}</span>`;

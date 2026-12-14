@@ -63,3 +63,11 @@ test('empty, then a scan with its progress; nothing for other kinds', async () =
   mockEfforts = null;
   expect(show().innerHTML).toBe('');
 });
+
+test('a gap too small to show reads as equal to the best', () => {
+  const best = { rideId: 'b', start: 2, value: 300.4 };
+  mockEfforts = { kind: 'best_effort', metric: 'power_w', lowerIsBetter: false, best, list: [{ rideId: 'a', start: 3, value: 300.2 }, best] };
+  const el = show();
+  expect(el.querySelector('[data-ride="a"]').textContent).toContain('Equal to your best');
+  expect(el.querySelector('[data-ride="a"]').textContent).not.toContain('on your best');
+});
