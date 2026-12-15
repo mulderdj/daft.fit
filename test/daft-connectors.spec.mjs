@@ -1401,6 +1401,28 @@ test('a change to the rider\'s FTP of a day reads that day\'s activities again f
     assert.equal(await files.recalc({ pauseMs: 0 }), 0, 'nothing left to do');
 });
 
+test('an activity whose service day isn\'t this device\'s day (another time zone) is read with that day\'s FTP once, not again on every start', async () => {
+    const { createGarminFiles } = await import('../src/connectors/garmin-files.js');
+    const { localDay } = await import('../src/training/dates.js');
+    const start = T0 - 3600_000;
+    const { sync, idb } = await garminSetup({
+        items: [garminItem(602, start)],
+        files: { 602: encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 200 }) },
+    });
+    await sync.syncGarmin({ manual: true });
+    const here = localDay(start);
+    const d = new Date(`${here}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1);
+    const serviceDay = d.toISOString().slice(0, 10);   // ridden the evening before, where it was ridden
+    const row = await idb.get('externalRides', 'garmin-602');
+    await idb.put('externalRides', { ...row, day: serviceDay, fileVersion: undefined });
+    // the FTP changed on the day this device counts it on
+    const profile = (day) => ({ ftp: day && day < here ? 200 : 250, weight: 70 });
+    const files = createGarminFiles({ idb, profile });
+    assert.equal(await files.recalc({ pauseMs: 0 }), 1);
+    assert.equal((await idb.get('externalRides', 'garmin-602')).ftp, 200, 'the FTP of the day it shows on');
+    assert.equal(await files.recalc({ pauseMs: 0 }), 0, 'nothing left to do');
+});
+
 test('stored activities read with older maths (no file version) are read again once: the service\'s load and zones go', async () => {
     const { createGarminFiles, FILE_VERSION } = await import('../src/connectors/garmin-files.js');
     const start = T0 - 3600_000;

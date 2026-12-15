@@ -47,6 +47,13 @@ function startFrom(fromFile, fromService) {
 
 /** @typedef {{ ftp?: number, weight?: number }} Profile */
 
+// the day an activity counts on: the service's (its local day), else the
+// start's here; the same for reading it and for checking it is read with
+// that day's FTP, or a ride near midnight in another time zone is read
+// again on every start
+/** @param {Record<string, any>} row @param {any} [start] */
+const rideDay = (row, start = row.start) => (typeof row.day === 'string' && row.day ? row.day : localDay(start));
+
 /**
  * The activity's row with what its file says. Power counts for cycling only:
  * a watch's running power says nothing against the rider's cycling FTP.
@@ -68,7 +75,7 @@ function summaryWithFit(row, bytes, profile = {}, telemetrySource = FILE_SOURCES
     if (read.samples.length === 0) return out;
 
     const start = startFrom(read.start, row.start);
-    const p = (typeof profile === 'function' ? profile(localDay(start)) : profile) ?? {};
+    const p = (typeof profile === 'function' ? profile(rideDay(row, start)) : profile) ?? {};
     const s = rideSummary(read.samples, {
         id: row.id,
         start,
@@ -138,7 +145,7 @@ function createGarminFiles({ idb, profile }) {
         if (row.fileVersion !== FILE_VERSION) return true;
         if (isRunSport(row.sport) && row.runVersion !== RUN_VERSION) return true;
         if (isCycling(row) && Number.isFinite(row.avgPower)) {
-            const ftp = positive(profileOn(row.day ?? localDay(row.start)).ftp);
+            const ftp = positive(profileOn(rideDay(row)).ftp);
             if (ftp && ftp !== row.ftp) return true;
         }
         return false;
