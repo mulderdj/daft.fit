@@ -520,4 +520,11 @@ training-calendar:focus:not(:focus-visible) {
 .cal-pm__name {
     font-weight: var(--weight-bold);
 }
+
+/* the week list: earlier weeks on request, above this week */
+.cal-earlier {
+    display: block;
+    width: 100%;
+    margin-bottom: var(--space-1);
+}
 }

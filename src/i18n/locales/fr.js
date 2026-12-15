@@ -233,6 +233,7 @@ export const fr = Object.freeze({
     'training.fit': 'Ajustement',
 
     'calendar.addGoal': '+ Objectif',
+    'calendar.earlier': 'Semaines précédentes',
     'calendar.today': 'Aujourd\'hui',
     'calendar.prevWeek': 'Semaine précédente',
     'calendar.prevMonth': 'Mois précédent',

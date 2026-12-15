@@ -56,12 +56,12 @@ describe('calendar', () => {
         expect(month()).toBe('December 2026');
     });
 
-    test('a continuous week list on a phone: 4 weeks before this one, 6 after', () => {
+    test('a continuous week list on a phone: this week first (the page head stays in view), 8 after', () => {
         const el = calendar('phone');
         expect([...el.querySelectorAll('.cal-wk')].map(w => w.dataset.wk)).toEqual(
-            ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30',
-             '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04']);
-        expect(el.querySelectorAll('.cal-day')).toHaveLength(77);
+            ['2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28',
+             '2027-01-04', '2027-01-11', '2027-01-18']);
+        expect(el.querySelectorAll('.cal-day')).toHaveLength(63);
         expect(el.querySelectorAll('.cal-wk[data-wk="2026-11-23"] .cal-day')).toHaveLength(7);
         expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 23 – Nov 29, 2026/);
     });
@@ -157,7 +157,7 @@ describe('calendar through the years', () => {
         expect(el.querySelector('.cal-title').textContent).toMatch(/Sep 2 – Sep 8, 2024/);
         expect(shown.at(-1)).toBe('2024-09-02');
         expect(el.querySelector('.cal-wk[data-wk="2024-09-02"] .cal-day[data-day="2024-09-02"]')).not.toBeNull();
-        expect(el.querySelectorAll('.cal-wk')).toHaveLength(11);
+        expect(el.querySelectorAll('.cal-wk')).toHaveLength(9);
         el.querySelector('[data-jump-open]').click();
         document.querySelector('[data-jump="2025-01"]').click();     // 1 Jan 2025 is a Wednesday: its own week
         expect(shown.at(-1)).toBe('2024-12-30');
@@ -206,13 +206,13 @@ describe('calendar through the years', () => {
     });
 
     test('the mode is kept on this device; the default is the week list / month grid', () => {
-        expect(cal('phone').querySelectorAll('.cal-wk')).toHaveLength(11);
+        expect(cal('phone').querySelectorAll('.cal-wk')).toHaveLength(9);
         cal('phone').querySelector('[data-mode="year"]').click();
         const again = cal('phone');
         expect(again.querySelector('.cal-year')).not.toBeNull();
         expect(again.querySelector('[data-mode="year"]').getAttribute('aria-pressed')).toBe('true');
         again.querySelector('[data-mode="days"]').click();
-        expect(cal('phone').querySelectorAll('.cal-wk')).toHaveLength(11);
+        expect(cal('phone').querySelectorAll('.cal-wk')).toHaveLength(9);
     });
 
     const touch = (el, type, x, y, target = el) => {
@@ -252,19 +252,29 @@ describe('calendar through the years', () => {
         expect(nav).toHaveBeenLastCalledWith('next');
     });
 
-    test('earlier weeks load only while the top of the list is above the view', () => {
+    test('earlier weeks come on the button at the top; later ones load near the end', () => {
         const made = [];
         global.IntersectionObserver = class { constructor(cb) { this.cb = cb; made.push(this); } observe() {} unobserve() {} disconnect() {} };
+        const shown = [];
+        const spy = jest.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function() { shown.push(this.dataset.wk); });
         try {
             const el = cal('phone');
-            const io = made.at(-1), early = el.querySelector('.cal-more');
-            const n = () => el.querySelectorAll('.cal-wk').length;
-            // the page at its top (the list's top end in view): the page head stays reachable
-            io.cb([{target: early, isIntersecting: true, boundingClientRect: {top: 150, bottom: 150}}]);
-            expect(n()).toBe(11);
-            io.cb([{target: early, isIntersecting: true, boundingClientRect: {top: -500, bottom: -500}}]);
-            expect(n()).toBe(15);
+            // opening: this week first, the page not scrolled (its head stays in view)
+            expect(shown).toEqual([]);
+            const io = made.at(-1), late = el.querySelector('.cal-more');
+            const wks = () => [...el.querySelectorAll('.cal-wk')].map(w => w.dataset.wk);
+            expect(el.querySelectorAll('.cal-more')).toHaveLength(1);
+            el.querySelector('[data-earlier]').click();
+            expect(wks()).toHaveLength(13);
+            expect(wks()[0]).toBe('2026-10-26');
+            // the week just before the old first one comes into view
+            expect(shown.at(-1)).toBe('2026-11-16');
+            expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 16 – Nov 22, 2026/);
+            io.cb([{target: late, isIntersecting: true}]);
+            expect(wks()).toHaveLength(17);
+            expect(wks().at(-1)).toBe('2027-02-15');
         } finally {
+            spy.mockRestore();
             delete global.IntersectionObserver;
         }
     });
@@ -273,18 +283,18 @@ describe('calendar through the years', () => {
         const el = cal('phone');
         const wks = () => [...el.querySelectorAll('.cal-wk')].map(w => w.dataset.wk);
         el.loadEarlier();
-        expect(wks()).toHaveLength(15);
-        expect(wks()[0]).toBe('2026-09-28');
-        expect(el.querySelectorAll('.cal-wk[data-wk="2026-09-28"] .cal-day')).toHaveLength(7);
+        expect(wks()).toHaveLength(13);
+        expect(wks()[0]).toBe('2026-10-26');
+        expect(el.querySelectorAll('.cal-wk[data-wk="2026-10-26"] .cal-day')).toHaveLength(7);
         el.loadLater();
-        expect(wks()).toHaveLength(19);
-        expect(wks().at(-1)).toBe('2027-02-01');
+        expect(wks()).toHaveLength(17);
+        expect(wks().at(-1)).toBe('2027-02-15');
         // in order, one of each
         expect(wks()).toEqual([...new Set(wks())].sort());
         for(let i = 0; i < 5; i++) el.loadLater();
         expect(wks()).toHaveLength(30);
-        expect(wks().at(-1)).toBe('2027-06-21');
-        expect(el.range).toEqual({first: wks()[0], last: '2027-06-21'});
+        expect(wks().at(-1)).toBe('2027-07-05');
+        expect(el.range).toEqual({first: wks()[0], last: '2027-07-05'});
         for(let i = 0; i < 10; i++) el.loadEarlier();
         expect(wks()).toHaveLength(30);
         expect(el.range.first).toBe(wks()[0]);
@@ -327,7 +337,7 @@ describe('calendar through the years', () => {
         const spy = jest.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function() { shown.push(this.dataset.wk); });
         el.querySelector('[data-nav="prev"]').click();
         expect(shown.at(-1)).toBe('2026-11-16');
-        expect(el.querySelectorAll('.cal-wk')).toHaveLength(11);
+        expect(el.querySelectorAll('.cal-wk')).toHaveLength(13);
         for(let i = 0; i < 3; i++) el.querySelector('[data-nav="prev"]').click();
         // near the top: earlier weeks are added first
         expect(shown.at(-1)).toBe('2026-10-26');
@@ -337,8 +347,8 @@ describe('calendar through the years', () => {
         expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 23 – Nov 29, 2026/);
         el.showWeek('2024-05-15');
         expect(shown.at(-1)).toBe('2024-05-13');
-        expect(el.querySelectorAll('.cal-wk')).toHaveLength(11);
-        expect(el.querySelector('.cal-wk').dataset.wk).toBe('2024-04-15');
+        expect(el.querySelectorAll('.cal-wk')).toHaveLength(9);
+        expect(el.querySelector('.cal-wk').dataset.wk).toBe('2024-05-13');
         spy.mockRestore();
     });
 
