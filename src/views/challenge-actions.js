@@ -132,9 +132,10 @@ async function loadForGrading(id, knownSummary = null, { budget = null } = {}) {
 /**
  * The rides to grade, newest first. `downloads`: how many missing Garmin files
  * may be fetched (rides from `since` on), so imported rides count too.
- * @param {{sport?: string, window?: any, maxRides?: number, downloads?: number, since?: number}} [opts]
+ * `from`: rides that started earlier are left out (those without a start stay).
+ * @param {{sport?: string, window?: any, maxRides?: number, downloads?: number, since?: number, from?: number}} [opts]
  */
-async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120, downloads = 0, since = 0 } = {}) {
+async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120, downloads = 0, since = 0, from = 0 } = {}) {
   const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
   const allCountable = countable(all);
   const baseAthlete = await athleteNow();
@@ -147,6 +148,7 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
         if (sport === 'running' && fam !== 'running') return false;
       }
       if (win?.kind === 'dates' && s.day && (s.day < win.from || s.day > win.to)) return false;
+      if (from > 0 && Number(s.start) > 0 && Number(s.start) < from) return false;
       return true;
     })
     .sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
@@ -277,7 +279,7 @@ async function completedBy(id) {
 
   // Ensure joined multi-ride totals/blocks are up to date first
   if (challenges.joinedChallenges().some((j) => j.challenge.spec?.block.kind === 'totals' || j.challenge.rules.minSessions !== undefined)) {
-    const entries = await loadEntriesForGrading({ maxRides: 90 });
+    const entries = await loadEntriesForGrading({ maxRides: 90, from: gradingFrom(challenges.joinedChallenges()) });
     xf.dispatch('challenges:graded', await challenges.autoGradeRides(entries));
   }
 
@@ -594,6 +596,41 @@ function countsSince(joined) {
 }
 
 /**
+ * The earliest ride start (ms) that can change autoGradeRides for these joined
+ * challenges; 0 when any of them may use rides of any date. Earlier rides are
+ * turned away by the grader itself: a v1 challenge grades only rides from its
+ * joinedAt on (challenges.js gradeChallenge), a totals challenge only rides
+ * that pass evaluateRideBaseV2 ('before-join' unless countEarlierInWindow,
+ * 'window' outside its dates). A one-ride v2 challenge (segment, best effort,
+ * workout) keeps the best value of every ride it is given, also before
+ * joining, so it needs them all. Quests grade from medals, not rides.
+ * A day early, for a ride's day in its own time zone and a summary's start
+ * that differs a little from its file's.
+ * @param {Array<{challenge: any, joinedAt: any}>} joined
+ */
+function gradingFrom(joined) {
+  const bounds = [];
+  for (const { challenge: c, joinedAt } of joined) {
+    const jAt = Number.isFinite(joinedAt) ? Number(joinedAt) : null;
+    if (c?.version === 2 && c.spec) {
+      const kind = c.spec.block?.kind;
+      if (kind === 'quest') continue;
+      if (kind !== 'totals') return 0;
+      const w = c.spec.window;
+      let b = w?.countEarlierInWindow === true ? null : jAt;
+      const first = w?.kind === 'dates' ? Date.parse(`${w.from}T00:00:00`) : NaN;
+      if (Number.isFinite(first)) b = Math.max(b ?? first, first);
+      if (b === null) return 0;
+      bounds.push(b);
+    } else {
+      if (jAt === null) return 0;
+      bounds.push(jAt);
+    }
+  }
+  return bounds.length ? Math.max(0, Math.min(...bounds) - 86_400_000) : 0;
+}
+
+/**
  * Looks for the rider's earlier efforts on a one-ride challenge: each ride of the
  * last `days` with its file on this device, one at a time so the screen stays
  * responsive. Grades only; nothing is earned or published.
@@ -652,7 +689,8 @@ async function refreshActiveProgress() {
   // what made every tab slow: the same rides and challenges give the same progress
   const before = gradingKey(challenges);
   if (before !== null && lastGraded?.key === before) return { ...lastGraded.res, newlyEarned: [] };
-  const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(challenges.joinedChallenges()) });
+  const joined = challenges.joinedChallenges();
+  const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(joined), from: gradingFrom(joined) });
   const res = await challenges.autoGradeRides(entries);
   // medals and bests for the notifications (notify/sources.js)
   xf.dispatch('challenges:graded', res);
@@ -783,6 +821,7 @@ export {
   athleteForSummary,
   loadForGrading,
   loadEntriesForGrading,
+  gradingFrom,
   completedBy,
   claimFor,
   publishEarnedAward,

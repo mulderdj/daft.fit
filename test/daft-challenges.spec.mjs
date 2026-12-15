@@ -44,6 +44,23 @@ test('definitions: built in one order, read back, and refused when off', () => {
   assert.equal(parseChallenge(extra), null);
 });
 
+test('a checked definition is remembered by its whole content: a tampered copy is still refused', () => {
+  const ev = signed();
+  assert.ok(parseChallenge(ev));
+  assert.ok(parseChallenge({ ...ev }), 'the same event again');
+  // same id and signature, other content: each field is part of what was checked
+  const sig = ev.sig;
+  const badSig = (sig[0] === '0' ? '1' : '0') + sig.slice(1);
+  for (const t of [
+    { ...ev, tags: ev.tags.map((x) => (x[0] === 'min_compliance_pct' ? [x[0], '50'] : x)) },
+    { ...ev, content: `${ev.content} ` },
+    { ...ev, created_at: ev.created_at + 1 },
+    { ...ev, sig: badSig },
+    { ...ev, pubkey: getPublicKey(generateSecretKey()) },
+  ]) assert.equal(parseChallenge(t), null);
+  assert.ok(parseChallenge(ev), 'the original still reads');
+});
+
 test('proofs: one exact string; anything else is refused', () => {
   const json = canonicalProof({ min_w_bal_pct: 28, v: 1, cardiac_drift_pct: 3.4, compliance_pct: 93, duration_s: 5400, completed_at: '2026-12-07T10:42:00Z', fit_sha256_prefix: 'a4f9c12e8b03' });
   assert.equal(json, '{"v":1,"fit_sha256_prefix":"a4f9c12e8b03","completed_at":"2026-12-07T10:42:00Z","duration_s":5400,"compliance_pct":93,"cardiac_drift_pct":3.4,"min_w_bal_pct":28}');
