@@ -30,7 +30,7 @@ function memoryStorage() {
 }
 
 /** the native plugin, in memory: what crosses is text, as on the wire */
-function fakeNative({ startError = null } = {}) {
+function fakeNative({ startError = null, fingerprint = null } = {}) {
   const listeners = { open: new Set(), message: new Set(), close: new Set() };
   const emit = (ev, e) => listeners[ev].forEach((fn) => fn(e));
   const n = {
@@ -39,7 +39,7 @@ function fakeNative({ startError = null } = {}) {
       n.starts++;
       if (startError) throw Object.assign(new Error(startError), { code: startError });
       n.running = true;
-      return { hosts: ['192.168.1.20'], port: 48731, fingerprint: toBase64Url(randomBytes(32)) };
+      return { hosts: ['192.168.1.20'], port: 48731, fingerprint: fingerprint ?? toBase64Url(randomBytes(32)) };
     },
     async send(id, text) {
       const c = n.conns.get(id);
@@ -96,8 +96,7 @@ function phoneData(overrides = {}) {
 }
 
 /** phone host + a computer pairing with it; the rider's taps are the test's */
-async function setup({ approve = true, data = phoneData(), hostOpts = {}, computerNow, computer = null } = {}) {
-  const native = fakeNative();
+async function setup({ approve = true, data = phoneData(), hostOpts = {}, computerNow, computer = null, native = fakeNative() } = {}) {
   const statuses = [];
   const host = createPhoneHost({ link: native, riderPubkey: () => riderPubkey, source: data, onStatus: (s) => statuses.push(s), ...hostOpts });
   const uri = await host.start();
@@ -585,4 +584,91 @@ test('end to end: pair, copy the data, fetch the ride files; checked, kept read-
 
   sync.stop();
   await until(() => s.native.running === false, 'the phone stops');
+});
+
+// --- pairing the same phone again: on from where the copy was ---
+
+/** one pairing that copies everything there is, files too, then hangs up */
+async function pairOnce(opts) {
+  const s = await setup(opts);
+  const { sync } = await s.paired;
+  await until(() => s.c.statuses.some((x) => x.state === 'synced' && !x.more), 'the data copy');
+  await sync.settled();
+  const files = await sync.fetchMissingFiles();
+  sync.stop();
+  await until(() => s.statuses.some((x) => x.state === 'done'), 'the phone stops');
+  const asked = s.c.statuses.find((x) => x.state === 'syncing').since;
+  return { ...s, sent: s.statuses.find((x) => x.state === 'sent').summary, asked, files };
+}
+const samePhone = () => { const fingerprint = toBase64Url(randomBytes(32)); return () => fakeNative({ fingerprint }); };
+const ALL = { rides: 2, workouts: 1, plan: 1, ratings: 1, profile: 1 };
+
+test('the same phone paired again goes on from its position: only what is new comes, deletions while unpaired too, no file twice', async () => {
+  const phone = samePhone();
+  let list = [...rides];
+  const files = { r1: fileOf(900), r2: fileOf(800, 3), r3: fileOf(700, 5) };
+  const data = withFiles(files, { rides: async () => list });
+  const first = await pairOnce({ data, native: phone() });
+  assert.deepEqual(first.sent, ALL);
+  assert.equal(first.asked, 0);
+  assert.deepEqual(first.files.fetched.sort(), ['r1', 'r2']);
+  const kept = first.c.phones.get(riderPubkey);
+  assert.ok(kept.cursor > 0);
+  assert.match(kept.epoch, /^[0-9a-f]{32}$/);
+
+  // unpaired: a new ride, one deleted
+  list = [...rides.filter((r) => r.id !== 'r2'), { id: 'r3', start: 3000, name: 'Hills', tss: 70 }];
+  const second = await pairOnce({ data, native: phone(), computer: first.c });
+  assert.equal(second.asked, kept.cursor, 'asked from the kept position');
+  assert.deepEqual(second.sent, { rides: 1 }, 'only the new ride');
+  const view = first.c.replica.view;
+  assert.equal(await view.isDeleted(riderPubkey, 'rides', 'r2'), true, 'the deletion arrived');
+  assert.equal(await view.rideFileStatus(riderPubkey, 'r2'), 'deleted');
+  assert.ok(await view.get(riderPubkey, 'rides', 'r3'));
+  assert.ok(await view.get(riderPubkey, 'workouts', 'w1'), 'the rest of the copy stays');
+  assert.deepEqual(second.files.fetched, ['r3'], 'r1 is here already');
+  assert.equal(first.c.phones.get(riderPubkey).epoch, kept.epoch);
+});
+
+test('another phone for the same rider, a phone whose data was reset, or a revoked copy: everything again', async () => {
+  const phone = samePhone();
+  const data = phoneData();
+  const first = await pairOnce({ data, native: phone() });
+  const { epoch } = first.c.phones.get(riderPubkey);
+
+  // another phone: another certificate
+  const other = await pairOnce({ data, native: fakeNative(), computer: first.c });
+  assert.equal(other.asked, 0);
+  assert.deepEqual(other.sent, ALL);
+
+  // the same phone again, then its app's data cleared: its stamps start over, with lower times
+  await pairOnce({ data, native: phone(), computer: first.c });
+  const reset = phoneData();
+  const again = await pairOnce({ data: reset, native: phone(), computer: first.c });
+  assert.ok(again.asked > 0, 'the computer asked from its position');
+  assert.deepEqual(again.sent, ALL, 'the phone answered with everything');
+  assert.notEqual(first.c.phones.get(riderPubkey).epoch, epoch, 'the new epoch is kept');
+
+  // revoked: the copy was wiped, so was its position
+  first.c.phones.update(riderPubkey, { revokedAt: Date.now(), cursor: 0, epoch: null });
+  await first.c.replica.forget(riderPubkey);
+  const revoked = await pairOnce({ data: reset, native: phone(), computer: first.c });
+  assert.equal(revoked.asked, 0);
+  assert.deepEqual(revoked.sent, ALL);
+});
+
+test('a revoked record never resumes, even with a position left; an epoch that is not 16 bytes of hex is refused', async () => {
+  const phone = samePhone();
+  const data = phoneData();
+  const first = await pairOnce({ data, native: phone() });
+  first.c.phones.update(riderPubkey, { revokedAt: Date.now() });
+  const second = await pairOnce({ data, native: phone(), computer: first.c });
+  assert.equal(second.asked, 0);
+  assert.deepEqual(second.sent, ALL);
+  assert.equal(first.c.phones.get(riderPubkey).revokedAt, undefined);
+
+  const { data: d, cursor, epoch } = await data.collect(['rides']);
+  const same = buildPhoneMessages({ rider: riderPubkey, since: cursor, collections: ['rides'], data: d, cursor, epoch });
+  assert.equal(validatePhoneMessage(same.messages[0], { rider: riderPubkey }).epoch, epoch);
+  assert.throws(() => validatePhoneMessage({ ...same.messages[0], epoch: 'nope' }, { rider: riderPubkey }), /Bad epoch/);
 });

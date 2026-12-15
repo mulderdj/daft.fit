@@ -401,11 +401,21 @@ function knownHosts(now, before) {
 async function useScopes({ phones, replica, rider, scopes, features }) {
   const had = (phones.get(rider)?.scopes ?? []).includes('write:wellness');
   const has = scopes.includes('write:wellness');
-  // a phone that just learnt shoes or bikes (its app was updated): everything again, so older records come too
-  const knew = phones.get(rider)?.features ?? [];
-  const learnt = features !== undefined && ['shoes', 'bikes', 'notes', 'challenges'].some((f) => features.includes(f) && !knew.includes(f));
-  phones.update(rider, { scopes, ...(features !== undefined ? { features } : {}), ...((has && !had) || learnt ? { cursor: 0 } : {}) });
+  phones.update(rider, { scopes, ...(features !== undefined ? { features } : {}), ...(widens(phones.get(rider), scopes, features) ? { cursor: 0 } : {}) });
   if (had && !has) await replica.drop(rider, 'wellness');
+}
+
+/**
+ * Whether the phone now shares what the copy can't have from before the last
+ * position: health data newly allowed, or a kind of record its app just
+ * learnt (it was updated). Then everything again, so older records come too.
+ * @param {Record<string, any> | null} before the phone's record @param {string[]} scopes @param {string[]} [features] undefined: unchanged
+ */
+function widens(before, scopes, features) {
+  const had = (before?.scopes ?? []).includes('write:wellness');
+  const knew = before?.features ?? [];
+  return (scopes.includes('write:wellness') && !had)
+    || (features !== undefined && ['shoes', 'bikes', 'notes', 'challenges'].some((f) => features.includes(f) && !knew.includes(f)));
 }
 
 /**
@@ -603,7 +613,7 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
     const msg = validatePhoneMessage(opened, { rider });
     if (msg.type === 'error') throw new PairingError(msg.code, 'The phone stopped the sync');
     const changed = await replica.apply(rider, msg);
-    phones.update(rider, { cursor: msg.cursor, lastSyncAt: Date.now() });
+    phones.update(rider, { cursor: msg.cursor, epoch: msg.epoch ?? null, lastSyncAt: Date.now() });
     // more: true while a large answer is still arriving
     onStatus({ state: 'synced', cursor: msg.cursor, changed, more: msg.more === true });
     if (!pulls.length) return;
@@ -624,7 +634,9 @@ function createDeviceSync({ channel, transport, rider, phones, replica, onStatus
         && (!['shoes', 'bikes'].includes(c) || (phones.get(rider)?.features ?? []).includes(c))
         && (!CHALLENGE_COLLECTIONS.includes(c) || (phones.get(rider)?.features ?? []).includes('challenges')))) {
       const since = phones.get(rider)?.cursor ?? 0;
-      send({ type: 'req', since, collections });
+      const epoch = phones.get(rider)?.epoch;
+      // a position is the phone's epoch's: the phone answers from the start if its epoch is another one
+      send({ type: 'req', since, collections, ...(since > 0 && typeof epoch === 'string' ? { epoch } : {}) });
       onStatus({ state: 'syncing', since });
     },
     /** request(), and wait until all of it is in the copy @returns {Promise<void>} */
@@ -802,6 +814,14 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
         const { grant, channel, features } = pairing.acceptApproval(msg);
         done = true;
         clearTimeout(timer);
+        // The same phone (the certificate this connection was pinned to) paired again for the same
+        // rider, with the copy still here (a revoked one was wiped): on from its position, under the
+        // phone's epoch, which the phone checks. Anything else starts from the beginning.
+        const before = phones.get(grant.rider);
+        const fingerprint = toBase64Url(pairing.pin.fingerprint);
+        const resume = !!grant.id && !!before && !before.revokedAt && before.pin?.fingerprint === fingerprint
+          && typeof before.epoch === 'string' && Number.isSafeInteger(before.cursor) && before.cursor > 0
+          && !widens(before, normalizeScopes(grant.scopes), features);
         phones.save({
           rider: grant.rider,
           device: grant.device,
@@ -809,9 +829,10 @@ function pairWithPhone({ uri, deviceKeys, deviceName, transport, phones, replica
           scope: grant.scope,
           // a phone from before Phase 7 gives no id: this computer can't sign in there again
           ...(grant.id ? { grantId: grant.id, scopes: grant.scopes } : {}),
-          pin: { hosts: pairing.pin.hosts, port: pairing.pin.port, fingerprint: toBase64Url(pairing.pin.fingerprint) },
+          pin: { hosts: pairing.pin.hosts, port: pairing.pin.port, fingerprint },
           pairedAt: grant.issuedAt,
-          cursor: 0,
+          cursor: resume ? before.cursor : 0,
+          ...(resume ? { epoch: before.epoch } : {}),
           features,
           ...(profile ? { profile } : {}),
         });

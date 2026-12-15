@@ -9,6 +9,11 @@
 // and the cursor the computer asked from, so an interrupted copy starts again
 // from there; the last carries the new cursor.
 //
+// A phone names its sync epoch with every data message: a random id that
+// lasts as long as its record of what it sent (phone-data.js). A computer
+// that asks from a position names the epoch that position belongs to; a
+// phone with another epoch (its data was reset) answers from the start.
+//
 // The computer may also ask for one ride's file (.fit) at a time with
 // {type: "blob-req", ride, sha256?}; the phone answers in chunks (see
 // blob-sync.ts) and the connection stays open for more requests.
@@ -93,6 +98,7 @@ export interface PhoneDataMessage {
   cursor: number;
   collections: Partial<Record<CollectionName, CollectionBatch>>;
   more?: true;                  // another message follows
+  epoch?: string;               // the phone's sync epoch; a phone from before has none
 }
 
 export interface PhoneErrorMessage {
@@ -103,8 +109,11 @@ export interface PhoneErrorMessage {
 export type PhoneMessage = PhoneDataMessage | PhoneErrorMessage;
 
 export type ComputerMessage =
-  | { type: "req"; since: number; collections: CollectionName[] }
+  | { type: "req"; since: number; collections: CollectionName[]; epoch?: string }
   | { type: "close" };
+
+/** a sync epoch: 16 random bytes, hex */
+export const validEpoch = (e: unknown): e is string => typeof e === "string" && /^[0-9a-f]{32}$/.test(e);
 
 const bad = (message: string): never => {
   throw new PairingError("bad-message", message);
@@ -169,6 +178,7 @@ export function validatePhoneMessage(msg: unknown, { rider }: { rider: string })
   if (msg.rider !== rider) return bad("Data for a different rider");
   if (!validTime(msg.cursor)) return bad("Bad cursor");
   if (msg.more !== undefined && msg.more !== true) return bad("Bad more flag");
+  if (msg.epoch !== undefined && !validEpoch(msg.epoch)) return bad("Bad epoch");
   if (!isPlainObject(msg.collections)) return bad("Bad collections");
   assertNoSecrets(msg.collections);
 
@@ -201,6 +211,7 @@ export function validatePhoneMessage(msg: unknown, { rider }: { rider: string })
   }
   const out: PhoneDataMessage = { type: msg.type, rider: msg.rider as string, cursor: msg.cursor as number, collections };
   if (msg.more === true) out.more = true;
+  if (msg.epoch !== undefined) out.epoch = msg.epoch as string;
   return out;
 }
 
@@ -210,11 +221,15 @@ export function computerRequest(msg: unknown): ComputerMessage {
   if (msg.type === "close") return { type: "close" };
   if (msg.type !== "req") throw new PairingError("not-allowed", "This computer can only read the rider's data");
   if (!validTime(msg.since)) return bad("Bad cursor");
+  if (msg.epoch !== undefined && !validEpoch(msg.epoch)) return bad("Bad epoch");
   const collections = msg.collections ?? Object.keys(SYNC_COLLECTIONS);
   if (!Array.isArray(collections) || !collections.every((c) => typeof c === "string" && c in SYNC_COLLECTIONS)) {
     return bad("Unknown collection");
   }
-  return { type: "req", since: msg.since as number, collections: [...new Set(collections)] as CollectionName[] };
+  return {
+    type: "req", since: msg.since as number, collections: [...new Set(collections)] as CollectionName[],
+    ...(msg.epoch !== undefined ? { epoch: msg.epoch as string } : {}),
+  };
 }
 
 // ---------- merging ----------
@@ -291,6 +306,7 @@ export function buildPhoneMessages({
   collections,
   data,
   cursor,
+  epoch,
   maxRecords = SYNC_MAX_RECORDS_PER_MESSAGE,
   maxBytes = SYNC_MAX_MESSAGE_BYTES,
 }: {
@@ -299,6 +315,7 @@ export function buildPhoneMessages({
   collections: CollectionName[];
   data: PhoneData;
   cursor: number;
+  epoch?: string;
   maxRecords?: number;
   maxBytes?: number;
 }): { messages: PhoneDataMessage[]; skipped: number } {
@@ -326,14 +343,14 @@ export function buildPhoneMessages({
   }
 
   // room for the envelope and every collection's {"records":[],"tombstones":[]}
-  const overhead = utf8Length(JSON.stringify({ type, rider, cursor: Number.MAX_SAFE_INTEGER, more: true, collections: {} }))
+  const overhead = utf8Length(JSON.stringify({ type, rider, cursor: Number.MAX_SAFE_INTEGER, more: true, collections: {}, ...(epoch ? { epoch } : {}) }))
     + Object.keys(SYNC_COLLECTIONS).reduce((n, c) => n + c.length + 40, 0);
   const messages: PhoneDataMessage[] = [];
   let current: PhoneDataMessage | null = null;
   let count = 0;
   let bytes = 0;
   const open = () => {
-    current = { type, rider, cursor: since, collections: {}, more: true };
+    current = { type, rider, cursor: since, collections: {}, more: true, ...(epoch ? { epoch } : {}) };
     messages.push(current);
     count = 0;
     bytes = overhead;
@@ -355,8 +372,8 @@ export function buildPhoneMessages({
 }
 
 export interface PhoneDataSource {
-  /** reads (never writes) the rider's data, with the phone's cursor */
-  collect(collections: CollectionName[]): Promise<{ data: PhoneData; cursor: number }>;
+  /** reads (never writes) the rider's data, with the phone's cursor and sync epoch */
+  collect(collections: CollectionName[]): Promise<{ data: PhoneData; cursor: number; epoch?: string }>;
   /**
    * A ride's file, read only: its bytes, or null when the phone has none
    * for a current ride (never recorded here, removed, or the ride deleted).
@@ -605,11 +622,13 @@ export function createPhoneSyncResponder({
         return { ...file, close: channel.closed };
       }
       const collections = req.collections.filter((collection) => (gate ? may(granted, "REQ", { collection }).ok : collection !== "wellness"));
-      const { data, cursor } = await source.collect(collections);
+      const { data, cursor, epoch } = await source.collect(collections);
       // reading takes a moment: the rider may have revoked meanwhile
       if (channel.closed) { done = true; return { frames: [], close: true }; }
       if (gate && !gate.grant()) return end("revoked");
-      const { messages, skipped } = buildPhoneMessages({ rider, since: req.since, collections, data, cursor, maxRecords, maxBytes });
+      // a position from another epoch (this phone's data was reset since) means nothing: everything
+      const since = req.epoch !== undefined && req.epoch !== epoch ? 0 : req.since;
+      const { messages, skipped } = buildPhoneMessages({ rider, since, collections, data, cursor, epoch: validEpoch(epoch) ? epoch : undefined, maxRecords, maxBytes });
       const summary: Record<string, number> = {};
       for (const m of messages) {
         for (const [name, b] of Object.entries(m.collections)) {
