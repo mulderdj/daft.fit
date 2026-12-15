@@ -246,8 +246,20 @@ const onlyKeys = (o: Record<string, unknown>, allowed: readonly string[], label:
 function verified(e: Event): Event | null {
   if (!e || typeof e !== "object") return null;
   const plain = { id: e.id, pubkey: e.pubkey, created_at: e.created_at, kind: e.kind, tags: e.tags, content: e.content, sig: e.sig } as Event;
-  return verifyEvent(plain) ? plain : null;
+  // the answer remembered by everything that was checked, not by the object:
+  // a feed shows the same challenges again on every redraw
+  let key: string;
+  try { key = JSON.stringify([plain.id, plain.pubkey, plain.created_at, plain.kind, plain.tags, plain.content, plain.sig]); } catch { return null; }
+  let ok = checkedEvents.get(key);
+  if (ok === undefined) {
+    ok = verifyEvent(plain);
+    if (checkedEvents.size >= CHECKED_MAX) checkedEvents.delete(checkedEvents.keys().next().value as string);
+    checkedEvents.set(key, ok);
+  }
+  return ok ? plain : null;
 }
+const CHECKED_MAX = 2000;
+const checkedEvents = new Map<string, boolean>();
 
 /** Throws when v1 rules are out of range; the builder, the parser and the QR form share it. */
 export function checkRules(r: ChallengeRules): ChallengeRules {

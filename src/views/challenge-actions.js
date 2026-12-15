@@ -632,16 +632,37 @@ async function findEarlierEfforts(coordinate, { days = 365, onProgress = () => {
 /**
  * Re-evaluates all joined challenges locally and returns active progress map.
  */
+/** @type {{key: string, res: any} | null} the last grading, kept while the rides, the challenges and the day are the same */
+let lastGraded = null;
+
+/** What grading depends on now: null when that isn't known. @param {any} challenges */
+function gradingKey(challenges) {
+  const rides = history.changeKey?.();
+  if (rides == null) return null;
+  let joined = '';
+  try { joined = JSON.stringify(challenges.joinedChallenges()); } catch { return null; }
+  return `${rides}|${new Date().toDateString()}|${joined}`;
+}
+
 async function refreshActiveProgress() {
   await adoptPhoneChallenges().catch(() => 0);
   const { challenges } = await backend();
   if (!challenges.joinedChallenges().length) return { newlyEarned: [], progress: {} };
+  // reading and grading a hundred ride files again for the same answer is
+  // what made every tab slow: the same rides and challenges give the same progress
+  const before = gradingKey(challenges);
+  if (before !== null && lastGraded?.key === before) return { ...lastGraded.res, newlyEarned: [] };
   const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(challenges.joinedChallenges()) });
   const res = await challenges.autoGradeRides(entries);
   // medals and bests for the notifications (notify/sources.js)
   xf.dispatch('challenges:graded', res);
   if (res.newlyEarned.length) xf.dispatch('challenges:changed', Date.now());
   await installQuestStages(challenges).catch(() => 0);
+  // kept under the key after its own writes (grades, medals), unless something
+  // else was announced meanwhile (the first part of the key counts those)
+  const after = gradingKey(challenges);
+  const announced = (/** @type {string | null} */ k) => k?.split(':')[0];
+  lastGraded = before !== null && after !== null && announced(after) === announced(before) ? { key: after, res } : null;
   return res;
 }
 

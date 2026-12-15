@@ -78,20 +78,31 @@ function connect(options = {}) {
 // the phone (its layers change by themselves), and only briefly: another
 // window may write the same database.
 
-const SHARED_MS = 2000;
+// longer in the app on a phone (one window); read again when it comes back to
+// the front or another page of the app (the background worker) says so
+const native = () => Boolean(/** @type {any} */ (globalThis).Capacitor?.isNativePlatform?.());
+const SHARED_MS = native() ? 30_000 : 2000;
 let readVersion = 0;
 for(const topic of ['training:changed', 'training:threshold-history', 'training:thresholds', 'db:ftp', 'db:weight']) {
     xf.sub(topic, () => { readVersion += 1; });
+}
+globalThis.document?.addEventListener?.('visibilitychange', () => { if(document.visibilityState === 'visible') readVersion += 1; });
+globalThis.addEventListener?.('storage', () => { readVersion += 1; });
+
+/** What the stored rides are now: changes with every write and announced change; null when not known (paired with the phone). */
+function changeKey() {
+    if(typeof idb.writes !== 'function' || phone()) return null;
+    return `${readVersion}:${idb.writes()}:${riders.current?.()?.id ?? ''}`;
 }
 
 /** @template T @param {() => Promise<T>} read @returns {() => Promise<T>} */
 function shared(read) {
     /** @type {{key: string, at: number, promise: Promise<T>} | null} */
     let entry = null;
-    const key = () => `${readVersion}:${idb.writes()}:${riders.current?.()?.id ?? ''}`;
+    const key = changeKey;
     return () => {
-        if(typeof idb.writes !== 'function' || phone()) return read();
         const k = key(), now = Date.now();
+        if(k === null) return read();
         if(entry && entry.key === k && now - entry.at < SHARED_MS) return entry.promise;
         const e = {key: k, at: now, promise: read()};
         entry = e;
@@ -335,7 +346,7 @@ async function setRideNotes(id, notes) {
 }
 
 async function copiesOf(id) {
-    const s = (await mergedRides()).find(r => r.id === id || r.mergedIds?.includes?.(id));
+    const s = (await sharedMergedRides()).find(r => r.id === id || r.mergedIds?.includes?.(id)); // only read: no copy
     return [...new Set([id, s?.id, ...(s?.mergedIds ?? [])].filter(Boolean))];
 }
 
@@ -959,7 +970,7 @@ async function rideFile(id) {
         }
         const there = await fromPhone(id);
         if(there) return there;
-        const canonical = (await mergedRides())
+        const canonical = (await sharedMergedRides()) // only read: no copy
             .find(s => s.id === id || s.mergedIds?.includes?.(id));
         if(canonical) {
             const candidates = [canonical.id, ...(canonical.mergedIds ?? [])];
@@ -978,7 +989,7 @@ async function rideFile(id) {
 }
 
 async function planEntries() {
-    const merged = await mergedRides();
+    const merged = await sharedMergedRides(); // only read: no copy
     const canonicalRideId = new Map();
     for(const s of merged) {
         canonicalRideId.set(s.id, s.id);
@@ -1157,6 +1168,7 @@ async function summaryFor(id) {
 
 const history = Object.freeze({
     connect,
+    changeKey,
     summaries,
     ownRides: ownSummaries,
     thresholdsOn,
