@@ -412,6 +412,7 @@ training-calendar.cal--fill {
        the page's bottom padding (.page-content) and the bottom bar */
     --cal-below: var(--space-2);
     height: max(20rem, calc(100vh - var(--cal-top, 0px) - var(--cal-below) - var(--app-bar-h) - env(safe-area-inset-bottom, 0px)));
+    /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh fallback before 100dvh */
     height: max(20rem, calc(100dvh - var(--cal-top, 0px) - var(--cal-below) - var(--app-bar-h) - env(safe-area-inset-bottom, 0px)));
     padding-bottom: 0;
 }
