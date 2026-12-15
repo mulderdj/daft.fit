@@ -91,6 +91,8 @@ describe('runBackgroundJobs', () => {
         expect(res.jobs.backup).toEqual({skipped: 'budget'});
         expect(res.jobs.notify).toEqual({ok: true});
         expect(order).toEqual(['sync', 'notify']);
+        // the slow job still runs: no other run until the lock expires
+        expect(JSON.parse(localStorage.getItem(LOCK_KEY)).until).toBeGreaterThan(t);
         jest.restoreAllMocks();
     }, 10_000);
 

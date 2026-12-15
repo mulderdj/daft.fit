@@ -224,6 +224,8 @@ async function runBackgroundJobs(opts = {}) {
     if(alone && running) return {ran: false, skipped: 'busy'};
     const lock = alone ? takeLock(storage, now(), budget + 30_000) : '';
     if(lock === null) return {ran: false, skipped: 'busy'};
+    // a job left behind still runs: the lock then stays until it expires
+    let leftBehind = false;
     const run = (async () => {
         try {
             if(!await (opts.ready ?? riderReady)()) return {ran: false, skipped: 'no-rider'};
@@ -239,6 +241,7 @@ async function runBackgroundJobs(opts = {}) {
                 if(left <= 0) { results[name] = {skipped: 'budget'}; continue; }
                 try {
                     const out = await within(Promise.resolve().then(() => jobs[name]({reason, results, deadline})), left);
+                    if(out === TIMEOUT) leftBehind = true;
                     results[name] = out === TIMEOUT ? {error: 'timeout'} : {ok: true, ...(out ?? {})};
                 } catch(e) {
                     results[name] = {error: String(e instanceof Error ? e.message : e).slice(0, 200)};
@@ -249,7 +252,7 @@ async function runBackgroundJobs(opts = {}) {
             try { bgLast.set(done); } catch { /* storage full */ }
             return done;
         } finally {
-            if(lock) releaseLock(storage, lock);
+            if(lock && !leftBehind) releaseLock(storage, lock);
         }
     })();
     if(!alone) return run;
