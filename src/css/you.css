@@ -129,6 +129,7 @@ you-page {
 
 .you__row-title {
     font-weight: var(--weight-medium);
+    color: var(--accent); /* the section's name stands out from its hint */
 }
 
 .you__row-hint {
