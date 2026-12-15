@@ -14,7 +14,7 @@ function chartColor(el, name, fallback = '#888') {
     // the theme's colours are set on the body: read once a frame, not once a
     // chart and colour (each read made the browser work out the styles again)
     const key = `${name}|${fallback}`;
-    if(!isRoot(el)) return read(el, name, fallback);
+    if(!isRoot(el, name)) return read(el, name, fallback);
     if(!memo.has(key)) {
         if(!memo.size) clearSoon();
         memo.set(key, read(el, name, fallback));
@@ -35,11 +35,13 @@ function read(el, name, fallback) {
     return css.getPropertyValue(`--chart-${name.replace(/^--/, '')}`).trim() || css.getPropertyValue(name).trim() || fallback;
 }
 
-// an element under the body with no theme colours of its own on the way there
-/** @param {Element} el */
-function isRoot(el) {
+// an element under the body that doesn't set this colour on the way there
+/** @param {Element} el @param {string} name */
+function isRoot(el, name) {
+    const own = [name, `--chart-${name.replace(/^--/, '')}`].map(n => `${n}:`);
     for(let e = el; e && e !== document.body; e = /** @type {Element} */ (e.parentElement)) {
-        if(e.getAttribute?.('style')?.includes('--')) return false;
+        const style = e.getAttribute?.('style')?.replace(/\s+/g, '');
+        if(style && own.some(n => style.includes(n))) return false;
     }
     return el.isConnected;
 }
