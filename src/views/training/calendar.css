@@ -403,6 +403,69 @@ training-calendar:focus:not(:focus-visible) {
     margin-left: var(--space-2);
 }
 
+/* ---------- a phone: the page scrolls the week list / the year; the bar stays ---------- */
+.cal--sticky .cal-bar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-inline: calc(-1 * var(--space-3));
+    padding: var(--space-1) var(--space-3);
+    background-color: var(--surface);
+    box-shadow: 0 var(--line-w) 0 var(--line);
+}
+
+/* the year totals wrap under the year, beside the Week | Year switch */
+.cal--sticky .cal-title {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* the continuous week list: weeks are added and dropped at the ends and the
+   view is kept in place by hand, so no scroll anchoring on top of that */
+.cal-days--scroll {
+    overflow-anchor: none;
+}
+
+.cal-wk + .cal-wk {
+    margin-top: var(--space-2);
+}
+
+.cal-wk__days > .cal-day:first-child {
+    border-top-color: var(--muted);
+}
+
+/* the year turned a quarter: Mon–Sun across, a row per week */
+.cal-year--rows,
+.cal-ywds {
+    display: grid;
+    grid-template-columns: 2.6em repeat(7, minmax(0, 1fr));
+    gap: 3px;
+}
+
+.cal-year--rows {
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    min-width: 0;
+}
+
+.cal-ywds {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    text-align: center;
+}
+
+.cal-year--rows .cal-yday {
+    min-width: 0;
+    border-radius: 4px;
+}
+
+.cal-year--rows .cal-ymonth {
+    align-self: center;
+    padding: 0;
+}
+
 /* month picker (a dialog) */
 .cal-picker__head {
     display: flex;

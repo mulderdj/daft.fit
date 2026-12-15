@@ -7,7 +7,7 @@ import { ftpNudge } from '../../src/views/training/progress-cards.js';
 import { syncCounts, sportLabel, garminCounts, loadTag } from '../../src/views/training/format.js';
 import '../../src/views/training/health-card.js';
 import '../../src/views/training/hr-thresholds.js';
-import '../../src/views/training/calendar.js';
+import { weekAtTop } from '../../src/views/training/calendar.js';
 import '../../src/views/training/day-dialog.js';
 import '../../src/views/training/form-card.js';
 
@@ -56,10 +56,14 @@ describe('calendar', () => {
         expect(month()).toBe('December 2026');
     });
 
-    test('a week list on a phone', () => {
+    test('a continuous week list on a phone: 4 weeks before this one, 6 after', () => {
         const el = calendar('phone');
-        expect(el.querySelectorAll('.cal-day')).toHaveLength(7);
-        expect(el.querySelector('.cal-day[data-day="2026-11-23"]')).not.toBeNull();
+        expect([...el.querySelectorAll('.cal-wk')].map(w => w.dataset.wk)).toEqual(
+            ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30',
+             '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04']);
+        expect(el.querySelectorAll('.cal-day')).toHaveLength(77);
+        expect(el.querySelectorAll('.cal-wk[data-wk="2026-11-23"] .cal-day')).toHaveLength(7);
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 23 – Nov 29, 2026/);
     });
 
     test('a month grid on wider screens', () => {
@@ -81,6 +85,7 @@ describe('calendar', () => {
         const el = calendar('phone');
         el.querySelector('[data-nav="next"]').click();
         expect(el.querySelector('.cal-day[data-day="2026-11-30"]')).not.toBeNull();
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 30 – Dec 6, 2026/);
     });
 
     test('opening a day', () => {
@@ -111,6 +116,8 @@ describe('calendar through the years', () => {
     }
 
     afterEach(() => localStorage.clear());
+    // jsdom does not scroll: a stand-in the tests can spy on
+    HTMLElement.prototype.scrollIntoView ??= function() {};
 
     test('the title opens a picker with every year that has activities, newest first', () => {
         const el = cal('desktop');
@@ -144,13 +151,18 @@ describe('calendar through the years', () => {
     test('on a phone the picked month opens at its first week that is mostly in it', () => {
         const el = cal('phone');
         el.querySelector('[data-jump-open]').click();
+        const shown = [];
+        const spy = jest.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function() { shown.push(this.dataset.wk); });
         document.querySelector('[data-jump="2024-09"]').click();     // 1 Sep 2024 is a Sunday
-        expect(el.querySelector('.cal-day[data-day="2024-09-02"]')).not.toBeNull();
-        expect(el.querySelector('.cal-day[data-day="2024-09-01"]')).toBeNull();
-        expect(el.querySelectorAll('.cal-day')).toHaveLength(7);
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Sep 2 – Sep 8, 2024/);
+        expect(shown.at(-1)).toBe('2024-09-02');
+        expect(el.querySelector('.cal-wk[data-wk="2024-09-02"] .cal-day[data-day="2024-09-02"]')).not.toBeNull();
+        expect(el.querySelectorAll('.cal-wk')).toHaveLength(11);
         el.querySelector('[data-jump-open]').click();
         document.querySelector('[data-jump="2025-01"]').click();     // 1 Jan 2025 is a Wednesday: its own week
-        expect(el.querySelector('.cal-day[data-day="2025-01-01"]')).not.toBeNull();
+        expect(shown.at(-1)).toBe('2024-12-30');
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Dec 30 – Jan 5, 2025/);
+        spy.mockRestore();
     });
 
     test('Escape closes the picker', () => {
@@ -194,13 +206,13 @@ describe('calendar through the years', () => {
     });
 
     test('the mode is kept on this device; the default is the week list / month grid', () => {
-        expect(cal('phone').querySelectorAll('.cal-day')).toHaveLength(7);
+        expect(cal('phone').querySelectorAll('.cal-wk')).toHaveLength(11);
         cal('phone').querySelector('[data-mode="year"]').click();
         const again = cal('phone');
         expect(again.querySelector('.cal-year')).not.toBeNull();
         expect(again.querySelector('[data-mode="year"]').getAttribute('aria-pressed')).toBe('true');
         again.querySelector('[data-mode="days"]').click();
-        expect(cal('phone').querySelectorAll('.cal-day')).toHaveLength(7);
+        expect(cal('phone').querySelectorAll('.cal-wk')).toHaveLength(11);
     });
 
     const touch = (el, type, x, y, target = el) => {
@@ -211,7 +223,7 @@ describe('calendar through the years', () => {
     };
 
     test('a horizontal swipe steps; a vertical one or one on the heatmap does not', () => {
-        const el = cal('phone');
+        const el = cal('desktop');
         const nav = jest.spyOn(el, 'navigate');
         const body = el.querySelector('.cal-days');
         touch(el, 'touchstart', 200, 100, body); touch(el, 'touchend', 100, 110, body);
@@ -226,6 +238,130 @@ describe('calendar through the years', () => {
         const scroll = el.querySelector('.cal-year-scroll .cal-yday');
         touch(el, 'touchstart', 300, 100, scroll); touch(el, 'touchend', 100, 100, scroll);
         expect(nav).not.toHaveBeenCalled();
+    });
+
+    test('the continuous week list scrolls: a swipe does not step it; the phone year does', () => {
+        const el = cal('phone');
+        const nav = jest.spyOn(el, 'navigate');
+        const body = el.querySelector('.cal-days');
+        touch(el, 'touchstart', 200, 100, body); touch(el, 'touchend', 100, 110, body);
+        expect(nav).not.toHaveBeenCalled();
+        el.querySelector('[data-mode="year"]').click();
+        const cell = el.querySelector('.cal-yday');
+        touch(el, 'touchstart', 200, 100, cell); touch(el, 'touchend', 100, 110, cell);
+        expect(nav).toHaveBeenLastCalledWith('next');
+    });
+
+    test('the week list loads earlier and later weeks, and keeps at most 30', () => {
+        const el = cal('phone');
+        const wks = () => [...el.querySelectorAll('.cal-wk')].map(w => w.dataset.wk);
+        el.loadEarlier();
+        expect(wks()).toHaveLength(15);
+        expect(wks()[0]).toBe('2026-09-28');
+        expect(el.querySelectorAll('.cal-wk[data-wk="2026-09-28"] .cal-day')).toHaveLength(7);
+        el.loadLater();
+        expect(wks()).toHaveLength(19);
+        expect(wks().at(-1)).toBe('2027-02-01');
+        // in order, one of each
+        expect(wks()).toEqual([...new Set(wks())].sort());
+        for(let i = 0; i < 5; i++) el.loadLater();
+        expect(wks()).toHaveLength(30);
+        expect(wks().at(-1)).toBe('2027-06-21');
+        expect(el.range).toEqual({first: wks()[0], last: '2027-06-21'});
+        for(let i = 0; i < 10; i++) el.loadEarlier();
+        expect(wks()).toHaveLength(30);
+        expect(el.range.first).toBe(wks()[0]);
+        expect(el.range.last).toBe(wks().at(-1));
+        expect(wks()).toEqual([...new Set(wks())].sort());
+        // a data refresh keeps the weeks in the page
+        const before = wks();
+        el.data = {...years};
+        expect(wks()).toEqual(before);
+    });
+
+    test('the title follows the week at the top, under the bar', () => {
+        const weeks = [{week: 'a', bottom: 40}, {week: 'b', bottom: 125}, {week: 'c', bottom: 600}];
+        expect(weekAtTop(weeks, 0)).toBe('a');
+        expect(weekAtTop(weeks, 120)).toBe('c');     // b shows 5 px only
+        expect(weekAtTop(weeks, 100)).toBe('b');
+        expect(weekAtTop(weeks, 900)).toBe('c');
+        expect(weekAtTop([], 0)).toBeNull();
+        const el = cal('phone');
+        // jsdom has no layout: give the weeks a place
+        const tops = {'2026-11-30': [-300, 50], '2026-12-07': [50, 400]};
+        for(const w of el.querySelectorAll('.cal-wk')) {
+            const [top, bottom] = tops[w.dataset.wk] ?? (w.dataset.wk < '2026-11-30' ? [-2000, -300] : [400, 2000]);
+            w.getBoundingClientRect = () => /** @type {DOMRect} */ ({top, bottom});
+        }
+        el.followScroll();
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 30 – Dec 6, 2026/);
+        // › steps from the week in view
+        el.querySelector('[data-nav="next"]').click();
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Dec 7 – Dec 13, 2026/);
+    });
+
+    test('Today and ‹ › scroll to a week; one far away gets a new window', () => {
+        const el = cal('phone');
+        const shown = [];
+        const spy = jest.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function() { shown.push(this.dataset.wk); });
+        el.querySelector('[data-nav="prev"]').click();
+        expect(shown.at(-1)).toBe('2026-11-16');
+        expect(el.querySelectorAll('.cal-wk')).toHaveLength(11);
+        for(let i = 0; i < 3; i++) el.querySelector('[data-nav="prev"]').click();
+        // near the top: earlier weeks are added first
+        expect(shown.at(-1)).toBe('2026-10-26');
+        expect(el.querySelector('.cal-wk').dataset.wk).toBe('2026-09-28');
+        el.querySelector('[data-nav="today"]').click();
+        expect(shown.at(-1)).toBe('2026-11-23');
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 23 – Nov 29, 2026/);
+        el.showWeek('2024-05-15');
+        expect(shown.at(-1)).toBe('2024-05-13');
+        expect(el.querySelectorAll('.cal-wk')).toHaveLength(11);
+        expect(el.querySelector('.cal-wk').dataset.wk).toBe('2024-04-15');
+        spy.mockRestore();
+    });
+
+    test('the phone year: Mon–Sun across, a row per week, month labels at the left', () => {
+        const el = cal('phone');
+        el.querySelector('[data-mode="year"]').click();
+        expect(el.querySelector('.cal-year-scroll')).toBeNull();
+        expect(el.querySelectorAll('.cal-ywds span')).toHaveLength(8);
+        expect(el.querySelector('.cal-ywds').textContent.replace(/\s/g, '')).toBe('MTWTFSS');
+        const cells = [...el.querySelectorAll('.cal-yday[data-day]')];
+        expect(cells).toHaveLength(365);
+        const col = c => Number(c.style.gridColumn.split('/')[0]), row = c => Number(c.style.gridRow.split('/')[0]);
+        expect(new Set(cells.map(col))).toEqual(new Set([2, 3, 4, 5, 6, 7, 8]));
+        expect(new Set(cells.map(row)).size).toBe(53);
+        // 1 Jan 2026 is a Thursday, in the first row; Monday 5 Jan starts row 2
+        const at = d => el.querySelector(`[data-day="${d}"]`);
+        expect([col(at('2026-01-01')), row(at('2026-01-01'))]).toEqual([5, 1]);
+        expect([col(at('2026-01-05')), row(at('2026-01-05'))]).toEqual([2, 2]);
+        const labels = [...el.querySelectorAll('.cal-ymonth')];
+        expect(labels).toHaveLength(12);
+        expect(labels.every(l => col(l) === 1)).toBe(true);
+        // March starts on a Sunday: its label is on that row
+        expect(row(el.querySelector('[data-month="2026-03"]'))).toBe(row(at('2026-03-01')));
+        expect(at('2026-11-24').className).toContain('cal-lvl-2');
+        expect(at('2026-11-27').classList.contains('has-plan')).toBe(true);
+        expect(at(today).classList.contains('is-today')).toBe(true);
+        expect(el.querySelector('.cal-year-totals').textContent).toBe('1 activity · 1.1 h · 70 TSS');
+        const days = [];
+        el.addEventListener('day-open', e => days.push(e.detail.day));
+        at('2026-03-14').click();
+        expect(days).toEqual(['2026-03-14']);
+        el.querySelector('[data-nav="prev"]').click();
+        expect(el.querySelector('.cal-title').textContent).toMatch(/2025/);
+        el.querySelector('.cal-ymonth[data-month="2025-06"]').click();
+        expect(el.mode).toBe('days');
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Jun 2 – Jun 8, 2025/);
+    });
+
+    test('the desktop year keeps weeks as columns', () => {
+        const el = cal('desktop');
+        el.querySelector('[data-mode="year"]').click();
+        expect(el.querySelector('.cal-year-scroll .cal-year')).not.toBeNull();
+        expect(el.querySelector('.cal-ywds')).toBeNull();
+        expect(el.querySelector('[data-day="2026-01-05"]').style.gridColumn).toBe('2');
     });
 
     test('PageUp/PageDown and arrows step, but not inside an input', () => {
