@@ -58,11 +58,15 @@ function problemText(reason, summary) {
         'garmin-no-file': t('rpg.garminNoFile', {kind}),
         'garmin-rate-limited': t('rpg.garminWait'),
         'garmin-failed': t('rpg.garminFailed', {kind}),
+        'intervals-not-connected': t('place.intervalsFile'),
+        'intervals-no-file': t('rpg.intervalsNoFile', {kind}),
+        'intervals-rate-limited': t('rpg.intervalsWait'),
+        'intervals-failed': t('rpg.intervalsFailed', {kind}),
     })[reason] ?? t('rpg.notLoaded', {kind});
 }
 
 // may work a moment later
-const RETRY = new Set(['', 'garmin-rate-limited', 'garmin-failed']);
+const RETRY = new Set(['', 'garmin-rate-limited', 'garmin-failed', 'intervals-rate-limited', 'intervals-failed']);
 
 let lastFrom = 'training';
 
@@ -305,7 +309,8 @@ class RidePage extends HTMLElement {
     // what the rider can do about it: try again, when it may work then
     renderProblem(text, reason = '') {
         const action = RETRY.has(reason) ? `<button type="button" class="btn btn--secondary" data-rp-retry data-i18n="analysis.tryAgain">${esc(t('analysis.tryAgain'))}</button>` : '';
-        const body = reason === 'garmin-not-connected' ? linkedText('place.garminFile', '#settings/connectors', 'connectors.title') : esc(text);
+        const place = {'garmin-not-connected': 'place.garminFile', 'intervals-not-connected': 'place.intervalsFile'}[reason];
+        const body = place ? linkedText(place, '#settings/connectors', 'connectors.title') : esc(text);
         this.querySelector('.rp-body').innerHTML = `<div class="rp-problem card"><p>${body}</p>${action}</div>`;
     }
 

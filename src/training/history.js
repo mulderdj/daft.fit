@@ -40,7 +40,7 @@ import { effectiveLoad, restingHrOn } from './load-sources.js';
 import { shoeTotals, withDefault, retired, newShoe, closed } from './shoes.js';
 import { bikeTotals, withDefaultBike, retiredBike, newBike } from './bikes.js';
 import { AI_NOTES_MAX } from './ai-notes.js';
-import { today as todayDay } from './dates.js';
+import { today as todayDay, localDay } from './dates.js';
 
 const SUMMARIES = 'rideSummaries';
 const PLAN = 'plan';
@@ -60,6 +60,7 @@ let remote = {
     parseWorkout: null, // .zwo text -> workout (models.workout.parse)
     toZwo: null,        // workout -> .zwo text, for intervals.icu
     thresholds: () => ({cycling: null, running: null}), // threshold heart rate per sport
+    thresholdsOn: null, // day -> the rider's thresholds then {ftp, cycling, running, runningPace} (threshold-history.js)
     phone: null,        // the rider's phone, on a computer paired with it
 };
 
@@ -71,6 +72,14 @@ function connect(options = {}) {
 
 function changed() {
     xf.dispatch('training:changed', Date.now());
+}
+
+// the rider's thresholds on a day (today's when there is no history)
+function thresholdsOn(day) {
+    let th = null;
+    try { th = remote.thresholdsOn?.(day) ?? null; } catch { th = null; }
+    if(th) return th;
+    try { return remote.thresholds?.() ?? {}; } catch { return {}; }
 }
 
 // --- ride summaries ---------------------------------------------------------
@@ -113,7 +122,8 @@ async function mergedRides() {
 
 // every workout: DAFT.fit's own and the external ones, each counted once.
 // Each carries its effective load (tss), where it came from (loadSource:
-// power, hr, rpe or estimate) and the original (rawTss); hidden rides are
+// power, garmin, intervals, pace, hr, rpe or estimate; heart rate and pace
+// against the rider's thresholds of that day) and the original (rawTss); hidden rides are
 // marked hidden: true. Ratings and notes on deduplicated secondary IDs
 // carry over to the winning ride summary.
 async function summaries() {
@@ -124,6 +134,12 @@ async function summaries() {
     const days = await wellnessMap();
     let thresholds = {};
     try { thresholds = remote.thresholds?.() ?? {}; } catch(e) { thresholds = {}; }
+    const byDay = new Map();
+    const thresholdsFor = day => {
+        if(!remote.thresholdsOn || !day) return thresholds;
+        if(!byDay.has(day)) byDay.set(day, thresholdsOn(day));
+        return byDay.get(day);
+    };
     return (await mergedRides()).map(s => {
         const candidateIds = [s.id, ...(Array.isArray(s.mergedIds) ? s.mergedIds : [])];
         let rpeVal = null;
@@ -139,7 +155,7 @@ async function summaries() {
         }
 
         const isAnyHidden = candidateIds.some(cid => hidden.has(cid));
-        const load = effectiveLoad(s, {rating: rpeVal, thresholds, restingHr: restingHrOn(s.day, days)});
+        const load = effectiveLoad(s, {rating: rpeVal, thresholds: thresholdsFor(s.day), restingHr: restingHrOn(s.day, days)});
         const out = {...s, rawTss: Number.isFinite(s.tss) ? s.tss : null, ...load, rating: rpeVal, notes: resolvedNotes};
         if(isAnyHidden) out.hidden = true;
         const aiNotes = [...new Set(candidateIds)].flatMap(cid => aiNoted.get(cid) ?? []).sort((a, b) => a.at - b.at);
@@ -677,8 +693,10 @@ function frozenThresholdsFor(sport, existing = {}, start = Date.now()) {
     };
 }
 
-// meta: {id, name, timestamp (end, ms), duration (s), workoutId, stats?}
-async function summaryFromFit(blob, meta, {ftp, weight, lthr, runningPace} = {}) {
+// meta: {id, name, timestamp (end, ms), duration (s), workoutId, stats?};
+// outside: a file from elsewhere, read with the rider's FTP of its day, not its own
+/** @param {any} blob @param {Record<string, any>} meta @param {{ftp?: number, weight?: number, lthr?: number, runningPace?: number, outside?: boolean}} [o] */
+async function summaryFromFit(blob, meta, {ftp, weight, lthr, runningPace, outside = false} = {}) {
     let read;
     try {
         read = fitToSamples(await toDataView(blob));
@@ -690,9 +708,10 @@ async function summaryFromFit(blob, meta, {ftp, weight, lthr, runningPace} = {})
     const sport = meta.sport ?? read.sport ?? null;
     const subSport = meta.subSport ?? read.subSport ?? null;
     const frozen = frozenThresholdsFor(sport, {lthr: lthr ?? meta.lthr, runningPace: runningPace ?? meta.runningPace}, start);
+    const pos = x => (Number.isFinite(x) && x > 0 ? x : null);
     return rideSummary(read.samples, {
         id: meta.id, start, name: meta.name, workoutId: meta.workoutId ?? null,
-        ftp: rideFtp(read, meta, ftp), weight, distance: read.distance,
+        ftp: outside ? (pos(thresholdsOn(localDay(start))?.ftp) ?? ftp ?? pos(read.ftp) ?? undefined) : rideFtp(read, meta, ftp), weight, distance: read.distance,
         ...(sport ? {sport} : {}), ...(subSport ? {subSport} : {}), ...frozen,
     });
 }
@@ -720,7 +739,7 @@ async function resummarize(id, blob) {
     const meta = {id, name: old.name ?? null, workoutId: old.workoutId ?? null,
         ...(old.sport ? {sport: old.sport} : {}), ...(old.subSport ? {subSport: old.subSport} : {})};
     const s = await summaryFromFit(blob, meta, {ftp: old.ftp > 0 ? old.ftp : undefined, weight: old.weight > 0 ? old.weight : undefined,
-        ...(old.lthr > 0 ? {lthr: old.lthr} : {}), ...(old.runningPace > 0 ? {runningPace: old.runningPace} : {})});
+        ...(old.lthr > 0 ? {lthr: old.lthr} : {}), ...(old.runningPace > 0 ? {runningPace: old.runningPace} : {}), outside: !own});
     if(!s) return null;
     const next = {...old, ...s, id};
     await idb.put(own ? SUMMARIES : EXTERNAL, next);
@@ -1082,6 +1101,8 @@ async function summaryFor(id) {
 const history = Object.freeze({
     connect,
     summaries,
+    ownRides: ownSummaries,
+    thresholdsOn,
     replicaSyncRides,
     hideRide,
     showRide,

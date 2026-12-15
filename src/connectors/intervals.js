@@ -180,6 +180,32 @@ function writeZwoLite(workout) {
     return `<workout_file>${author}<name>${name}</name>${desc}<sportType>bike</sportType><workout>\n${lines.join('\n')}\n  </workout></workout_file>`;
 }
 
+// An activity's files (intervals.icu API, documented at
+// https://intervals.icu/api/v1/docs): GET /activity/{id}/file is the original
+// upload (.fit, .tcx or .gpx, possibly gzipped as it was uploaded; not for
+// activities from Strava), GET /activity/{id}/fit-file a .fit intervals.icu
+// makes of it. The original first, when it is a .fit.
+/** @param {string} id */
+const intervalsOriginalFilePath = (id) => `/activity/${encodeURIComponent(id)}/file`;
+/** @param {string} id */
+const intervalsFitFilePath = (id) => `/activity/${encodeURIComponent(id)}/fit-file`;
+
+/**
+ * The bytes, inflated when they are gzipped (as intervals.icu keeps an
+ * original uploaded as .fit.gz); as they are when they can't be.
+ * @param {Uint8Array} bytes
+ */
+async function gunzipped(bytes) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 18 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
+    if (typeof DecompressionStream !== 'function') return bytes;
+    try {
+        const stream = new Blob([/** @type {any} */ (bytes)]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+    } catch {
+        return bytes;
+    }
+}
+
 /** @param {number} ms */
 function isoDay(ms) {
     return new Date(ms).toISOString().slice(0, 10);
@@ -608,9 +634,10 @@ function createIntervalsClient(options = {}) {
          * @param {'GET' | 'POST' | 'PUT' | 'DELETE'} method
          * @param {string} path relative to `/api/v1` (e.g. `/athlete/${aid}/events`)
          * @param {any} [body]
-         * @param {{ raw?: boolean, optional?: boolean }} [reqOpts]
+         * @param {{ raw?: boolean, optional?: boolean, missingOk?: boolean }} [reqOpts] optional: any
+         *   refusal of this one thing is null; missingOk: only 'not there' (403, 404, 410, 422) is
          */
-        async function request(method, path, body = undefined, { raw = false, optional = false } = {}) {
+        async function request(method, path, body = undefined, { raw = false, optional = false, missingOk = false } = {}) {
             let attempts = 0;
             const rel = path.startsWith('/api/v1/')
                 ? path.slice('/api/v1'.length)
@@ -628,6 +655,7 @@ function createIntervalsClient(options = {}) {
                 });
                 // one thing this key may not read says nothing about the key
                 if (res.status === 403 && optional) return null;
+                if (missingOk && [403, 404, 410, 422].includes(res.status)) return null;
                 if (res.status === 401 || res.status === 403) {
                     throw new IntervalsConnectorError('intervals.icu rejected the API key. Check your key and Athlete ID.', {
                         code: 'revoked',
@@ -934,4 +962,7 @@ export {
     computeIntervalsStatus,
     createIntervalsClient,
     syncIntervalsPlanTwoWay,
+    intervalsOriginalFilePath,
+    intervalsFitFilePath,
+    gunzipped,
 };

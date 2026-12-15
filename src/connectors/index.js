@@ -33,7 +33,10 @@ import {
 import {
     computeIntervalsStatus,
     createIntervalsClient,
+    gunzipped,
     intervalsActivityToSummary,
+    intervalsFitFilePath,
+    intervalsOriginalFilePath,
     intervalsWellnessFrom,
     isIntervalsStub,
     normalizeAthleteId,
@@ -54,7 +57,7 @@ const INTERVALS_FIRST_DAYS = 365;
 const INTERVALS_OVERLAP_DAYS = 7;
 const FAILED_PAUSE_MS = 60_000;        // before a background sync tries again after one that failed
 const GARMIN_PAGE_SIZE = 100;
-const GARMIN_FILES_BACKGROUND = 25;   // .fit files per sync the rider didn't ask for; Sync Now gets them all
+const GARMIN_FILES_BACKGROUND = 25;   // .fit files per sync the rider didn't ask for; Sync Now gets them all (intervals.icu's too)
 const GARMIN_FILES_NOTIFY = 25;       // the screens follow after this many files
 const GARMIN_FILE_PAUSE_MS = 250;
 const GARMIN_FILE_FAILURES = 3;
@@ -97,8 +100,8 @@ function isoDay(ms) {
  *   maxRetries?: number,
  *   parseWorkout?: (text: string) => any,
  *   toZwo?: (workout: any) => string | null,
- *   profile?: () => { ftp?: number, weight?: number },
- * }} [options]
+ *   profile?: (day?: string) => { ftp?: number, weight?: number },
+ * }} [options] profile: the rider's FTP and weight; on a day, the FTP the rider had then
  */
 function createConnectorSync(options = {}) {
     const idb = options.idb ?? defaultIdb;
@@ -115,11 +118,11 @@ function createConnectorSync(options = {}) {
     let profile = options.profile ?? (() => ({}));
     const fetchImpl = options.fetch ?? connectorFetch;
     const sleep = options.sleep ?? ((ms) => new Promise((r) => { setTimeout(r, ms); }));
-    const files = createGarminFiles({ idb, profile: () => profile() });
+    const files = createGarminFiles({ idb, profile: (day) => profile(day) });
 
     /**
-     * Allows the browser app shell to wire full DOM ZWO codecs and the rider's FTP and weight at startup.
-     * @param {{ parseWorkout?: (text: string) => any, toZwo?: (workout: any) => string | null, profile?: () => { ftp?: number, weight?: number } }} codecs
+     * Allows the browser app shell to wire full DOM ZWO codecs and the rider's FTP (of a day) and weight at startup.
+     * @param {{ parseWorkout?: (text: string) => any, toZwo?: (workout: any) => string | null, profile?: (day?: string) => { ftp?: number, weight?: number } }} codecs
      */
     function connect(codecs = {}) {
         if (typeof codecs.parseWorkout === 'function') parseWorkout = codecs.parseWorkout;
@@ -380,15 +383,16 @@ function createConnectorSync(options = {}) {
     }
 
     /**
-     * Gets the .fit of every Garmin activity that misses it, newest first.
-     * What is stored stays stored when Garmin stops answering halfway.
-     * @param {ReturnType<typeof garminSession>} session
+     * Gets the .fit of every activity of a service that misses it, newest
+     * first. What is stored stays stored when the service stops answering halfway.
+     * @param {'garmin' | 'intervals'} source
+     * @param {(id: string) => Promise<boolean>} download
      * @param {Set<string>} ignored
      * @param {number} max
      * @param {() => boolean} connected
      */
-    async function downloadMissingFits(session, ignored, max, connected) {
-        const ids = (await files.missing((row) => isIgnoredSummary(row, ignored))).slice(0, max);
+    async function downloadMissingFits(source, download, ignored, max, connected) {
+        const ids = (await files.missing((row) => isIgnoredSummary(row, ignored), source)).slice(0, max);
         let stored = 0;
         let failures = 0;
         /** @type {string | null} */
@@ -401,7 +405,7 @@ function createConnectorSync(options = {}) {
                 if (asked) await sleep(GARMIN_FILE_PAUSE_MS);
                 asked = true;
                 try {
-                    if (await downloadFit(session, id)) stored += 1;
+                    if (await download(id)) stored += 1;
                     failures = 0;
                 } catch (err) {
                     const e = /** @type {any} */ (err);
@@ -419,16 +423,28 @@ function createConnectorSync(options = {}) {
     }
 
     /**
-     * The file of a Garmin activity the rider opened, downloaded when it isn't here.
-     * @param {string} id the ride's id (or that of the ride Garmin's copy was merged into)
-     * @returns {Promise<{ stored?: boolean, reason?: 'not-garmin' | 'garmin-not-connected' | 'garmin-rate-limited' | 'garmin-no-file' | 'garmin-failed' }>}
+     * The file of a Garmin or intervals.icu activity the rider opened,
+     * downloaded when it isn't here: Garmin's copy first, else intervals.icu's.
+     * @param {string} id the ride's id (or that of the ride a service's copy was merged into)
+     * @returns {Promise<{ stored?: boolean, reason?: 'not-garmin' | 'garmin-not-connected' | 'garmin-rate-limited' | 'garmin-no-file' | 'garmin-failed' | 'intervals-not-connected' | 'intervals-rate-limited' | 'intervals-no-file' | 'intervals-failed' }>}
      */
     async function ensureRideFile(id) {
         const isGarmin = (/** @type {any} */ x) => String(x).startsWith('garmin-');
-        const garminId = isGarmin(id)
-            ? id
-            : (await history.summaries()).find((s) => s.id === id)?.mergedIds?.find(isGarmin);
-        if (!garminId || !(await idb.get('externalRides', garminId))?.id) return { reason: 'not-garmin' };
+        const isIcu = (/** @type {any} */ x) => String(x).startsWith('icu-');
+        const ids = [id, ...((await history.summaries()).find((s) => s.id === id || s.mergedIds?.includes?.(id))?.mergedIds ?? [])];
+        const here = async (/** @type {any} */ x) => Boolean(x && (await idb.get('externalRides', x))?.id);
+        const garminId = ids.find(isGarmin);
+        const icuId = ids.find(isIcu);
+        if (await here(garminId)) {
+            const got = await ensureGarminFile(/** @type {string} */ (garminId));
+            if (got.stored || !(await here(icuId))) return got;
+        }
+        if (await here(icuId)) return ensureIntervalsFile(/** @type {string} */ (icuId));
+        return { reason: 'not-garmin' };
+    }
+
+    /** @param {string} garminId @returns {Promise<{ stored?: boolean, reason?: any }>} */
+    async function ensureGarminFile(garminId) {
         return singleFlight(`file:${garminId}`, async () => {
             if (await files.relink(garminId)) return { stored: true };
             const meta = vault.getMeta('garmin');
@@ -446,6 +462,94 @@ function createConnectorSync(options = {}) {
                 return { reason: failed.rateLimited ? 'garmin-rate-limited' : 'garmin-failed' };
             }
         });
+    }
+
+    /**
+     * Downloads one intervals.icu activity's file and keeps it: the original
+     * when it is a .fit (gzipped or not), else the .fit intervals.icu makes.
+     * False when there is none (or the activity came from Strava, whose
+     * files intervals.icu doesn't give); throws when intervals.icu refuses
+     * or can't be reached.
+     * @param {ReturnType<typeof intervalsClient.session>} session
+     * @param {string} id icu-<activityId>
+     */
+    async function downloadIntervalsFile(session, id) {
+        const row = await idb.get('externalRides', id);
+        if (!row?.id) return false;
+        if (String(row.remote?.source ?? '').toUpperCase() === 'STRAVA') {
+            await files.markNone(id);
+            return false;
+        }
+        const activityId = id.replace(/^icu-/, '');
+        let bytes = null;
+        for (const path of [intervalsOriginalFilePath(activityId), intervalsFitFilePath(activityId)]) {
+            const got = await session.request('GET', path, undefined, { raw: true, missingOk: true });
+            bytes = got ? await extractFitPayload(await gunzipped(got)) : null;
+            if (bytes) break;
+        }
+        if (!bytes) {
+            await files.markNone(id);
+            return false;
+        }
+        return files.keep(id, bytes);
+    }
+
+    /** @param {string} icuId @returns {Promise<{ stored?: boolean, reason?: any }>} */
+    async function ensureIntervalsFile(icuId) {
+        return singleFlight(`file:${icuId}`, async () => {
+            if (await files.relink(icuId)) return { stored: true };
+            const meta = vault.getMeta('intervals');
+            if (!meta?.hasSecret) return { reason: 'intervals-not-connected' };
+            if (meta.rateLimitedUntil > now()) return { reason: 'intervals-rate-limited' };
+            const creds = await vault.openCredentials('intervals').catch(() => null);
+            if (!creds?.apiKey) return { reason: 'intervals-not-connected' };
+            const aid = normalizeAthleteId(meta.athleteId);
+            try {
+                if (!await downloadIntervalsFile(intervalsClient.session({ apiKey: creds.apiKey, athleteId: aid }), icuId)) return { reason: 'intervals-no-file' };
+                notifyTrainingChanged();
+                return { stored: true };
+            } catch (err) {
+                const failed = intervalsFailure(err, creds.apiKey, aid, meta);
+                if (failed.revoked || failed.skipped) return { reason: 'intervals-not-connected' };
+                return { reason: failed.rateLimited ? 'intervals-rate-limited' : 'intervals-failed' };
+            }
+        });
+    }
+
+    /**
+     * Why intervals.icu stopped answering, recorded as for Garmin (garminFailure).
+     * @param {any} e @param {string} apiKey @param {string} aid @param {Record<string, any>} meta
+     * @returns {{ error?: string, skipped?: string, revoked?: boolean, rateLimited?: boolean, cooldownMs?: number, strikes?: number, status: ReturnType<typeof computeIntervalsStatus> }}
+     */
+    function intervalsFailure(e, apiKey, aid, meta) {
+        if (!vault.holds('intervals', apiKey)) return { skipped: 'disconnected', status: getStatus().intervals };
+        if (e?.revoked) {
+            vault.wipeCredentials('intervals', {
+                keepMeta: {
+                    athleteId: aid,
+                    lastSyncAt: now(),
+                    revoked: true,
+                    lastError: e.message || 'intervals.icu rejected the API key.',
+                },
+            });
+            emitStatus();
+            return { error: e.message, revoked: true, status: getStatus().intervals };
+        }
+        if (e?.rateLimited || e?.status === 429) {
+            const strikes = Number(meta.rateLimitStrikes ?? 0) + 1;
+            const waitMs = computeRateLimitCooldownMs(strikes, e.retryAfterMs);
+            vault.updateMeta('intervals', {
+                rateLimitStrikes: strikes,
+                rateLimitedUntil: now() + waitMs,
+                lastError: e.message || 'intervals.icu rate limit reached.',
+            });
+            emitStatus();
+            return { error: e.message, rateLimited: true, cooldownMs: waitMs, strikes, status: getStatus().intervals };
+        }
+        const message = String(e?.message ?? e).slice(0, 300);
+        vault.updateMeta('intervals', { lastError: message });
+        emitStatus();
+        return { error: message, status: getStatus().intervals };
     }
 
     /**
@@ -648,7 +752,7 @@ function createConnectorSync(options = {}) {
                 if (wellnessUpdated > 0 || activitiesImported > 0) notifyTrainingChanged();
 
                 // 4. The .fit files still missing, also of activities imported earlier
-                const { stored: fitFilesStored, problem } = await downloadMissingFits(session, ignored, maxFiles, connected);
+                const { stored: fitFilesStored, problem } = await downloadMissingFits('garmin', (id) => downloadFit(session, id), ignored, maxFiles, connected);
                 if (!connected()) return { skipped: 'disconnected', status: getStatus().garmin };
 
                 vault.updateMeta('garmin', {
@@ -700,7 +804,7 @@ function createConnectorSync(options = {}) {
         );
         emitStatus();
         if (syncOnConnect) {
-            await syncIntervals({ manual: true });
+            await syncIntervals({ manual: true, maxFiles: GARMIN_FILES_BACKGROUND });
         }
         return getStatus().intervals;
     }
@@ -714,11 +818,13 @@ function createConnectorSync(options = {}) {
     }
 
     /**
-     * Pulls `intervals.icu` activities, power curves, daily wellness, and runs
-     * deterministic two-way workout & plan sync.
-     * @param {{ manual?: boolean }} [opts]
+     * Pulls `intervals.icu` activities, power curves, daily wellness, runs
+     * deterministic two-way workout & plan sync, and gets the activities'
+     * files still missing (all of them on Sync Now).
+     * @param {{ manual?: boolean, maxFiles?: number }} [opts]
+     * @returns {Promise<Record<string, any>>}
      */
-    async function syncIntervals({ manual = false } = {}) {
+    async function syncIntervals({ manual = false, maxFiles = manual ? Infinity : GARMIN_FILES_BACKGROUND } = {}) {
         return singleFlight('intervals', async () => {
             const t = now();
             const meta = vault.getMeta('intervals');
@@ -784,7 +890,7 @@ function createConnectorSync(options = {}) {
                         || Number(raw.icu_average_watts) > 0
                         || raw.device_watts === true;
                     const prev = await idb.get('externalRides', candidateId);
-                    if (hasPower && String(raw.type ?? '').toLowerCase().includes('ride') && !prev?.best?.[300]) {
+                    if (hasPower && String(raw.type ?? '').toLowerCase().includes('ride') && !prev?.best?.[300] && !prev?.hasFit) {
                         powerCurve = await session.request(
                             'GET',
                             `/activity/${encodeURIComponent(String(raw.id))}/power-curve`,
@@ -795,11 +901,13 @@ function createConnectorSync(options = {}) {
 
                     const summary = intervalsActivityToSummary(raw, { powerCurve });
                     if (!summary) continue;
-                    const merged = {
+                    // figures read from the activity's own file stay; its name may change at intervals.icu
+                    const merged = prev?.hasFit ? { ...summary, ...prev, name: summary.name, notes: prev.notes ?? summary.notes ?? null } : {
                         ...summary,
                         best: powerCurve ? summary.best : (prev?.best ?? summary.best),
                         notes: prev?.notes ?? summary.notes ?? null,
                         workoutId: prev?.workoutId ?? summary.workoutId ?? null,
+                        fitStatus: prev?.fitStatus ?? null,
                     };
                     await idb.put('externalRides', merged);
                     importedIcuById.set(String(raw.id), merged);
@@ -866,9 +974,18 @@ function createConnectorSync(options = {}) {
                 });
 
                 if (!connected()) return { skipped: 'disconnected', status: getStatus().intervals };
+                // what came in so far counts, whatever happens to the files
+                vault.updateMeta('intervals', { activitiesBackfilled: true });
+                if (activitiesImported > 0 || savedWellness.length > 0 || planResult.pulled > 0 || planResult.pushed > 0 || planResult.deleted > 0) {
+                    notifyTrainingChanged();
+                }
+
+                // 4. The activities' files still missing, also of activities imported earlier
+                const { stored: filesStored, problem } = await downloadMissingFits('intervals', (id) => downloadIntervalsFile(session, id), ignored, maxFiles, connected);
+                if (!connected()) return { skipped: 'disconnected', status: getStatus().intervals };
                 vault.updateMeta('intervals', {
                     lastSyncAt: now(),
-                    lastError: null,
+                    lastError: problem,
                     rateLimitedUntil: null,
                     rateLimitStrikes: 0,
                     revoked: false,
@@ -877,47 +994,17 @@ function createConnectorSync(options = {}) {
                     stubsSkipped,
                 });
                 emitStatus();
-                if (activitiesImported > 0 || savedWellness.length > 0 || planResult.pulled > 0 || planResult.pushed > 0 || planResult.deleted > 0) {
-                    notifyTrainingChanged();
-                }
                 return {
                     activitiesImported,
                     activitiesIgnored,
                     stubsSkipped,
                     wellnessUpdated: savedWellness.length,
                     plan: planResult,
+                    filesStored,
                     status: getStatus().intervals,
                 };
             } catch (err) {
-                const e = /** @type {any} */ (err);
-                if (!connected()) return { skipped: 'disconnected', status: getStatus().intervals };
-                if (e?.revoked) {
-                    vault.wipeCredentials('intervals', {
-                        keepMeta: {
-                            athleteId: aid,
-                            lastSyncAt: now(),
-                            revoked: true,
-                            lastError: e.message || 'intervals.icu rejected the API key.',
-                        },
-                    });
-                    emitStatus();
-                    return { error: e.message, revoked: true, status: getStatus().intervals };
-                }
-                if (e?.rateLimited || e?.status === 429) {
-                    const strikes = Number(meta.rateLimitStrikes ?? 0) + 1;
-                    const waitMs = computeRateLimitCooldownMs(strikes, e.retryAfterMs);
-                    vault.updateMeta('intervals', {
-                        rateLimitStrikes: strikes,
-                        rateLimitedUntil: now() + waitMs,
-                        lastError: e.message || 'intervals.icu rate limit reached.',
-                    });
-                    emitStatus();
-                    return { error: e.message, rateLimited: true, cooldownMs: waitMs, strikes, status: getStatus().intervals };
-                }
-                const message = String(e?.message ?? e).slice(0, 300);
-                vault.updateMeta('intervals', { lastError: message });
-                emitStatus();
-                return { error: message, status: getStatus().intervals };
+                return intervalsFailure(err, creds.apiKey, aid, meta);
             }
         });
     }
@@ -948,8 +1035,8 @@ function createConnectorSync(options = {}) {
             vault.useSealers(await platformSealers(platform));
         }
         emitStatus();
-        // runs stored with older pace/power maths: read again from their files, in the background
-        files.recalcRuns().then((n) => { if (n > 0) notifyTrainingChanged(); }).catch(() => {});
+        // activities read from their files with older maths or another FTP: read again, in the background
+        recalcFiles().catch(() => {});
         await syncAll({ manual: false }).catch(() => {});
         if (!lifecycleAbort) {
             lifecycleAbort = new AbortController();
@@ -973,6 +1060,31 @@ function createConnectorSync(options = {}) {
         }
     }
 
+    /** @type {Promise<number> | null} */
+    let recalcing = null;
+    let recalcAgain = false;
+    /**
+     * Reads again, from the files here, the activities read with older maths
+     * or another FTP than the rider's of their day (after a change to the
+     * rider's thresholds: again once a run going on is done). The screens
+     * follow every few. Resolves to how many were read again.
+     */
+    function recalcFiles() {
+        if (recalcing) {
+            recalcAgain = true;
+            return recalcing;
+        }
+        recalcing = (async () => {
+            let n = 0;
+            do {
+                recalcAgain = false;
+                n += await files.recalc({ onBatch: notifyTrainingChanged });
+            } while (recalcAgain);
+            return n;
+        })().finally(() => { recalcing = null; });
+        return recalcing;
+    }
+
     function stop() {
         if (backgroundTimer) {
             clearInterval(backgroundTimer);
@@ -994,6 +1106,7 @@ function createConnectorSync(options = {}) {
         setGarminHistory,
         garminHistory,
         ensureRideFile,
+        recalcFiles,
         connectIntervals,
         disconnectIntervals,
         syncIntervals,

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import test from 'node:test';
 import { createRequire } from 'node:module';
-import { crc32, deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { idb as sharedIdb, createIdbManager, DEFAULT_STORES } from '../src/storage/idb.js';
 import { webCryptoSealer } from '../src/storage/key-vault.js';
@@ -1262,4 +1262,167 @@ test('Garmin history, everything: stops once a few windows in a row have nothing
     assert.equal(h.done, true);
     assert.equal(h.activitiesOldest, '2000-01-01');
     assert.ok(h.healthOldest > '2020-01-01', 'gave up after the empty windows, not at 2000');
+});
+
+// --- intervals.icu's files -------------------------------------------------------
+
+const icuActivity = (id, startMs, extra = {}) => ({
+    id, type: 'Ride', name: `Ride ${id}`, start_date: new Date(startMs).toISOString(),
+    start_date_local: new Date(startMs).toISOString().slice(0, 19), moving_time: 600,
+    icu_average_watts: 190, icu_weighted_avg_watts: 200, icu_training_load: 77, icu_ftp: 300, ...extra,
+});
+
+/** A connector on the shared history database with a fake intervals.icu behind it. */
+async function intervalsSetup({ activities = [], files = {}, profile = () => ({ ftp: 240, weight: 70 }), seed = [] } = {}) {
+    const state = { activities, files, urls: [], events: [], limited: false };
+    const { idb, sync, clock } = await connectorWith(async (url) => {
+        const path = new URL(String(url)).pathname;
+        state.urls.push(path);
+        if (state.limited) return new Response('', { status: 429, headers: { 'Retry-After': '900' } });
+        const m = /\/activity\/([^/]+)\/(file|fit-file)$/.exec(path);
+        if (m) {
+            const file = state.files[`${m[1]}/${m[2]}`];
+            if (typeof file === 'number') return new Response('', { status: file });
+            return file ? new Response(file, { status: 200 }) : new Response('', { status: 404 });
+        }
+        if (path.endsWith('/power-curve')) return json(null);
+        if (path.endsWith('/activities')) return json(state.activities);
+        return json([]);
+    }, {
+        xf: /** @type {any} */ ({ dispatch: (topic) => state.events.push(topic) }),
+        profile: (day) => profile(day),
+        minSyncIntervalMs: 0,
+        maxRetries: 1,
+    });
+    for (const row of seed) await idb.put('externalRides', row);
+    return { idb, sync, clock, state };
+}
+
+const fileRequests = (urls) => urls.filter((u) => /\/(file|fit-file)$/.test(u)).map((u) => u.replace(/^.*\/activity\//, ''));
+
+test('intervals.icu: the original .fit (also gzipped), else its own .fit; read with the rider\'s FTP of the day, not intervals.icu\'s', async () => {
+    const a = T0 - 3 * 86400_000, b = T0 - 2 * 86400_000, c = T0 - 86400_000, d = T0 - 3600_000;
+    const { sync, idb, state } = await intervalsSetup({
+        activities: [icuActivity('i1', a), icuActivity('i2', b), icuActivity('i3', c, { source: 'STRAVA' }), icuActivity('i4', d)],
+        files: {
+            'i1/file': gzipSync(encodeTestFitBytes({ startMs: a, durationSec: 600, watts: 200, ftp: 300 })),
+            'i2/file': new TextEncoder().encode('<?xml version="1.0"?><gpx></gpx>'),
+            'i2/fit-file': encodeTestFitBytes({ startMs: b, durationSec: 600, watts: 200, ftp: 300 }),
+        },
+        // the rider's FTP went from 200 to 250 the day before yesterday
+        profile: (day) => ({ ftp: day && day < new Date(b).toISOString().slice(0, 10) ? 200 : 250, weight: 70 }),
+    });
+    await sync.connectIntervals({ apiKey: 'mock-icu-files-key-0001' });
+    assert.deepEqual(fileRequests(state.urls), ['i4/file', 'i4/fit-file', 'i2/file', 'i2/fit-file', 'i1/file'], 'newest first; none for a Strava activity');
+
+    const i1 = await idb.get('externalRides', 'icu-i1');
+    const i2 = await idb.get('externalRides', 'icu-i2');
+    assert.equal(i1.hasFit, true);
+    assert.equal(i1.telemetrySource, 'intervals-fit');
+    assert.equal(i1.ftp, 200, 'the rider\'s FTP that day, not the file\'s or intervals.icu\'s');
+    assert.equal(i2.ftp, 250);
+    assert.ok(Math.abs(i1.tss - (600 / 3600) * 100) < 1, `DAFT.fit's load at IF 1.0: ${i1.tss}`);
+    assert.ok(Math.abs(i2.tss - (600 / 3600) * (200 / 250) ** 2 * 100) < 1, `at IF 0.8: ${i2.tss}`);
+    assert.equal((await idb.get('activity', 'icu-i1')).source, 'intervals-fit');
+    assert.equal((await idb.get('externalRides', 'icu-i3')).fitStatus, 'none');
+    assert.equal((await idb.get('externalRides', 'icu-i4')).fitStatus, 'none');
+
+    const byId = new Map((await history.summaries()).map((s) => [s.id, s]));
+    assert.equal(byId.get('icu-i1').loadSource, 'power');
+    assert.equal(byId.get('icu-i4').loadSource, 'intervals', 'intervals.icu\'s own load, labelled as its, until a file is there');
+    assert.equal(byId.get('icu-i4').tss, 77);
+
+    // the next sync keeps DAFT.fit's figures and asks for no file again
+    state.urls.length = 0;
+    await sync.syncIntervals({ manual: true });
+    assert.deepEqual(fileRequests(state.urls), []);
+    assert.equal((await idb.get('externalRides', 'icu-i1')).tss, i1.tss);
+    assert.equal((await idb.get('externalRides', 'icu-i1')).ftp, 200);
+    assert.equal(state.urls.some((u) => /\/activity\/i[12]\/power-curve$/.test(u)), false, 'no power curve for an activity read from its file');
+});
+
+test('intervals.icu: a background sync gets a few files; one the rider opens is downloaded then; a wait is kept', async () => {
+    const start = T0 - 3600_000;
+    const { sync, idb, state, clock } = await intervalsSetup({
+        activities: [icuActivity('i7', start), icuActivity('i8', start - 86400_000)],
+        files: { 'i7/file': encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 200 }) },
+    });
+    await sync.connectIntervals({ apiKey: 'mock-icu-open-key-0001', syncOnConnect: false });
+    await sync.syncIntervals({ maxFiles: 0 });
+    assert.deepEqual(fileRequests(state.urls), []);
+    assert.deepEqual(await sync.ensureRideFile('icu-i8'), { reason: 'intervals-no-file' });
+    assert.deepEqual(await sync.ensureRideFile('icu-i7'), { stored: true });
+    assert.equal((await idb.get('externalRides', 'icu-i7')).hasFit, true);
+    state.limited = true;
+    await idb.put('externalRides', { ...(await idb.get('externalRides', 'icu-i8')), fitStatus: null });
+    assert.deepEqual(await sync.ensureRideFile('icu-i8'), { reason: 'intervals-rate-limited' });
+    const asked = state.urls.length;
+    assert.deepEqual(await sync.ensureRideFile('icu-i8'), { reason: 'intervals-rate-limited' });
+    assert.equal(state.urls.length, asked, 'no request while intervals.icu asked to wait');
+    clock.now += 900_000;
+    state.limited = false;
+    await sync.disconnectIntervals();
+    assert.deepEqual(await sync.ensureRideFile('icu-i8'), { reason: 'intervals-not-connected' });
+});
+
+test('intervals.icu\'s copy of an activity whose Garmin file is here is not downloaded', async () => {
+    const start = T0 - 3600_000;
+    const { sync, state } = await intervalsSetup({
+        activities: [icuActivity('i9', start)],
+        seed: [{ id: 'garmin-9', source: 'garmin', start, duration: 600, day: new Date(start).toISOString().slice(0, 10), hasFit: true }],
+    });
+    await sync.connectIntervals({ apiKey: 'mock-icu-dup-key-0001' });
+    assert.deepEqual(fileRequests(state.urls), []);
+});
+
+test('a change to the rider\'s FTP of a day reads that day\'s activities again from their files, without downloading, notifying once', async () => {
+    const { createGarminFiles } = await import('../src/connectors/garmin-files.js');
+    const start = T0 - 3600_000;
+    let ftp = 200;
+    const { sync, idb, state } = await intervalsSetup({
+        activities: [icuActivity('i5', start), icuActivity('i6', start - 86400_000)],
+        files: {
+            'i5/file': encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 200 }),
+            'i6/file': encodeTestFitBytes({ startMs: start - 86400_000, durationSec: 600, watts: 200 }),
+        },
+        profile: () => ({ ftp, weight: 70 }),
+    });
+    await sync.connectIntervals({ apiKey: 'mock-icu-recalc-key-0001' });
+    assert.equal((await idb.get('externalRides', 'icu-i5')).ftp, 200);
+    const downloads = fileRequests(state.urls).length;
+    ftp = 250;
+    state.events.length = 0;
+    assert.equal(await sync.recalcFiles(), 2);
+    assert.equal((await idb.get('externalRides', 'icu-i5')).ftp, 250);
+    assert.ok(Math.abs((await idb.get('externalRides', 'icu-i5')).tss - (600 / 3600) * 0.64 * 100) < 1);
+    assert.equal(fileRequests(state.urls).length, downloads);
+    assert.deepEqual(state.events, ['training:changed'], 'the screens follow once, not per activity');
+    const files = createGarminFiles({ idb, profile: () => ({ ftp, weight: 70 }) });
+    assert.equal(await files.recalc({ pauseMs: 0 }), 0, 'nothing left to do');
+});
+
+test('stored activities read with older maths (no file version) are read again once: the service\'s load and zones go', async () => {
+    const { createGarminFiles, FILE_VERSION } = await import('../src/connectors/garmin-files.js');
+    const start = T0 - 3600_000;
+    const { sync, idb } = await garminSetup({
+        items: [garminItem(601, start)],
+        files: { 601: encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 200, ftp: 300 }) },
+    });
+    await sync.syncGarmin({ manual: true });
+    const row = await idb.get('externalRides', 'garmin-601');
+    // as an earlier version kept it: the file's FTP, Garmin's own figures
+    await idb.put('externalRides', { ...row, fileVersion: undefined, ftp: 300, tss: 44, zoneSeconds: [1, 2, 3, 4, 5, 6, 7] });
+    const events = [];
+    const files = createGarminFiles({ idb, profile: () => ({ ftp: 240, weight: 70 }) });
+    assert.equal(await files.recalc({ pauseMs: 0, onBatch: () => events.push(1) }), 1);
+    const again = await idb.get('externalRides', 'garmin-601');
+    assert.equal(again.fileVersion, FILE_VERSION);
+    assert.equal(again.ftp, 240);
+    assert.ok(Math.abs(again.tss - (600 / 3600) * (200 / 240) ** 2 * 100) < 1);
+    assert.equal(again.zoneSeconds.reduce((x, y) => x + y, 0) >= 590, true);
+    assert.equal(events.length, 1);
+    assert.equal(await files.recalc({ pauseMs: 0 }), 0);
+    // what the phone sends a computer with such a row (an imported file read the same way) still passes
+    const { isSecretFree } = await import('../src/daft-protocol/device-sync.ts');
+    assert.equal(isSecretFree({ ...again, source: 'fit' }), true);
 });

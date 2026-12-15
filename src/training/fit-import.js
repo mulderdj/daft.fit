@@ -15,8 +15,10 @@ import { t } from '../i18n/index.js';
 import { idb } from '../storage/idb.js';
 import { IMPORTED_FIT } from './ride-files.js';
 import { decodeFit } from '../fit/decoder.js';
+import { localDay } from './dates.js';
 
 const SAME_START_MS = 120000; // a ride already there that started within 2 min is the same ride
+const positive = (x) => (Number.isFinite(x) && x > 0 ? x : undefined);
 
 /** A file's text (FileReader where Blob.text is missing). @param {Blob} file @returns {Promise<string>} */
 function textOf(file) {
@@ -84,7 +86,8 @@ async function importFitFiles(files = [], {ftp = undefined, weight = undefined} 
         }
         const s = rideSummary(read.samples, {
             id: `fit-${read.start}`, start: read.start, name: (view && workoutName(view)) || baseName(file.name), workoutId: null,
-            ftp: read.ftp ?? ftp, weight, distance: read.distance,
+            // the rider's FTP the day it was ridden, not the one its device had
+            ftp: positive(history.thresholdsOn?.(localDay(read.start))?.ftp) ?? ftp ?? read.ftp, weight, distance: read.distance,
         });
         if(view) await keepFile(s.id, s.name, read.start, s.duration, view);
         await history.saveImported({...s, ...(read.sport ? {sport: read.sport} : {}), source: 'fit'});   // an imported file, whichever kind
