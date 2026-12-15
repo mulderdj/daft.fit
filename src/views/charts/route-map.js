@@ -674,7 +674,9 @@ class RouteMap extends HTMLElement {
                 attributeFilter: ['class', 'data-palette', 'data-map-style', 'data-map-tone', 'data-map-api-key', 'data-map-tile-url'],
             });
         }
-        this.draw();
+        // a preview (a feed's, a list's): once per frame, however many are drawn at once
+        if(this.preview) this.scheduleDraw();
+        else this.draw();
     }
 
     disconnectedCallback() {
@@ -982,7 +984,8 @@ class RouteMap extends HTMLElement {
         this._panZoom = null;
         this._syncMetricSelect();
         if(this.full) this._showChart();
-        this.draw();
+        if(this.preview) this.scheduleDraw();
+        else this.draw();
     }
 
     /**

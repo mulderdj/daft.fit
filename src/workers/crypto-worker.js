@@ -1,6 +1,7 @@
 // @ts-check
 import { decryptSecretKey, encryptSecretKey } from '../daft-protocol/nip49.js';
-import { fitToSamples } from '../training/fit-records.js';
+import { fitToSamples, readRide } from '../training/fit-records.js';
+import { ridePreview } from '../training/ride-preview.js';
 
 self.addEventListener('message', (event) => {
   const msg = event.data;
@@ -17,6 +18,9 @@ self.addEventListener('message', (event) => {
       const bytes = msg.bytes instanceof Uint8Array ? msg.bytes : new Uint8Array(msg.bytes);
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       result = fitToSamples(view);
+    } else if (op === 'fit:preview') {
+      const bytes = msg.bytes instanceof Uint8Array ? msg.bytes : new Uint8Array(msg.bytes);
+      result = ridePreview(readRide(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)).samples);
     } else {
       throw new Error(`Unknown crypto-worker op: ${String(op)}`);
     }

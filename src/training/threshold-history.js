@@ -90,6 +90,9 @@ function fieldOfLthr(s) {
 function createThresholdHistory({ key = (k) => k, today = () => new Date().toISOString().slice(0, 10), onChange = () => {}, storage = () => globalThis.localStorage ?? null } = {}) {
     /** @type {{ key: string, value: { seeded: boolean, entries: Entry[] } } | null} */
     let cache = null;
+    // the thresholds on each day asked for, while the history read stays the same
+    /** @type {{ value: { seeded: boolean, entries: Entry[] } | null, days: Map<string, Record<string, number | null>> }} */
+    let onDay = { value: null, days: new Map() };
 
     function read() {
         const k = key(KEY);
@@ -115,7 +118,11 @@ function createThresholdHistory({ key = (k) => k, today = () => new Date().toISO
 
         /** The thresholds on a day; null for one never known. @param {string} day */
         on(day) {
-            return valuesOn(read().entries, typeof day === 'string' && DAY_RE.test(day) ? day : today());
+            const value = read(), d = typeof day === 'string' && DAY_RE.test(day) ? day : today();
+            if (onDay.value !== value) onDay = { value, days: new Map() };
+            let v = onDay.days.get(d);
+            if (!v) { v = valuesOn(value.entries, d); onDay.days.set(d, v); }
+            return { ...v };
         },
 
         /**

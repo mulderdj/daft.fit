@@ -148,6 +148,8 @@ class UPlotCard extends HTMLElement {
         this.hideTip();
         this._io?.disconnect();
         this._io = null;
+        if(this._visRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._visRaf);
+        this._visRaf = 0;
         this.resize?.disconnect();
         if(this._resizeRaf) cancelAnimationFrame(this._resizeRaf);
         this._resizeRaf = 0;
@@ -220,6 +222,14 @@ class UPlotCard extends HTMLElement {
             return;
         }
         if(!this._inView) {
+            // whether it is on screen: read once the cards given data together
+            // are all written, one layout for all of them, not one each (still
+            // before the frame is painted)
+            if(typeof requestAnimationFrame === 'function') {
+                this._pendingPlot = true;
+                if(!this._visRaf) this._visRaf = requestAnimationFrame(() => { this._visRaf = 0; this.plotIfVisible(); });
+                return;
+            }
             const r = this.getBoundingClientRect?.();
             const visibleNow = r && r.width > 0 && r.height > 0 && r.top < (globalThis.innerHeight || 900) + 200 && r.bottom > -200;
             if(!visibleNow) {
@@ -231,6 +241,23 @@ class UPlotCard extends HTMLElement {
             this._io = null;
         }
         this._pendingPlot = false;
+        this.drawPlot(model);
+    }
+
+    // a plot waiting for its card: drawn now if the card is on screen (else
+    // when it comes into view)
+    plotIfVisible() {
+        if(this._inView || !this._pendingPlot || !this.isConnected || !this.model?.x?.length) return;
+        const r = this.getBoundingClientRect?.();
+        if(!(r && r.width > 0 && r.height > 0 && r.top < (globalThis.innerHeight || 900) + 200 && r.bottom > -200)) return;
+        this._inView = true;
+        this._io?.disconnect();
+        this._io = null;
+        this._pendingPlot = false;
+        this.drawPlot(this.model);
+    }
+
+    drawPlot(model) {
         const U = UPlotCard.uPlot;
         const muted = token(this, '--muted'), line = token(this, '--line');
         const font = `11px ${token(this, '--font-num', 'system-ui')}`;

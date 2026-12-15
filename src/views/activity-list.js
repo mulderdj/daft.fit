@@ -39,10 +39,8 @@ class ActivityList extends HTMLElement {
         this.index++;
     }
     onRestore(activities) {
-        const self = this;
-        activities.forEach((a) => {
-            self.insertAdjacentHTML("beforeend", self.template(this.index, a));
-        });
+        // all at once: one parse for hundreds of rides, not one each
+        this.insertAdjacentHTML("beforeend", activities.map(a => this.template(this.index, a)).join(''));
     }
     id(data) {
         return data.id;

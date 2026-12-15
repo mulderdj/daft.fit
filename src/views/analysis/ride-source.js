@@ -43,6 +43,12 @@ const rideSource = {
         const ride = readRide(out.view);
         return ride.samples.length ? {ride, downloaded} : {reason: 'unreadable', message: 'The ride\'s file holds no samples.'};
     },
+    // the ride's .fit file here (or the phone's copy), not read: a DataView, or null
+    async file(id) {
+        let out = await history.rideFile(id);
+        if(!out.view) out = (await phoneRideFile(id).catch(() => null)) ?? out;
+        return out.view ?? null;
+    },
     // the intervals the rider chose for this ride (null: found automatically)
     async intervalChoice(id) {
         return history.rideIntervals(id);
