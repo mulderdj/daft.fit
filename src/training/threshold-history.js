@@ -176,7 +176,9 @@ function createThresholdHistory({ key = (k) => k, today = () => new Date().toISO
             for (const f of FIELDS) {
                 const v = clean(f, /** @type {any} */ (current)?.[f]);
                 if (v === null || last[f]?.v === v) continue;
-                put(last[f] ? nextDay(/** @type {any} */ (last[f]).day) : FIRST_DAY, f, v);
+                // never after today: a value set later today would give way to it tomorrow
+                const after = last[f] ? nextDay(/** @type {any} */ (last[f]).day) : FIRST_DAY;
+                put([after, today()].sort()[0], f, v);
             }
             for (const e of cur.entries) byDay.set(e.day, { ...(byDay.get(e.day) ?? {}), ...e });
             const entries = [...byDay.values()];

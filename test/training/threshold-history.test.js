@@ -17,6 +17,15 @@ describe('the rider\'s thresholds through time', () => {
         expect(h.list()).toEqual([]);
     });
 
+    test('a ride recorded today with another FTP: today\'s value starts today, so a change made later today stays', () => {
+        const h = createThresholdHistory({today: () => '2026-12-15'});
+        h.seed([ride('2026-12-15', {ftp: 240})], {ftp: 250});
+        expect(h.list().every(e => e.day <= '2026-12-15')).toBe(true);
+        expect(h.on('2026-12-15').ftp).toBe(250);
+        expect(h.record({ftp: 260})).toBe(true);
+        expect(h.on('2026-12-16').ftp).toBe(260);
+    });
+
     test('seeded from the FTP the rides recorded here had, then today\'s from the day after the last ride with another', () => {
         const changes = [];
         const h = createThresholdHistory({today: () => '2026-12-15', onChange: d => changes.push(d)});
