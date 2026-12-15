@@ -159,6 +159,8 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
   const entries = [];
   const budget = { left: downloads };
   for (const s of candidates) {
+    // a file read and decoded is a long task on a phone: let taps through between them
+    await new Promise((r) => setTimeout(r, 0));
     const loaded = await loadForGrading(s.id, s, { budget: Number(s.start ?? 0) >= since ? budget : null });
     if (!loaded) continue;
     entries.push({
