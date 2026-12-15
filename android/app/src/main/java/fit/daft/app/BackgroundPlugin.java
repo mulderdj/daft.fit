@@ -71,6 +71,7 @@ public class BackgroundPlugin extends Plugin {
     @Override
     protected void handleOnResume() {
         inFront = true;
+        HeadlessRunner.stop(); // a run without a window gives way to the app
     }
 
     @Override

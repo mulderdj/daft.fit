@@ -90,10 +90,23 @@ final class HeadlessRunner {
      * Opens the page, waits for its done() or the timeout, and closes it.
      * The run's result JSON, or null when it gave none in time.
      */
+    private static final AtomicReference<CountDownLatch> RUNNING = new AtomicReference<>(null);
+
+    /**
+     * The app came to the front: the page with no window stops at once, so the
+     * two never work on the same database together. Its run lock stays until it
+     * expires, so the app's page won't start a second background run meanwhile.
+     */
+    static void stop() {
+        CountDownLatch running = RUNNING.get();
+        if (running != null) running.countDown();
+    }
+
     static String run(Context context, String reason, long timeoutMs) {
         Context app = context.getApplicationContext();
         Handler main = new Handler(Looper.getMainLooper());
         CountDownLatch latch = new CountDownLatch(1);
+        RUNNING.set(latch);
         AtomicReference<String> result = new AtomicReference<>(null);
         AtomicReference<WebView> view = new AtomicReference<>(null);
         ExecutorService work = Executors.newSingleThreadExecutor();
@@ -155,6 +168,7 @@ final class HeadlessRunner {
                 // gone already
             }
         });
+        RUNNING.compareAndSet(latch, null);
         work.shutdown();
         return result.get();
     }
