@@ -2,6 +2,10 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8"/>
+        <!-- the cascade layers' order, before any stylesheet: a lazily loaded
+             page stylesheet can be attached ahead of the main one in a build,
+             and the first file naming a layer would otherwise rank it lowest -->
+        <style>@layer tokens, base, components, layout, pages, overlays;</style>
         <title>DAFT.fit background</title>
         <!-- The Android app's page with no window: a background job (HeadlessRunner.java)
              opens it while the app is closed, it runs src/background/run.js, then it is gone. -->
