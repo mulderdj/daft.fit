@@ -351,6 +351,7 @@ class DayDialog extends HTMLElement {
         const ro = !!this.data.readOnly;
         // someone else's activities are never changed here, even with their plan open to change
         const ridesRo = ro || !!this.data.viewing;
+        // a ride copied from the rider's phone (onPhone) is deleted on the phone; here it can only be hidden
         // workouts are planned today or later, not on a day that's over
         const canPlan = !ro && !(today && this.day < today);
         const by = e => e.plannedBy?.name ? ` <span class="badge badge-coach" title="${esc(t('dd.plannedBy', {name: e.plannedBy.name}))}">${esc(e.plannedBy.name)}</span>` : '';
@@ -380,7 +381,7 @@ class DayDialog extends HTMLElement {
                     ${ridesRo ? '' : r.hidden ?
                       `<button type="button" class="btn" data-show="${esc(r.id)}">${esc(t('dd.show'))}</button>` :
                       `<button type="button" class="btn" data-hide="${esc(r.id)}">${esc(t(`dd.hide${kindOf(r)}`))}</button>`}
-                    ${ridesRo ? '' : `<button type="button" class="btn btn--danger" data-delete-ride="${esc(r.id)}">${esc(t('common.delete'))}</button>`}
+                    ${ridesRo || r.onPhone ? '' : `<button type="button" class="btn btn--danger" data-delete-ride="${esc(r.id)}">${esc(t('common.delete'))}</button>`}
                     ${!ridesRo && (r.loadSource === 'rpe' || r.loadSource === 'estimate') ? rating(r) : ''}</li>`; }).join('')}</ul>` : ''}
             ${entries.length ? `<h3 class="dd-sub">${esc(t('dialog.planned'))}</h3><ul class="dd-list list-reset">${entries.map(e => `
                 <li class="list-row"><div class="list-row__main"><div class="list-row__title">${esc(e.workout?.meta?.name ?? e.name ?? t('feed.workout'))}</div>

@@ -250,8 +250,9 @@ class RidePage extends HTMLElement {
             </dl>`;
     }
 
+    // not a ride copied from the rider's phone: that one is deleted on the phone
     canDelete() {
-        return RidePage.source?.canEditIntervals?.() !== false;
+        return RidePage.source?.canEditIntervals?.() !== false && !this.summary?.onPhone;
     }
 
     header(s) {

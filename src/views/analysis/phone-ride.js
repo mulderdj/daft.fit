@@ -31,7 +31,7 @@ async function phoneRideSummary(id, stores) {
   const s = stores ?? await appStores();
   for (const rider of riders(s)) {
     const r = await s.replica.view.get(rider, 'rides', id);
-    if (r?.data) return { ...r.data, id };
+    if (r?.data) return { ...r.data, id, onPhone: true };
   }
   return null;
 }
