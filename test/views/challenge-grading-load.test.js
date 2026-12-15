@@ -3,9 +3,12 @@
  */
 // Grading the joined challenges: not again for the same rides, challenges and day; only rides that can count.
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 let mockSummaries = [];
 let mockKey = '1:1:r';
 let mockJoined = [];
+let mockEarned = [];
+let mockLasts = Infinity;
 const mockRideFile = jest.fn(async () => ({ view: new DataView(new ArrayBuffer(4)) }));
 const mockSummariesFn = jest.fn(async () => mockSummaries);
 const mockGrade = jest.fn(async (entries) => ({ newlyEarned: [{ coordinate: 'c1' }], progress: { c1: { value: entries.length } } }));
@@ -16,6 +19,7 @@ jest.mock('../../src/training/history.js', () => ({
     rideFile: (...a) => mockRideFile(...a),
     planEntries: async () => [],
     changeKey: () => mockKey,
+    get changeKeyLasts() { return mockLasts; },
   },
 }));
 jest.mock('../../src/training/fit-records.js', () => ({ readRide: () => ({ start: 0, samples: [], workout: {} }) }));
@@ -28,6 +32,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
     joinedChallenges: () => mockJoined,
     autoGradeRides: (...a) => mockGrade(...a),
     questStages: () => [],
+    earned: () => mockEarned,
   },
 }));
 
@@ -107,6 +112,41 @@ describe('refreshActiveProgress', () => {
     mockKey = '5:5:r';
     await refreshActiveProgress();
     expect(mockGrade.mock.calls[0][0].map((e) => e.rideId)).toEqual(['new2', 'new1', 'old2', 'old1']);
+  });
+
+  test('no ride since joining: the newest earlier one is still graded, so progress shows a zero, not nothing', async () => {
+    mockJoined = [v2('c3', now - 12 * HOUR, 'totals')];
+    mockSummaries = [ride('old2', now - 21 * DAY), ride('new1', now - 5 * DAY)];
+    mockKey = '6:6:r';
+    await refreshActiveProgress();
+    expect(mockGrade.mock.calls[0][0].map((e) => e.rideId)).toEqual(['new1']);
+  });
+
+  test('graded again when a medal was recorded elsewhere (completedBy), the rides unchanged', async () => {
+    mockKey = '7:7:r';
+    await refreshActiveProgress();
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(1);
+    mockEarned = [{ coordinate: 'c3', medal: 'bronze' }];
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(2);
+    mockEarned = [];
+  });
+
+  test('on a computer (another window may write) the remembered result lasts only briefly', async () => {
+    mockKey = '8:8:r';
+    mockLasts = 2000;
+    const clock = jest.spyOn(Date, 'now');
+    try {
+      clock.mockReturnValue(now);
+      await refreshActiveProgress();
+      clock.mockReturnValue(now + 1000);
+      await refreshActiveProgress();
+      expect(mockGrade).toHaveBeenCalledTimes(1);
+      clock.mockReturnValue(now + 3000);
+      await refreshActiveProgress();
+      expect(mockGrade).toHaveBeenCalledTimes(2);
+    } finally { clock.mockRestore(); mockLasts = Infinity; }
   });
 });
 

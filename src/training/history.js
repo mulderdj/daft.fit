@@ -1169,6 +1169,8 @@ async function summaryFor(id) {
 const history = Object.freeze({
     connect,
     changeKey,
+    /** how long (ms) an unchanged changeKey may be trusted: on a computer another window may write unannounced */
+    changeKeyLasts: native() ? Infinity : SHARED_MS,
     summaries,
     ownRides: ownSummaries,
     thresholdsOn,

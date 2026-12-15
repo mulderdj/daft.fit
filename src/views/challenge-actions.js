@@ -140,7 +140,7 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
   const allCountable = countable(all);
   const baseAthlete = await athleteNow();
 
-  const candidates = all
+  const kept = all
     .filter((s) => {
       if (sport !== 'multisport') {
         const fam = familyOf(s);
@@ -148,11 +148,13 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
         if (sport === 'running' && fam !== 'running') return false;
       }
       if (win?.kind === 'dates' && s.day && (s.day < win.from || s.day > win.to)) return false;
-      if (from > 0 && Number(s.start) > 0 && Number(s.start) < from) return false;
       return true;
     })
-    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
-    .slice(0, maxRides);
+    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0));
+  const counting = from > 0 ? kept.filter((s) => !(Number(s.start) > 0 && Number(s.start) < from)) : kept;
+  // the newest earlier ride when none can count: the grader gives no progress
+  // at all (not a zero) for no rides, so a just-joined challenge would show no bar
+  const candidates = (counting.length ? counting : kept.slice(0, 1)).slice(0, maxRides);
 
   const entries = [];
   const budget = { left: downloads };
@@ -669,7 +671,7 @@ async function findEarlierEfforts(coordinate, { days = 365, onProgress = () => {
 /**
  * Re-evaluates all joined challenges locally and returns active progress map.
  */
-/** @type {{key: string, res: any} | null} the last grading, kept while the rides, the challenges and the day are the same */
+/** @type {{key: string, res: any, at: number} | null} the last grading, kept while the rides, the challenges and the day are the same */
 let lastGraded = null;
 
 /** What grading depends on now: null when that isn't known. @param {any} challenges */
@@ -677,7 +679,9 @@ function gradingKey(challenges) {
   const rides = history.changeKey?.();
   if (rides == null) return null;
   let joined = '';
-  try { joined = JSON.stringify(challenges.joinedChallenges()); } catch { return null; }
+  // medals too: one-ride grading (completedBy) records them without a ride
+  // changing, and quests and the next targets follow from them
+  try { joined = JSON.stringify([challenges.joinedChallenges(), (challenges.earned?.() ?? []).map((/** @type {any} */ e) => [e.coordinate, e.medal])]); } catch { return null; }
   return `${rides}|${new Date().toDateString()}|${joined}`;
 }
 
@@ -688,7 +692,9 @@ async function refreshActiveProgress() {
   // reading and grading a hundred ride files again for the same answer is
   // what made every tab slow: the same rides and challenges give the same progress
   const before = gradingKey(challenges);
-  if (before !== null && lastGraded?.key === before) return { ...lastGraded.res, newlyEarned: [] };
+  if (before !== null && lastGraded?.key === before && Date.now() - lastGraded.at < (history.changeKeyLasts ?? 0)) {
+    return { ...lastGraded.res, newlyEarned: [] };
+  }
   const joined = challenges.joinedChallenges();
   const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(joined), from: gradingFrom(joined) });
   const res = await challenges.autoGradeRides(entries);
@@ -700,7 +706,7 @@ async function refreshActiveProgress() {
   // else was announced meanwhile (the first part of the key counts those)
   const after = gradingKey(challenges);
   const announced = (/** @type {string | null} */ k) => k?.split(':')[0];
-  lastGraded = before !== null && after !== null && announced(after) === announced(before) ? { key: after, res } : null;
+  lastGraded = before !== null && after !== null && announced(after) === announced(before) ? { key: after, res, at: Date.now() } : null;
   return res;
 }
 
