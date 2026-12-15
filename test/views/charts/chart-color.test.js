@@ -37,6 +37,22 @@ test('the same value within a frame, read again the next frame', async () => {
   expect(spy).toHaveBeenCalledTimes(2);
 });
 
+test('a theme switch within the frame (class or palette on the body) is read again', () => {
+  const el = document.getElementById('b');
+  document.body.className = 'dark-theme';
+  expect(chartColor(el, '--line')).toBe('rgb(255, 0, 0)');
+  document.body.setAttribute('style', '--chart-line: rgb(0, 0, 255)');
+  document.body.className = 'white-theme';
+  expect(chartColor(el, '--line')).toBe('rgb(0, 0, 255)');
+  document.body.setAttribute('style', '--chart-line: rgb(0, 128, 0)');
+  document.body.setAttribute('data-palette', 'forest');
+  expect(chartColor(el, '--line')).toBe('rgb(0, 128, 0)');
+  expect(chartColor(el, '--line')).toBe('rgb(0, 128, 0)');
+  expect(spy).toHaveBeenCalledTimes(3);
+  document.body.className = '';
+  document.body.removeAttribute('data-palette');
+});
+
 test('an element that sets the colour itself (or a parent on the way) is read every time', () => {
   const a = document.getElementById('a');
   const b = document.getElementById('b');

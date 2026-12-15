@@ -15,6 +15,10 @@ function chartColor(el, name, fallback = '#888') {
     // chart and colour (each read made the browser work out the styles again)
     const key = `${name}|${fallback}`;
     if(!isRoot(el, name)) return read(el, name, fallback);
+    // a theme switch redraws the charts in the same frame (and a hidden page
+    // has no frames to clear the memo): what was read under another theme is gone
+    const theme = themeNow();
+    if(theme !== memoTheme) { memo.clear(); memoTheme = theme; }
     if(!memo.has(key)) {
         if(!memo.size) clearSoon();
         memo.set(key, read(el, name, fallback));
@@ -24,6 +28,15 @@ function chartColor(el, name, fallback = '#888') {
 
 /** @type {Map<string, string>} */
 const memo = new Map();
+let memoTheme = '';
+/** @type {MediaQueryList | null | undefined} */
+let light;
+// the theme's classes and palette on the body, and the system's light or dark (auto theme)
+const themeNow = () => {
+    if(light === undefined) light = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: light)') : null;
+    const b = document.body;
+    return `${b?.className ?? ''}|${b?.getAttribute('data-palette') ?? ''}|${light?.matches ?? ''}`;
+};
 const clearSoon = () => {
     const later = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (/** @type {() => void} */ f) => setTimeout(f, 16);
     later(() => memo.clear());
