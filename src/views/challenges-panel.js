@@ -26,6 +26,7 @@ import { formatBlockValue, v2GoalsText } from './challenge-studio.js';
 import { allowsSport, offeredSports } from '../sports-choice.js';
 import './challenge-studio.js';
 import './challenge-details.js';
+import './challenge-efforts.js';
 import { printQrElement, exportQrSvg } from './qr-print.js';
 import { takePendingDeepLink } from '../daft-backend/deep-links.js';
 import { vaultBannerHtml, handleVaultBannerClick } from './vault-banner.js';
@@ -257,7 +258,8 @@ class ChallengesPanel extends HTMLElement {
             <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="qr" data-arg="${esc(c.coordinate)}">${esc(t('ch.qr.show'))}</button>
             <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="leave" data-arg="${esc(c.coordinate)}">${esc(t('ch.active.leave'))}</button>
           </div>
-          ${this._detailsFor === c.coordinate ? `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(memberName(c.issuer))}"></challenge-details>` : ''}
+          ${this._detailsFor === c.coordinate ? `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(memberName(c.issuer))}"></challenge-details>
+            <challenge-efforts data-coordinate="${esc(c.coordinate)}"></challenge-efforts>` : ''}
           ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}
         </article>`;
       }).join('')}</div>` : `<p class="rm--note">${esc(t('ch.active.none'))}</p>`}`;
@@ -409,7 +411,8 @@ class ChallengesPanel extends HTMLElement {
           <p>${esc(t('ch.withdrawAsk'))}</p>
           <div class="ch-actions"><button type="button" class="btn rm--btn" data-ch="withdraw" data-arg="${esc(c.coordinate)}">${esc(t('ch.withdrawYes'))}</button>
           <button type="button" class="btn rm--btn rm--quiet btn--quiet" data-ch="withdraw-no">${esc(t('ch.cancel'))}</button></div></div>` : ''}
-        ${this._detailsFor === c.coordinate ? `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(memberName(c.issuer))}"></challenge-details>` : ''}
+        ${this._detailsFor === c.coordinate ? `<challenge-details data-event="${esc(JSON.stringify(c.event))}" data-by="${esc(memberName(c.issuer))}"></challenge-details>
+            <challenge-efforts data-coordinate="${esc(c.coordinate)}"></challenge-efforts>` : ''}
         ${this._qrFor === c.coordinate ? this.qrHtml(inviteLink(c.event), c.rules.title) : ''}</li>`;
       }).join('')}</ul>` : `<p class="rm--note">${esc(t('ch.list.none'))}</p>`}
       <div class="ch-actions ch-actions--start">

@@ -660,3 +660,108 @@ test('verified cache: 100 definitions x 200 awards renders in < 50 ms and invali
   assert.equal(ch.definitions()[0].rules.title, 'Rider 2 Def');
   assert.equal(ch.awards().length, 0);
 });
+
+test('own efforts: kept per ride when graded, newest first, best by the challenge\'s direction, kept across restarts, gone on forget', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const m = new Map();
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+  const sharing = { async publish(t) { return { event: finalizeEvent(t, sk) }; }, async query() { return []; } };
+  let clock = 1_765_300_000_000;
+  const make = () => createChallenges({ storage, sharing, clubs: createClubs({ storage: { getItem: () => null, setItem: () => {} }, sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  const ch = make();
+  const made = await ch.createV2({ id: '7'.repeat(16), title: 'Best minute', sport: 'cycling',
+    spec: { v: 2, gv: 2, block: { kind: 'best_effort', scale: 'absolute', metric: 'power_w', targetWindow: 60, medals: { gold: 400 } } } });
+  const coord = made.coordinate;
+  assert.deepEqual(ch.efforts(coord), { kind: 'best_effort', metric: 'power_w', lowerIsBetter: false, list: [], best: null }, 'empty before any ride');
+  ch.joinChallenge(coord);
+
+  const ride = (id, watts, at, sport = 'cycling') => ({
+    rideId: id, summary: { day: '2026-01-0' + id.slice(1) },
+    ride: { start: at, sport, pauses: [], samples: Array.from({ length: 300 }, (_, t) => ({ t, distance: t * 8, power: watts, heartRate: 140 })) },
+    fitBytes: new TextEncoder().encode(`fit-${id}-${watts}`), athlete: {},
+  });
+  await ch.autoGradeRides([ride('r1', 250, clock + 10_000), ride('r2', 280, clock + 20_000), ride('r3', 999, clock + 30_000, 'running')]);
+  let e = ch.efforts(coord);
+  assert.deepEqual(e.list.map((x) => [x.rideId, x.value, x.day]), [['r2', 280, '2026-01-02'], ['r1', 250, '2026-01-01']], 'newest first; another sport is not an effort');
+  assert.equal(e.best.rideId, 'r2');
+
+  // the same ride graded again: one entry, its newest value
+  await ch.autoGradeRides([ride('r1', 300, clock)]);
+  e = ch.efforts(coord);
+  assert.equal(e.list.length, 2);
+  assert.equal(e.list.find((x) => x.rideId === 'r1').value, 300);
+  assert.equal(e.best.rideId, 'r1');
+
+  // earlier rides: logged, never earned
+  const earnedBefore = JSON.stringify(ch.earned());
+  assert.equal(await ch.scanEfforts(coord, [ride('r4', 500, clock - 400 * 86_400_000)]), 1);
+  assert.equal(JSON.stringify(ch.earned()), earnedBefore, 'a scan earns nothing');
+  assert.equal(ch.efforts(coord).best.rideId, 'r4');
+  assert.equal(ch.efforts(coord).list.at(-1).rideId, 'r4', 'the oldest last');
+
+  // kept with the rest of the state
+  assert.deepEqual(make().efforts(coord), ch.efforts(coord));
+
+  // a segment: lower is better
+  const seg = await ch.createV2({ id: '8'.repeat(16), title: 'Col', sport: 'cycling', spec: { v: 2, gv: 2,
+    block: { kind: 'segment', polyline: '_p~iF~ps|U_ulLnnqC_mqNvxq`@', lengthM: 1200, startBearingDeg: 10, finishBearingDeg: 20, gateM: 25, corridorM: 40, minCoveragePct: 90, medals: { gold: 360 } } } });
+  assert.equal(ch.efforts(seg.coordinate).lowerIsBetter, true);
+  const totals = await ch.createV2({ id: '9'.repeat(16), title: 'Km', sport: 'cycling', spec: { v: 2, gv: 2, block: { kind: 'totals', metric: 'distance_m', medals: { gold: 10_000 } } } });
+  assert.equal(ch.efforts(totals.coordinate), null, 'only one-ride challenges');
+
+  // forgotten: the log goes too
+  ch.forget(coord);
+  assert.equal(JSON.parse(m.get('daftfit:challenges.v1')).efforts[coord], undefined);
+});
+
+test('own efforts: an edit of the effort itself starts the log again, a new title keeps it; a damaged log or full storage never stops a medal', async () => {
+  const { createChallenges } = await import('../src/daft-backend/challenges.js');
+  const { createClubs } = await import('../src/daft-backend/clubs.js');
+  const sk = generateSecretKey();
+  const pk = getPublicKey(sk);
+  const m = new Map();
+  let fullFor = '';
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (fullFor && JSON.parse(v).efforts?.[fullFor]) throw new Error('QuotaExceededError'); m.set(k, String(v)); } };
+  const sharing = { async publish(t) { return { event: finalizeEvent(t, sk) }; }, async query() { return []; } };
+  let clock = 1_765_300_000_000;
+  const ch = createChallenges({ storage, sharing, clubs: createClubs({ storage: { getItem: () => null, setItem: () => {} }, sharing, getPubkey: () => pk }), getPubkey: () => pk, now: () => (clock += 1000) });
+  const spec = (window) => ({ v: 2, gv: 2, block: { kind: 'best_effort', scale: 'absolute', metric: 'power_w', targetWindow: window, medals: { gold: 400 } } });
+  const made = await ch.createV2({ id: 'a'.repeat(16), title: 'Best minute', sport: 'cycling', spec: spec(60) });
+  const coord = made.coordinate;
+  ch.joinChallenge(coord);
+  const ride = (id, watts) => ({
+    rideId: id, summary: {},
+    ride: { start: clock + 10_000, sport: 'cycling', pauses: [], samples: Array.from({ length: 400 }, (_, t) => ({ t, distance: t * 8, power: watts, heartRate: 140 })) },
+    fitBytes: new TextEncoder().encode(`fit-${id}-${watts}`), athlete: {},
+  });
+  await ch.autoGradeRides([ride('r1', 250)]);
+  assert.equal(ch.efforts(coord).list.length, 1);
+
+  clock += 60_000;
+  await ch.createV2({ id: 'a'.repeat(16), title: 'Best minute!', sport: 'cycling', spec: spec(60) });
+  assert.equal(ch.efforts(coord).list.length, 1, 'a new title: the same effort');
+  clock += 60_000;
+  await ch.createV2({ id: 'a'.repeat(16), title: 'Best minute!', sport: 'cycling', spec: spec(300) });
+  assert.deepEqual(ch.efforts(coord).list, [], 'another effort: earlier values no longer compare');
+
+  // a damaged log: read as empty, grading goes on
+  const s = JSON.parse(m.get('daftfit:challenges.v1'));
+  s.efforts = { [coord]: 'junk' };
+  m.set('daftfit:challenges.v1', JSON.stringify(s));
+  assert.deepEqual(ch.efforts(coord).list, []);
+  const { newlyEarned } = await ch.autoGradeRides([ride('r2', 450)]);
+  assert.deepEqual(newlyEarned.map((e) => e.medal), ['gold']);
+  assert.equal(ch.efforts(coord).list[0].rideId, 'r2');
+
+  // no room for the log: the medal is still earned
+  const other = await ch.createV2({ id: 'b'.repeat(16), title: 'Five', sport: 'cycling', spec: spec(300) });
+  ch.joinChallenge(other.coordinate);
+  fullFor = other.coordinate;
+  const res = await ch.autoGradeRides([ride('r3', 450)]);
+  fullFor = '';
+  assert.ok(res.newlyEarned.some((e) => e.coordinate === other.coordinate), 'the medal, without the log');
+  assert.deepEqual(ch.efforts(other.coordinate).list, []);
+});
