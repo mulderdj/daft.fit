@@ -72,6 +72,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- the ride, kept going with the screen off (RideService): sensors, and GPS when it is on -->
+        <service
+            android:name=".RideService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|location" />
     </application>
 
     <!-- Permissions -->
@@ -87,6 +93,10 @@
     <!-- outdoor rides: the route by GPS -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- a ride keeps recording in the background: one foreground service (RideService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- scanning a challenge's or a computer's QR code: asked for when the scanner opens -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />

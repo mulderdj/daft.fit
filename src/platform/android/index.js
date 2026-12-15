@@ -1,8 +1,8 @@
 // @ts-check
 //
 // The Android patch (Capacitor), loaded by src/platform/index.js only in the
-// app. Bluetooth goes through the native plugin, GPS too (kept going in the
-// background), the screen stays on (the WebView may have no Screen Wake
+// app. Bluetooth goes through the native plugin, GPS too, every ride keeps
+// going in the background (a foreground service), the screen stays on (the WebView may have no Screen Wake
 // Lock), and full screen hides the system bars and steps around the camera
 // hole.
 //
@@ -16,6 +16,7 @@ import { fileHandler } from '../../file.js';
 import { setNativeSpeechPlugin } from '../../voice-coach/speech.js';
 import { installNativeBluetooth } from './bluetooth.js';
 import { installNativeGeolocation } from './gps.js';
+import { installRideService } from './ride-service.js';
 import { startCutout, shareNativeFile } from './cutout.js';
 import { receiveDeepLink } from '../../daft-backend/deep-links.js';
 import { t } from '../../i18n/index.js';
@@ -44,6 +45,11 @@ function initAndroidPlatform() {
     }
 
     installNativeGeolocation();
+    try {
+        installRideService();
+    } catch(e) {
+        console.warn(':native :ride-service', e);
+    }
     startCutout();
     fileHandler.setExporter(shareNativeFile);
 

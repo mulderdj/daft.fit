@@ -1,14 +1,16 @@
 // @ts-check
 //
 // In the Android app, GPS comes from the phone's location service through
-// @capacitor-community/background-geolocation instead of the WebView: while
-// GPS is on, a foreground service ("Recording your ride") keeps the fixes
-// coming with the screen off or another app in front. It stands in for
-// navigator.geolocation's watchPosition / clearWatch, so gps.js is unchanged.
+// @capacitor-community/background-geolocation instead of the WebView. It
+// asks for no notification of its own: while a ride records, the ride's
+// foreground service (ride-service.js, also of type location) keeps the
+// fixes coming with the screen off or another app in front, with one
+// notification. It stands in for navigator.geolocation's watchPosition /
+// clearWatch, so gps.js is unchanged.
 //
 
 import { registerPlugin } from '@capacitor/core';
-import { t } from '../../i18n/index.js';
+import { refreshRideService } from './ride-service.js';
 
 /** @type {any} */
 const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
@@ -45,9 +47,7 @@ const nativeGeolocation = {
      */
     watchPosition(onPosition, onError) {
         const id = next++;
-        watchers.set(id, BackgroundGeolocation.addWatcher({
-            backgroundTitle: t('gps.recordingTitle'),
-            backgroundMessage: t('gps.recordingMessage'),
+        const pending = BackgroundGeolocation.addWatcher({
             requestPermissions: true,
             stale: false,
             distanceFilter: 1,
@@ -55,7 +55,10 @@ const nativeGeolocation = {
             if(!watchers.has(id)) return;
             if(err) onError?.(toError(err));
             else if(loc) onPosition(toPosition(loc));
-        }).catch(err => { onError?.(toError(err)); return null; }));
+        }).catch(err => { onError?.(toError(err)); return null; });
+        watchers.set(id, pending);
+        // the permission may be new: a recording ride's service becomes a location one too
+        pending.then(wid => { if(wid) refreshRideService(); });
         return id;
     },
 

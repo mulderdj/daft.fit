@@ -15,12 +15,12 @@ const { nativeGeolocation, installNativeGeolocation } = require('../../src/platf
 const flush = () => new Promise(r => setTimeout(r, 0));
 
 describe('native geolocation', () => {
-    test('fixes arrive as browser positions, with a foreground service', async () => {
+    test('fixes arrive as browser positions, with no notification of their own', async () => {
         const seen = [];
         const id = nativeGeolocation.watchPosition(p => seen.push(p));
         await flush();
         const [opts] = mockPlugin.addWatcher.mock.calls[0];
-        expect(opts.backgroundMessage).toBeTruthy();   // keeps going with the screen off
+        expect(opts.backgroundMessage).toBeUndefined();   // the ride's service keeps it going: one notification
         mockPlugin.callbacks.w1({latitude: 45.1, longitude: 5.7, accuracy: 4, altitude: 210, speed: 8.2, bearing: 90, time: 1000});
         expect(seen[0]).toEqual({coords: {latitude: 45.1, longitude: 5.7, accuracy: 4, altitude: 210,
             altitudeAccuracy: null, heading: 90, speed: 8.2, speedAccuracy: null}, timestamp: 1000});
