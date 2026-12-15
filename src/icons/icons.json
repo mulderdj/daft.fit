@@ -2,7 +2,7 @@
     "_": "Material Symbols Rounded (weight 400) the app uses, by name; '-fill' is the filled twin. Brand glyphs live in brand/. The sprite is built into index.html by vite.config.mjs (scripts/icon-sprite.mjs).",
     "material": [
         "add", "directions_bike", "directions_run", "arrow_back", "bluetooth", "bolt", "calendar_month", "chat_bubble", "check", "chevron_left", "chevron_right", "close", "dashboard",
-        "delete", "description", "device_thermostat", "download", "drag_indicator", "ecg_heart", "edit",
+        "delete", "description", "device_thermostat", "download", "ecg_heart", "edit",
         "fullscreen", "fullscreen_exit", "home", "keep", "keep-fill", "keep_off", "keyboard_arrow_down", "list", "location_on", "lock",
         "lock_open", "memory", "menu", "more_vert", "my_location", "pause", "play_arrow",
         "radio_button_checked", "radio_button_unchecked", "remove", "save", "sensors", "settings", "share",

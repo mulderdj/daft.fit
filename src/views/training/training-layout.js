@@ -253,6 +253,7 @@ class TrainingLayout {
             sizesOf: id => CARD_BY_ID.get(id)?.sizes ?? [],
             nameOf: id => CARD_BY_ID.get(id)?.name ?? id,
             inspectorHost: this.$inspectorHost,
+            topBar: () => this.$bar,
             grid: {
                 maxW: GRID_COLS,
                 maxH: MAX_ROW_SPAN,

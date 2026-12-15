@@ -146,6 +146,13 @@ class RideScreens extends HTMLElement {
         xf.sub('db:page', p => { if((typeof p === 'string' ? p : p?.page) === 'home') this.hint(); }, signal);
         this.resizeObserver ??= typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.syncCols()) : null;
         this.resizeObserver?.observe(this.$track);
+        // while editing, the page starts below the fixed edit bar (--rs-edit-h: how far the bar reaches into the page)
+        this.editObserver ??= typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+            const page = this.closest('.ride') ?? this;
+            const cover = this.$edit.hidden ? 0 : this.$edit.getBoundingClientRect().bottom - page.getBoundingClientRect().top;
+            page.style.setProperty('--rs-edit-h', `${Math.max(0, Math.round(cover))}px`);
+        }) : null;
+        this.editObserver?.observe(this.$edit);
 
         this.layoutName = currentLayout();
         this.syncMoreOpen();
@@ -176,6 +183,7 @@ class RideScreens extends HTMLElement {
         clearTimeout(this.settle);
         this.abort?.abort();
         this.resizeObserver?.disconnect();
+        this.editObserver?.disconnect();
     }
 
     // --- the layout in use ---
@@ -336,7 +344,7 @@ class RideScreens extends HTMLElement {
         }
         if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         if(e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || typing(e.target)) return;
-        if(e.composedPath?.().includes(this.$dots) || e.target?.closest?.('[data-le-handle], [data-le-edge], dialog')) return;
+        if(e.composedPath?.().includes(this.$dots) || e.target?.closest?.('.is-editing > [data-tile], [data-le-edge], dialog')) return;
         this.show(this.screen + (e.key === 'ArrowRight' ? 1 : -1));
     }
 
@@ -512,6 +520,7 @@ class RideScreens extends HTMLElement {
             sizesOf: id => RIDE_BY_ID.get(id)?.sizes ?? [],
             nameOf: id => RIDE_BY_ID.get(id)?.name ?? id,
             inspectorHost: this.$inspectorHost,
+            topBar: () => this.$edit,
             screens: () => this.screens().map((s, idx) => ({index: idx, name: screenLabel(s, idx), current: idx === this.screen})),
             onMoveToScreen: (targetIdx, id) => this.moveToScreen(targetIdx, id),
             grid: {

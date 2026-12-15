@@ -30,6 +30,11 @@ function page() {
 
 const ids = $screen => [...$screen.querySelectorAll('.rs-slot')].map(s => s.dataset.tile);
 const screenEl = (el, i) => el.querySelector(`[data-screen="${i}"]`);
+// selects the tile, then Remove in its context box
+const removeTile = (scope, id) => {
+    scope.querySelector(`[data-tile="${id}"]`).click();
+    document.querySelector('.le-inspector [data-le-hide]').click();
+};
 const riding = (state) => xf.dispatch(`db:${Object.keys(state)[0]}`, state);
 
 beforeEach(() => {
@@ -85,7 +90,7 @@ describe('editing the layout', () => {
         const el = page();
         document.querySelector('[data-ride-layout]').click();
         expect(el.editing).toBe(true);
-        screenEl(el, 0).querySelector('[data-tile="speed"] [data-le-hide]').click();
+        removeTile(screenEl(el, 0), 'speed');
         expect(ids(screenEl(el, 0))).not.toContain('speed');
         expect(layouts.get().ride.large.screens[0].tiles.map(t => t.id)).toContain('speed');   // not yet
         el.querySelector('[data-rs="done"]').click();
@@ -98,7 +103,7 @@ describe('editing the layout', () => {
     test('Cancel throws the edit away', () => {
         const el = page();
         el.begin();
-        screenEl(el, 0).querySelector('[data-tile="speed"] [data-le-hide]').click();
+        removeTile(screenEl(el, 0), 'speed');
         el.querySelector('[data-rs="cancel"]').click();
         expect(ids(screenEl(el, 0))).toContain('speed');
     });
@@ -106,7 +111,7 @@ describe('editing the layout', () => {
     test('starting the clock while editing ends the edit and keeps the saved layout', () => {
         const el = page();
         el.begin();
-        screenEl(el, 0).querySelector('[data-tile="speed"] [data-le-hide]').click();
+        removeTile(screenEl(el, 0), 'speed');
         riding({watchStatus: 'started'});
         expect(el.editing).toBe(false);
         expect(ids(screenEl(el, 0))).toContain('speed');
@@ -133,7 +138,7 @@ describe('editing the layout', () => {
     test('Reset asks, then restores the built-in screens of this class', async () => {
         const el = page();
         el.begin();
-        screenEl(el, 0).querySelector('[data-tile="speed"] [data-le-hide]').click();
+        removeTile(screenEl(el, 0), 'speed');
         el.querySelector('[data-rs="reset"]').click();
         document.querySelector('#dialog--confirm [data-confirm="cancel"]').click();
         await Promise.resolve();

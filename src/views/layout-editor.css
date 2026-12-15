@@ -12,11 +12,11 @@
     transform: translateX(-50%);
     z-index: var(--z-modal);
     display: grid;
-    gap: var(--space-2);
+    gap: 2px;
     width: min(calc(100vw - var(--space-4)), 44rem);
     max-height: 44dvh;
     overflow-y: auto;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-1, 4px) var(--space-2);
     border: var(--line-w) solid var(--accent);
     border-radius: var(--radius-m);
     background-color: var(--surface);
@@ -27,7 +27,21 @@
 
 .rs-edit__note {
     color: var(--muted);
-    font-size: var(--text-s);
+    font-size: var(--text-xs);
+}
+
+/* compact: the actions in one row (scrolls sideways rather than wrapping when the text is very large) */
+.rs-edit .rs-edit__actions {
+    flex-wrap: nowrap;
+    gap: var(--space-1, 4px);
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.rs-edit__actions .btn {
+    flex: none;
+    padding-inline: var(--space-2);
 }
 
 .rs-edit__name {
@@ -43,49 +57,34 @@
     min-height: var(--tap);
 }
 
-.rs-screen.is-editing .rs-slot {
+/* while editing, the page starts below the fixed edit bar (ride-screens.js measures it as --rs-edit-h) */
+.ride:has(ride-screens.is-editing) {
+    padding-top: calc(var(--rs-edit-h, 0px) + var(--space-2));
+}
+
+.rs-screen.is-editing .rs-slot,
+.training.is-editing > [data-tile] {
     outline: var(--line-w) dashed var(--line);
     outline-offset: -1px;
     border-radius: var(--radius-m);
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
 }
 
+.rs-screen.is-editing .rs-slot:focus-visible,
+.training.is-editing > [data-tile]:focus-visible {
+    outline: var(--focus-w) solid var(--accent);
+    outline-offset: -2px;
+}
+
+/* holds the edge grips; the tile itself stays clean */
 .le-bar {
     position: absolute;
     inset: 0;
     z-index: var(--z-controls);
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-rows: auto 1fr auto;
-    align-items: start;
-    gap: 2px;
-    padding: 4px;
     border-radius: var(--radius-m);
-    background: none;
     pointer-events: none;
-}
-
-.le-bar > .le-btn,
-.le-bar > .le-edge {
-    pointer-events: auto;
-}
-
-.le-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-}
-
-.le-bar > .le-hide {
-    grid-column: 3;
-}
-
-.rs-screen.is-editing .rs-slot:not(.is-selected) > .le-bar .le-btn,
-.training.is-editing > [data-tile]:not(.is-selected) > .le-bar .le-btn {
-    opacity: 0.72;
 }
 
 .rs-screen.is-editing .rs-slot:not(.is-selected) > .le-bar .le-edge,
@@ -94,8 +93,6 @@
     pointer-events: none;
 }
 
-.rs-screen.is-editing .rs-slot:hover > .le-bar .le-edge,
-.training.is-editing > [data-tile]:hover > .le-bar .le-edge,
 .rs-screen.is-editing .rs-slot.is-selected > .le-bar .le-edge,
 .training.is-editing > [data-tile].is-selected > .le-bar .le-edge {
     opacity: 1;
@@ -150,27 +147,40 @@
     font-weight: var(--weight-bold);
 }
 
+/* the context box: floats next to the selected tile (placed by layout-editor.js placeInspector) */
 .le-inspector {
     position: fixed;
-    bottom: calc(var(--app-bar-h, 56px) + var(--space-2) + env(safe-area-inset-bottom, 0px));
-    left: 50%;
-    transform: translateX(-50%);
+    top: 0;
+    left: 0;
     z-index: var(--z-modal);
     display: grid;
-    gap: var(--space-2);
-    width: min(calc(100vw - var(--space-4)), 44rem);
-    padding: var(--space-2) var(--space-3);
+    gap: var(--space-1, 4px);
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    padding: var(--space-2);
     border: var(--line-w) solid var(--accent);
     border-radius: var(--radius-m);
     background-color: var(--surface);
     box-shadow: var(--shadow);
 }
 
-.le-inspector[hidden] { display: none; }
+.le-inspector[hidden],
+.le-inspector.le-inspector--busy,
+.le-inspector.le-inspector--away { display: none; }
 
-.le-insp__head { font-weight: var(--weight-bold); font-size: var(--text-s); }
+.le-insp__title {
+    overflow: hidden;
+    font-size: var(--text-s);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 
-.le-insp__group { display: inline-flex; align-items: center; gap: 2px; }
+.le-insp__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
 
 .le-inspector button,
 .le-inspector select {
@@ -178,6 +188,16 @@
     min-height: var(--tap);
     padding: 0 var(--space-2);
 }
+
+.le-insp__select { width: auto; max-width: 14em; }
+
+.le-insp__remove {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.le-insp__remove svg { width: 18px; height: 18px; fill: currentColor; }
 
 .rs-edit__top {
     display: flex;
@@ -199,53 +219,46 @@
 .rs-edit__screens [data-rs="screen-right"] { min-width: var(--tap); padding: 0; }
 .rs-edit__actions button { min-height: var(--tap); }
 
-.le-btn {
-    display: inline-grid;
-    place-items: center;
-    min-width: 30px;
-    min-height: 28px;
-    padding: 0 4px;
-    border: var(--line-w) solid color-mix(in srgb, var(--line) 70%, transparent);
-    border-radius: var(--radius-s);
-    background-color: color-mix(in srgb, var(--surface) 84%, transparent);
-    color: var(--ink);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-bold);
-    cursor: pointer;
+/* a tile moves from anywhere on it: a mouse drags, a finger long-presses (until then the page scrolls) */
+.rs-screen.is-editing .rs-slot,
+.training.is-editing > [data-tile] { cursor: grab; }
+
+/* the long press held: the tile lifts */
+.le-lifted {
+    outline: 2px solid var(--accent) !important;
+    box-shadow: var(--shadow);
+    transform: scale(1.03);
+    transition: transform 120ms ease-out;
+    touch-action: none;
 }
 
-.le-btn svg { width: 18px; height: 18px; fill: currentColor; }
-.le-btn:hover { background-color: var(--surface); }
-.le-handle { cursor: grab; touch-action: none; }
-.le-size { grid-column: 1 / -1; grid-row: 3; align-self: end; justify-self: center; }
-
-/* sizing by dragging any of the four edges */
+/* sizing by dragging any of the four edges: the whole side is the grip */
 .le-edge {
     --le-edge: 20px;
     position: absolute;
     z-index: 3;
     touch-action: none;
+    pointer-events: auto;
 }
-.le-edge--n { top: 0; left: var(--le-edge); right: var(--le-edge); height: var(--le-edge); cursor: ns-resize; }
-.le-edge--s { bottom: 0; left: var(--le-edge); right: var(--le-edge); height: var(--le-edge); cursor: ns-resize; }
+.le-edge--n { top: 0; left: 0; right: 0; height: var(--le-edge); cursor: ns-resize; }
+.le-edge--s { bottom: 0; left: 0; right: 0; height: var(--le-edge); cursor: ns-resize; }
 .le-edge--e { right: 0; top: var(--le-edge); bottom: var(--le-edge); width: var(--le-edge); cursor: ew-resize; }
 .le-edge--w { left: 0; top: var(--le-edge); bottom: var(--le-edge); width: var(--le-edge); cursor: ew-resize; }
 .le-edge::after {
     content: '';
     position: absolute;
-    border-radius: 2px;
+    border-radius: 3px;
     background-color: var(--accent);
-    opacity: 0.85;
+    box-shadow: 0 0 0 2px var(--surface);
 }
 .le-edge--n::after,
-.le-edge--s::after { left: 50%; width: 28px; height: 4px; transform: translateX(-50%); }
-.le-edge--n::after { top: 3px; }
-.le-edge--s::after { bottom: 3px; }
+.le-edge--s::after { left: 50%; width: min(36px, 60%); height: 5px; transform: translateX(-50%); }
+.le-edge--n::after { top: 2px; }
+.le-edge--s::after { bottom: 2px; }
 .le-edge--e::after,
-.le-edge--w::after { top: 50%; width: 4px; height: 28px; transform: translateY(-50%); }
-.le-edge--e::after { right: 3px; }
-.le-edge--w::after { left: 3px; }
-.le-bar > button { position: relative; z-index: 4; }
+.le-edge--w::after { top: 50%; width: 5px; height: min(36px, 60%); transform: translateY(-50%); }
+.le-edge--e::after { right: 2px; }
+.le-edge--w::after { left: 2px; }
 .le-resizing {
     outline: 2px solid var(--accent);
     outline-offset: 0;
@@ -311,15 +324,6 @@
 }
 
 @media (pointer: coarse) {
-    .le-bar {
-        overflow-y: auto;
-    }
-
-    .le-btn {
-        min-width: var(--tap);
-        min-height: var(--tap);
-    }
-
     .le-edge { --le-edge: 24px; }
 }
 }

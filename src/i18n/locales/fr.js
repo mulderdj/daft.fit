@@ -1865,7 +1865,7 @@ export const fr = Object.freeze({
     'layout.moveToScreen': 'Déplacer vers l’écran…',
     'layout.sizeOf': 'Taille de {name} : {size}',
     'layout.move': 'Déplacer {name}',
-    'layout.dragHint': 'Faites glisser, ou utilisez les flèches',
+    'layout.dragHint': 'Appui long ou glisser pour déplacer ; tirez un bord pour la taille. Touches : flèches pour déplacer, Maj + flèches pour la taille, Suppr pour retirer',
     'layout.remove': 'Retirer {name}',
     'layout.sizeSaid': '{name} : {size}',
     'layout.widthSaid': '{name} : largeur {w}/{max}',

@@ -2,9 +2,11 @@
 //
 // Edit layout: move, size and remove the tiles of one list (a Ride screen,
 // the Training cards). The page renders the list as [data-tile] children of
-// a container; the editor adds an opaque wireframe bar to each, renders a
-// selected-tile inspector for touch/single-pointer control, and reports every
-// change as a new list through onChange.
+// a container; in edit mode a tile is clean (an outline; the selected one
+// gets four edge grips for sizing). Tap selects a tile, a long press (touch)
+// or a drag (mouse) moves it, and a context box floats next to the selected
+// tile with its name, size, "move to screen" and Remove. Every change is
+// reported as a new list through onChange.
 //
 //   const editor = new LayoutEditor(container, {
 //       list: () => [{id, size, w?, h?}], sizesOf: id => [...], nameOf: id => 'Power',
@@ -13,6 +15,7 @@
 //       onMoveToScreen: (targetIndex, id) => …,         // optional (single-pointer screen move)
 //       onChange: list => …, announce: text => …,
 //       onDragEdge: (side, id) => …,
+//       topBar: () => element,                          // optional: the context box stays below it
 //   });
 //
 
@@ -20,9 +23,12 @@ import './layout-editor.css';
 import { esc } from './training/format.js';
 import { t } from '../i18n/index.js';
 
-const HOLD_MS = 220;
+const HOLD_MS = 400;     // a finger held this long on a tile lifts it for moving
 const SLOP = 8;          // px a finger may wander before the hold counts as a scroll
 const EDGE = 24;         // px from the container's side that counts as its edge
+const GAP = 8;           // px between the context box and its tile / the viewport's edges
+
+let hintIds = 0;
 
 const sizeLabel = size => ['small', 'wide', 'large', 'narrow', 'full'].includes(size) ? t(`layout.size.${size}`) : size;
 
@@ -97,21 +103,36 @@ class LayoutEditor {
         this.active = false;
         this.selectedId = null;
         this.$inspector = null;
+        this.$hint = null;
+        this.hintId = `le-hint-${++hintIds}`;
         /** @type {Map<string, {left: number, top: number}> | null} */
         this.pendingFlip = null;
+        /** @type {Map<Element, Record<string, string | null>>} the tiles' own attributes, given back on stop */
+        this.saved = new Map();
+        this.placeRaf = 0;
         this.onClickCapture = e => {
-            // taps on a tile's content select it for the inspector rather than triggering live tile actions
-            const tileEl = e.target instanceof Element ? e.target.closest('[data-tile]') : null;
-            if(tileEl && !e.target.closest('.le-bar')) {
+            // taps on a tile's content select it for the context box rather than triggering live tile actions
+            const tileEl = this.tileOf(e.target);
+            if(tileEl) {
                 e.stopPropagation();
                 e.preventDefault();
                 this.select(tileEl.getAttribute('data-tile'));
+                /** @type {HTMLElement} */ (tileEl).focus?.({preventScroll: true});
             }
         };
-        this.onClick = e => this.click(e);
         this.onKey = e => this.key(e);
         this.onDown = e => this.down(e);
         this.onInspChange = e => this.inspectorChange(e);
+        this.onInspClick = e => this.inspectorClick(e);
+        // a long press on a tile moves it: no context menu or callout
+        this.onContextMenu = e => { if(this.tileOf(e.target)) e.preventDefault(); };
+        this.onReflow = () => this.schedulePlace();
+    }
+
+    // the tile (a direct [data-tile] child of the container) an event target is in
+    tileOf(target) {
+        const el = target instanceof Element ? target.closest('[data-tile]') : null;
+        return el && el.parentElement === this.container ? el : null;
     }
 
     start() {
@@ -119,9 +140,11 @@ class LayoutEditor {
         this.active = true;
         this.container.classList.add('is-editing');
         this.container.addEventListener('click', this.onClickCapture, true);
-        this.container.addEventListener('click', this.onClick);
         this.container.addEventListener('keydown', this.onKey);
         this.container.addEventListener('pointerdown', this.onDown);
+        this.container.addEventListener('contextmenu', this.onContextMenu);
+        window.addEventListener('scroll', this.onReflow, {capture: true, passive: true});
+        window.addEventListener('resize', this.onReflow);
         const first = this.opts.list()[0]?.id ?? null;
         if(!this.selectedId || !this.opts.list().some(t => t.id === this.selectedId)) {
             this.selectedId = first;
@@ -137,16 +160,31 @@ class LayoutEditor {
         this.resizeEnd(false);
         this.container.classList.remove('is-editing');
         this.container.removeEventListener('click', this.onClickCapture, true);
-        this.container.removeEventListener('click', this.onClick);
         this.container.removeEventListener('keydown', this.onKey);
         this.container.removeEventListener('pointerdown', this.onDown);
+        this.container.removeEventListener('contextmenu', this.onContextMenu);
+        window.removeEventListener('scroll', this.onReflow, {capture: true});
+        window.removeEventListener('resize', this.onReflow);
+        if(this.placeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.placeRaf);
+        this.placeRaf = 0;
         this.container.querySelectorAll('.le-bar').forEach(b => b.remove());
-        this.tiles().forEach(el => el.classList.remove('is-selected'));
+        this.tiles().forEach(el => el.classList.remove('is-selected', 'le-lifted'));
+        for(const el of [...this.saved.keys()]) this.restoreAttrs(el);
         if(this.$inspector) {
             this.$inspector.removeEventListener('change', this.onInspChange);
+            this.$inspector.removeEventListener('click', this.onInspClick);
             this.$inspector.remove();
             this.$inspector = null;
         }
+        this.$hint?.remove();
+        this.$hint = null;
+    }
+
+    restoreAttrs(el) {
+        for(const [name, value] of Object.entries(this.saved.get(el) ?? {})) {
+            if(value == null) el.removeAttribute(name); else el.setAttribute(name, value);
+        }
+        this.saved.delete(el);
     }
 
     name(id) { return this.opts.nameOf?.(id) ?? id; }
@@ -159,16 +197,26 @@ class LayoutEditor {
     }
 
     ensureInspector() {
-        const host = this.opts.inspectorHost ?? this.container.parentElement;
-        if(!host || !this.opts.grid) return;
+        const host = this.opts.inspectorHost ?? this.container.parentElement ?? document.body;
+        if(!host) return;
+        if(!this.$hint) {
+            this.$hint = document.createElement('span');
+            this.$hint.id = this.hintId;
+            this.$hint.hidden = true;
+            this.$hint.textContent = t('layout.dragHint');
+            host.append(this.$hint);
+        }
         if(!this.$inspector) {
             this.$inspector = document.createElement('div');
             this.$inspector.className = 'le-inspector';
+            this.$inspector.setAttribute('role', 'group');
             this.$inspector.addEventListener('change', this.onInspChange);
+            this.$inspector.addEventListener('click', this.onInspClick);
             host.append(this.$inspector);
         }
     }
 
+    // the context box next to the selected tile: its name, size, move to another screen, Remove
     renderInspector() {
         if(!this.$inspector) return;
         const list = this.opts.list();
@@ -181,24 +229,105 @@ class LayoutEditor {
             this.selectedId = list[0].id;
         }
         const item = list.find(t => t.id === this.selectedId);
-        const otherScreens = (this.opts.screens?.() ?? []).filter(s => !s.current);
-        // sizing is by dragging a tile's edges; the inspector is only for moving to another screen
-        if(!item || !otherScreens.length || !this.opts.onMoveToScreen) {
-            this.$inspector.hidden = true;
-            this.$inspector.innerHTML = '';
-            return;
-        }
-        this.$inspector.hidden = false;
         const name = esc(this.name(item.id));
+        const otherScreens = this.opts.onMoveToScreen ? (this.opts.screens?.() ?? []).filter(s => !s.current) : [];
+        // a grid tile is sized by dragging its edges; a list tile steps through its sizes here
+        const sizes = this.opts.grid ? [] : this.opts.sizesOf?.(item.id) ?? [];
+        const size = esc(sizeLabel(item.size));
+        this.$inspector.hidden = false;
+        this.$inspector.setAttribute('aria-label', this.name(item.id));
         this.$inspector.innerHTML = `
-            <div class="le-insp__head"><strong class="le-insp__title">${name}</strong></div>
-            <label class="le-insp__screen-wrap">
-                <span class="sr-only">${t('layout.moveToScreenAria', {name})}</span>
+            <strong class="le-insp__title">${name}</strong>
+            <div class="le-insp__row">
+                ${sizes.length > 1 ? `<button type="button" class="btn btn--secondary le-size" data-le-size aria-label="${t('layout.sizeOf', {name, size})}">${size}</button>` : ''}
+                ${otherScreens.length ? `
                 <select class="input le-insp__select" data-insp="move-screen" aria-label="${t('layout.moveToScreenAria', {name})}">
                     <option value="">${t('layout.moveToScreen')}</option>
                     ${otherScreens.map(s => `<option value="${s.index}">${esc(s.name)}</option>`).join('')}
-                </select>
-            </label>`;
+                </select>` : ''}
+                <button type="button" class="btn btn--secondary le-insp__remove" data-le-hide aria-label="${t('layout.remove', {name})}">
+                    <svg aria-hidden="true"><use href="#icon-close"></use></svg><span>${t('common.remove')}</span>
+                </button>
+            </div>`;
+        if(this.boxFocus) {
+            /** @type {HTMLElement | null} */ (this.$inspector.querySelector(this.boxFocus))?.focus();
+            this.boxFocus = null;
+        }
+        this.placeInspector();
+    }
+
+    inspectorClick(e) {
+        const b = e.target instanceof Element ? e.target.closest('[data-le-size], [data-le-hide]') : null;
+        const i = this.opts.list().findIndex(t => t.id === this.selectedId);
+        if(!b || i < 0) return;
+        if(b.hasAttribute('data-le-size')) {
+            this.boxFocus = '[data-le-size]';
+            this.sizeAt(i);
+        } else {
+            this.removeAt(i);
+        }
+    }
+
+    sizeAt(i) {
+        const id = this.opts.list()[i].id;
+        this.apply({size: i}, next => t('layout.sizeSaid', {name: this.name(id), size: sizeLabel(next[i].size)}));
+    }
+
+    // removes the tile, then selects and focuses the one now in its place
+    removeAt(i) {
+        const list = this.opts.list();
+        const id = list[i].id;
+        const next = list[i + 1] ?? list[i - 1];
+        this.selectedId = next?.id ?? null;
+        this.focusId = next?.id ?? null;
+        this.apply({hide: i}, () => t('layout.removed', {name: this.name(id)}));
+    }
+
+    schedulePlace() {
+        if(this.placeRaf || !this.$inspector || this.$inspector.hidden) return;
+        if(typeof requestAnimationFrame !== 'function') { this.placeInspector(); return; }
+        this.placeRaf = requestAnimationFrame(() => { this.placeRaf = 0; this.placeInspector(); });
+    }
+
+    // below the selected tile if it fits, else above; inside the viewport, clear of the top edit bar and the app bar
+    placeInspector() {
+        const box = this.$inspector;
+        if(!box || box.hidden || !this.active) return;
+        const el = this.tiles().find(x => x.dataset.tile === this.selectedId);
+        const r = el?.getBoundingClientRect?.();
+        if(!r || !(r.width > 0)) return;
+        const vw = window.innerWidth || document.documentElement.clientWidth;
+        const vh = window.innerHeight || document.documentElement.clientHeight;
+        const bar = this.opts.topBar?.();
+        const barRect = bar && !bar.hidden ? bar.getBoundingClientRect() : null;
+        const minTop = barRect && barRect.height > 0 ? Math.max(GAP, barRect.bottom + GAP) : GAP;
+        const appBar = parseFloat(getComputedStyle(box).getPropertyValue('--app-bar-h')) || 0;
+        const maxBottom = vh - appBar - GAP;
+        const b = box.getBoundingClientRect();
+        let top, place;
+        if(r.bottom + GAP + b.height <= maxBottom) { top = r.bottom + GAP; place = 'below'; }
+        else if(r.top - GAP - b.height >= minTop) { top = r.top - GAP - b.height; place = 'above'; }
+        else {
+            // no room on either side: over the tile, on the side with more space
+            place = maxBottom - r.bottom >= r.top - minTop ? 'below' : 'above';
+            top = place === 'below' ? maxBottom - b.height : minTop;
+        }
+        top = Math.max(minTop, Math.min(top, maxBottom - b.height));
+        const left = Math.max(GAP, Math.min(r.left + r.width / 2 - b.width / 2, vw - b.width - GAP));
+        box.style.top = `${Math.round(top)}px`;
+        box.style.left = `${Math.round(left)}px`;
+        box.dataset.place = place;
+        // the tile scrolled out of view: so does its box
+        box.classList.toggle('le-inspector--away', r.bottom < minTop || r.top > maxBottom);
+    }
+
+    // the box steps aside while a tile is lifted or resized
+    syncInspector() {
+        if(!this.$inspector) return;
+        const d = this.drag;
+        const busy = !!this.resize || !!(d?.live && (d.moved || d.touch));
+        this.$inspector.classList.toggle('le-inspector--busy', busy);
+        if(!busy) this.schedulePlace();
     }
 
     inspectorChange(e) {
@@ -243,7 +372,7 @@ class LayoutEditor {
         }
     }
 
-    // (re)adds the bar to every tile; call after the page renders again
+    // (re)marks every tile for editing; call after the page renders again
     refresh() {
         if(!this.active) return;
         const list = this.opts.list();
@@ -253,31 +382,24 @@ class LayoutEditor {
         } else if(!this.selectedId && list.length) {
             this.selectedId = list[0].id;
         }
+        for(const el of [...this.saved.keys()]) {
+            if(el.parentElement !== this.container) this.restoreAttrs(el);     // a tile no longer on the page
+        }
         for(const el of this.tiles()) {
             el.querySelector(':scope > .le-bar')?.remove();
-            const id = el.dataset.tile, size = el.dataset.size, name = esc(this.name(id));
+            const id = el.dataset.tile;
             el.classList.toggle('is-selected', id === this.selectedId);
-            const item = list.find(t => t.id === id);
-            let controls = '';
-            if(!(grid && item)) {
-                const sizes = this.opts.sizesOf?.(id) ?? [];
-                if(sizes.length > 1) {
-                    controls = `<button type="button" class="le-btn le-size" data-le-size aria-label="${t('layout.sizeOf', {name, size: esc(sizeLabel(size))})}">${esc(sizeLabel(size))}</button>`;
-                }
+            // the tile itself is the keyboard handle: focusable, named, with the hint
+            const attrs = {tabindex: '0', 'aria-label': t('layout.move', {name: this.name(id)}), 'aria-describedby': this.hintId};
+            if(!this.saved.has(el)) {
+                this.saved.set(el, Object.fromEntries(Object.keys(attrs).map(a => [a, el.getAttribute(a)])));
             }
-            el.insertAdjacentHTML('beforeend', `
-                <div class="le-bar">
-                    <button type="button" class="le-btn le-handle" data-le-handle aria-label="${t('layout.move', {name})}" title="${t('layout.dragHint')}">
-                        <svg aria-hidden="true"><use href="#icon-drag_indicator"></use></svg>
-                    </button>
-                    <span class="le-name">${name}</span>
-                    <button type="button" class="le-btn le-hide" data-le-hide aria-label="${t('layout.remove', {name})}">
-                        <svg aria-hidden="true"><use href="#icon-close"></use></svg>
-                    </button>
-                    ${controls}
-                    ${grid && item ? `
-                    ${['n', 'e', 's', 'w'].map(side => `<span class="le-edge le-edge--${side}" data-le-edge="${side}" aria-hidden="true"></span>`).join('')}` : ''}
-                </div>`);
+            for(const [a, v] of Object.entries(attrs)) el.setAttribute(a, v);
+            // the edge grips for sizing (shown on the selected tile)
+            if(grid && list.some(t => t.id === id)) {
+                el.insertAdjacentHTML('beforeend', `
+                <div class="le-bar">${['n', 'e', 's', 'w'].map(side => `<span class="le-edge le-edge--${side}" data-le-edge="${side}" aria-hidden="true"></span>`).join('')}</div>`);
+            }
         }
         this.renderInspector();
         if(this.pendingFlip) {
@@ -286,7 +408,7 @@ class LayoutEditor {
             this.playFlip(before);
         }
         if(this.focusId) {
-            this.tiles().find(el => el.dataset.tile === this.focusId)?.querySelector('[data-le-handle]')?.focus();
+            this.tiles().find(el => el.dataset.tile === this.focusId)?.focus();
             this.focusId = null;
         }
     }
@@ -305,24 +427,9 @@ class LayoutEditor {
         if(said) this.opts.announce?.(said(next));
     }
 
-    click(e) {
-        const tileEl = e.target instanceof Element ? e.target.closest('[data-tile]') : null;
-        const i = this.indexOf(e.target);
-        if(i < 0) return;
-        const id = this.opts.list()[i].id;
-        this.selectedId = id;
-        if(e.target.closest('[data-le-size]')) {
-            this.focusId = null;
-            this.apply({size: i}, next => t('layout.sizeSaid', {name: this.name(id), size: sizeLabel(next[i].size)}));
-        } else if(e.target.closest('[data-le-hide]')) {
-            this.apply({hide: i}, () => t('layout.removed', {name: this.name(id)}));
-        } else if(tileEl) {
-            this.select(id);
-        }
-    }
-
+    // keys on a focused tile: arrows move it, Shift + arrows size it, Delete removes it
     key(e) {
-        if(!e.target.closest('[data-le-handle]')) return;
+        if(e.target !== this.tileOf(e.target)) return;
         const i = this.indexOf(e.target);
         if(i < 0) return;
         const id = this.opts.list()[i].id;
@@ -356,11 +463,13 @@ class LayoutEditor {
         } else if(!this.opts.grid && (e.key === 'Enter' || e.key === ' ')) {
             op = {size: i}; said = next => t('layout.sizeSaid', {name: this.name(id), size: sizeLabel(next[i].size)});
         } else if(e.key === 'Delete' || e.key === 'Backspace') {
-            op = {hide: i}; said = () => t('layout.removed', {name: this.name(id)});
+            e.preventDefault();
+            this.removeAt(i);
+            return;
         } else return;
         e.preventDefault();
         if(!op) return;
-        if(!op.hide) this.focusId = id;
+        this.focusId = id;
         this.apply(op, said);
     }
 
@@ -388,18 +497,16 @@ class LayoutEditor {
         // .le-edge, not [data-le-edge]: the container itself carries data-le-edge after a drag
         const edgeEl = e.target.closest?.('.le-edge');
         if(edgeEl && this.opts.grid) { this.startResize(e, edgeEl); return; }
-        // the handle, or anywhere on the tile's edit face except its buttons
-        const handle = e.target.closest('[data-le-handle]') ??
-            (e.target.closest('button, select, input') ? null : e.target.closest('.le-bar'));
+        // anywhere on a tile: a mouse drags at once, a finger only after a long press (until then it scrolls)
+        const handle = this.tileOf(e.target);
         if(!handle) return;
         const from = this.indexOf(handle);
         if(from < 0) return;
         const id = this.opts.list()[from].id;
-        this.select(id);
         const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-        this.drag = {id, from, to: from, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, live: !touch, moved: false, ghost: null, raf: 0};
-        if(touch) this.drag.timer = setTimeout(() => { if(this.drag) { this.drag.live = true; this.mark(); } }, HOLD_MS);
-        else e.preventDefault();
+        this.drag = {id, from, to: from, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, live: !touch, touch, moved: false, ghost: null, raf: 0};
+        if(touch) this.drag.timer = setTimeout(() => this.lift(), HOLD_MS);
+        else { this.select(id); e.preventDefault(); }
         this.onMove = ev => this.move(ev);
         this.onUp = ev => this.up(ev);
         this.onCancel = () => this.cancelDrag();
@@ -410,6 +517,16 @@ class LayoutEditor {
         this.onTouchMove = ev => { if(this.drag?.live && ev.cancelable) ev.preventDefault(); };
         document.addEventListener('touchmove', this.onTouchMove, {passive: false});
         handle.setPointerCapture?.(e.pointerId);
+    }
+
+    // the long press held: the tile lifts (a scale and a buzz) and now follows the finger
+    lift() {
+        const d = this.drag;
+        if(!d || d.live) return;
+        d.live = true;
+        this.select(d.id);
+        try { navigator.vibrate?.(10); } catch {}
+        this.mark();
     }
 
     move(e) {
@@ -527,6 +644,7 @@ class LayoutEditor {
             span0: el.style.gridColumn, rows0: el.style.gridRow,
         };
         el.classList.add('le-resizing');
+        this.syncInspector();
         gridEl.classList.add('has-resizing');
         this.onResizeMove = ev => this.resizeMove(ev);
         this.onResizeUp = () => this.resizeEnd(true);
@@ -586,6 +704,7 @@ class LayoutEditor {
             r.el.style.zIndex = r.prevStyle.zIndex;
         }
         r.el.classList.remove('le-resizing');
+        this.syncInspector();
         delete r.el.dataset.resizeHint;
         r.gridEl?.classList.remove('has-resizing');
         if(!keep || (r.w === r.w0 && r.h === r.h0)) {
@@ -640,11 +759,13 @@ class LayoutEditor {
     mark() {
         const d = this.drag;
         this.tiles().forEach((el, i) => {
-            el.classList.toggle('le-dragging', !!d?.live && i === d.from);
+            el.classList.toggle('le-lifted', !!d?.live && d.touch && !d.moved && i === d.from);
+            el.classList.toggle('le-dragging', !!d?.live && d.moved && i === d.from);
             el.classList.toggle('le-drop', !!d?.live && d.moved && !d.edge && i === d.to && i !== d.from);
         });
         if(d?.live && d.edge) this.container.dataset.leEdge = d.edge;
         else delete this.container.dataset.leEdge;
+        this.syncInspector();
     }
 }
 

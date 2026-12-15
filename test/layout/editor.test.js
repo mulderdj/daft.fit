@@ -72,56 +72,90 @@ const pointer = (type, el, x, pointerType = 'mouse') => {
     el.dispatchEvent(e);
 };
 
+const tile = (t, id) => t.container.querySelector(`[data-tile="${id}"]`);
+const box = () => document.querySelector('.le-inspector');
+
 describe('the editor on the page', () => {
-    test('every tile gets a handle, a size and a hide button; stop removes them', () => {
+    test('tiles are clean: no handle or remove button; each tile is a focusable, named handle; stop gives the tile back', () => {
         const t = setup();
-        expect(t.container.querySelectorAll('[data-le-handle]')).toHaveLength(4);
-        expect(t.container.querySelector('[data-tile="hr"] [data-le-size]').textContent).toMatch(/small/i);
+        expect(t.container.querySelectorAll('button')).toHaveLength(0);
+        expect(t.container.querySelectorAll('[data-le-handle], [data-le-hide]')).toHaveLength(0);
+        const hr = tile(t, 'hr');
+        expect(hr.getAttribute('tabindex')).toBe('0');
+        expect(hr.getAttribute('aria-label')).toBe('Move Heart Rate');
+        expect(document.getElementById(hr.getAttribute('aria-describedby'))?.textContent).toMatch(/long-press/i);
         expect(t.container.classList.contains('is-editing')).toBe(true);
         t.editor.stop();
-        expect(t.container.querySelectorAll('[data-le-handle]')).toHaveLength(0);
+        expect(hr.hasAttribute('tabindex')).toBe(false);
+        expect(hr.hasAttribute('aria-label')).toBe(false);
+        expect(hr.hasAttribute('aria-describedby')).toBe(false);
         expect(t.container.classList.contains('is-editing')).toBe(false);
     });
-    test('size and hide buttons', () => {
+    test('the context box holds the selected tile\'s name, size and Remove', () => {
         const t = setup();
-        t.container.querySelector('[data-tile="hr"] [data-le-size]').click();
+        tile(t, 'hr').querySelector('.inner').click();
+        expect(box().querySelector('.le-insp__title').textContent).toBe('Heart Rate');
+        expect(box().querySelector('[data-le-size]').textContent).toMatch(/small/i);
+        box().querySelector('[data-le-size]').click();
         expect(t.current[1].size).toBe('wide');
-        t.container.querySelector('[data-tile="cad"] [data-le-hide]').click();
+        tile(t, 'cad').click();
+        box().querySelector('[data-le-hide]').click();
         expect(t.current.map(x => x.id)).toEqual(['power', 'hr', 'chart']);
         expect(t.said.at(-1)).toBe('Cadence removed');
+        expect(t.editor.selectedId).toBe('chart');                    // the tile now in its place
+        expect(document.activeElement).toBe(tile(t, 'chart'));
     });
-    test('keys on a handle move, size and hide, and say what happened', () => {
+    test('the context box sits below the tile, or above it when there is no room below', () => {
         const t = setup();
-        const key = (id, k) => t.container.querySelector(`[data-tile="${id}"] [data-le-handle]`)
-            .dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+        const b = box();
+        b.getBoundingClientRect = () => ({left: 0, top: 0, right: 120, bottom: 60, width: 120, height: 60});
+        Object.defineProperty(window, 'innerHeight', {value: 400, configurable: true});
+        tile(t, 'hr').click();
+        expect(b.dataset.place).toBe('below');
+        expect(b.style.top).toBe('98px');                             // the tile's bottom (90) + 8
+        tile(t, 'cad').getBoundingClientRect = () => ({left: 200, right: 290, top: 300, bottom: 390, width: 90, height: 90});
+        tile(t, 'cad').click();
+        expect(b.dataset.place).toBe('above');
+        expect(b.style.top).toBe('232px');                            // 300 - 8 - 60
+        expect(b.style.left).toBe('185px');                           // centred on the tile
+    });
+    test('keys on a focused tile move, size and remove it, and say what happened', () => {
+        const t = setup();
+        const key = (id, k) => tile(t, id).dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
         key('hr', 'ArrowDown');
         expect(t.current.map(x => x.id)).toEqual(['power', 'cad', 'hr', 'chart']);
         expect(t.said.at(-1)).toBe('Heart Rate moved to place 3');
-        expect(document.activeElement?.closest('[data-tile]')?.dataset.tile).toBe('hr'); // focus follows
+        expect(document.activeElement).toBe(tile(t, 'hr'));          // focus follows the tile
         key('hr', 'ArrowLeft');
         expect(t.current.map(x => x.id)).toEqual(['power', 'hr', 'cad', 'chart']);
         key('power', 'Enter');
         expect(t.current[0].size).toBe('small');
         key('chart', 'Delete');
         expect(t.current.map(x => x.id)).toEqual(['power', 'hr', 'cad']);
+        expect(document.activeElement).toBe(tile(t, 'cad'));
+    });
+    test('keys inside a tile\'s content are left alone', () => {
+        const t = setup();
+        tile(t, 'hr').querySelector('.inner').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));
+        expect(t.changes).toHaveLength(0);
     });
     test('a mouse drag over two tiles moves the tile there', () => {
         const t = setup();
-        const handle = t.container.querySelector('[data-tile="power"] [data-le-handle]');
-        pointer('pointerdown', handle, 45);
-        pointer('pointermove', handle, 160);
-        pointer('pointermove', handle, 250);
-        pointer('pointerup', handle, 250);
+        const el = tile(t, 'power');
+        pointer('pointerdown', el, 45);
+        pointer('pointermove', el, 160);
+        pointer('pointermove', el, 250);
+        pointer('pointerup', el, 250);
         expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
         expect(t.said.at(-1)).toBe('Power moved to place 3');
     });
     test('dragging keeps working after the first drop (the container is no resize edge)', () => {
         const t = setup({grid: {maxW: 12, maxH: 4}});
         const drag = (id, from, to) => {
-            const handle = t.container.querySelector(`[data-tile="${id}"] [data-le-handle]`);
-            pointer('pointerdown', handle, from);
-            pointer('pointermove', handle, to);
-            pointer('pointerup', handle, to);
+            const el = tile(t, id).querySelector('.inner');
+            pointer('pointerdown', el, from);
+            pointer('pointermove', el, to);
+            pointer('pointerup', el, to);
         };
         drag('power', 45, 250);
         expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
@@ -130,28 +164,34 @@ describe('the editor on the page', () => {
         drag('hr', 145, 345);
         expect(t.current.map(x => x.id)).toEqual(['chart', 'cad', 'power', 'hr']);
     });
-    test('a tile also drags by its face, not only by the handle', () => {
-        const t = setup();
-        const face = t.container.querySelector('[data-tile="power"] .le-name');
-        pointer('pointerdown', face, 45);
-        pointer('pointermove', face, 250);
-        pointer('pointerup', face, 250);
-        expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
-    });
-    test('a finger that moves at once scrolls; holding first drags', () => {
+    test('a finger that moves at once scrolls; a long press lifts the tile and then drags', () => {
         jest.useFakeTimers();
         const t = setup();
-        const handle = () => t.container.querySelector('[data-tile="power"] [data-le-handle]');
-        pointer('pointerdown', handle(), 45, 'touch');
-        pointer('pointermove', handle(), 250, 'touch');
-        pointer('pointerup', handle(), 250, 'touch');
+        const el = () => tile(t, 'power').querySelector('.inner');
+        pointer('pointerdown', el(), 45, 'touch');
+        pointer('pointermove', el(), 250, 'touch');
+        jest.advanceTimersByTime(500);                                // the swipe cancelled the long press
+        pointer('pointerup', el(), 250, 'touch');
         expect(t.changes).toHaveLength(0);
-        pointer('pointerdown', handle(), 45, 'touch');
-        jest.advanceTimersByTime(350);
-        pointer('pointermove', handle(), 250, 'touch');
-        pointer('pointerup', handle(), 250, 'touch');
+        pointer('pointerdown', el(), 45, 'touch');
+        jest.advanceTimersByTime(200);                                // too short a press
+        pointer('pointerup', el(), 45, 'touch');
+        expect(tile(t, 'power').classList.contains('le-lifted')).toBe(false);
+        pointer('pointerdown', el(), 45, 'touch');
+        jest.advanceTimersByTime(450);
+        expect(tile(t, 'power').classList.contains('le-lifted')).toBe(true);
+        expect(box().classList.contains('le-inspector--busy')).toBe(true);
+        pointer('pointermove', el(), 250, 'touch');
+        pointer('pointerup', el(), 250, 'touch');
         expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
+        expect(box().classList.contains('le-inspector--busy')).toBe(false);
         jest.useRealTimers();
+    });
+    test('a long press opens no context menu on a tile', () => {
+        const t = setup();
+        const e = new MouseEvent('contextmenu', {bubbles: true, cancelable: true});
+        tile(t, 'hr').querySelector('.inner').dispatchEvent(e);
+        expect(e.defaultPrevented).toBe(true);
     });
     test('while editing, a tap on a tile does not reach it (no tile switching)', () => {
         const t = setup();
