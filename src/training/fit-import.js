@@ -78,6 +78,7 @@ async function importFitFiles(files = [], {ftp = undefined, weight = undefined} 
                 if(named && row.name === baseName(file.name)) await history.saveImported({...row, name: named});
                 await keepFile(id, named ?? row.name, read.start, row.duration, view);
             }
+            if(row) await history.linkToPlan(row);   // imported before rides were matched to the plan
             skipped.push(file.name);
             continue;
         }

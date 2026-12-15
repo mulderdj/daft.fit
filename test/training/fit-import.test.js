@@ -146,3 +146,18 @@ test('a ride that followed a workout is named after it', async () => {
     await importFitFiles([new File([view.buffer], 'workout-14-12-2026-at-23-01h.fit')], {ftp: 250});
     expect((await idb.get('externalRides', `fit-${T}`)).name).toBe('Endurance + Strides');
 });
+
+test('an imported ride is that day\'s planned workout, done', async () => {
+    const e = await history.addPlanEntry('2026-11-18', {id: 'w1', meta: {name: 'Endurance'}, intervals: []});
+    await importFitFiles([fitFile('Planned.fit', T)], {ftp: 250});
+    const entry = (await history.planEntries()).find(x => x.id === e.id);
+    expect(entry.rideId).toBe(`fit-${T}`);
+});
+
+test('a ride imported before the matching: importing it again marks the plan done', async () => {
+    await importFitFiles([fitFile('Early.fit', T)], {ftp: 250});
+    const e = await history.addPlanEntry('2026-11-18', {id: 'w2', meta: {name: 'Endurance'}, intervals: []});
+    const again = await importFitFiles([fitFile('Early.fit', T)], {ftp: 250});
+    expect(again.skipped).toEqual(['Early.fit']);
+    expect((await history.planEntries()).find(x => x.id === e.id).rideId).toBe(`fit-${T}`);
+});

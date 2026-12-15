@@ -613,7 +613,19 @@ async function saveImported(summary) {
         await Promise.resolve(idb.remove(IGNORED_EXTERNAL, String(summary.id))).catch(() => {});
     }
     await idb.put(EXTERNAL, summary);
+    await linkToPlan(summary);
     changed();
+}
+
+// a ride from elsewhere (an imported file): the day's planned workout it was,
+// as recordRide does for a ride recorded here; never one already linked
+async function linkToPlan(summary) {
+    if(!summary?.id || !summary.day) return null;
+    const entries = await planEntries();
+    if(entries.some(e => !e.deleted && e.rideId === summary.id)) return null;
+    const entryId = matchRide(summary, entries);
+    if(entryId) { await linkRide(entryId, summary.id); changed(); }
+    return entryId;
 }
 
 async function saveSummary(summary) {
@@ -1108,6 +1120,7 @@ const history = Object.freeze({
     ignoredExternalIds,
     clearIgnoredMemory: () => memoryIgnoredExternal.clear(),
     saveImported,
+    linkToPlan,
     saveSummary,
     summaryFor,
     backfill,
