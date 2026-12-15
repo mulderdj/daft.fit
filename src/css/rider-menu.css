@@ -479,6 +479,7 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 }
 
 .rm--choices .rm--check { margin-top: 0; }
+.rm--choices .rm--check + .rm--check { margin-top: var(--space-1); }
 
 .rm--list {
     list-style: none;
