@@ -1,6 +1,6 @@
 DAFT.fit roadmap: from training log to training tool
 
-Date: 2026-11-23 (updated 2026-12-14)
+Date: 2026-11-23 (updated 2026-12-15)
 Status: proposal. Each subproject gets its own spec (brainstorm, written spec, plan) when it starts.
 
 Status at a glance (audit of main at 2edaaca, 2026-12-14)
@@ -21,13 +21,15 @@ Status at a glance (audit of main at 2edaaca, 2026-12-14)
 | Branding | Done; launcher icon, themed icon and splash not yet checked on the Android emulator | PR #7, [spec](spec-branding.md) |
 | 8c: bike gear tracker | Done | PR #11 (c47c037), [spec](spec-cycling-gear.md) |
 | 8b: indoor and outdoor running | Done (PR #102; hold Play to pick the activity, PR #103): activity selector, run recording, treadmill (FTMS), foot pods and Stryd, run workouts, pace tile; not yet checked on real hardware | [spec](spec-phase-8b-indoor-running.md) |
-| 9c: Circle Live Beacon | Merged (PR #104, coach mode PR #105), not yet checked live on two devices: encrypted live updates to one circle on the rider's relays, privacy zones, start trim and circle switches applied live; started from the Play hold menu, red badges on Play and the You pill while live; Live Now card on Feed; pin and notify per circle. Not yet: live check on two devices (Batch 4), starting from a computer without the rider key, Android system notifications | [spec](spec-live-beacon.md) |
+| 9c: Circle Live Beacon | Done (PR #104, coach mode PR #105); checked live outdoors on 2026-12-15, with the screen off still to check: encrypted live updates to one circle on the rider's relays, privacy zones, start trim and circle switches applied live; started from the Play hold menu, red badges on Play and the You pill while live; Live Now card on Feed; pin and notify per circle. Not yet: starting from a computer without the rider key | [spec](spec-live-beacon.md) |
+| Notifications and background work | Done (PRs #118–#120): notifications for circles (posts, comments, mentions, changed group rides), workouts, challenges and syncs, each switchable; every ride keeps running with the screen off (ride service); sync, circles, challenge evaluation and backups run by themselves, also with the app closed (periodic background check on Android). Not built: instant push without a server of our own (UnifiedPush or ntfy) | PRs #118–#120 |
 | Audit hardening | Done: CRIT-01–03, HIGH-01–10, MED-01–10, LOW-01–03 (security, storage, lifecycle, performance, strict TS and lint, multi-locale visual CI) | PRs #86–#101 (b8a512d–2edaaca) |
 
 Next up, in order:
 
-1. Phase 9c Batch 4: live check of the beacon on two devices, one circle, the rider's relay.
-2. Circle notifications: tell members on their phone, also with the app closed, of new posts, comments, mentions and changed group rides (time, place). Today the app tells them only in the app, after a feed refresh (PR #66). Needs push without a server of our own (e.g. a UnifiedPush or ntfy distributor, or a periodic background check on Android). Spec to write.
+1. Live beacon with the screen off (the ride service keeps the ride running; check the beacon keeps sending).
+2. Device checks for DJ (see the table): Tacx live session, phase 7 live sync, indoor running hardware, Android 15 status bar, launcher icon and splash, ACCESS_LOCAL_NETWORK on Android 17, hotspot pairing in airplane mode.
+3. Follow-ups without hardware: valid "invalid" values in exported .fit files (12c), phone-synced rides listed on the desktop Training screen (Phase 4), keeping the sync position when the same phone pairs again (Phase 3).
 
 Where we are (updated 2026-12-05): local-first
 
