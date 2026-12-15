@@ -966,27 +966,34 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   }
   // --- profiles -------------------------------------------------------------------
 
-  /** @returns {Array<{author: string, createdAt: number, avatar: {sha256: string, key: string} | null}>} */
+  /** by: the name they go by @returns {Array<{author: string, createdAt: number, avatar: {sha256: string, key: string} | null, by?: string}>} */
   const profiles = () => openPieces(PROFILES_KEY);
   /** Each member's newest profile, from any circle. @param {ReturnType<typeof profiles>} fresh */
   function keepProfiles(fresh) {
     const by = new Map(profiles().map((p) => [p.author, p]));
-    for (const p of fresh) if ((by.get(p.author)?.createdAt ?? -1) <= p.createdAt) by.set(p.author, p);
+    for (const p of fresh) {
+      const was = by.get(p.author);
+      if ((was?.createdAt ?? -1) <= p.createdAt) by.set(p.author, { ...p, by: p.by || was?.by || '' });
+    }
     sealPieces(PROFILES_KEY, [...by.values()]);
   }
   /** A member's profile photo, as a circle file, or null. @param {string} author */
   const avatarOf = (author) => profiles().find((p) => p.author === author)?.avatar ?? null;
 
   /**
-   * Puts the rider's profile photo (a data: URL, already small) in each circle
-   * they are in, or takes it away (null). Only circles where it changed hear of it.
+   * Puts the rider's profile photo (a data: URL, already small) and name in each
+   * circle they are in, or takes the photo away (null). Only circles where one of
+   * them changed hear of it.
    * @param {string | null} dataUrl
    */
   async function setProfile(dataUrl) {
     const bytes = dataUrl ? Uint8Array.from(atob(dataUrl.split(',')[1] ?? ''), (ch) => ch.charCodeAt(0)) : null;
     const hash = bytes?.length ? bytesToHex(sha256(bytes)) : '';
+    const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
+    // what was sent: the photo's hash, and the name (sent before names counted: the hash alone)
+    const sent = by ? `${hash}|${by}` : hash;
     const mine = read(MY_PROFILE_KEY, /** @type {Record<string, string>} */ ({}));
-    const due = all().filter((c) => c.status === 'active' && c.epoch && mine[c.id] !== hash);
+    const due = all().filter((c) => c.status === 'active' && c.epoch && mine[c.id] !== sent);
     if (!due.length) return 0;
     let avatar = null;
     if (hash && bytes) {
@@ -995,13 +1002,12 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
       const [stored] = await sharing.uploadBlob(sealed.data);
       avatar = { url: stored.url, sha256: stored.sha256, size: stored.size, key: sealed.key };
     }
-    const by = String(getName() ?? '').trim().slice(0, NAME_MAX);
     for (const c of due) {
       const key = keyFor(c.id, /** @type {string} */ (c.epoch));
       if (!key) continue;
       await sharing.publish(await buildCirclePost({ circle: c.id, post: CIRCLE_PROFILE_POST, epoch: /** @type {string} */ (c.epoch), key,
         payload: { v: 1, profile: { avatar }, ...(by ? { by } : {}) }, nowS: nowS() }));
-      mine[c.id] = hash;
+      mine[c.id] = sent;
       write(MY_PROFILE_KEY, mine);
     }
     if (avatar) keepProfiles([{ author: getPubkey(), createdAt: nowS(), avatar: readCirclePostFile(avatar) }]);
@@ -1162,7 +1168,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     const found = [];
     /** @type {CircleNote[]} */
     const foundNotes = [];
-    /** @type {Array<{author: string, createdAt: number, avatar: {sha256: string, key: string} | null}>} */
+    /** @type {Array<{author: string, createdAt: number, avatar: {sha256: string, key: string} | null, by?: string}>} */
     const seenProfiles = [];
     for (const c of all().filter((x) => x.status === 'active')) {
       for (const p of await feed(c.id).catch(() => [])) {
@@ -1170,7 +1176,7 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
         const base = { circle: p.circle, post: p.post, author: p.author, by, eventId: p.eventId, createdAt: p.createdAt };
         if (p.post === CIRCLE_PROFILE_POST) {
           const profile = readCircleProfile(p.payload.profile);
-          if (profile) seenProfiles.push({ author: p.author, createdAt: p.createdAt, avatar: profile.avatar });
+          if (profile) seenProfiles.push({ author: p.author, createdAt: p.createdAt, avatar: profile.avatar, by });
           continue;
         }
         const summary = p.payload.summary ? readSharedSummary(p.payload.summary) : null;
@@ -1236,7 +1242,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
   }
   /**
    * A circle's members to name with @: each with the name they last used in it
-   * (their posts and comments), else their short key; the rider too when `all`.
+   * (their posts and comments), else the one on their profile, else their short
+   * key; the rider too when `all`.
    * @param {string} circle @param {{all?: boolean}} [opts] @returns {Array<{pubkey: string, name: string}>}
    */
   function memberNames(circle, { all = false } = {}) {
@@ -1249,7 +1256,8 @@ export function createShareCircles({ sharing, storage, getSecretKey, getPubkey, 
     return activeMembers(c).filter((pk) => all || pk !== getPubkey()).map((pk) => {
       if (pk === getPubkey() && String(getName() ?? '').trim()) return { pubkey: pk, name: String(getName()).trim().slice(0, NAME_MAX) };
       const last = said.filter((p) => p.author === pk && p.by).sort((a, b) => b.createdAt - a.createdAt)[0];
-      return { pubkey: pk, name: last?.by ?? `${pk.slice(0, 8)}…${pk.slice(-4)}` };
+      const profile = profiles().find((p) => p.author === pk)?.by;
+      return { pubkey: pk, name: last?.by || profile || `${pk.slice(0, 8)}…${pk.slice(-4)}` };
     });
   }
   /** @returns {string[]} */
