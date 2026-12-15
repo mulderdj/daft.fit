@@ -489,7 +489,104 @@ describe('our FIT codec', () => {
         expect(byName(recs, 'record').map(r => [r.power, r.heart_rate])).toEqual([[100, undefined], [110, 120], [120, undefined]]);
         expect(byName(recs, 'event')[0]).toMatchObject({event: 'timer', event_type: 'stop_all'});
     });
+
+    test('an indoor run without a power meter, HR strap or GPS: those fields are left out, not written as 0', () => {
+        // what the app records then: power 0, no heart rate, a (0, 0) position and a real 0 cadence at a stop
+        const records = Array.from({length: 6}, (_, i) => ({
+            timestamp: T0 + i * 1000,
+            power: 0,
+            cadence: i === 3 ? 0 : 80,
+            speed: 3,
+            distance: i * 3,
+            position_lat: 0,
+            position_long: 0,
+            heart_rate: i < 2 ? 140 : undefined,
+        }));
+        const view = fit.localActivity.encode({records, sport: 'running', laps: [{start_time: T0, timestamp: T0 + 5000, avgPower: 0, maxPower: 0}]});
+        const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+        expect(checkIntegrity(bytes)).toBe(true);
+
+        // no record definition carries a position or power: nothing for Strava to draw at Null Island
+        const recordFields = definedFields(bytes, MESG_NUM.RECORD);
+        for(const nums of recordFields) {
+            expect(nums).not.toContain(0); // position_lat
+            expect(nums).not.toContain(1); // position_long
+            expect(nums).not.toContain(7); // power
+        }
+        // heart rate only where the strap gave one
+        expect(recordFields.some(nums => nums.includes(3))).toBe(true);
+        expect(recordFields.some(nums => !nums.includes(3))).toBe(true);
+
+        const recs = byName(readFit(bytes), 'record');
+        expect(recs.map(r => r.heart_rate)).toEqual([140, 140, undefined, undefined, undefined, undefined]);
+        expect(recs.map(r => r.cadence)).toEqual([80, 80, 80, 0, 80, 80]);
+        expect(recs.every(r => r.power === undefined && r.position_lat === undefined)).toBe(true);
+        const lap = byName(readFit(bytes), 'lap')[0];
+        expect(lap.avg_power).toBeUndefined();
+        expect(lap.max_power).toBeUndefined();
+
+        // the app reads it back with no position and no power
+        const ride = readRide(bytes);
+        expect(ride.samples.length).toBeGreaterThan(0);
+        expect(ride.samples.every(s => s.lat === null && s.lon === null && s.power === null)).toBe(true);
+        expect(ride.samples.map(s => s.cadence)).toContain(0);
+    });
+
+    test('a ride with a power meter keeps a coasting 0 W and 0 rpm', () => {
+        const records = [250, 0, 0, 240].map((power, i) => ({timestamp: T0 + i * 1000, power, cadence: power ? 90 : 0, heart_rate: 150}));
+        const recs = byName(readFit(fit.localActivity.encode({records})), 'record');
+        expect(recs.map(r => [r.power, r.cadence])).toEqual([[250, 90], [0, 0], [0, 0], [240, 90]]);
+    });
+
+    test('the writer leaves out a value its type cannot hold, instead of wrapping it or writing the invalid value', () => {
+        const w = new FitWriter();
+        // 255 is uint8's invalid value, 300 would wrap to 44, 0xFFFF is uint16's invalid value
+        w.onMesg(MESG_NUM.RECORD, {timestamp: T0, heartRate: 255, cadence: 300, power: 0xFFFF, temperature: 127, positionLat: 2 ** 31});
+        w.onMesg(MESG_NUM.RECORD, {timestamp: T0 + 1000, heartRate: 0, cadence: 0, power: 0, temperature: -5});
+        const recs = byName(readFit(w.close()), 'record');
+        expect(recs[0]).toEqual({timestamp: T0});
+        expect(recs[1]).toEqual({timestamp: T0 + 1000, heart_rate: 0, cadence: 0, power: 0, temperature: -5});
+    });
+
+    test("the reader takes each base type's invalid value as absent, and a 0 as 0", () => {
+        const ts = Math.round((T0 - FIT_EPOCH_MS) / 1000);
+        const body = [
+            // record: timestamp, position_lat/long sint32, heart_rate uint8, cadence uint8, power uint16, distance uint32
+            0x40, 0, 0, 20, 0, 7, 253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85, 3, 1, 0x02, 4, 1, 0x02, 7, 2, 0x84, 5, 4, 0x86,
+            0x00, ...le32(ts), ...le32(0x7FFFFFFF), ...le32(0x7FFFFFFF), 0xFF, 0xFF, ...le16(0xFFFF), ...le32(0xFFFFFFFF),
+            0x00, ...le32(ts + 1), ...le32(0x7FFFFFFF), ...le32(0x7FFFFFFF), 0xFF, 0, ...le16(0), ...le32(0),
+        ];
+        const recs = byName(readFit(fileOf(body)), 'record');
+        expect(recs[0]).toEqual({timestamp: T0});
+        expect(recs[1]).toEqual({timestamp: T0 + 1000, cadence: 0, power: 0, distance: 0});
+        const ride = readRide(fileOf(body));
+        expect(ride.samples[0]).toMatchObject({lat: null, lon: null, heartRate: null, power: null, cadence: null});
+        expect(ride.samples[1]).toMatchObject({lat: null, lon: null, heartRate: null, power: 0, cadence: 0});
+    });
 });
+
+// the field numbers of each definition of a message in a file our writer made (normal headers only)
+function definedFields(bytes, mesgNum) {
+    const out = [];
+    const sizes = [];
+    let at = bytes[0];
+    const end = at + (bytes[4] | bytes[5] << 8 | bytes[6] << 16 | bytes[7] << 24);
+    while(at < end) {
+        const header = bytes[at++];
+        const local = header & 0x0F;
+        if(header & 0x40) {
+            const num = bytes[at + 2] | bytes[at + 3] << 8;
+            const count = bytes[at + 4];
+            const fields = Array.from({length: count}, (_, i) => bytes.subarray(at + 5 + i * 3, at + 8 + i * 3));
+            sizes[local] = fields.reduce((s, f) => s + f[1], 0);
+            if(num === mesgNum) out.push(fields.map(f => f[0]));
+            at += 5 + count * 3;
+        } else {
+            at += sizes[local];
+        }
+    }
+    return out;
+}
 
 const le16 = v => [v & 0xFF, (v >> 8) & 0xFF];
 const le32 = v => [v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >>> 24) & 0xFF];

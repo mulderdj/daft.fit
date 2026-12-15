@@ -410,8 +410,24 @@ function encodeField(def, value) {
     return {num: def.num, size: bytes.length, base: def.base, bytes};
 }
 
-/** @param {any} def @param {any} v @returns {number | null} */
+/**
+ * A value as the base type stores it, or null when it can't be: absent, or out of the
+ * type's range or equal to its invalid value (a reader would take that as absent, or
+ * the bytes would wrap round to another number).
+ * @param {any} def @param {any} v @returns {number | null}
+ */
 function rawValue(def, v) {
+    const raw = rawOf(def, v);
+    const t = BASE[def.base];
+    if(raw === null || t.float || t.big) return raw;
+    const bits = t.size * 8;
+    const min = t.signed ? -(2 ** (bits - 1)) : 0;
+    const max = t.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+    return raw < min || raw > max || raw === t.invalid ? null : raw;
+}
+
+/** @param {any} def @param {any} v @returns {number | null} */
+function rawOf(def, v) {
     if(v === null || v === undefined) return null;
     if(def.date) {
         const ms = v instanceof Date ? v.getTime() : Number(v);

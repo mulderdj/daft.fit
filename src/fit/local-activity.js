@@ -123,7 +123,7 @@ function emitMesg(encoder, mesgNum, fields) {
 
 /**
  * Sanitize raw app records into clean FIT record & HRV payloads:
- *   - Indoor (0, 0) GPS placeholders and absent sensors (HR 0, ride-wide cadence 0,
+ *   - Indoor (0, 0) GPS placeholders and absent sensors (HR 0, ride-wide cadence or power 0,
  *     flat indoor altitude/grade 0, Moxy 0, core temp 0) become undefined (omitted).
  *   - Genuine sea-level altitude (0 m), flat grade (0 %), and coasting power/cadence (0)
  *     on rides that have those sensors/elevation are preserved.
@@ -138,6 +138,8 @@ function sanitizeRecords(records = []) {
         (Number.isFinite(r.grade) && r.grade !== 0)
     );
     const rideHasCadence = dataRecords.some(r => Number.isFinite(r.cadence) && r.cadence > 0);
+    // no power meter (a run, a ride outdoors without one) records 0 W throughout
+    const rideHasPower = dataRecords.some(r => Number.isFinite(r.power) && r.power > 0);
 
     /** @type {Array<{ kind: 'record', ms: number, mesg: Record<string, any> } | { kind: 'hrv', mesg: { time: Array<number | null> } }>} */
     const items = [];
@@ -191,7 +193,7 @@ function sanitizeRecords(records = []) {
             grade: rideHasElevation && Number.isFinite(r.grade) ? r.grade : undefined,
             heartRate: Number.isFinite(hr) && hr > 0 && hr < 255 ? Math.round(hr) : undefined,
             cadence: rideHasCadence && Number.isFinite(r.cadence) && r.cadence >= 0 && r.cadence < 255 ? Math.round(r.cadence) : undefined,
-            power: Number.isFinite(r.power) && r.power >= 0 && r.power < UINT16_INVALID ? Math.round(r.power) : undefined,
+            power: rideHasPower && Number.isFinite(r.power) && r.power >= 0 && r.power < UINT16_INVALID ? Math.round(r.power) : undefined,
             speed: Number.isFinite(r.speed) && r.speed >= 0 && r.speed < 65.535 ? r.speed : undefined,
             distance: Number.isFinite(r.distance) && r.distance >= 0 ? r.distance : undefined,
             totalHemoglobinConc: Number.isFinite(thb) && thb > 0 ? thb : undefined,
@@ -431,8 +433,8 @@ function calcLapStats(recordItems, lap, lapStartMs, lapEndMs, timerSeconds) {
     const fallbackAvgCad = lap.avgCadence ?? lap.avg_cadence;
     const fallbackAvgHr = lap.avgHeartRate ?? lap.avg_heart_rate;
 
-    if(stats.avgPower === undefined && Number.isFinite(fallbackAvgPwr)) stats.avgPower = Math.floor(fallbackAvgPwr);
-    if(stats.maxPower === undefined && Number.isFinite(fallbackMaxPwr)) stats.maxPower = Math.floor(fallbackMaxPwr);
+    if(stats.avgPower === undefined && Number.isFinite(fallbackAvgPwr) && fallbackAvgPwr > 0) stats.avgPower = Math.floor(fallbackAvgPwr);
+    if(stats.maxPower === undefined && Number.isFinite(fallbackMaxPwr) && fallbackMaxPwr > 0) stats.maxPower = Math.floor(fallbackMaxPwr);
     if(stats.avgCadence === undefined && Number.isFinite(fallbackAvgCad) && fallbackAvgCad > 0) stats.avgCadence = Math.floor(fallbackAvgCad);
     if(stats.avgHeartRate === undefined && Number.isFinite(fallbackAvgHr) && fallbackAvgHr > 0) stats.avgHeartRate = Math.floor(fallbackAvgHr);
     if(stats.totalCalories === undefined && stats.avgPower !== undefined) {
