@@ -157,7 +157,7 @@ function createPhoneConnection({ phones, replica, queue, deviceKeys, profile, co
     } catch (err) {
       const code = err instanceof PairingError ? err.code : 'unknown';
       if (code === 'revoked') {
-        phones.update(p.rider, { revokedAt: Date.now() });   // first: nothing more is asked or sent
+        phones.update(p.rider, { revokedAt: Date.now(), cursor: 0, epoch: null });   // first: nothing more is asked or sent; the copy goes, so does its position
         await queue.clear(p.rider);
         await replica.forget(p.rider);
         changed = true;

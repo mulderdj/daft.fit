@@ -39,6 +39,10 @@
 // sent as deleted until it was empty in two runs of the app. A read that
 // fails has to throw.
 //
+// The stamps have an epoch: a random id made with them, sent along with the
+// data. Stamps that are gone (the app's data cleared) take their epoch with
+// them, so a computer that resumes from an old position gets everything again.
+//
 
 import { contentOf, healthOf, stable } from './phone-records.js';
 
@@ -48,6 +52,7 @@ import { contentOf, healthOf, stable } from './phone-records.js';
 
 const STAMPS_KEY = 'daftfit:phone-sync:stamps.v1';
 const EMPTY_KEY = 'daftfit:phone-sync:empty.v1';
+const EPOCH_KEY = 'daftfit:phone-sync:epoch.v1';
 
 // fields that only matter on this device
 const LOCAL_ONLY = new Set(['dirty', 'from']);
@@ -163,13 +168,21 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
     /**
      * Everything the phone holds for these collections, with its stamps.
      * @param {CollectionName[]} collections
-     * @returns {Promise<{data: PhoneData, cursor: number}>}
+     * @returns {Promise<{data: PhoneData, cursor: number, epoch: string}>}
      */
     async collect(collections) {
       const r = rider();
       if (!r) throw Object.assign(new Error('No rider on this phone'), { code: 'unavailable' });
+      /** @type {Record<string, Record<string, [string, number]>> | undefined} */
+      const kept = await kv.get(key(r));
+      // no stamps: a new epoch, stored before the stamps are, so none outlive theirs
+      let epoch = kept ? await kv.get(`${EPOCH_KEY}:${r}`) : null;
+      if (typeof epoch !== 'string' || !/^[0-9a-f]{32}$/.test(epoch)) {
+        epoch = [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        await kv.set(`${EPOCH_KEY}:${r}`, epoch);
+      }
       /** @type {Record<string, Record<string, [string, number]>>} */
-      const stamps = (await kv.get(key(r))) ?? {};
+      const stamps = kept ?? {};
       let last = Math.max(0, ...Object.values(stamps).flatMap((c) => Object.values(c).map((s) => s[1])));
       // strictly increasing: two changes never share a time
       const next = () => (last = Math.max(last + 1, now()));
@@ -214,7 +227,7 @@ function createPhoneDataSource({ rider, read, kv, now = Date.now, run = RUN }) {
       }
       await kv.set(key(r), stamps);
       await kv.set(`${EMPTY_KEY}:${r}`, empty);
-      return { data, cursor: last };
+      return { data, cursor: last, epoch };
     },
 
     /**
