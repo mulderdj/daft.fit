@@ -192,6 +192,20 @@ describe('calendar through the years', () => {
         }
     });
 
+    test('in Year view a month from the picker shows that year, still in Year view', () => {
+        const el = cal('phone');
+        el.querySelector('[data-mode="year"]').click();
+        el.querySelector('[data-jump-open]').click();
+        document.querySelector('[data-jump="2024-03"]').click();
+        expect(el.mode).toBe('year');
+        expect(el.anchor).toBe('2024-03-01');
+        expect(el.querySelector('.cal-title').textContent).toMatch(/2024/);
+        expect(el.querySelector('.cal-year')).not.toBeNull();
+        // a month name in the year still opens that month in the week list
+        el.querySelector('.cal-ymonth[data-month="2024-06"]').click();
+        expect(el.mode).toBe('days');
+    });
+
     test('Escape closes the picker', () => {
         const el = cal('desktop');
         el.querySelector('[data-jump-open]').click();

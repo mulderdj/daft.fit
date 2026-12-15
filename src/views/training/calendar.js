@@ -296,6 +296,16 @@ class TrainingCalendar extends HTMLElement {
         else this.renderKeepingFocus();
     }
 
+    // a month from the picker: in Year view that year, at that month (the view
+    // stays); otherwise the month in the week list or month grid
+    pick(month) {
+        if(this.mode !== 'year') return this.jump(month);
+        this.userMove = true;
+        this.wantScroll = true;
+        this.anchor = `${month}-01`;
+        this.renderKeepingFocus();
+    }
+
     openPicker() {
         if(!this._data) return;
         const {byMonth, years} = this.idx();
@@ -315,7 +325,7 @@ class TrainingCalendar extends HTMLElement {
             };
             dlg.addEventListener('click', e => {
                 const pick = e.target.closest('[data-jump]');
-                if(pick) { close(); this.jump(pick.dataset.jump); this.querySelector('[data-jump-open]')?.focus(); return; }
+                if(pick) { close(); this.pick(pick.dataset.jump); this.querySelector('[data-jump-open]')?.focus(); return; }
                 if(e.target.closest('[data-close]')) return close();
                 // the backdrop, not the dialog's own padding
                 const r = dlg.getBoundingClientRect?.();
