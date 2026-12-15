@@ -29,6 +29,7 @@ import { startDaftBackend, unlockDaftIdentity } from './daft-backend/index.js';
 import { startLiveFollow } from './live-share.js';
 import { durable } from './storage/durable.js';
 import { startBackupSchedule } from './backup/app.js';
+import { startBackground } from './background/app.js';
 
 startPowerMatch();
 startFuelling();
@@ -65,6 +66,8 @@ function start() {
         if(platform.android) setTimeout(() => import('./notify/index.js').then(n => n.askOnce()).catch(() => {}), 3000);
     })
         .catch(e => console.error(':notify', e));
+    // sync, circles, challenges and backups now and then by themselves (Settings, Notifications)
+    startBackground();
     if(platform.android) {
         // the computers the rider allowed, once the rider's database is open
         xf.sub('activity:restore', () => {

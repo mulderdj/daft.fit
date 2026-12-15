@@ -29,6 +29,7 @@ import './sharing-settings.js';
 import './account-backup.js';
 import './backup-panel.js';
 import './notify-settings.js';
+import './background-settings.js';
 
 const SECTIONS = Object.freeze(['connectors', 'devices', 'ride', 'notifications', 'sharing', 'account', 'appearance', 'storage', 'about']);
 

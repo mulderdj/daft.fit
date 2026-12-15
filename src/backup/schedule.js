@@ -1,10 +1,11 @@
 // @ts-check
 //
 // Backups on a schedule: "run when due" (docs/superpowers/spec-encrypted-backup.md,
-// "Schedule"). On app start and after a ride is saved, runIfDue() writes a backup
-// of the current rider to the folder when the last one is older than the period.
-// No background job: the app must be open. Keeps the newest KEEP files of this
-// rider; before-restore copies and other riders' files are never removed.
+// "Schedule"). On app start, after a ride is saved and in each background run
+// (src/background/run.js: while the app is open, and on Android also while it is
+// in the background or closed), runIfDue() writes a backup of the current rider
+// to the folder when the last one is older than the period. Keeps the newest KEEP
+// files of this rider; before-restore copies and other riders' files are never removed.
 //
 import { BACKUP_NAME } from './backup-file.js';
 

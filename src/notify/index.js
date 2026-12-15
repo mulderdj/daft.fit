@@ -74,7 +74,8 @@ function openTarget(open) {
     return true;
 }
 
-const inFront = () => typeof document !== 'undefined' && document.visibilityState === 'visible'
+// the Android app's page with no window (src/background.html) is never in front
+const inFront = () => typeof document !== 'undefined' && !(/** @type {any} */ (globalThis).DaftHeadless) && document.visibilityState === 'visible'
     && (typeof document.hasFocus !== 'function' || document.hasFocus());
 
 // ---------- platforms ----------

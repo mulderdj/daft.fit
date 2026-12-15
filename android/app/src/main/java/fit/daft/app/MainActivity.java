@@ -173,6 +173,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TtsPlugin.class);      // native offline Text-to-Speech (voice-coach/speech.js)
         registerPlugin(BackupFolderPlugin.class); // the backup folder the rider picked (backup/folders.js)
         registerPlugin(NotifyPlugin.class);   // system notifications, a channel per kind (notify/index.js)
+        registerPlugin(BackgroundPlugin.class); // sync, challenges, backups with the app closed (background/app.js)
         registerPlugin(fit.daft.app.phonelink.PhoneLinkPlugin.class); // "Connect a computer" (phone-host.js)
         registerPlugin(RidePlugin.class);     // the ride kept going in the background (ride-service.js)
         super.onCreate(savedInstanceState);

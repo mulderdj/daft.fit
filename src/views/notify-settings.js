@@ -8,6 +8,7 @@
 import { t, onLocaleChange } from '../i18n/index.js';
 import { esc } from './training/format.js';
 import { platform } from '../platform/index.js';
+import { xf } from '../functions.js';
 import { KINDS, notifySettings, ensurePermission, permissionState } from '../notify/index.js';
 
 class NotifySettings extends HTMLElement {
@@ -48,8 +49,10 @@ class NotifySettings extends HTMLElement {
         const kind = el.getAttribute('data-notify-kind');
         if(el.name === 'notifyOn') notifySettings.set({on: el.checked});
         else if(kind) notifySettings.set({kinds: {[kind]: el.checked}});
-        else if(el.name === 'reminderAt') { notifySettings.set({reminderAt: el.value}); return; }
+        else if(el.name === 'reminderAt') { notifySettings.set({reminderAt: el.value}); xf.dispatch('background:settings'); return; }
         else return;
+        // the reminder's schedule on Android (background/app.js)
+        xf.dispatch('background:settings');
         // switched on: the platform asks the first time
         if(el.checked) this.ask();
         else this.render();

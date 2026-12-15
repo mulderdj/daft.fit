@@ -8,6 +8,8 @@
 //   android  CapacitorHttp patches window.fetch; a GET is streamed through
 //            the WebView's local server, so a .fit or .zip arrives untouched
 //   web      plain fetch
+//   android, the page without a window (src/background.html): its bridge
+//            (HeadlessBridge.java), as the desktop app's
 //
 
 /**
@@ -16,7 +18,8 @@
  * @returns {Promise<Response>}
  */
 async function connectorFetch(url, init = {}) {
-    const bridge = /** @type {any} */ (globalThis).daftDesktop?.connectorFetch;
+    const g = /** @type {any} */ (globalThis);
+    const bridge = g.daftDesktop?.connectorFetch ?? g.daftHeadless?.connectorFetch;
     if (typeof bridge !== 'function') return globalThis.fetch(url, init);
     const res = await bridge({
         url: String(url),

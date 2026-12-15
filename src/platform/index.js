@@ -19,6 +19,8 @@ function detect() {
     // Capacitor's bridge is in the page before any script runs
     const cap = /** @type {any} */ (window).Capacitor;
     if(cap?.isNativePlatform?.() || cap?.getPlatform?.() === 'android') return 'android';
+    // the Android app's page without a window (src/background.html): its own small bridge
+    if(/** @type {any} */ (window).DaftHeadless) return 'android';
     if(location.protocol === 'app:') return 'desktop';
     return 'web';
 }

@@ -42,6 +42,8 @@
     "src/platform/**/*.js",
     "src/ble/**/*.js",
     "src/backup/**/*.js",
+    "src/background/**/*.js",
+    "src/notify/**/*.js",
     "src/workers/**/*.js",
     "src/views/training/**/*.js",
     "src/views/analysis/**/*.js",
