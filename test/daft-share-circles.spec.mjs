@@ -348,6 +348,7 @@ test('profile photos: each member\'s, encrypted, in the circles they are in; sen
   await owner.circles.refresh();
   await bob.circles.refresh();
 
+  assert.equal(owner.circles.memberNames(circle.id)[0].name.includes('…'), true, 'unknown yet: the short key');
   const photo = (n) => `data:image/jpeg;base64,${Buffer.from(new Uint8Array(1500).fill(n)).toString('base64')}`;
   assert.equal(await bob.circles.setProfile(photo(1)), 1);
   assert.equal(await bob.circles.setProfile(photo(1)), 0, 'the same photo is not sent again');
@@ -357,6 +358,7 @@ test('profile photos: each member\'s, encrypted, in the circles they are in; sen
   assert.deepEqual(await owner.circles.fetchFile(seen), new Uint8Array(1500).fill(1));
   assert.ok(!JSON.stringify(w.net.wire).includes(Buffer.from(new Uint8Array(1500).fill(1)).toString('base64').slice(0, 40)), 'a photo readable on the relay');
   assert.equal(owner.circles.notes().length + owner.circles.rides().length, 0, 'a profile is neither a post nor a ride');
+  assert.deepEqual(owner.circles.memberNames(circle.id), [{ pubkey: bob.pk, name: 'Bob' }], 'named by their profile before they post');
 
   await bob.circles.setProfile(photo(2));
   await owner.circles.refresh();
@@ -364,6 +366,7 @@ test('profile photos: each member\'s, encrypted, in the circles they are in; sen
   await bob.circles.setProfile(null);
   await owner.circles.refresh();
   assert.equal(owner.circles.avatarOf(bob.pk), null);
+  assert.equal(owner.circles.memberNames(circle.id)[0].name, 'Bob', 'the name stays without a photo');
   await w.close();
 });
 
