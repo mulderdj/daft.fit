@@ -161,6 +161,7 @@ describe('the CP and W′ trend card (Progress)', () => {
             expect(plots.at(-1).data[1].at(-1)).toBeCloseTo(268 / 75, 1);
             expect(el.readout(51).rows[0].value).toMatch(/^\d\.\d\d W\/kg$/);
             expect(el.textContent).toMatch(/CP \(W\/kg\)/);
+            expect(el.querySelector('[data-k="change"]').textContent).toMatch(/Last 6 weeks: CP \+\d\.\d\d W\/kg \(\+\d+\.\d %\)/);
             const none = mount('cp-trend-card', {summaries: weekly, weight: 0});
             expect(none.querySelector('[data-opt]')).toBeNull();
         } finally {

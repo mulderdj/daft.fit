@@ -184,12 +184,14 @@ class ProfileCard extends ModelCardBase {
 // the change in the last 6 weeks, in words
 const SIX = 6;
 const signed = (v, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(digits)}`;
-function changeSentence(rows) {
+// (in W/kg when the chart shows W/kg: `perKg` the weight)
+function changeSentence(rows, perKg = null) {
     const c = cpChange(rows, SIX);
     if(!c) return t('mc.change6None');
     const base = c.cp - c.dCp;
     const pct = base > 0 ? Math.round(c.dCp / base * 1000) / 10 : 0;
-    return t('mc.change6', {cp: `${signed(c.dCp)} W (${signed(pct, 1)} %)`, wp: `${signed(c.dWprime / 1000, 1)} kJ`});
+    const cp = perKg ? `${signed(c.dCp / perKg, 2)} W/kg` : `${signed(c.dCp)} W`;
+    return t('mc.change6', {cp: `${cp} (${signed(pct, 1)} %)`, wp: `${signed(c.dWprime / 1000, 1)} kJ`});
 }
 
 // a Progress card: the trend on its own, a year of weeks; the unit toggle as
@@ -217,7 +219,7 @@ class CpTrendCard extends UPlotCard {
     foot() {
         const unit = this.unit === 'wkg' ? 'W/kg' : 'W';
         return `<p class="card__note pc-legend"><span class="pc-key pc-key--recent"></span> CP (${unit}) <span class="pc-key pc-key--model"></span> W′ (kJ)</p>
-            <p class="card__note" data-k="change">${esc(changeSentence(this.result?.rows ?? []))}</p>
+            <p class="card__note" data-k="change">${esc(changeSentence(this.result?.rows ?? [], this.unit === 'wkg' && this.data?.weight > 0 ? this.data.weight : null))}</p>
             <p class="card__note">${esc(t('mc.trendYearNote'))}</p>`;
     }
     chart() {
