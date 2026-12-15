@@ -119,6 +119,30 @@ describe('calendar through the years', () => {
     // jsdom does not scroll: a stand-in the tests can spy on
     HTMLElement.prototype.scrollIntoView ??= function() {};
 
+    // jsdom has no layout: the list's scroller 600 px high from 100 px down
+    // the screen, weeks 400 px tall one under the other, year rows 30 px;
+    // scrollTop works. Returns the undo.
+    function layout() {
+        const SC_TOP = 100, WK = 400, ROW = 30;
+        const tops = new WeakMap(), undo = [];
+        const define = (proto, key, desc) => {
+            const old = Object.getOwnPropertyDescriptor(proto, key);
+            Object.defineProperty(proto, key, {configurable: true, ...desc});
+            undo.push(() => old ? Object.defineProperty(proto, key, old) : delete proto[key]);
+        };
+        define(HTMLElement.prototype, 'scrollTop', {get() { return tops.get(this) ?? 0; }, set(v) { tops.set(this, Math.max(0, v)); }});
+        define(Element.prototype, 'getClientRects', {value() { return [{}]; }});
+        define(Element.prototype, 'getBoundingClientRect', {value() {
+            const sc = this.closest('.cal-scroll');
+            let top = 0, h = 0;
+            if(this === sc) { top = SC_TOP; h = 600; }
+            else if(this.classList.contains('cal-wk')) { top = SC_TOP + [...this.parentElement.children].indexOf(this) * WK - sc.scrollTop; h = WK; }
+            else if(this.classList.contains('cal-yday') && sc) { top = SC_TOP + (Number(this.style.gridRow) - 1) * ROW - sc.scrollTop; h = ROW - 2; }
+            return /** @type {DOMRect} */ ({top, bottom: top + h, left: 0, right: 0, width: 0, height: h});
+        }});
+        return () => undo.reverse().forEach(f => f());
+    }
+
     test('the title opens a picker with every year that has activities, newest first', () => {
         const el = cal('desktop');
         el.querySelector('[data-jump-open]').click();
@@ -149,20 +173,23 @@ describe('calendar through the years', () => {
     });
 
     test('on a phone the picked month opens at its first week that is mostly in it', () => {
-        const el = cal('phone');
-        el.querySelector('[data-jump-open]').click();
-        const shown = [];
-        const spy = jest.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function() { shown.push(this.dataset.wk); });
-        document.querySelector('[data-jump="2024-09"]').click();     // 1 Sep 2024 is a Sunday
-        expect(el.querySelector('.cal-title').textContent).toMatch(/Sep 2 – Sep 8, 2024/);
-        expect(shown.at(-1)).toBe('2024-09-02');
-        expect(el.querySelector('.cal-wk[data-wk="2024-09-02"] .cal-day[data-day="2024-09-02"]')).not.toBeNull();
-        expect(el.querySelectorAll('.cal-wk')).toHaveLength(9);
-        el.querySelector('[data-jump-open]').click();
-        document.querySelector('[data-jump="2025-01"]').click();     // 1 Jan 2025 is a Wednesday: its own week
-        expect(shown.at(-1)).toBe('2024-12-30');
-        expect(el.querySelector('.cal-title').textContent).toMatch(/Dec 30 – Jan 5, 2025/);
-        spy.mockRestore();
+        const undo = layout();
+        try {
+            const el = cal('phone');
+            el.querySelector('[data-jump-open]').click();
+            document.querySelector('[data-jump="2024-09"]').click();     // 1 Sep 2024 is a Sunday
+            expect(el.querySelector('.cal-title').textContent).toMatch(/Sep 2 – Sep 8, 2024/);
+            // a new window: that week first, at the top of the list
+            expect(el.topWeek()).toEqual({week: '2024-09-02', top: 100});
+            expect(el.querySelector('.cal-wk[data-wk="2024-09-02"] .cal-day[data-day="2024-09-02"]')).not.toBeNull();
+            expect(el.querySelectorAll('.cal-wk')).toHaveLength(9);
+            el.querySelector('[data-jump-open]').click();
+            document.querySelector('[data-jump="2025-01"]').click();     // 1 Jan 2025 is a Wednesday: its own week
+            expect(el.topWeek().week).toBe('2024-12-30');
+            expect(el.querySelector('.cal-title').textContent).toMatch(/Dec 30 – Jan 5, 2025/);
+        } finally {
+            undo();
+        }
     });
 
     test('Escape closes the picker', () => {
@@ -252,29 +279,54 @@ describe('calendar through the years', () => {
         expect(nav).toHaveBeenLastCalledWith('next');
     });
 
-    test('earlier weeks come on the button at the top; later ones load near the end', () => {
+    test('the list scrolls in the card: earlier weeks load near its top, later ones near its end, the view stays put', () => {
         const made = [];
-        global.IntersectionObserver = class { constructor(cb) { this.cb = cb; made.push(this); } observe() {} unobserve() {} disconnect() {} };
-        const shown = [];
-        const spy = jest.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function() { shown.push(this.dataset.wk); });
+        global.IntersectionObserver = class { constructor(cb, opts) { this.cb = cb; this.opts = opts; made.push(this); } observe() {} unobserve() {} disconnect() {} };
+        const undo = layout();
+        const page = jest.spyOn(window, 'scrollBy').mockImplementation(() => {});
+        const into = jest.spyOn(HTMLElement.prototype, 'scrollIntoView');
         try {
             const el = cal('phone');
-            // opening: this week first, the page not scrolled (its head stays in view)
-            expect(shown).toEqual([]);
-            const io = made.at(-1), late = el.querySelector('.cal-more');
+            const sc = el.querySelector('.cal-scroll');
+            // the bar stays out of the scroller; the scroller is the root
+            expect(sc.contains(el.querySelector('.cal-bar'))).toBe(false);
+            expect(el.classList.contains('cal--fill')).toBe(true);
+            expect(el.querySelector('[data-earlier]')).toBeNull();
+            const io = made.at(-1);
+            expect(io.opts.root).toBe(sc);
+            const early = sc.querySelector('.cal-less'), late = sc.querySelector('.cal-more');
+            expect(sc.firstElementChild).toBe(early);
+            expect(sc.lastElementChild).toBe(late);
             const wks = () => [...el.querySelectorAll('.cal-wk')].map(w => w.dataset.wk);
-            expect(el.querySelectorAll('.cal-more')).toHaveLength(1);
-            el.querySelector('[data-earlier]').click();
+            // opening: this week first, at the top
+            expect(sc.scrollTop).toBe(0);
+            expect(el.topWeek()).toEqual({week: '2026-11-23', top: 100});
+            // near the top: four weeks before it, and this week stays where it was
+            io.cb([{target: early, isIntersecting: true}]);
             expect(wks()).toHaveLength(13);
             expect(wks()[0]).toBe('2026-10-26');
-            // the week just before the old first one comes into view
-            expect(shown.at(-1)).toBe('2026-11-16');
-            expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 16 – Nov 22, 2026/);
+            expect(sc.scrollTop).toBe(4 * 400);
+            expect(el.topWeek()).toEqual({week: '2026-11-23', top: 100});
+            expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 23 – Nov 29, 2026/);
+            // near the end: four after
             io.cb([{target: late, isIntersecting: true}]);
             expect(wks()).toHaveLength(17);
             expect(wks().at(-1)).toBe('2027-02-15');
+            expect(sc.scrollTop).toBe(4 * 400);
+            // at most 30: dropped on top, the view still stays
+            for(let i = 0; i < 4; i++) io.cb([{target: late, isIntersecting: true}]);
+            expect(wks()).toHaveLength(30);
+            expect(el.topWeek()).toEqual({week: '2026-11-23', top: 100});
+            // not near: nothing
+            io.cb([{target: early, isIntersecting: false}]);
+            expect(wks()).toHaveLength(30);
+            // the page itself never scrolled
+            expect(page).not.toHaveBeenCalled();
+            expect(into).not.toHaveBeenCalled();
         } finally {
-            spy.mockRestore();
+            page.mockRestore();
+            into.mockRestore();
+            undo();
             delete global.IntersectionObserver;
         }
     });
@@ -331,25 +383,123 @@ describe('calendar through the years', () => {
         expect(el.querySelector('.cal-title').textContent).toMatch(/Dec 7 – Dec 13, 2026/);
     });
 
-    test('Today and ‹ › scroll to a week; one far away gets a new window', () => {
+    test('Today and ‹ › scroll the list (not the page) to a week; one far away gets a new window', () => {
+        const undo = layout();
+        const page = jest.spyOn(window, 'scrollBy').mockImplementation(() => {});
+        const into = jest.spyOn(HTMLElement.prototype, 'scrollIntoView');
+        try {
+            const el = cal('phone');
+            const sc = () => el.querySelector('.cal-scroll');
+            el.querySelector('[data-nav="prev"]').click();
+            // earlier weeks first (it was the first), then that week at the top
+            expect(el.querySelectorAll('.cal-wk')).toHaveLength(13);
+            expect(el.topWeek()).toEqual({week: '2026-11-16', top: 100});
+            expect(sc().scrollTop).toBe(3 * 400);
+            for(let i = 0; i < 3; i++) el.querySelector('[data-nav="prev"]').click();
+            expect(el.topWeek()).toEqual({week: '2026-10-26', top: 100});
+            expect(el.querySelector('.cal-wk').dataset.wk).toBe('2026-09-28');
+            el.querySelector('[data-nav="today"]').click();
+            expect(el.topWeek()).toEqual({week: '2026-11-23', top: 100});
+            expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 23 – Nov 29, 2026/);
+            el.querySelector('[data-nav="next"]').click();
+            expect(el.topWeek()).toEqual({week: '2026-11-30', top: 100});
+            el.showWeek('2024-05-15');
+            expect(el.querySelectorAll('.cal-wk')).toHaveLength(9);
+            expect(el.querySelector('.cal-wk').dataset.wk).toBe('2024-05-13');
+            expect(el.topWeek()).toEqual({week: '2024-05-13', top: 100});
+            expect(sc().scrollTop).toBe(0);
+            expect(page).not.toHaveBeenCalled();
+            expect(into).not.toHaveBeenCalled();
+        } finally {
+            page.mockRestore();
+            into.mockRestore();
+            undo();
+        }
+    });
+
+    test('the title follows the list as it scrolls', async () => {
+        const undo = layout();
+        try {
+            const el = cal('phone');
+            const sc = el.querySelector('.cal-scroll');
+            sc.scrollTop = 2 * 400 + 100;      // the third week's top 100 px above the top
+            sc.dispatchEvent(new Event('scroll'));
+            await new Promise(r => requestAnimationFrame(r));
+            expect(el.querySelector('.cal-title').textContent).toMatch(/Dec 7 – Dec 13, 2026/);
+            sc.scrollTop = 3 * 400 - 4;        // 4 px of the third week left: the fourth
+            sc.dispatchEvent(new Event('scroll'));
+            await new Promise(r => requestAnimationFrame(r));
+            expect(el.querySelector('.cal-title').textContent).toMatch(/Dec 14 – Dec 20, 2026/);
+        } finally {
+            undo();
+        }
+    });
+
+    test('the phone year scrolls to the month once it is on screen with data, then not on a refresh', () => {
+        const undo = layout();
+        try {
+            cal('phone').querySelector('[data-mode="year"]').click();      // kept on this device
+            document.body.innerHTML = '<training-calendar layout="phone"></training-calendar>';
+            const el = document.querySelector('training-calendar');
+            // connected before the data; the first data is empty
+            el.data = {today: '2026-12-15', summaries: [], plan: []};
+            const sc = () => el.querySelector('.cal-scroll');
+            const dec = Number(el.querySelector('.cal-yday[data-day="2026-12-01"]').style.gridRow);
+            expect(sc().scrollTop).toBe((dec - 1) * 30 - 4);
+            el.data = {...years, today: '2026-12-15'};
+            expect(sc().scrollTop).toBe((dec - 1) * 30 - 4);
+            // the rider scrolls; a data refresh leaves it there
+            sc().scrollTop = 120;
+            sc().dispatchEvent(new Event('scroll'));
+            el.data = {...years, today: '2026-12-15'};
+            expect(sc().scrollTop).toBe(120);
+            // ‹ (the year before): to its month again
+            el.querySelector('[data-nav="prev"]').click();
+            expect(el.querySelector('.cal-title').textContent).toMatch(/2025/);
+            const dec25 = Number(el.querySelector('.cal-yday[data-day="2025-12-01"]').style.gridRow);
+            expect(sc().scrollTop).toBe((dec25 - 1) * 30 - 4);
+            el.querySelector('[data-nav="today"]').click();
+            expect(sc().scrollTop).toBe((dec - 1) * 30 - 4);
+        } finally {
+            undo();
+        }
+    });
+
+    test('the phone year waits for the page to show before it scrolls to the month', () => {
+        cal('phone').querySelector('[data-mode="year"]').click();      // kept on this device
+        document.body.innerHTML = '<training-calendar layout="phone"></training-calendar>';
+        const el = document.querySelector('training-calendar');
+        el.data = {...years, today: '2026-12-15'};      // jsdom: not laid out (a hidden page)
+        const undo = layout();
+        try {
+            const sc = el.querySelector('.cal-scroll');
+            expect(sc.scrollTop).toBe(0);
+            el.reshow();
+            const dec = Number(el.querySelector('.cal-yday[data-day="2026-12-01"]').style.gridRow);
+            expect(sc.scrollTop).toBe((dec - 1) * 30 - 4);
+            // shown again later: where the rider left it
+            sc.scrollTop = 200;
+            sc.dispatchEvent(new Event('scroll'));
+            sc.scrollTop = 0;       // a hidden scroller forgets
+            el.reshow();
+            expect(sc.scrollTop).toBe(200);
+        } finally {
+            undo();
+        }
+    });
+
+    test('the phone bar: title and switch, the year totals on their own line, then + Goal ‹ Today ›, then the weekdays', () => {
         const el = cal('phone');
-        const shown = [];
-        const spy = jest.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function() { shown.push(this.dataset.wk); });
-        el.querySelector('[data-nav="prev"]').click();
-        expect(shown.at(-1)).toBe('2026-11-16');
-        expect(el.querySelectorAll('.cal-wk')).toHaveLength(13);
-        for(let i = 0; i < 3; i++) el.querySelector('[data-nav="prev"]').click();
-        // near the top: earlier weeks are added first
-        expect(shown.at(-1)).toBe('2026-10-26');
-        expect(el.querySelector('.cal-wk').dataset.wk).toBe('2026-09-28');
-        el.querySelector('[data-nav="today"]').click();
-        expect(shown.at(-1)).toBe('2026-11-23');
-        expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 23 – Nov 29, 2026/);
-        el.showWeek('2024-05-15');
-        expect(shown.at(-1)).toBe('2024-05-13');
-        expect(el.querySelectorAll('.cal-wk')).toHaveLength(9);
-        expect(el.querySelector('.cal-wk').dataset.wk).toBe('2024-05-13');
-        spy.mockRestore();
+        el.querySelector('[data-mode="year"]').click();
+        const bar = el.querySelector('.cal-bar');
+        expect([...bar.children].map(c => c.className)).toEqual(['card__title cal-title', 'cal-modes', 'cal-year-totals', 'cal-nav', 'cal-ywds']);
+        expect(el.querySelector('.cal-title .cal-year-totals')).toBeNull();
+        expect(el.querySelector('.cal-scroll .cal-year--rows')).not.toBeNull();
+        // the desktop keeps the totals beside the year
+        const desk = cal('desktop');
+        expect(desk.querySelector('.cal-title .cal-year-totals')).not.toBeNull();
+        expect(desk.querySelector('.cal-scroll')).toBeNull();
+        expect(desk.classList.contains('cal--fill')).toBe(false);
     });
 
     test('the phone year: Mon–Sun across, a row per week, month labels at the left', () => {

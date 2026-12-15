@@ -403,27 +403,71 @@ training-calendar:focus:not(:focus-visible) {
     margin-left: var(--space-2);
 }
 
-/* ---------- a phone: the page scrolls the week list / the year; the bar stays ---------- */
-.cal--sticky .cal-bar {
-    position: sticky;
-    top: 0;
-    z-index: 2;
+/* ---------- a phone: the card fills the screen down to the bottom bar; the
+   bar stays and only the week list / the year scrolls (not the page) ---------- */
+training-calendar.cal--fill {
+    display: flex;
+    flex-direction: column;
+    /* --cal-top: where the card starts in the page (calendar.js); below it
+       the page's bottom padding (.page-content) and the bottom bar */
+    height: max(20rem, calc(100vh - var(--cal-top, 0px) - var(--space-2) - var(--app-bar-h) - env(safe-area-inset-bottom, 0px)));
+    height: max(20rem, calc(100dvh - var(--cal-top, 0px) - var(--space-2) - var(--app-bar-h) - env(safe-area-inset-bottom, 0px)));
+    padding-bottom: 0;
+}
+
+.cal--fill .cal-bar {
+    flex: none;
     margin-inline: calc(-1 * var(--space-3));
-    padding: var(--space-1) var(--space-3);
-    background-color: var(--surface);
+    margin-bottom: 0;
+    padding: 0 var(--space-3) var(--space-1);
     box-shadow: 0 var(--line-w) 0 var(--line);
 }
 
-/* the year totals wrap under the year, beside the Week | Year switch */
-.cal--sticky .cal-title {
+/* the bar's rows: the title and the Week | Year switch; the year's totals;
+   + Goal ‹ Today ›; the weekday letters */
+.cal--fill .cal-title {
     flex: 1 1 0;
     min-width: 0;
 }
 
-/* the continuous week list: weeks are added and dropped at the ends and the
-   view is kept in place by hand, so no scroll anchoring on top of that */
-.cal-days--scroll {
+.cal--fill .cal-jump {
+    min-width: 0;
+    text-align: left;
+}
+
+.cal--fill .cal-modes {
+    flex: none;
+}
+
+.cal--fill .cal-year-totals {
+    flex: 1 1 100%;
+    margin: calc(-1 * var(--space-1)) 0 0;
+    min-width: 0;
+}
+
+.cal--fill .cal-nav {
+    flex: 1 1 100%;
+    justify-content: space-between;
+}
+
+.cal-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-inline: calc(-1 * var(--space-3));
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    /* weeks are added and dropped at the ends and the view is kept in place
+       by hand, so no scroll anchoring on top of that */
     overflow-anchor: none;
+}
+
+/* the ends of the week list: near either, more weeks load */
+.cal-less,
+.cal-more {
+    height: 1px;
 }
 
 .cal-wk + .cal-wk {
@@ -521,10 +565,4 @@ training-calendar:focus:not(:focus-visible) {
     font-weight: var(--weight-bold);
 }
 
-/* the week list: earlier weeks on request, above this week */
-.cal-earlier {
-    display: block;
-    width: 100%;
-    margin-bottom: var(--space-1);
-}
 }

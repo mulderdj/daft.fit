@@ -11,9 +11,11 @@
 // The title opens a picker of every year with activities, month by month.
 // Swipe or PageUp/PageDown/arrows step prev/next. The mode is kept per device.
 //
-// On a phone the week list is continuous: a window of weeks that grows as
-// the page scrolls (earlier weeks on top, later ones at the bottom) and
-// drops far-away weeks; the title follows the week at the top.
+// On a phone the card fills the screen down to the bottom bar and only its
+// list scrolls (the page and the bar stay put). The week list is continuous:
+// a window of weeks that grows as the list scrolls (earlier weeks on top,
+// later ones at the bottom) and drops far-away weeks; the title follows the
+// week at the top. The year scrolls the same way, a row per week.
 //
 
 import './calendar.css';
@@ -59,7 +61,7 @@ const weekTitle = monday =>
 
 /**
  * The week the title shows: the first whose bottom is below the top
- * `offset` (the sticky bar) by more than a few pixels.
+ * `offset` (the top of the list's scroller) by more than a few pixels.
  * @param {{week: string, bottom: number}[]} weeks top to bottom
  * @param {number} offset
  * @returns {string | null}
@@ -108,7 +110,6 @@ class TrainingCalendar extends HTMLElement {
             this.addEventListener('click', e => {
                 const nav = e.target.closest('[data-nav]');
                 if(nav) return this.navigate(nav.dataset.nav);
-                if(e.target.closest('[data-earlier]')) return this.showEarlier();
                 const mode = e.target.closest('[data-mode]');
                 if(mode) return this.setMode(mode.dataset.mode);
                 if(e.target.closest('[data-jump-open]')) return this.openPicker();
@@ -151,20 +152,31 @@ class TrainingCalendar extends HTMLElement {
                 e.preventDefault();
                 this.navigate(dir);
             });
+            // a phone: the list scrolls inside the card (scroll does not
+            // bubble, so caught on the way down); the title follows it, and
+            // its place is kept for when the page shows again
+            this.addEventListener('scroll', e => {
+                const sc = this.scroller();
+                if(!sc || e.target !== sc || !this.laidOut()) return;
+                this.lastTop = sc.scrollTop;
+                if(this.scrollFrame || !this.scrolling()) return;
+                this.scrollFrame = requestAnimationFrame(() => { this.scrollFrame = 0; this.followScroll(); });
+            }, {capture: true, passive: true});
         }
-        this.onResize = () => { if(this.week() !== this.lastWeek) { this.wantScroll = true; this.render(); } };
-        window.addEventListener('resize', this.onResize);
-        // the title follows the week at the top of the continuous list
-        this.onScroll = () => {
-            if(this.scrollFrame || !this.scrolling()) return;
-            this.scrollFrame = requestAnimationFrame(() => { this.scrollFrame = 0; this.followScroll(); });
+        this.onResize = () => {
+            if(this.week() !== this.lastWeek) { this.wantScroll = true; this.render(); }
+            else this.fit();
         };
-        window.addEventListener('scroll', this.onScroll, {passive: true});
-        // back on the page: the title follows where the page is now
-        this.onShown = () => requestAnimationFrame(() => this.followScroll());
+        window.addEventListener('resize', this.onResize);
+        // the card's top moves when the page head above it does (a status line)
+        if(typeof ResizeObserver === 'function') {
+            this.ro = new ResizeObserver(() => requestAnimationFrame(() => this.fit()));
+            this.ro.observe(this.closest('training-page') ?? this.parentElement ?? this);
+        }
+        // back on the page: a hidden list lost its place and its size
+        this.onShown = () => requestAnimationFrame(() => this.reshow());
         this.shownAbort = new AbortController();
         xf.sub('db:page', this.onShown, {signal: this.shownAbort.signal});
-        document.addEventListener('visibilitychange', this.onShown, {signal: this.shownAbort.signal});
         // the first time only: a later reconnect leaves the year where it is
         this.wantScroll = !this.seen;
         this.seen = true;
@@ -174,7 +186,8 @@ class TrainingCalendar extends HTMLElement {
 
     disconnectedCallback() {
         window.removeEventListener('resize', this.onResize);
-        window.removeEventListener('scroll', this.onScroll);
+        this.ro?.disconnect();
+        this.ro = null;
         this.shownAbort?.abort();
         if(this.scrollFrame) cancelAnimationFrame(this.scrollFrame);
         this.scrollFrame = 0;
@@ -201,6 +214,49 @@ class TrainingCalendar extends HTMLElement {
     // the continuous week list: a phone, not in Year mode
     scrolling() {
         return this.mode !== 'year' && this.week();
+    }
+
+    // on screen (not on a hidden page)
+    laidOut() {
+        return this.getClientRects().length > 0;
+    }
+
+    // a phone: what scrolls inside the card (the week list or the year)
+    scroller() {
+        return /** @type {HTMLElement | null} */ (this.querySelector('.cal-scroll'));
+    }
+
+    // anything to show: the year waits for it to scroll to its month
+    hasData() {
+        return (this._data?.summaries?.length ?? 0) + (this._data?.plan?.length ?? 0) > 0;
+    }
+
+    // a phone: the card fills the screen from where it starts down to the
+    // bottom bar (calendar.css), so the page itself does not scroll
+    fit() {
+        if(!this.classList.contains('cal--fill')) { this.style.removeProperty('--cal-top'); return; }
+        if(!this.laidOut()) return;
+        const top = `${Math.max(0, Math.round(this.getBoundingClientRect().top + window.scrollY))}px`;
+        if(this.style.getPropertyValue('--cal-top') !== top) this.style.setProperty('--cal-top', top);
+    }
+
+    // the page shown again: its size, the list where it was, a year that
+    // still has to go to its month, and the title
+    reshow() {
+        if(!this.laidOut()) return;
+        this.fit();
+        const sc = this.scroller();
+        if(sc && this.lastTop != null && sc.scrollTop !== this.lastTop) sc.scrollTop = this.lastTop;
+        if(this.mode === 'year') this.scrollYear(null);
+        this.followScroll();
+    }
+
+    // scroll the card's list (never the page) so el is at its top
+    scrollToEl(el, gap = 0) {
+        const sc = this.scroller();
+        if(!sc || !el) return;
+        sc.scrollTop = Math.max(0, sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - gap);
+        this.lastTop = sc.scrollTop;
     }
 
     idx() {
@@ -343,12 +399,22 @@ class TrainingCalendar extends HTMLElement {
         };
     }
 
-    // after a render in Year mode: the anchor's month in view (on a phone
-    // the page scrolls, and only when asked: not on a data refresh)
-    scrollYear() {
+    // after a render in Year mode: the anchor's month in view. On a phone
+    // the year scrolls in the card: to the month on opening and after the
+    // rider's moves (yearPending), and that waits until the year is on screen
+    // with data (it often comes after the first render); a data refresh
+    // after that leaves the year where it was (prevTop)
+    scrollYear(prevTop) {
         if(this.week()) {
-            const label = /** @type {HTMLElement | null} */ (this.querySelector(`.cal-ymonth[data-month="${this.anchor.slice(0, 7)}"]`));
-            if(this.wantScroll && label) this.scrollUnderBar(label);
+            const sc = this.scroller();
+            if(!sc) return;
+            const row = /** @type {HTMLElement | null} */ (this.querySelector(`.cal-yday[data-day="${this.anchor.slice(0, 7)}-01"]`));
+            if(this.yearPending && row && this.laidOut()) {
+                this.scrollToEl(row, 4);
+                if(this.userMove || this.hasData()) this.yearPending = false;
+            } else if(prevTop != null) {
+                sc.scrollTop = prevTop;
+            }
             return;
         }
         const scroller = /** @type {HTMLElement | null} */ (this.querySelector('.cal-year-scroll'));
@@ -423,28 +489,26 @@ class TrainingCalendar extends HTMLElement {
         return goalHtml + planHtml + rideHtml;
     }
 
-    // ---- the continuous week list (the page scrolls, not the card) ----
+    // ---- the continuous week list (it scrolls inside the card) ----
 
-    // the week at the top of the view (under the sticky bar), and where it is
+    // the week at the top of the list's scroller, and where it is
     topWeek() {
+        const sc = this.scroller();
+        if(!sc) return null;
         const els = /** @type {HTMLElement[]} */ ([...this.querySelectorAll('.cal-wk')]);
-        const bar = Math.max(0, this.querySelector('.cal-bar')?.getBoundingClientRect().bottom ?? 0);
-        const week = weekAtTop(els.map(el => ({week: el.dataset.wk, bottom: el.getBoundingClientRect().bottom})), bar);
+        const week = weekAtTop(els.map(el => ({week: el.dataset.wk, bottom: el.getBoundingClientRect().bottom})), sc.getBoundingClientRect().top);
         const el = els.find(e => e.dataset.wk === week);
         return el ? {week, top: el.getBoundingClientRect().top} : null;
     }
 
     // after weeks were added or dropped: that week back where it was
     restore(ref) {
-        const el = ref && this.querySelector(`.cal-wk[data-wk="${ref.week}"]`);
+        const sc = this.scroller();
+        const el = ref && sc && this.querySelector(`.cal-wk[data-wk="${ref.week}"]`);
         const diff = el ? el.getBoundingClientRect().top - ref.top : 0;
-        if(diff) window.scrollBy(0, diff);
-    }
-
-    // scroll the page so el sits just under the sticky bar
-    scrollUnderBar(el) {
-        el.style.scrollMarginTop = `${this.querySelector('.cal-bar')?.getBoundingClientRect().height ?? 0}px`;
-        el.scrollIntoView?.({block: 'start'});
+        if(!diff) return;
+        sc.scrollTop += diff;
+        this.lastTop = sc.scrollTop;
     }
 
     setTitle() {
@@ -453,8 +517,8 @@ class TrainingCalendar extends HTMLElement {
     }
 
     followScroll() {
-        // not shown (another page): the window scrolls for that page
-        if(!this.scrolling() || !this.getClientRects().length) return;
+        // not shown (another page): nothing is where it was
+        if(!this.scrolling() || !this.laidOut()) return;
         const top = this.topWeek();
         if(!top || top.week === weekStart(this.anchor)) return;
         this.anchor = top.week;
@@ -473,25 +537,12 @@ class TrainingCalendar extends HTMLElement {
         // room above and below, so the week can reach the top
         if(monday < addDays(r.first, 7 * 2)) this.loadEarlier();
         if(monday > addDays(r.last, -7 * 3)) this.loadLater();
-        const el = /** @type {HTMLElement | null} */ (this.querySelector(`.cal-wk[data-wk="${monday}"]`));
-        if(el) this.scrollUnderBar(el);
+        this.scrollToEl(this.querySelector(`.cal-wk[data-wk="${monday}"]`));
         this.setTitle();
     }
 
     weeksHtml(first, n) {
         return Array.from({length: n}, (_, i) => this.weekHtml(addDays(first, 7 * i))).join('');
-    }
-
-    // the button above the list: the weeks before it, the one just before
-    // the list's old first week under the bar
-    showEarlier() {
-        if(!this.range) return;
-        const before = addDays(this.range.first, -7);
-        this.loadEarlier();
-        const el = /** @type {HTMLElement | null} */ (this.querySelector(`.cal-wk[data-wk="${before}"]`));
-        if(el) this.scrollUnderBar(el);
-        this.anchor = before;
-        this.setTitle();
     }
 
     // older weeks on top (the view stays put); far-away ones at the bottom go
@@ -519,23 +570,25 @@ class TrainingCalendar extends HTMLElement {
         this.restore(ref);
     }
 
-    // later weeks load when the end of the list comes near the view; earlier
-    // ones on the button at the top, so scrolling up reaches the page head
-    // (no IntersectionObserver: the end stays as it is)
+    // earlier weeks load when the top of the list comes near, later ones
+    // near the end (the scroller is the root: the page does not scroll);
+    // without an IntersectionObserver the list stays as it is
     observeEnds() {
         this.io?.disconnect();
         this.io = null;
-        const late = this.querySelector('.cal-more');
-        if(!late || typeof IntersectionObserver !== 'function') return;
+        const sc = this.scroller(), early = this.querySelector('.cal-less'), late = this.querySelector('.cal-more');
+        if(!sc || !early || !late || typeof IntersectionObserver !== 'function') return;
         const io = this.io = new IntersectionObserver(entries => {
             for(const e of entries) {
                 if(!e.isIntersecting || this.io !== io) continue;
-                this.loadLater();
+                if(e.target === early) this.loadEarlier();
+                else this.loadLater();
                 // observed again: still near after loading, it loads once more
                 io.unobserve(e.target);
                 io.observe(e.target);
             }
-        }, {rootMargin: '800px 0px'});
+        }, {root: sc, rootMargin: '600px 0px'});
+        io.observe(early);
         io.observe(late);
     }
 
@@ -607,17 +660,24 @@ class TrainingCalendar extends HTMLElement {
         const scroll = week && !yearMode;
         if(!scroll || week !== this.lastWeek) this.range = null;
         const fresh = scroll && !this.range;
-        const keep = scroll && !fresh ? this.topWeek() : null;
+        const shown = this.laidOut();
+        const keep = scroll && !fresh && shown ? this.topWeek() : null;
+        // the phone year re-rendered (data, language) stays where it was
+        const prevTop = yearMode && week && this.lastYear === this.anchor.slice(0, 4) && shown ? this.scroller()?.scrollTop ?? null : null;
+        this.lastYear = yearMode && week ? this.anchor.slice(0, 4) : null;
+        if(yearMode && this.wantScroll) this.yearPending = true;
         if(fresh) {
             const monday = weekStart(this.anchor);
             this.range = {first: addDays(monday, -7 * WEEKS_BEFORE), last: addDays(monday, 7 * WEEKS_AFTER)};
         }
         this.lastWeek = week;
         const r = this.range;
-        const body = yearView ? yearView.html : scroll ? `
-            <button type="button" class="btn btn--quiet cal-earlier" data-earlier>${esc(t('calendar.earlier'))}</button>
-            <ol class="cal-days list-reset cal-days--week cal-days--scroll">${this.weeksHtml(r.first, Math.round((dayToDate(r.last) - dayToDate(r.first)) / (7 * 864e5)) + 1)}</ol>
-            <div class="cal-more" aria-hidden="true"></div>` : `
+        const body = yearView ? (week ? `<div class="cal-scroll">${yearView.html}</div>` : yearView.html) : scroll ? `
+            <div class="cal-scroll">
+                <div class="cal-less" aria-hidden="true"></div>
+                <ol class="cal-days list-reset cal-days--week cal-days--scroll">${this.weeksHtml(r.first, Math.round((dayToDate(r.last) - dayToDate(r.first)) / (7 * 864e5)) + 1)}</ol>
+                <div class="cal-more" aria-hidden="true"></div>
+            </div>` : `
             <div class="cal-head">${weekdays().map(d => `<span>${esc(d)}</span>`).join('')}</div>
             <ol class="cal-days list-reset cal-days--month">
                 ${this.days().map((day, idx) => (idx % 7 === 0 ? this.weekRowHtml(day, goals) : '') + this.dayHtml(day)).join('')}
@@ -627,12 +687,13 @@ class TrainingCalendar extends HTMLElement {
             <div class="cal-bar">
                 <h2 class="card__title cal-title">
                     <button type="button" class="cal-jump" data-jump-open aria-haspopup="dialog"><span class="cal-jump__text">${esc(title)}</span><span class="sr-only"> · ${esc(t('calendar.jump'))}</span><span class="cal-jump__caret" aria-hidden="true">▾</span></button>
-                    ${yearView ? `<span class="cal-year-totals">${esc(yearView.totals)}</span>` : ''}
+                    ${yearView && !week ? `<span class="cal-year-totals">${esc(yearView.totals)}</span>` : ''}
                 </h2>
                 <div class="cal-modes" role="group" aria-label="${esc(t('calendar.view'))}">
                     <button type="button" class="cal-mode" data-mode="days" aria-pressed="${!yearMode}">${esc(t(week ? 'calendar.week' : 'calendar.month'))}</button>
                     <button type="button" class="cal-mode" data-mode="year" aria-pressed="${yearMode}">${esc(t('calendar.year'))}</button>
                 </div>
+                ${yearView && week ? `<p class="cal-year-totals">${esc(yearView.totals)}</p>` : ''}
                 <div class="cal-nav">
                     ${this._data?.readOnly ? '' : `<button type="button" class="btn btn--quiet" data-add-goal>${esc(t('calendar.addGoal'))}</button>`}
                     <span class="cal-step"><button type="button" class="btn btn--icon" data-nav="prev" aria-label="${esc(t(`calendar.prev${step}`))}">‹</button>
@@ -642,13 +703,15 @@ class TrainingCalendar extends HTMLElement {
                 ${yearView?.head ?? ''}
             </div>
             ${body}`;
-        this.classList.toggle('cal--sticky', week);
-        if(yearView) this.scrollYear();
+        // a phone: the card fills the screen, its list scrolls
+        this.classList.toggle('cal--fill', week);
+        this.fit();
+        if(yearView) this.scrollYear(prevTop);
         this.observeEnds();
-        // a new list on opening starts with this week: the page stays at its
-        // head; one the rider moved to (Today, ‹ ›, a month) comes under the bar
-        if(fresh && this.userMove) this.scrollUnderBar(/** @type {HTMLElement} */ (this.querySelector(`.cal-wk[data-wk="${weekStart(this.anchor)}"]`)));
-        else if(keep) this.restore(keep);
+        // a new list starts with the anchor's week at its top; a refreshed
+        // one keeps the week at the top in place
+        if(keep) this.restore(keep);
+        if(shown) this.lastTop = this.scroller()?.scrollTop ?? null;
         this.wantScroll = false;
         this.userMove = false;
     }
