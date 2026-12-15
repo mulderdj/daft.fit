@@ -252,6 +252,23 @@ describe('calendar through the years', () => {
         expect(nav).toHaveBeenLastCalledWith('next');
     });
 
+    test('earlier weeks load only while the top of the list is above the view', () => {
+        const made = [];
+        global.IntersectionObserver = class { constructor(cb) { this.cb = cb; made.push(this); } observe() {} unobserve() {} disconnect() {} };
+        try {
+            const el = cal('phone');
+            const io = made.at(-1), early = el.querySelector('.cal-more');
+            const n = () => el.querySelectorAll('.cal-wk').length;
+            // the page at its top (the list's top end in view): the page head stays reachable
+            io.cb([{target: early, isIntersecting: true, boundingClientRect: {top: 150, bottom: 150}}]);
+            expect(n()).toBe(11);
+            io.cb([{target: early, isIntersecting: true, boundingClientRect: {top: -500, bottom: -500}}]);
+            expect(n()).toBe(15);
+        } finally {
+            delete global.IntersectionObserver;
+        }
+    });
+
     test('the week list loads earlier and later weeks, and keeps at most 30', () => {
         const el = cal('phone');
         const wks = () => [...el.querySelectorAll('.cal-wk')].map(w => w.dataset.wk);
@@ -293,6 +310,10 @@ describe('calendar through the years', () => {
             const [top, bottom] = tops[w.dataset.wk] ?? (w.dataset.wk < '2026-11-30' ? [-2000, -300] : [400, 2000]);
             w.getBoundingClientRect = () => /** @type {DOMRect} */ ({top, bottom});
         }
+        // not shown (another page scrolls the window): the title stays
+        el.followScroll();
+        expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 23 – Nov 29, 2026/);
+        el.getClientRects = () => /** @type {DOMRectList} */ (/** @type {unknown} */ ([{}]));
         el.followScroll();
         expect(el.querySelector('.cal-title').textContent).toMatch(/Nov 30 – Dec 6, 2026/);
         // › steps from the week in view

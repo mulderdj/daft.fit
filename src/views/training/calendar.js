@@ -440,7 +440,8 @@ class TrainingCalendar extends HTMLElement {
     }
 
     followScroll() {
-        if(!this.scrolling()) return;
+        // not shown (another page): the window scrolls for that page
+        if(!this.scrolling() || !this.getClientRects().length) return;
         const top = this.topWeek();
         if(!top || top.week === weekStart(this.anchor)) return;
         this.anchor = top.week;
@@ -503,6 +504,9 @@ class TrainingCalendar extends HTMLElement {
         const io = this.io = new IntersectionObserver(entries => {
             for(const e of entries) {
                 if(!e.isIntersecting || this.io !== io) continue;
+                // earlier weeks only while the top end is above the view: with
+                // it in view (the page at its top) the page head stays reachable
+                if(e.target === early && e.boundingClientRect.bottom > 0) continue;
                 if(e.target === early) this.loadEarlier(); else this.loadLater();
                 // observed again: still near after loading, it loads once more
                 io.unobserve(e.target);
