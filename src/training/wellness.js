@@ -19,6 +19,16 @@ function sorted(days) {
     return [...(days ?? [])].filter(d => typeof d?.day === 'string').sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
+// a list already in order of day (sortedDays' own) as it is: no copy sorted
+// again for each of its days (hrvRangeOn over a year of nights)
+function inOrder(days) {
+    if(!Array.isArray(days)) return sorted(days);
+    for(let i = 0; i < days.length; i++) {
+        if(typeof days[i]?.day !== 'string' || (i > 0 && days[i - 1].day > days[i].day)) return sorted(days);
+    }
+    return days;
+}
+
 function latestNight(days) {
     const list = sorted(days);
     for(let i = list.length - 1; i >= 0; i--) {
@@ -48,7 +58,7 @@ function hrvRange(days) {
 // mean ± 1 SD over the 60 days before it (at least 14 nights); so a night
 // months ago is judged against the range it had then, not today's
 function hrvRangeOn(day, days) {
-    const list = sorted(days);
+    const list = inOrder(days);
     const night = list.find(d => d.day === day);
     const b = night?.hrvBaseline;
     if(has(b?.low) && has(b?.high)) return {low: b.low, high: b.high, source: 'garmin'};

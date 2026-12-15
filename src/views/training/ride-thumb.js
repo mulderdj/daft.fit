@@ -8,7 +8,7 @@
 //
 
 import { rideSource } from '../analysis/ride-source.js';
-import { ridePreview } from '../../training/ride-preview.js';
+import { ridePreviewAsync } from '../../workers/crypto-client.js';
 import '../charts/route-map.js';import { t } from '../../i18n/index.js';
 
 
@@ -19,9 +19,10 @@ const MAX_RUNNING = 2;
 
 const cacheKey = (id, athlete) => `${athlete ?? ''}:${id}`;
 
+// read in a worker: a feed's thumbnails don't hold up the page
 async function load(id, athlete) {
-    const got = await rideSource.ride(id);
-    return got.ride ? ridePreview(got.ride.samples) : null;
+    const view = await rideSource.file(id);
+    return view ? ridePreviewAsync(view) : null;
 }
 
 function next() {

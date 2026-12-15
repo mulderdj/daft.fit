@@ -35,6 +35,10 @@ function getIndexedDB() {
 function createIdbManager() {
     /** @type {IDBDatabase | undefined} */
     let database;
+    // how many writes have ended (and databases opened): a read made with the
+    // same count saw the same data (history.js shares its reads by it)
+    let writeCount = 0;
+    const wrote = () => { writeCount += 1; };
 
     function attachConnection(conn) {
         database = conn;
@@ -94,6 +98,7 @@ function createIdbManager() {
             request.onsuccess = () => {
                 clearBlocked();
                 attachConnection(request.result);
+                wrote();
                 resolve(request.result);
             };
         });
@@ -110,6 +115,7 @@ function createIdbManager() {
         if (!database) return Promise.resolve({});
         try {
             database.deleteObjectStore(name);
+            wrote();
             return Promise.resolve({});
         } catch {
             return Promise.resolve({});
@@ -130,9 +136,9 @@ function createIdbManager() {
                 let result;
                 req.onsuccess = () => { result = req.result; };
                 req.onerror = () => reject(req.error);
-                tx.oncomplete = () => resolve(result);
-                tx.onabort = () => reject(tx.error ?? req.error ?? new Error('IndexedDB transaction aborted'));
-                tx.onerror = () => reject(tx.error ?? req.error);
+                tx.oncomplete = () => { wrote(); resolve(result); };
+                tx.onabort = () => { wrote(); reject(tx.error ?? req.error ?? new Error('IndexedDB transaction aborted')); };
+                tx.onerror = () => { wrote(); reject(tx.error ?? req.error); };
             });
         }
 
@@ -197,8 +203,8 @@ function createIdbManager() {
                     tx.abort();
                 }
             };
-            tx.oncomplete = () => resolve(written);
-            tx.onabort = () => reject(failure ?? tx.error ?? new Error('IndexedDB transaction aborted'));
+            tx.oncomplete = () => { wrote(); resolve(written); };
+            tx.onabort = () => { wrote(); reject(failure ?? tx.error ?? new Error('IndexedDB transaction aborted')); };
         });
     }
 
@@ -248,8 +254,8 @@ function createIdbManager() {
                 settled = true;
                 reject(err);
             };
-            tx.oncomplete = () => finishResolve(count);
-            tx.onabort = () => finishReject(failure ?? tx.error ?? new Error('IndexedDB transaction aborted'));
+            tx.oncomplete = () => { wrote(); finishResolve(count); };
+            tx.onabort = () => { wrote(); finishReject(failure ?? tx.error ?? new Error('IndexedDB transaction aborted')); };
             tx.onerror = () => { if (!failure) failure = tx.error; };
             try {
                 for (const storeName of targetStores) {
@@ -291,6 +297,8 @@ function createIdbManager() {
         clear,
         replaceStoresAtomically,
         setId,
+        /** @returns {number} writes ended so far (see writeCount) */
+        writes: () => writeCount,
     });
 }
 

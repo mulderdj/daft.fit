@@ -143,9 +143,7 @@ class ActivityFeed extends HTMLElement {
         const notesOf = r => comments.filter(c => (!r.athlete || c.athlete?.id === r.athlete.id) && (c.rideId === r.id || (!c.rideId && c.day === r.day)));
         const list = all.slice(0, this.shown);
         if(list.length === 0 && !filter) { this.innerHTML = ''; return; }
-        this.innerHTML = `<h2 class="af-title">${esc(t('feed.activities'))}</h2>${filterHtml}
-            ${list.length === 0 ? `<p class="af-empty">${esc(t('feed.noneShared'))}</p>` : ''}
-            <ol class="af-list list-reset">${list.map(r => {
+        const rows = list.map(r => {
                 const sport = subSportName(r) || sportLabelFor(r);
                 const tag = loadTag(r.loadSource);
                 const notes = notesOf(r), n = notes.length, latest = notes.at(-1);
@@ -178,9 +176,56 @@ class ActivityFeed extends HTMLElement {
                     ${footer}
                     <ride-thumb class="af-thumb" data-slot="aside" data-id="${esc(r.id)}"${r.athlete ? ` data-athlete="${esc(r.athlete.id)}"` : ''} title="${esc(t('feed.analyse'))}"></ride-thumb>
                 </df-activity-row></li>`;
-            }).join('')}</ol>
-            ${all.length > list.length ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: all.length - list.length}))}</button>` : ''}`;
+            });
+        const head = `<h2 class="af-title">${esc(t('feed.activities'))}</h2>${filterHtml}
+            ${list.length === 0 ? `<p class="af-empty">${esc(t('feed.noneShared'))}</p>` : ''}`;
+        const more = all.length > list.length ? `<button type="button" class="btn btn--secondary af-more" data-more>${esc(t('feed.showMore', {count: all.length - list.length}))}</button>` : '';
+        const ol = this.querySelector(':scope > .af-list');
+        if(ol && this._head === head) {
+            // the same activities stay as they are: their thumbnails and maps aren't drawn again
+            patchRows(ol, rows);
+            if(this._more !== more) {
+                this.querySelector(':scope > [data-more]')?.remove();
+                if(more) ol.insertAdjacentHTML('afterend', more);
+            }
+        } else {
+            this.innerHTML = `${head}
+            <ol class="af-list list-reset">${rows.join('')}</ol>
+            ${more}`;
+            const items = this.querySelector(':scope > .af-list')?.children ?? [];
+            for(let i = 0; i < items.length; i++) /** @type {any} */ (items[i])._afHtml = rows[i];
+        }
+        this._head = head;
+        this._more = more;
     }
+}
+
+// a list's rows as these: a row whose markup is the same is kept (unless its
+// thumbnail found no file yet: drawn anew, the file may have come since), the
+// others made from their markup
+function patchRows(ol, rows) {
+    /** @type {Map<string, Element[]>} */
+    const old = new Map();
+    for(const li of ol.children) {
+        const html = /** @type {any} */ (li)._afHtml;
+        if(typeof html !== 'string' || li.querySelector('ride-thumb')?.hidden) continue;
+        if(!old.has(html)) old.set(html, []);
+        old.get(html).push(li);
+    }
+    const wanted = rows.map(html => old.get(html)?.shift() ?? null);
+    const keep = new Set(wanted);
+    for(const li of [...ol.children]) if(!keep.has(li)) li.remove();
+    const box = document.createElement('ol');
+    rows.forEach((html, i) => {
+        let li = wanted[i];
+        if(!li) {
+            box.innerHTML = html;
+            li = /** @type {Element} */ (box.firstElementChild);
+            /** @type {any} */ (li)._afHtml = html;
+        }
+        const at = ol.children[i] ?? null;
+        if(at !== li) ol.insertBefore(li, at);
+    });
 }
 
 customElements.define('next-up', NextUp);

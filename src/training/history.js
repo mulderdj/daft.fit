@@ -68,7 +68,49 @@ const phone = () => (remote.phone?.active() ? remote.phone : null);
 
 function connect(options = {}) {
     remote = {...remote, ...options};
+    readVersion += 1;
 }
+
+// --- reads shared between callers ---------------------------------------------
+// One change (training:changed) has many screens and services read the rides
+// and health days at once: they share one read while nothing was written
+// (idb.writes()) and no change was announced. Not on a computer paired with
+// the phone (its layers change by themselves), and only briefly: another
+// window may write the same database.
+
+const SHARED_MS = 2000;
+let readVersion = 0;
+for(const topic of ['training:changed', 'training:threshold-history', 'training:thresholds', 'db:ftp', 'db:weight']) {
+    xf.sub(topic, () => { readVersion += 1; });
+}
+
+/** @template T @param {() => Promise<T>} read @returns {() => Promise<T>} */
+function shared(read) {
+    /** @type {{key: string, at: number, promise: Promise<T>} | null} */
+    let entry = null;
+    const key = () => `${readVersion}:${idb.writes()}:${riders.current?.()?.id ?? ''}`;
+    return () => {
+        if(typeof idb.writes !== 'function' || phone()) return read();
+        const k = key(), now = Date.now();
+        if(entry && entry.key === k && now - entry.at < SHARED_MS) return entry.promise;
+        const e = {key: k, at: now, promise: read()};
+        entry = e;
+        // kept only when nothing changed while it was read
+        e.promise.then(() => { if(entry === e && key() !== k) entry = null; }, () => { if(entry === e) entry = null; });
+        return e.promise;
+    };
+}
+
+// each caller its own objects, with their own lists of ids, zones and notes
+// and best powers: they may be changed (what else they hold is only read)
+const NESTED = ['mergedIds', 'zoneSeconds', 'aiNotes'];
+function copyOf(x) {
+    const out = {...x};
+    for(const k of NESTED) if(Array.isArray(out[k])) out[k] = out[k].slice();
+    if(out.best && typeof out.best === 'object') out.best = {...out.best};
+    return out;
+}
+const copies = (list) => list.map(copyOf);
 
 function changed() {
     xf.dispatch('training:changed', Date.now());
@@ -109,7 +151,12 @@ async function externalRides() {
 }
 
 // this device's rides and the phone's, each once
+const sharedMergedRides = shared(readMergedRides);
 async function mergedRides() {
+    return copies(await sharedMergedRides());
+}
+
+async function readMergedRides() {
     const own = await ownSummaries();
     const external = await externalRides();
     const p = phone();
@@ -126,7 +173,12 @@ async function mergedRides() {
 // against the rider's thresholds of that day) and the original (rawTss); hidden rides are
 // marked hidden: true. Ratings and notes on deduplicated secondary IDs
 // carry over to the winning ride summary.
+const sharedSummaries = shared(readSummaries);
 async function summaries() {
+    return copies(await sharedSummaries());
+}
+
+async function readSummaries() {
     const hidden = await hiddenIds();
     const rated = await ratings();
     const noteMap = await notesByRide();
@@ -140,7 +192,7 @@ async function summaries() {
         if(!byDay.has(day)) byDay.set(day, thresholdsOn(day));
         return byDay.get(day);
     };
-    return (await mergedRides()).map(s => {
+    return (await sharedMergedRides()).map(s => {
         const candidateIds = [s.id, ...(Array.isArray(s.mergedIds) ? s.mergedIds : [])];
         let rpeVal = null;
         for(const cid of candidateIds) {
@@ -177,7 +229,12 @@ async function replicaSyncRides() {
 
 // --- health data (keyed per rider & date; manual > Garmin > intervals.icu) ---
 
+const sharedWellness = shared(() => readWellnessDays());
 async function wellnessDays(riderId = undefined) {
+    return riderId === undefined ? copies(await sharedWellness()) : readWellnessDays(riderId);
+}
+
+async function readWellnessDays(riderId = undefined) {
     try {
         const current = riders.current?.()?.id ?? 'default';
         const r = riderId ?? current;
@@ -210,7 +267,7 @@ async function upsertWellness(day, metrics, {source = 'manual', rider = undefine
 }
 
 async function wellnessMap() {
-    return new Map((await wellnessDays()).map(d => [d.day, d]));
+    return new Map((await sharedWellness()).map(d => [d.day, d]));   // only read
 }
 
 // --- how hard a workout felt ---------------------------------------------------
@@ -1141,7 +1198,7 @@ const history = Object.freeze({
     wellnessDays,
     upsertWellness,
     ignoredExternalIds,
-    clearIgnoredMemory: () => memoryIgnoredExternal.clear(),
+    clearIgnoredMemory: () => { memoryIgnoredExternal.clear(); readVersion += 1; },
     saveImported,
     linkToPlan,
     saveSummary,

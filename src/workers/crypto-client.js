@@ -7,7 +7,8 @@
 //
 
 import { decryptSecretKey, encryptSecretKey, Nip49Error } from '../daft-protocol/nip49.js';
-import { fitToSamples } from '../training/fit-records.js';
+import { fitToSamples, readRide } from '../training/fit-records.js';
+import { ridePreview } from '../training/ride-preview.js';
 import { spawnCryptoWorker } from './spawn-crypto-worker.js';
 
 let nextId = 1;
@@ -117,5 +118,20 @@ export function fitToSamplesAsync(view) {
     { bytes },
     [bytes.buffer],
     () => fitToSamples(view),
+  );
+}
+
+/**
+ * A ride's thumbnail (ride-preview.js) from its .fit file, read off the main thread.
+ * @param {DataView} view
+ * @returns {Promise<ReturnType<typeof ridePreview>>}
+ */
+export function ridePreviewAsync(view) {
+  const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+  return runWorkerOrInline(
+    'fit:preview',
+    { bytes },
+    [bytes.buffer],
+    () => ridePreview(readRide(view).samples),
   );
 }

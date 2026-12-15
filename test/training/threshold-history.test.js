@@ -87,6 +87,26 @@ describe('the rider\'s thresholds through time', () => {
         localStorage.setItem('a:training:thresholdHistory', '{broken');
         expect(createThresholdHistory({key: k => `a:${k}`}).list()).toEqual([]);
     });
+
+    test('a day asked for again: the same values, following every change, the rider and the answer\'s own copy', () => {
+        let rider = 'a';
+        const h = createThresholdHistory({key: k => `${rider}:${k}`, today: () => '2026-12-15'});
+        expect(h.on('2026-06-01').ftp).toBeNull();
+        h.seed([ride('2026-01-10', {ftp: 240})], {ftp: 250});
+        expect(h.on('2026-01-10').ftp).toBe(240);
+        expect(h.on('2026-06-01').ftp).toBe(250);
+        const got = h.on('2026-06-01');
+        got.ftp = 1;
+        expect(h.on('2026-06-01').ftp).toBe(250);
+        h.record({ftp: 230}, '2026-03-01');
+        expect(h.on('2026-06-01').ftp).toBe(230);
+        expect(h.on('2026-02-01').ftp).toBe(250);
+        rider = 'b';
+        expect(h.on('2026-06-01').ftp).toBeNull();
+        rider = 'a';
+        expect(h.on('2026-06-01').ftp).toBe(230);
+        expect(h.on('not a day')).toEqual(h.on('2026-12-15'));
+    });
 });
 
 describe('thresholdsOn (rider-thresholds.js)', () => {

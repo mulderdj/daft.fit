@@ -18,8 +18,19 @@ function fmtHours(hours) {
     return hours >= 10 ? hours.toFixed(0) : hours.toFixed(1);
 }
 
+// one formatter per language and options: toLocaleDateString makes a new one
+// each time, slow for a list of hundreds of days
+const formatters = new Map();
+const DATE_FIELDS = ['weekday', 'year', 'month', 'day'];
+
 function fmtDay(day, opts = {weekday: 'short', day: 'numeric', month: 'short'}) {
-    return dayToDate(day).toLocaleDateString(dateLocale(), opts);
+    const date = dayToDate(day), locale = dateLocale();
+    // the same as toLocaleDateString only with a date part asked for (else it adds one) and a valid date
+    if(Number.isNaN(date.getTime()) || !DATE_FIELDS.some(f => opts?.[f] !== undefined)) return date.toLocaleDateString(locale, opts);
+    const key = `${locale ?? ''}|${JSON.stringify(opts)}`;
+    let f = formatters.get(key);
+    if(!f) { f = new Intl.DateTimeFormat(locale, opts); formatters.set(key, f); }
+    return f.format(date);
 }
 
 function fmtMonth(day) {
