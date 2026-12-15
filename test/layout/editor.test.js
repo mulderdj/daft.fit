@@ -65,10 +65,10 @@ function setup(extra = {}) {
     return {container, editor, changes, said, get current() { return current; }};
 }
 
-const pointer = (type, el, x, pointerType = 'mouse') => {
+const pointer = (type, el, x, pointerType = 'mouse', pointerId = 1) => {
     const e = new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: 40, button: 0});
     Object.defineProperty(e, 'pointerType', {value: pointerType});
-    Object.defineProperty(e, 'pointerId', {value: 1});
+    Object.defineProperty(e, 'pointerId', {value: pointerId});
     el.dispatchEvent(e);
 };
 
@@ -185,6 +185,28 @@ describe('the editor on the page', () => {
         pointer('pointerup', el(), 250, 'touch');
         expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
         expect(box().classList.contains('le-inspector--busy')).toBe(false);
+        jest.useRealTimers();
+    });
+    test('a second finger neither starts its own drag nor moves the lifted tile; a lifted tile blocks touch scrolling', () => {
+        jest.useFakeTimers();
+        const t = setup();
+        const el = id => tile(t, id).querySelector('.inner');
+        pointer('pointerdown', el('power'), 45, 'touch');
+        jest.advanceTimersByTime(450);
+        pointer('pointerdown', el('cad'), 245, 'touch', 2);           // a second finger lands on another tile
+        pointer('pointermove', el('cad'), 345, 'touch', 2);
+        pointer('pointerup', el('cad'), 345, 'touch', 2);
+        expect(t.changes).toHaveLength(0);
+        expect(tile(t, 'power').classList.contains('le-lifted')).toBe(true);
+        const tm = new Event('touchmove', {bubbles: true, cancelable: true});
+        el('power').dispatchEvent(tm);
+        expect(tm.defaultPrevented).toBe(true);
+        pointer('pointermove', el('power'), 250, 'touch');
+        pointer('pointerup', el('power'), 250, 'touch');
+        expect(t.current.map(x => x.id)).toEqual(['hr', 'cad', 'power', 'chart']);
+        const after = new Event('touchmove', {bubbles: true, cancelable: true});
+        el('power').dispatchEvent(after);
+        expect(after.defaultPrevented).toBe(false);                    // nothing lifted: the page scrolls
         jest.useRealTimers();
     });
     test('a long press opens no context menu on a tile', () => {

@@ -127,6 +127,9 @@ class LayoutEditor {
         // a long press on a tile moves it: no context menu or callout
         this.onContextMenu = e => { if(this.tileOf(e.target)) e.preventDefault(); };
         this.onReflow = () => this.schedulePlace();
+        // once a held finger is dragging, keep the page from scrolling (and cancelling the pointer); bound for
+        // the whole edit session, since a touchmove listener added after touchstart may not be able to block
+        this.onTouchMove = ev => { if(this.drag?.live && ev.cancelable) ev.preventDefault(); };
     }
 
     // the tile (a direct [data-tile] child of the container) an event target is in
@@ -143,6 +146,7 @@ class LayoutEditor {
         this.container.addEventListener('keydown', this.onKey);
         this.container.addEventListener('pointerdown', this.onDown);
         this.container.addEventListener('contextmenu', this.onContextMenu);
+        this.container.addEventListener('touchmove', this.onTouchMove, {passive: false});
         window.addEventListener('scroll', this.onReflow, {capture: true, passive: true});
         window.addEventListener('resize', this.onReflow);
         const first = this.opts.list()[0]?.id ?? null;
@@ -163,6 +167,7 @@ class LayoutEditor {
         this.container.removeEventListener('keydown', this.onKey);
         this.container.removeEventListener('pointerdown', this.onDown);
         this.container.removeEventListener('contextmenu', this.onContextMenu);
+        this.container.removeEventListener('touchmove', this.onTouchMove);
         window.removeEventListener('scroll', this.onReflow, {capture: true});
         window.removeEventListener('resize', this.onReflow);
         if(this.placeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.placeRaf);
@@ -390,7 +395,7 @@ class LayoutEditor {
             const id = el.dataset.tile;
             el.classList.toggle('is-selected', id === this.selectedId);
             // the tile itself is the keyboard handle: focusable, named, with the hint
-            const attrs = {tabindex: '0', 'aria-label': t('layout.move', {name: this.name(id)}), 'aria-describedby': this.hintId};
+            const attrs = {tabindex: '0', role: 'group', 'aria-label': t('layout.move', {name: this.name(id)}), 'aria-describedby': this.hintId};
             if(!this.saved.has(el)) {
                 this.saved.set(el, Object.fromEntries(Object.keys(attrs).map(a => [a, el.getAttribute(a)])));
             }
@@ -494,6 +499,8 @@ class LayoutEditor {
 
     down(e) {
         if((e.button ?? 0) !== 0) return;
+        // one gesture at a time: a second finger neither starts another drag nor steals this one
+        if(this.drag || this.resize) return;
         // .le-edge, not [data-le-edge]: the container itself carries data-le-edge after a drag
         const edgeEl = e.target.closest?.('.le-edge');
         if(edgeEl && this.opts.grid) { this.startResize(e, edgeEl); return; }
@@ -504,18 +511,15 @@ class LayoutEditor {
         if(from < 0) return;
         const id = this.opts.list()[from].id;
         const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-        this.drag = {id, from, to: from, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, live: !touch, touch, moved: false, ghost: null, raf: 0};
+        this.drag = {id, from, to: from, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, live: !touch, touch, moved: false, ghost: null, raf: 0, pointerId: e.pointerId};
         if(touch) this.drag.timer = setTimeout(() => this.lift(), HOLD_MS);
         else { this.select(id); e.preventDefault(); }
         this.onMove = ev => this.move(ev);
         this.onUp = ev => this.up(ev);
-        this.onCancel = () => this.cancelDrag();
+        this.onCancel = ev => { if(ev?.pointerId === this.drag?.pointerId) this.cancelDrag(); };
         document.addEventListener('pointermove', this.onMove);
         document.addEventListener('pointerup', this.onUp);
         document.addEventListener('pointercancel', this.onCancel);
-        // once a held finger is dragging, keep the page from scrolling (and cancelling the pointer)
-        this.onTouchMove = ev => { if(this.drag?.live && ev.cancelable) ev.preventDefault(); };
-        document.addEventListener('touchmove', this.onTouchMove, {passive: false});
         handle.setPointerCapture?.(e.pointerId);
     }
 
@@ -531,7 +535,7 @@ class LayoutEditor {
 
     move(e) {
         const d = this.drag;
-        if(!d) return;
+        if(!d || e.pointerId !== d.pointerId) return;
         d.x = e.clientX;
         d.y = e.clientY;
         const dist = Math.hypot(e.clientX - d.x0, e.clientY - d.y0);
@@ -559,7 +563,7 @@ class LayoutEditor {
 
     up(e) {
         const d = this.drag;
-        if(!d) return;
+        if(!d || e.pointerId !== d.pointerId) return;
         const {id, from, live, moved, edge} = d;
         const to = live && moved ? this.slotAt(e.clientX, e.clientY) : from;
         this.cancelDrag();
@@ -730,7 +734,6 @@ class LayoutEditor {
         document.removeEventListener('pointermove', this.onMove);
         document.removeEventListener('pointerup', this.onUp);
         document.removeEventListener('pointercancel', this.onCancel);
-        document.removeEventListener('touchmove', this.onTouchMove);
         this.mark();
     }
 
