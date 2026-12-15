@@ -406,15 +406,15 @@ class TrainingCalendar extends HTMLElement {
                     <button type="button" class="cal-jump" data-jump-open aria-haspopup="dialog">${esc(title)}<span class="sr-only"> · ${esc(t('calendar.jump'))}</span><span class="cal-jump__caret" aria-hidden="true">▾</span></button>
                     ${yearView ? `<span class="cal-year-totals">${esc(yearView.totals)}</span>` : ''}
                 </h2>
+                <div class="cal-modes" role="group" aria-label="${esc(t('calendar.view'))}">
+                    <button type="button" class="cal-mode" data-mode="days" aria-pressed="${!yearMode}">${esc(t(week ? 'calendar.week' : 'calendar.month'))}</button>
+                    <button type="button" class="cal-mode" data-mode="year" aria-pressed="${yearMode}">${esc(t('calendar.year'))}</button>
+                </div>
                 <div class="cal-nav">
-                    <div class="cal-modes" role="group" aria-label="${esc(t('calendar.view'))}">
-                        <button type="button" class="cal-mode" data-mode="days" aria-pressed="${!yearMode}">${esc(t(week ? 'calendar.week' : 'calendar.month'))}</button>
-                        <button type="button" class="cal-mode" data-mode="year" aria-pressed="${yearMode}">${esc(t('calendar.year'))}</button>
-                    </div>
                     ${this._data?.readOnly ? '' : `<button type="button" class="btn btn--quiet" data-add-goal>${esc(t('calendar.addGoal'))}</button>`}
-                    <button type="button" class="btn btn--icon" data-nav="prev" aria-label="${esc(t(`calendar.prev${step}`))}">‹</button>
+                    <span class="cal-step"><button type="button" class="btn btn--icon" data-nav="prev" aria-label="${esc(t(`calendar.prev${step}`))}">‹</button>
                     <button type="button" class="btn btn--quiet" data-nav="today">${esc(t('calendar.today'))}</button>
-                    <button type="button" class="btn btn--icon" data-nav="next" aria-label="${esc(t(`calendar.next${step}`))}">›</button>
+                    <button type="button" class="btn btn--icon" data-nav="next" aria-label="${esc(t(`calendar.next${step}`))}">›</button></span>
                 </div>
             </div>
             ${yearView ? yearView.html : week ? '' : `<div class="cal-head">${weekdays().map(d => `<span>${esc(d)}</span>`).join('')}</div>`}

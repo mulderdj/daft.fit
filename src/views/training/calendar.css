@@ -21,6 +21,14 @@
 
 .cal-nav {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+/* ‹ Today › stay together when the row wraps */
+.cal-step {
+    display: inline-flex;
     align-items: center;
     gap: var(--space-1);
 }
@@ -290,13 +298,15 @@ training-calendar:focus:not(:focus-visible) {
 
 .cal-modes {
     display: inline-flex;
+    margin-left: auto;
     padding: 2px;
     border: var(--line-w) solid var(--line);
     border-radius: var(--radius-s);
 }
 
 .cal-mode {
-    min-height: calc(var(--tap) - 8px);
+    min-width: var(--tap);
+    min-height: var(--tap);
     padding: 0 var(--space-2);
     border: 0;
     border-radius: var(--radius-s);
