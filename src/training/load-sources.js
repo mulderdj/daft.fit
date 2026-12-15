@@ -2,8 +2,12 @@
 //
 // A training load (TSS) for every workout, from the best data it has:
 //
-//   power     the summary's own TSS (power, or a source's own load such as
-//             intervals.icu's, which already falls back to heart rate)
+//   power     the summary's own TSS, worked out by DAFT.fit from power (a
+//             ride recorded here, or a file: Garmin's, intervals.icu's, imported)
+//   garmin,   the load Garmin's or intervals.icu's own summary gives
+//   intervals (intervals.icu's falls back to heart rate), only while the
+//             activity's file isn't here; also when a copy without a file
+//             lends it to another (loadFrom, see merge.js)
 //   pace      a run against the rider's threshold pace (rTSS): normalized
 //             graded pace (ngp, from the run's file) when known, else the
 //             average pace of a run that is flat enough (≤ 10 m up per km)
@@ -33,8 +37,16 @@ function thresholdFor(sport, thresholds = {}) {
     return null;
 }
 
+// who worked out a summary's own TSS: the service it came from, while its
+// file isn't here, else DAFT.fit ('power')
+function tssOrigin(summary) {
+    if(summary?.loadFrom === 'garmin' || summary?.loadFrom === 'intervals') return summary.loadFrom;
+    if((summary?.source === 'garmin' || summary?.source === 'intervals') && !summary.hasFit) return summary.source;
+    return 'power';
+}
+
 function effectiveLoad(summary, {rating = null, thresholds = null, restingHr = null} = {}) {
-    if(Number.isFinite(summary?.tss) && summary.tss > 0) return {tss: summary.tss, loadSource: 'power'};
+    if(Number.isFinite(summary?.tss) && summary.tss > 0) return {tss: summary.tss, loadSource: tssOrigin(summary)};
     const hours = Math.max(0, Number(summary?.duration) || 0) / 3600;
 
     const pace = paceLoad(summary, thresholds, hours);
@@ -92,4 +104,4 @@ function restingHrOn(day, days) {
     return null;
 }
 
-export { effectiveLoad, mergeThresholds, restingHrOn, thresholdFor, paceLoad, PER_HOUR };
+export { effectiveLoad, mergeThresholds, restingHrOn, thresholdFor, paceLoad, tssOrigin, PER_HOUR };

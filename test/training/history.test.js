@@ -256,6 +256,33 @@ describe('a load for every workout', () => {
 
 });
 
+describe('the rider\'s thresholds on the day of each workout', () => {
+    afterEach(() => history.connect({thresholdsOn: null, thresholds: () => ({cycling: null, running: null})}));
+
+    test('heart rate load against the threshold of that day, not today\'s', async () => {
+        await idb.put('externalRides', {...summary('g1', '2026-06-01', Date.parse('2026-06-01T08:00:00Z')), tss: null, sport: 'run', avgHr: 150, source: 'garmin'});
+        await idb.put('externalRides', {...summary('g2', '2026-12-01', Date.parse('2026-12-01T08:00:00Z')), tss: null, sport: 'run', avgHr: 150, source: 'garmin'});
+        history.connect({
+            thresholds: () => ({cycling: null, running: 170}),
+            thresholdsOn: day => ({ftp: 250, cycling: null, running: day < '2026-09-01' ? 160 : 170, runningPace: null}),
+        });
+        const byId = Object.fromEntries((await history.summaries()).map(s => [s.id, s]));
+        expect(byId.g1.loadSource).toBe('hr');
+        expect(byId.g2.loadSource).toBe('hr');
+        expect(byId.g1.tss).toBeGreaterThan(byId.g2.tss);   // the same heart rate, nearer to June's lower threshold
+        expect(history.thresholdsOn('2026-06-01').running).toBe(160);
+    });
+
+    test('a file from outside is read with the rider\'s FTP of its day; one recorded here keeps its own', async () => {
+        history.connect({thresholdsOn: () => ({ftp: 200, cycling: null, running: null, runningPace: null})});
+        const t = Date.parse('2026-06-01T08:00:00Z');
+        const outside = await summaryFromFit(fitBlob(t, 60, 300), {id: 'x', name: 'x'}, {outside: true});
+        const recorded = await summaryFromFit(fitBlob(t, 60, 300), {id: 'y', name: 'y'});
+        expect(outside.ftp).toBe(200);
+        expect(recorded.ftp).toBe(300);
+    });
+});
+
 describe('thresholds kept with a ride', () => {
     afterEach(() => history.connect({api: null, linked: () => false, thresholds: () => ({cycling: null, running: null})}));
     const file = (start) => {

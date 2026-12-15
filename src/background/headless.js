@@ -44,13 +44,15 @@ async function main() {
         import('../training/history.js'), import('../connectors/index.js'), import('../models/models.js'),
         import('../workouts/zwo.js'), import('../training/rider-thresholds.js'), import('../storage/key-vault.js'),
     ]);
+    const {thresholdsOn} = await import('../training/rider-thresholds.js');
     history.connect({
         thresholds: () => thresholds.effective(),
+        thresholdsOn: (/** @type {string} */ day) => thresholdsOn(day, db.ftp),
         parseWorkout: (/** @type {string} */ text) => models.workout.parse(text),
         toZwo: (/** @type {any} */ workout) => zwo.write(zwo.fromInterval(workout)),
     });
     connectors.connect({
-        profile: () => ({ftp: db.ftp, weight: db.weight}),
+        profile: (/** @type {string | undefined} */ day) => ({ftp: day ? thresholdsOn(day, db.ftp).ftp : db.ftp, weight: db.weight}),
         parseWorkout: (/** @type {string} */ text) => models.workout.parse(text),
         toZwo: (/** @type {any} */ workout) => zwo.write(zwo.fromInterval(workout)),
     });

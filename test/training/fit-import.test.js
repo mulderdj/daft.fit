@@ -13,7 +13,7 @@ const STORES = ['session', 'workouts', 'activity', 'rideSummaries', 'plan', 'ext
 let n = 0;
 beforeEach(async () => {
     await idb.start(`fit-import-${n++}`, 6, STORES);
-    history.connect({api: null, linked: () => false});
+    history.connect({api: null, linked: () => false, thresholdsOn: null});
 });
 
 const T = new Date(2026, 10, 18, 7, 30).getTime();
@@ -160,4 +160,12 @@ test('a ride imported before the matching: importing it again marks the plan don
     const again = await importFitFiles([fitFile('Early.fit', T)], {ftp: 250});
     expect(again.skipped).toEqual(['Early.fit']);
     expect((await history.planEntries()).find(x => x.id === e.id).rideId).toBe(`fit-${T}`);
+});
+
+test('a file from another device is read with the rider\'s FTP of the day it was ridden, not its own', async () => {
+    history.connect({thresholdsOn: day => ({ftp: day === '2026-11-18' ? 200 : 999})});
+    await importFitFiles([fitFile('Watch.fit', T)], {ftp: 250, weight: 75});
+    const [ride] = await history.summaries();
+    expect(ride.ftp).toBe(200);
+    expect(ride.loadSource).toBe('power');
 });

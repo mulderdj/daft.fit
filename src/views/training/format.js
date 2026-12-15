@@ -66,7 +66,7 @@ function garminCounts(sync) {
 }
 
 // where a workout's load came from, when it isn't power
-const LOAD_TAGS = {pace: 'load.tagPace', hr: 'load.tagHr', rpe: 'load.tagRpe', estimate: 'load.tagEstimate'};
+const LOAD_TAGS = {pace: 'load.tagPace', hr: 'load.tagHr', rpe: 'load.tagRpe', estimate: 'load.tagEstimate', garmin: 'load.tagGarmin', intervals: 'load.tagIntervals'};
 function loadTag(source) { return LOAD_TAGS[source] ? t(LOAD_TAGS[source]) : ''; }
 function loadTitle(source) { return LOAD_TAGS[source] ? t(`load.${source}`) : ''; }
 

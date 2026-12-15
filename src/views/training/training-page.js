@@ -243,6 +243,8 @@ class TrainingPage extends HTMLElement {
         try {
             const result = await importFitFiles(files, {ftp: this.state.ftp, weight: this.state.weight});
             this.$status.textContent = importMessage(result);
+            // the files kept: read as Garmin's and intervals.icu's are, in the background
+            if(result.added.length) import('../../connectors/index.js').then(m => m.connectors.recalcFiles()).catch(e => console.warn(':training :import', e));
         } catch(e) {
             console.warn(':training :import', e);
             this.$status.textContent = t('tp.importFailed');

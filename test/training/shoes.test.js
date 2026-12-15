@@ -13,7 +13,7 @@ describe('shoes', () => {
         ]);
         const shoe = newShoe({id: 'a', name: 'Daily', isDefault: true, today: '2026-11-01'});
         const [t] = shoeTotals([shoe], merged);
-        expect([t.metres, t.runs]).toEqual([10000, 1]);
+        expect([t.metres, t.runs]).toEqual([10050, 1]);   // the imported file's: read by DAFT.fit
     });
 
     test('changing the default never moves older runs', () => {

@@ -4,8 +4,9 @@
 //   ride(id)          {ride: readRide(...)} or {reason, message}
 //                     (on a computer, also the rides copied from the
 //                     rider's phone, with their files: phone-ride.js);
-//                     {download: true} gets a Garmin activity's missing file
-//                     from Garmin (then the answer says downloaded: true)
+//                     {download: true} gets a Garmin or intervals.icu
+//                     activity's missing file from there (then the answer
+//                     says downloaded: true)
 //   context(summary)  the rider's FTP, weight, W′, LTHR, the workout the
 //                     ride followed, and every summary (for records)
 //
@@ -36,7 +37,7 @@ const rideSource = {
         if(!out.view && download) {
             const got = await connectors.ensureRideFile(id);
             if(got.stored) { out = await history.rideFile(id); downloaded = true; }
-            else if(got.reason !== 'not-garmin') return {reason: got.reason, message: 'The file could not be had from Garmin.'};
+            else if(got.reason !== 'not-garmin') return {reason: got.reason, message: 'The file could not be had from Garmin or intervals.icu.'};
         }
         if(!out.view) return out;
         const ride = readRide(out.view);

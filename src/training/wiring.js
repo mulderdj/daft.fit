@@ -12,24 +12,44 @@ import { today } from './dates.js';
 import { todayChecker } from './today.js';
 import { models } from '../models/models.js';
 import { zwo } from '../workouts/zwo.js';
-import { thresholds } from './rider-thresholds.js';
+import { thresholds, thresholdHistory, thresholdsOn } from './rider-thresholds.js';
 import { connectors } from '../connectors/index.js';
 
 history.connect({
     thresholds: () => thresholds.effective(), // the rider's own, else Garmin's (from before)
+    thresholdsOn: day => thresholdsOn(day, db.ftp), // those of a day (threshold-history.js)
     // workouts planned on intervals.icu (from before) are kept as .zwo
     parseWorkout: text => models.workout.parse(text),
     toZwo: workout => zwo.write(zwo.fromInterval(workout)),
 });
 
 connectors.connect({
-    profile: () => ({ftp: db.ftp, weight: db.weight}),
+    // on a day: the FTP the rider had then
+    profile: day => ({ftp: day ? thresholdsOn(day, db.ftp).ftp : db.ftp, weight: db.weight}),
     parseWorkout: text => models.workout.parse(text),
     toZwo: workout => zwo.write(zwo.fromInterval(workout)),
 });
 
 // the rider changed their threshold heart rate: loads change
-xf.sub('training:thresholds', () => xf.dispatch('training:changed', Date.now()));
+xf.sub('training:thresholds', (v) => {
+    thresholdHistory.record({cycling: v?.cycling, running: v?.running, runningPace: v?.runningPace});
+    xf.dispatch('training:changed', Date.now());
+});
+// and their FTP: kept with the day (nothing when it is the same)
+xf.sub('db:ftp', (ftp) => { thresholdHistory.record({ftp}); });
+// the thresholds of some days changed: the activities from outside read again, the loads follow
+xf.sub('training:threshold-history', () => {
+    xf.dispatch('training:changed', Date.now());
+    connectors.recalcFiles().catch(e => console.warn(':training :recalc', e));
+});
+
+// the history of the rider's thresholds, once: from the rides recorded here and today's values
+async function seedThresholdHistory() {
+    if(thresholdHistory.seeded()) return;
+    const rides = await history.ownRides();
+    const own = thresholds.own();
+    thresholdHistory.seed(rides, {ftp: db.ftp, cycling: own.cycling, running: own.running, runningPace: own.runningPace});
+}
 
 // 'activity:add' fires as the ride is saved; the session still holds the
 // ride's samples at that moment (it is reset right after), so copy them now
@@ -98,6 +118,7 @@ function checkToday() {
 
 // the rider's database is open once their activities are restored
 xf.sub('activity:restore', () => {
+    seedThresholdHistory().catch(e => console.warn(':training :thresholds', e));
     checkToday();
     setInterval(checkToday, 60 * 1000);
     xf.sub('training:changed', checkToday);
