@@ -91,7 +91,7 @@ export const en = Object.freeze({
     'notify.sync.backup': 'Backup written',
 
     'bg.title': 'Background sync',
-    'bg.switch': 'Background sync',
+    'bg.switch': 'Run by itself',
     'bg.hint.android': 'Every few hours, also with the app closed: rides from your connectors, circle news, challenges checked and a backup when due. Then you hear what is new.',
     'bg.hint.open': 'Every few hours while daft.fit is open, and when you come back after an hour: rides from your connectors, circle news, challenges checked and a backup when due.',
     'bg.every': 'Every',

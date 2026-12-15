@@ -91,7 +91,7 @@ export const nl = Object.freeze({
     'notify.sync.backup': 'Back-up gemaakt',
 
     'bg.title': 'Synchroniseren op de achtergrond',
-    'bg.switch': 'Synchroniseren op de achtergrond',
+    'bg.switch': 'Vanzelf uitvoeren',
     'bg.hint.android': 'Om de paar uur, ook als de app dicht is: ritten van je koppelingen, nieuws uit je kringen, uitdagingen bijgewerkt en een back-up als die nodig is. Daarna hoor je wat er nieuw is.',
     'bg.hint.open': 'Om de paar uur zolang daft.fit open is, en als je na een uur terugkomt: ritten van je koppelingen, nieuws uit je kringen, uitdagingen bijgewerkt en een back-up als die nodig is.',
     'bg.every': 'Elke',

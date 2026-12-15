@@ -91,7 +91,7 @@ export const fr = Object.freeze({
     'notify.sync.backup': 'Sauvegarde écrite',
 
     'bg.title': 'Synchronisation en arrière-plan',
-    'bg.switch': 'Synchronisation en arrière-plan',
+    'bg.switch': 'Exécuter automatiquement',
     'bg.hint.android': 'Toutes les quelques heures, même application fermée : les sorties de vos connecteurs, les nouvelles de vos cercles, les défis vérifiés et une sauvegarde quand elle est due. Ensuite, vous apprenez ce qui est nouveau.',
     'bg.hint.open': 'Toutes les quelques heures tant que daft.fit est ouvert, et à votre retour après une heure : les sorties de vos connecteurs, les nouvelles de vos cercles, les défis vérifiés et une sauvegarde quand elle est due.',
     'bg.every': 'Toutes les',
