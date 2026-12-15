@@ -410,9 +410,17 @@ training-calendar.cal--fill {
     flex-direction: column;
     /* --cal-top: where the card starts in the page (calendar.js); below it
        the page's bottom padding (.page-content) and the bottom bar */
-    height: max(20rem, calc(100vh - var(--cal-top, 0px) - var(--space-2) - var(--app-bar-h) - env(safe-area-inset-bottom, 0px)));
-    height: max(20rem, calc(100dvh - var(--cal-top, 0px) - var(--space-2) - var(--app-bar-h) - env(safe-area-inset-bottom, 0px)));
+    --cal-below: var(--space-2);
+    height: max(20rem, calc(100vh - var(--cal-top, 0px) - var(--cal-below) - var(--app-bar-h) - env(safe-area-inset-bottom, 0px)));
+    height: max(20rem, calc(100dvh - var(--cal-top, 0px) - var(--cal-below) - var(--app-bar-h) - env(safe-area-inset-bottom, 0px)));
     padding-bottom: 0;
+}
+
+/* .page-content's bottom padding from 600 px (a phone held sideways) */
+@media (min-width: 600px) {
+    training-calendar.cal--fill {
+        --cal-below: var(--space-3);
+    }
 }
 
 .cal--fill .cal-bar {
