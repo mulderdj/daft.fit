@@ -668,6 +668,23 @@ battery-level.critical::before { background-color: var(--danger); }
     color: var(--muted);
 }
 
+/* the parts of a settings section: a line above and the name in colour,
+   like the section names in the list */
+[data-settings-section] .settings__subhead,
+[data-settings-section] h3.list--sub-heading {
+    margin: var(--space-4) 0 var(--space-2);
+    padding-top: var(--space-3);
+    border-top: var(--line-w) solid var(--line);
+    color: var(--accent);
+    font-size: var(--text-m);
+    font-weight: var(--weight-bold);
+}
+
+/* a part that opens the section needs no line above it */
+[data-settings-section] .data-sources__title {
+    color: var(--accent);
+}
+
 .settings__hint {
     margin: 0;
 }
