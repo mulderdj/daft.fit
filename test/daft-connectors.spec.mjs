@@ -1365,6 +1365,17 @@ test('intervals.icu: a background sync gets a few files; one the rider opens is 
     assert.deepEqual(await sync.ensureRideFile('icu-i8'), { reason: 'intervals-not-connected' });
 });
 
+test('intervals.icu\'s copy of an activity imported from its .fit is not downloaded', async () => {
+    const start = T0 - 3600_000;
+    const { sync, state } = await intervalsSetup({
+        activities: [icuActivity('i10', start)],
+        files: { 'i10/file': encodeTestFitBytes({ startMs: start, durationSec: 600, watts: 200 }) },
+        seed: [{ id: 'fit-10', source: 'fit', start, duration: 600, day: new Date(start).toISOString().slice(0, 10) }],
+    });
+    await sync.connectIntervals({ apiKey: 'mock-icu-imp-key-0001' });
+    assert.deepEqual(fileRequests(state.urls), []);
+});
+
 test('intervals.icu\'s copy of an activity whose Garmin file is here is not downloaded', async () => {
     const start = T0 - 3600_000;
     const { sync, state } = await intervalsSetup({

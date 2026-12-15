@@ -190,9 +190,9 @@ function createGarminFiles({ idb, profile }) {
      * A service's activities without their file here, newest first. Not the
      * ones the rider deleted, those the service has no file for, those also
      * recorded on this device with their own .fit, and intervals.icu's copies
-     * of activities whose Garmin file is here. Those whose file is
-     * here but was read with older maths or another FTP come back too, to be
-     * read again.
+     * of activities whose Garmin file is here or that were imported from a
+     * file. Those whose file is here but was read with older maths or another
+     * FTP come back too, to be read again.
      * @param {(row: Record<string, any>) => boolean} isIgnored
      * @param {'garmin' | 'intervals'} [source]
      * @returns {Promise<string[]>}
@@ -202,9 +202,9 @@ function createGarminFiles({ idb, profile }) {
             .filter((/** @type {any} */ r) => r?.source === source && !r.deleted && r.fitStatus !== 'none' && !isIgnored(r))
             .sort((/** @type {any} */ a, /** @type {any} */ b) => (b.start ?? 0) - (a.start ?? 0));
         const own = (await idb.getAll('rideSummaries')) ?? [];
-        // intervals.icu's copy of an activity whose Garmin file is here isn't needed
+        // intervals.icu's copy of an activity whose Garmin file is here, or that was imported from its file, isn't needed
         const garminWithFile = source === 'intervals'
-            ? ((await idb.getAll('externalRides')) ?? []).filter((/** @type {any} */ r) => r?.source === 'garmin' && !r.deleted && r.hasFit)
+            ? ((await idb.getAll('externalRides')) ?? []).filter((/** @type {any} */ r) => !r?.deleted && ((r?.source === 'garmin' && r.hasFit) || r?.source === 'fit'))
             : [];
         const out = [];
         for (const row of rows) {
