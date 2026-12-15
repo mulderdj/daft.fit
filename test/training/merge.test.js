@@ -86,10 +86,38 @@ describe('the kept copy keeps the best load (review)', () => {
         expect(garmin.tss).toBeNull(); // the inputs are not changed
     });
 
-    test('an Auuki ride without power takes the outside copy\'s load; one with power keeps its own', () => {
+    test('an Auuki ride keeps its own numbers, with or without power: no service\'s load', () => {
         const out = mergeRides([{...own('r1', T, 60), tss: null}, {...own('r2', T + 5 * 3600000, 60), tss: 50}],
                                [ext('icu-1', T, 60, {tss: 64}), ext('icu-2', T + 5 * 3600000, 60, {tss: 99})]);
-        expect(out.map(s => [s.id, s.tss])).toEqual([['r1', 64], ['r2', 50]]);
+        expect(out.map(s => [s.id, s.tss, s.loadFrom])).toEqual([['r1', null, undefined], ['r2', 50, undefined]]);
+    });
+
+    test('the lent load stays the service\'s (loadFrom)', () => {
+        const garmin = {...ext('garmin-1', T, 60, {source: 'garmin', tss: null}), np: null};
+        const out = mergeRides([], [ext('icu-1', T + 30000, 60, {tss: 71}), garmin]);
+        expect(out.map(s => [s.id, s.tss, s.loadFrom])).toEqual([['garmin-1', 71, 'intervals']]);
+    });
+});
+
+describe('a copy read from its file supplies every number', () => {
+    test('it is kept before a copy with only a service\'s summary', () => {
+        const icuFile = ext('icu-1', T, 60, {hasFit: true, tss: 50, np: 200, best: {300: 240}});
+        const garmin = ext('garmin-1', T + 30000, 60, {source: 'garmin', tss: 80, np: 230, best: {60: 400, 300: 260}, avgHr: 140, notes: 'windy'});
+        const [kept] = mergeRides([], [garmin, icuFile]);
+        expect(kept.id).toBe('icu-1');
+        expect([kept.tss, kept.np, kept.best, kept.loadFrom]).toEqual([50, 200, {300: 240}, undefined]);
+        expect(kept.notes).toBe('windy');   // what isn't a number still carries over
+        expect(kept.mergedIds).toEqual(['icu-1', 'garmin-1']);
+    });
+
+    test('Garmin\'s copy with its file before intervals.icu\'s with its file; neither lends', () => {
+        const [kept] = mergeRides([], [ext('icu-1', T, 60, {hasFit: true, tss: 60}), ext('garmin-1', T, 60, {source: 'garmin', hasFit: true, tss: null})]);
+        expect([kept.id, kept.tss]).toEqual(['garmin-1', null]);
+    });
+
+    test('an imported .fit is kept before Garmin\'s summary', () => {
+        const [kept] = mergeRides([], [ext('garmin-1', T, 60, {source: 'garmin', tss: 80}), ext('fit-1', T + 20000, 60, {source: 'fit', tss: 70})]);
+        expect([kept.id, kept.tss]).toEqual(['fit-1', 70]);
     });
 });
 

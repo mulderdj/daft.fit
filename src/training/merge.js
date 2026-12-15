@@ -38,9 +38,13 @@ function sameRide(a, b) {
 }
 
 // when one ride comes from several outside sources, the most complete wins
-// (one recorded on the rider's phone before all of them)
+// (one recorded on the rider's phone before all of them); a copy whose
+// numbers DAFT.fit read from its file before one with only a service's summary
 const PRIORITY = {garmin: 0, fit: 1, intervals: 2};
-const rank = (s) => (s.onPhone && !s.source ? -1 : PRIORITY[s.source] ?? 3);
+const rank = (s) => (s.onPhone && !s.source ? -1 : (PRIORITY[s.source] ?? 3) + (hasFile(s) ? 0 : 10));
+// whether DAFT.fit worked a copy's numbers out from its file: a ride recorded
+// here (no source), an imported file, or a service's activity whose file is here
+const hasFile = (s) => !s?.source || s.source === 'fit' || s.hasFit === true;
 const bucket = (s) => Math.floor((Number(s.start) || 0) / 86400000);
 
 function mergeRides(own = [], external = []) {
@@ -57,8 +61,10 @@ function mergeRides(own = [], external = []) {
         for(const k of [b - 1, b, b + 1]) for(const s of byDay.get(k) ?? []) if(sameRide(s, x)) return s;
         return null;
     };
-    // the kept copy without a load or power curve takes the dropped copy's
-    // (e.g. Garmin's list without TSS/power curve, intervals.icu's with them)
+    // a kept copy with a file has all its numbers from that file; one without
+    // takes what it lacks from the dropped copy (e.g. Garmin's list without
+    // TSS/power curve, intervals.icu's with them), a load staying that
+    // service's (loadFrom)
     const lend = (kept, x) => {
         if(!kept || !x) return;
         if(!Array.isArray(kept.mergedIds)) kept.mergedIds = [kept.id];
@@ -66,8 +72,23 @@ function mergeRides(own = [], external = []) {
         for(const extraId of x.mergedIds ?? []) {
             if(extraId && !kept.mergedIds.includes(extraId)) kept.mergedIds.push(extraId);
         }
+        if(!hasFile(kept)) lendNumbers(kept, x);
+        // a run's own fields from its file, when the kept copy has none (e.g. a run recorded here, Garmin's file dropped)
+        if(!kept.bestGap && x.bestGap) {
+            for(const k of RUN_FIELDS) if(kept[k] == null && x[k] != null) kept[k] = x[k];
+        }
+        const noteText = x.notes ?? x.note ?? null;
+        if(!kept.notes && typeof noteText === 'string' && noteText.trim()) kept.notes = noteText.trim();
+        if(!Number.isInteger(kept.rpe) && Number.isInteger(x.rpe)) kept.rpe = x.rpe;
+        if(!Number.isInteger(kept.rating) && Number.isInteger(x.rating)) kept.rating = x.rating;
+        if(!kept.workoutId && x.workoutId) kept.workoutId = x.workoutId;
+        if(!kept.planEntryId && x.planEntryId) kept.planEntryId = x.planEntryId;
+    };
+    const lendNumbers = (kept, x) => {
         if(!Number.isFinite(kept.tss) && Number.isFinite(x.tss)) {
             kept.tss = x.tss;
+            const from = x.loadFrom ?? (hasFile(x) ? null : x.source);
+            if(from) kept.loadFrom = from;
             if(!Number.isFinite(kept.np) && Number.isFinite(x.np)) kept.np = x.np;
             if(!Number.isFinite(kept.if) && Number.isFinite(x.if)) kept.if = x.if;
         }
@@ -85,16 +106,6 @@ function mergeRides(own = [], external = []) {
             }
             if(changed) kept.best = mergedBest;
         }
-        // a run's own fields from its file, when the kept copy has none (e.g. intervals.icu kept, Garmin's file dropped)
-        if(!kept.bestGap && x.bestGap) {
-            for(const k of RUN_FIELDS) if(kept[k] == null && x[k] != null) kept[k] = x[k];
-        }
-        const noteText = x.notes ?? x.note ?? null;
-        if(!kept.notes && typeof noteText === 'string' && noteText.trim()) kept.notes = noteText.trim();
-        if(!Number.isInteger(kept.rpe) && Number.isInteger(x.rpe)) kept.rpe = x.rpe;
-        if(!Number.isInteger(kept.rating) && Number.isInteger(x.rating)) kept.rating = x.rating;
-        if(!kept.workoutId && x.workoutId) kept.workoutId = x.workoutId;
-        if(!kept.planEntryId && x.planEntryId) kept.planEntryId = x.planEntryId;
     };
     const mine = own.map(s => ({...s, telemetrySource: s.telemetrySource ?? 'local-fit'}));   // copies: the inputs stay as they are
     const byId = new Map(mine.map(s => [s.id, s]));

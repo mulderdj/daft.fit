@@ -7,7 +7,18 @@ describe('effectiveLoad', () => {
         expect(effectiveLoad(hour({tss: 72.4, avgHr: 150}), {thresholds: {cycling: 170}, rating: 9}))
             .toEqual({tss: 72.4, loadSource: 'power'});
         expect(effectiveLoad(hour({tss: 40, source: 'intervals', sport: 'run'}), {}))
-            .toEqual({tss: 40, loadSource: 'power'});
+            .toEqual({tss: 40, loadSource: 'intervals'});
+    });
+
+    test('only a load DAFT.fit worked out is "power"; a service\'s own is labelled as that service\'s', () => {
+        expect(effectiveLoad(hour({tss: 55, source: 'garmin'}), {}).loadSource).toBe('garmin');
+        expect(effectiveLoad(hour({tss: 55, source: 'intervals'}), {}).loadSource).toBe('intervals');
+        // the activity's file is here: DAFT.fit's
+        expect(effectiveLoad(hour({tss: 55, source: 'garmin', hasFit: true}), {}).loadSource).toBe('power');
+        expect(effectiveLoad(hour({tss: 55, source: 'intervals', hasFit: true}), {}).loadSource).toBe('power');
+        expect(effectiveLoad(hour({tss: 55, source: 'fit'}), {}).loadSource).toBe('power');
+        // a load lent by a copy without its file stays that service's
+        expect(effectiveLoad(hour({tss: 55, source: 'garmin', loadFrom: 'intervals'}), {}).loadSource).toBe('intervals');
     });
 
     test('heart rate: (avg − rest) / (threshold − rest), squared, per hour', () => {

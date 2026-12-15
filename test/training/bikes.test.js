@@ -17,7 +17,7 @@ describe('bikes', () => {
         ]);
         const bikes = made([newBike({id: 'a', name: 'Road', today: '2026-11-01'})], 'a', '2026-11-01');
         const [t] = bikeTotals(bikes, merged);
-        expect([t.km, t.rides, t.hours]).toEqual([40, 1, 1]);
+        expect([t.km, t.rides, t.hours]).toEqual([40.1, 1, 1]);   // the imported file's: read by DAFT.fit
     });
 
     test('one default outdoors and one indoors; each ride counts for its slot', () => {

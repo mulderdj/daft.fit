@@ -805,17 +805,23 @@ describe('loads, ratings and health', () => {
         expect(loadTag('hr')).toBe('HR');
         expect(loadTag('rpe')).toBe('RPE');
         expect(loadTag('estimate')).toBe('est.');
+        expect(loadTag('garmin')).toBe('Garmin');
+        expect(loadTag('intervals')).toBe('intervals.icu');
         document.body.innerHTML = '<training-calendar layout="desktop"></training-calendar>';
         const el = document.querySelector('training-calendar');
         el.data = {...data, summaries: [
             {id: 'g1', day: '2026-11-26', name: 'Gym', sport: 'weighttraining', duration: 3600, tss: 30, loadSource: 'estimate', start: 1},
             {id: 'g2', day: '2026-11-26', name: 'Run', sport: 'run', duration: 3600, tss: 69, loadSource: 'hr', start: 2},
             {id: 'g3', day: '2026-11-26', name: 'Ride', duration: 3600, tss: 60, loadSource: 'power', start: 3},
+            {id: 'g4', day: '2026-11-26', name: 'Loop', duration: 3600, tss: 55, loadSource: 'intervals', start: 4},
         ]};
         const tag = name => [...el.querySelectorAll('.cal-ride')].find(i => i.textContent.includes(name)).querySelector('.cal-load')?.textContent;
         expect(tag('Gym')).toBe('est.');
         expect(tag('Run')).toBe('HR');
         expect(tag('Ride')).toBeUndefined();
+        expect(tag('Loop')).toBe('intervals.icu');
+        const loop = [...el.querySelectorAll('.cal-ride')].find(i => i.textContent.includes('Loop')).querySelector('.cal-load');
+        expect(loop.title).toMatch(/intervals\.icu’s summary/);
     });
 
     test('the day dialog asks how hard a workout without power or heart rate was', () => {
