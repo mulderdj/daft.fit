@@ -285,8 +285,14 @@ athlete-profile hr-thresholds {
 }
 
 .rm--check input {
+    flex: none; /* a long label never squeezes the box */
     width: 20px;
     height: 20px;
+}
+
+/* a switch's one-line explanation sits under its label */
+.rm--check > span > small {
+    display: block;
 }
 
 .rm--check.rm--small {

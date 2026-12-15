@@ -53,7 +53,7 @@ export const en = Object.freeze({
     'notify.hint': 'Circles, challenges, workouts and syncs',
     'notify.lead': 'What daft.fit tells you when the app is in the background. While you are in the app it shows a short message instead.',
     'notify.master': 'Notifications',
-    'notify.masterHint': 'Off: daft.fit tells you nothing.',
+    'notify.masterHint': 'Switch off and daft.fit tells you nothing.',
     'notify.kinds': 'Tell me about',
     'notify.kind.circle': 'Circles',
     'notify.kind.circle.hint': 'New posts, comments and kudos on your posts, and when someone names you',

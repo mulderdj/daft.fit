@@ -53,7 +53,7 @@ export const fr = Object.freeze({
     'notify.hint': 'Cercles, défis, séances et synchronisation',
     'notify.lead': 'Ce que daft.fit vous signale quand l\'app est en arrière-plan. Pendant que vous êtes dans l\'app, un court message s\'affiche à la place.',
     'notify.master': 'Notifications',
-    'notify.masterHint': 'Désactivées : daft.fit ne vous signale rien.',
+    'notify.masterHint': 'Désactivez-les et daft.fit ne vous signale rien.',
     'notify.kinds': 'Me signaler',
     'notify.kind.circle': 'Cercles',
     'notify.kind.circle.hint': 'Nouvelles publications, commentaires et kudos sur vos publications, et quand quelqu\'un vous mentionne',

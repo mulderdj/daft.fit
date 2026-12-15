@@ -53,7 +53,7 @@ export const nl = Object.freeze({
     'notify.hint': 'Kringen, uitdagingen, trainingen en synchronisatie',
     'notify.lead': 'Wat daft.fit je meldt als de app op de achtergrond staat. Terwijl je in de app bent, zie je in plaats daarvan een kort bericht.',
     'notify.master': 'Meldingen',
-    'notify.masterHint': 'Uit: daft.fit meldt je niets.',
+    'notify.masterHint': 'Zet uit en daft.fit meldt je niets.',
     'notify.kinds': 'Meld me',
     'notify.kind.circle': 'Kringen',
     'notify.kind.circle.hint': 'Nieuwe berichten, reacties en kudos op je berichten, en als iemand je noemt',
