@@ -3,6 +3,10 @@
     <head>
         <meta name="referrer" content="origin">
         <meta charset="UTF-8"/>
+        <!-- the cascade layers' order, before any stylesheet: a lazily loaded
+             page stylesheet can be attached ahead of the main one in a build,
+             and the first file naming a layer would otherwise rank it lowest -->
+        <style>@layer tokens, base, components, layout, pages, overlays;</style>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <meta name="theme-color" content="#101112" />
 
