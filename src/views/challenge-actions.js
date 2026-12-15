@@ -132,14 +132,15 @@ async function loadForGrading(id, knownSummary = null, { budget = null } = {}) {
 /**
  * The rides to grade, newest first. `downloads`: how many missing Garmin files
  * may be fetched (rides from `since` on), so imported rides count too.
- * @param {{sport?: string, window?: any, maxRides?: number, downloads?: number, since?: number}} [opts]
+ * `from`: rides that started earlier are left out (those without a start stay).
+ * @param {{sport?: string, window?: any, maxRides?: number, downloads?: number, since?: number, from?: number}} [opts]
  */
-async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120, downloads = 0, since = 0 } = {}) {
+async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120, downloads = 0, since = 0, from = 0 } = {}) {
   const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
   const allCountable = countable(all);
   const baseAthlete = await athleteNow();
 
-  const candidates = all
+  const kept = all
     .filter((s) => {
       if (sport !== 'multisport') {
         const fam = familyOf(s);
@@ -149,12 +150,17 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
       if (win?.kind === 'dates' && s.day && (s.day < win.from || s.day > win.to)) return false;
       return true;
     })
-    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
-    .slice(0, maxRides);
+    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0));
+  const counting = from > 0 ? kept.filter((s) => !(Number(s.start) > 0 && Number(s.start) < from)) : kept;
+  // the newest earlier ride when none can count: the grader gives no progress
+  // at all (not a zero) for no rides, so a just-joined challenge would show no bar
+  const candidates = (counting.length ? counting : kept.slice(0, 1)).slice(0, maxRides);
 
   const entries = [];
   const budget = { left: downloads };
   for (const s of candidates) {
+    // a file read and decoded is a long task on a phone: let taps through between them
+    await new Promise((r) => setTimeout(r, 0));
     const loaded = await loadForGrading(s.id, s, { budget: Number(s.start ?? 0) >= since ? budget : null });
     if (!loaded) continue;
     entries.push({
@@ -277,7 +283,7 @@ async function completedBy(id) {
 
   // Ensure joined multi-ride totals/blocks are up to date first
   if (challenges.joinedChallenges().some((j) => j.challenge.spec?.block.kind === 'totals' || j.challenge.rules.minSessions !== undefined)) {
-    const entries = await loadEntriesForGrading({ maxRides: 90 });
+    const entries = await loadEntriesForGrading({ maxRides: 90, from: gradingFrom(challenges.joinedChallenges()) });
     xf.dispatch('challenges:graded', await challenges.autoGradeRides(entries));
   }
 
@@ -594,6 +600,41 @@ function countsSince(joined) {
 }
 
 /**
+ * The earliest ride start (ms) that can change autoGradeRides for these joined
+ * challenges; 0 when any of them may use rides of any date. Earlier rides are
+ * turned away by the grader itself: a v1 challenge grades only rides from its
+ * joinedAt on (challenges.js gradeChallenge), a totals challenge only rides
+ * that pass evaluateRideBaseV2 ('before-join' unless countEarlierInWindow,
+ * 'window' outside its dates). A one-ride v2 challenge (segment, best effort,
+ * workout) keeps the best value of every ride it is given, also before
+ * joining, so it needs them all. Quests grade from medals, not rides.
+ * A day early, for a ride's day in its own time zone and a summary's start
+ * that differs a little from its file's.
+ * @param {Array<{challenge: any, joinedAt: any}>} joined
+ */
+function gradingFrom(joined) {
+  const bounds = [];
+  for (const { challenge: c, joinedAt } of joined) {
+    const jAt = Number.isFinite(joinedAt) ? Number(joinedAt) : null;
+    if (c?.version === 2 && c.spec) {
+      const kind = c.spec.block?.kind;
+      if (kind === 'quest') continue;
+      if (kind !== 'totals') return 0;
+      const w = c.spec.window;
+      let b = w?.countEarlierInWindow === true ? null : jAt;
+      const first = w?.kind === 'dates' ? Date.parse(`${w.from}T00:00:00`) : NaN;
+      if (Number.isFinite(first)) b = Math.max(b ?? first, first);
+      if (b === null) return 0;
+      bounds.push(b);
+    } else {
+      if (jAt === null) return 0;
+      bounds.push(jAt);
+    }
+  }
+  return bounds.length ? Math.max(0, Math.min(...bounds) - 86_400_000) : 0;
+}
+
+/**
  * Looks for the rider's earlier efforts on a one-ride challenge: each ride of the
  * last `days` with its file on this device, one at a time so the screen stays
  * responsive. Grades only; nothing is earned or published.
@@ -632,16 +673,42 @@ async function findEarlierEfforts(coordinate, { days = 365, onProgress = () => {
 /**
  * Re-evaluates all joined challenges locally and returns active progress map.
  */
+/** @type {{key: string, res: any, at: number} | null} the last grading, kept while the rides, the challenges and the day are the same */
+let lastGraded = null;
+
+/** What grading depends on now: null when that isn't known. @param {any} challenges */
+function gradingKey(challenges) {
+  const rides = history.changeKey?.();
+  if (rides == null) return null;
+  let joined = '';
+  // medals too: one-ride grading (completedBy) records them without a ride
+  // changing, and quests and the next targets follow from them
+  try { joined = JSON.stringify([challenges.joinedChallenges(), (challenges.earned?.() ?? []).map((/** @type {any} */ e) => [e.coordinate, e.medal])]); } catch { return null; }
+  return `${rides}|${new Date().toDateString()}|${joined}`;
+}
+
 async function refreshActiveProgress() {
   await adoptPhoneChallenges().catch(() => 0);
   const { challenges } = await backend();
   if (!challenges.joinedChallenges().length) return { newlyEarned: [], progress: {} };
-  const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(challenges.joinedChallenges()) });
+  // reading and grading a hundred ride files again for the same answer is
+  // what made every tab slow: the same rides and challenges give the same progress
+  const before = gradingKey(challenges);
+  if (before !== null && lastGraded?.key === before && Date.now() - lastGraded.at < (history.changeKeyLasts ?? 0)) {
+    return { ...lastGraded.res, newlyEarned: [] };
+  }
+  const joined = challenges.joinedChallenges();
+  const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(joined), from: gradingFrom(joined) });
   const res = await challenges.autoGradeRides(entries);
   // medals and bests for the notifications (notify/sources.js)
   xf.dispatch('challenges:graded', res);
   if (res.newlyEarned.length) xf.dispatch('challenges:changed', Date.now());
   await installQuestStages(challenges).catch(() => 0);
+  // kept under the key after its own writes (grades, medals), unless something
+  // else was announced meanwhile (the first part of the key counts those)
+  const after = gradingKey(challenges);
+  const announced = (/** @type {string | null} */ k) => k?.split(':')[0];
+  lastGraded = before !== null && after !== null && announced(after) === announced(before) ? { key: after, res, at: Date.now() } : null;
   return res;
 }
 
@@ -762,6 +829,7 @@ export {
   athleteForSummary,
   loadForGrading,
   loadEntriesForGrading,
+  gradingFrom,
   completedBy,
   claimFor,
   publishEarnedAward,

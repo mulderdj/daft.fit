@@ -18,6 +18,9 @@ module.exports = {
         "\\.css$": "<rootDir>/test/style-mock.js"
     },
     "transform": {
+        "/src/views/challenge-actions\\.js$": ["babel-jest", {
+            "plugins": [`${__dirname}/test/babel-dynamic-import-require.cjs`, "@babel/plugin-transform-modules-commonjs"]
+        }],
         "^.+\\.js$": ["babel-jest", {
             "plugins": ["@babel/plugin-transform-modules-commonjs"]
         }],
