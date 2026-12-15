@@ -9,6 +9,7 @@
 //   fillMedia(root, key, {photos, track, urlOf})   loads its photos and route
 //   openPhotoViewer(photos, start, urlOf)          full screen
 
+import './training/feed.css';   // the strip's and the viewer's styles, wherever they open
 import { t } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
@@ -122,7 +123,8 @@ function fillMedia(root, key, {photos = [], track = null, urlOf}) {
 }
 
 /**
- * The photos full screen, from `start`: arrows, keys and Escape.
+ * The photos full screen, from `start`: one slide each that follows the finger,
+ * arrows, keys and Escape. A photo loads when it is the one shown or next to it.
  * @param {Photo[]} photos @param {number} start @param {(p: Photo) => Promise<string>} urlOf
  * @returns {HTMLDialogElement}
  */
@@ -133,40 +135,68 @@ function openPhotoViewer(photos, start, urlOf) {
     d.setAttribute('aria-label', t('media.viewer'));
     let at = Math.max(0, Math.min(photos.length - 1, start));
     const many = photos.length > 1;
-    d.innerHTML = `<img class="pv-img" alt="">
+    const slides = photos.map((p, j) => `<div class="pv-slide" data-pv-slide="${j}"><img class="pv-img" data-pv-img="${j}" width="${p.w}" height="${p.h}" alt="${esc(t('media.photoOf', {n: j + 1, of: photos.length}))}"></div>`).join('');
+    d.innerHTML = `<div class="pv-track" data-pv-track>${slides}</div>
         <p class="pv-count" aria-live="polite"></p>
         ${many ? `<button type="button" class="btn btn--icon pv-prev" data-pv="prev" aria-label="${esc(t('media.prev'))}"><svg aria-hidden="true"><use href="#icon-chevron_left"></use></svg></button>
         <button type="button" class="btn btn--icon pv-next" data-pv="next" aria-label="${esc(t('media.next'))}"><svg aria-hidden="true"><use href="#icon-chevron_right"></use></svg></button>` : ''}
         <button type="button" class="btn btn--icon pv-close" data-pv="close" aria-label="${esc(t('common.close'))}"><svg aria-hidden="true"><use href="#icon-close"></use></svg></button>`;
-    const img = /** @type {HTMLImageElement} */ (d.querySelector('.pv-img'));
+    const track = /** @type {HTMLElement} */ (d.querySelector('[data-pv-track]'));
     const count = /** @type {HTMLElement} */ (d.querySelector('.pv-count'));
+    const imgs = /** @type {HTMLImageElement[]} */ ([...d.querySelectorAll('img[data-pv-img]')]);
+    /** @type {Set<number>} */
+    const asked = new Set();
+    // the counter, and the photo shown and its neighbours loaded
     const show = () => {
-        const p = photos[at];
-        img.removeAttribute('src');
-        img.alt = t('media.photoOf', {n: at + 1, of: photos.length});
         count.textContent = many ? `${at + 1} / ${photos.length}` : '';
-        urlOf(p).then(url => { if(photos[at] === p) img.src = url; }, () => {});
+        for(const j of [at, at - 1, at + 1]) {
+            if(j < 0 || j >= photos.length || asked.has(j)) continue;
+            asked.add(j);
+            urlOf(photos[j]).then(url => { imgs[j].src = url; }, () => imgs[j].closest('.pv-slide')?.classList.add('is-broken'));
+        }
     };
-    const go = (/** @type {number} */ by) => { at = (at + by + photos.length) % photos.length; show(); };
-    const close = () => { if(d.open) d.close?.(); d.remove(); };
+    const scrollTo = (/** @type {boolean} */ smooth) => {
+        const left = at * track.clientWidth;
+        if(typeof track.scrollTo === 'function') track.scrollTo({left, behavior: smooth ? 'smooth' : 'auto'});
+        else track.scrollLeft = left;
+    };
+    // to the photo before or after, stopping at the ends
+    const go = (/** @type {number} */ by) => {
+        const to = Math.max(0, Math.min(photos.length - 1, at + by));
+        if(to === at) return;
+        at = to;
+        show();
+        scrollTo(true);
+    };
+    // swiped: which photo the track rests on
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let settle;
+    const onScroll = () => {
+        const w = track.clientWidth;
+        if(!w) return;
+        const now = Math.max(0, Math.min(photos.length - 1, Math.round(track.scrollLeft / w)));
+        if(now !== at) { at = now; show(); }
+    };
+    track.addEventListener('scroll', () => { clearTimeout(settle); settle = setTimeout(onScroll, 80); }, {passive: true});
+    track.addEventListener('scrollend', () => { clearTimeout(settle); onScroll(); });
+    const close = () => { clearTimeout(settle); if(d.open) d.close?.(); d.remove(); };
     d.addEventListener('click', e => {
-        const act = /** @type {Element} */ (e.target).closest?.('[data-pv]')?.getAttribute('data-pv');
+        const el = /** @type {Element} */ (e.target);
+        const act = el.closest?.('[data-pv]')?.getAttribute('data-pv');
         if(act === 'prev') go(-1);
         else if(act === 'next') go(1);
-        else if(act === 'close' || e.target === d) close();
+        // a tap beside the photo closes it
+        else if(act === 'close' || el === d || el === track || el.classList?.contains('pv-slide')) close();
     });
     d.addEventListener('keydown', e => {
-        if(e.key === 'ArrowLeft' && many) go(-1);
-        else if(e.key === 'ArrowRight' && many) go(1);
+        if(e.key === 'ArrowLeft' && many) { e.preventDefault(); go(-1); }
+        else if(e.key === 'ArrowRight' && many) { e.preventDefault(); go(1); }
     });
-    d.addEventListener('close', () => d.remove());
-    // a swipe left or right on a phone
-    let x0 = null;
-    d.addEventListener('pointerdown', e => { x0 = e.clientX; });
-    d.addEventListener('pointerup', e => { if(x0 !== null && many && Math.abs(e.clientX - x0) > 50) go(e.clientX < x0 ? 1 : -1); x0 = null; });
+    d.addEventListener('close', () => { clearTimeout(settle); d.remove(); });
     document.body.append(d);
     if(typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
     show();
+    scrollTo(false);   // straight to the photo tapped, no sliding there
     return d;
 }
 

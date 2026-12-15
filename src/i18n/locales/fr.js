@@ -971,6 +971,7 @@ export const fr = Object.freeze({
     'cpost.announcement': 'Annonce',
     'cpost.circle': 'Cercle',
     'cpost.inCircle': 'Dans {circle}',
+    'cpost.title': 'Titre (facultatif)',
     'cpost.text': 'Que voulez-vous dire au cercle ?',
     'cpost.photo': 'Photo',
     'cpost.pin': 'Épingler comme annonce',

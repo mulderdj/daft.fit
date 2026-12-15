@@ -94,10 +94,15 @@ function attachMentions(box, circleOf, already = []) {
     box.addEventListener('blur', () => setTimeout(close, 150));
 }
 
-/** The members the box still names: picked, and their @Name still in its text. @param {HTMLTextAreaElement | null} box */
-function mentionsIn(box) {
+/**
+ * The members the box still names: picked, and their @Name still in its text
+ * (or in `text`, the whole text sent: a post's title too).
+ * @param {HTMLTextAreaElement | null} box @param {string} [text]
+ */
+function mentionsIn(box, text) {
     if(!box) return [];
-    return [...new Set(Object.entries(picked(box)).filter(([name]) => box.value.includes(`@${name}`)).map(([, pk]) => pk))];
+    const all = text ?? box.value;
+    return [...new Set(Object.entries(picked(box)).filter(([name]) => all.includes(`@${name}`)).map(([, pk]) => pk))];
 }
 
 /**
