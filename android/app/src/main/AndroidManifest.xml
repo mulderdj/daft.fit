@@ -87,6 +87,8 @@
     <!-- outdoor rides: the route by GPS -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- notifications (Android 13+): asked for when the rider first switches them on -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- scanning a challenge's or a computer's QR code: asked for when the scanner opens -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />

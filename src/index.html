@@ -627,6 +627,7 @@
                         <a class="card you__row settings__index-link" href="#settings/connectors" data-settings-link="connectors"><span class="you__row-text"><b class="you__row-title" data-i18n="connectors.title">Connectors</b><small class="you__row-hint" data-i18n="settings.hint.connectors">Garmin, intervals.icu and AI apps</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
                         <a class="card you__row settings__index-link" href="#settings/devices" data-settings-link="devices"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.devicesSync">Devices &amp; sync</b><small class="you__row-hint" data-i18n="settings.hint.devices">Your phone and computer, sensors</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
                         <a class="card you__row settings__index-link" href="#settings/ride" data-settings-link="ride"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.rideBehaviour">Ride behaviour</b><small class="you__row-hint" data-i18n="settings.hint.ride">What happens while you ride</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
+                        <a class="card you__row settings__index-link" href="#settings/notifications" data-settings-link="notifications"><span class="you__row-text"><b class="you__row-title" data-i18n="notify.title">Notifications</b><small class="you__row-hint" data-i18n="notify.hint">Circles, challenges, workouts and syncs</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
                         <a class="card you__row settings__index-link" href="#settings/sharing" data-settings-link="sharing"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.sharingPrivacy">Sharing &amp; privacy</b><small class="you__row-hint" data-i18n="settings.hint.sharing">Who sees your rides, privacy zones</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
                         <a class="card you__row settings__index-link" href="#settings/account" data-settings-link="account"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.accountBackup">Account &amp; backup</b><small class="you__row-hint" data-i18n="settings.hint.account">Your key, backup and restore</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
                         <a class="card you__row settings__index-link" href="#settings/appearance" data-settings-link="appearance"><span class="you__row-text"><b class="you__row-title" data-i18n="settings.appearance">Appearance</b><small class="you__row-hint" data-i18n="settings.hint.appearance">Theme and display</small></span><svg class="you__row-chevron" width="20" height="20" aria-hidden="true"><use href="#icon-chevron_right"></use></svg></a>
@@ -1301,6 +1302,16 @@
                         </div>
                         </details>
                     </section> <!-- END Ride behaviour -->
+
+                    <!-- Notifications -->
+                    <section class="card list--sub-section settings__options settings__notifications" data-settings-section="notifications" aria-labelledby="settings-notifications-title">
+                        <div class="list--row--outer">
+                            <div class="list--row--inner list--heading--cont">
+                                <h2 id="settings-notifications-title" class="list--sub-heading card__title" data-i18n="notify.title">Notifications</h2>
+                            </div>
+                        </div>
+                        <page-mount page="settings"><template><notify-settings></notify-settings></template></page-mount>
+                    </section> <!-- END Notifications -->
 
                     <!-- Sharing & privacy -->
                     <section class="card list--sub-section settings__options settings__sharing" data-settings-section="sharing" aria-labelledby="settings-sharing-title">

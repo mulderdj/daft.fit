@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     private String pendingDeepLink = null;
     private Uri pendingFileUri = null;
     private String pendingFileName = null;
+    private String pendingNotifyOpen = null;
 
     /**
      * The name an opened or shared file is imported under: its own name when it
@@ -133,17 +134,51 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Where the tapped notification points (NotifyPlugin), cleared. */
+    public String takePendingNotifyOpen() {
+        synchronized (deepLinkLock) {
+            String open = pendingNotifyOpen;
+            pendingNotifyOpen = null;
+            return open;
+        }
+    }
+
+    /** A notification's target from a tap's intent, or null for any other intent. */
+    static String notifyOpenOf(String action, String open) {
+        if (!NotifyPlugin.ACTION_OPEN.equals(action)) return null;
+        return NotifyPlugin.sanitizeOpen(open);
+    }
+
+    private void captureNotifyOpen(Intent intent, boolean dispatchIfReady) {
+        if (intent == null) return;
+        String open = notifyOpenOf(intent.getAction(), intent.getStringExtra(NotifyPlugin.EXTRA_OPEN));
+        if (open == null) return;
+        synchronized (deepLinkLock) {
+            pendingNotifyOpen = open;
+        }
+        if (dispatchIfReady && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                "(function(o){if(window.__daftDeepLinkReady){window.dispatchEvent(new CustomEvent('daft:notifyopen',{detail:o}));return true;}return false;})("
+                    + JSONObject.quote(open) + ")",
+                result -> {
+                    if ("true".equals(result)) takePendingNotifyOpen();
+                });
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(CutoutPlugin.class);   // where the camera hole is (native-app.js)
         registerPlugin(KeyVaultPlugin.class); // the rider's key, sealed by the Keystore (key-vault.js)
         registerPlugin(TtsPlugin.class);      // native offline Text-to-Speech (voice-coach/speech.js)
         registerPlugin(BackupFolderPlugin.class); // the backup folder the rider picked (backup/folders.js)
+        registerPlugin(NotifyPlugin.class);   // system notifications, a channel per kind (notify/index.js)
         registerPlugin(fit.daft.app.phonelink.PhoneLinkPlugin.class); // "Connect a computer" (phone-host.js)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         captureDeepLink(getIntent(), false);
         captureFile(getIntent(), false);
+        captureNotifyOpen(getIntent(), false);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -170,5 +205,6 @@ public class MainActivity extends BridgeActivity {
         setIntent(intent);
         captureDeepLink(intent, true);
         captureFile(intent, true);
+        captureNotifyOpen(intent, true);
     }
 }

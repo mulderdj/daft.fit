@@ -63,8 +63,10 @@ let started = false;
 function startBackupSchedule() {
     if(started) return;
     started = true;
-    xf.sub('activity:restore', () => { setTimeout(() => schedule.runIfDue(), 60_000); }, {once: true});
-    xf.sub('activity:save:success', () => { schedule.runIfDue(); });
+    // a backup written on schedule: told with the sync notification (notify/sources.js)
+    const run = () => schedule.runIfDue().then(file => { if(file) xf.dispatch('backup:written', {name: file.name}); });
+    xf.sub('activity:restore', () => { setTimeout(run, 60_000); }, {once: true});
+    xf.sub('activity:save:success', () => { run(); });
 }
 
 export { backups, folder, schedule, startBackupSchedule };

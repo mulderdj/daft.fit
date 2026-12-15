@@ -28,8 +28,9 @@ import './phone-requests.js';
 import './sharing-settings.js';
 import './account-backup.js';
 import './backup-panel.js';
+import './notify-settings.js';
 
-const SECTIONS = Object.freeze(['connectors', 'devices', 'ride', 'sharing', 'account', 'appearance', 'storage', 'about']);
+const SECTIONS = Object.freeze(['connectors', 'devices', 'ride', 'notifications', 'sharing', 'account', 'appearance', 'storage', 'about']);
 
 class PageMount extends HTMLElement {
     connectedCallback() {
