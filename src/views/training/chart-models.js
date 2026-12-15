@@ -377,22 +377,28 @@ function curveChart(data, unit = 'w', colors = {}, fit = null, compare = 'all', 
     return {model, readout};
 }
 
-// rolling 90-day fitted CP (W) and W′ (kJ) per week over 24 weeks, opening on 12
-function cpTrendChart(data, colors = {}) {
-    const rows = Array.isArray(data.trend) && data.trend.length ? data.trend : cpTrend(data.summaries ?? [], data.today, 24);
+// rolling 90-day fitted CP (W, or W/kg with unit 'wkg' and a weight) and
+// W′ (kJ) per week over 24 weeks, opening on 12; `year` (the Progress card):
+// over 52 weeks, opening on 24. A week without a valid fit is a gap.
+function cpTrendChart(data, colors = {}, {unit = 'w', year = false} = {}) {
+    const rows = Array.isArray(data.trend) && data.trend.length ? data.trend : cpTrend(data.summaries ?? [], data.today, year ? 52 : 24);
     if(!rows.some(r => r.cp !== null)) return {model: {x: [], series: []}, readout: () => null, rows};
     const kjVal = w => (w === null || w === undefined ? null : Math.round(w / 100) / 10);
+    const perKg = unit === 'wkg' && data.weight > 0 ? data.weight : null;
+    const cpVal = cp => (cp === null ? null : perKg ? Math.round(cp / perKg * 100) / 100 : cp);
+    const cpShow = cp => (cp === null ? '–' : perKg ? `${cpVal(cp).toFixed(2)} W/kg` : `${cp} W`);
     const model = {
         x: rows.map(r => daySec(r.week)),
         series: [
-            {label: 'CP', color: colors.accent, width: 2.5, points: true, values: rows.map(r => r.cp)},
+            {label: 'CP', color: colors.accent, width: 2.5, points: true, values: rows.map(r => cpVal(r.cp))},
             {label: 'W′', color: colors.good, width: 2, dash: [5, 4], points: true, scale: 'y2', values: rows.map(r => kjVal(r.wprime))},
         ],
-        ranges: [['12w', t('training.weeks12')], ['24w', t('training.weeks24')]],
-        defaultRange: '12w',
+        ranges: year ? [['12w', t('training.weeks12')], ['24w', t('training.weeks24')], ['52w', t('training.year1')]] : [['12w', t('training.weeks12')], ['24w', t('training.weeks24')]],
+        defaultRange: year ? '24w' : '12w',
         today: daySec(data.today),
         xFormat: (t) => shortDay(new Date(t * 1000).toISOString().slice(0, 10)),
-        yFormat: (v) => `${Math.round(v)} W`,
+        // a tick between whole watts (a narrow range) keeps its half
+        yFormat: (v) => (perKg ? `${Number(v).toFixed(2)}` : `${+Number(v).toFixed(1)} W`),
         y2Format: (v) => `${Number(v).toFixed(1)} kJ`,
     };
     const readout = (i) => {
@@ -401,7 +407,7 @@ function cpTrendChart(data, colors = {}) {
         return {
             title: weekTitle(r.week),
             rows: [
-                {label: 'CP', color: colors.accent, value: r.cp === null ? '–' : `${r.cp} W`},
+                {label: 'CP', color: colors.accent, value: cpShow(r.cp), ...(perKg && r.cp !== null ? {note: `${r.cp} W`} : {})},
                 {label: 'W′', color: colors.good, value: r.wprime === null ? '–' : `${(r.wprime / 1000).toFixed(1)} kJ`},
                 ...(r.r2 !== null ? [{label: t('training.fit'), value: `R² ${r.r2.toFixed(3)}`}] : []),
             ],

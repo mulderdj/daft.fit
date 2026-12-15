@@ -111,6 +111,79 @@ describe('the CP and W′ card', () => {
     });
 });
 
+describe('the CP and W′ trend card (Progress)', () => {
+    const fake = plots => class {
+        constructor(opts, data, root) { this.opts = opts; this.data = data; this.over = document.createElement('div'); root.append(this.over); plots.push(this); }
+        setScale() {}
+        setSize() {}
+        destroy() {}
+    };
+    // rising CP and W′, a ride a week for the last 10 weeks
+    const weekly = Array.from({length: 10}, (_, i) => ({id: `r${i}`, day: new Date(Date.parse(today) - (9 - i) * 7 * 86400000).toISOString().slice(0, 10),
+        name: 'Ride', sport: 'cycling', best: curve(250 + i * 2, 18000 + i * 300)}));
+
+    test('a year of weeks, CP on the left and W′ in kJ on the right, gaps as nulls; the 6-week change', () => {
+        const orig = UPlotCard.uPlot;
+        const plots = [];
+        UPlotCard.uPlot = fake(plots);
+        try {
+            const el = mount('cp-trend-card', {summaries: weekly});
+            changed(model(undefined, weekly));
+            const p = plots.at(-1);
+            expect(p.data[0]).toHaveLength(52);
+            expect(p.data[1].slice(0, 30).every(v => v === null)).toBe(true);    // before the rides: gaps, not zeros
+            expect(p.data[1].at(-1)).toBeGreaterThan(260);
+            expect(p.data[2].at(-1)).toBeGreaterThan(18);                       // kJ
+            expect(p.opts.series[2].scale).toBe('y2');
+            expect([...el.querySelectorAll('[data-range]')].map(o => o.dataset.range)).toEqual(['12w', '24w', '52w']);
+            expect(el.querySelector('[data-k="change"]').textContent).toMatch(/Last 6 weeks: CP \+\d+ W \(\+\d+\.\d %\), W′ \+\d\.\d kJ\./);
+            expect(el.querySelector('.card__title').textContent).toBe('CP and W′ trend');
+            const tip = el.readout(51);
+            expect(tip.rows.map(r => r.label)).toEqual(['CP', 'W′', 'Fit']);
+            expect(tip.rows[0].value).toMatch(/^\d+ W$/);
+            expect(el.readout(0).rows[0].value).toBe('–');
+            expect(el.textContent).not.toMatch(/NaN|undefined/);
+        } finally {
+            UPlotCard.uPlot = orig;
+        }
+    });
+
+    test('W/kg with a weight; no unit toggle without one', () => {
+        const orig = UPlotCard.uPlot;
+        const plots = [];
+        UPlotCard.uPlot = fake(plots);
+        try {
+            const el = mount('cp-trend-card', {summaries: weekly});
+            changed(model(undefined, weekly));
+            const sel = el.querySelector('select[data-chip] [data-opt="wkg"]').closest('select');
+            sel.value = 'wkg';
+            sel.dispatchEvent(new Event('change', {bubbles: true}));
+            expect(plots.at(-1).data[1].at(-1)).toBeCloseTo(268 / 75, 1);
+            expect(el.readout(51).rows[0].value).toMatch(/^\d\.\d\d W\/kg$/);
+            expect(el.textContent).toMatch(/CP \(W\/kg\)/);
+            const none = mount('cp-trend-card', {summaries: weekly, weight: 0});
+            expect(none.querySelector('[data-opt]')).toBeNull();
+        } finally {
+            UPlotCard.uPlot = orig;
+        }
+    });
+
+    test('too few fitted weeks: the empty note; a gap 6 weeks ago: no change sentence', () => {
+        const orig = UPlotCard.uPlot;
+        UPlotCard.uPlot = fake([]);
+        try {
+            changed(model(undefined, []));
+            const el = mount('cp-trend-card', {summaries: []});
+            expect(el.textContent).toMatch(/Needs 2–20 minute best efforts/);
+            const recent = weekly.slice(-2);
+            changed(model(undefined, recent));
+            expect(el.querySelector('[data-k="change"]').textContent).toMatch(/Not enough fitted weeks/);
+        } finally {
+            UPlotCard.uPlot = orig;
+        }
+    });
+});
+
 describe('the power profile card', () => {
     test('rows with W/kg and categories, and the sentence', () => {
         const el = mount('profile-card');

@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { meanMaximal, fitCp, cpTrend, effective, offer, powerProfile, CATEGORIES, currentModel } from '../../src/training/rider-model.js';
+import { meanMaximal, fitCp, cpTrend, cpChange, effective, offer, powerProfile, CATEGORIES, currentModel } from '../../src/training/rider-model.js';
 import { modelSettings } from '../../src/training/rider-model-settings.js';
 import { DURATIONS } from '../../src/training/summary.js';
 
@@ -131,9 +131,9 @@ describe('the model now, for the app', () => {
         expect(m.fit.ok).toBe(false);
         expect(m.effective).toEqual({cp: 250, wprime: 20000, source: 'settings'});
     });
-    test('currentModel includes the 24-week rolling CP/W′ trend', () => {
+    test('currentModel includes the 52-week rolling CP/W′ trend', () => {
         const m = currentModel({summaries: [ride('a', 5, curve(270, 22000))], today, ftp: 250, typedWprime: 20000, settings: {mode: 'ask', use: null, table: 'men'}});
-        expect(m.trend).toHaveLength(24);
+        expect(m.trend).toHaveLength(52);
         expect(m.trend.at(-1).cp).toBeCloseTo(270, -1);
     });
 });
@@ -159,6 +159,57 @@ describe('rolling CP and W′ trend', () => {
         expect(last.end).toBe(today);
         expect(last.cp).toBeCloseTo(275, -1);                   // higher recent curve, run/future ignored
         expect(last.wprime).toBeGreaterThan(20500);
+    });
+
+    test('a year of weeks from known curves: each week recovers its CP and W′; sparse weeks are gaps, not zeros', () => {
+        // CP 240 → 280 W and W′ 16 → 24 kJ over the year, one ride a week,
+        // except 20 weeks (~5 months) without riding in the middle
+        const rides = [];
+        for(let w = 52; w >= 0; w--) {
+            if(w >= 20 && w < 40) continue;
+            const k = (52 - w) / 52;
+            rides.push(ride(`w${w}`, w * 7, curve(240 + 40 * k, 16000 + 8000 * k)));
+        }
+        const rows = cpTrend(rides, today, 52, 90);
+        expect(rows).toHaveLength(52);
+        // a full window: its best is the latest (highest) curve in it, so the fit is that week's own model
+        const last = rows.at(-1);
+        expect(last.cp).toBeCloseTo(280, -0.5);
+        expect(last.wprime / 1000).toBeCloseTo(24, 0);
+        // 90 days after the last ride before the break the window is empty: gaps
+        const gaps = rows.filter(r => r.cp === null);
+        expect(gaps.length).toBeGreaterThan(4);
+        expect(gaps.every(r => r.wprime === null && r.r2 === null)).toBe(true);
+        expect(rows.every(r => r.cp === null || r.cp > 200)).toBe(true);
+    });
+
+    test('a week with only short efforts (no 12+ min best) is a gap', () => {
+        const short = Object.fromEntries(Object.entries(curve(260, 20000)).filter(([d]) => Number(d) <= 300));
+        const rows = cpTrend([ride('short', 3, short)], today, 2, 90);
+        expect(rows.map(r => r.cp)).toEqual([null, null]);
+    });
+
+    test('the same as fitting each week from scratch (meanMaximal + fitCp)', () => {
+        const rides = [];
+        for(let i = 0; i < 120; i++) {
+            const k = Math.sin(i / 9) * 0.08 + 1;
+            rides.push(ride(`r${i}`, i * 3, curve(250 * k, 19000 * (2 - k)), i % 7 === 0 ? {sport: 'run'} : {}));
+        }
+        const rows = cpTrend(rides, today, 52, 90);
+        for(const r of rows) {
+            const f = fitCp(meanMaximal(rides, r.end, 90));
+            expect([r.cp, r.wprime, r.r2]).toEqual(f.ok ? [f.cp, f.wprime, f.r2] : [null, null, null]);
+        }
+        expect(cpTrend(rides, today, 52, 90)).toEqual(rows);         // again: from the cache, unchanged
+    });
+
+    test('the change over the last 6 weeks; null when either end is a gap', () => {
+        const row = (cp, wprime) => ({week: 'w', end: 'e', cp, wprime, r2: cp === null ? null : 0.99});
+        const rows = [row(250, 20000), row(255, 20500), row(null, null), row(260, 21000), row(262, 21000), row(264, 21500), row(266, 21800)];
+        expect(cpChange(rows, 6)).toMatchObject({dCp: 16, dWprime: 1800, cp: 266});
+        expect(cpChange(rows.slice(1), 6)).toBeNull();                // too few weeks
+        expect(cpChange([...rows.slice(0, -1), row(null, null)], 6)).toBeNull();
+        expect(cpChange([row(null, null), ...rows.slice(1)], 6)).toBeNull();
     });
 
     test('empty or invalid arguments return []', () => {

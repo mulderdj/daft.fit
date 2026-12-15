@@ -110,7 +110,7 @@ function screenLabel(s, i) {
 // a Progress card's name in the rider's language (the English name above is the fallback)
 const CARD_NAME_KEY = {readiness: 'training.readiness', form: 'training.form', week: 'progress.thisWeek', health: 'training.health',
     calendar: 'workouts.calendar', volume: 'training.weeklyVolume', curve: 'training.powerCurve', model: 'training.cpWprime',
-    profile: 'training.powerProfile', zones: 'analysis.timeInZones', ftp: 'training.ftpTrend', efficiency: 'training.aerobicEfficiency',
+    profile: 'training.powerProfile', 'cp-trend': 'training.cpTrend', zones: 'analysis.timeInZones', ftp: 'training.ftpTrend', efficiency: 'training.aerobicEfficiency',
     'readiness-perf': 'training.readinessPerformance', decoupling: 'training.aerobicDecoupling', compliance: 'training.planCompliance',
     durability: 'training.durability', weight: 'training.weightWkg', running: 'training.running', 'run-fitness': 'training.runningFitness',
     'pace-curve': 'training.paceCurve', 'run-efficiency': 'training.runningEfficiency', 'run-load': 'training.runningLoad', 'run-form': 'training.runningForm'};
@@ -134,6 +134,7 @@ const TRAINING_CARDS = [
     {id: 'curve',          name: 'Power curve',             sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
     {id: 'model',          name: 'CP and W′',               sizes: CARD, size: 'narrow', ...CARD_BOUNDS},
     {id: 'profile',        name: 'Power profile',           sizes: CARD, size: 'narrow', ...CARD_BOUNDS},
+    {id: 'cp-trend',       name: 'CP and W′ trend',         sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
     {id: 'zones',          name: 'Time in zones',           sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
     {id: 'ftp',            name: 'FTP trend',               sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
     {id: 'efficiency',     name: 'Aerobic efficiency',      sizes: CARD, size: 'full',   ...WIDE_CARD_BOUNDS},
@@ -151,7 +152,7 @@ const TRAINING_CARDS = [
 ].map(cardNamed);
 
 // cards an update adds that a saved layout should show (not hide): at their default place
-const ADDED_VISIBLE = new Set(['readiness', 'model', 'profile', 'efficiency', 'readiness-perf', 'decoupling', 'compliance', 'durability', 'weight',
+const ADDED_VISIBLE = new Set(['readiness', 'model', 'profile', 'cp-trend', 'efficiency', 'readiness-perf', 'decoupling', 'compliance', 'durability', 'weight',
     'running', 'run-fitness', 'pace-curve', 'run-efficiency', 'run-load', 'run-form']);
 
 const RIDE_BY_ID = new Map(RIDE_TILES.map(t => [t.id, t]));

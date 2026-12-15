@@ -5,6 +5,8 @@
 //                   what W′bal uses, and the offer or the automatic setting
 //   <profile-card>  the power profile: 5 s, 1 min, 5 min and FTP in W/kg,
 //                   against a category table (men's or women's)
+//   <cp-trend-card> CP and W′ week by week over a year (rolling 90-day fits),
+//                   and how they moved in the last 6 weeks
 //
 // The model arrives with 'rider-model:changed' (rider-model-wiring.js); the
 // last one is kept here, so a card shown later has it at once.
@@ -14,7 +16,7 @@
 import './model-cards.css';
 import { xf } from '../../functions.js';
 import { t, getLocale } from '../../i18n/index.js';
-import { powerProfile, cpTrend, CATEGORIES } from '../../training/rider-model.js';
+import { powerProfile, cpTrend, cpChange, TREND_WEEKS, CATEGORIES } from '../../training/rider-model.js';
 import { modelSettings } from '../../training/rider-model-settings.js';
 import { modelNow } from '../../training/rider-model-wiring.js';
 import { UPlotCard, token } from './uplot-chart.js';
@@ -112,7 +114,7 @@ class ModelCard extends ModelCardBase {
         if(view === 'trend') {
             this.innerHTML = `${head}<cp-trend-plot></cp-trend-plot>`;
             const plot = this.querySelector('cp-trend-plot');
-            if(plot) plot.data = {today: d.today, summaries: d.summaries ?? [], trend: m?.trend ?? (d.today ? cpTrend(d.summaries ?? [], d.today) : [])};
+            if(plot) plot.data = {today: d.today, summaries: d.summaries ?? [], trend: m?.trend?.slice(-24) ?? (d.today ? cpTrend(d.summaries ?? [], d.today) : [])};
             return;
         }
         const fit = m.fit, eff = m.effective;
@@ -179,7 +181,53 @@ class ProfileCard extends ModelCardBase {
     }
 }
 
+// the change in the last 6 weeks, in words
+const SIX = 6;
+const signed = (v, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(digits)}`;
+function changeSentence(rows) {
+    const c = cpChange(rows, SIX);
+    if(!c) return t('mc.change6None');
+    const base = c.cp - c.dCp;
+    const pct = base > 0 ? Math.round(c.dCp / base * 1000) / 10 : 0;
+    return t('mc.change6', {cp: `${signed(c.dCp)} W (${signed(pct, 1)} %)`, wp: `${signed(c.dWprime / 1000, 1)} kJ`});
+}
+
+// a Progress card: the trend on its own, a year of weeks; the unit toggle as
+// on the power curve (W/kg with a weight)
+class CpTrendCard extends UPlotCard {
+    connectedCallback() { cards.add(this); super.connectedCallback(); }
+    disconnectedCallback() { cards.delete(this); super.disconnectedCallback(); }
+    render() { this.rebuild(); }
+    get title() { return t('training.cpTrend'); }
+    rows() {
+        const d = this.data ?? {};
+        const m = d.viewing ? (d.model ?? null) : latest;
+        return m?.trend?.length ? m.trend : (d.today ? cpTrend(d.summaries ?? [], d.today, TREND_WEEKS) : []);
+    }
+    head() {
+        const wkg = this.data?.weight > 0;
+        this.unit = wkg ? (this.unit ?? 'w') : 'w';
+        return `<h2 class="card__title">${esc(this.title)}</h2>${wkg ? segmented(this.title, 'opt', [['w', 'W'], ['wkg', 'W/kg']], this.unit) : ''}`;
+    }
+    onHeadClick(e) {
+        const opt = e.target.closest('[data-opt]');
+        if(opt) { this.unit = opt.dataset.opt; this.rebuild(); }
+    }
+    emptyText() { return t('mc.trendEmpty'); }
+    foot() {
+        const unit = this.unit === 'wkg' ? 'W/kg' : 'W';
+        return `<p class="card__note pc-legend"><span class="pc-key pc-key--recent"></span> CP (${unit}) <span class="pc-key pc-key--model"></span> W′ (kJ)</p>
+            <p class="card__note" data-k="change">${esc(changeSentence(this.result?.rows ?? []))}</p>
+            <p class="card__note">${esc(t('mc.trendYearNote'))}</p>`;
+    }
+    chart() {
+        this.result = cpTrendChart({...this.data, trend: this.rows()}, {accent: token(this, '--accent'), good: token(this, '--good')}, {unit: this.unit ?? 'w', year: true});
+        return this.result;
+    }
+}
+
 customElements.define('model-card', ModelCard);
+customElements.define('cp-trend-card', CpTrendCard);
 customElements.define('profile-card', ProfileCard);
 
-export { ModelCard, ProfileCard };
+export { ModelCard, ProfileCard, CpTrendCard };
