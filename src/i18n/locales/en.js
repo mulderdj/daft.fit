@@ -1865,7 +1865,7 @@ export const en = Object.freeze({
     'layout.moveToScreen': 'Move to screen…',
     'layout.sizeOf': 'Size of {name}: {size}',
     'layout.move': 'Move {name}',
-    'layout.dragHint': 'Drag, or use the arrow keys',
+    'layout.dragHint': 'Long-press or drag to move; drag an edge to size. Keys: arrows move, Shift + arrows size, Delete removes',
     'layout.remove': 'Remove {name}',
     'layout.sizeSaid': '{name}: {size}',
     'layout.widthSaid': '{name}: width {w}/{max}',

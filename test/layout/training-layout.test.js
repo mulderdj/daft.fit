@@ -23,6 +23,11 @@ function setup() {
 }
 
 const shown = grid => [...grid.children].map(c => c.dataset.tile);
+// selects the tile, then Remove in its context box
+const removeTile = (scope, id) => {
+    scope.querySelector(`[data-tile="${id}"]`).click();
+    document.querySelector('.le-inspector [data-le-hide]').click();
+};
 
 beforeEach(() => {
     while(layouts.editing) layouts.endEdit();      // an edit a previous test left open
@@ -63,12 +68,12 @@ describe('editing the Training cards', () => {
         const {tl, grid} = setup();
         document.querySelector('[data-tl-edit]').click();
         expect(grid.classList.contains('is-editing')).toBe(true);
-        expect(grid.querySelectorAll('[data-le-handle]')).toHaveLength(10);
-        const weekKey = key => grid.querySelector('[data-tile="week"] [data-le-handle]').dispatchEvent(new KeyboardEvent('keydown', {key, shiftKey: true, bubbles: true}));
+        expect(grid.querySelectorAll(':scope > [data-tile][tabindex="0"]')).toHaveLength(10);
+        const weekKey = key => grid.querySelector('[data-tile="week"]').dispatchEvent(new KeyboardEvent('keydown', {key, shiftKey: true, bubbles: true}));
         weekKey('ArrowRight');
         weekKey('ArrowDown');
-        grid.querySelector('[data-tile="zones"] [data-le-hide]').click();
-        grid.querySelector('[data-tile="ftp"] [data-le-handle]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
+        removeTile(grid, 'zones');
+        grid.querySelector('[data-tile="ftp"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
         document.querySelector('[data-tl="done"]').click();
         const saved = layouts.get().training.large.cards;
         expect(saved.find(c => c.id === 'week')).toMatchObject({w: 9, h: 2});
@@ -86,13 +91,13 @@ describe('editing the Training cards', () => {
         expect(edges).toEqual(['n', 'e', 's', 'w']);
         expect(grid.querySelector('[data-le-w], [data-le-h], .le-dims')).toBeNull();
         expect(document.querySelector('.le-inspector [data-insp]')).toBeNull();
-        expect(grid.querySelectorAll('[data-le-handle]')).toHaveLength(10);
+        expect(grid.querySelectorAll(':scope > [data-tile][tabindex="0"]')).toHaveLength(10);
     });
 
     test('Add card lists the hidden cards and brings one back', () => {
         const {grid} = setup();
         document.querySelector('[data-tl-edit]').click();
-        grid.querySelector('[data-tile="zones"] [data-le-hide]').click();
+        removeTile(grid, 'zones');
         document.querySelector('[data-tl="add"]').click();
         expect([...document.querySelectorAll('[data-tl-add]')].map(b => b.dataset.tlAdd)).toEqual(['zones']);
         document.querySelector('[data-tl-add="zones"]').click();
@@ -102,11 +107,11 @@ describe('editing the Training cards', () => {
     test('Cancel and Reset', async () => {
         const {grid} = setup();
         document.querySelector('[data-tl-edit]').click();
-        grid.querySelector('[data-tile="zones"] [data-le-hide]').click();
+        removeTile(grid, 'zones');
         document.querySelector('[data-tl="cancel"]').click();
         expect(shown(grid)).toContain('zones');
         document.querySelector('[data-tl-edit]').click();
-        grid.querySelector('[data-tile="zones"] [data-le-hide]').click();
+        removeTile(grid, 'zones');
         document.querySelector('[data-tl="reset"]').click();
         document.querySelector('#dialog--confirm [data-confirm="ok"]').click();
         await Promise.resolve();
@@ -117,7 +122,7 @@ describe('editing the Training cards', () => {
         const {grid, cards} = setup();
         cards.health.hidden = true;
         document.querySelector('[data-tl-edit]').click();
-        expect(cards.health.querySelector('[data-le-handle]')).not.toBeNull();
+        expect(cards.health.getAttribute('tabindex')).toBe('0');
         expect(cards.health.dataset.lePlaceholder).toBe('true');
         document.querySelector('[data-tl="done"]').click();
         expect(cards.health.dataset.lePlaceholder).toBeUndefined();
@@ -156,7 +161,7 @@ describe('Batch 3 editing: inspector, undo/redo, draft across resize', () => {
         document.querySelector('[data-tl-edit]').click();
         const undo = document.querySelector('[data-tl="undo"]'), redo = document.querySelector('[data-tl="redo"]');
         expect(undo.disabled).toBe(true);
-        grid.querySelector('[data-tile="zones"] [data-le-hide]').click();
+        removeTile(grid, 'zones');
         expect(shown(grid)).not.toContain('zones');
         expect(undo.disabled).toBe(false);
         undo.click();
@@ -169,7 +174,7 @@ describe('Batch 3 editing: inspector, undo/redo, draft across resize', () => {
     test('an unsaved edit survives the window being resized', () => {
         const {grid} = setup();
         document.querySelector('[data-tl-edit]').click();
-        grid.querySelector('[data-tile="zones"] [data-le-hide]').click();
+        removeTile(grid, 'zones');
         size(1300, 800);
         window.dispatchEvent(new Event('resize'));
         expect(grid.classList.contains('is-editing')).toBe(true);

@@ -1865,7 +1865,7 @@ export const nl = Object.freeze({
     'layout.moveToScreen': 'Naar scherm verplaatsen…',
     'layout.sizeOf': 'Grootte van {name}: {size}',
     'layout.move': '{name} verplaatsen',
-    'layout.dragHint': 'Sleep, of gebruik de pijltjestoetsen',
+    'layout.dragHint': 'Lang indrukken of slepen om te verplaatsen; sleep een rand voor de grootte. Toetsen: pijltjes verplaatsen, Shift + pijltjes vergroten, Delete verwijdert',
     'layout.remove': '{name} verwijderen',
     'layout.sizeSaid': '{name}: {size}',
     'layout.widthSaid': '{name}: breedte {w}/{max}',
