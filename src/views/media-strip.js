@@ -9,6 +9,7 @@
 //   fillMedia(root, key, {photos, track, urlOf})   loads its photos and route
 //   openPhotoViewer(photos, start, urlOf)          full screen
 
+import './training/feed.css';   // the strip's and the viewer's styles, wherever they open
 import { t } from '../i18n/index.js';
 import { esc } from './training/format.js';
 
