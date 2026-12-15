@@ -11,7 +11,9 @@
 //   workout    workoutReminder(day): today's planned workout, once, at the chosen time
 //
 // The pure parts (circleNews, newBests, endingSoon, reminderFor, syncSummary)
-// are exported for tests; startNotifySources() wires them.
+// are exported for tests; startNotifySources() wires them. notifySettled()
+// tells the sync summary now and waits for what is being told (a background
+// run, src/background/run.js, before the app goes back to sleep).
 //
 import { xf } from '../functions.js';
 import { t } from '../i18n/index.js';
@@ -165,6 +167,21 @@ function reminderDue(now, at, lastDay, day = todayDay()) {
     return now.getHours() * 60 + now.getMinutes() >= h * 60 + m;
 }
 
+/**
+ * Tells today's planned workout once, when past the reminder time (the app
+ * each minute, a background run). Whether it was due.
+ * @param {{now?: () => number, entries?: () => Promise<any[]>, ftp?: () => number}} [deps]
+ */
+async function remindIfDue(deps = {}) {
+    const s = notifySettings.get();
+    const day = todayDay();
+    if(!reminderDue(new Date((deps.now ?? Date.now)()), s.reminderAt, notifyState.get().reminderDay, day)) return false;
+    notifyState.set({reminderDay: day});
+    const r = await workoutReminder(day, {entries: deps.entries, ftp: deps.ftp});
+    if(r) await notify({kind: 'workout', ...r, open: 'plan', tag: 'workout'});
+    return true;
+}
+
 // ---------- sync ----------
 
 /** @typedef {{rides: number, matched: string[], backup: boolean}} SyncRun */
@@ -184,6 +201,22 @@ function syncSummary(run) {
 // ---------- wiring ----------
 
 let started = false;
+/** @type {Set<Promise<any>>} what is being told now */
+const pending = new Set();
+/** @type {(() => void) | null} tells the waiting sync summary now */
+let flushSync = null;
+/** @param {Promise<any>} p */
+function track(p) {
+    pending.add(p);
+    p.finally(() => pending.delete(p)).catch(() => {});
+    return p;
+}
+
+/** The sync summary told now, and everything being told done. */
+async function notifySettled() {
+    flushSync?.();
+    while(pending.size) await Promise.allSettled([...pending]);
+}
 
 /**
  * Subscribes the sources. deps: the backend and the clock, for tests.
@@ -221,15 +254,15 @@ function startNotifySources(deps = {}) {
         try { me = b?.identity?.ensureIdentity?.()?.pubkey ?? ''; } catch { /* no key open */ }
         return (/** @type {any} */ x) => !!me && Array.isArray(x?.mentions) && x.mentions.includes(me);
     }
-    const circles = () => { scanCircles().catch(e => console.warn(':notify :circles', e)); };
+    const circles = () => { track(scanCircles().catch(e => console.warn(':notify :circles', e))); };
     xf.sub('circles:changed', circles, signal);
     xf.sub('circles:mentioned', (/** @type {Array<{post: any, by: string, comment: boolean}>} */ named) => {
         for(const m of named ?? []) {
             const key = (() => { try { return circlePostCoordinate(m.post); } catch { return ''; } })();
-            notify({kind: 'circle', id: `mention:${key}:${m.post?.createdAt ?? ''}:${m.by}`, title: t('notify.circle.mention', {name: m.by || t('beacon.someone')}),
+            track(notify({kind: 'circle', id: `mention:${key}:${m.post?.createdAt ?? ''}:${m.by}`, title: t('notify.circle.mention', {name: m.by || t('beacon.someone')}),
                 body: m.post?.title ?? '', open: 'circles', tag: `mention-${key}`,
                 // in front, mentions.js shows its own message
-                toldInApp: true});
+                toldInApp: true}));
         }
     }, signal);
     // new circle posts arrive when the feed asks: ask now and then while the app runs
@@ -237,24 +270,22 @@ function startNotifySources(deps = {}) {
     if(refreshEvery > 0) timers.push(setInterval(() => { backend().then(b => b.refreshCircles?.()).catch(() => {}); }, refreshEvery));
 
     // challenges
-    xf.sub('challenges:graded', async (/** @type {{newlyEarned?: any[], progress?: Record<string, any>}} */ res) => {
-        try {
-            const {challenges} = await backend();
-            const defOf = (/** @type {string} */ coordinate) => challenges.definitions?.().find((/** @type {any} */ c) => c.coordinate === coordinate);
-            for(const e of res?.newlyEarned ?? []) {
-                const c = defOf(e.coordinate);
-                await notify({kind: 'challenge', id: `medal:${e.coordinate}:${e.medal}`, title: t('notify.challenge.medal', {medal: t(`ch.tier.${e.medal}`)}),
-                    body: c?.rules?.title ?? '', open: 'challenges', tag: `medal-${e.coordinate}`});
-            }
-            const st = notifyState.get();
-            const {bests, improved} = newBests(res?.progress ?? {}, st.challengeBests ?? {}, defOf);
-            notifyState.set({challengeBests: bests});
-            for(const b of improved) {
-                await notify({kind: 'challenge', id: `pb:${b.coordinate}:${b.value}`, title: t('notify.challenge.best'),
-                    body: defOf(b.coordinate)?.rules?.title ?? '', open: 'challenges', tag: `pb-${b.coordinate}`});
-            }
-        } catch(e) { console.warn(':notify :challenges', e); }
-    }, signal);
+    xf.sub('challenges:graded', (/** @type {{newlyEarned?: any[], progress?: Record<string, any>}} */ res) => track((async () => {
+        const {challenges} = await backend();
+        const defOf = (/** @type {string} */ coordinate) => challenges.definitions?.().find((/** @type {any} */ c) => c.coordinate === coordinate);
+        for(const e of res?.newlyEarned ?? []) {
+            const c = defOf(e.coordinate);
+            await notify({kind: 'challenge', id: `medal:${e.coordinate}:${e.medal}`, title: t('notify.challenge.medal', {medal: t(`ch.tier.${e.medal}`)}),
+                body: c?.rules?.title ?? '', open: 'challenges', tag: `medal-${e.coordinate}`});
+        }
+        const st = notifyState.get();
+        const {bests, improved} = newBests(res?.progress ?? {}, st.challengeBests ?? {}, defOf);
+        notifyState.set({challengeBests: bests});
+        for(const b of improved) {
+            await notify({kind: 'challenge', id: `pb:${b.coordinate}:${b.value}`, title: t('notify.challenge.best'),
+                body: defOf(b.coordinate)?.rules?.title ?? '', open: 'challenges', tag: `pb-${b.coordinate}`});
+        }
+    })().catch(e => console.warn(':notify :challenges', e))), signal);
     async function checkEnding() {
         const {challenges} = await backend();
         for(const c of endingSoon(challenges.joinedChallenges?.() ?? [], now())) {
@@ -262,7 +293,7 @@ function startNotifySources(deps = {}) {
                 body: t('notify.challenge.endingBody'), open: 'challenges', tag: `ending-${c.coordinate}`});
         }
     }
-    const ending = () => { checkEnding().catch(e => console.warn(':notify :ending', e)); };
+    const ending = () => { track(checkEnding().catch(e => console.warn(':notify :ending', e))); };
     xf.sub('challenges:changed', ending, signal);
     timers.push(setInterval(ending, HOUR));
     ending();
@@ -272,28 +303,23 @@ function startNotifySources(deps = {}) {
     let run = {rides: 0, matched: [], backup: false};
     /** @type {any} */
     let settle = null;
+    const tell = () => {
+        clearTimeout(settle);
+        const s = syncSummary(run);
+        run = {rides: 0, matched: [], backup: false};
+        if(s) track(notify({kind: 'sync', ...s, tag: 'sync'}));
+    };
+    flushSync = tell;
     const later = () => {
         clearTimeout(settle);
-        settle = setTimeout(() => {
-            const s = syncSummary(run);
-            run = {rides: 0, matched: [], backup: false};
-            if(s) notify({kind: 'sync', ...s, tag: 'sync'});
-        }, SYNC_SETTLE_MS);
+        settle = setTimeout(tell, SYNC_SETTLE_MS);
     };
     xf.sub('connectors:imported', (/** @type {{count?: number}} */ d) => { run.rides += Math.max(0, Number(d?.count) || 0); later(); }, signal);
     xf.sub('plan:matched', (/** @type {{name?: string}} */ d) => { run.matched.push(String(d?.name ?? '')); later(); }, signal);
     xf.sub('backup:written', () => { run.backup = true; later(); }, signal);
 
     // the workout reminder, while the app is open
-    async function checkReminder() {
-        const s = notifySettings.get();
-        const day = todayDay();
-        if(!reminderDue(new Date(now()), s.reminderAt, notifyState.get().reminderDay, day)) return;
-        notifyState.set({reminderDay: day});
-        const r = await workoutReminder(day, {entries: deps.entries, ftp: deps.ftp});
-        if(r) await notify({kind: 'workout', ...r, open: 'plan', tag: 'workout'});
-    }
-    const reminder = () => { checkReminder().catch(e => console.warn(':notify :reminder', e)); };
+    const reminder = () => { track(remindIfDue({now, entries: deps.entries, ftp: deps.ftp}).catch(e => console.warn(':notify :reminder', e))); };
     // checked each minute; the first time once the rider's database is surely open
     timers.push(setInterval(reminder, 60_000));
 
@@ -301,8 +327,9 @@ function startNotifySources(deps = {}) {
         abort.abort();
         timers.forEach(clearInterval);
         clearTimeout(settle);
+        flushSync = null;
         started = false;
     };
 }
 
-export { startNotifySources, workoutReminder, reminderFor, reminderDue, circleNews, circleNotice, newBests, endingSoon, syncSummary };
+export { startNotifySources, notifySettled, remindIfDue, workoutReminder, reminderFor, reminderDue, circleNews, circleNotice, newBests, endingSoon, syncSummary };

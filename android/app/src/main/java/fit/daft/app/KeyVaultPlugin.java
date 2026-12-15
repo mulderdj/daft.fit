@@ -86,6 +86,15 @@ public class KeyVaultPlugin extends Plugin {
         return cipher.doFinal(packed, IV_BYTES, packed.length - IV_BYTES);
     }
 
+    /** seal and open with no page around (HeadlessRunner): the same Keystore key */
+    static String sealText(String text) throws Exception {
+        return Base64.encodeToString(sealBytes(text.getBytes(StandardCharsets.UTF_8), new KeyVaultPlugin().key()), Base64.NO_WRAP);
+    }
+
+    static String openText(String data) throws Exception {
+        return new String(openBytes(Base64.decode(data, Base64.NO_WRAP), new KeyVaultPlugin().key()), StandardCharsets.UTF_8);
+    }
+
     @PluginMethod
     public void seal(PluginCall call) {
         String text = call.getString("text");

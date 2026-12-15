@@ -142,8 +142,8 @@ async function platformSealers(platform) {
     const list = [];
     if(platform.kind === 'android') {
         try {
-            const { registerPlugin } = await import('@capacitor/core');
-            list.push(keystoreSealer(/** @type {any} */ (registerPlugin('KeyVault'))));
+            const { nativePlugin } = await import('../platform/android/plugins.js');
+            list.push(keystoreSealer(/** @type {any} */ (nativePlugin('KeyVault'))));
         } catch(e) { warn('keystore', e); }
     } else if(platform.kind === 'desktop') {
         const bridge = /** @type {any} */ (globalThis).daftDesktop?.keyVault;

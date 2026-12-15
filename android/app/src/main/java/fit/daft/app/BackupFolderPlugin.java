@@ -1,6 +1,7 @@
 package fit.daft.app;
 
 import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
@@ -112,40 +113,96 @@ public class BackupFolderPlugin extends Plugin {
     }
 
     private SharedPreferences prefs() {
-        return getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        return prefs(getContext());
+    }
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     /** the picked folder, while we still hold write permission to it */
     private Uri tree() {
-        String s = prefs().getString(TREE, null);
+        return tree(getContext());
+    }
+
+    static Uri tree(Context ctx) {
+        String s = prefs(ctx).getString(TREE, null);
         if (s == null) return null;
         Uri uri = Uri.parse(s);
-        for (UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
+        for (UriPermission p : ctx.getContentResolver().getPersistedUriPermissions()) {
             if (p.getUri().equals(uri) && p.isWritePermission()) return uri;
         }
         return null;
     }
 
-    private Uri dirDoc(Uri tree) {
+    private static Uri dirDoc(Uri tree) {
         return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
     }
 
-    private String label(Uri tree) {
+    static String label(Uri tree) {
         if (tree == null) return null;
         return extractLabel(DocumentsContract.getTreeDocumentId(tree));
     }
 
-    /** name -> document uri, for files directly in the folder */
     private Map<String, Uri> children(Uri tree) {
+        return children(getContext(), tree);
+    }
+
+    /** name -> document uri, for files directly in the folder */
+    static Map<String, Uri> children(Context ctx, Uri tree) {
         Map<String, Uri> out = new HashMap<>();
         Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
         String[] cols = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME};
-        try (Cursor c = getContext().getContentResolver().query(kids, cols, null, null, null)) {
+        try (Cursor c = ctx.getContentResolver().query(kids, cols, null, null, null)) {
             while (c != null && c.moveToNext()) {
                 out.put(c.getString(1), DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)));
             }
         }
         return out;
+    }
+
+    /**
+     * A whole backup written at once, with no page around (HeadlessRunner): as
+     * open, writeChunk and close do, through <name>.part.
+     */
+    static void writeWhole(Context ctx, String name, byte[] bytes) throws Exception {
+        if (!isValidBackupName(name)) throw new IllegalArgumentException("Not a backup file name.");
+        Uri tree = tree(ctx);
+        if (tree == null) throw new IllegalStateException("Choose a backup folder first.");
+        ContentResolver cr = ctx.getContentResolver();
+        Uri stale = children(ctx, tree).get(name + ".part");
+        if (stale != null) DocumentsContract.deleteDocument(cr, stale);
+        Uri doc = DocumentsContract.createDocument(cr, dirDoc(tree), MIME, name + ".part");
+        if (doc == null) throw new IllegalStateException("Could not create the backup file.");
+        try (OutputStream out = cr.openOutputStream(doc, "w")) {
+            if (out == null) throw new IllegalStateException("Could not open the backup file.");
+            out.write(bytes);
+            out.flush();
+        } catch (Exception e) {
+            try { DocumentsContract.deleteDocument(cr, doc); } catch (Exception ignored) {}
+            throw e;
+        }
+        if (DocumentsContract.renameDocument(cr, doc, name) == null) throw new IllegalStateException("Could not finish the backup file.");
+    }
+
+    /** The backup files in the folder (none without one). */
+    static List<String> backupNames(Context ctx) {
+        List<String> names = new ArrayList<>();
+        Uri tree = tree(ctx);
+        if (tree == null) return names;
+        try {
+            for (String n : children(ctx, tree).keySet()) if (NAME.matcher(n).matches()) names.add(n);
+        } catch (Exception ignored) {}
+        return names;
+    }
+
+    /** One backup file removed. */
+    static void removeBackup(Context ctx, String name) throws Exception {
+        if (!isValidBackupName(name)) throw new IllegalArgumentException("Not a backup file name.");
+        Uri tree = tree(ctx);
+        if (tree == null) throw new IllegalStateException("Choose a backup folder first.");
+        Uri doc = children(ctx, tree).get(name);
+        if (doc != null) DocumentsContract.deleteDocument(ctx.getContentResolver(), doc);
     }
 
     private String checkName(PluginCall call) {

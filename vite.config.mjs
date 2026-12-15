@@ -126,6 +126,8 @@ export default defineConfig({
             input: {
                 main: path.join(SRC, 'index.html'),
                 privacy: path.join(SRC, 'privacy.html'),
+                // Android: the page a background job opens while the app is closed
+                background: path.join(SRC, 'background.html'),
             },
         },
     },

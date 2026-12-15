@@ -3,8 +3,8 @@
 // The BackupFolder plugin (android/.../BackupFolderPlugin.java): the folder the
 // rider picked for backups. Used by src/backup/app.js, loaded only on Android.
 //
-import { registerPlugin } from '@capacitor/core';
+import { nativePlugin } from './plugins.js';
 
-const nativeBackupFolder = registerPlugin('BackupFolder');
+const nativeBackupFolder = nativePlugin('BackupFolder');
 
 export { nativeBackupFolder };

@@ -70,12 +70,12 @@ public class NotifyPlugin extends Plugin {
         return c.length() > max ? c.substring(0, max - 1) + "…" : c;
     }
 
-    private NotificationManager manager() {
-        return (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+    private static NotificationManager manager(Context ctx) {
+        return (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
     }
 
-    private void ensureChannel(String id, String name, String description) {
-        NotificationManager nm = manager();
+    static void ensureChannel(Context ctx, String id, String name, String description) {
+        NotificationManager nm = manager(ctx);
         if (nm == null) return;
         NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT);
         if (description != null && !description.isEmpty()) ch.setDescription(description);
@@ -90,7 +90,7 @@ public class NotifyPlugin extends Plugin {
                 JSONObject o = list.getJSONObject(i);
                 String id = channelId(o.optString("id"));
                 if (id == null) continue;
-                ensureChannel(id, clip(o.optString("name", o.optString("id")), 40), clip(o.optString("description"), 200));
+                ensureChannel(getContext(), id, clip(o.optString("name", o.optString("id")), 40), clip(o.optString("description"), 200));
             }
             call.resolve();
         } catch (Exception e) {
@@ -107,18 +107,26 @@ public class NotifyPlugin extends Plugin {
             call.reject("bad-notification");
             return;
         }
-        Context ctx = getContext();
         JSObject ret = new JSObject();
-        if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
-            ret.put("shown", false);
-            call.resolve(ret);
-            return;
-        }
-        NotificationManager nm = manager();
-        if (nm != null && nm.getNotificationChannel(channel) == null) ensureChannel(channel, kind, null);
-        String body = clip(call.getString("body"), MAX_BODY);
-        String open = sanitizeOpen(call.getString("open"));
-        int id = notificationId(kind, call.getString("tag", ""));
+        ret.put("shown", showNotification(getContext(), kind, title, call.getString("body"), call.getString("open"), call.getString("tag", "")));
+        call.resolve(ret);
+    }
+
+    /**
+     * Shows a notification of a kind (in its channel); a tap opens the app where
+     * {@code open} points. Also used with no page (BackgroundWorker, HeadlessRunner).
+     * False when the kind is unknown or notifications are off.
+     */
+    static boolean showNotification(Context ctx, String kind, String rawTitle, String rawBody, String rawOpen, String tag) {
+        String channel = channelId(kind);
+        String title = clip(rawTitle, MAX_TITLE);
+        if (channel == null || title.isEmpty()) return false;
+        if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return false;
+        NotificationManager nm = manager(ctx);
+        if (nm != null && nm.getNotificationChannel(channel) == null) ensureChannel(ctx, channel, kind, null);
+        String body = clip(rawBody, MAX_BODY);
+        String open = sanitizeOpen(rawOpen);
+        int id = notificationId(kind, tag == null ? "" : tag);
 
         Intent intent = new Intent(ctx, MainActivity.class)
             .setAction(ACTION_OPEN)
@@ -134,11 +142,10 @@ public class NotifyPlugin extends Plugin {
         if (!body.isEmpty()) b.setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body));
         try {
             NotificationManagerCompat.from(ctx).notify(id, b.build());
-            ret.put("shown", true);
+            return true;
         } catch (SecurityException e) {
-            ret.put("shown", false); // permission taken back meanwhile
+            return false; // permission taken back meanwhile
         }
-        call.resolve(ret);
     }
 
     /** Where the notification the app was opened from points: {open} or {}. */
