@@ -934,6 +934,9 @@ function createConnectorSync(options = {}) {
         if (vault.getMeta('intervals')?.hasSecret) {
             out.intervals = await syncIntervals({ manual });
         }
+        // one run's new rides, for the sync notification (notify/sources.js)
+        const imported = (Number(out.garmin?.activitiesImported) || 0) + (Number(out.intervals?.activitiesImported) || 0);
+        if (imported > 0) bus.dispatch('connectors:imported', { count: imported });
         return out;
     }
 

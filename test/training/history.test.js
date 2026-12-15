@@ -125,6 +125,16 @@ describe('plan', () => {
         expect((await history.planEntries()).find(x => x.id === e.id).rideId).toBe('ride1');
         expect((await history.summaries()).map(x => x.id)).toEqual(['ride1']);
     });
+
+    test('a match is announced for the sync notification', async () => {
+        const e = await history.addPlanEntry('2026-11-24', workout);
+        const told = [];
+        const l = xf.sub('plan:matched', x => told.push(x));
+        await history.recordRide({id: 'ride9', start: new Date(2026, 10, 24, 18, 0).getTime(), name: 'x', workoutId: 'w1', ftp: 250, weight: 75},
+            Array.from({length: 60}, () => ({power: 200})));
+        xf.unsub('plan:matched', l);
+        expect(told).toEqual([{entryId: e.id, rideId: 'ride9', name: 'Sweet spot'}]);
+    });
 });
 
 describe('upgrading an existing database', () => {

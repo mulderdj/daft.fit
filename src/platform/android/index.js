@@ -98,6 +98,14 @@ function initAndroidPlatform() {
     window.addEventListener('daft:openfile', takeFile);
     takeFile();
 
+    // notifications (NotifyPlugin.java): one channel per kind; a tap opens the app where it points
+    const Notify = /** @type {any} */ (registerPlugin('Notify'));
+    import('../../notify/index.js').then(({useNotifyBackend, openTarget}) => {
+        useNotifyBackend({plugin: Notify});
+        window.addEventListener('daft:notifyopen', e => openTarget(/** @type {CustomEvent} */ (e).detail));
+        Notify?.takeOpened?.().then((/** @type {any} */ res) => { if(res?.open) openTarget(res.open); }).catch(() => {});
+    }).catch(e => console.warn(':native :notify', e));
+
     return true;
 }
 

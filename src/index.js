@@ -59,6 +59,12 @@ function start() {
     startDaftBackend();
     startLiveFollow();
     startBackupSchedule();
+    // notifications from the circles, challenges, syncs and the plan (Settings, Notifications)
+    Promise.all([import('./notify/sources.js'), import('./db.js')]).then(([m, {db}]) => {
+        m.startNotifySources({ftp: () => Number(db.ftp) || 250});
+        if(platform.android) setTimeout(() => import('./notify/index.js').then(n => n.askOnce()).catch(() => {}), 3000);
+    })
+        .catch(e => console.error(':notify', e));
     if(platform.android) {
         // the computers the rider allowed, once the rider's database is open
         xf.sub('activity:restore', () => {

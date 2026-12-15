@@ -1066,7 +1066,9 @@ async function removePlanEntry(id) {
 
 async function linkRide(entryId, rideId) {
     const e = await planEntry(entryId);
-    if(e) await putEntry({...e, rideId});
+    if(!e) return;
+    await putEntry({...e, rideId});
+    xf.dispatch('plan:matched', {entryId, rideId, name: e.workout?.meta?.name || e.name || ''});
 }
 
 function structuredCloneSafe(x) {

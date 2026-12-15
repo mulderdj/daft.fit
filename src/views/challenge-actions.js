@@ -278,7 +278,7 @@ async function completedBy(id) {
   // Ensure joined multi-ride totals/blocks are up to date first
   if (challenges.joinedChallenges().some((j) => j.challenge.spec?.block.kind === 'totals' || j.challenge.rules.minSessions !== undefined)) {
     const entries = await loadEntriesForGrading({ maxRides: 90 });
-    await challenges.autoGradeRides(entries);
+    xf.dispatch('challenges:graded', await challenges.autoGradeRides(entries));
   }
 
   const publishedCoords = new Set(
@@ -638,6 +638,8 @@ async function refreshActiveProgress() {
   if (!challenges.joinedChallenges().length) return { newlyEarned: [], progress: {} };
   const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(challenges.joinedChallenges()) });
   const res = await challenges.autoGradeRides(entries);
+  // medals and bests for the notifications (notify/sources.js)
+  xf.dispatch('challenges:graded', res);
   if (res.newlyEarned.length) xf.dispatch('challenges:changed', Date.now());
   await installQuestStages(challenges).catch(() => 0);
   return res;
