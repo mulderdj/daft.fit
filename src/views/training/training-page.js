@@ -63,6 +63,7 @@ const PROGRESS_CARDS = [
     ['curve', '<curve-card class="card"></curve-card>', 'cycling', 'cycling'],
     ['model', '<model-card class="card"></model-card>', 'cycling', 'cycling'],
     ['profile', '<profile-card class="card"></profile-card>', 'cycling', 'cycling'],
+    ['cp-trend', '<cp-trend-card class="card"></cp-trend-card>', 'cycling', 'cycling'],
     ['durability', '<durability-card class="card"></durability-card>', 'cycling', 'cycling'],
     ['health', '<health-card class="card tp-health" hidden></health-card>', 'health', ''],
     ['readiness-perf', '<readiness-perf-card class="card"></readiness-perf-card>', 'health cycling', 'cycling'],

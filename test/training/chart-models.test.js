@@ -334,6 +334,18 @@ describe('CP and W′ trend chart', () => {
         expect(empty.more[0]).toMatch(/Not enough 2–20 min efforts/);
     });
 
+    test('the Progress card: a year (opening on 24 weeks), CP in W/kg with a weight', () => {
+        const {model, readout} = cpTrendChart({today: '2026-11-22', trend, weight: 80}, {}, {unit: 'wkg', year: true});
+        expect(model.ranges.map(r => r[0])).toEqual(['12w', '24w', '52w']);
+        expect(model.defaultRange).toBe('24w');
+        expect(model.series[0].values).toEqual([null, 3.25, 3.35]);
+        expect(model.yFormat(3.25)).toBe('3.25');
+        expect(readout(2).rows[0]).toMatchObject({value: '3.35 W/kg', note: '268 W'});
+        // without a weight: watts
+        expect(cpTrendChart({today: '2026-11-22', trend}, {}, {unit: 'wkg', year: true}).model.series[0].values).toEqual([null, 260, 268]);
+        expect(cpTrendChart({today: '2026-11-22', trend}, {}).model.yFormat(162.5)).toBe('162.5 W');
+    });
+
     test('returns an empty model when no week can be fitted', () => {
         const {model} = cpTrendChart({today: '2026-11-22', summaries: []}, {});
         expect(model.x).toEqual([]);
