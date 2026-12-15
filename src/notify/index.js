@@ -8,6 +8,7 @@
 //              'settings/<section>' or a page name
 //       tag    the same tag replaces the notification before it
 //       id     the event: told once, ever (the seen ledger)
+//       toldInApp  the app shows its own message for it: no toast in front
 //     -> 'off' | 'seen' | 'here' | 'toast' | 'system' | 'none'
 //   ensurePermission()     asks the platform when it hasn't been asked; the state
 //   permissionState()      'granted' | 'denied' | 'default' | 'unsupported'
@@ -24,7 +25,7 @@ import { LocalStorageItem } from '../storage/local-storage.js';
 import { KINDS, notifySettings, seen } from './settings.js';
 
 /** @typedef {import('./settings.js').NotifyKind} NotifyKind */
-/** @typedef {{kind: NotifyKind, title: string, body?: string, open?: string, tag?: string, id?: string}} Notice */
+/** @typedef {{kind: NotifyKind, title: string, body?: string, open?: string, tag?: string, id?: string, toldInApp?: boolean}} Notice */
 /** @typedef {'granted' | 'denied' | 'default' | 'unsupported'} PermissionState */
 /**
  * @typedef {{
@@ -127,8 +128,8 @@ function androidBackend(plugin) {
         async show(n) {
             try {
                 await channels();
-                await plugin.show({kind: n.kind, title: n.title, body: n.body ?? '', open: n.open ?? '', tag: n.tag ?? n.id ?? `${n.kind}-${Date.now()}`});
-                return true;
+                const r = await plugin.show({kind: n.kind, title: n.title, body: n.body ?? '', open: n.open ?? '', tag: n.tag ?? n.id ?? `${n.kind}-${Date.now()}`});
+                return r?.shown !== false;   // false: notifications blocked on the device
             } catch(e) {
                 console.warn(':notify :android', e);
                 return false;
@@ -187,7 +188,7 @@ async function notify(n) {
     if(!notifySettings.enabled(n.kind)) return 'off';
     if(n.id && !seen.add(`${n.kind}:${n.id}`)) return 'seen';
     if(inFront()) {
-        if(onPage(n.open)) return 'here';
+        if(n.toldInApp || onPage(n.open)) return 'here';
         const text = n.body ? `${n.title}: ${n.body}` : n.title;
         xf.dispatch('ui:toast', n.open && pageOf(n.open)
             ? {text, actionLabel: t('notify.open'), onAction: () => openTarget(n.open), duration: 8000}

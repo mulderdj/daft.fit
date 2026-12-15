@@ -96,6 +96,17 @@ describe('notify()', () => {
         expect(b.shown).toHaveLength(0);
     });
 
+    test('in front: no toast for what the app tells itself (toldInApp)', async () => {
+        useNotifyBackend({backend: fakeBackend()});
+        setVisible(true);
+        document.hasFocus = () => true;
+        const toasts = [];
+        const l = xf.sub('ui:toast', p => toasts.push(p));
+        expect(await notify({kind: 'circle', title: 'Ann named you', open: 'circles', toldInApp: true})).toBe('here');
+        xf.unsub('ui:toast', l);
+        expect(toasts).toHaveLength(0);
+    });
+
     test('the circles page is the circle feed, not My feed', () => {
         xf.dispatch('db:page', {page: 'training'});
         localStorage.clear();
@@ -181,5 +192,11 @@ describe('platform choice', () => {
         expect(plugin.show).toHaveBeenCalledWith({kind: 'challenge', title: 'Medal earned: Gold', body: '', open: 'challenges', tag: 'medal-x'});
         await notify({kind: 'sync', title: 'Synced'});
         expect(plugin.setChannels).toHaveBeenCalledTimes(1);
+    });
+
+    test('Android: blocked on the device is not told as shown', async () => {
+        const plugin = {setChannels: jest.fn(async () => {}), show: jest.fn(async () => ({shown: false}))};
+        useNotifyBackend({backend: pickBackend({android: true, plugin})});
+        expect(await notify({kind: 'sync', title: 'Synced'})).toBe('none');
     });
 });

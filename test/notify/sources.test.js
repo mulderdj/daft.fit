@@ -51,6 +51,13 @@ describe('circleNews', () => {
     test('only after the mark', () => {
         expect(circleNews({posts: [mine, ann], comments, reactions, isMine, since: 215}).map(x => x.type)).toEqual(['kudos']);
     });
+
+    test('posts and comments naming me are left to the mention notice', () => {
+        const named = {...ann, mentions: [ME]};
+        const k = new Map([[on, [{id: 'k4', on, author: ANN, by: 'Ann', createdAt: 250, text: '@Me look', mentions: [ME]}]]]);
+        const mentionsMe = (x) => Array.isArray(x.mentions) && x.mentions.includes(ME);
+        expect(circleNews({posts: [mine, named], comments: k, reactions: new Map(), isMine, since: 0, mentionsMe})).toEqual([]);
+    });
 });
 
 describe('newBests', () => {

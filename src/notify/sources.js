@@ -32,11 +32,12 @@ const SYNC_SETTLE_MS = 4000;
 /** @typedef {{id: string, type: 'post' | 'comment' | 'kudos', by: string, circle: string, at: number}} CircleNews */
 
 /**
- * What others did in the rider's circles after `since` (seconds).
- * @param {{posts: any[], comments: Map<string, any[]>, reactions: Map<string, any[]>, isMine: (x: any) => boolean, since: number}} o
+ * What others did in the rider's circles after `since` (seconds). Posts and
+ * comments naming the rider are left out: they are told as mentions.
+ * @param {{posts: any[], comments: Map<string, any[]>, reactions: Map<string, any[]>, isMine: (x: any) => boolean, since: number, mentionsMe?: (x: any) => boolean}} o
  * @returns {CircleNews[]}
  */
-function circleNews({posts, comments, reactions, isMine, since}) {
+function circleNews({posts, comments, reactions, isMine, since, mentionsMe = () => false}) {
     /** @type {CircleNews[]} */
     const out = [];
     const coordOf = (/** @type {any} */ p) => { try { return circlePostCoordinate(p); } catch { return ''; } };
@@ -45,13 +46,13 @@ function circleNews({posts, comments, reactions, isMine, since}) {
     const mine = new Set(posts.filter(isMine).map(coordOf));
     for(const [on, list] of comments) if(list.some(isMine)) mine.add(on);
     for(const p of posts) {
-        if(isMine(p) || !(p.createdAt > since)) continue;
+        if(isMine(p) || !(p.createdAt > since) || mentionsMe(p)) continue;
         out.push({id: `post:${p.eventId ?? coordOf(p)}`, type: 'post', by: p.by ?? '', circle: p.circle, at: p.createdAt});
     }
     for(const [on, list] of comments) {
         if(!mine.has(on)) continue;
         for(const c of list) {
-            if(isMine(c) || !(c.createdAt > since) || !String(c.text ?? '').trim()) continue;
+            if(isMine(c) || !(c.createdAt > since) || !String(c.text ?? '').trim() || mentionsMe(c)) continue;
             out.push({id: `comment:${c.id}`, type: 'comment', by: c.by ?? '', circle: byCoord.get(on)?.circle ?? '', at: c.createdAt});
         }
     }
@@ -200,19 +201,25 @@ function startNotifySources(deps = {}) {
 
     // circles: news since the last look (at most two days back); the first look only sets the mark
     async function scanCircles() {
-        const {shareCircles} = await backend();
+        const {shareCircles, daftBackend} = await backend();
         const st = notifyState.get();
         const nowS = Math.floor(now() / 1000);
         if(typeof st.circleSince !== 'number') { notifyState.set({circleSince: nowS}); return; }
         const since = Math.max(st.circleSince, nowS - CIRCLE_WINDOW_S);
         const posts = [...(shareCircles.rides?.() ?? []), ...(shareCircles.notes?.() ?? [])];
         const all = circleNews({posts, comments: shareCircles.comments?.() ?? new Map(), reactions: shareCircles.reactions?.() ?? new Map(),
-            isMine: (/** @type {any} */ x) => shareCircles.isMine(x), since});
+            isMine: (/** @type {any} */ x) => shareCircles.isMine(x), since, mentionsMe: mentionsOf(daftBackend)});
         const fresh = all.filter(x => seen.add(`circle:${x.id}`));
         notifyState.set({circleSince: Math.max(st.circleSince, ...all.map(x => x.at))});
         if(!fresh.length) return;
         const name = (/** @type {string} */ id) => shareCircles.get?.(id)?.name ?? '';
         await notify({kind: 'circle', ...circleNotice(fresh, name), open: 'circles', tag: 'circle'});
+    }
+    /** the rider named in a post or comment (told by circles:mentioned) @param {any} b */
+    function mentionsOf(b) {
+        let me = '';
+        try { me = b?.identity?.ensureIdentity?.()?.pubkey ?? ''; } catch { /* no key open */ }
+        return (/** @type {any} */ x) => !!me && Array.isArray(x?.mentions) && x.mentions.includes(me);
     }
     const circles = () => { scanCircles().catch(e => console.warn(':notify :circles', e)); };
     xf.sub('circles:changed', circles, signal);
@@ -220,7 +227,9 @@ function startNotifySources(deps = {}) {
         for(const m of named ?? []) {
             const key = (() => { try { return circlePostCoordinate(m.post); } catch { return ''; } })();
             notify({kind: 'circle', id: `mention:${key}:${m.post?.createdAt ?? ''}:${m.by}`, title: t('notify.circle.mention', {name: m.by || t('beacon.someone')}),
-                body: m.post?.title ?? '', open: 'circles', tag: `mention-${key}`});
+                body: m.post?.title ?? '', open: 'circles', tag: `mention-${key}`,
+                // in front, mentions.js shows its own message
+                toldInApp: true});
         }
     }, signal);
     // new circle posts arrive when the feed asks: ask now and then while the app runs
