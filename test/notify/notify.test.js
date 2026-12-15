@@ -7,7 +7,7 @@ jest.mock('../../src/platform/index.js', () => ({get platform() { return mockPla
 import { xf } from '../../src/functions.js';
 import { setLocale } from '../../src/i18n/index.js';
 import {
-    notify, notifySettings, seen, ensurePermission, permissionState, pickBackend, useNotifyBackend, openTarget, onPage,
+    notify, askOnce, notifySettings, seen, ensurePermission, permissionState, pickBackend, useNotifyBackend, openTarget, onPage,
 } from '../../src/notify/index.js';
 import { validTime, SEEN_MAX } from '../../src/notify/settings.js';
 
@@ -198,5 +198,33 @@ describe('platform choice', () => {
         const plugin = {setChannels: jest.fn(async () => {}), show: jest.fn(async () => ({shown: false}))};
         useNotifyBackend({backend: pickBackend({android: true, plugin})});
         expect(await notify({kind: 'sync', title: 'Synced'})).toBe('none');
+    });
+});
+
+describe('askOnce', () => {
+    const plugin = () => ({
+        setChannels: jest.fn(async () => {}),
+        checkPermissions: jest.fn(async () => ({notifications: 'prompt'})),
+        requestPermissions: jest.fn(async () => ({notifications: 'granted'})),
+    });
+
+    test('on Android it asks once per device while a kind is on', async () => {
+        mockPlatform.android = true;
+        const p = plugin();
+        useNotifyBackend({backend: pickBackend({android: true, plugin: p})});
+        expect(await askOnce()).toBe(true);
+        expect(await askOnce()).toBe(false);
+        expect(p.requestPermissions).toHaveBeenCalledTimes(1);
+    });
+
+    test('never on the web, and not with everything switched off', async () => {
+        useNotifyBackend({backend: fakeBackend()});
+        expect(await askOnce()).toBe(false);
+        mockPlatform.android = true;
+        notifySettings.set({on: false});
+        const p = plugin();
+        useNotifyBackend({backend: pickBackend({android: true, plugin: p})});
+        expect(await askOnce()).toBe(false);
+        expect(p.requestPermissions).not.toHaveBeenCalled();
     });
 });

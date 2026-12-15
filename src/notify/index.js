@@ -178,6 +178,24 @@ async function ensurePermission() {
     return b ? b.request() : 'unsupported';
 }
 
+const ASKED_KEY = 'daft:notify:asked.v1';
+
+/**
+ * Once per device on Android: asks for permission while any notification is
+ * switched on and it was never asked. Android 13+ starts with none, and every
+ * kind is on by default, so the switches alone would never ask.
+ * @returns {Promise<boolean>} whether it asked
+ */
+async function askOnce() {
+    if(!platform.android) return false;
+    try { if(localStorage.getItem(ASKED_KEY)) return false; } catch { return false; }
+    if(!KINDS.some(k => notifySettings.enabled(k))) return false;
+    if(await permissionState() !== 'default') return false;
+    try { localStorage.setItem(ASKED_KEY, '1'); } catch { /* still ask */ }
+    await ensurePermission();
+    return true;
+}
+
 /**
  * Tells the rider, or not (see the top of this file).
  * @param {Notice} n
@@ -202,5 +220,5 @@ async function notify(n) {
 // Android: the channels' names follow the language
 onLocaleChange?.(() => { if(backend?.name === 'android') backend = undefined; });
 
-export { notify, ensurePermission, permissionState, openTarget, pickBackend, useNotifyBackend, onPage, pageOf, webBackend, androidBackend };
+export { notify, askOnce, ensurePermission, permissionState, openTarget, pickBackend, useNotifyBackend, onPage, pageOf, webBackend, androidBackend };
 export { notifySettings, seen, notifyState, KINDS } from './settings.js';
