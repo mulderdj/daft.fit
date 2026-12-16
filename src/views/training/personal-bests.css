@@ -7,10 +7,14 @@
 
 .pb-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
     gap: var(--line-w);
     margin: 0 0 var(--space-2);
     padding: var(--line-w);
+}
+/* a phone: three to a row, so the date or the gain fits its cell */
+@media (max-width: 599px) {
+    .pb-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .pb-cell {
     display: flex;
@@ -18,7 +22,7 @@
     align-items: flex-start;
     gap: 2px;
     min-width: 0;
-    padding: var(--space-1);
+    padding: var(--space-2);
     border: 0;
     border-radius: 0;
     background: var(--surface);
@@ -39,7 +43,7 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-.pb-cell__new { width: 1.1em; height: 1.1em; margin-right: 2px; vertical-align: -0.2em; fill: var(--accent-fill); }
+.pb-cell__new { display: inline-block; width: 1.1em; height: 1.1em; margin-right: 2px; vertical-align: -0.2em; fill: var(--accent-fill); }
 .pb-cell__sub { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pb-cell__sub--gain { color: var(--good); }
 

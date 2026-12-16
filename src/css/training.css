@@ -603,7 +603,7 @@ uplot-card, .uc-card { position: relative; overflow: visible; }
 .uc-plot .uplot { font-family: var(--font-text); }
 .uc-plot .u-select { background: color-mix(in srgb, var(--accent-fill) 18%, transparent); }
 .uc-plot .u-cursor-x { border-right: 1px dashed var(--muted); }
-.uc-empty { padding: var(--space-3) 0; }
+.uc-empty { padding: var(--space-3); }
 
 .uc-tip { min-width: 180px; }
 .uc-tip__title { font-weight: var(--weight-bold); margin-bottom: var(--space-1); }

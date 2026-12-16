@@ -210,6 +210,19 @@ describe('<live-chart> with uPlot', () => {
         expect(el.plot).toBeTruthy();
     });
 
+    test('a theme change while hidden rebuilds the plot once it is shown again', async () => {
+        const el = mount();
+        const firstPlot = el.plot;
+        const rect = (width, height) => () => ({left: 0, top: 0, right: width, bottom: height, width, height, x: 0, y: 0});
+        el.$plot.getBoundingClientRect = rect(0, 0);
+        document.body.className = 'outdoor-theme';
+        await Promise.resolve();
+        el.$plot.getBoundingClientRect = rect(640, 200);
+        observed.at(-1).cb([]);
+        expect(el.plot).toBeTruthy();
+        expect(el.plot).not.toBe(firstPlot);
+    });
+
     test('showTip displays formatted values and hides when cursor leaves', () => {
         session.push({power: 275, heartRate: 162, cadence: 92, target: 260, interval: 0});
         const el = mount();

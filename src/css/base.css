@@ -935,12 +935,10 @@ rider-menu {
     bottom: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px) + var(--space-3));
     z-index: calc(var(--z-bar) + 1);
     transform: translateX(-50%);
-    padding: var(--space-2) var(--space-3);
-    border: var(--line-w) solid var(--line-strong);
-    border-radius: var(--radius-m);
-    background-color: var(--surface);
     transition: opacity var(--ease), transform var(--ease), visibility 0s;
 }
+/* they float over the tiles without a box: each is solid, to stay readable on the numbers */
+.app-bar[data-page="home"] .control--btn:not(#watch-start, [data-armed="1"]) { background-color: var(--surface-2); }
 /* the tab menu (≡, riding on a phone) opens where they float: they step aside for it */
 .app-bar[data-page="home"][data-menu-open] .app-bar__controls,
 .app-bar[data-page="home"][data-controls="away"] .app-bar__controls:not(:focus-within) {
