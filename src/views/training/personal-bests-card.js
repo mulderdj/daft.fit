@@ -71,7 +71,12 @@ class PersonalBestsCard extends ToggleCard {
     emptyText() { return t('pb.empty'); }
     setup() {
         const summaries = this.data?.summaries ?? [];
-        this.sport = this.sport ?? (personalBests(summaries, {sport: 'run'}).length ? 'run' : 'ride');
+        // until the rider picks one: running if it has any best, else cycling (data
+        // keeps arriving while activities are read, so this is worked out again each time)
+        if(!this.sportPicked) {
+            const has = sport => ['distance', 'duration'].some(basis => personalBests(summaries, {sport, basis}).length);
+            this.sport = has('run') || !has('ride') ? 'run' : 'ride';
+        }
         this.basis = this.basis ?? 'distance';
         this.period = this.period ?? 'all';
     }
@@ -84,7 +89,7 @@ class PersonalBestsCard extends ToggleCard {
     }
     onHeadClick(e) {
         const sp = e.target.closest('[data-sport]');
-        if(sp) { this.sport = sp.dataset.sport; this.pick = null; this.rebuild(); return; }
+        if(sp) { this.sport = sp.dataset.sport; this.sportPicked = true; this.pick = null; this.rebuild(); return; }
         const ba = e.target.closest('[data-basis]');
         if(ba) { this.basis = ba.dataset.basis; this.pick = null; this.rebuild(); return; }
         const pd = e.target.closest('[data-period]');

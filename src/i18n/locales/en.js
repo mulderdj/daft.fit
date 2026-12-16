@@ -761,7 +761,7 @@ export const en = Object.freeze({
     'pb.best': 'Best',
     'pb.set': 'Set',
     'pb.gain': 'Gain',
-    'pb.empty': 'No personal bests yet.',
+    'pb.empty': "No personal bests yet. They appear as your activities are read.",
     'pb.note': 'Fastest times over distances and best pace or power over durations, from activities you have opened (that reads their file). Pick a row to see how it progressed.',
     'training.paceCurve': 'Pace curve',
     'training.paceCurveEmpty': 'Runs whose file has been read show up here (grade-adjusted pace).',

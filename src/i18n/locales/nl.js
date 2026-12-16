@@ -761,7 +761,7 @@ export const nl = Object.freeze({
     'pb.best': 'Record',
     'pb.set': 'Behaald',
     'pb.gain': 'Winst',
-    'pb.empty': 'Nog geen persoonlijke records.',
+    'pb.empty': "Nog geen persoonlijke records. Ze verschijnen naarmate je activiteiten worden gelezen.",
     'pb.note': 'Snelste tijden over afstanden en beste tempo of vermogen over tijdsduren, uit activiteiten die je hebt geopend (dat leest hun bestand). Kies een rij om de vooruitgang te zien.',
     'training.paceCurve': 'Tempocurve',
     'training.paceCurveEmpty': 'Looptrainingen waarvan het bestand is ingelezen verschijnen hier (helling-gecorrigeerd tempo).',

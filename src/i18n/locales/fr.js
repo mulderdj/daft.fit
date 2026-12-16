@@ -761,7 +761,7 @@ export const fr = Object.freeze({
     'pb.best': 'Record',
     'pb.set': 'Établi',
     'pb.gain': 'Gain',
-    'pb.empty': 'Pas encore de records personnels.',
+    'pb.empty': "Pas encore de records personnels. Ils apparaissent à mesure que vos activités sont lues.",
     'pb.note': 'Meilleurs temps sur des distances, meilleure allure ou puissance sur des durées, d’après les activités ouvertes (leur fichier est lu). Choisissez une ligne pour voir sa progression.',
     'training.paceCurve': 'Courbe d\'allure',
     'training.paceCurveEmpty': 'Les courses dont le fichier a été lu apparaissent ici (allure ajustée à la pente).',
