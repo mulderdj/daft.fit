@@ -23,8 +23,8 @@
 .settings__heading {
     margin: var(--space-1) 0 var(--space-2);
     color: var(--muted);
-    font-size: 0.85em;
-    letter-spacing: 0.04em;
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
     text-transform: uppercase;
 }
 
@@ -337,9 +337,9 @@ details.device-card[open] .device-card--chevron {
 
 .source-switch--label {
     color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    line-height: 1.2;
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -378,7 +378,7 @@ battery-level {
     width: 26px;
     height: 13px;
     border: var(--focus-w) solid transparent;
-    border-radius: 3px;
+    border-radius: var(--radius-s);
 }
 
 battery-level:not(.ok):not(.low):not(.critical) {
@@ -632,7 +632,6 @@ battery-level.critical::before { background-color: var(--danger); }
         padding: var(--space-2) var(--space-3);
         border-color: transparent;
         background-color: transparent;
-        box-shadow: none;
     }
 
     .settings__index .you__row:hover {
@@ -676,8 +675,8 @@ battery-level.critical::before { background-color: var(--danger); }
     padding-top: var(--space-3);
     border-top: var(--line-w) solid var(--line);
     color: var(--accent);
-    font-size: var(--text-m);
-    font-weight: var(--weight-bold);
+    font-size: var(--text-l);
+    font-weight: var(--weight-display);
 }
 
 /* a part that opens the section needs no line above it */
@@ -796,9 +795,9 @@ connectors-settings {
 .connector-card__title {
     margin: 0;
     color: var(--ink);
-    font-size: var(--text-m);
-    font-weight: var(--weight-bold);
-    line-height: 1.2;
+    font-size: var(--text-l);
+    font-weight: var(--weight-display);
+    line-height: 1.1;
 }
 
 .connector-card__subtitle {
@@ -816,9 +815,8 @@ connectors-settings {
     border-radius: var(--radius-pill);
     background-color: var(--surface);
     color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-bold);
-    letter-spacing: 0.03em;
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
     text-transform: uppercase;
     white-space: nowrap;
 }
@@ -851,7 +849,7 @@ connectors-settings {
 
 /* Data sources: a choice for each measurement two connected sensors give (data-sources.js) */
 .data-sources { display: grid; gap: var(--space-2); margin-bottom: var(--space-3); }
-.data-sources__title { margin: 0; font-size: var(--text-m); font-weight: var(--weight-bold); }
+.data-sources__title { margin: 0; font-size: var(--text-l); font-weight: var(--weight-display); }
 .data-sources__none { margin: 0; color: var(--muted); font-size: var(--text-s); }
 .data-sources__set { display: grid; gap: var(--space-1); margin: 0; padding: 0; border: 0; }
 .data-sources__set legend { margin-bottom: var(--space-1); padding: 0; color: var(--muted); font-size: var(--text-s); font-weight: var(--weight-bold); }
@@ -929,8 +927,9 @@ connectors-settings {
 
 .connector-field__label {
     color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
 }
 
 .connector-field__input {
