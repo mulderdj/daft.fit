@@ -107,8 +107,8 @@ body:has(#home-page.active)::before { display: none; }
 }
 
 .page-title {
-    font-size: var(--text-xl);
-    font-weight: var(--weight-black);
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-display);
     margin-bottom: var(--space-2);
 }
 
@@ -121,7 +121,7 @@ body:has(#home-page.active)::before { display: none; }
     }
 
     .page-title {
-        font-size: var(--text-2xl);
+        font-size: 40px;
         margin-bottom: var(--space-3);
     }
 }
@@ -204,9 +204,8 @@ body:has(#home-page.active)::before { display: none; }
     min-width: 14rem;
     padding: var(--space-2);
     background-color: var(--surface);
-    border: var(--line-w) solid var(--line);
+    border: var(--line-w) solid var(--line-strong);
     border-radius: var(--radius-m);
-    box-shadow: var(--shadow);
 }
 
 .kind-menu[hidden] {
@@ -261,7 +260,10 @@ body:has(#home-page.active)::before { display: none; }
 .kind-menu__title {
     margin: 0;
     padding: var(--space-1) var(--space-3);
-    font-weight: 600;
+    color: var(--muted);
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
 }
 
 .kind-menu__note {
@@ -424,6 +426,15 @@ rider-menu {
     color: var(--ink);
 }
 
+/* the page you are on: a bar on the edge of the tab bar, the same in every theme */
+.app-bar__tab.active::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--tab-row-h, 64px) - var(--tap)) / -2) var(--space-3) auto;
+    height: var(--stripe-w);
+    background-color: var(--accent);
+}
+
 .app-bar__tab-icon {
     flex: none;
     width: 22px;
@@ -457,8 +468,9 @@ rider-menu {
     border-radius: var(--radius-pill);
     background-color: var(--accent);
     color: var(--on-accent);
+    font-family: var(--font-mono);
     font-size: 10px;
-    font-weight: var(--weight-bold);
+    font-weight: 600;
     line-height: 16px;
     text-align: center;
 }
@@ -559,6 +571,7 @@ rider-menu {
 /* medium portrait tablet (600–899 px) on Ride page: name · controls · tabs */
 @media (min-width: 600px) and (max-width: 899px) and (min-height: 600px) {
     body[data-shell-page="home"] {
+        --tab-row-h: 68px;
         --app-bar-h: 68px;
     }
 
@@ -648,6 +661,12 @@ rider-menu {
 
     .app-bar__tab.active {
         background-color: var(--surface-2);
+    }
+
+    .app-bar__tab.active::before {
+        inset: 0 auto 0 0;
+        width: var(--stripe-w);
+        height: auto;
     }
 
     #menu .app-bar__tab--pinned {
@@ -779,9 +798,8 @@ rider-menu {
         grid-auto-columns: minmax(0, 1fr);
         padding: var(--space-2);
         background-color: var(--surface);
-        border: var(--line-w) solid var(--line);
+        border: var(--line-w) solid var(--line-strong);
         border-radius: var(--radius-m);
-        box-shadow: var(--shadow);
     }
 
     .app-bar[data-page="home"][data-mode="riding"][data-menu-open] .app-bar__tab {
@@ -831,9 +849,8 @@ rider-menu {
         grid-auto-columns: minmax(0, 1fr);
         padding: var(--space-2);
         background-color: var(--surface);
-        border: var(--line-w) solid var(--line);
+        border: var(--line-w) solid var(--line-strong);
         border-radius: var(--radius-m);
-        box-shadow: var(--shadow);
     }
 
     .app-bar[data-mode="riding"][data-menu-open] .app-bar__tab {
@@ -850,10 +867,10 @@ rider-menu {
     padding: 2px var(--space-2);
     border: var(--line-w) solid color-mix(in srgb, var(--warn) 45%, var(--line));
     border-radius: var(--radius-pill);
-    background-color: color-mix(in srgb, var(--surface) 88%, transparent);
+    background-color: var(--surface);
     color: var(--warn);
+    font: var(--type-label);
     font-size: 10px;
-    font-weight: var(--weight-bold);
     letter-spacing: 0.03em;
     text-transform: uppercase;
     white-space: nowrap;
@@ -867,7 +884,6 @@ rider-menu {
         right: auto;
         left: calc(var(--space-2) + env(safe-area-inset-left, 0px));
         bottom: calc(var(--app-bar-h) + env(safe-area-inset-bottom, 0px) + 4px);
-        opacity: 0.78;
     }
 }
 
@@ -914,12 +930,10 @@ rider-menu {
     z-index: calc(var(--z-bar) + 1);
     transform: translateX(-50%);
     padding: var(--space-2) var(--space-3);
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-pill);
-    background-color: color-mix(in srgb, var(--surface) 90%, transparent);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
-    backdrop-filter: blur(8px);
-    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s;
+    border: var(--line-w) solid var(--line-strong);
+    border-radius: var(--radius-m);
+    background-color: var(--surface);
+    transition: opacity var(--ease), transform var(--ease), visibility 0s;
 }
 /* the tab menu (≡, riding on a phone) opens where they float: they step aside for it */
 .app-bar[data-page="home"][data-menu-open] .app-bar__controls,
@@ -928,7 +942,7 @@ rider-menu {
     visibility: hidden;
     pointer-events: none;
     transform: translate(-50%, var(--space-3));
-    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+    transition: opacity var(--ease), transform var(--ease), visibility 0s linear 120ms;
 }
 @media (prefers-reduced-motion: reduce) {
     .app-bar[data-page="home"] .app-bar__controls,
