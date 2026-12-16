@@ -517,7 +517,7 @@ bikes-panel { display: block; margin-top: var(--space-4); }
     font: var(--type-label);
     letter-spacing: var(--track-label);
     text-transform: uppercase;
-    background: color-mix(in srgb, var(--accent, #2e86de) 18%, transparent); color: var(--text);
+    background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink);
 }
 .ch-tag--quiet { background: transparent; border: var(--line-w) solid var(--line); color: var(--muted); }
 .ch-qr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
@@ -531,13 +531,13 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .ch-dl dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .ch-sub { margin: var(--space-3) 0 var(--space-1); color: var(--muted); font: var(--type-label); letter-spacing: var(--track-label); text-transform: uppercase; }
 .ch-tabs { display: flex; gap: var(--space-1); flex-wrap: wrap; border-bottom: var(--line-w) solid var(--line); margin-bottom: var(--space-3); }
-.ch-tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-2) var(--space-3); color: var(--text-2, inherit); font: inherit; cursor: pointer; min-height: var(--tap); }
-.ch-tab[aria-selected="true"] { color: var(--text, inherit); border-bottom-color: var(--accent, currentColor); font-weight: 600; }
+.ch-tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-2) var(--space-3); color: var(--muted); font: inherit; cursor: pointer; min-height: var(--tap); }
+.ch-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 .ch-stages { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
 .ch-stages li { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-left: 3px solid var(--line); min-width: 0; }
 .ch-stages li > span { overflow-wrap: anywhere; }
-.ch-stages li.is-next { border-left-color: var(--accent, currentColor); }
-.ch-stages li.is-done { border-left-color: var(--ok, #27ae60); }
+.ch-stages li.is-next { border-left-color: var(--accent); }
+.ch-stages li.is-done { border-left-color: var(--good); }
 .cs-quest-list { list-style: decimal inside; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: var(--space-1); }
 .cs-quest-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .cs-quest-btns { display: flex; gap: var(--space-1); }
@@ -546,12 +546,12 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .cs-map { display: block; width: 100%; height: 220px; border-radius: var(--radius-s); overflow: hidden; }
 .ch-board { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .ch-board li { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); }
-.ch-board__rank { font-variant-numeric: tabular-nums; color: var(--text-muted, inherit); }
+.ch-board__rank { font-variant-numeric: tabular-nums; color: var(--muted); }
 .ch-board__who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-board__value { font-family: var(--font-num); font-size: var(--text-l); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
 challenge-standings { display: block; margin-top: var(--space-3, 12px); }
 challenge-efforts { display: block; margin-top: var(--space-3, 12px); }
-.ch-eff__trend { display: block; width: 100%; height: 72px; color: var(--accent, currentColor); }
+.ch-eff__trend { display: block; width: 100%; height: 72px; color: var(--accent); }
 .ch-eff__dot { fill: currentColor; }
 .ch-eff__dot--best { fill: var(--gold, #d4a017); stroke: currentColor; stroke-width: 1; }
 .ch-eff { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 320px; overflow-y: auto; }
@@ -559,22 +559,22 @@ challenge-efforts { display: block; margin-top: var(--space-3, 12px); }
 .ch-eff__value { font-family: var(--font-num); font-size: var(--text-l); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
 .ch-eff__gap { font-variant-numeric: tabular-nums; color: var(--muted, inherit); font-size: 0.9em; }
 .ch-det { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: var(--space-2, 8px) 0 0; font-size: 0.9em; }
-.ch-det dt { color: var(--text-muted, inherit); }
+.ch-det dt { color: var(--muted); }
 .ch-det dd { margin: 0; overflow-wrap: anywhere; }
 .ch-det-desc { margin: 0 0 var(--space-2, 8px); }
 challenge-details { display: block; margin-top: var(--space-2, 8px); }
-.elev-svg { display: block; width: 100%; height: 96px; color: var(--text-muted, inherit); margin-top: var(--space-2, 8px); }
-.cs-crop input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent, #2e86de); }
-.cs-crop output { font-variant-numeric: tabular-nums; color: var(--text-muted, inherit); }
+.elev-svg { display: block; width: 100%; height: 96px; color: var(--muted); margin-top: var(--space-2, 8px); }
+.cs-crop input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent); }
+.cs-crop output { font-variant-numeric: tabular-nums; color: var(--muted); }
 /* the worm: its width, and the organiser's own rides tried in it */
-.cs-worm input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent, #2e86de); }
-.cs-worm output { font-variant-numeric: tabular-nums; color: var(--text-muted, inherit); }
+.cs-worm input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent); }
+.cs-worm output { font-variant-numeric: tabular-nums; color: var(--muted); }
 .cs-tries { display: grid; gap: var(--space-1, 4px); margin: var(--space-2, 8px) 0 0; }
 .cs-try { display: grid; gap: 2px; width: 100%; min-height: var(--tap); padding: var(--space-1, 4px) var(--space-2, 8px); border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius-s); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.cs-try.is-pass { border-left-color: var(--good, #00CC99); }
-.cs-try.is-miss { border-left-color: #e5484d; }
+.cs-try.is-pass { border-left-color: var(--good); }
+.cs-try.is-miss { border-left-color: var(--danger); }
 .cs-try[aria-pressed="true"] { background: var(--surface-2, rgba(127, 127, 127, .15)); }
-.cs-try span { color: var(--text-muted, inherit); font-size: var(--text-s, .875rem); }
+.cs-try span { color: var(--muted); font-size: var(--text-s, .875rem); }
 .ch-trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-2); }
 .ch-trophy { padding: var(--space-3); border: var(--line-w) solid var(--line); border-radius: var(--radius-s); min-width: 0; }
 .ch-trophy__head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
@@ -583,14 +583,14 @@ challenge-details { display: block; margin-top: var(--space-2, 8px); }
 .ch-steps { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-3); padding: 0; list-style: none; counter-reset: step; font-size: var(--text-s); color: var(--muted); }
 .ch-steps li { counter-increment: step; }
 .ch-steps li::before { content: counter(step) ". "; }
-.ch-steps li[aria-current="step"] { color: var(--text); font-weight: var(--weight-bold); }
+.ch-steps li[aria-current="step"] { color: var(--ink); font-weight: var(--weight-bold); }
 .ch-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--space-2); margin-bottom: var(--space-3); }
 .ch-template {
     display: grid; gap: var(--space-1); text-align: left; padding: var(--space-3); min-height: var(--tap);
     border: var(--line-w) solid var(--line); border-radius: var(--radius-s); background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
 .ch-template small { color: var(--muted); }
-.ch-template:hover, .ch-template:focus-visible { border-color: var(--accent, #2e86de); }
+.ch-template:hover, .ch-template:focus-visible { border-color: var(--accent); }
 .ch-designer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 @media (min-width: 720px) { .ch-designer { grid-template-columns: 180px minmax(0, 1fr); align-items: start; } }
 .ch-preview { display: grid; justify-items: center; gap: var(--space-1); text-align: center; overflow-wrap: anywhere; }
@@ -602,8 +602,8 @@ challenge-details { display: block; margin-top: var(--space-2, 8px); }
 .ch-form .rm--choices:not(.ch-shapes):not(.ch-colors) legend { flex-basis: 100%; }
 .ch-shape, .ch-color { position: relative; display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap); cursor: pointer; border-radius: var(--radius-s); }
 .ch-shape input, .ch-color input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.ch-shape:has(input:checked), .ch-color:has(input:checked) { outline: 2px solid var(--accent, #2e86de); outline-offset: 1px; }
-.ch-shape:has(input:focus-visible), .ch-color:has(input:focus-visible) { outline: 2px dashed var(--accent, #2e86de); }
+.ch-shape:has(input:checked), .ch-color:has(input:checked) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ch-shape:has(input:focus-visible), .ch-color:has(input:focus-visible) { outline: 2px dashed var(--accent); }
 .ch-color::after { content: ""; width: 26px; height: 26px; border-radius: var(--radius-s); background: var(--c); border: 1px solid var(--line); }
 .ch-slider span { display: flex; justify-content: space-between; gap: var(--space-2); }
 .ch-slider input[type="range"] { width: 100%; min-height: var(--tap); }
@@ -710,7 +710,7 @@ challenge-studio { display: block; min-width: 0; }
         min-height: 100vh;
         background: #fff;
         color: #111;
-        font: 600 20px var(--font-ui, sans-serif);
+        font: 600 20px var(--font-text);
         text-align: center;
     }
     body.is-printing-qr > .daft-print-qr svg {

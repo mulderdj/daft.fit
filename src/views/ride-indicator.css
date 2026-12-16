@@ -14,7 +14,7 @@ ride-indicator.ri {
     user-select: none;
     container-type: inline-size;
     border-left: var(--stripe-w) solid var(--ri-color, var(--line));
-    transition: border-color 180ms ease;
+    transition: border-color var(--ease);
 }
 
 ride-indicator.ri:focus-visible {
@@ -126,7 +126,7 @@ ride-indicator.ri:focus-visible {
     border-radius: var(--radius-pill);
     background-color: var(--ink);
     box-shadow: 0 0 0 2px var(--surface);
-    transition: left 160ms ease;
+    transition: left var(--ease);
 }
 
 .ri-bar__target {
@@ -175,7 +175,7 @@ ride-indicator.ri:focus-visible {
 .ri-arc__dot {
     stroke: var(--surface);
     stroke-width: 2.5;
-    transition: cx 160ms ease, cy 160ms ease;
+    transition: cx var(--ease), cy var(--ease);
 }
 
 .ri-arc__center {
@@ -218,7 +218,7 @@ ride-indicator.ri:focus-visible {
     height: 100%;
     border-radius: var(--radius-pill);
     background-color: var(--ri-color, var(--accent));
-    transition: width 160ms ease;
+    transition: width var(--ease);
 }
 
 .ri-pill__target {

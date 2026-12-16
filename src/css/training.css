@@ -312,9 +312,12 @@
 .wc-grid dd,
 .hc-grid dd,
 .mc-values dd {
-    font-size: 30px;
+    font-size: var(--text-title);
     line-height: 1;
 }
+
+/* three across on a phone: long labels ("Vermoeidheid") need the width */
+.fc-numbers > div { padding-inline: var(--space-2); }
 
 .fc-numbers small {
     display: block;
@@ -502,7 +505,7 @@
     width: 14px;
     height: 3px;
     margin-right: var(--space-1);
-    border-radius: 2px;
+    border-radius: var(--radius-s);
     vertical-align: middle;
 }
 
@@ -595,7 +598,7 @@ uplot-card, .uc-card { position: relative; overflow: visible; }
 .uc-tip dl { display: grid; gap: 2px; margin: 0; }
 .uc-tip dl div { display: flex; justify-content: space-between; gap: var(--space-3); }
 .uc-tip dt { color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.uc-tip dt i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; }
+.uc-tip dt i { display: inline-block; width: 10px; height: 3px; border-radius: var(--radius-s); }
 .uc-tip dd { margin: 0; font-family: var(--font-num); font-weight: var(--weight-bold); text-align: right; }
 .uc-tip dd small { color: var(--muted); font-weight: var(--weight-regular); font-family: var(--font-text); }
 .uc-tip__more { margin-top: var(--space-1); color: var(--muted); font-size: var(--text-xs); }
