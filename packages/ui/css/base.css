@@ -44,13 +44,16 @@ pre,
 
 h1, h2, h3, h4 {
     margin: 0;
+    font-family: var(--font-display);
     font-weight: var(--weight-bold);
-    line-height: 1.2;
+    letter-spacing: var(--track-display);
+    line-height: 1.05;
 }
 
 th {
-    font-weight: var(--weight-medium);
-    letter-spacing: 0.02em;
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
 }
 
 p { margin: 0; }
