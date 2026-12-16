@@ -6,7 +6,7 @@
         "fullscreen", "fullscreen_exit", "home", "keep", "keep-fill", "keep_off", "keyboard_arrow_down", "list", "location_on", "lock",
         "lock_open", "memory", "menu", "more_vert", "my_location", "pause", "play_arrow",
         "radio_button_checked", "radio_button_unchecked", "remove", "save", "sensors", "settings", "share",
-        "skip_previous", "speed", "splitscreen", "sports_esports", "spo2", "stop", "thumb_up", "timer",
+        "skip_previous", "speed", "splitscreen", "sports_esports", "spo2", "star-fill", "stop", "thumb_up", "timer",
         "toggle_off", "toggle_on-fill", "trending_up", "upload_file", "volume_down", "volume_off",
         "volume_up", "zoom_out"
     ]

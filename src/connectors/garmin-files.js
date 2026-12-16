@@ -19,7 +19,7 @@ import { rideSummary } from '../training/summary.js';
 import { localDay } from '../training/dates.js';
 import { GARMIN_FIT, IMPORTED_FIT, INTERVALS_FIT } from '../training/ride-files.js';
 import { isCycling, sameRide } from '../training/merge.js';
-import { analyseRun, bestEfforts, isRunSport, RUN_VERSION } from '../analysis/run.js';
+import { analyseRun, bestEfforts, isRunSport, EFFORT_DISTANCES, RUN_VERSION } from '../analysis/run.js';
 
 // where a row's file comes from, by the row's source
 /** @type {Record<string, string>} */
@@ -110,7 +110,7 @@ function summaryWithFit(row, bytes, profile = {}, telemetrySource = FILE_SOURCES
                     bestRunPower: run.bestRunPower,
                     runPowerDevice: Object.keys(run.bestRunPower).length ? ride.device : null,
                     runVersion: RUN_VERSION,
-                    bestEfforts: bestEfforts(ride.samples),
+                    bestEfforts: bestEfforts(ride.samples, EFFORT_DISTANCES),
                     runDecoupling: run.decoupling,
                     movingSeconds: run.movingSeconds,
                 });

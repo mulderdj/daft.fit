@@ -37,7 +37,7 @@ const RUN_DURATIONS = [15, 30, 60, 120, 180, 300, 420, 600, 720, 900, 1200, 1800
 const EFFORT_DISTANCES = [400, 1000, 1609, 3000, 5000, 10000, 21097, 42195];
 // a run's fields (bestGap, bestPace, bestRunPower, ...) worked out again when stored with an older version
 // 3: Kalman + RTS smoothing on speed and altitude, 15 s / 30 s pace and power curves
-const RUN_VERSION = 3;
+const RUN_VERSION = 4;
 const SPIKE_WINDOW = 15;   // s
 const SPIKE_M = 8;         // m from the window's median
 const GRADE_UNKNOWN = 0.45;

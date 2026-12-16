@@ -20,7 +20,7 @@ describe('the defaults', () => {
         expect(RIDE_TILES.find(t => t.id === 'map')).toMatchObject({id: 'map', name: 'Map', size: 'large', graph: true});
     });
     test('every Training card once across phone, landscape and large', () => {
-        expect(D.training.large.cards.map(c => c.id)).toEqual(['readiness', 'form', 'week', 'health', 'calendar', 'volume', 'curve', 'model', 'profile', 'cp-trend', 'zones', 'ftp', 'efficiency', 'readiness-perf', 'decoupling', 'compliance', 'durability', 'weight', 'running', 'run-fitness', 'pace-curve', 'run-efficiency', 'run-load', 'run-form']);
+        expect(D.training.large.cards.map(c => c.id)).toEqual(['readiness', 'form', 'week', 'health', 'calendar', 'volume', 'curve', 'model', 'profile', 'cp-trend', 'zones', 'ftp', 'efficiency', 'readiness-perf', 'decoupling', 'compliance', 'durability', 'weight', 'running', 'run-fitness', 'pace-curve', 'run-efficiency', 'run-load', 'run-form', 'pbs']);
         expect(D.training.landscape.cards).toHaveLength(D.training.large.cards.length);
         expect(D.training.phone.cards.every(c => c.size === 'full')).toBe(true);
     });
@@ -38,7 +38,7 @@ describe('reading a saved layout & lossless v1 -> v2 migration', () => {
             expect(r.version).toBe(VERSION);
             expect(r.ride.phone.screens).toHaveLength(3);
             expect(r.ride.landscape.screens).toHaveLength(3);
-            expect(r.training.large.cards).toHaveLength(24);
+            expect(r.training.large.cards).toHaveLength(25);
         }
     });
     test('losslessly migrates version 1 layouts to version 2 and seeds landscape from saved phone screens', () => {
@@ -92,7 +92,7 @@ describe('reading a saved layout & lossless v1 -> v2 migration', () => {
     test('Training: unknown cards dropped, missing cards appended hidden', () => {
         const r = readLayout({version: 1, training: {large: {cards: [{id: 'ftp', size: 'full'}, {id: 'nope'}, {id: 'form', size: 'x', hidden: true}]}}});
         // cards added by updates (shown at once) are left out here: see below
-        const cards = r.training.large.cards.filter(c => !['readiness', 'model', 'profile', 'cp-trend', 'efficiency', 'readiness-perf', 'decoupling', 'compliance', 'durability', 'weight', 'running', 'run-fitness', 'pace-curve', 'run-efficiency', 'run-load', 'run-form'].includes(c.id));
+        const cards = r.training.large.cards.filter(c => !['readiness', 'model', 'profile', 'cp-trend', 'efficiency', 'readiness-perf', 'decoupling', 'compliance', 'durability', 'weight', 'running', 'run-fitness', 'pace-curve', 'run-efficiency', 'run-load', 'run-form', 'pbs'].includes(c.id));
         expect(cards.slice(0, 2)).toEqual([{id: 'ftp', size: 'full', hidden: false}, {id: 'form', size: 'narrow', hidden: true}]);
         expect(cards).toHaveLength(8);
         expect(cards.slice(2).every(c => c.hidden)).toBe(true);
@@ -104,7 +104,7 @@ describe('a card added by an update', () => {
         const saved = {version: 1, training: {large: {cards: ['form', 'week', 'health', 'calendar', 'volume', 'curve', 'zones', 'ftp'].map(id => ({id, size: 'narrow'}))}}};
         const cards = readLayout(saved).training.large.cards;
         expect(cards[0]).toMatchObject({id: 'readiness', hidden: false});
-        expect(cards).toHaveLength(24);
+        expect(cards).toHaveLength(25);
         // the rider model's cards too, after the power curve
         const ids = cards.filter(c => !c.hidden).map(c => c.id);
         expect(ids.indexOf('model')).toBe(ids.indexOf('curve') + 1);
