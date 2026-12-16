@@ -8,6 +8,7 @@
 import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { history } from '../training/history.js';
+import { riders } from '../riders.js';
 import { countable } from '../training/merge.js';
 import { currentModel } from '../training/rider-model.js';
 import { modelSettings } from '../training/rider-model-settings.js';
@@ -133,28 +134,11 @@ async function loadForGrading(id, knownSummary = null, { budget = null } = {}) {
  * The rides to grade, newest first. `downloads`: how many missing Garmin files
  * may be fetched (rides from `since` on), so imported rides count too.
  * `from`: rides that started earlier are left out (those without a start stay).
- * @param {{sport?: string, window?: any, maxRides?: number, downloads?: number, since?: number, from?: number}} [opts]
+ * `picked`: gradingCandidates already worked out.
+ * @param {{sport?: string, window?: any, maxRides?: number, downloads?: number, since?: number, from?: number, picked?: any}} [opts]
  */
-async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120, downloads = 0, since = 0, from = 0 } = {}) {
-  const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
-  const allCountable = countable(all);
-  const baseAthlete = await athleteNow();
-
-  const kept = all
-    .filter((s) => {
-      if (sport !== 'multisport') {
-        const fam = familyOf(s);
-        if (sport === 'cycling' && fam !== 'cycling') return false;
-        if (sport === 'running' && fam !== 'running') return false;
-      }
-      if (win?.kind === 'dates' && s.day && (s.day < win.from || s.day > win.to)) return false;
-      return true;
-    })
-    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0));
-  const counting = from > 0 ? kept.filter((s) => !(Number(s.start) > 0 && Number(s.start) < from)) : kept;
-  // the newest earlier ride when none can count: the grader gives no progress
-  // at all (not a zero) for no rides, so a just-joined challenge would show no bar
-  const candidates = (counting.length ? counting : kept.slice(0, 1)).slice(0, maxRides);
+async function loadEntriesForGrading({ sport = 'multisport', window: win = null, maxRides = 120, downloads = 0, since = 0, from = 0, picked = null } = {}) {
+  const { allCountable, baseAthlete, candidates } = picked ?? await gradingCandidates({ sport, window: win, maxRides, from });
 
   const entries = [];
   const budget = { left: downloads };
@@ -174,6 +158,34 @@ async function loadEntriesForGrading({ sport = 'multisport', window: win = null,
     });
   }
   return entries;
+}
+
+/**
+ * The rides loadEntriesForGrading reads, before any file is: the summaries
+ * they are picked from, the rider now and the picked rides, newest first.
+ * @param {{sport?: string, window?: any, maxRides?: number, from?: number}} [opts]
+ */
+async function gradingCandidates({ sport = 'multisport', window: win = null, maxRides = 120, from = 0 } = {}) {
+  const all = (await history.summaries().catch(() => [])).filter((s) => !s.hidden && !s.unreadable);
+  const allCountable = countable(all);
+  const baseAthlete = await athleteNow();
+
+  const kept = all
+    .filter((s) => {
+      if (sport !== 'multisport') {
+        const fam = familyOf(s);
+        if (sport === 'cycling' && fam !== 'cycling') return false;
+        if (sport === 'running' && fam !== 'running') return false;
+      }
+      if (win?.kind === 'dates' && s.day && (s.day < win.from || s.day > win.to)) return false;
+      return true;
+    })
+    .sort((a, b) => (b.start ?? 0) - (a.start ?? 0));
+  const counting = from > 0 ? kept.filter((s) => !(Number(s.start) > 0 && Number(s.start) < from)) : kept;
+  // the newest earlier ride when none can count: the grader gives no progress
+  // at all (not a zero) for no rides, so a just-joined challenge would show no bar
+  const candidates = (counting.length ? counting : kept.slice(0, 1)).slice(0, maxRides);
+  return { all, allCountable, baseAthlete, candidates };
 }
 
 /**
@@ -698,7 +710,16 @@ async function refreshActiveProgress() {
     return { ...lastGraded.res, newlyEarned: [] };
   }
   const joined = challenges.joinedChallenges();
-  const entries = await loadEntriesForGrading({ maxRides: 100, downloads: 10, since: countsSince(joined), from: gradingFrom(joined) });
+  const picked = await gradingCandidates({ maxRides: 100, from: gradingFrom(joined) });
+  // the same after the app starts again: no file read at all
+  const base = await gradingBase(picked, joined);
+  const kept = keptGrading(base, challenges);
+  if (kept) {
+    lastGraded = before !== null ? { key: before, res: kept, at: Date.now() } : null;
+    return { ...kept, newlyEarned: [] };
+  }
+  const since = countsSince(joined);
+  const entries = await loadEntriesForGrading({ downloads: 10, since, picked });
   const res = await challenges.autoGradeRides(entries);
   // medals and bests for the notifications (notify/sources.js)
   xf.dispatch('challenges:graded', res);
@@ -709,7 +730,83 @@ async function refreshActiveProgress() {
   const after = gradingKey(challenges);
   const announced = (/** @type {string | null} */ k) => k?.split(':')[0];
   lastGraded = before !== null && after !== null && announced(after) === announced(before) ? { key: after, res, at: Date.now() } : null;
+  // not with a file missing that may be downloaded next time, nor with a
+  // challenge left ungraded (its segment or workout not here yet)
+  const read = new Set(entries.map((e) => e.rideId));
+  const fetchable = picked.candidates.some((/** @type {any} */ s) => !read.has(String(s.id)) && Number(s.start ?? 0) >= since);
+  const allGraded = joined.every(({ challenge: c }) => (c.version === 2 && c.spec?.block?.kind === 'quest') || res.progress?.[c.coordinate]);
+  if (!fetchable && allGraded) keepGrading(base, challenges, res);
+  else keepGrading(null, challenges, res);
   return res;
+}
+
+const KEPT_GRADING = 'daft:challenge-grading';
+
+/** A short hash of a text (cyrb53). @param {string} text */
+function hashOf(text) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/** Raise when grading changes within one app version: a grading kept from before is then not used. */
+const GRADING_VERSION = 1;
+
+/**
+ * What a grading follows from, except the medals (its own grading adds
+ * those): the app, the rider, the day, the joined challenges, the rider's
+ * thresholds and model settings, every summary (the rides picked, and the CP
+ * and W' of their day), the plan and the workouts (a ride's workout when its
+ * file has none). A ride's file doesn't change under its id. Null when not known.
+ * @param {any} picked gradingCandidates @param {any[]} joined
+ */
+async function gradingBase(picked, joined) {
+  const rider = riders.current?.()?.id;
+  if (!rider || history.changeKey?.() == null) return null;
+  try {
+    const plan = await history.planEntries().catch(() => null);
+    return hashOf(JSON.stringify([
+      GRADING_VERSION, typeof __DAFT_APP_VERSION__ === 'string' ? __DAFT_APP_VERSION__ : '',
+      rider, new Date().toDateString(), joined, picked.baseAthlete, modelSettings.get(),
+      picked.candidates.map((/** @type {any} */ s) => s.id), picked.all, plan,
+      // without their ids: the library's own get new ones every start
+      (db.workouts ?? []).map((/** @type {any} */ { id, ...w }) => w),
+    ]));
+  } catch { return null; }
+}
+
+/** gradingBase with the medals now. @param {string | null} base @param {any} challenges */
+function durableGradingKey(base, challenges) {
+  if (!base) return null;
+  try {
+    const medals = (challenges.earned?.() ?? []).map((/** @type {any} */ e) => [e.coordinate, e.medal]);
+    return `${base}:${hashOf(JSON.stringify(medals))}`;
+  } catch { return null; }
+}
+
+/** The grading kept from before (also an earlier start) when nothing it follows from changed. @param {string | null} base @param {any} challenges */
+function keptGrading(base, challenges) {
+  const key = durableGradingKey(base, challenges);
+  if (!key) return null;
+  try {
+    const kept = JSON.parse(globalThis.localStorage?.getItem(KEPT_GRADING) ?? 'null');
+    return kept?.key === key && kept.res?.progress ? kept.res : null;
+  } catch { return null; }
+}
+
+/** Keeps this grading, or forgets the one kept (base null). @param {string | null} base @param {any} challenges @param {any} res */
+function keepGrading(base, challenges, res) {
+  const key = durableGradingKey(base, challenges);
+  try {
+    if (key) globalThis.localStorage?.setItem(KEPT_GRADING, JSON.stringify({ key, res: { progress: res.progress } }));
+    else globalThis.localStorage?.removeItem(KEPT_GRADING);
+  } catch { /* storage full: graded again next time */ }
 }
 
 /**

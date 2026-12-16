@@ -9,19 +9,25 @@ let mockKey = '1:1:r';
 let mockJoined = [];
 let mockEarned = [];
 let mockLasts = Infinity;
+let mockRider = null;
 const mockRideFile = jest.fn(async () => ({ view: new DataView(new ArrayBuffer(4)) }));
 const mockSummariesFn = jest.fn(async () => mockSummaries);
-const mockGrade = jest.fn(async (entries) => ({ newlyEarned: [{ coordinate: 'c1' }], progress: { c1: { value: entries.length } } }));
+let mockPlan = [];
+const mockGrade = jest.fn(async (entries) => ({
+  newlyEarned: [{ coordinate: 'c1' }],
+  progress: Object.fromEntries(mockJoined.map((j) => [j.challenge.coordinate, { value: entries.length }])),
+}));
 
 jest.mock('../../src/training/history.js', () => ({
   history: {
     summaries: (...a) => mockSummariesFn(...a),
     rideFile: (...a) => mockRideFile(...a),
-    planEntries: async () => [],
+    planEntries: async () => mockPlan,
     changeKey: () => mockKey,
     get changeKeyLasts() { return mockLasts; },
   },
 }));
+jest.mock('../../src/riders.js', () => ({ riders: { current: () => mockRider } }));
 jest.mock('../../src/training/fit-records.js', () => ({ readRide: () => ({ start: 0, samples: [], workout: {} }) }));
 jest.mock('../../src/training/rider-model-wiring.js', () => ({ modelNow: async () => null }));
 jest.mock('../../src/views/training-dashboard.js', () => ({ session: { wprime: 20000 } }));
@@ -37,6 +43,7 @@ jest.mock('../../src/daft-backend/index.js', () => ({
 }));
 
 import { refreshActiveProgress, loadEntriesForGrading, gradingFrom } from '../../src/views/challenge-actions.js';
+import { db } from '../../src/db.js';
 
 const ride = (id, start) => ({ id, start, day: new Date(start).toISOString().slice(0, 10), sport: 'cycling' });
 const v1 = (coordinate, joinedAt) => ({ challenge: { version: 1, coordinate, rules: { sport: 'cycling' } }, joinedAt });
@@ -147,6 +154,108 @@ describe('refreshActiveProgress', () => {
       await refreshActiveProgress();
       expect(mockGrade).toHaveBeenCalledTimes(2);
     } finally { clock.mockRestore(); mockLasts = Infinity; }
+  });
+});
+
+describe('kept across starts', () => {
+  const now = Date.now();
+  beforeEach(() => {
+    localStorage.clear();
+    mockRider = { id: 'r1' };
+    mockSummaries = [ride('k1', now - 3 * DAY), ride('k2', now - 2 * DAY)];
+    mockJoined = [v2('seg', now - 10 * DAY, 'segment')];
+    mockEarned = [];
+  });
+  afterAll(() => { mockRider = null; });
+
+  test('the same rides, challenges and rider after a start: no file read, no grading', async () => {
+    mockKey = '20:1:r';
+    const first = await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(1);
+    mockRideFile.mockClear();
+    mockKey = '0:0:r'; // a new start: what was kept in memory is gone
+    const again = await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(1);
+    expect(mockRideFile).not.toHaveBeenCalled();
+    expect(again).toEqual({ progress: first.progress, newlyEarned: [] });
+  });
+
+  test('graded again when a summary, the challenges, the medals or the rider changed', async () => {
+    mockKey = '21:1:r';
+    await refreshActiveProgress();
+    mockSummaries = [ride('k1', now - 3 * DAY), { ...ride('k2', now - 2 * DAY), ftp: 280 }];
+    mockKey = '21:2:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(2);
+    mockJoined = [v2('seg', now - 10 * DAY, 'segment'), v1('c9', now - DAY)];
+    mockKey = '21:3:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(3);
+    mockEarned = [{ coordinate: 'seg', medal: 'gold' }];
+    mockKey = '21:4:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(4);
+    mockRider = { id: 'r2' };
+    mockKey = '21:5:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(5);
+  });
+
+  test('kept when the workout library only got new ids (it does every start)', async () => {
+    db.workouts = [{ id: 'a', name: 'Sweet spot', steps: [1] }];
+    mockKey = '26:1:r';
+    await refreshActiveProgress();
+    db.workouts = [{ id: 'b', name: 'Sweet spot', steps: [1] }];
+    mockKey = '26:2:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(1);
+    db.workouts = [{ id: 'b', name: 'Sweet spot', steps: [2] }];
+    mockKey = '26:3:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(2);
+  });
+
+  test('graded again when the plan changed (a ride linked to its workout)', async () => {
+    mockKey = '23:1:r';
+    await refreshActiveProgress();
+    mockPlan = [{ id: 'p1', rideId: 'k2' }];
+    mockKey = '23:2:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(2);
+    mockPlan = [];
+  });
+
+  test('not kept when a joined challenge could not be graded (its segment not here yet)', async () => {
+    mockGrade.mockImplementationOnce(async () => ({ newlyEarned: [], progress: {} }));
+    mockKey = '24:1:r';
+    await refreshActiveProgress();
+    mockKey = '24:2:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(2);
+  });
+
+  test('kept with a file missing that will not be downloaded (a ride from before joining)', async () => {
+    mockSummaries = [ride('k4', now - 20 * DAY), ride('k2', now - 2 * DAY)];
+    mockRideFile.mockImplementationOnce(async () => null);
+    mockKey = '25:1:r';
+    await refreshActiveProgress();
+    mockKey = '25:2:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(1);
+  });
+
+  test('not kept with a ride file missing (it may be downloaded), nor when the rides are not known', async () => {
+    mockSummaries = [ride('k3', now - DAY)]; // not decoded before
+    mockRideFile.mockImplementationOnce(async () => null);
+    mockKey = '22:1:r';
+    await refreshActiveProgress();
+    mockKey = '22:2:r';
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(2);
+    mockKey = null;
+    await refreshActiveProgress();
+    await refreshActiveProgress();
+    expect(mockGrade).toHaveBeenCalledTimes(4);
   });
 });
 
