@@ -83,17 +83,19 @@ class PersonalBestsCard extends ToggleCard {
     head() {
         this.setup();
         return `<h2 class="card__title">${esc(this.title)}</h2><div class="mc-toggles">${
-            chipSelect(t('training.sport'), 'sport', [['run', t('pb.run')], ['ride', t('pb.ride')]], this.sport)}${
-            chipSelect(this.title, 'basis', [['distance', t('pb.distance')], ['duration', t('pb.duration')]], this.basis)}${
-            chipSelect(t('pb.period'), 'period', [['all', t('training.allTime')], ['1y', t('training.year1')]], this.period)}</div>`;
+            chipSelect(t('training.sport'), 'pb-sport', [['run', t('pb.run')], ['ride', t('pb.ride')]], this.sport)}${
+            chipSelect(this.title, 'pb-basis', [['distance', t('pb.distance')], ['duration', t('pb.duration')]], this.basis)}${
+            chipSelect(t('pb.period'), 'pb-period', [['all', t('training.allTime')], ['1y', t('training.year1')]], this.period)}</div>`;
     }
+    // the dropdowns' own attributes: the page tags the card itself with
+    // data-sport (its topic), which a click anywhere inside would match
     onHeadClick(e) {
-        const sp = e.target.closest('[data-sport]');
-        if(sp) { this.sport = sp.dataset.sport; this.sportPicked = true; this.pick = null; this.rebuild(); return; }
-        const ba = e.target.closest('[data-basis]');
-        if(ba) { this.basis = ba.dataset.basis; this.pick = null; this.rebuild(); return; }
-        const pd = e.target.closest('[data-period]');
-        if(pd) { this.period = pd.dataset.period; this.pick = null; this.rebuild(); return; }
+        const sp = e.target.closest('[data-pb-sport]');
+        if(sp) { this.sport = sp.dataset.pbSport; this.sportPicked = true; this.pick = null; this.rebuild(); return; }
+        const ba = e.target.closest('[data-pb-basis]');
+        if(ba) { this.basis = ba.dataset.pbBasis; this.pick = null; this.rebuild(); return; }
+        const pd = e.target.closest('[data-pb-period]');
+        if(pd) { this.period = pd.dataset.pbPeriod; this.pick = null; this.rebuild(); return; }
         const pk = e.target.closest('[data-pb]');
         if(pk) { this.pick = Number(pk.dataset.pb); this.rebuild(); return; }
     }
