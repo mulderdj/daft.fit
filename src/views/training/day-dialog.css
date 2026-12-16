@@ -27,7 +27,9 @@
 .dd-sub {
     margin-top: var(--space-2);
     color: var(--muted);
-    font-size: var(--text-s);
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
 }
 
 .dd-list .list-row {
@@ -51,7 +53,7 @@
     height: 48px;
     margin-top: var(--space-2);
     overflow: hidden;
-    border-radius: var(--radius-s, 8px);
+    border-radius: var(--radius-s);
     background-color: var(--surface-2);
 }
 
@@ -84,7 +86,7 @@
     min-width: var(--tap, 48px);
     min-height: var(--tap, 48px);
     border: 1px solid var(--border-control, var(--line));
-    border-radius: var(--radius-s, 8px);
+    border-radius: var(--radius-s);
     background-color: var(--surface-2);
     color: var(--ink);
     font: inherit;

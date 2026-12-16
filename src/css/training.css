@@ -63,8 +63,9 @@
     align-items: center;
     gap: var(--space-1);
     color: var(--rd-color);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
 }
 
 .readiness-chip::before {
@@ -84,14 +85,14 @@
     height: 28px;
     border-radius: var(--radius-pill);
     background-color: var(--rd-color);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--rd-color) 22%, transparent);
 }
 
 .rd-word {
     color: var(--rd-color);
-    font-size: var(--text-l);
-    font-weight: var(--weight-bold);
-    line-height: 1.1;
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-display);
+    line-height: 1;
 }
 
 .rd-advice {
@@ -112,7 +113,7 @@
     width: 6px;
     height: 6px;
     margin-right: var(--space-2);
-    border-radius: 50%;
+    border-radius: 0;
     background-color: var(--line);
     vertical-align: middle;
 }
@@ -143,7 +144,6 @@
     border: var(--line-w) solid var(--accent);
     border-radius: var(--radius-m);
     background-color: var(--surface);
-    box-shadow: var(--shadow);
 }
 
 .tl-edit[hidden] { display: none; }
@@ -276,13 +276,22 @@
 .wc-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2);
     margin: 0 0 var(--space-2);
 }
 
 .wc-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     margin: 0;
+}
+
+/* figures in a hairline grid: each cell draws its own edge, so a short last row leaves no filled gap */
+.fc-numbers,
+.wc-grid,
+.hc-grid,
+.cc-stats,
+.mc-values {
+    gap: var(--line-w);
+    padding: var(--line-w);
 }
 
 .fc-numbers > div,
@@ -294,17 +303,17 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    padding: var(--space-2);
-    border-radius: var(--radius-s);
-    background-color: var(--surface-2);
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--surface);
+    box-shadow: 0 0 0 var(--line-w) var(--line);
 }
 
 .fc-numbers dd,
 .wc-grid dd,
 .hc-grid dd,
 .mc-values dd {
-    font-size: var(--text-xl);
-    line-height: 1.1;
+    font-size: 30px;
+    line-height: 1;
 }
 
 .fc-numbers small {
@@ -398,7 +407,8 @@
 
 .wc-delta {
     color: var(--muted);
-    font-size: var(--text-xs);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
 }
 
 .wc-delta[data-dir="up"] { color: var(--good); }
@@ -420,7 +430,7 @@
     width: 6px;
     height: 6px;
     margin-right: var(--space-2);
-    border-radius: 50%;
+    border-radius: 0;
     background-color: var(--accent);
     vertical-align: middle;
 }
@@ -441,8 +451,10 @@
 
 .hc-when {
     color: var(--muted);
-    font-size: var(--text-xs);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
     font-weight: var(--weight-regular);
+    letter-spacing: 0;
 }
 
 .hc-title .readiness-chip {
@@ -452,7 +464,6 @@
 .hc-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
     margin: 0 0 var(--space-2);
 }
 
