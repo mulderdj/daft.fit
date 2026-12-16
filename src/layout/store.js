@@ -7,7 +7,7 @@
 //   'layouts:saved'    the athlete saved an edit (the profile is pushed)
 //
 // A layout that arrives from the account while editing waits until every edit
-// ends. Each page saves only its own part (saveSection: Ride or Training, for
+// ends. Each page saves only its own part (saveSection: Ride, Run or Training, for
 // one screen class) into the newest layout, and maintains an isolated draft
 // with Undo/Redo history while editing.
 //
@@ -44,6 +44,9 @@ function createLayoutStore({storage, key, dispatch}) {
         try { storage.setItem(key('layouts'), JSON.stringify(current)); } catch(e) {}
     }
 
+    // an app version from before the run screens sends a layout without them: ours stay
+    const keepRun = next => (next && typeof next === 'object' && !next.run ? {...next, run: copy(load().run)} : next);
+
     return {
         get: () => copy(load()),
         save(next) {
@@ -62,6 +65,7 @@ function createLayoutStore({storage, key, dispatch}) {
             dispatch('layouts:saved', copy(current));
         },
         applyRemote(next) {
+            next = keepRun(next);
             if(edits > 0) { pending = next; return; }
             store(next);
             dispatch('layouts:changed', copy(current));

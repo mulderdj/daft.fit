@@ -41,6 +41,14 @@ describe('reading a saved layout & lossless v1 -> v2 migration', () => {
             expect(r.training.large.cards).toHaveLength(25);
         }
     });
+    test('run screens: the defaults when there are none saved, the saved ones otherwise', () => {
+        const { run, ...old } = defaultLayouts();
+        expect(readLayout(old).run).toEqual(run);
+        const own = defaultLayouts(); own.run.phone.screens = [{id: 'a', name: 'Track', tiles: [{id: 'pace-lap', size: 'small'}]}];
+        expect(readLayout(own).run.phone.screens).toEqual(own.run.phone.screens);
+        expect(readLayout(own).ride).toEqual(old.ride);
+    });
+
     test('losslessly migrates version 1 layouts to version 2 and seeds landscape from saved phone screens', () => {
         const v1 = {
             version: 1,

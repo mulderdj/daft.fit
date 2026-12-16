@@ -10,7 +10,10 @@
 // resistance / virtual gear mode, it rides at an endurance pace; in slope
 // mode it pushes harder uphill. Heart rate follows power with a lag and a
 // slow cardiac drift; cadence drops a little on hard efforts and climbs.
+// With a run picked it runs: the step's pace, or 3 m/s.
 //
+
+import { isRun, storedKind } from '../activity-kind.js';
 
 const REST_HR = 60;
 const MAX_HR  = 188;
@@ -81,6 +84,19 @@ function step(state, inputs, dt, rand = Math.random) {
     };
 }
 
+// a run instead: its belt speed (3 m/s without a step), with steps a minute
+function runStep(state, {speedTarget = 0}, dt, rand = Math.random) {
+    const v = approach(state.v ?? 0, speedTarget > 0 ? speedTarget : 3, dt, 4);
+    const hr = approach(state.hr, 60 + 30 * v, dt, 30);
+    return {
+        ...state, v, hr,
+        power: Math.round(v * 75),
+        heartRate: Math.round(hr + (rand() - 0.5) * 2),
+        cadence: Math.round(140 + v * 10 + (rand() - 0.5) * 4),
+        speed: Math.max(0, v + (rand() - 0.5) * 0.2),
+    };
+}
+
 // Feed the simulated rider into the app, the same way a connected trainer
 // and heart-rate strap do.
 function start({xf, hz = 4} = {}) {
@@ -89,11 +105,14 @@ function start({xf, hz = 4} = {}) {
     xf.sub('db:powerTarget', x => { inputs.powerTarget = x; });
     xf.sub('db:slopeTarget', x => { inputs.slopeTarget = x; });
     xf.sub('db:ftp',         x => { inputs.ftp = x; });
+    xf.sub('db:speedTarget', x => { inputs.speedTarget = x; });
+    xf.sub('db:activityKind', x => { inputs.run = isRun(x); });
+    inputs.run = isRun(storedKind());
 
     let state = initialState();
     const dt = 1 / hz;
     const timer = setInterval(() => {
-        state = step(state, inputs, dt);
+        state = inputs.run ? runStep(state, inputs, dt) : step(state, inputs, dt);
         xf.dispatch('power',     state.power);
         xf.dispatch('cadence',   state.cadence);
         xf.dispatch('speed',     state.speed);
@@ -116,6 +135,7 @@ function start({xf, hz = 4} = {}) {
 export {
     initialState,
     step,
+    runStep,
     speedFor,
     start,
 };

@@ -5,6 +5,7 @@
 //   layouts = {
 //     version: 2,
 //     ride:     {phone: {screens: [{id, name, tiles: [{id, size, w?, h?}]}]}, landscape: …, large: …},
+//     run:      the same as ride: the Ride page's screens while a run is picked
 //     training: {phone: {cards: [{id, size, w?, h?, hidden}]}, landscape: …, large: …},
 //   }
 //
@@ -54,6 +55,9 @@ const RIDE_TILES = [
     {id: 'speed',                 cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'speed-avg',             cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'pace',                  cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'pace-avg',              cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'pace-lap',              cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
+    {id: 'pace-gap',              cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'distance',              cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'partner-gap',           cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
     {id: 'route-left',            cat: 'speed', sizes: NUMBER, size: 'small', ...NUM_BOUNDS},
@@ -97,7 +101,7 @@ function named(o) {
 }
 
 // a screen's name in the rider's language, unless the rider named it
-const SCREEN_NAMES = {ride: 'Ride', big: 'Big numbers', chart: 'Chart'};
+const SCREEN_NAMES = {ride: 'Ride', run: 'Run', big: 'Big numbers', chart: 'Chart'};
 /** @param {{id?: string, name?: string}} s @param {number} i */
 function screenLabel(s, i) {
     const name = String(s?.name ?? '').trim();
@@ -172,6 +176,8 @@ function t(id, size = RIDE_BY_ID.get(id)?.size ?? 'small', dims = {}) {
     return out;
 }
 
+const RUN_BIG = ['pace', 'heart-rate', 'distance', 'elapsed-time'];
+
 function defaultLayouts() {
     return {
         version: VERSION,
@@ -225,6 +231,54 @@ function defaultLayouts() {
                 ]},
                 {id: 'big', name: 'Big numbers', tiles: ['power', 'heart-rate', 'cadence', 'interval-time'].map(id => t(id, 'wide', {w: 6, h: 2}))},
                 {id: 'chart', name: 'Chart', tiles: [t('power', 'wide'), t('target'), t('heart-rate'), t('cadence'), t('chart', 'large')]},
+            ]},
+        },
+        run: {
+            phone: {screens: [
+                {id: 'run', name: 'Run', tiles: [
+                    t('pace', 'wide', {w: 8, h: 2}),
+                    t('target', 'small', {w: 4, h: 1}),
+                    t('interval-time', 'small', {w: 4, h: 1}),
+                    t('heart-rate', 'small', {w: 4}),
+                    t('cadence', 'small', {w: 4}),
+                    t('elapsed-time', 'small', {w: 4}),
+                    t('pace-avg', 'small', {w: 6}),
+                    t('distance', 'small', {w: 6}),
+                    t('chart', 'large', {w: 12, h: 2}),
+                ]},
+                {id: 'big', name: 'Big numbers', tiles: RUN_BIG.map(id => t(id, 'large'))},
+                {id: 'chart', name: 'Chart', tiles: [t('pace', 'wide'), t('pace-lap'), t('chart', 'large'), t('workout', 'large')]},
+            ]},
+            landscape: {screens: [
+                {id: 'run', name: 'Run', tiles: [
+                    t('pace', 'wide', {w: 6, h: 2}),
+                    t('target', 'small', {w: 3, h: 1}),
+                    t('heart-rate', 'small', {w: 3, h: 1}),
+                    t('cadence', 'small', {w: 3, h: 1}),
+                    t('interval-time', 'small', {w: 3, h: 1}),
+                    t('elapsed-time', 'small', {w: 3, h: 1}),
+                    t('pace-avg', 'small', {w: 3, h: 1}),
+                    t('chart', 'wide', {w: 6, h: 2}),
+                    t('distance', 'small', {w: 6, h: 1}),
+                ]},
+                {id: 'big', name: 'Big numbers', tiles: RUN_BIG.map(id => t(id, 'wide', {w: 6, h: 2}))},
+                {id: 'chart', name: 'Chart', tiles: [t('pace', 'small', {w: 4, h: 2}), t('chart', 'wide', {w: 8, h: 2}), t('workout', 'large')]},
+            ]},
+            large: {screens: [
+                {id: 'run', name: 'Run', tiles: [
+                    t('pace', 'wide', {w: 6, h: 2}),
+                    t('target', 'small', {w: 3, h: 1}),
+                    t('interval-time', 'small', {w: 3, h: 1}),
+                    t('heart-rate', 'small', {w: 3, h: 1}),
+                    t('cadence', 'small', {w: 3, h: 1}),
+                    t('elapsed-time', 'small', {w: 4, h: 1}),
+                    t('pace-avg', 'small', {w: 4, h: 1}),
+                    t('distance', 'small', {w: 4, h: 1}),
+                    t('chart', 'wide', {w: 7, h: 3}),
+                    t('workout', 'wide', {w: 5, h: 3}),
+                ]},
+                {id: 'big', name: 'Big numbers', tiles: RUN_BIG.map(id => t(id, 'wide', {w: 6, h: 2}))},
+                {id: 'chart', name: 'Chart', tiles: [t('pace', 'wide'), t('pace-lap'), t('heart-rate'), t('cadence'), t('chart', 'large')]},
             ]},
         },
         training: {
@@ -336,6 +390,7 @@ function migrateLayout(saved) {
         const training = isObj(saved.training) ? saved.training : {};
         return {
             version: VERSION,
+            ...(isObj(saved.run) ? {run: saved.run} : {}),
             ride: {
                 phone: ride.phone,
                 landscape: ride.landscape ?? ride.phone,
@@ -358,6 +413,7 @@ function readLayout(saved) {
     const migrated = migrateLayout(saved);
     if(!migrated) return d;
     const ride = isObj(migrated.ride) ? migrated.ride : {};
+    const run = isObj(migrated.run) ? migrated.run : {};
     const training = isObj(migrated.training) ? migrated.training : {};
     return {
         version: VERSION,
@@ -365,6 +421,11 @@ function readLayout(saved) {
             phone:     {screens: readScreens(ride.phone, d.ride.phone.screens)},
             landscape: {screens: readScreens(ride.landscape, d.ride.landscape.screens)},
             large:     {screens: readScreens(ride.large, d.ride.large.screens)},
+        },
+        run: {
+            phone:     {screens: readScreens(run.phone, d.run.phone.screens)},
+            landscape: {screens: readScreens(run.landscape, d.run.landscape.screens)},
+            large:     {screens: readScreens(run.large, d.run.large.screens)},
         },
         training: {
             phone:     {cards: readCards(training.phone, d.training.phone.cards)},

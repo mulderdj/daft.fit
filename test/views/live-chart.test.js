@@ -6,7 +6,7 @@ import uPlot from 'uplot';
 import { xf } from '../../src/functions.js';
 import { SessionStats } from '../../src/analytics.js';
 import {
-    MAX_LIVE_POINTS, fmtTime, powerMax, powerSplits, hrBounds, hrTicks, buildLiveData,
+    MAX_LIVE_POINTS, fmtTime, powerMax, powerSplits, hrBounds, hrTicks, buildLiveData, speedBounds, paceSplits,
 } from '../../src/views/charts/live-chart-data.js';
 import { session, LiveChart } from '../../src/views/training-dashboard.js';
 
@@ -52,6 +52,30 @@ describe('live-chart data helpers', () => {
     test('hrTicks shows 3 ticks on tall plots and 2 on short plots', () => {
         expect(hrTicks(100, 180, 200)).toEqual([100, 140, 180]);
         expect(hrTicks(100, 180, 100)).toEqual([100, 180]);
+    });
+
+    test('a run: speed and its target in the places of power and target, no W′bal', () => {
+        const s = new SessionStats({ftp: 250});
+        for(let i = 0; i < 3000; i++) s.push({power: 220, target: 200, speed: 3, speedTarget: 3.2, cadence: 170, heartRate: 150});
+        for(const range of ['5', 'all']) {
+            const { data } = buildLiveData(s, range, 1200, true);
+            expect(data[1].at(-1)).toBeCloseTo(3);
+            expect(data[3].at(-1)).toBeCloseTo(3.2);
+            expect(data[2].every(v => v === null)).toBe(true);
+        }
+        expect(buildLiveData(s, '5').data[1].at(-1)).toBe(220);
+    });
+
+    test('the pace axis: round paces, faster higher, at most five', () => {
+        const [lo, hi] = speedBounds(2.5, 4);
+        expect(lo).toBeLessThan(2.5);
+        expect(hi).toBeGreaterThan(4);
+        const splits = paceSplits(lo, hi);
+        expect(splits.length).toBeGreaterThan(1);
+        expect(splits.length).toBeLessThanOrEqual(5);
+        expect(splits.map(v => Math.round(1000 / v) % 15)).toEqual(splits.map(() => 0));
+        expect([...splits].sort((a, b) => a - b)).toEqual(splits);
+        expect(paceSplits(0, 0)).toEqual([]);
     });
 
     test('buildLiveData returns empty columnar arrays before a ride starts', () => {

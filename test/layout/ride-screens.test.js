@@ -45,6 +45,65 @@ beforeEach(() => {
     globalThis.requestAnimationFrame = cb => cb();
 });
 
+describe('a run has its own screens', () => {
+    const pick = kind => xf.dispatch('db:activityKind', {activityKind: kind});
+    afterEach(() => pick('ride-indoor'));
+    const first = section => defaultLayouts()[section].large.screens[0].tiles.map(t => t.id);
+
+    test('picking a run shows the run screens, a ride brings the ride screens back', () => {
+        const el = page();
+        pick('run-indoor');
+        expect(ids(screenEl(el, 0))).toEqual(first('run'));
+        expect(ids(screenEl(el, 0))[0]).toBe('pace');
+        pick('run-outdoor');
+        expect(ids(screenEl(el, 0))).toEqual(first('run'));
+        pick('ride-outdoor');
+        expect(ids(screenEl(el, 0))).toEqual(first('ride'));
+    });
+
+    test('an edit of the run screens leaves the ride screens alone', () => {
+        const el = page();
+        pick('run-indoor');
+        el.begin();
+        removeTile(screenEl(el, 0), 'cadence');
+        el.done();
+        const saved = layouts.get();
+        expect(saved.run.large.screens[0].tiles.map(t => t.id)).not.toContain('cadence');
+        expect(saved.run.phone).toEqual(defaultLayouts().run.phone);
+        expect(saved.ride).toEqual(defaultLayouts().ride);
+    });
+
+    test('another activity picked during an edit keeps that edit, with its own sport', () => {
+        const el = page();
+        el.begin();
+        removeTile(screenEl(el, 0), 'cadence');
+        pick('run-indoor');
+        expect(el.editing).toBe(false);
+        expect(layouts.get().ride.large.screens[0].tiles.map(t => t.id)).not.toContain('cadence');
+        expect(layouts.get().run).toEqual(defaultLayouts().run);
+    });
+
+    test('each remembers its own screen in view', () => {
+        const el = page();
+        localStorage.setItem(el.key(), '2');
+        pick('run-indoor');
+        expect(el.screen).toBe(0);
+        pick('ride-indoor');
+        expect(el.screen).toBe(2);
+    });
+
+    test('cadence is in steps a minute on a run', () => {
+        const el = page();
+        const $label = document.querySelector('#data-tile--cadence .tile__label');
+        $label.dataset.unit = 'rpm';
+        pick('run-indoor');
+        expect($label.dataset.unit).toBe('spm');
+        pick('ride-indoor');
+        expect($label.dataset.unit).toBe('rpm');
+        expect(el.section).toBe('ride');
+    });
+});
+
 describe('the Ride screens', () => {
     test('the screen in view holds the page\'s own tile elements, in the layout\'s order', () => {
         const before = document.getElementById;

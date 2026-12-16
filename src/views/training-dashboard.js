@@ -13,12 +13,14 @@ import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { riders } from '../riders.js';
 import { SessionStats, zoneIndex, zoneName, ZONES, DEFAULT_WPRIME } from '../analytics.js';
-import { t } from '../i18n/index.js';
+import { t, t as tr } from '../i18n/index.js';
+import { isRun } from '../activity-kind.js';
+import { formatPace } from './pace-value.js';
 import { currentLayout, chartRangeFor } from './layout.js';
 import { ChartTooltip } from './charts/tooltip.js';
 import { chartColor } from './charts/chart-color.js';
 import {
-    RANGES, SERIES, fmtTime, powerMax, powerSplits, hrBounds, hrTicks, buildLiveData,
+    RANGES, SERIES, fmtTime, powerMax, powerSplits, speedBounds, paceSplits, hrBounds, hrTicks, buildLiveData,
 } from './charts/live-chart-data.js';
 
 // --- session feed ---------------------------------------------------------
@@ -118,6 +120,8 @@ xf.sub('db:elapsed', elapsed => {
         cadence:   live.cadence,
         target:    currentTarget(),
         interval:  live.intervalIndex,
+        speed:     db.speed,
+        speedTarget: live.workoutStatus === 'started' ? db.speedTarget : 0,
     });
     notify();
 });
@@ -129,7 +133,7 @@ xf.sub('workout:restore', () => {
     const records = (db.records ?? []).filter(r => r && 'power' in r);
     if(records.length === 0 || session.count > 0) return;
     records.forEach(r => session.push({
-        power: r.power ?? 0, heartRate: r.heart_rate ?? 0, cadence: r.cadence ?? 0, target: 0, interval: -1,
+        power: r.power ?? 0, heartRate: r.heart_rate ?? 0, cadence: r.cadence ?? 0, target: 0, interval: -1, speed: r.speed ?? 0,
     }));
     live.lastElapsed = db.elapsed ?? records.length;
     notify();
@@ -222,6 +226,7 @@ class LiveChart extends HTMLElement {
         const prefs = loadPrefs();
         this.range = prefs.range ?? '20';
         this.visible = Object.assign({power: true, target: true, hr: true, cadence: false, wbal: true}, prefs.visible ?? {});
+        this.run = isRun(db.activityKind);
         this._xMin = 0;
         this._xMax = 1200;
         this._step = 1;
@@ -291,6 +296,14 @@ class LiveChart extends HTMLElement {
         document.addEventListener('visibilitychange', flushIfVisible, signal);
         xf.sub('db:page', flushIfVisible, signal);
         window.addEventListener('ride:screen', flushIfVisible, signal);
+        // a run draws its pace where a ride has its power, and no W′bal
+        xf.sub('db:activityKind', kind => {
+            if(this.run === isRun(kind)) return;
+            this.run = isRun(kind);
+            this.syncSport();
+            this.rebuild();
+        }, signal);
+        this.syncSport();
         this.themeObserver = new MutationObserver(() => this.rebuild());
         this.themeObserver.observe(document.body, {attributes: true, attributeFilter: ['class', 'data-palette']});
         this._themeRaf = 0;
@@ -323,6 +336,22 @@ class LiveChart extends HTMLElement {
         this.plot = null;
     }
 
+    syncSport() {
+        const label = (sel, ride, run) => {
+            const $el = this.querySelector(sel);
+            if(!$el) return;
+            $el.dataset.i18n = this.run ? run : ride;
+            $el.textContent = t($el.dataset.i18n);
+        };
+        label('.panel__title', 'nav.ride', 'ride.screenName.run');
+        label('[data-range="all"]', 'dash.wholeRide', 'dash.wholeRun');
+        label('.lc--empty', 'dash.chartEmpty', 'dash.chartEmptyRun');
+        label('[data-series="power"] [data-i18n]', 'ride.power', 'ride.pace');
+        const $wbal = this.querySelector('[data-series="wbal"]');
+        if($wbal) $wbal.hidden = this.run;
+        this.dataset.sport = this.run ? 'run' : 'ride';
+    }
+
     persist() {
         savePrefs({range: this.range, visible: this.visible});
     }
@@ -343,6 +372,7 @@ class LiveChart extends HTMLElement {
     colors() {
         return {
             ink:   cssVar(this, '--ink', '#E8EDF3'),
+            accent: cssVar(this, '--accent', '#4C9AFF'),
             muted: cssVar(this, '--muted', '#8A96A6'),
             line:  cssVar(this, '--line', '#2A3442'),
             hr:    cssVar(this, '--hr', '#FF5C7A'),
@@ -357,7 +387,7 @@ class LiveChart extends HTMLElement {
 
     prepareData() {
         const rangeKey = chartRangeFor(currentLayout(), this.range);
-        const prepared = buildLiveData(session, rangeKey);
+        const prepared = buildLiveData(session, rangeKey, undefined, this.run);
         this._xMin = prepared.xMin;
         this._xMax = prepared.xMax;
         this._step = prepared.step;
@@ -416,6 +446,8 @@ class LiveChart extends HTMLElement {
         this.plot = null;
         this.$stage.innerHTML = '';
 
+        const run = this.run;
+        const perUnit = db.measurement === 'imperial' ? 1609.344 : 1000;
         const c = this._colors = this.colors();
         const data = this.prepareData();
         const axisBase = {stroke: c.muted, font: c.font, gap: 3, ticks: {show: false}};
@@ -427,20 +459,20 @@ class LiveChart extends HTMLElement {
             padding: [6, 16, 2, 0],
             scales: {
                 x:    {time: false, auto: false, range: () => [this._xMin, this._xMax]},
-                w:    {auto: true,  range: (u, min, max) => [0, powerMax(session.ftp, max)]},
+                w:    {auto: true,  range: (u, min, max) => (run ? speedBounds(min, max) : [0, powerMax(session.ftp, max)])},
                 wbal: {auto: false, range: () => [0, Math.max(1, session.wprime)]},
-                rpm:  {auto: false, range: (u, min, max) => [0, Math.max(140, Number.isFinite(max) ? max : 0)]},
+                rpm:  {auto: false, range: (u, min, max) => [0, Math.max(run ? 200 : 140, Number.isFinite(max) ? max : 0)]},
                 bpm:  {auto: true,  range: (u, min, max) => hrBounds(min, max)},
             },
             series: [
                 {},
                 {
-                    label: t('ride.power'), scale: 'w', show: this.visible.power,
-                    stroke: 'transparent', width: 0, paths: () => null,
+                    label: t(run ? 'ride.pace' : 'ride.power'), scale: 'w', show: this.visible.power,
+                    ...(run ? {stroke: c.accent, width: 2, spanGaps: false} : {stroke: 'transparent', width: 0, paths: () => null}),
                     points: {show: false},
                 },
                 {
-                    label: t('ride.wbal'), scale: 'wbal', show: this.visible.wbal,
+                    label: t('ride.wbal'), scale: 'wbal', show: this.visible.wbal && !run,
                     stroke: c.wbal, width: 2, spanGaps: false,
                     points: {show: false},
                 },
@@ -473,8 +505,8 @@ class LiveChart extends HTMLElement {
                     scale: 'w',
                     size: 32,
                     grid: {stroke: c.line, width: 1},
-                    splits: (u, axisIdx, scaleMin, scaleMax) => powerSplits(session.ftp, scaleMax),
-                    values: (u, vals) => vals.map(v =>
+                    splits: (u, axisIdx, scaleMin, scaleMax) => (run ? paceSplits(scaleMin, scaleMax, perUnit) : powerSplits(session.ftp, scaleMax)),
+                    values: (u, vals) => vals.map(v => run ? formatPace(v, db.measurement) :
                         session.ftp > 0 && Math.abs(v - session.ftp) < 1 ? 'FTP' : String(Math.round(v))),
                 },
                 {
@@ -498,7 +530,7 @@ class LiveChart extends HTMLElement {
                 points: {
                     size: 6,
                     fill: (u, sidx) => {
-                        if(sidx === 1) {
+                        if(sidx === 1 && !run) {
                             const i = u.cursor?.idx;
                             const p = i != null ? u.data[1]?.[i] : null;
                             return p > 0 ? c.zones[zoneIndex(p, session.ftp)] : c.muted;
@@ -508,8 +540,8 @@ class LiveChart extends HTMLElement {
                 },
             },
             hooks: {
-                drawAxes: [u => this.drawFtpLine(u)],
-                drawSeries: [(u, sidx) => { if(sidx === 1) this.drawZoneBars(u); }],
+                drawAxes: [u => { if(!run) this.drawFtpLine(u); }],
+                drawSeries: [(u, sidx) => { if(sidx === 1 && !run) this.drawZoneBars(u); }],
                 setCursor: [u => this.showTip(u)],
             },
         };
@@ -637,7 +669,14 @@ class LiveChart extends HTMLElement {
         const tg = u.data[3]?.[i] ?? 0;
         const cd = u.data[4]?.[i] ?? 0;
         const hr = u.data[5]?.[i] ?? 0;
-        const rows = [
+        const unit = db.measurement === 'imperial' ? '/mi' : '/km';
+        const rows = this.run ? [
+            `<b>${fmtTime(Math.round(t) + 1)}</b>`,
+            `${tr('ride.pace')} ${formatPace(p, db.measurement)} ${unit}`,
+            tg > 0 ? `${tr('ride.target')} ${formatPace(tg, db.measurement)} ${unit}` : '',
+            hr > 0 ? `${tr('analysis.heartRate')} ${Math.round(hr)} bpm` : '',
+            cd > 0 ? `${tr('ride.cadence')} ${Math.round(cd)} spm` : '',
+        ].filter(Boolean) : [
             `<b>${fmtTime(Math.round(t) + 1)}</b>`,
             `Power ${Math.round(p)} W`,
             tg > 0 ? `Target ${Math.round(tg)} W` : '',

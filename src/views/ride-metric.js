@@ -9,6 +9,9 @@ import { xf } from '../functions.js';
 import { db } from '../db.js';
 import { models } from '../models/models.js';
 import { t } from '../i18n/index.js';
+import { isRun } from '../activity-kind.js';
+import { gapFactor } from '../analysis/run.js';
+import { formatPace } from './pace-value.js';
 
 const fmtInt = v => (Number.isFinite(v) && v > 0 ? String(Math.round(v)) : '--');
 const fmtDec = (v, d = 1) => (Number.isFinite(v) && v > 0 ? v.toFixed(d) : '--');
@@ -22,9 +25,12 @@ const RIDE_METRICS = {
     'power-np':    {unit: 'W',    analytics: s => s.np,                                 fmt: fmtInt},
     'power-max':   {unit: 'W',    analytics: s => s.maxPower,                           fmt: fmtInt},
     'power-wkg':   {unit: 'W/kg', custom: 'wkg'},
-    'cadence-avg': {unit: 'rpm',  prop: 'db:cadenceAvg',   read: () => db.cadenceAvg,   fmt: fmtInt},
-    'cadence-lap': {unit: 'rpm',  prop: 'db:cadenceLap',   read: () => db.cadenceLap,   fmt: fmtInt},
+    'cadence-avg': {unit: 'rpm', runUnit: 'spm',  prop: 'db:cadenceAvg',   read: () => db.cadenceAvg,   fmt: fmtInt},
+    'cadence-lap': {unit: 'rpm', runUnit: 'spm',  prop: 'db:cadenceLap',   read: () => db.cadenceLap,   fmt: fmtInt},
     'speed-avg':   {unit: 'km/h', custom: 'speedAvg'},
+    'pace-avg':    {unit: '/km',  custom: 'pace', speed: () => ratio(db.distance, db.elapsed)},
+    'pace-lap':    {unit: '/km',  custom: 'pace', speed: () => ratio(db.distance - lap.distance, db.elapsed - lap.elapsed)},
+    'pace-gap':    {unit: '/km',  custom: 'pace', speed: () => gapSpeed(recent)},
     'route-left':  {unit: 'km',   custom: 'routeLeft'},
     'ascent':      {unit: 'm',    prop: 'db:ascent',       read: () => db.ascent,       fmt: v => (Number.isFinite(v) ? String(Math.round(Math.max(0, v))) : '--')},
     'route-climb': {unit: 'm',    custom: 'routeClimb'},
@@ -36,6 +42,38 @@ const RIDE_METRICS = {
     'if':          {unit: '',     analytics: s => s.intensity,                          fmt: v => fmtDec(v, 2)},
     'kj':          {unit: 'kJ',   analytics: s => s.kj,                                 fmt: fmtInt},
 };
+
+const ratio = (/** @type {number} */ d, /** @type {number} */ s) => (d > 0 && s > 0 ? d / s : 0);
+
+// where the lap began, and the last seconds run: kept here, as a tile may come on screen later
+const lap = {distance: 0, elapsed: 0};
+/** @type {Array<{t: number, d: number, alt: number}>} */
+const recent = [];
+const GAP_WINDOW = 20;
+
+/**
+ * Grade-adjusted speed (m/s) over these samples: the flat speed that costs as
+ * much as this one on this slope (as on the run's own page, analysis/run.js).
+ * @param {Array<{t: number, d: number, alt: number}>} samples
+ */
+function gapSpeed(samples) {
+    const a = samples[0], b = samples[samples.length - 1];
+    if(!a || !b || b.t - a.t < 5 || !(b.d > a.d)) return 0;
+    const grade = Number.isFinite(a.alt) && Number.isFinite(b.alt) ? (b.alt - a.alt) / (b.d - a.d) : 0;
+    return (b.d - a.d) / (b.t - a.t) * gapFactor(grade);
+}
+
+const markLap = () => { lap.distance = Number(db.distance) || 0; lap.elapsed = Number(db.elapsed) || 0; };
+xf.sub('watch:lap', markLap);
+xf.sub('workout:restore', markLap);
+xf.sub('db:elapsed', (/** @type {number} */ s) => {
+    if(!(s >= lap.elapsed)) { lap.distance = 0; lap.elapsed = 0; }       // a new activity
+    const last = recent[recent.length - 1];
+    if(last && s < last.t) recent.length = 0;
+    if(!(s > 0) || (last && s === last.t)) return;
+    recent.push({t: s, d: Number(db.distance) || 0, alt: Number(db.altitude)});
+    while(recent[0].t < s - GAP_WINDOW) recent.shift();
+});
 
 class RideMetric extends HTMLElement {
     connectedCallback() {
@@ -56,6 +94,7 @@ class RideMetric extends HTMLElement {
         this.abort = new AbortController();
         const signal = {signal: this.abort.signal};
 
+        if(def.runUnit) xf.sub('db:activityKind', k => { if(this.$unit) this.$unit.textContent = isRun(k) ? def.runUnit : def.unit; }, signal);
         if(def.prop) {
             this.setVal(def.fmt(def.read()));
             xf.sub(def.prop, v => this.setVal(def.fmt(v)), signal);
@@ -87,6 +126,15 @@ class RideMetric extends HTMLElement {
             render();
             xf.sub('db:distance', render, signal);
             xf.sub('db:elapsed', render, signal);
+            xf.sub('db:measurement', render, signal);
+        } else if(def.custom === 'pace') {
+            const render = () => {
+                if(this.$unit) this.$unit.textContent = db.measurement === 'imperial' ? '/mi' : '/km';
+                this.setVal(formatPace(def.speed(), db.measurement));
+            };
+            render();
+            xf.sub('db:elapsed', render, signal);
+            xf.sub('db:distance', render, signal);
             xf.sub('db:measurement', render, signal);
         } else if(def.custom === 'routeLeft') {
             // riding a route (src/course.js): the distance to its end
@@ -161,4 +209,4 @@ if(!customElements.get('ride-metric')) {
     customElements.define('ride-metric', RideMetric);
 }
 
-export { RideMetric, RIDE_METRICS };
+export { RideMetric, RIDE_METRICS, gapSpeed };

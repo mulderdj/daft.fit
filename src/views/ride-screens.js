@@ -7,6 +7,9 @@
 // view. A tile on several screens is live where it is visible; elsewhere its
 // slot shows a placeholder with the tile's name.
 //
+// A ride and a run each have their own screens (layouts.ride, layouts.run);
+// the activity picked in the Play menu decides which show.
+//
 // Several screens side by side: swipe, the dots under them, or ← → on a
 // keyboard. The screen in view is remembered on this device. On the live
 // chart a sideways finger is the chart's (its read-out); a swipe that starts
@@ -26,6 +29,7 @@ import { RIDE_TILES, RIDE_BY_ID, screenLabel, MAX_SCREENS, GRID_COLS, MAX_ROW_SP
 import { currentLayout } from './layout.js';
 import { LayoutEditor, editList, editLocked } from './layout-editor.js';
 import { confirmAction } from './confirm.js';
+import { storedKind, isRun } from '../activity-kind.js';
 import { esc } from './training/format.js';
 import './ride-map.js';
 import './ride-indicator.js';
@@ -48,6 +52,7 @@ class RideScreens extends HTMLElement {
             this.state = {watchStatus: 'stopped', workoutStatus: 'stopped'};
             this.screen = 0;
             this.editing = false;
+            this.section = isRun(storedKind()) ? 'run' : 'ride';
             /** @type {Set<string>} */
             this.editedClasses = new Set();
             this.innerHTML = `
@@ -140,6 +145,7 @@ class RideScreens extends HTMLElement {
 
         xf.sub('db:watchStatus', s => this.onState({watchStatus: s}), signal);
         xf.sub('db:workoutStatus', s => this.onState({workoutStatus: s}), signal);
+        xf.sub('db:activityKind', k => this.onKind(k), signal);
         xf.sub('layouts:changed', () => { if(!this.editing) this.render(); }, signal);
         window.addEventListener('resize', () => this.onResize(), signal);
         this.placeDots();
@@ -155,6 +161,7 @@ class RideScreens extends HTMLElement {
         this.editObserver?.observe(this.$edit);
 
         this.layoutName = currentLayout();
+        this.markSport();
         this.syncMoreOpen();
         this.screen = this.restore();
         this.render();
@@ -186,18 +193,40 @@ class RideScreens extends HTMLElement {
         this.editObserver?.disconnect();
     }
 
+    // --- a ride's screens or a run's ---
+
+    /** Another activity picked (the Play menu, a run's workout): its own screens, on the one last in view. */
+    onKind(kind) {
+        const section = isRun(kind) ? 'run' : 'ride';
+        this.markSport(section);
+        if(section === this.section) return;
+        if(this.editing) this.done();      // the edit so far is kept
+        this.section = section;
+        this.screen = this.restore();
+        this.render();
+        xf.dispatch('ride:screen', this.screen);
+    }
+
+    // the page's styles and units follow (a run's cadence is in steps a minute)
+    markSport(section = this.section) {
+        this.closest('.ride')?.setAttribute('data-sport', section);
+        for(const el of document.querySelectorAll('.tile__label[data-unit="rpm"], .tile__label[data-unit="spm"]')) {
+            /** @type {HTMLElement} */ (el).dataset.unit = section === 'run' ? 'spm' : 'rpm';
+        }
+    }
+
     // --- the layout in use ---
 
     get cls() { return screenClass(this.layoutName); }
 
     layout() { return this.editing ? this.draft : layouts.get(); }
 
-    screens() { return this.layout().ride[this.cls].screens; }
+    screens() { return this.layout()[this.section][this.cls].screens; }
 
     recordDraft() {
         if(!this.editing || !this.draft) return;
         this.editedClasses.add(this.cls);
-        layouts.updateDraft('ride', this.cls, this.draft.ride[this.cls]);
+        layouts.updateDraft(this.section, this.cls, this.draft[this.section][this.cls]);
         this.updateEditControls();
     }
 
@@ -252,7 +281,7 @@ class RideScreens extends HTMLElement {
 
     // --- switching screens ---
 
-    key() { return riders.key(`ride:screen:${this.cls}`); }
+    key() { return riders.key(`${this.section}:screen:${this.cls}`); }
 
     restore() {
         try { return Math.max(0, Number(localStorage.getItem(this.key())) || 0); } catch(e) { return 0; }
@@ -444,10 +473,10 @@ class RideScreens extends HTMLElement {
         if(nextCls !== prevCls) {
             if(this.editing && this.draft) {
                 // Preserve draft across viewport/orientation changes without cancelling edit mode
-                if(!layouts.hasDraft('ride', nextCls)) {
-                    layouts.startDraft('ride', nextCls, this.draft.ride[nextCls]);
+                if(!layouts.hasDraft(this.section, nextCls)) {
+                    layouts.startDraft(this.section, nextCls, this.draft[this.section][nextCls]);
                 } else {
-                    this.draft.ride[nextCls] = layouts.getDraft('ride', nextCls);
+                    this.draft[this.section][nextCls] = layouts.getDraft(this.section, nextCls);
                 }
                 this.render();
                 this.startEditor();
@@ -500,7 +529,7 @@ class RideScreens extends HTMLElement {
         layouts.beginEdit();
         this.draft = layouts.get();
         this.editedClasses = new Set([this.cls]);
-        layouts.startDraft('ride', this.cls, this.draft.ride[this.cls]);
+        layouts.startDraft(this.section, this.cls, this.draft[this.section][this.cls]);
         this.editing = true;
         this.classList.add('is-editing');
         this.dotsTappable(true);
@@ -550,17 +579,17 @@ class RideScreens extends HTMLElement {
         if(rightBtn) rightBtn.disabled = this.screen >= screens.length - 1;
         const undoBtn = /** @type {HTMLButtonElement | null} */ (this.querySelector('[data-rs="undo"]'));
         const redoBtn = /** @type {HTMLButtonElement | null} */ (this.querySelector('[data-rs="redo"]'));
-        if(undoBtn) undoBtn.disabled = !layouts.canUndo('ride', this.cls);
-        if(redoBtn) redoBtn.disabled = !layouts.canRedo('ride', this.cls);
+        if(undoBtn) undoBtn.disabled = !layouts.canUndo(this.section, this.cls);
+        if(redoBtn) redoBtn.disabled = !layouts.canRedo(this.section, this.cls);
         if(document.activeElement !== this.$name) this.$name.value = screens[this.screen] ? screenLabel(screens[this.screen], this.screen) : '';
         this.$note.textContent = t('ride.editingClass', {cls: classLabel(this.cls)});
     }
 
     undo() {
         if(!this.editing) return;
-        const prev = layouts.undo('ride', this.cls);
+        const prev = layouts.undo(this.section, this.cls);
         if(!prev) return;
-        this.draft.ride[this.cls] = prev;
+        this.draft[this.section][this.cls] = prev;
         this.screen = Math.min(this.screen, prev.screens.length - 1);
         this.render();
         this.startEditor();
@@ -569,9 +598,9 @@ class RideScreens extends HTMLElement {
 
     redo() {
         if(!this.editing) return;
-        const next = layouts.redo('ride', this.cls);
+        const next = layouts.redo(this.section, this.cls);
         if(!next) return;
-        this.draft.ride[this.cls] = next;
+        this.draft[this.section][this.cls] = next;
         this.screen = Math.min(this.screen, next.screens.length - 1);
         this.render();
         this.startEditor();
@@ -695,7 +724,7 @@ class RideScreens extends HTMLElement {
         const $screen = this.$track.querySelector(`[data-screen="${this.screen}"]`);
         const top = $screen?.scrollTop ?? 0;
         const pageTop = document.scrollingElement?.scrollTop ?? 0;
-        this.draft.ride[this.cls].screens[this.screen].tiles = list;
+        this.draft[this.section][this.cls].screens[this.screen].tiles = list;
         this.recordDraft();
         this.renderScreen(this.screen);
         this.place();
@@ -718,16 +747,16 @@ class RideScreens extends HTMLElement {
 
     done() {
         if(!this.editing) return;
-        const toSave = [...(this.editedClasses?.size ? this.editedClasses : [this.cls])].map(cls => [cls, this.draft.ride[cls]]);
+        const toSave = [...(this.editedClasses?.size ? this.editedClasses : [this.cls])].map(cls => [cls, this.draft[this.section][cls]]);
         this.end();
-        for(const [cls, val] of toSave) layouts.saveSection('ride', cls, val);
+        for(const [cls, val] of toSave) layouts.saveSection(this.section, cls, val);
         layouts.endEdit();
         this.render();
     }
 
     cancel() {
         if(!this.editing) return;
-        for(const cls of this.editedClasses ?? [this.cls]) layouts.discardDraft('ride', cls);
+        for(const cls of this.editedClasses ?? [this.cls]) layouts.discardDraft(this.section, cls);
         this.end();
         layouts.endEdit();
         this.render();
@@ -742,7 +771,7 @@ class RideScreens extends HTMLElement {
             danger: true,
         });
         if(!ok || !this.editing) return;
-        this.draft.ride[this.cls] = defaultLayouts().ride[this.cls];
+        this.draft[this.section][this.cls] = defaultLayouts()[this.section][this.cls];
         this.screen = 0;
         this.recordDraft();
         this.render();

@@ -4,6 +4,8 @@ import { xf, exists, existance, validate, equals, isNumber, last, empty, avg, to
 import { formatTime } from '../utils.js';
 import { models } from '../models/models.js';
 import { db } from '../db.js';
+import { isRun } from '../activity-kind.js';
+import { formatPace } from './pace-value.js';
 import { ControlMode } from '../ble/enums.js';
 import { DialogMsg } from '../models/enums.js';
 import { formatReminderSetting, nextReminderSetting } from '../fuelling.js';
@@ -707,9 +709,15 @@ class PowerTarget extends DataView {
         xf.sub('db:powerTarget', v => { this._power = v; this.render(); }, this.signal);
         xf.sub('db:resistanceTarget', v => { this._resistance = v; this.render(); }, this.signal);
         xf.sub('db:slopeTarget', v => { this._slope = v; this.render(); }, this.signal);
+        for(const prop of ['activityKind', 'speedTarget', 'measurement']) xf.sub(`db:${prop}`, () => this.render(), this.signal);
         this.render();
     }
     render() {
+        // a run's step: its pace; running power, followed by feel, when it has only watts
+        if(isRun(db.activityKind)) {
+            this.textContent = db.speedTarget > 0 ? formatPace(db.speedTarget, db.measurement) : db.powerTarget > 0 ? `${Math.round(db.powerTarget)} W` : '--';
+            return;
+        }
         const mode = this._mode || ControlMode.erg;
         if(mode === ControlMode.resistance) {
             const v = Number(this._resistance);

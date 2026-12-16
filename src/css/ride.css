@@ -603,6 +603,22 @@ ride-screens {
     font-size: clamp(22px, min(28cqi, 44cqb), 180px);
 }
 
+/* a run's target beside the pace: smaller, so both fit the tile */
+.pace-value__target {
+    color: var(--muted);
+    font-size: 0.45em;
+    font-weight: var(--weight-medium);
+}
+
+/* a short (1-row) tile has no room below the number: the unit goes up beside the label */
+@container (max-height: 90px) {
+    .rs-slot ride-metric { position: relative; }
+    .rs-slot [data-rm-unit] {
+        position: absolute;
+        inset: var(--space-1) var(--space-2) auto auto;
+    }
+}
+
 /* a short (1-row) hero tile: the zone line says it is power, the label steps aside */
 @container (max-height: 80px) {
     .tile--hero .tile__label { display: none; }
@@ -981,6 +997,8 @@ mode-lock-toggle .mode-lock--toggle--icon {
         justify-content: space-between;
         pointer-events: none;
     }
+    /* they change the trainer's power; a run's target is its pace */
+    .ride[data-sport="run"] .tile__steppers { display: none; }
     .tile__step {
         pointer-events: auto;
         min-width: var(--tap);
