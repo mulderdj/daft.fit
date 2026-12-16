@@ -482,7 +482,7 @@ test('on start, leftover unsealed follower keys are wiped and circle keys stay',
 
 test('rides of others: with their name, kept encrypted for offline, gone once taken back', async () => {
   const w = world();
-  const owner = w.rider('Ann'), bob = w.rider('  Bob  ');
+  const owner = w.rider('Ann'), bob = w.rider('  Bob Rider  ');
   const circle = await owner.circles.create({ name: 'Crew', mutual: false });
   await bob.circles.accept(owner.circles.inviteLink(circle.id));
   await owner.circles.refresh();
@@ -495,14 +495,15 @@ test('rides of others: with their name, kept encrypted for offline, gone once ta
   assert.deepEqual(owner.circles.rides().map((r) => owner.circles.isMine(r)).sort(), [false, true], 'the rider\'s own too');
   const others = () => owner.circles.rides().filter((r) => !owner.circles.isMine(r));
   const rides = others();
-  assert.equal(rides[0].by, 'Bob');
+  assert.equal(rides[0].by, 'Bob Rider');
   assert.equal(rides[0].author, bob.pk);
   assert.equal(rides[0].summary.avgPowerW, 250);
   const fit = await owner.circles.fetchFile(rides[0].file);
   assert.equal(readRide(new DataView(fit.buffer, fit.byteOffset, fit.byteLength)).samples.length, 600, 'its file opens from the kept ride');
   assert.equal(await owner.circles.refresh(), false, 'nothing new');
 
-  assert.ok(!JSON.stringify(w.net.wire).includes('Bob'), 'the name is readable on the relay');
+  // the space matters: base64 ciphertext has none, so the name can't turn up by chance
+  assert.ok(!JSON.stringify(w.net.wire).includes('Bob Rider'), 'the name is readable on the relay');
   assert.ok(!JSON.stringify([...owner.storage.map]).includes('Tempo'), 'a ride in plain storage');
   assert.ok(!JSON.stringify([...owner.storage.map]).includes(rides[0].file.key), 'a file key in plain storage');
 
