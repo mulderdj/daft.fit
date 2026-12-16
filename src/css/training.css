@@ -512,7 +512,7 @@
 }
 
 .hc-key--hrv  { background-color: var(--accent-fill); }
-.hc-key--rest { background-color: var(--hr); }
+.hc-key--rest { background-color: var(--chart-hr, var(--hr)); }
 .hc-key--band { height: 10px; background-color: var(--band, rgba(76, 154, 255, 0.15)); }
 
 /* where a workout's load came from, when it isn't power */

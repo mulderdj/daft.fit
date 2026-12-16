@@ -470,13 +470,13 @@
 
 /* ---------- power zones (workout graph bars, zone labels) ---------- */
 
-.zone-one   { background-color: var(--zone-1); fill: var(--zone-1); }
-.zone-two   { background-color: var(--zone-2); fill: var(--zone-2); }
-.zone-three { background-color: var(--zone-3); fill: var(--zone-3); }
-.zone-four  { background-color: var(--zone-4); fill: var(--zone-4); }
-.zone-five  { background-color: var(--zone-5); fill: var(--zone-5); }
-.zone-six   { background-color: var(--zone-6); fill: var(--zone-6); }
-.zone-seven { background-color: var(--zone-7); fill: var(--zone-7); }
+.zone-one   { background-color: var(--zone-1-fill); fill: var(--zone-1-fill); }
+.zone-two   { background-color: var(--zone-2-fill); fill: var(--zone-2-fill); }
+.zone-three { background-color: var(--zone-3-fill); fill: var(--zone-3-fill); }
+.zone-four  { background-color: var(--zone-4-fill); fill: var(--zone-4-fill); }
+.zone-five  { background-color: var(--zone-5-fill); fill: var(--zone-5-fill); }
+.zone-six   { background-color: var(--zone-6-fill); fill: var(--zone-6-fill); }
+.zone-seven { background-color: var(--zone-7-fill); fill: var(--zone-7-fill); }
 
 .zone-one-color   { color: var(--zone-1); }
 .zone-two-color   { color: var(--zone-2); }
@@ -554,7 +554,7 @@ div.graph--bar-group {
     width: 0;
     height: 100%;
     background-color: var(--overlay);
-    border-right: var(--line-w) solid var(--zone-6);
+    border-right: var(--line-w) solid var(--zone-6-fill);
     pointer-events: none;
 }
 

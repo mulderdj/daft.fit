@@ -392,19 +392,19 @@
 }
 
 .df-zone-bar__segment[data-zone="1"],
-.df-zone-bar__swatch[data-zone="1"] { background-color: var(--zone-1); }
+.df-zone-bar__swatch[data-zone="1"] { background-color: var(--zone-1-fill); }
 .df-zone-bar__segment[data-zone="2"],
-.df-zone-bar__swatch[data-zone="2"] { background-color: var(--zone-2); }
+.df-zone-bar__swatch[data-zone="2"] { background-color: var(--zone-2-fill); }
 .df-zone-bar__segment[data-zone="3"],
-.df-zone-bar__swatch[data-zone="3"] { background-color: var(--zone-3); }
+.df-zone-bar__swatch[data-zone="3"] { background-color: var(--zone-3-fill); }
 .df-zone-bar__segment[data-zone="4"],
-.df-zone-bar__swatch[data-zone="4"] { background-color: var(--zone-4); }
+.df-zone-bar__swatch[data-zone="4"] { background-color: var(--zone-4-fill); }
 .df-zone-bar__segment[data-zone="5"],
-.df-zone-bar__swatch[data-zone="5"] { background-color: var(--zone-5); }
+.df-zone-bar__swatch[data-zone="5"] { background-color: var(--zone-5-fill); }
 .df-zone-bar__segment[data-zone="6"],
-.df-zone-bar__swatch[data-zone="6"] { background-color: var(--zone-6); }
+.df-zone-bar__swatch[data-zone="6"] { background-color: var(--zone-6-fill); }
 .df-zone-bar__segment[data-zone="7"],
-.df-zone-bar__swatch[data-zone="7"] { background-color: var(--zone-7); }
+.df-zone-bar__swatch[data-zone="7"] { background-color: var(--zone-7-fill); }
 
 .df-zone-bar__legend {
     display: flex;

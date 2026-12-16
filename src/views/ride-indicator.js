@@ -40,19 +40,19 @@ const INDICATOR_CATEGORIES = {
 };
 
 const HR_ZONES = [
-    {short: 'Z1', key: 'ride.zoneRecovery',  max: 0.60, color: 'var(--zone-gray)'},
-    {short: 'Z2', key: 'ride.zoneEndurance', max: 0.70, color: 'var(--zone-blue)'},
-    {short: 'Z3', key: 'ride.zoneTempo',     max: 0.80, color: 'var(--zone-teal)'},
-    {short: 'Z4', key: 'ride.zoneThreshold', max: 0.90, color: 'var(--zone-yellow)'},
-    {short: 'Z5', key: 'ride.zoneVo2Max',    max: 1.00, color: 'var(--zone-red)'},
+    {short: 'Z1', key: 'ride.zoneRecovery',  max: 0.60, color: 'var(--zone-gray-fill)'},
+    {short: 'Z2', key: 'ride.zoneEndurance', max: 0.70, color: 'var(--zone-blue-fill)'},
+    {short: 'Z3', key: 'ride.zoneTempo',     max: 0.80, color: 'var(--zone-teal-fill)'},
+    {short: 'Z4', key: 'ride.zoneThreshold', max: 0.90, color: 'var(--zone-yellow-fill)'},
+    {short: 'Z5', key: 'ride.zoneVo2Max',    max: 1.00, color: 'var(--zone-red-fill)'},
 ];
 
 const CADENCE_ZONES = [
-    {key: 'ride.cadGrind',   max: 70,  color: 'var(--zone-orange)'},
-    {key: 'ride.cadLow',     max: 80,  color: 'var(--zone-yellow)'},
-    {key: 'ride.cadOptimal', max: 95,  color: 'var(--zone-green)'},
-    {key: 'ride.cadHigh',    max: 105, color: 'var(--zone-teal)'},
-    {key: 'ride.cadSpin',    max: 125, color: 'var(--zone-blue)'},
+    {key: 'ride.cadGrind',   max: 70,  color: 'var(--zone-orange-fill)'},
+    {key: 'ride.cadLow',     max: 80,  color: 'var(--zone-yellow-fill)'},
+    {key: 'ride.cadOptimal', max: 95,  color: 'var(--zone-green-fill)'},
+    {key: 'ride.cadHigh',    max: 105, color: 'var(--zone-teal-fill)'},
+    {key: 'ride.cadSpin',    max: 125, color: 'var(--zone-blue-fill)'},
 ];
 
 const clamp01 = v => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
@@ -152,18 +152,18 @@ function computeIndicator(category, snap = {}) {
         const kmh = mps != null ? models.speed.mpsToKmh(mps) : 0;
         let zoneLabel = t('ride.speedStopped'), color = 'var(--muted)';
         if(val != null) {
-            if(kmh < 20)      { zoneLabel = t('ride.speedEasy');   color = 'var(--zone-gray)'; }
-            else if(kmh < 30) { zoneLabel = t('ride.speedCruise'); color = 'var(--zone-blue)'; }
-            else if(kmh < 38) { zoneLabel = t('ride.speedFast');   color = 'var(--zone-teal)'; }
-            else if(kmh < 46) { zoneLabel = t('ride.speedAero');   color = 'var(--zone-green)'; }
-            else              { zoneLabel = t('ride.speedSprint'); color = 'var(--zone-orange)'; }
+            if(kmh < 20)      { zoneLabel = t('ride.speedEasy');   color = 'var(--zone-gray-fill)'; }
+            else if(kmh < 30) { zoneLabel = t('ride.speedCruise'); color = 'var(--zone-blue-fill)'; }
+            else if(kmh < 38) { zoneLabel = t('ride.speedFast');   color = 'var(--zone-teal-fill)'; }
+            else if(kmh < 46) { zoneLabel = t('ride.speedAero');   color = 'var(--zone-green-fill)'; }
+            else              { zoneLabel = t('ride.speedSprint'); color = 'var(--zone-orange-fill)'; }
         }
         const segments = [
-            {from: 0,    to: 20/60, color: 'var(--zone-gray)'},
-            {from: 20/60, to: 30/60, color: 'var(--zone-blue)'},
-            {from: 30/60, to: 38/60, color: 'var(--zone-teal)'},
-            {from: 38/60, to: 46/60, color: 'var(--zone-green)'},
-            {from: 46/60, to: 1,     color: 'var(--zone-orange)'},
+            {from: 0,    to: 20/60, color: 'var(--zone-gray-fill)'},
+            {from: 20/60, to: 30/60, color: 'var(--zone-blue-fill)'},
+            {from: 30/60, to: 38/60, color: 'var(--zone-teal-fill)'},
+            {from: 38/60, to: 46/60, color: 'var(--zone-green-fill)'},
+            {from: 46/60, to: 1,     color: 'var(--zone-orange-fill)'},
         ];
         return {
             label: t('ride.speed'),
@@ -184,16 +184,16 @@ function computeIndicator(category, snap = {}) {
         const remRatio = clamp01(wbal / wprime);
         const pct = Math.round(remRatio * 100);
         const usedPct = 100 - pct;
-        let zoneLabel = `W1 ${t('ride.wFresh')}`, color = 'var(--zone-green)';
-        if(usedPct >= 75)      { zoneLabel = `W4 ${t('ride.wSevere')}`;   color = 'var(--zone-red)'; }
-        else if(usedPct >= 50) { zoneLabel = `W3 ${t('ride.wHeavy')}`;    color = 'var(--zone-orange)'; }
-        else if(usedPct >= 25) { zoneLabel = `W2 ${t('ride.wModerate')}`; color = 'var(--zone-blue)'; }
-        else                   { zoneLabel = `W1 ${t('ride.wFresh')}`;    color = 'var(--zone-green)'; }
+        let zoneLabel = `W1 ${t('ride.wFresh')}`, color = 'var(--zone-green-fill)';
+        if(usedPct >= 75)      { zoneLabel = `W4 ${t('ride.wSevere')}`;   color = 'var(--zone-red-fill)'; }
+        else if(usedPct >= 50) { zoneLabel = `W3 ${t('ride.wHeavy')}`;    color = 'var(--zone-orange-fill)'; }
+        else if(usedPct >= 25) { zoneLabel = `W2 ${t('ride.wModerate')}`; color = 'var(--zone-blue-fill)'; }
+        else                   { zoneLabel = `W1 ${t('ride.wFresh')}`;    color = 'var(--zone-green-fill)'; }
         const segments = [
-            {from: 0,    to: 0.25, color: 'var(--zone-red)'},
-            {from: 0.25, to: 0.50, color: 'var(--zone-orange)'},
-            {from: 0.50, to: 0.75, color: 'var(--zone-blue)'},
-            {from: 0.75, to: 1,    color: 'var(--zone-green)'},
+            {from: 0,    to: 0.25, color: 'var(--zone-red-fill)'},
+            {from: 0.25, to: 0.50, color: 'var(--zone-orange-fill)'},
+            {from: 0.50, to: 0.75, color: 'var(--zone-blue-fill)'},
+            {from: 0.75, to: 1,    color: 'var(--zone-green-fill)'},
         ];
         return {
             label: t('ride.wbal'),
@@ -212,18 +212,18 @@ function computeIndicator(category, snap = {}) {
     const slope = Number.isFinite(snap.slope) ? snap.slope : 0;
     const minG = -10, maxG = 15;
     const ratio = clamp01((slope - minG) / (maxG - minG));
-    let zoneLabel = t('ride.gradeFlat'), color = 'var(--zone-green)';
-    if(slope <= -3)     { zoneLabel = t('ride.gradeDescent'); color = 'var(--zone-blue)'; }
-    else if(slope < 1)  { zoneLabel = t('ride.gradeFlat');    color = 'var(--zone-green)'; }
-    else if(slope < 5)  { zoneLabel = t('ride.gradeFalseFlat'); color = 'var(--zone-teal)'; }
-    else if(slope < 9)  { zoneLabel = t('ride.gradeClimb');   color = 'var(--zone-yellow)'; }
-    else                { zoneLabel = t('ride.gradeSteep');   color = 'var(--zone-red)'; }
+    let zoneLabel = t('ride.gradeFlat'), color = 'var(--zone-green-fill)';
+    if(slope <= -3)     { zoneLabel = t('ride.gradeDescent'); color = 'var(--zone-blue-fill)'; }
+    else if(slope < 1)  { zoneLabel = t('ride.gradeFlat');    color = 'var(--zone-green-fill)'; }
+    else if(slope < 5)  { zoneLabel = t('ride.gradeFalseFlat'); color = 'var(--zone-teal-fill)'; }
+    else if(slope < 9)  { zoneLabel = t('ride.gradeClimb');   color = 'var(--zone-yellow-fill)'; }
+    else                { zoneLabel = t('ride.gradeSteep');   color = 'var(--zone-red-fill)'; }
     const segments = [
-        {from: 0,           to: 7/25,  color: 'var(--zone-blue)'},
-        {from: 7/25,        to: 11/25, color: 'var(--zone-green)'},
-        {from: 11/25,       to: 15/25, color: 'var(--zone-teal)'},
-        {from: 15/25,       to: 19/25, color: 'var(--zone-yellow)'},
-        {from: 19/25,       to: 1,     color: 'var(--zone-red)'},
+        {from: 0,           to: 7/25,  color: 'var(--zone-blue-fill)'},
+        {from: 7/25,        to: 11/25, color: 'var(--zone-green-fill)'},
+        {from: 11/25,       to: 15/25, color: 'var(--zone-teal-fill)'},
+        {from: 15/25,       to: 19/25, color: 'var(--zone-yellow-fill)'},
+        {from: 19/25,       to: 1,     color: 'var(--zone-red-fill)'},
     ];
     return {
         label: t('ride.grade'),

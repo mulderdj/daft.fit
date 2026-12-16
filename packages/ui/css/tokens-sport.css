@@ -110,6 +110,21 @@ body {
     --zone-yellow: var(--zone-5);
     --zone-orange: var(--zone-6);
     --zone-red:    var(--zone-7);
+    /* solid areas: the charts' brighter twins where the theme has them */
+    --zone-1-fill: var(--chart-zone-1, var(--zone-1));
+    --zone-2-fill: var(--chart-zone-2, var(--zone-2));
+    --zone-3-fill: var(--chart-zone-3, var(--zone-3));
+    --zone-4-fill: var(--chart-zone-4, var(--zone-4));
+    --zone-5-fill: var(--chart-zone-5, var(--zone-5));
+    --zone-6-fill: var(--chart-zone-6, var(--zone-6));
+    --zone-7-fill: var(--chart-zone-7, var(--zone-7));
+    --zone-gray-fill: var(--zone-1-fill);
+    --zone-blue-fill: var(--zone-2-fill);
+    --zone-teal-fill: var(--zone-3-fill);
+    --zone-green-fill: var(--zone-4-fill);
+    --zone-yellow-fill: var(--zone-5-fill);
+    --zone-orange-fill: var(--zone-6-fill);
+    --zone-red-fill: var(--zone-7-fill);
 
     /* readiness: one state set on Feed, Ride and Progress */
     --readiness-ready:     var(--good);

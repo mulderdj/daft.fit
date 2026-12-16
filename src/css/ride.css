@@ -396,6 +396,10 @@ body.outdoor-theme .hero-meta--zone {
 }
 
 @media (prefers-color-scheme: light) {
+    body.auto-theme .hero-meta--zone { color: var(--ink); filter: none; }
+}
+
+@media (prefers-color-scheme: light) {
     body.auto-theme .hero-meta--zone {
         color: var(--ink);
         filter: none;
