@@ -229,8 +229,9 @@ workout-item.workout {
     border-radius: var(--radius-pill);
     background-color: var(--surface-2);
     color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-bold);
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
     white-space: nowrap;
 }
 
@@ -239,7 +240,8 @@ workout-item.workout {
 .workout--duration {
     grid-area: duration;
     color: var(--muted);
-    font-size: var(--text-s);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -389,8 +391,9 @@ workout-item.workout {
 
 .editor--label {
     color: var(--muted);
-    font-size: var(--text-s);
-    font-weight: var(--weight-bold);
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
 }
 
 .editor--input {
@@ -475,7 +478,8 @@ textarea.editor--input {
 
 .editor--header {
     padding: 0;
-    font-size: var(--text-m);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-display);
 }
 
 .editor--row {
@@ -489,8 +493,9 @@ textarea.editor--input {
 .editor--th {
     padding: var(--space-2);
     color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-bold);
+    font: var(--type-label);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
     text-align: center;
 }
 
