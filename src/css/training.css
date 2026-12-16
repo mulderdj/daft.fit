@@ -312,9 +312,12 @@
 .wc-grid dd,
 .hc-grid dd,
 .mc-values dd {
-    font-size: 30px;
+    font-size: var(--text-title);
     line-height: 1;
 }
+
+/* three across on a phone: long labels ("Vermoeidheid") need the width */
+.fc-numbers > div { padding-inline: var(--space-2); }
 
 .fc-numbers small {
     display: block;

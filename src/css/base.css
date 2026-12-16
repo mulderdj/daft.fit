@@ -121,7 +121,7 @@ body:has(#home-page.active)::before { display: none; }
     }
 
     .page-title {
-        font-size: 40px;
+        font-size: var(--text-title-l);
         margin-bottom: var(--space-3);
     }
 }

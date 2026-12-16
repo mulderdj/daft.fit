@@ -1091,6 +1091,8 @@ body {
     --text-xl:  24px;
     --text-2xl: 32px;
     --text-3xl: 48px;
+    --text-title:   30px;   /* page titles on a phone, summary figures */
+    --text-title-l: 40px;   /* page titles from 600px up */
 
     --font-text:      'Lexend Deca', system-ui, sans-serif;
     --font-num:       'Barlow Condensed', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
@@ -1168,6 +1170,8 @@ html.is-native-app body {
         --text-xl:  30px;
         --text-2xl: 40px;
         --text-3xl: 60px;
+        --text-title:   38px;
+        --text-title-l: 50px;
 
         --tap: 56px;
     }
