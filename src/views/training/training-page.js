@@ -23,6 +23,7 @@ import './model-cards.js';
 import './insight-cards.js';
 import './running-card.js';
 import './run-progress-cards.js';
+import './personal-bests-card.js';
 import './feed.js';
 import './circle-feed.js';
 import '../live-now.js';
@@ -74,6 +75,7 @@ const PROGRESS_CARDS = [
     ['run-efficiency', '<run-efficiency-card class="card"></run-efficiency-card>', 'running', 'running'],
     ['run-load', '<run-load-card class="card"></run-load-card>', 'running load', 'running'],
     ['run-form', '<run-form-card class="card"></run-form-card>', 'running', 'running'],
+    ['pbs', '<personal-bests-card class="card"></personal-bests-card>', 'cycling running', 'all'],
     ['efficiency', '<efficiency-card class="card"></efficiency-card>', 'cycling', 'cycling'],
     ['decoupling', '<decoupling-card class="card"></decoupling-card>', 'cycling', 'cycling'],
     ['compliance', '<compliance-card class="card"></compliance-card>', 'load', 'all'],

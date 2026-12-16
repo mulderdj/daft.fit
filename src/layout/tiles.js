@@ -113,7 +113,7 @@ const CARD_NAME_KEY = {readiness: 'training.readiness', form: 'training.form', w
     profile: 'training.powerProfile', 'cp-trend': 'training.cpTrend', zones: 'analysis.timeInZones', ftp: 'training.ftpTrend', efficiency: 'training.aerobicEfficiency',
     'readiness-perf': 'training.readinessPerformance', decoupling: 'training.aerobicDecoupling', compliance: 'training.planCompliance',
     durability: 'training.durability', weight: 'training.weightWkg', running: 'training.running', 'run-fitness': 'training.runningFitness',
-    'pace-curve': 'training.paceCurve', 'run-efficiency': 'training.runningEfficiency', 'run-load': 'training.runningLoad', 'run-form': 'training.runningForm'};
+    'pace-curve': 'training.paceCurve', 'run-efficiency': 'training.runningEfficiency', 'run-load': 'training.runningLoad', 'run-form': 'training.runningForm', pbs: 'pb.title'};
 /** @template {{id: string, name: string}} T @param {T} o @returns {T} */
 function cardNamed(o) {
     const en = o.name;
@@ -149,11 +149,12 @@ const TRAINING_CARDS = [
     {id: 'run-efficiency', name: 'Running efficiency',      sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
     {id: 'run-load',       name: 'Running load',            sizes: CARD, size: 'narrow', ...CARD_BOUNDS},
     {id: 'run-form',       name: 'Running form',            sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
+    {id: 'pbs',            name: 'Personal bests',          sizes: CARD, size: 'wide',   ...CARD_BOUNDS},
 ].map(cardNamed);
 
 // cards an update adds that a saved layout should show (not hide): at their default place
 const ADDED_VISIBLE = new Set(['readiness', 'model', 'profile', 'cp-trend', 'efficiency', 'readiness-perf', 'decoupling', 'compliance', 'durability', 'weight',
-    'running', 'run-fitness', 'pace-curve', 'run-efficiency', 'run-load', 'run-form']);
+    'running', 'run-fitness', 'pace-curve', 'run-efficiency', 'run-load', 'run-form', 'pbs']);
 
 const RIDE_BY_ID = new Map(RIDE_TILES.map(t => [t.id, t]));
 const CARD_BY_ID = new Map(TRAINING_CARDS.map(c => [c.id, c]));
