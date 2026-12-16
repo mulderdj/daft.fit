@@ -335,9 +335,9 @@ class RidePage extends HTMLElement {
         const hasRoute = gpsPoints.length >= 2;
         this.querySelector('.rp-body').innerHTML = `
             ${workout}
+            ${hasRoute ? `<section class="card rp-route"><div class="card__head"><h2 class="card__title" data-i18n="analysis.route">${esc(t('analysis.route'))}</h2></div><route-map class="rp-map"></route-map></section>` : ''}
             <section class="card rp-chart"><ride-chart></ride-chart></section>
             <section class="rp-intervals"></section>
-            ${hasRoute ? `<section class="card rp-route"><div class="card__head"><h2 class="card__title" data-i18n="analysis.route">${esc(t('analysis.route'))}</h2></div><route-map class="rp-map"></route-map></section>` : ''}
             <ride-insights class="rp-insights"></ride-insights>
             ${this.run ? '<run-insights class="rp-insights"></run-insights>' : ''}
             <section class="rp-cards"></section>

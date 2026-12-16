@@ -15,7 +15,8 @@
  *   alt: Array<number | null> | null,
  *   metric: {label: string, unit: string, values: Array<number | null>, format: (v: number) => string} | null,
  * }} Series
- * @typedef {{ink: string, muted: string, accent: string, good: string, line: string}} Colors
+ * The activity page's colours (ride-chart.js): the heights in muted, each metric its own.
+ * @typedef {{ink: string, muted: string, metric: string | ((ctx: CanvasRenderingContext2D, y: (v: number) => number) => string | CanvasGradient)}} Colors
  */
 
 const L = 40, R = 40, T = 22, B = 18;
@@ -128,12 +129,12 @@ class MapChart {
                 lastX = px;
             });
             ctx.lineTo(lastX, h - B);
-            ctx.fillStyle = c.good;
-            ctx.globalAlpha = 0.28;
+            ctx.fillStyle = c.muted;
+            ctx.globalAlpha = 0.2;
             ctx.fill();
             ctx.globalAlpha = 1;
-            ctx.strokeStyle = c.good;
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = c.muted;
+            ctx.lineWidth = 1;
             ctx.stroke();
             ctx.fillStyle = c.muted;
             ctx.textAlign = 'right';
@@ -152,10 +153,10 @@ class MapChart {
                 if(pen) ctx.lineTo(px, py); else ctx.moveTo(px, py);
                 pen = true;
             });
-            ctx.strokeStyle = c.accent;
-            ctx.lineWidth = 1.25;
+            ctx.strokeStyle = typeof c.metric === 'function' ? c.metric(ctx, y) : c.metric;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
-            ctx.fillStyle = c.accent;
+            ctx.fillStyle = c.muted;
             ctx.textAlign = 'left';
             ctx.fillText(`${s.metric.format(met.hi)}`, w - R + 6, T + 4);
             ctx.fillText(`${s.metric.format(met.lo)}`, w - R + 6, h - B - 4);

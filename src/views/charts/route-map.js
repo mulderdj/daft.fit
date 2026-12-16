@@ -27,7 +27,7 @@ import { t as tr, getLocale } from '../../i18n/index.js';
 import { VectorBasemap, vectorStyleUrl, VECTOR_PROVIDERS } from './vector-basemap.js';
 import { mapKeyFor } from './map-keys.js';
 import { MapChart } from './map-chart.js';
-import { chartColor } from './chart-color.js';
+import { chartColor, zoneStroke } from './chart-color.js';
 
 // a trace metric's or map style's name in the rider's language
 const LABEL_KEY = {power: 'analysis.power', heartRate: 'analysis.heartRate', speed: 'rc.speed', grade: 'rmap.grade', elevation: 'analysis.elevation',
@@ -1037,7 +1037,15 @@ class RouteMap extends HTMLElement {
             });
         }
         const c = this._colors();
-        this._chart.show(this._chartSeries(), {ink: c.ink, muted: c.muted, accent: c.accent, good: c.good, line: c.line});
+        // the line in the colour the activity page's chart gives it
+        const metric = {
+            power: (/** @type {CanvasRenderingContext2D} */ ctx, /** @type {(v: number) => number} */ y) => zoneStroke(ctx, y, this._ftp, c.zones, c.accent),
+            heartRate: token(this, '--hr', '#e5484d'),
+            cadence: token(this, '--cadence', '#b38cff'),
+            speed: c.zones[1],
+            grade: token(this, '--warn', '#e8a33a'),
+        }[this.getMetric()] ?? c.accent;
+        this._chart.show(this._chartSeries(), {ink: c.ink, muted: c.muted, metric});
         this.style.setProperty('--rm-chart-h', `${Math.round(this._chart.height)}px`);
         this.scheduleDraw();
     }

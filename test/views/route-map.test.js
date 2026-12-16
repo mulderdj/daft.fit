@@ -424,6 +424,8 @@ describe('Ride Analysis route map integration', () => {
         expect(map._points.length).toBeGreaterThan(2);
 
         const chart = page.querySelector('ride-chart');
+        // the map comes first, then the charts
+        expect(map.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         chart.dispatchEvent(new CustomEvent('ride-chart:cursor', {detail: {index: 10}, bubbles: true}));
         expect(map._cursor).toEqual({lat: base.samples[10].lat, lon: base.samples[10].lon});
 
@@ -442,7 +444,22 @@ describe('Ride Analysis route map integration', () => {
 });
 
 describe('full screen: a chart along the foot', () => {
-    const climb = Array.from({length: 50}, (_, i) => ({lat: 45.2 + i * 0.001, lon: 5.7, altitude: 200 + i * 4, power: 150 + (i % 5) * 20}));
+    test('the lines have the activity chart\'s colours', async () => {
+        const map = new RouteMap();
+        map.style.cssText = '--hr: #c00001; --cadence: #c00002; --zone-2: #c00003; --muted: #c00004';
+        document.body.append(map);
+        map.setTrack({points: climb, ftp: 200});
+        await map.enterFull();
+        const at = metric => { map.setMetric(metric); map._showChart(); return map._chart.colors.metric; };
+        expect(map._chart.colors.muted).toBe('#c00004');
+        expect(at('heartRate')).toBe('#c00001');
+        expect(at('cadence')).toBe('#c00002');
+        expect(at('speed')).toBe('#c00003');
+        expect(typeof at('power')).toBe('function');   // zone by zone, as in the activity's power line
+        map.exitFull({fromBack: true});
+    });
+
+    const climb = Array.from({length: 50}, (_, i) => ({lat: 45.2 + i * 0.001, lon: 5.7, altitude: 200 + i * 4, power: 150 + (i % 5) * 20, heartRate: 140 + i % 9, cadence: 80 + i % 7, speed: 4 + i % 3}));
 
     test('the heights and the trace colouring along the distance; a touch puts the marker on the map; gone again after', async () => {
         const map = new RouteMap();

@@ -15,12 +15,11 @@
 //
 
 import uPlot from 'uplot';
-import { DEFAULT_PERCENTAGES } from '../../analytics.js';
 import { esc, fmtDuration } from '../training/format.js';
 import { ChartTooltip } from '../charts/tooltip.js';
 import { paceOf, fmtPace } from '../../analysis/run.js';
 import { t as tr } from '../../i18n/index.js';
-import { chartColor } from '../charts/chart-color.js';
+import { chartColor, zoneStroke } from '../charts/chart-color.js';
 
 let syncSeq = 0;
 
@@ -285,7 +284,8 @@ class RideChart extends HTMLElement {
         } else if(has('cadence')) list.push({key: 'cadence', pane: 'other', label: tr('analysis.cadence'), scale: 'rpm', unit: 'rpm', raw: samples.map(s => s.cadence), smooth: true, show: false, width: 1});
         if(analysis.wbal && !run) list.push({key: 'wbal', pane: 'other', label: tr('rc.wbal'), scale: 'kj', unit: 'kJ', raw: analysis.wbal.series.map(w => (num(w) ? w / 1000 : null)), show: !narrow || !hr, width: 1.5, digits: 1});
         if(has('speed') && !run) list.push({key: 'speed', pane: 'other', label: tr('rc.speed'), scale: 'kmh', unit: 'km/h', raw: samples.map(s => (num(s.speed) ? s.speed * 3.6 : null)), smooth: true, show: !power, width: 1, digits: 1});
-        if(samples.some(s => num(s.altitude))) list.push({key: 'alt', pane: 'other', label: tr('analysis.elevation'), scale: 'm', unit: 'm', raw: samples.map(s => s.altitude), show: !power, width: 1, fill: true});
+        const heights = new Set(samples.map(s => s.altitude).filter(num));
+        if(heights.size) list.push({key: 'alt', pane: 'other', label: tr('analysis.elevation'), scale: 'm', unit: 'm', raw: samples.map(s => s.altitude), show: !power || heights.size > 1, width: 1, fill: true});
         return list;
     }
 
@@ -367,20 +367,7 @@ class RideChart extends HTMLElement {
         const touchDevice = this._touchDevice = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
         const font = `${narrow ? 10 : 11}px ${token(this, '--font-num', 'system-ui')}`;
         const axis = {stroke: c.muted, font, gap: narrow ? 2 : 4, grid: {stroke: c.line, width: 1}, ticks: {show: false}};
-        const zoneStroke = (u) => {
-            const ctx = u.ctx, y = w => u.valToPos(w, 'w', true);
-            if(!ctx?.createLinearGradient || !(ftp > 0)) return c.power;
-            const top = ftp * 1.6;
-            const y0 = y(0), y1 = y(top);
-            if(!Number.isFinite(y0) || !Number.isFinite(y1) || y0 === y1) return c.power;
-            const g = ctx.createLinearGradient(0, y0, 0, y1);
-            const stops = [0, ...DEFAULT_PERCENTAGES.map(p => p * ftp / top), 1];
-            for(let i = 0; i < c.zones.length; i++) {
-                g.addColorStop(Math.min(1, stops[i]), c.zones[i]);
-                g.addColorStop(Math.min(1, stops[i + 1]), c.zones[i]);
-            }
-            return g;
-        };
+        const powerStroke = u => zoneStroke(u.ctx, w => u.valToPos(w, 'w', true), ftp, c.zones, c.power);
 
         const times = this._times = samples.map(s => s.t);
         const dist = distanceAxis(samples);
@@ -446,7 +433,7 @@ class RideChart extends HTMLElement {
                 scales,
                 series: [{}, ...spec.series.map(s => ({
                     label: s.label, scale: s.scale, show: s.show, width: s.width, dash: s.dash, spanGaps: false,
-                    stroke: s.key === 'power' ? zoneStroke : c[s.key],
+                    stroke: s.key === 'power' ? powerStroke : c[s.key],
                     fill: s.fill ? `${c[s.key]}33` : undefined,
                     points: {show: false},
                 }))],

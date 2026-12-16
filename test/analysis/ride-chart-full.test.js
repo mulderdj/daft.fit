@@ -61,6 +61,19 @@ describe('the ride chart in full screen', () => {
     });
 });
 
+describe('the height in the ride chart', () => {
+    const shown = altitude => {
+        const el = mount();
+        el._data = {samples: Array.from({length: 60}, (_, t) => ({t, power: 200, heartRate: 140, altitude: altitude(t)})), analysis: {hasPower: true}};
+        return el.series().find(s => s.key === 'alt')?.show;
+    };
+    test('shows by default, with power too; not a flat line', () => {
+        expect(shown(t => 200 + t)).toBe(true);
+        expect(shown(() => 0)).toBe(false);
+        expect(shown(() => undefined)).toBeUndefined();
+    });
+});
+
 describe('the ride chart off the page', () => {
     test('its page-wide listeners go with it', async () => {
         const el = mount();
