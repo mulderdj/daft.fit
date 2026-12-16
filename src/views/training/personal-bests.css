@@ -8,8 +8,9 @@
 .pb-strip {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr));
-    gap: var(--space-1);
+    gap: var(--line-w);
     margin: 0 0 var(--space-2);
+    padding: var(--line-w);
 }
 .pb-cell {
     display: flex;
@@ -17,27 +18,29 @@
     align-items: flex-start;
     gap: 2px;
     min-width: 0;
-    padding: var(--space-1) var(--space-2);
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-s);
-    background: none;
+    padding: var(--space-1);
+    border: 0;
+    border-radius: 0;
+    background: var(--surface);
+    box-shadow: 0 0 0 var(--line-w) var(--line);
     color: inherit;
     font: inherit;
     text-align: left;
     cursor: pointer;
 }
-.pb-cell[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
+.pb-cell[aria-pressed="true"] { z-index: 1; background: var(--surface-2); box-shadow: 0 0 0 var(--line-w) var(--line), inset 0 0 0 2px var(--accent); }
 .pb-cell:disabled { cursor: default; opacity: 0.55; }
-.pb-cell__label { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
+.pb-cell__label { color: var(--muted); font: var(--type-label); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 .pb-cell__value {
     font-family: var(--font-num);
     font-size: var(--text-m);
-    font-weight: var(--weight-bold);
+    font-weight: var(--weight-display);
+    line-height: 1.2;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 .pb-cell__new { width: 1.1em; height: 1.1em; margin-right: 2px; vertical-align: -0.2em; fill: var(--accent); }
-.pb-cell__sub { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb-cell__sub { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pb-cell__sub--gain { color: var(--good); }
 
 .pb-drill { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }

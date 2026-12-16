@@ -587,7 +587,17 @@ uplot-card, .uc-card { position: relative; overflow: visible; }
     margin-bottom: var(--space-1);
 }
 .uc-head .card__title { margin: 0; }
-.uc-plot { width: 100%; min-height: 120px; }
+/* the graph in its own lined panel, like the figures above it. No side padding: the
+   chart takes the panel's clientWidth, and leaves room for its axes itself */
+.uc-plot {
+    width: 100%;
+    min-height: 120px;
+    margin-bottom: var(--space-2);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background-color: var(--recessed);
+}
+.uc-plot:empty { border-color: transparent; background: none; }
 .uc-plot .uplot { font-family: var(--font-text); }
 .uc-plot .u-select { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .uc-plot .u-cursor-x { border-right: 1px dashed var(--muted); }
