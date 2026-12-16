@@ -37,8 +37,10 @@ function fmtGain(b, sport, basis) {
     return `+${Math.round(b.value - b.previous)} W`;
 }
 
-function personalBestsChart(data, {sport, basis, pick}, colors = {}) {
-    const list = personalBests(data.summaries ?? [], {sport, basis, today: data.today});
+const PERIODS = {all: null, '1y': 365};
+
+function personalBestsChart(data, {sport, basis, pick, period = 'all'}, colors = {}) {
+    const list = personalBests(data.summaries ?? [], {sport, basis, today: data.today, days: PERIODS[period] ?? null});
     const row = list.find(b => b.key === pick) ?? list.find(b => b.progression.length > 1) ?? list[0];
     if(!row) return {model: {x: [], series: []}, readout: () => null, list, row: null};
     const p = row.progression;
@@ -71,18 +73,22 @@ class PersonalBestsCard extends ToggleCard {
         const summaries = this.data?.summaries ?? [];
         this.sport = this.sport ?? (personalBests(summaries, {sport: 'run'}).length ? 'run' : 'ride');
         this.basis = this.basis ?? 'distance';
+        this.period = this.period ?? 'all';
     }
     head() {
         this.setup();
         return `<h2 class="card__title">${esc(this.title)}</h2><div class="mc-toggles">${
             chipSelect(t('training.sport'), 'sport', [['run', t('pb.run')], ['ride', t('pb.ride')]], this.sport)}${
-            chipSelect(this.title, 'basis', [['distance', t('pb.distance')], ['duration', t('pb.duration')]], this.basis)}</div>`;
+            chipSelect(this.title, 'basis', [['distance', t('pb.distance')], ['duration', t('pb.duration')]], this.basis)}${
+            chipSelect(t('pb.period'), 'period', [['all', t('training.allTime')], ['1y', t('training.year1')]], this.period)}</div>`;
     }
     onHeadClick(e) {
         const sp = e.target.closest('[data-sport]');
         if(sp) { this.sport = sp.dataset.sport; this.pick = null; this.rebuild(); return; }
         const ba = e.target.closest('[data-basis]');
         if(ba) { this.basis = ba.dataset.basis; this.pick = null; this.rebuild(); return; }
+        const pd = e.target.closest('[data-period]');
+        if(pd) { this.period = pd.dataset.period; this.pick = null; this.rebuild(); return; }
         const pk = e.target.closest('[data-pb]');
         if(pk) { this.pick = Number(pk.dataset.pb); this.rebuild(); return; }
     }
@@ -100,7 +106,7 @@ class PersonalBestsCard extends ToggleCard {
     }
     chart() {
         this.setup();
-        this.result = personalBestsChart(this.data ?? {}, {sport: this.sport, basis: this.basis, pick: this.pick}, {accent: token(this, '--accent')});
+        this.result = personalBestsChart(this.data ?? {}, {sport: this.sport, basis: this.basis, pick: this.pick, period: this.period}, {accent: token(this, '--accent')});
         return this.result;
     }
 }

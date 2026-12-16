@@ -750,6 +750,7 @@ export const en = Object.freeze({
     'training.days90': '90 days',
     'training.best': 'Best',
     'training.runningBestNote': 'Fastest times within your runs, from runs you have opened (that reads their file).',
+    'pb.period': 'Period',
     'pb.title': 'Personal bests',
     'pb.run': 'Running',
     'pb.ride': 'Cycling',

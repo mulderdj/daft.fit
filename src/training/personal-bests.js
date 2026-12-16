@@ -8,6 +8,7 @@
 // equal effort doesn't count (the earlier one keeps the best).
 //
 
+import { addDays } from './dates.js';
 import { isCycling } from './merge.js';
 import { paceComparable } from './sports.js';
 
@@ -32,14 +33,16 @@ const KINDS = {
 
 /**
  * @param {Array<Record<string, any>>} summaries
- * @param {{sport?: 'run' | 'ride', basis?: 'distance' | 'duration', today?: string}} [opts]
+ * @param {{sport?: 'run' | 'ride', basis?: 'distance' | 'duration', today?: string, days?: number | null}} [opts]
  * @returns {Array<{key: number, value: number, day: string, id: any, name: any, previous: number | null, progression: Array<{day: string, id: any, name: any, value: number}>}>}
  */
-function personalBests(summaries = [], {sport = 'run', basis = 'distance', today} = {}) {
+function personalBests(summaries = [], {sport = 'run', basis = 'distance', today, days = null} = {}) {
     const kind = KINDS[sport]?.[basis];
     if(!kind) return [];
+    // days: only efforts of the last `days` days count, else all time
+    const from = days && today ? addDays(today, -days) : null;
     const list = summaries
-        .filter(s => s.day && (!today || s.day <= today) && kind.ok(s))
+        .filter(s => s.day && (!today || s.day <= today) && (!from || s.day >= from) && kind.ok(s))
         .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : String(a.id).localeCompare(String(b.id))));
     const out = [];
     for(const key of kind.keys) {

@@ -51,3 +51,19 @@ describe('personalBests', () => {
         expect(personalBests([run('x', '2026-01-01')], {sport: 'run'})).toEqual([]);
     });
 });
+
+describe('personalBests over a period', () => {
+    test('days: only efforts of the last days count, and the progression starts there', () => {
+        const list = [
+            run('old', '2025-01-01', {bestEfforts: {5000: 1100}}),
+            run('a', '2026-03-01', {bestEfforts: {5000: 1300}}),
+            run('b', '2026-06-01', {bestEfforts: {5000: 1250}}),
+        ];
+        const all = personalBests(list, {sport: 'run', today: '2026-12-01'})[0];
+        const year = personalBests(list, {sport: 'run', today: '2026-12-01', days: 365})[0];
+        expect([all.id, all.value]).toEqual(['old', 1100]);
+        expect([year.id, year.value, year.previous]).toEqual(['b', 1250, 1300]);
+        expect(year.progression.map(p => p.id)).toEqual(['a', 'b']);
+        expect(personalBests(list, {sport: 'run', today: '2027-12-01', days: 365})).toEqual([]);
+    });
+});
