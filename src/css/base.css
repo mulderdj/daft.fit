@@ -38,6 +38,10 @@
     font-weight: var(--weight-bold);
 }
 
+}
+
+/* in the components layer, or .btn--icon's own colours win and the cross is unreadable on red */
+@layer components {
 #compatibility--cont .compat-dismiss {
     flex: none;
     display: inline-grid;
@@ -57,7 +61,9 @@
 #compatibility--cont .compat-dismiss:hover {
     background: color-mix(in srgb, var(--on-danger) 24%, transparent);
 }
+}
 
+@layer base {
 /* ---------- page shell ---------- */
 
 .wrapper {
