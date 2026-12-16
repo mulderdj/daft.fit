@@ -25,7 +25,7 @@ import { analyseRun, bestEfforts, isRunSport, EFFORT_DISTANCES, RUN_VERSION } fr
 /** @type {Record<string, string>} */
 const FILE_SOURCES = { garmin: GARMIN_FIT, intervals: INTERVALS_FIT, fit: IMPORTED_FIT };
 // how a row was read from its file; 1: with the rider's FTP of the day, the service's figures dropped
-const FILE_VERSION = 2;
+const FILE_VERSION = 1;
 const RECALC_NOTIFY = 25;   // the screens follow after this many rows read again
 
 /** @param {any} x */
@@ -95,7 +95,6 @@ function summaryWithFit(row, bytes, profile = {}, telemetrySource = FILE_SOURCES
         out.duration = s.duration;
         const { version, tss, np, avgPower, kj, zoneSeconds, best, decoupling, durability, ftp, weight } = s;
         Object.assign(out, { version, tss, if: s.if, np, avgPower, kj, zoneSeconds, best, decoupling, durability, ftp, weight });
-        out.bestEfforts = bestEfforts(read.samples, [10000, 20000, 40000, 100000]);
     } else {
         out.ftp = null;
         if (isRunSport(row.sport)) {

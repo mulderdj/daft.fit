@@ -1,0 +1,63 @@
+/*
+ * Personal bests card (<personal-bests-card>) — colocated feature styles.
+ */
+
+@layer pages {
+/* ---------- the strip: one best per distance or duration ---------- */
+
+.pb-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr));
+    gap: var(--space-1);
+    margin: 0 0 var(--space-2);
+}
+.pb-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: var(--space-1) var(--space-2);
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.pb-cell[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
+.pb-cell:disabled { cursor: default; opacity: 0.55; }
+.pb-cell__label { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
+.pb-cell__value {
+    font-family: var(--font-num);
+    font-size: var(--text-m);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.pb-cell__new { width: 1.1em; height: 1.1em; margin-right: 2px; vertical-align: -0.2em; fill: var(--accent); }
+.pb-cell__sub { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb-cell__sub--gain { color: var(--good); }
+
+.pb-drill { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
+
+/* ---------- the overview: % of the all-time best ---------- */
+
+.pb-chart { display: block; max-width: 100%; }
+.pb-grid { stroke: var(--line); stroke-width: 1; }
+.pb-axis { fill: var(--muted); font-family: var(--font-num); font-size: 11px; }
+.pb-bin { fill: var(--accent); }
+.pb-ever { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.7; }
+.pb-period { fill: none; stroke: var(--accent); stroke-width: 2; }
+.pb-dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.pb-dot--new { fill: var(--accent); }
+.pb-hit { fill: transparent; cursor: pointer; }
+
+.pb-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.pb-legend__item { white-space: nowrap; }
+.pb-key { display: inline-block; width: 14px; margin-right: 4px; vertical-align: middle; }
+.pb-key--ever { border-top: 2px dashed var(--ink); opacity: 0.7; }
+.pb-key--period { border-top: 2px solid var(--accent); }
+.pb-key--efforts { height: 10px; background: var(--accent); opacity: 0.45; }
+}

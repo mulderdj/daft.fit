@@ -8,7 +8,7 @@
 //   chart() -> {model, readout(i)}
 //     model = {
 //       x: number[]                     x values (unix seconds, or seconds for the power curve)
-//       series: [{label, color, values, width?, dash?, kind?: 'line'|'bars'|'points', points?: true,
+//       series: [{label, color, values, width?, dash?, kind?: 'line'|'bars'|'points'|'step', points?: true,
 //                 fill?: colour, scale?: 'y2' (a second scale, drawn on the right)}]
 //       y2Format?: v => label (the right-hand axis)
 //       bands?: [[upperSeries, lowerSeries, fill]]   (1-based series index, as in uPlot)
@@ -264,6 +264,7 @@ class UPlotCard extends HTMLElement {
         const axis = {stroke: muted, font, grid: {stroke: line, width: 1}, ticks: {show: false}};
         const bars = U.paths?.bars ? U.paths.bars({size: [0.7, 48], align: 0}) : null;
         const spline = U.paths?.spline ? U.paths.spline() : null;
+        const stepped = U.paths?.stepped ? U.paths.stepped({align: 1}) : null;
         const time = model.time !== false;
         const y2 = model.series.some(s => s.scale === 'y2');
         const series = [{}, ...model.series.map(s => ({
@@ -273,8 +274,9 @@ class UPlotCard extends HTMLElement {
             width: s.width ?? (s.kind === 'bars' ? 0 : 2),
             dash: s.dash,
             scale: s.scale === 'y2' ? 'y2' : 'y',
-            // points: no line between them (a scatter); smooth: monotone spline
-            paths: s.kind === 'bars' ? bars : s.kind === 'points' ? () => null : (s.smooth && spline ? spline : undefined),
+            // points: no line between them (a scatter); smooth: monotone spline;
+            // step: each value holds until the next (a record until it is beaten)
+            paths: s.kind === 'bars' ? bars : s.kind === 'points' ? () => null : s.kind === 'step' && stepped ? stepped : (s.smooth && spline ? spline : undefined),
             points: {show: !!s.points || s.kind === 'points', size: s.kind === 'points' ? 7 : 6, fill: s.color, stroke: s.color},
             spanGaps: !!s.spanGaps,
         }))];

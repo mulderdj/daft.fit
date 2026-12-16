@@ -1,69 +1,98 @@
-import { personalBests } from '../../src/training/personal-bests.js';
+import { pbOverview } from '../../src/training/personal-bests.js';
 
 const run = (id, day, o = {}) => ({id, day, sport: 'running', subSport: 'road', name: id, ...o});
 const ride = (id, day, o = {}) => ({id, day, sport: 'cycling', name: id, ...o});
+const keyOf = (o, key) => o.keys.find(k => k.key === key);
+const TODAY = '2026-12-01';
 
-describe('personalBests', () => {
-    test('run distance: keeps only efforts that beat the last, an equal one does not count', () => {
+describe('pbOverview: all time', () => {
+    test('progression keeps only efforts that beat the last (an equal one does not); before is the previous best', () => {
         const list = [
             run('c', '2026-03-01', {bestEfforts: {5000: 1190}}),
             run('a', '2026-01-01', {bestEfforts: {5000: 1300, 1000: 250}}),
             run('b', '2026-02-01', {bestEfforts: {5000: 1300}}),
             run('d', '2026-04-01', {bestEfforts: {5000: 1250}}),
         ];
-        const five = personalBests(list, {sport: 'run', basis: 'distance'}).find(b => b.key === 5000);
+        const o = pbOverview(list, {sport: 'run', today: TODAY});
+        const five = keyOf(o, 5000);
         expect(five.progression.map(p => p.id)).toEqual(['a', 'c']);
-        expect(five).toMatchObject({value: 1190, id: 'c', previous: 1300});
-        expect(personalBests(list, {sport: 'run'}).find(b => b.key === 1000).previous).toBeNull();
+        expect(five.ever).toMatchObject({value: 1190, id: 'c', day: '2026-03-01'});
+        expect(five).toMatchObject({before: 1300, gain: 110, isNew: false});
+        expect(keyOf(o, 1000)).toMatchObject({before: null, gain: null});
+        // every key is there, with or without a best
+        expect(o.keys.map(k => k.key)).toEqual([1000, 1609, 5000, 10000, 21097, 42195]);
+        expect(keyOf(o, 42195).ever).toBeNull();
+        expect(o.any).toBe(true);
     });
 
-    test('run: trail and treadmill do not count, nor do hidden runs or later days', () => {
+    test('efforts as % of the all-time best: speed for a time, so up is better', () => {
+        const list = [run('a', '2026-01-01', {bestEfforts: {5000: 1200}}), run('b', '2026-02-01', {bestEfforts: {5000: 1500}})];
+        const five = keyOf(pbOverview(list, {sport: 'run', today: TODAY}), 5000);
+        expect(five.efforts).toEqual([100, 80]);
+        expect(five.periodPct).toBe(100);
+    });
+
+    test('runs: trail, treadmill, hidden runs and later days do not count; rides do not either', () => {
         const list = [
             run('t', '2026-01-01', {subSport: 'trail', bestEfforts: {5000: 1000}}),
             run('h', '2026-01-02', {hidden: true, bestEfforts: {5000: 1000}}),
             run('f', '2027-01-01', {bestEfforts: {5000: 1000}}),
+            ride('c', '2026-01-04', {bestEfforts: {5000: 900}}),
             run('r', '2026-01-03', {bestEfforts: {5000: 1400}}),
         ];
-        expect(personalBests(list, {sport: 'run', today: '2026-06-01'}).map(b => b.id)).toEqual(['r']);
+        expect(keyOf(pbOverview(list, {sport: 'run', today: TODAY}), 5000).ever.id).toBe('r');
     });
 
-    test('run duration: higher pace (m/s) is better', () => {
-        const list = [run('a', '2026-01-01', {bestPace: {300: 3.5}}), run('b', '2026-02-01', {bestPace: {300: 3.8}})];
-        const [b] = personalBests(list, {sport: 'run', basis: 'duration'});
-        expect(b).toMatchObject({key: 300, value: 3.8, previous: 3.5});
-    });
-
-    test('ride duration: watts; ride distance: time; runs are left out', () => {
+    test('rides: watts over durations, higher is better; runs left out', () => {
         const list = [
-            ride('a', '2026-01-01', {best: {300: 300, 1200: 250}, bestEfforts: {20000: 2000}}),
-            ride('b', '2026-02-01', {best: {300: 320}, bestEfforts: {20000: 1900}}),
-            run('r', '2026-03-01', {best: {300: 999}, bestEfforts: {20000: 1}}),
+            ride('a', '2026-01-01', {best: {300: 300, 1200: 250}}),
+            ride('b', '2026-02-01', {best: {300: 330}}),
+            run('r', '2026-03-01', {best: {300: 999}}),
         ];
-        const w = personalBests(list, {sport: 'ride', basis: 'duration'});
-        expect(w.map(b => [b.key, b.value])).toEqual([[300, 320], [1200, 250]]);
-        const d = personalBests(list, {sport: 'ride', basis: 'distance'});
-        expect(d).toHaveLength(1);
-        expect(d[0]).toMatchObject({key: 20000, value: 1900, id: 'b'});
+        const o = pbOverview(list, {sport: 'ride', today: TODAY});
+        expect(o.keys.map(k => k.key)).toEqual([5, 60, 300, 1200, 3600, 7200]);
+        expect(keyOf(o, 300)).toMatchObject({gain: 30, before: 300});
+        expect(keyOf(o, 300).ever.value).toBe(330);
+        expect(keyOf(o, 300).efforts.map(Math.round)).toEqual([91, 100]);
+        expect(keyOf(o, 1200).ever.value).toBe(250);
     });
 
-    test('nothing to show gives an empty list', () => {
-        expect(personalBests([], {sport: 'ride'})).toEqual([]);
-        expect(personalBests([run('x', '2026-01-01')], {sport: 'run'})).toEqual([]);
+    test('nothing to show', () => {
+        expect(pbOverview([], {sport: 'ride', today: TODAY}).any).toBe(false);
+        expect(pbOverview([run('x', '2026-01-01')], {sport: 'run', today: TODAY}).any).toBe(false);
     });
 });
 
-describe('personalBests over a period', () => {
-    test('days: only efforts of the last days count, and the progression starts there', () => {
-        const list = [
-            run('old', '2025-01-01', {bestEfforts: {5000: 1100}}),
-            run('a', '2026-03-01', {bestEfforts: {5000: 1300}}),
-            run('b', '2026-06-01', {bestEfforts: {5000: 1250}}),
-        ];
-        const all = personalBests(list, {sport: 'run', today: '2026-12-01'})[0];
-        const year = personalBests(list, {sport: 'run', today: '2026-12-01', days: 365})[0];
-        expect([all.id, all.value]).toEqual(['old', 1100]);
-        expect([year.id, year.value, year.previous]).toEqual(['b', 1250, 1300]);
-        expect(year.progression.map(p => p.id)).toEqual(['a', 'b']);
-        expect(personalBests(list, {sport: 'run', today: '2027-12-01', days: 365})).toEqual([]);
+describe('pbOverview over a period', () => {
+    const list = [
+        run('old', '2025-01-01', {bestEfforts: {5000: 1100, 10000: 2500}}),
+        run('a', '2026-03-01', {bestEfforts: {5000: 1300, 10000: 2600, 1000: 240}}),
+        run('b', '2026-06-01', {bestEfforts: {5000: 1250, 10000: 2450, 1000: 230}}),
+    ];
+    const o = pbOverview(list, {sport: 'run', today: TODAY, days: 365});
+
+    test('the period best, what it was before, and a gain only when the period beat it', () => {
+        const five = keyOf(o, 5000);
+        expect(five.ever.id).toBe('old');
+        expect(five.period).toMatchObject({id: 'b', value: 1250});
+        expect(five).toMatchObject({before: 1100, gain: null, isNew: false});
+        expect(five.periodPct).toBeCloseTo(1100 / 1250 * 100);
+        const ten = keyOf(o, 10000);
+        expect(ten).toMatchObject({before: 2500, gain: 50, isNew: true});
+        // a first best in the period: new, nothing to have gained on
+        expect(keyOf(o, 1000)).toMatchObject({isNew: true, before: null, gain: null});
+    });
+
+    test('efforts of the period only, against the all-time best; new and oldest named', () => {
+        expect(keyOf(o, 5000).efforts.map(Math.round)).toEqual([85, 88]);
+        expect(o.newKeys).toEqual([1000, 10000]);
+        expect(o.oldest).toBe(5000);
+        expect(o.from).toBe('2025-12-02');
+    });
+
+    test('a period with no efforts', () => {
+        const later = pbOverview(list, {sport: 'run', today: '2027-12-01', days: 90});
+        expect(keyOf(later, 5000)).toMatchObject({period: null, periodPct: null, efforts: [], isNew: false});
+        expect(later.any).toBe(true);
     });
 });
