@@ -10,9 +10,9 @@
 .mc-values {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-    gap: var(--space-2);
     margin: 0 0 var(--space-2);
 }
+.mc-values dd { font-size: var(--text-xl); white-space: nowrap; }
 .mc-values [data-k="r2"] { font-size: var(--text-l); }
 .mc-ftp, .mc-missing { margin: 0 0 var(--space-2); }
 .mc-details summary { cursor: pointer; color: var(--muted); }
@@ -69,7 +69,6 @@
 
 .cc-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2);
     margin: 0 0 var(--space-2);
 }
 }

@@ -16,11 +16,10 @@
     overscroll-behavior: contain;
     margin: 0;
     padding: var(--space-4);
-    border: var(--line-w) solid var(--line);
+    border: var(--line-w) solid var(--line-strong);
     border-radius: var(--radius-m);
     background-color: var(--surface);
     color: var(--ink);
-    box-shadow: var(--shadow);
 }
 
 .sensor-panel::backdrop { background: transparent; }
@@ -33,7 +32,8 @@
 
 .sp-title {
     margin: 0;
-    font-size: var(--text-m, 16px);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-display);
 }
 
 .sp-status {
