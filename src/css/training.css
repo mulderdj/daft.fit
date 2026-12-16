@@ -317,6 +317,8 @@
 }
 
 .fc-numbers small {
+    display: block;
+    margin-top: 2px;
     color: var(--muted);
     font-family: var(--font-text);
     font-size: var(--text-xs);
