@@ -270,7 +270,7 @@ body:has(#home-page.active)::before { display: none; }
     margin: 0;
     padding: var(--space-2) var(--space-3);
     max-width: 18rem;
-    color: var(--ink-2, var(--ink));
+    color: var(--ink);
     font: inherit;
     font-size: var(--text-s, 0.875rem);
     text-align: start;

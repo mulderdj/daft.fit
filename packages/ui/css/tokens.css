@@ -1067,9 +1067,8 @@ body[data-palette="crimson"].outdoor-theme {
 body {
     /* flat shade: depth is a step in tone and a hairline, never a blur. From the palette's
        own colours, so every palette and theme has all four levels:
-       --recessed (wells, charts) < --bg (the page) < --surface (cards) < --elevated (heads, bars) */
+       --recessed (wells, charts) < --bg (the page) < --surface (cards) < --surface-2 (heads, bars) */
     --recessed:    var(--bg);
-    --elevated:    color-mix(in srgb, var(--surface) 50%, var(--surface-2));
     /* the edge of what floats: dialogs, menus, tips */
     --line-strong: var(--border-control);
 
@@ -1098,7 +1097,6 @@ body {
     --font-display:   var(--font-num);
     --font-mono:      'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     /* Lexend Deca carries the hierarchy by weight: black titles, light secondary text */
-    --weight-light:   300;
     --weight-regular: 400;
     --weight-medium:  500;
     --weight-bold:    700;
@@ -1126,7 +1124,6 @@ body {
     --focus-w:     2px;
 
     /* elevation & motion */
-    --shadow: none;
     --ease:   120ms cubic-bezier(0.2, 0, 0, 1);
 
     /* stacking layers */
