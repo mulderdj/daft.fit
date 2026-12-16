@@ -21,8 +21,22 @@ function isFinePointer() {
     return matchMedia('(pointer: fine)').matches && !matchMedia('(pointer: coarse)').matches;
 }
 
+/**
+ * The page's size as the CSS breakpoints see it. On a touch screen innerWidth
+ * isn't that: with content wider than the screen (the landscape cards, just
+ * after turning back to portrait) the browser zooms out and innerWidth grows along.
+ */
+function viewport(coarse) {
+    const root = document.documentElement;
+    return coarse && root.clientWidth > 0 && root.clientHeight > 0 ?
+        {width: root.clientWidth, height: root.clientHeight} :
+        {width: window.innerWidth, height: window.innerHeight};
+}
+
 function currentLayout() {
-    return layoutFor(window.innerWidth, window.innerHeight, !isFinePointer());
+    const coarse = !isFinePointer();
+    const {width, height} = viewport(coarse);
+    return layoutFor(width, height, coarse);
 }
 
 function isPhone(layout = currentLayout()) {

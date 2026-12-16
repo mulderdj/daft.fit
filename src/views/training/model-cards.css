@@ -36,6 +36,13 @@
 .pp-bar { height: var(--space-2); border-radius: var(--radius-s); background-color: color-mix(in srgb, var(--muted) 20%, transparent); overflow: hidden; }
 .pp-bar > span { display: block; height: 100%; background-color: var(--accent-fill); }
 .pp-cat { font-weight: var(--weight-medium); }
+/* a card half a phone wide: no bar, the category below the number */
+.pp-rows { container-type: inline-size; }
+@container (max-width: 340px) {
+    .pp-row { grid-template-columns: 3.5em minmax(0, 1fr); row-gap: 0; }
+    .pp-bar { display: none; }
+    .pp-cat { grid-column: 2; color: var(--muted); }
+}
 .pp-sentence { margin: var(--space-2) 0; }
 
 .mc-toggles {
