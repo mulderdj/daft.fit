@@ -17,7 +17,7 @@
     max-height: 44dvh;
     overflow-y: auto;
     padding: var(--space-1, 4px) var(--space-2);
-    border: var(--line-w) solid var(--accent);
+    border: var(--line-w) solid var(--accent-fill);
     border-radius: var(--radius-m);
     background-color: var(--surface);
 }
@@ -111,9 +111,9 @@
 }
 
 .le-placeholder {
-    border: 2px dashed var(--accent);
+    border: 2px dashed var(--accent-fill);
     border-radius: var(--radius-m);
-    background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+    background-color: color-mix(in srgb, var(--accent-fill) 8%, transparent);
     pointer-events: none;
 }
 
@@ -125,7 +125,7 @@
     display: grid;
     place-items: center;
     padding: var(--space-2) var(--space-3);
-    border: 2px solid var(--accent);
+    border: 2px solid var(--accent-fill);
     border-radius: var(--radius-m);
     background-color: var(--surface-2);
     color: var(--ink);
@@ -142,7 +142,7 @@
     z-index: 4;
     padding: 2px var(--space-2);
     border-radius: var(--radius-pill);
-    background-color: var(--accent);
+    background-color: var(--accent-fill);
     color: var(--bg);
     font-family: var(--font-num);
     font-size: var(--text-xs);
@@ -160,7 +160,7 @@
     width: max-content;
     max-width: calc(100vw - 16px);
     padding: var(--space-2);
-    border: var(--line-w) solid var(--accent);
+    border: var(--line-w) solid var(--accent-fill);
     border-radius: var(--radius-m);
     background-color: var(--surface);
 }
@@ -250,7 +250,7 @@
     content: '';
     position: absolute;
     border-radius: 0;
-    background-color: var(--accent);
+    background-color: var(--accent-fill);
     box-shadow: 0 0 0 2px var(--surface);
 }
 .le-edge--n::after,
@@ -273,8 +273,8 @@
     outline: var(--focus-w) solid var(--accent) !important;
 }
 
-.rs-screen[data-le-edge="left"]  { box-shadow: inset var(--space-2) 0 0 var(--accent); }
-.rs-screen[data-le-edge="right"] { box-shadow: inset calc(-1 * var(--space-2)) 0 0 var(--accent); }
+.rs-screen[data-le-edge="left"]  { box-shadow: inset var(--space-2) 0 0 var(--accent-fill); }
+.rs-screen[data-le-edge="right"] { box-shadow: inset calc(-1 * var(--space-2)) 0 0 var(--accent-fill); }
 
 @media (prefers-reduced-motion: no-preference) {
     .rs-track { scroll-behavior: smooth; }

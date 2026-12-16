@@ -16,13 +16,13 @@ import { t } from './i18n/index.js';
 const DEFAULT_PERCENTAGES = [0.54, 0.75, 0.87, 0.94, 1.05, 1.20];
 
 const ZONES = [
-    {key: 'one',   short: 'Z1', name: 'Recovery',   color: 'var(--zone-gray)'},
-    {key: 'two',   short: 'Z2', name: 'Endurance',  color: 'var(--zone-blue)'},
-    {key: 'three', short: 'Z3', name: 'Tempo',      color: 'var(--zone-teal)'},
-    {key: 'four',  short: 'Z4', name: 'Sweet Spot', color: 'var(--zone-green)'},
-    {key: 'five',  short: 'Z5', name: 'Threshold',  color: 'var(--zone-yellow)'},
-    {key: 'six',   short: 'Z6', name: 'VO2 Max',    color: 'var(--zone-orange)'},
-    {key: 'seven', short: 'Z7', name: 'Anaerobic',  color: 'var(--zone-red)'},
+    {key: 'one',   short: 'Z1', name: 'Recovery',   color: 'var(--zone-gray-fill)'},
+    {key: 'two',   short: 'Z2', name: 'Endurance',  color: 'var(--zone-blue-fill)'},
+    {key: 'three', short: 'Z3', name: 'Tempo',      color: 'var(--zone-teal-fill)'},
+    {key: 'four',  short: 'Z4', name: 'Sweet Spot', color: 'var(--zone-green-fill)'},
+    {key: 'five',  short: 'Z5', name: 'Threshold',  color: 'var(--zone-yellow-fill)'},
+    {key: 'six',   short: 'Z6', name: 'VO2 Max',    color: 'var(--zone-orange-fill)'},
+    {key: 'seven', short: 'Z7', name: 'Anaerobic',  color: 'var(--zone-red-fill)'},
 ];
 
 // a power zone's name in the rider's language (ZONES' names stay English for files and AI apps)

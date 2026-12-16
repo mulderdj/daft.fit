@@ -106,16 +106,16 @@ describe('Palette model and theme application', () => {
         expect(document.body.dataset.palette).toBe('slate');
         expect(meta.getAttribute('content')).toBe('#151B23');
 
-        // outdoor: each palette uses its AAA high-contrast outdoor background
+        // outdoor: white in every palette
         applyThemeMode('OUTDOOR');
         expect(document.body.className).toBe('outdoor-theme');
-        expect(meta.getAttribute('content')).toBe('#E6EBF0');
+        expect(meta.getAttribute('content')).toBe('#FFFFFF');
         applyPalette('sunburst');
-        expect(meta.getAttribute('content')).toBe('#F5EFE6');
+        expect(meta.getAttribute('content')).toBe('#FFFFFF');
         applyPalette('glacier');
-        expect(meta.getAttribute('content')).toBe('#E6EFF8');
+        expect(meta.getAttribute('content')).toBe('#FFFFFF');
         applyPalette('default');
-        expect(meta.getAttribute('content')).toBe('#E9EBED');
+        expect(meta.getAttribute('content')).toBe('#FFFFFF');
         applyThemeMode('DARK');
     });
 });

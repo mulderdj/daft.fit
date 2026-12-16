@@ -49,16 +49,18 @@
 
 .rd {
     --rd-color: var(--readiness-ready);
+    --rd-fill: var(--readiness-ready-fill);
     display: grid;
     gap: var(--space-2);
 }
 
-.rd[data-state="take-care"] { --rd-color: var(--readiness-take-care); }
-.rd[data-state="rest"]      { --rd-color: var(--readiness-rest); }
+.rd[data-state="take-care"] { --rd-color: var(--readiness-take-care); --rd-fill: var(--readiness-take-care-fill); }
+.rd[data-state="rest"]      { --rd-color: var(--readiness-rest); --rd-fill: var(--readiness-rest-fill); }
 
 /* today's readiness, as a chip (Progress > Health) */
 .readiness-chip {
     --rd-color: var(--readiness-ready);
+    --rd-fill: var(--readiness-ready-fill);
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
@@ -73,18 +75,18 @@
     width: 8px;
     height: 8px;
     border-radius: var(--radius-pill);
-    background-color: var(--rd-color);
+    background-color: var(--rd-fill);
 }
 
-.readiness-chip[data-state="take-care"] { --rd-color: var(--readiness-take-care); }
-.readiness-chip[data-state="rest"]      { --rd-color: var(--readiness-rest); }
+.readiness-chip[data-state="take-care"] { --rd-color: var(--readiness-take-care); --rd-fill: var(--readiness-take-care-fill); }
+.readiness-chip[data-state="rest"]      { --rd-color: var(--readiness-rest); --rd-fill: var(--readiness-rest-fill); }
 
 .rd-dot {
     flex: none;
     width: 28px;
     height: 28px;
     border-radius: var(--radius-pill);
-    background-color: var(--rd-color);
+    background-color: var(--rd-fill);
 }
 
 .rd-word {
@@ -118,7 +120,7 @@
     vertical-align: middle;
 }
 
-.rd-reasons li:first-child::before { background-color: var(--rd-color); }
+.rd-reasons li:first-child::before { background-color: var(--rd-fill); }
 
 .rd-plan {
     margin-top: auto;
@@ -141,7 +143,7 @@
     gap: var(--space-2);
     width: min(calc(100vw - var(--space-4)), 44rem);
     padding: var(--space-2) var(--space-3);
-    border: var(--line-w) solid var(--accent);
+    border: var(--line-w) solid var(--accent-fill);
     border-radius: var(--radius-m);
     background-color: var(--surface);
 }
@@ -256,10 +258,10 @@
     border-radius: var(--radius-s);
 }
 
-.pc-key--recent { background-color: var(--accent); }
+.pc-key--recent { background-color: var(--accent-fill); }
 .pc-key--all    { background-color: var(--muted); }
-.pc-key--good   { background-color: var(--good); }
-.pc-key--warn   { background-color: var(--warn); }
+.pc-key--good   { background-color: var(--good-fill); }
+.pc-key--warn   { background-color: var(--warn-fill); }
 
 .pc-nudge {
     display: flex;
@@ -345,13 +347,13 @@
     gap: var(--space-1);
     margin-top: var(--space-3);
     padding: var(--space-2) var(--space-3);
-    border-left: var(--stripe-w) solid var(--accent);
+    border-left: var(--stripe-w) solid var(--accent-fill);
     border-radius: 0 var(--radius-s) var(--radius-s) 0;
     background-color: var(--surface-2);
     font-size: var(--text-s);
 }
-.fc-goal[data-level="good"] { border-left-color: var(--good); }
-.fc-goal[data-level="warn"] { border-left-color: var(--warn); }
+.fc-goal[data-level="good"] { border-left-color: var(--good-fill); }
+.fc-goal[data-level="warn"] { border-left-color: var(--warn-fill); }
 
 .fc-goal__head {
     display: flex;
@@ -436,7 +438,7 @@
     height: 6px;
     margin-right: var(--space-2);
     border-radius: 0;
-    background-color: var(--accent);
+    background-color: var(--accent-fill);
     vertical-align: middle;
 }
 
@@ -509,8 +511,8 @@
     vertical-align: middle;
 }
 
-.hc-key--hrv  { background-color: var(--accent); }
-.hc-key--rest { background-color: var(--hr); }
+.hc-key--hrv  { background-color: var(--accent-fill); }
+.hc-key--rest { background-color: var(--chart-hr, var(--hr)); }
 .hc-key--band { height: 10px; background-color: var(--band, rgba(76, 154, 255, 0.15)); }
 
 /* where a workout's load came from, when it isn't power */
@@ -599,7 +601,7 @@ uplot-card, .uc-card { position: relative; overflow: visible; }
 }
 .uc-plot:empty { border-color: transparent; background: none; }
 .uc-plot .uplot { font-family: var(--font-text); }
-.uc-plot .u-select { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.uc-plot .u-select { background: color-mix(in srgb, var(--accent-fill) 18%, transparent); }
 .uc-plot .u-cursor-x { border-right: 1px dashed var(--muted); }
 .uc-empty { padding: var(--space-3) 0; }
 
@@ -624,8 +626,8 @@ uplot-card, .uc-card { position: relative; overflow: visible; }
 .training.has-resizing {
     background-image: repeating-linear-gradient(
         90deg,
-        color-mix(in srgb, var(--accent) 14%, transparent) 0,
-        color-mix(in srgb, var(--accent) 14%, transparent) calc((100% - 11 * var(--space-3)) / 12),
+        color-mix(in srgb, var(--accent-fill) 14%, transparent) 0,
+        color-mix(in srgb, var(--accent-fill) 14%, transparent) calc((100% - 11 * var(--space-3)) / 12),
         transparent calc((100% - 11 * var(--space-3)) / 12),
         transparent calc((100% - 11 * var(--space-3)) / 12 + var(--space-3))
     );

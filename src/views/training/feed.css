@@ -135,9 +135,9 @@
 /* the whole card opens the ride; text left, the figure right on a wide feed,
    the figure under the text on a phone */
 /* the sport's colour: a stripe on the feed card and the calendar item */
-.af-item[data-family] { border-left: var(--stripe-w) solid var(--accent); }
+.af-item[data-family] { border-left: var(--stripe-w) solid var(--accent-fill); }
 .af-item[data-family="running"],
-.cal-ride[data-family="running"] { border-left-color: var(--good); }
+.cal-ride[data-family="running"] { border-left-color: var(--good-fill); }
 .af-item[data-family="other"],
 .cal-ride[data-family="other"] { border-left-color: var(--muted); }
 
@@ -367,8 +367,8 @@ training-page:not([data-feed="following"]) following-feed { display: none; }
 .cf-compose__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cf-compose__row .input { width: auto; flex: 1; min-width: 10rem; }
 .cf-post { display: grid; gap: var(--space-1); cursor: pointer; }
-.cf-post--pinned { border-left: var(--stripe-w, 4px) solid var(--accent); }
-.cf-post--pinned .cf-badge { background: var(--accent); }
+.cf-post--pinned { border-left: var(--stripe-w, 4px) solid var(--accent-fill); }
+.cf-post--pinned .cf-badge { background: var(--accent-fill); }
 .cf-post__when { margin: 0; color: var(--muted); font-family: var(--font-mono); font-size: var(--text-2xs); }
 .cf-post__text {
     display: -webkit-box;
@@ -392,30 +392,30 @@ training-page:not([data-feed="following"]) following-feed { display: none; }
     flex: none;
     padding: 0 var(--space-2);
     border-radius: var(--radius-s);
-    background: var(--accent);
-    color: var(--on-accent, #000);
+    background: var(--accent-fill);
+    color: var(--on-accent-fill, #000);
     font: var(--type-label);
     letter-spacing: var(--track-label);
     text-transform: uppercase;
 }
 
 /* a group ride: when, where, who comes, and the answer */
-.cf-post--ride { border-left: var(--stripe-w, 4px) solid var(--good, var(--accent)); }
-.cf-post--ride .cf-badge { background: var(--good, var(--accent)); }
+.cf-post--ride { border-left: var(--stripe-w, 4px) solid var(--good-fill, var(--accent-fill)); }
+.cf-post--ride .cf-badge { background: var(--good-fill, var(--accent-fill)); }
 
 /* every tile alike: head; one square of pictures beside the words; the bar */
 .cf-post--shared { border-left: var(--stripe-w, 4px) solid transparent; }
 .cf-post--pinned, .cf-post--ride, .cf-post--challenge { border-left-width: var(--stripe-w, 4px); }
-.cf-pin { flex: none; width: 1.1rem; height: 1.1rem; fill: var(--accent); }
+.cf-pin { flex: none; width: 1.1rem; height: 1.1rem; fill: var(--accent-fill); }
 .cf-edited { flex: none; color: var(--muted); font-size: var(--text-xs, .75rem); font-style: italic; }
 /* @names: marked in the text; a post naming the rider has an @ until opened; the members to pick */
 .mention { color: var(--accent); font-weight: 600; }
-.cf-mention { flex: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-s); background: var(--accent); color: var(--on-accent, #000); font-size: var(--text-xs, .75rem); font-weight: 700; }
+.cf-mention { flex: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-s); background: var(--accent-fill); color: var(--on-accent-fill, #000); font-size: var(--text-xs, .75rem); font-weight: 700; }
 .mention-list { margin: calc(var(--space-1) * -1) 0 0; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); overflow: hidden; }
 .mention-list[hidden] { display: none; }
 .mention-list__item { min-height: var(--tap); display: flex; align-items: center; padding: 0 var(--space-3); cursor: pointer; }
 .mention-list__item[aria-selected="true"] { background: var(--surface-2); }
-.cf-updated { flex: none; padding: 0 var(--space-1); border-radius: var(--radius-pill); background: var(--warn); color: #000; font-size: var(--text-xs, .75rem); font-weight: 600; }
+.cf-updated { flex: none; padding: 0 var(--space-1); border-radius: var(--radius-pill); background: var(--warn-fill); color: #000; font-size: var(--text-xs, .75rem); font-weight: 600; }
 /* editing a post: its photos, each kept unless unticked */
 .cf-editpics { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .cf-editpic { display: grid; gap: .25rem; width: 88px; font-size: var(--text-s); }
@@ -485,7 +485,7 @@ training-page:not([data-feed="following"]) following-feed { display: none; }
 }
 .cf-bar__emoji:hover { background: var(--surface-2, rgba(127, 127, 127, 0.12)); }
 /* the one the rider gave: underlined in the accent */
-.cf-bar__emoji[aria-pressed="true"] { border-bottom-color: var(--accent); }
+.cf-bar__emoji[aria-pressed="true"] { border-bottom-color: var(--accent-fill); }
 .cg { display: grid; gap: .25rem; margin: .5rem 0; }
 .cg p { margin: 0; }
 .cg-title { font-family: var(--font-display); font-size: var(--text-xl); font-weight: var(--weight-display); line-height: 1; }
@@ -541,16 +541,16 @@ training-page:not([data-feed="following"]) following-feed { display: none; }
     background: color-mix(in srgb, var(--surface, #fff) 70%, transparent);
     pointer-events: none;
 }
-.ms-profile polygon { fill: var(--chart-good, var(--good)); fill-opacity: .35; }
-.ms-profile polyline { fill: none; stroke: var(--chart-good, var(--good)); stroke-width: 1.5; }
+.ms-profile polygon { fill: var(--good-fill); fill-opacity: .35; }
+.ms-profile polyline { fill: none; stroke: var(--good-fill); stroke-width: 1.5; }
 .ms-slide--art { display: grid; place-items: center; cursor: pointer; padding: var(--space-1); }
 .ms-slide--art svg { max-width: 100%; max-height: 100%; }
 .ms-badge { position: absolute; top: 4px; right: 4px; line-height: 0; pointer-events: none; padding: 2px; border: var(--line-w) solid var(--line); border-radius: var(--radius-s); background: var(--surface); }
 .ms-dots { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; justify-content: center; gap: 4px; pointer-events: none; }
 .ms-dots i { width: 6px; height: 6px; border-radius: var(--radius-s); background: rgba(255, 255, 255, .55); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
 .ms-dots i.is-on { background: #fff; }
-.ms-route path { stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.ms-route circle { fill: var(--good, var(--accent)); }
+.ms-route path { stroke: var(--accent-fill); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.ms-route circle { fill: var(--good-fill, var(--accent-fill)); }
 
 /* the photos full screen */
 dialog.pv { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; background: rgba(0, 0, 0, .92); color: #fff; }
@@ -573,7 +573,7 @@ dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
 /* Phase 9c: circle members riding live now, above the feed */
 .tp-live[hidden] { display: none; }
 .live-now__title { display: flex; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-2); font-size: var(--text-xl); font-weight: var(--weight-display); }
-.live-now__dot { width: 16px; height: 16px; fill: var(--danger); }
+.live-now__dot { width: 16px; height: 16px; fill: var(--danger-fill); }
 .live-now__rider { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-top: var(--line-w) solid var(--line); }
 .live-now__rider:first-of-type { border-top: 0; }
 .live-now__rider--stale, .live-now__rider--ended { opacity: 0.6; }
@@ -584,17 +584,17 @@ dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
 .live-now__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-2); }
 .live-now__grid .live-now__rider { padding: var(--space-2); border: var(--line-w) solid var(--line); border-left-width: 4px; border-radius: var(--radius-m); cursor: pointer; min-height: 48px; }
 .live-now__rider--wide { grid-column: 1 / -1; }
-.live-now__grid .live-now__rider--ok { border-left-color: var(--good); }
-.live-now__grid .live-now__rider--near { border-left-color: var(--warn); }
-.live-now__grid .live-now__rider--off { border-left-color: var(--danger); }
+.live-now__grid .live-now__rider--ok { border-left-color: var(--good-fill); }
+.live-now__grid .live-now__rider--near { border-left-color: var(--warn-fill); }
+.live-now__grid .live-now__rider--off { border-left-color: var(--danger-fill); }
 .live-now__circle { color: var(--ink); font-size: var(--text-s, 0.875rem); }
 .live-now__step { margin: 0; font-size: var(--text-s, 0.875rem); font-variant-numeric: tabular-nums; }
 .live-now__bigs { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; font-family: var(--font-num); font-size: var(--text-xl); font-weight: var(--weight-display); font-variant-numeric: tabular-nums; }
 .live-now__zone { font-size: var(--text-s, 0.875rem); font-weight: 600; padding: 0 var(--space-1); border-radius: var(--radius-pill); background-color: var(--surface-2); }
 .live-now__spark { display: block; width: 100%; height: 56px; }
 .live-now__spark polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.live-now__spark-power { stroke: var(--accent, var(--ink)); }
-.live-now__spark-hr { stroke: var(--danger); }
+.live-now__spark-power { stroke: var(--accent-fill, var(--ink)); }
+.live-now__spark-hr { stroke: var(--danger-fill); }
 .live-now__legend { display: flex; gap: var(--space-3); margin: 0; font-size: var(--text-s, 0.875rem); }
 .live-now__legend-power { color: var(--accent, var(--ink)); }
 .live-now__legend-hr { color: var(--danger); }

@@ -177,10 +177,10 @@
 }
 
 .ride__header .connection-switch--indicator.loading {
-    background-color: var(--warn);
+    background-color: var(--warn-fill);
 }
 
 .ride__header .connection-switch--indicator.on {
-    background-color: var(--good);
+    background-color: var(--good-fill);
 }
 }

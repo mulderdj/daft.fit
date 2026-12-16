@@ -34,6 +34,10 @@ const MODES = {
     outdoor: {block: block('body.outdoor-theme,'), text: 7},
 };
 
+// every light and outdoor block: its tokens
+const lightPalettes = () => [...TOKENS.matchAll(/\{([^{}]*?color-scheme: light;[^{}]*?)\}/g)]
+    .map(m => Object.fromEntries([...m[1].matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map(x => [x[1], x[2].trim()])));
+
 describe('daft palette contrast', () => {
     for(const [mode, {block: t, text}] of Object.entries(MODES)) {
         for(const role of ['ink', 'muted', 'accent', 'link', 'good', 'warn', 'danger']) {
@@ -66,6 +70,36 @@ describe('daft palette contrast', () => {
             for(const [, , hex] of twins) expect(contrast(hex, surface)).toBeGreaterThanOrEqual(3);
         }
         for(const hex of sport) expect(contrast(hex, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    });
+
+    // solid areas (buttons, stripes, dots) use the twins too, in every palette's light and outdoor block
+    test('light and outdoor: text on a solid area, and text on its own tint, ≥ 4.5:1', () => {
+        const mix = (a, b, p) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * p + parseInt(b.slice(i, i + 2), 16) * (1 - p)).toString(16).padStart(2, '0')).join('');
+        for(const t of lightPalettes()) {
+            for(const role of ['accent', 'good', 'warn', 'danger']) {
+                const on = role === 'danger' ? t['on-danger'] : t['on-chart'];
+                expect(contrast(on, t[`chart-${role}`])).toBeGreaterThanOrEqual(4.5);
+                expect(contrast(t[role], mix(t[`chart-${role}`], t.surface, 0.15))).toBeGreaterThanOrEqual(4.5);
+            }
+        }
+    });
+
+    // OKLab distance × 100; the second number for riders with deutan vision (Machado et al. 2009)
+    test('light and outdoor: accent, good, warn and danger stay apart, also for colour-blind riders', () => {
+        const lin = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        const mul = (m, v) => m.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+        const DEUTAN = [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]];
+        const lab = rgb => mul([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]],
+            mul([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]], rgb).map(v => Math.cbrt(Math.max(0, v))));
+        const apart = (a, b) => 100 * Math.hypot(...a.map((v, k) => v - b[k]));
+        for(const t of lightPalettes()) {
+            const rgb = ['accent', 'good', 'warn', 'danger'].map(role => lin(t[`chart-${role}`]));
+            const deutan = rgb.map(c => mul(DEUTAN, c).map(v => Math.min(1, Math.max(0, v))));
+            for(let i = 0; i < 4; i++) for(let j = i + 1; j < 4; j++) {
+                expect(apart(lab(rgb[i]), lab(rgb[j]))).toBeGreaterThanOrEqual(9);
+                expect(apart(lab(deutan[i]), lab(deutan[j]))).toBeGreaterThanOrEqual(7);
+            }
+        }
     });
 
     test('the dark accent is the logo blue', () => {

@@ -48,7 +48,7 @@
 .btn--quiet:hover { color: var(--ink); background-color: var(--surface-2); border-color: transparent; }
 
 .btn--danger { color: var(--danger); }
-.btn--danger:hover { border-color: var(--danger); }
+.btn--danger:hover { border-color: var(--danger-fill); }
 
 .btn--icon {
     flex: none;
@@ -299,7 +299,7 @@
 .field select:focus,
 .field textarea:focus,
 .input:focus {
-    border-color: var(--accent);
+    border-color: var(--accent-fill);
     outline: var(--focus-w) solid var(--accent);
     outline-offset: 1px;
 }
@@ -348,14 +348,14 @@
 
 .toggle-switch.is-on,
 .toggle-switch[aria-checked="true"] {
-    border-color: var(--accent);
-    background-color: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+    border-color: var(--accent-fill);
+    background-color: color-mix(in srgb, var(--accent-fill) 18%, var(--surface-2));
     color: var(--ink);
 }
 
 .toggle-switch.is-on::after,
 .toggle-switch[aria-checked="true"]::after {
-    background-color: var(--accent);
+    background-color: var(--accent-fill);
 }
 
 /* ---------- dialog ---------- */
@@ -376,7 +376,7 @@
 
 /* app-wide error message (modal-error) */
 .dialog.error {
-    border-left: var(--stripe-w) solid var(--danger);
+    border-left: var(--stripe-w) solid var(--danger-fill);
 }
 
 .dialog--message {
@@ -403,13 +403,13 @@
 .flash {
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-s);
-    border-left: var(--stripe-w) solid var(--good);
+    border-left: var(--stripe-w) solid var(--good-fill);
     background-color: var(--surface-2);
     font-size: var(--text-s);
 }
 
-.flash[data-level="warn"]  { border-left-color: var(--warn); }
-.flash[data-level="error"] { border-left-color: var(--danger); }
+.flash[data-level="warn"]  { border-left-color: var(--warn-fill); }
+.flash[data-level="error"] { border-left-color: var(--danger-fill); }
 
 .pill {
     display: inline-flex;
@@ -433,11 +433,11 @@
     width: 10px;
     height: 10px;
     border-radius: var(--radius-pill);
-    background-color: var(--danger);
+    background-color: var(--danger-fill);
     flex: none;
 }
 
-.dot.on { background-color: var(--good); }
+.dot.on { background-color: var(--good-fill); }
 
 .badge {
     display: inline-flex;
@@ -470,13 +470,13 @@
 
 /* ---------- power zones (workout graph bars, zone labels) ---------- */
 
-.zone-one   { background-color: var(--zone-1); fill: var(--zone-1); }
-.zone-two   { background-color: var(--zone-2); fill: var(--zone-2); }
-.zone-three { background-color: var(--zone-3); fill: var(--zone-3); }
-.zone-four  { background-color: var(--zone-4); fill: var(--zone-4); }
-.zone-five  { background-color: var(--zone-5); fill: var(--zone-5); }
-.zone-six   { background-color: var(--zone-6); fill: var(--zone-6); }
-.zone-seven { background-color: var(--zone-7); fill: var(--zone-7); }
+.zone-one   { background-color: var(--zone-1-fill); fill: var(--zone-1-fill); }
+.zone-two   { background-color: var(--zone-2-fill); fill: var(--zone-2-fill); }
+.zone-three { background-color: var(--zone-3-fill); fill: var(--zone-3-fill); }
+.zone-four  { background-color: var(--zone-4-fill); fill: var(--zone-4-fill); }
+.zone-five  { background-color: var(--zone-5-fill); fill: var(--zone-5-fill); }
+.zone-six   { background-color: var(--zone-6-fill); fill: var(--zone-6-fill); }
+.zone-seven { background-color: var(--zone-7-fill); fill: var(--zone-7-fill); }
 
 .zone-one-color   { color: var(--zone-1); }
 .zone-two-color   { color: var(--zone-2); }
@@ -554,7 +554,7 @@ div.graph--bar-group {
     width: 0;
     height: 100%;
     background-color: var(--overlay);
-    border-right: var(--line-w) solid var(--zone-6);
+    border-right: var(--line-w) solid var(--zone-6-fill);
     pointer-events: none;
 }
 
@@ -700,7 +700,7 @@ div.graph--bar-group {
         max-width: min(420px, calc(100vw - 2 * var(--space-4)));
         padding: var(--space-2) var(--space-4);
         border: var(--line-w) solid var(--line-strong);
-        border-left: var(--stripe-w) solid var(--accent);
+        border-left: var(--stripe-w) solid var(--accent-fill);
         border-radius: var(--radius-pill);
         background-color: var(--surface-2);
         color: var(--ink);
@@ -711,9 +711,9 @@ div.graph--bar-group {
         pointer-events: none;
     }
 
-    .app-toast[data-tone="good"]   { border-left-color: var(--good); }
-    .app-toast[data-tone="warn"]   { border-left-color: var(--warn); }
-    .app-toast[data-tone="danger"] { border-left-color: var(--danger); }
+    .app-toast[data-tone="good"]   { border-left-color: var(--good-fill); }
+    .app-toast[data-tone="warn"]   { border-left-color: var(--warn-fill); }
+    .app-toast[data-tone="danger"] { border-left-color: var(--danger-fill); }
     .app-toast[hidden] { display: none; }
     .app-toast.has-action { pointer-events: auto; }
     .app-toast__action {
@@ -721,7 +721,7 @@ div.graph--bar-group {
         min-height: var(--tap);
         margin-left: var(--space-3);
         padding: 0 var(--space-3);
-        border: var(--line-w) solid var(--accent);
+        border: var(--line-w) solid var(--accent-fill);
         border-radius: var(--radius-s);
         background: none;
         color: var(--accent);
@@ -734,7 +734,7 @@ div.graph--bar-group {
         inset: var(--space-3) var(--space-3) auto;
         z-index: var(--z-toast, 200);
         padding: var(--space-3) var(--space-4);
-        border: var(--line-w) solid var(--danger);
+        border: var(--line-w) solid var(--danger-fill);
         border-radius: var(--radius-s);
         background-color: var(--surface);
         color: var(--ink);
@@ -833,7 +833,7 @@ div.graph--bar-group {
     }
     .rm-ctrl[hidden] { display: none; }
     .rm-style-btn[aria-pressed="true"] {
-        border-color: var(--accent);
+        border-color: var(--accent-fill);
         color: var(--accent);
     }
 
@@ -1030,8 +1030,8 @@ div.graph--bar-group {
 .setup__box { gap: var(--space-3); }
 .setup__count { display: flex; gap: 6px; margin: 0; }
 .setup__count i { flex: 1; height: 4px; border-radius: var(--radius-s); background: var(--line); }
-.setup__count i.is-done { background: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.setup__count i.is-on { background: var(--accent); }
+.setup__count i.is-done { background: color-mix(in srgb, var(--accent-fill) 50%, var(--line)); }
+.setup__count i.is-on { background: var(--accent-fill); }
 .setup__set { display: grid; gap: var(--space-1); margin: 0; padding: 0; border: 0; }
 /* the same look as the fields' labels */
 .setup__set legend { margin-bottom: var(--space-1); padding: 0; color: var(--muted); font-weight: var(--weight-bold); }
@@ -1040,7 +1040,7 @@ div.graph--bar-group {
 .setup__check > span { display: grid; gap: 2px; }
 .setup__choices { display: grid; gap: var(--space-1); }
 .setup__choice { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-m, 8px); cursor: pointer; }
-.setup__choice:has(input:checked) { border-color: var(--accent); background: var(--band); }
+.setup__choice:has(input:checked) { border-color: var(--accent-fill); background: var(--band); }
 .setup__field { display: grid; gap: var(--space-1); }
 .setup__field > span:first-child { font-weight: var(--weight-bold); }
 .setup__input { display: flex; align-items: center; gap: var(--space-2); }
@@ -1163,7 +1163,7 @@ route-map .rm-ctrl:focus-visible,
 @media (pointer: fine) {
     .chip-select__select:focus-visible,
     route-map .rm-ctrl:focus-visible,
-    .it-modes .segmented__opt:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+    .it-modes .segmented__opt:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-fill); }
 }
 
 /* a pill is as wide as its current choice, so a row of pills reads evenly */
@@ -1350,8 +1350,8 @@ dialog.picker[open] {
 .picker__day:hover:not(:disabled) { background-color: var(--surface-2); }
 .picker__day.is-today { box-shadow: inset 0 0 0 1.5px var(--muted); }
 .picker__day.is-on {
-    background-color: var(--accent);
-    color: var(--on-accent);
+    background-color: var(--accent-fill);
+    color: var(--on-accent-fill);
     font-weight: var(--weight-black);
     box-shadow: none;
 }
@@ -1376,7 +1376,7 @@ dialog.picker[open] {
     font-variant-numeric: tabular-nums;
 }
 .picker__year:hover { background-color: var(--surface-2); }
-.picker__year.is-on { background-color: var(--accent); color: var(--on-accent); font-weight: var(--weight-black); }
+.picker__year.is-on { background-color: var(--accent-fill); color: var(--on-accent-fill); font-weight: var(--weight-black); }
 
 /* phone: a sheet from the bottom edge */
 @media (max-width: 599px) {

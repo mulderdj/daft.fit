@@ -53,6 +53,14 @@ ride-indicator.ri:focus-visible {
     white-space: nowrap;
 }
 
+/* the zone's brighter fill is too light for small text on a light page */
+body.white-theme .ri-badge,
+body.outdoor-theme .ri-badge { color: var(--ink); }
+
+@media (prefers-color-scheme: light) {
+    body.auto-theme .ri-badge { color: var(--ink); }
+}
+
 .ri-val {
     font-family: var(--font-num);
     font-size: clamp(18px, min(18cqi, 36cqb), 64px);
@@ -217,7 +225,7 @@ ride-indicator.ri:focus-visible {
     display: block;
     height: 100%;
     border-radius: var(--radius-pill);
-    background-color: var(--ri-color, var(--accent));
+    background-color: var(--ri-color, var(--accent-fill));
     transition: width var(--ease);
 }
 

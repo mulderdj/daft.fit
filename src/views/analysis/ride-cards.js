@@ -95,7 +95,7 @@ class RideCards extends HTMLElement {
             const total = zones.reduce((x, z) => x + z.seconds, 0) || 1;
             return `<h3 class="rc-sub">${esc(title)}</h3><ul class="rc-zones">${zones.map((z, i) => `
                 <li class="rc-zone"><span class="rc-zone__name">${esc(z.short)} ${esc(z.name)}</span>
-                    <span class="rc-zone__bar"><i style="width:${(z.seconds / total * 100).toFixed(1)}%;background:${z.color ? esc(z.color) : `var(--zone-${Math.min(7, i + 2)})`}"></i></span>
+                    <span class="rc-zone__bar"><i style="width:${(z.seconds / total * 100).toFixed(1)}%;background:${z.color ? esc(z.color) : `var(--zone-${Math.min(7, i + 2)}-fill)`}"></i></span>
                     <span class="rc-zone__time">${clock(z.seconds)}</span></li>`).join('')}</ul>`;
         };
         const parts = [];
