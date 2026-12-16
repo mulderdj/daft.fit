@@ -35,7 +35,7 @@
 
 .cal-days--week .cal-day {
     display: grid;
-    grid-template-columns: 84px minmax(0, 1fr);
+    grid-template-columns: 96px minmax(0, 1fr);
     gap: var(--space-1);
     border-top: var(--line-w) solid var(--line);
 }
