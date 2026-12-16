@@ -353,10 +353,10 @@ class CircleRidePage extends HTMLElement {
             <button type="button" class="btn btn--secondary" data-cr-retry>${esc(t('analysis.tryAgain'))}</button></div>`;
         const route = this.file.samples.filter(hasFix).length >= 2;
         const run = isRunSport(r.summary.sport) || isRunSport(this.file.sport);
-        return `<section class="card rp-chart"><ride-chart></ride-chart></section>
-            <section class="rp-intervals"></section>
-            ${route ? `<section class="card rp-route"><div class="card__head"><h2 class="card__title">${esc(t('analysis.route'))}</h2></div><route-map class="rp-map"></route-map></section>`
+        return `${route ? `<section class="card rp-route"><div class="card__head"><h2 class="card__title">${esc(t('analysis.route'))}</h2></div><route-map class="rp-map"></route-map></section>`
             : `<p class="card__note">${esc(t('cride.noRoute'))}</p>`}
+            <section class="card rp-chart"><ride-chart></ride-chart></section>
+            <section class="rp-intervals"></section>
             <ride-insights class="rp-insights"></ride-insights>
             ${run ? '<run-insights class="rp-insights"></run-insights>' : ''}
             <section class="rp-cards"></section>`;
