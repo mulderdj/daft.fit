@@ -25,6 +25,7 @@ const TOKEN_KEYS = [
     '--muted',
     '--accent',
     '--on-accent',
+    '--chart-accent',
     '--band',
 ];
 
@@ -79,6 +80,7 @@ function buildMaterialTokens(seedHex, dark) {
             '--muted':          hex(neutralVariant, 70),
             '--accent':         accent,
             '--on-accent':      hex(primary, 20),
+            '--chart-accent':   accent,
             '--band':           hexToRgba(accent, 0.16),
         };
     }
@@ -94,6 +96,8 @@ function buildMaterialTokens(seedHex, dark) {
         '--muted':          hex(neutralVariant, 38),
         '--accent':         accent,
         '--on-accent':      hex(primary, 100),
+        // charts and solid areas: 3:1 on the surface, with black on top
+        '--chart-accent':   hex(primary, 55),
         '--band':           hexToRgba(accent, 0.12),
     };
 }

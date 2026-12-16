@@ -1642,17 +1642,18 @@ class AutoStart extends AutoPause {
 customElements.define('auto-start', AutoStart);
 
 const THEME_COLORS = {
-    default:  {dark: '#101112', light: '#F4F5F6', outdoor: '#E9EBED'},
-    slate:    {dark: '#151B23', light: '#ECEFF3', outdoor: '#E6EBF0'},
-    abricot:  {dark: '#17120F', light: '#FAF7F2', outdoor: '#F2ECE4'},
-    carbon:   {dark: '#090A0B', light: '#F0F3F0', outdoor: '#EAEFEA'},
-    forest:   {dark: '#0D1411', light: '#EFF5F2', outdoor: '#E6EFEA'},
-    cobalt:   {dark: '#0E1019', light: '#F0F2FA', outdoor: '#E8ECF6'},
-    crimson:  {dark: '#130F11', light: '#F7F2F3', outdoor: '#F2E9EB'},
-    sunburst: {dark: '#120F0B', light: '#F5EFE6', outdoor: '#F5EFE6'},
-    glacier:  {dark: '#0A1017', light: '#E6EFF8', outdoor: '#E6EFF8'},
+    default:  {dark: '#101112', light: '#F4F5F6'},
+    slate:    {dark: '#151B23', light: '#ECEFF3'},
+    abricot:  {dark: '#17120F', light: '#FAF7F2'},
+    carbon:   {dark: '#090A0B', light: '#F0F3F0'},
+    forest:   {dark: '#0D1411', light: '#EFF5F2'},
+    cobalt:   {dark: '#0E1019', light: '#F0F2FA'},
+    crimson:  {dark: '#130F11', light: '#F7F2F3'},
+    sunburst: {dark: '#120F0B', light: '#F5EFE6'},
+    glacier:  {dark: '#0A1017', light: '#E6EFF8'},
 };
-const OUTDOOR_BG = '#E9EBED';
+// outdoor is white in every palette: the most contrast in sunlight
+const OUTDOOR_BG = '#FFFFFF';
 const PALETTES = ['slate', 'abricot', 'carbon', 'forest', 'cobalt', 'crimson', 'sunburst', 'glacier', 'material'];
 
 function effectiveColorMode(themeMode) {
@@ -1682,9 +1683,8 @@ function syncThemeSurface(themeMode = currentThemeMode(), palette = undefined, s
     let color = THEME_COLORS.default[mode];
 
     if(equals(themeMode, 'OUTDOOR')) {
-        // outdoor uses each palette's AAA high-contrast surface (falling back to OUTDOOR_BG for Material You)
         clearMaterialTheme(document.body);
-        color = THEME_COLORS[activePalette]?.outdoor ?? OUTDOOR_BG;
+        color = OUTDOOR_BG;
     } else if(activePalette === 'material') {
         const activeSeed = normalizeSeed(seed ?? models.materialSeed.state ?? models.materialSeed.default);
         const tokens = applyMaterialTheme(activeSeed, mode === 'dark', document.body);

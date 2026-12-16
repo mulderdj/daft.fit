@@ -94,12 +94,12 @@
     cursor: pointer;
 }
 
-.dd-rpe:hover { border-color: var(--accent); }
+.dd-rpe:hover { border-color: var(--accent-fill); }
 
 .dd-rpe[aria-pressed="true"] {
-    border-color: var(--accent);
-    background-color: var(--accent);
-    color: var(--on-accent);
+    border-color: var(--accent-fill);
+    background-color: var(--accent-fill);
+    color: var(--on-accent-fill);
 }
 
 .dd-rating__hint {

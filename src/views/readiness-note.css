@@ -7,19 +7,20 @@
 
 .rn {
     --rn-color: var(--readiness-take-care);
+    --rn-fill: var(--readiness-take-care-fill);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2) var(--space-3);
     padding: var(--space-2) var(--space-3);
-    border-left: var(--stripe-w) solid var(--rn-color);
+    border-left: var(--stripe-w) solid var(--rn-fill);
     border-radius: var(--radius-m);
-    background-color: color-mix(in srgb, var(--rn-color) 12%, var(--surface));
+    background-color: color-mix(in srgb, var(--rn-fill) 12%, var(--surface));
 }
 
-.rn[data-state="rest"] { --rn-color: var(--readiness-rest); }
-.rn--done { --rn-color: var(--readiness-ready); }
+.rn[data-state="rest"] { --rn-color: var(--readiness-rest); --rn-fill: var(--readiness-rest-fill); }
+.rn--done { --rn-color: var(--readiness-ready); --rn-fill: var(--readiness-ready-fill); }
 
 .rn-text {
     flex: 1 1 260px;

@@ -5,7 +5,7 @@
 @layer pages {
 /* ---------- rider model: CP and W′, power profile ---------- */
 
-.pc-key--model { background: repeating-linear-gradient(90deg, var(--good) 0 5px, transparent 5px 8px); }
+.pc-key--model { background: repeating-linear-gradient(90deg, var(--good-fill) 0 5px, transparent 5px 8px); }
 
 .mc-values {
     display: grid;
@@ -34,7 +34,7 @@
     font-variant-numeric: tabular-nums;
 }
 .pp-bar { height: var(--space-2); border-radius: var(--radius-s); background-color: color-mix(in srgb, var(--muted) 20%, transparent); overflow: hidden; }
-.pp-bar > span { display: block; height: 100%; background-color: var(--accent); }
+.pp-bar > span { display: block; height: 100%; background-color: var(--accent-fill); }
 .pp-cat { font-weight: var(--weight-medium); }
 .pp-sentence { margin: var(--space-2) 0; }
 
@@ -54,15 +54,15 @@
     font-size: var(--text-s);
 }
 .zc-badge {
-    background-color: color-mix(in srgb, var(--accent) 16%, transparent);
+    background-color: color-mix(in srgb, var(--accent-fill) 15%, transparent);
     color: var(--accent);
 }
 .zc-pattern[data-pattern="polarised"] .zc-badge {
-    background-color: color-mix(in srgb, var(--good) 18%, transparent);
+    background-color: color-mix(in srgb, var(--good-fill) 15%, transparent);
     color: var(--good);
 }
 .zc-pattern[data-pattern="threshold"] .zc-badge {
-    background-color: color-mix(in srgb, var(--warn) 18%, transparent);
+    background-color: color-mix(in srgb, var(--warn-fill) 15%, transparent);
     color: var(--warn);
 }
 .zc-split { color: var(--muted); }

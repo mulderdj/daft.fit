@@ -39,8 +39,8 @@ rider-menu {
     height: 16px;
     padding: 0 4px;
     border-radius: var(--radius-pill);
-    background-color: var(--accent);
-    color: var(--on-accent);
+    background-color: var(--accent-fill);
+    color: var(--on-accent-fill);
     font-size: 10px;
     font-weight: var(--weight-bold);
     line-height: 16px;
@@ -123,10 +123,10 @@ rider-menu {
     background-color: var(--muted);
 }
 
-.rm--pill[data-sync="ok"] .rm--dot      { background-color: var(--good); }
+.rm--pill[data-sync="ok"] .rm--dot      { background-color: var(--good-fill); }
 .rm--pill[data-sync="syncing"] .rm--dot,
-.rm--pill[data-sync="offline"] .rm--dot { background-color: var(--warn); }
-.rm--pill[data-sync="error"] .rm--dot   { background-color: var(--danger); }
+.rm--pill[data-sync="offline"] .rm--dot { background-color: var(--warn-fill); }
+.rm--pill[data-sync="error"] .rm--dot   { background-color: var(--danger-fill); }
 
 .rm--flash {
     margin: var(--space-3) var(--space-4) 0;
@@ -227,8 +227,8 @@ athlete-profile hr-thresholds {
 /* ---------- buttons, forms ---------- */
 
 .rm--btn[data-armed="1"] {
-    border-color: var(--danger);
-    background-color: var(--danger);
+    border-color: var(--danger-fill);
+    background-color: var(--danger-fill);
     color: var(--on-danger);
 }
 
@@ -346,7 +346,7 @@ athlete-profile hr-thresholds {
     gap: var(--space-half);
     margin-block: var(--space-2) var(--space-1);
     padding: var(--space-3);
-    border: var(--line-w) solid var(--accent);
+    border: var(--line-w) solid var(--accent-fill);
     border-radius: var(--radius-s);
 }
 
@@ -360,7 +360,7 @@ athlete-profile hr-thresholds {
     gap: var(--space-2);
     margin-block: var(--space-2) var(--space-3);
     padding: var(--space-3);
-    border: var(--line-w) solid var(--warn);
+    border: var(--line-w) solid var(--warn-fill);
     border-radius: var(--radius-s);
     background-color: var(--surface-2);
 }
@@ -454,11 +454,11 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .sp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
 .sp-brand { color: var(--muted); }
 .sp-bar { height: 8px; background-color: var(--recessed); border: var(--line-w) solid var(--line); overflow: hidden; }
-.sp-bar i { display: block; height: 100%; background-color: var(--accent); }
-.sp-row[data-warning="near"] .sp-bar i { background-color: var(--warn); }
-.sp-row[data-warning="retire"] .sp-bar i { background-color: var(--danger); }
-.sp-row[data-warning="serviceSoon"] .sp-bar i { background-color: var(--warn); }
-.sp-row[data-warning="service"] .sp-bar i { background-color: var(--danger); }
+.sp-bar i { display: block; height: 100%; background-color: var(--accent-fill); }
+.sp-row[data-warning="near"] .sp-bar i { background-color: var(--warn-fill); }
+.sp-row[data-warning="retire"] .sp-bar i { background-color: var(--danger-fill); }
+.sp-row[data-warning="serviceSoon"] .sp-bar i { background-color: var(--warn-fill); }
+.sp-row[data-warning="service"] .sp-bar i { background-color: var(--danger-fill); }
 .sp-dist { margin: 0; font-size: var(--text-s); font-variant-numeric: tabular-nums; }
 .sp-warn { font-weight: var(--weight-medium); }
 .sp-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -517,7 +517,7 @@ bikes-panel { display: block; margin-top: var(--space-4); }
     font: var(--type-label);
     letter-spacing: var(--track-label);
     text-transform: uppercase;
-    background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink);
+    background: color-mix(in srgb, var(--accent-fill) 18%, transparent); color: var(--ink);
 }
 .ch-tag--quiet { background: transparent; border: var(--line-w) solid var(--line); color: var(--muted); }
 .ch-qr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
@@ -532,12 +532,12 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .ch-sub { margin: var(--space-3) 0 var(--space-1); color: var(--muted); font: var(--type-label); letter-spacing: var(--track-label); text-transform: uppercase; }
 .ch-tabs { display: flex; gap: var(--space-1); flex-wrap: wrap; border-bottom: var(--line-w) solid var(--line); margin-bottom: var(--space-3); }
 .ch-tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-2) var(--space-3); color: var(--muted); font: inherit; cursor: pointer; min-height: var(--tap); }
-.ch-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.ch-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent-fill); font-weight: 600; }
 .ch-stages { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
 .ch-stages li { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-left: 3px solid var(--line); min-width: 0; }
 .ch-stages li > span { overflow-wrap: anywhere; }
-.ch-stages li.is-next { border-left-color: var(--accent); }
-.ch-stages li.is-done { border-left-color: var(--good); }
+.ch-stages li.is-next { border-left-color: var(--accent-fill); }
+.ch-stages li.is-done { border-left-color: var(--good-fill); }
 .cs-quest-list { list-style: decimal inside; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: var(--space-1); }
 .cs-quest-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .cs-quest-btns { display: flex; gap: var(--space-1); }
@@ -564,15 +564,15 @@ challenge-efforts { display: block; margin-top: var(--space-3, 12px); }
 .ch-det-desc { margin: 0 0 var(--space-2, 8px); }
 challenge-details { display: block; margin-top: var(--space-2, 8px); }
 .elev-svg { display: block; width: 100%; height: 96px; color: var(--muted); margin-top: var(--space-2, 8px); }
-.cs-crop input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent); }
+.cs-crop input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent-fill); }
 .cs-crop output { font-variant-numeric: tabular-nums; color: var(--muted); }
 /* the worm: its width, and the organiser's own rides tried in it */
-.cs-worm input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent); }
+.cs-worm input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent-fill); }
 .cs-worm output { font-variant-numeric: tabular-nums; color: var(--muted); }
 .cs-tries { display: grid; gap: var(--space-1, 4px); margin: var(--space-2, 8px) 0 0; }
 .cs-try { display: grid; gap: 2px; width: 100%; min-height: var(--tap); padding: var(--space-1, 4px) var(--space-2, 8px); border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius-s); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.cs-try.is-pass { border-left-color: var(--good); }
-.cs-try.is-miss { border-left-color: var(--danger); }
+.cs-try.is-pass { border-left-color: var(--good-fill); }
+.cs-try.is-miss { border-left-color: var(--danger-fill); }
 .cs-try[aria-pressed="true"] { background: var(--surface-2, rgba(127, 127, 127, .15)); }
 .cs-try span { color: var(--muted); font-size: var(--text-s, .875rem); }
 .ch-trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-2); }
@@ -590,7 +590,7 @@ challenge-details { display: block; margin-top: var(--space-2, 8px); }
     border: var(--line-w) solid var(--line); border-radius: var(--radius-s); background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
 .ch-template small { color: var(--muted); }
-.ch-template:hover, .ch-template:focus-visible { border-color: var(--accent); }
+.ch-template:hover, .ch-template:focus-visible { border-color: var(--accent-fill); }
 .ch-designer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 @media (min-width: 720px) { .ch-designer { grid-template-columns: 180px minmax(0, 1fr); align-items: start; } }
 .ch-preview { display: grid; justify-items: center; gap: var(--space-1); text-align: center; overflow-wrap: anywhere; }

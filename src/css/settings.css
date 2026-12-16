@@ -296,10 +296,10 @@ details.device-card[open] .device-card--chevron {
 }
 
 .connection-icon-switch--indicator.on,
-.connection-icon-switch--indicator.success { background-color: var(--good); }
-.connection-icon-switch--indicator.loading { background-color: var(--warn); }
+.connection-icon-switch--indicator.success { background-color: var(--good-fill); }
+.connection-icon-switch--indicator.loading { background-color: var(--warn-fill); }
 .connection-icon-switch--indicator.off,
-.connection-icon-switch--indicator.fail    { background-color: var(--danger); }
+.connection-icon-switch--indicator.fail    { background-color: var(--danger-fill); }
 
 /* compact data-source toggle pills */
 .source-switch {
@@ -402,12 +402,12 @@ battery-level::before {
 battery-level.ok        { border-color: var(--ink); }
 battery-level.ok .battery--level,
 battery-level.ok::before { background-color: var(--ink); }
-battery-level.low       { border-color: var(--warn); }
+battery-level.low       { border-color: var(--warn-fill); }
 battery-level.low .battery--level,
-battery-level.low::before { background-color: var(--warn); }
-battery-level.critical  { border-color: var(--danger); }
+battery-level.low::before { background-color: var(--warn-fill); }
+battery-level.critical  { border-color: var(--danger-fill); }
 battery-level.critical .battery--level,
-battery-level.critical::before { background-color: var(--danger); }
+battery-level.critical::before { background-color: var(--danger-fill); }
 
 .ant-not-supported {
     display: none !important;
@@ -645,7 +645,7 @@ battery-level.critical::before { background-color: var(--danger); }
 
     .settings__index .you__row[aria-current="page"] {
         background-color: var(--surface-2);
-        box-shadow: inset 3px 0 0 var(--accent);
+        box-shadow: inset 3px 0 0 var(--accent-fill);
     }
 
     [data-settings-section] {
@@ -822,25 +822,25 @@ connectors-settings {
 }
 
 .connector-status[data-connector-status="active"] {
-    border-color: var(--good);
+    border-color: var(--good-fill);
     color: var(--good);
 }
 
 .connector-status[data-connector-status="expiring-soon"],
 .connector-status[data-connector-status="rate-limited"] {
-    border-color: var(--warn);
+    border-color: var(--warn-fill);
     color: var(--warn);
 }
 
 .connector-status[data-connector-status="revoked"] {
-    border-color: var(--danger);
+    border-color: var(--danger-fill);
     color: var(--danger);
 }
 
 .connector-card__notice {
     margin: 0;
     padding: var(--space-2);
-    border-left: var(--stripe-w) solid var(--accent);
+    border-left: var(--stripe-w) solid var(--accent-fill);
     background-color: var(--surface);
     color: var(--muted);
     font-size: var(--text-xs);
@@ -855,7 +855,7 @@ connectors-settings {
 .data-sources__set legend { margin-bottom: var(--space-1); padding: 0; color: var(--muted); font-size: var(--text-s); font-weight: var(--weight-bold); }
 .data-sources__choices { display: grid; gap: var(--space-1); }
 .data-sources__choice { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: var(--space-1) var(--space-3); border: var(--line-w) solid var(--line); border-radius: var(--radius-m); cursor: pointer; }
-.data-sources__choice:has(input:checked) { border-color: var(--accent); background: var(--band); }
+.data-sources__choice:has(input:checked) { border-color: var(--accent-fill); background: var(--band); }
 .data-sources__what { display: grid; flex: 1; min-width: 0; }
 .data-sources__what small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .data-sources__value { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
@@ -883,7 +883,7 @@ connectors-settings {
 .connector-card__warn {
     margin: 0;
     padding: var(--space-2);
-    border: var(--line-w) solid var(--warn);
+    border: var(--line-w) solid var(--warn-fill);
     border-radius: var(--radius-s);
     background-color: var(--surface);
     color: var(--warn);
@@ -894,7 +894,7 @@ connectors-settings {
 .connector-card__error {
     margin: 0;
     padding: var(--space-2);
-    border: var(--line-w) solid var(--danger);
+    border: var(--line-w) solid var(--danger-fill);
     border-radius: var(--radius-s);
     background-color: var(--surface);
     color: var(--danger);
@@ -951,7 +951,7 @@ connectors-settings {
 }
 
 .connector-btn--danger:not(:disabled) {
-    border-color: var(--danger);
+    border-color: var(--danger-fill);
     color: var(--danger);
 }
 
@@ -994,7 +994,7 @@ palette-layout::before {
     width: 12px;
     height: 12px;
     border-radius: var(--radius-pill);
-    background-color: var(--accent);
+    background-color: var(--accent-fill);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent);
     flex: none;
 }

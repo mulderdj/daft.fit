@@ -116,13 +116,13 @@ ride-bike[hidden], body[data-shell-mode="riding"] ride-bike { display: none; }
     flex: none;
     padding: 2px var(--space-2);
     border-radius: var(--radius-pill);
-    background-color: color-mix(in srgb, var(--warn) 18%, var(--surface));
+    background-color: color-mix(in srgb, var(--warn-fill) 18%, var(--surface));
     color: var(--ink);
     text-decoration: none;
     font-size: var(--text-xs, 0.75rem);
     white-space: nowrap;
 }
-.ride-bike__pill[data-warning="service"] { background-color: color-mix(in srgb, var(--danger) 22%, var(--surface)); }
+.ride-bike__pill[data-warning="service"] { background-color: color-mix(in srgb, var(--danger-fill) 22%, var(--surface)); }
 /* it opens You > Equipment: a finger-sized target round the small pill, as the slim controls */
 a.ride-bike__pill {
     box-sizing: border-box;
@@ -477,7 +477,7 @@ body.outdoor-theme .hero-meta--zone {
 
 .ride .z-stack__dot.is-active {
     width: 10px;
-    background-color: var(--accent);
+    background-color: var(--accent-fill);
     opacity: 0.9;
 }
 
@@ -959,8 +959,8 @@ mode-lock-toggle .mode-lock--toggle--icon {
     --guide-cell: calc((100% - (var(--cols, 12) - 1) * var(--rs-gap)) / var(--cols, 12));
     background-image: repeating-linear-gradient(
         90deg,
-        color-mix(in srgb, var(--accent) 14%, transparent) 0,
-        color-mix(in srgb, var(--accent) 14%, transparent) var(--guide-cell),
+        color-mix(in srgb, var(--accent-fill) 14%, transparent) 0,
+        color-mix(in srgb, var(--accent-fill) 14%, transparent) var(--guide-cell),
         transparent var(--guide-cell),
         transparent calc(var(--guide-cell) + var(--rs-gap))
     );
