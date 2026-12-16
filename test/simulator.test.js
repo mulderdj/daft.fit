@@ -1,4 +1,4 @@
-import { initialState, step } from '../src/dev/simulator.js';
+import { initialState, step, runStep } from '../src/dev/simulator.js';
 
 const noNoise = () => 0.5; // rand() in the middle: noise terms are zero
 
@@ -71,4 +71,11 @@ describe('simulated rider', () => {
         expect(s.power).toBeGreaterThan(220);
         expect(s.power).toBeLessThan(280);
     });
+});
+
+test('a simulated run settles on the step\'s pace, with steps a minute', () => {
+    let s = initialState();
+    for(let i = 0; i < 400; i++) s = runStep(s, {speedTarget: 3.5}, 0.25, noNoise);
+    expect(s.speed).toBeCloseTo(3.5, 1);
+    expect(s.cadence).toBeGreaterThan(150);
 });

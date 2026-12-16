@@ -59,6 +59,16 @@ describe('the layout store', () => {
         s.get().ride.phone.screens.pop();
         expect(s.get().ride.phone.screens).toHaveLength(3);
     });
+    test('a layout from a version without run screens leaves ours in place', () => {
+        const { s } = store();
+        const own = defaultLayouts(); own.run.phone.screens[0].name = 'My run';
+        s.save(own);
+        const old = mine(); delete old.run;
+        s.applyRemote(old);
+        expect(s.get().ride.phone.screens[0].name).toBe('Mine');
+        expect(s.get().run.phone.screens[0].name).toBe('My run');
+    });
+
     test('the profile: sent as is, applied only when it has layouts', () => {
         const {s, events} = store();
         expect(s.forProfile().ride.phone.screens).toHaveLength(3);

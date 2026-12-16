@@ -44,6 +44,24 @@ function powerSplits(ftp, scaleMax) {
         .filter(v => v <= scaleMax);
 }
 
+// a run's pace axis, over speed (m/s) so that faster is higher: a little above and
+// below what was run, standing left out
+function speedBounds(min, max) {
+    if(!Number.isFinite(min) || !Number.isFinite(max) || !(max > 0)) return [1000 / 480, 1000 / 240];
+    const lo = Math.max(1000 / 900, min * 0.95), hi = Math.max(max * 1.05, lo + 0.5);
+    return [lo, hi];
+}
+
+// whole half minutes per km (or mile), at most five of them
+function paceSplits(lo, hi, perUnit = 1000) {
+    if(!(lo > 0) || !(hi > lo)) return [];
+    const fast = perUnit / hi, slow = perUnit / lo;
+    const step = [15, 30, 60, 120, 300].find(s => (slow - fast) / s <= 5) ?? 600;
+    const out = [];
+    for(let p = Math.floor(slow / step) * step; p >= fast; p -= step) out.push(perUnit / p);
+    return out;
+}
+
 function hrBounds(min, max) {
     if(!Number.isFinite(min) || !Number.isFinite(max) || max <= 0) return [80, 190];
     const hMin = Math.max(40, Math.floor((min - 10) / 10) * 10);
@@ -68,8 +86,13 @@ function windowFor(count, rangeKey) {
  * columnar AlignedData format: [x, power, wbal, target, cadence, hr].
  * Zero values in power, target, cadence, and hr become `null` so lines break
  * cleanly over dropouts / pauses.
+ *
+ * A run (`run`) has speed (m/s) and its target in the places of power and target,
+ * drawn as pace, and no W′bal.
  */
-function buildLiveData(session, rangeKey, maxPoints = MAX_LIVE_POINTS) {
+function buildLiveData(session, rangeKey, maxPoints = MAX_LIVE_POINTS, run = false) {
+    const lead = (run ? session?.speed : session?.power) ?? [];
+    const aim = (run ? session?.speedTarget : session?.target) ?? [];
     const count = session?.count ?? 0;
     const win = windowFor(count, rangeKey);
     const span = win.end - win.start;
@@ -94,11 +117,11 @@ function buildLiveData(session, rangeKey, maxPoints = MAX_LIVE_POINTS) {
     const cap = Math.max(1, Math.floor(maxPoints));
     if(span <= cap) {
         for(let i = win.start; i < win.end; i++) {
-            const p = session.power[i];
-            const t = session.target[i];
+            const p = lead[i];
+            const t = aim[i];
             const h = session.hr[i];
             const c = session.cadence[i];
-            const wb = session.wbalSeries[i] ?? 0;
+            const wb = run ? null : session.wbalSeries[i] ?? 0;
             xs.push(i);
             power.push(p > 0 ? p : null);
             wbal.push(wb);
@@ -116,9 +139,9 @@ function buildLiveData(session, rangeKey, maxPoints = MAX_LIVE_POINTS) {
         if(b <= a) continue;
         let p = 0, t = 0, tc = 0, h = 0, hc = 0, cd = 0, cc = 0, wb = 0;
         for(let i = a; i < b; i++) {
-            p += session.power[i];
+            p += lead[i] ?? 0;
             wb += session.wbalSeries[i] ?? 0;
-            if(session.target[i] > 0) { t += session.target[i]; tc++; }
+            if(aim[i] > 0) { t += aim[i]; tc++; }
             if(session.hr[i] > 0) { h += session.hr[i]; hc++; }
             if(session.cadence[i] > 0) { cd += session.cadence[i]; cc++; }
         }
@@ -126,7 +149,7 @@ function buildLiveData(session, rangeKey, maxPoints = MAX_LIVE_POINTS) {
         const avgP = p / len;
         xs.push(a);
         power.push(avgP > 0 ? avgP : null);
-        wbal.push(wb / len);
+        wbal.push(run ? null : wb / len);
         target.push(tc ? t / tc : null);
         cadence.push(cc ? cd / cc : null);
         if(hc) { hr.push(h / hc); hasHr = true; } else { hr.push(null); }
@@ -142,6 +165,8 @@ export {
     fmtTime,
     powerMax,
     powerSplits,
+    speedBounds,
+    paceSplits,
     hrBounds,
     hrTicks,
     windowFor,

@@ -113,6 +113,8 @@ class SessionStats {
         this.hr      = [];
         this.cadence = [];
         this.target  = [];
+        this.speed       = [];   // m/s, and a run's target speed: the live chart's pace
+        this.speedTarget = [];
 
         this.count     = 0;
         this.sumPower  = 0;
@@ -213,6 +215,8 @@ class SessionStats {
         const power   = isNum(sample.power) && sample.power > 0 ? sample.power : 0;
         const hr      = isNum(sample.heartRate) && sample.heartRate > 0 ? sample.heartRate : 0;
         const cadence = isNum(sample.cadence) && sample.cadence > 0 ? sample.cadence : 0;
+        this.speed.push(isNum(sample.speed) && sample.speed > 0 ? sample.speed : 0);
+        this.speedTarget.push(isNum(sample.speedTarget) && sample.speedTarget > 0 ? sample.speedTarget : 0);
         const target  = isNum(sample.target) && sample.target > 0 ? sample.target : 0;
 
         if(sample.interval !== this.interval.id) {

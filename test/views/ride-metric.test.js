@@ -4,7 +4,7 @@
 import '../training/browser-stubs.js';
 import { xf } from '../../src/functions.js';
 import { db } from '../../src/db.js';
-import { RIDE_METRICS } from '../../src/views/ride-metric.js';
+import { RIDE_METRICS, gapSpeed } from '../../src/views/ride-metric.js';
 import { RIDE_TILES } from '../../src/layout/tiles.js';
 
 describe('<ride-metric> standalone tiles', () => {
@@ -56,5 +56,40 @@ describe('<ride-metric> standalone tiles', () => {
             expect(byId.get(id)).toBeDefined();
             expect(byId.get(id).category).toBeTruthy();
         }
+    });
+});
+
+describe('a run\'s pace tiles', () => {
+    const tile = id => { const el = document.createElement('ride-metric'); el.dataset.metric = id; document.body.append(el); return el; };
+    const val = el => el.querySelector('[data-rm-val]').textContent;
+    beforeEach(() => { document.body.innerHTML = ''; db.measurement = 'metric'; });
+
+    test('average pace over the run, per km or mile', () => {
+        db.distance = 2000; db.elapsed = 600;
+        expect(val(tile('pace-avg'))).toBe('5:00');
+        db.measurement = 'imperial';
+        const el = tile('pace-avg');
+        expect(val(el)).toBe('8:03');
+        expect(el.querySelector('[data-rm-unit]').textContent).toBe('/mi');
+    });
+
+    test('lap pace counts from the last lap, and from zero in the next run', () => {
+        db.distance = 1000; db.elapsed = 300;
+        xf.dispatch('watch:lap');
+        db.distance = 2000; db.elapsed = 540;
+        expect(val(tile('pace-lap'))).toBe('4:00');
+        db.distance = 0; db.elapsed = 0;
+        xf.dispatch('db:elapsed', {elapsed: 0});
+        db.distance = 100; db.elapsed = 30;
+        expect(val(tile('pace-lap'))).toBe('5:00');
+    });
+
+    test('grade-adjusted speed: the speed itself on the flat, faster uphill, none standing still', () => {
+        const at = (t, d, alt) => ({t, d, alt});
+        expect(gapSpeed([at(0, 0, 100), at(20, 60, 100)])).toBeCloseTo(3);
+        expect(gapSpeed([at(0, 0, NaN), at(20, 60, NaN)])).toBeCloseTo(3);
+        expect(gapSpeed([at(0, 0, 100), at(20, 60, 103)])).toBeGreaterThan(3.5);
+        expect(gapSpeed([at(0, 60, 100), at(20, 60, 100)])).toBe(0);
+        expect(gapSpeed([])).toBe(0);
     });
 });

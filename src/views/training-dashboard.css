@@ -82,6 +82,7 @@
         var(--zone-2-fill) 0 25%, var(--zone-4-fill) 25% 50%,
         var(--zone-5-fill) 50% 75%, var(--zone-7-fill) 75%);
 }
+[data-sport="run"] > .lc--bar .lc--chip-power .lc--swatch { background: var(--accent); }
 .lc--chip-target .lc--swatch {
     background: repeating-linear-gradient(90deg, var(--ink) 0 var(--space-1), transparent var(--space-1) 6px);
 }
