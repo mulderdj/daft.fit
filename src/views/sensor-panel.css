@@ -173,7 +173,7 @@
     position: absolute;
     top: 4px;
     right: 4px;
-    box-shadow: 0 0 0 2px var(--surface);
+    box-shadow: 0 0 0 2px var(--bg);
 }
 
 .ride__header .connection-switch--indicator.loading {

@@ -244,9 +244,12 @@ class RidePage extends HTMLElement {
                 ${fact('analysis.avgHr', Number.isFinite(s.avgHr) ? `${Math.round(s.avgHr)}<small> bpm</small>` : null)}
             </dl>`;
         }
+        // a ride's speed over its riding time; km/h says little about a swim or a hike
+        const kmh = activityNoun(s) === 'ride' && s.distance > 0 && s.duration > 0 ? s.distance / s.duration * 3.6 : null;
         return `<dl class="df-stat-grid rp-facts">
                 ${fact('analysis.time', esc(fmtDuration(s.duration ?? 0)))}
                 ${fact('analysis.distance', km)}
+                ${fact('analysis.avgSpeed', kmh === null ? null : `${kmh.toFixed(1)}<small> km/h</small>`)}
                 ${fact('analysis.tss', Number.isFinite(s.tss) ? Math.round(s.tss) : null)}
                 ${fact('analysis.if', Number.isFinite(s.if) ? s.if.toFixed(2) : null)}
                 ${fact('analysis.np', Number.isFinite(s.np) ? `${Math.round(s.np)}<small> W</small>` : null)}

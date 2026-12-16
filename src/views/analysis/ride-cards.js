@@ -53,7 +53,6 @@ class RideCards extends HTMLElement {
         if(num(a.decoupling)) items.push([t('analysis.decoupling'), `${a.decoupling.toFixed(1)}<small> %</small>`,
             t(a.decoupling < 5 ? 'rcd.steadyPower' : 'rcd.driftPower')]);
         if(num(a.ef)) items.push([t('analysis.efficiencyFactor'), a.ef.toFixed(2), t('rcd.efNote')]);
-        if(num(a.avgHr)) items.push([t('analysis.averageHr'), `${a.avgHr}<small> bpm</small>`, '']);
         if(!items.length) return '';
         return this.card('endurance', esc(t('analysis.endurance')), `<dl class="df-stat-grid rc-facts">${items.map(([l, v, n]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd>${n ? `<small>${esc(n)}</small>` : ''}</div>`).join('')}</dl>`,
             num(a.decoupling) ? esc(t('rcd.decNote')) : '');

@@ -138,6 +138,9 @@ describe('opening a ride', () => {
         SUMMARIES['garmin-7'] = summary;
         expect(asked).toEqual([{download: true}]);
         expect(el.querySelector('.rp-facts').textContent).toMatch(/141/);
+        expect(el.querySelector('.rp-facts').textContent).toMatch(/Average speed26\.0 km\/h/);
+        // without power the Endurance card would only repeat the heart rate above
+        expect(el.querySelector('[data-card="endurance"]')).toBeNull();
         expect(el.querySelector('ride-chart')).not.toBeNull();
     });
 

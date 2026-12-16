@@ -399,7 +399,13 @@ class LiveChart extends HTMLElement {
         const U = LiveChart.uPlot ?? this._U;
         if(!U) { this.ensurePlot(); return; }
         const {width, height} = this.size();
-        if(!(width > 0 && height > 0)) return;
+        if(!(width > 0 && height > 0)) {
+            // hidden (the theme is changed on another page): drop the plot with the old
+            // colours, onResize builds a new one when the chart is shown again
+            this.plot?.destroy();
+            this.plot = null;
+            return;
+        }
         this.build(U, width, height);
     }
 
