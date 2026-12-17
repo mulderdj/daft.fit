@@ -18,6 +18,7 @@ const LOG_LINES = 30;
  * @typedef {import('../daft-backend/phone-grants.js').LogEntry} LogEntry
  * @typedef {{
  *   grants(): StoredGrant[], connected(): string | null, log(): LogEntry[],
+ *   offline(): string | null, allowNetwork(): Promise<boolean>,
  *   setScopes(id: string, scopes: string[]): Promise<unknown>, revoke(id: string): Promise<void>,
  * }} Computers
  */
@@ -30,6 +31,8 @@ async function appComputers() {
     grants: () => phoneGrants.list(riderPubkey()),
     connected: () => host.connected,
     log: () => phoneGrants.entries(),
+    offline: () => host.offline,
+    allowNetwork: () => host.serve({ ask: true }),
     setScopes: (id, scopes) => host.setScopes(id, scopes),
     revoke: (id) => host.revoke(id),
   };
@@ -50,6 +53,8 @@ class ConnectedComputers extends HTMLElement {
     /** @type {Computers | null} set before connecting to replace the app's own (tests) */
     this.computers = null;
     this._say = '';
+    this._asking = false;    // Android's question is open
+    this._failed = false;    // Allow didn't help: say why, until the phone serves
     this._logOpen = false;
     /** @type {AbortController | null} */
     this._abort = null;
@@ -98,6 +103,7 @@ class ConnectedComputers extends HTMLElement {
 
   /** @param {Event} e */
   async _onClick(e) {
+    if (/** @type {Element} */ (e.target).closest('[data-allow-network]')) { e.stopPropagation(); await this._allowNetwork(); return; }
     const btn = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-revoke]'));
     const grant = btn && this._active().find((g) => g.id === btn.dataset.revoke);
     if (!grant) return;
@@ -114,6 +120,22 @@ class ConnectedComputers extends HTMLElement {
       console.error(':connected-computers', err);
       this._say = t('computers.revokeNotSaved');   // it is cut off, until a restart
     }
+    this.render();
+  }
+
+  /** Android 17+: the rider asks for it here, the app never by itself */
+  async _allowNetwork() {
+    if (this._asking) return;   // a second tap would ask again right after a no
+    this._asking = true;
+    this._failed = false;
+    this._say = '';
+    try {
+      this._failed = !await this.computers?.allowNetwork();
+    } catch (err) {
+      console.error(':connected-computers', err);
+      this._say = t('computers.failed');
+    }
+    this._asking = false;
     this.render();
   }
 
@@ -142,16 +164,22 @@ class ConnectedComputers extends HTMLElement {
     if (!this.computers || !this.isConnected) return;
     const all = this.computers.grants();
     const active = this._active();
+    const offline = this.computers.offline();
+    const blocked = active.length > 0 && offline === 'local-network-denied';
+    if (!offline || !active.length) this._failed = false;
     // another rider's computers are not this rider's business; '' is a computer that couldn't sign in
     const mine = new Set(['', ...all.map((g) => g.id)]);
     const log = all.length ? this.computers.log().filter((e) => mine.has(e.grant)).slice(0, LOG_LINES) : [];
     const held = /** @type {HTMLElement | null} */ (this.contains(document.activeElement) ? document.activeElement : null);
-    const focus = held?.dataset.scope ? `[data-grant="${held.dataset.grant}"][data-scope="${held.dataset.scope}"]` : held?.dataset.revoke ? `[data-revoke="${held.dataset.revoke}"]` : '';
+    const focus = held?.hasAttribute('data-allow-network') ? '[data-allow-network]' : held?.dataset.scope ? `[data-grant="${held.dataset.grant}"][data-scope="${held.dataset.scope}"]` : held?.dataset.revoke ? `[data-revoke="${held.dataset.revoke}"]` : '';
     this._logOpen = this.querySelector('details')?.open ?? this._logOpen;
     this.innerHTML = `
       <h3 class="rm--h">${esc(t('computers.title'))}</h3>
       <p class="rm--note">${esc(t(active.length ? 'computers.note' : 'computers.none'))}</p>
-      <p class="rm--note" role="status" data-say>${esc(this._say)}</p>
+      ${blocked ? `
+      <p class="rm--note" data-blocked>${esc(t('computers.blocked'))}</p>
+      <button type="button" class="btn rm--btn" data-allow-network>${esc(t('computers.allowNetwork'))}</button>` : ''}
+      <p class="rm--note" role="status" data-say>${esc(this._say || (this._failed ? t(`pch.err.${offline}.detail`) : ''))}</p>
       <div class="rm--ai">${active.map((g) => this._row(g)).join('')}</div>
       ${log.length ? `
       <details class="rm--log"${this._logOpen ? ' open' : ''}>

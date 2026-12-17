@@ -85,6 +85,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- which interface is a VPN (Tailscale), for a paired computer -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 17+: the phone's server for a paired computer. Asked for when the rider
+         connects a computer, never by itself (PhoneLinkPlugin) -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- sensors over Bluetooth: scanning finds trainers, it never gives a location -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation" tools:targetApi="s" tools:replace="android:usesPermissionFlags" />

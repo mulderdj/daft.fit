@@ -163,6 +163,31 @@ test('the port is taken: another one, which the computer hears with the next cod
   assert.equal(computer.phones.get(phone.who.pubkey).pin.port, phone.port);
 });
 
+test('Android is only asked about the local network after a tap, never by the app itself', async () => {
+  const { phone, computer } = setup();
+  const { start } = phone.native;
+  const asked = [];
+  let allowed = true;
+  phone.native.start = async (o) => {
+    asked.push(o.ask);
+    if (!allowed) throw Object.assign(new Error('no'), { code: 'local-network-denied' });
+    return start(o);
+  };
+  await pair(phone, computer);
+  assert.deepEqual(asked.splice(0), [true], 'Connect a computer');
+
+  allowed = false;   // updated to a version that needs it
+  assert.equal(await phone.host.serve(), false);
+  assert.deepEqual(asked.splice(0), [false], 'at start, or back on screen');
+  assert.deepEqual(phone.statuses.at(-1), { state: 'offline', code: 'local-network-denied' });
+  assert.equal(phone.host.offline, 'local-network-denied');
+
+  allowed = true;
+  assert.equal(await phone.host.serve({ ask: true }), true);
+  assert.deepEqual(asked, [true], 'Allow local network');
+  assert.equal(phone.host.offline, null);
+});
+
 test('no computer has access: the phone doesn\'t serve', async () => {
   const { phone, computer } = setup();
   assert.equal(await phone.host.serve(), false);

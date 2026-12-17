@@ -13,7 +13,7 @@ When you run a check, write the date, the version and what you saw in **Result**
 |---|---|---|---|
 | V1 | All automatic gates | passed | 2026-12-16, `dc055cd`: every CI job on `main` |
 | V1b | Visual check in English, French and Dutch | passed | 2026-12-16, `dc055cd`: CI on `main` |
-| V2a | Release APK declares the local network permission | open | |
+| V2a | Release APK declares the local network permission | passed | 2026-12-17, 0.2.3 with PR 0.2: in `aapt2 dump permissions` of a release build |
 | V3 | Garmin and intervals.icu from a browser | open | |
 | V4 | Wipe the desktop app | open | |
 | V5 | User guide against the app | open | |
@@ -58,5 +58,7 @@ When you run a check, write the date, the version and what you saw in **Result**
 | V22 | The Gemini voice model is still offered | open | |
 
 ## Open work
+
+- On Android 17, a relay or file server on the rider's own network probably needs the local network permission too, and only connecting a computer asks for it. Look at it with V2.
 
 Until the last batch of [the plan](../DOCS_PLAN.md), open work is still in the [roadmap of November 2026](superpowers/roadmap-2026-11.md).

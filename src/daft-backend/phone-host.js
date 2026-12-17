@@ -32,13 +32,13 @@ import { PHONE_FEATURES, closedMessage, createPhoneSignIn, welcomeMessage } from
 /**
  * The native side, as phone-link.js (platform/android) wraps PhoneLinkPlugin.
  * @typedef {{
- *   start(o?: {port?: number, awake?: boolean}): Promise<{hosts: string[], port: number, fingerprint: string}>,
+ *   start(o?: {port?: number, awake?: boolean, ask?: boolean}): Promise<{hosts: string[], port: number, fingerprint: string}>,
  *   send(id: string, data: string): Promise<boolean>,
  *   disconnect(id: string): Promise<void>,
  *   stop(): Promise<void>,
  *   awake?(on: boolean): Promise<void>,
  *   on(event: 'open' | 'message' | 'close', fn: (e: {id: string, data?: string, remote?: string, code?: number}) => void): () => void,
- * }} NativeLink
+ * }} NativeLink ask: Android's question about the local network may show
  */
 
 /** @typedef {{state: string, [k: string]: any}} HostStatus */
@@ -93,6 +93,8 @@ function createPhoneHost({
   /** @type {{hosts: string[], port: number, fingerprint: string} | null} */
   let served = null;
   let running = false;
+  /** @type {string | null} why the last try to serve failed */
+  let offline = null;
   /** @type {Array<() => void>} */
   let offs = [];
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -308,15 +310,21 @@ function createPhoneHost({
     else if (peer === e.id && pairing?.state === 'awaiting-approval') await over({ state: 'failed', code: 'closed' });
   }
 
-  /** (re)starts the server; throws what the native side threw @param {boolean} awake */
-  async function listen(awake) {
+  /** (re)starts the server; throws what the native side threw @param {boolean} awake @param {boolean} ask */
+  async function listen(awake, ask) {
     await stop();
+    offline = null;
     const wanted = port?.get() ?? 0;
     try {
-      served = await link.start({ port: wanted, awake });
+      try {
+        served = await link.start({ port: wanted, awake, ask });
+      } catch (err) {
+        if (!wanted || startFailure(err) !== 'unknown') throw err;
+        served = await link.start({ port: 0, awake, ask });   // something else has the port now
+      }
     } catch (err) {
-      if (!wanted || startFailure(err) !== 'unknown') throw err;
-      served = await link.start({ port: 0, awake });   // something else has the port now
+      offline = startFailure(err);
+      throw err;
     }
     if (grants) port?.set(served.port);
     running = true;
@@ -344,18 +352,21 @@ function createPhoneHost({
     get asking() { return asking; },
     /** the grant of the computer that is connected now */
     get connected() { return session?.grantId ?? null; },
+    /** why computers can't reach this phone now: a start failure's code */
+    get offline() { return offline; },
 
     /**
      * Serve the computers the rider allowed before, without a code. Call it
      * again when the network may have changed: it listens on the new address,
      * unless a computer is connected or a code is showing.
+     * @param {{ask?: boolean}} [o] ask: the rider tapped Allow, so Android may ask them
      * @returns {Promise<boolean>} whether it serves
      */
-    serve: () => inTurn(async () => {
+    serve: ({ ask = false } = {}) => inTurn(async () => {
       if (pairing || session) return running;
-      if (!keepServing()) { await stop(); return false; }
+      if (!keepServing()) { offline = null; await stop(); return false; }
       try {
-        await listen(false);
+        await listen(false, ask);
       } catch (err) {
         status({ state: 'offline', code: startFailure(err) });
         return false;
@@ -370,7 +381,7 @@ function createPhoneHost({
       if (!rider) { await stop(); status({ state: 'failed', code: 'unavailable' }); return null; }
       status({ state: 'starting' });
       try {
-        await listen(true);
+        await listen(true, true);
       } catch (err) {
         status({ state: 'failed', code: startFailure(err) });
         return null;
