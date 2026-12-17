@@ -245,7 +245,6 @@
     position: absolute;
     inset: auto 0 0;
     height: 38%;
-    background: color-mix(in srgb, var(--surface) 70%, transparent);
     pointer-events: none;
 }
 
@@ -538,7 +537,6 @@ training-page:not([data-feed="following"]) following-feed { display: none; }
     inset: auto 0 0;
     width: 100%;
     height: 36%;
-    background: color-mix(in srgb, var(--surface, #fff) 70%, transparent);
     pointer-events: none;
 }
 .ms-profile polygon { fill: var(--good-fill); fill-opacity: .35; }
