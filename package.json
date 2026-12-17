@@ -17,6 +17,8 @@
     "test": "jest",
     "typecheck": "tsc -p tsconfig.protocol.json --noEmit && tsc -p tsconfig.json --noEmit",
     "lint": "biome lint src electron server && node scripts/lint-boundaries.mjs",
+    "docs:check": "node scripts/check-docs.mjs",
+    "docs:stale": "node scripts/check-docs.mjs --stale",
     "start": "vite",
     "starttls": "VITE_HTTPS=1 vite",
     "build": "vite build",

@@ -1,4 +1,7 @@
-<img src="src/images/logo/lockup.png" alt="DAFT.fit" width="320">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/images/logo/lockup-dark.svg">
+  <img src="src/images/logo/lockup-light.svg" alt="DAFT.fit" width="240">
+</picture>
 
 # DAFT.fit
 
@@ -24,7 +27,7 @@ Indoor and outdoor cycling and training, kept on your own device. Ride structure
   * *Heart*: average, max, efficiency factor (NP/HR), power:HR decoupling
   * *Time in zone*: the app's 7 zones (Recovery to Anaerobic), using your FTP
   * *Best efforts*: 5 s, 1 min, 5 min and 20 min in W and W/kg
-* **GoldenCheetah metrics** (same formulas as GoldenCheetah's `src/Metrics`):
+* **GoldenCheetah metrics** (same formulas as GoldenCheetah):
   * *Anaerobic reserve*: live W′bal (Skiba differential model), time until W′ is empty at the current power, matches burned (efforts above FTP costing ≥ 2 kJ), lowest W′bal, work above FTP. W′ is editable in the panel (default 20 kJ, as in GoldenCheetah); FTP is used as CP, or the rider model's CP and W′ when you choose them.
   * *Training load*: BikeScore and xPower next to TSS and NP, plus the aerobic / anaerobic split from Skiba's TISS.
   * W′bal line on the ride chart, and peak power for 5 s, 30 s, 1, 5, 10, 20 and 60 min.
