@@ -214,6 +214,7 @@
     display: grid;
     align-content: end;
     min-height: 3rem;
+    border: var(--line-w) solid var(--line);
     border-radius: var(--radius-s);
     overflow: hidden;
     background: var(--surface-2);
@@ -245,7 +246,6 @@
     position: absolute;
     inset: auto 0 0;
     height: 38%;
-    background: color-mix(in srgb, var(--surface) 70%, transparent);
     pointer-events: none;
 }
 
@@ -520,7 +520,7 @@ training-page:not([data-feed="following"]) following-feed { display: none; }
 .cc-joined__icon { width: 1.1em; height: 1.1em; fill: currentColor; flex: none; }
 
 /* a tile's pictures: one square that scrolls (photos, then the route, then a challenge's picture) */
-.ms { position: relative; width: 100%; aspect-ratio: 1; border-radius: var(--radius-s); overflow: hidden; background: var(--surface-2, rgba(127, 127, 127, 0.15)); flex: none; }
+.ms { position: relative; width: 100%; aspect-ratio: 1; border: var(--line-w) solid var(--line); border-radius: var(--radius-s); overflow: hidden; background: var(--surface-2, rgba(127, 127, 127, 0.15)); flex: none; }
 .ms-track { display: flex; width: 100%; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .ms-track::-webkit-scrollbar { display: none; }
 .ms-slide { flex: 0 0 100%; height: 100%; padding: 0; border: 0; background: none; scroll-snap-align: start; cursor: zoom-in; }
@@ -538,7 +538,6 @@ training-page:not([data-feed="following"]) following-feed { display: none; }
     inset: auto 0 0;
     width: 100%;
     height: 36%;
-    background: color-mix(in srgb, var(--surface, #fff) 70%, transparent);
     pointer-events: none;
 }
 .ms-profile polygon { fill: var(--good-fill); fill-opacity: .35; }
@@ -578,7 +577,7 @@ dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
 .live-now__rider:first-of-type { border-top: 0; }
 .live-now__rider--stale, .live-now__rider--ended { opacity: 0.6; }
 .live-now__who, .live-now__note, .live-now__fresh { margin: 0; }
-.live-now__map { display: block; height: 180px; border-radius: var(--radius-m); overflow: hidden; }
+.live-now__map { display: block; height: 180px; border: var(--line-w) solid var(--line); border-radius: var(--radius-m); overflow: hidden; }
 .live-now__strip { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; font-variant-numeric: tabular-nums; }
 .live-now__fresh { font-size: var(--text-s, 0.875rem); }
 .live-now__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-2); }
@@ -591,7 +590,7 @@ dialog.pv::backdrop { background: rgba(0, 0, 0, .92); }
 .live-now__step { margin: 0; font-size: var(--text-s, 0.875rem); font-variant-numeric: tabular-nums; }
 .live-now__bigs { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; font-family: var(--font-num); font-size: var(--text-xl); font-weight: var(--weight-display); font-variant-numeric: tabular-nums; }
 .live-now__zone { font-size: var(--text-s, 0.875rem); font-weight: 600; padding: 0 var(--space-1); border-radius: var(--radius-pill); background-color: var(--surface-2); }
-.live-now__spark { display: block; width: 100%; height: 56px; }
+.live-now__spark { display: block; width: 100%; height: 56px; border: var(--line-w) solid var(--line); border-radius: var(--radius-s); }
 .live-now__spark polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .live-now__spark-power { stroke: var(--accent-fill, var(--ink)); }
 .live-now__spark-hr { stroke: var(--danger-fill); }

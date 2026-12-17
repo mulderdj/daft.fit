@@ -655,6 +655,7 @@ ride-screens {
     position: relative;
     flex: 1;
     min-height: 0;
+    border: var(--line-w) solid var(--line);
     border-radius: var(--radius-s);
     overflow: hidden;
 }
