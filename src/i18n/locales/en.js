@@ -1004,6 +1004,8 @@ export const en = Object.freeze({
     'computers.title': 'Connected computers',
     'computers.note': 'Choose what each computer may do. Only this phone can change it. They sync while DAFT.fit is open here.',
     'computers.none': 'No computer has access.',
+    'computers.blocked': 'Your computers can\'t reach this phone: Android doesn\'t let DAFT.fit use the local network yet.',
+    'computers.allowNetwork': 'Allow local network',
     'computers.connected': 'Connected now',
     'computers.lastSeen': 'Last seen: {when}',
     'computers.notSeen': 'Not seen yet',

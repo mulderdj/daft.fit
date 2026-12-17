@@ -30,8 +30,10 @@ import java.util.Set;
  * untouched, between the computer and the page (src/daft-backend/phone-host.js,
  * which runs pairing v2 and the read-only sync). See PhoneLinkServer.
  *
- *   start({port?, awake?}) -> {hosts, port, fingerprint}
- *                                            port 0: any free one; rejects: no-network,
+ *   start({port?, awake?, ask?}) -> {hosts, port, fingerprint}
+ *                                            port 0: any free one; ask: the rider tapped
+ *                                            something, so Android's question may show;
+ *                                            rejects: no-network,
  *                                            local-network-denied,
  *                                            local-network-undeclared, failed
  *   send({id, data}) -> {sent}
@@ -79,11 +81,13 @@ public class PhoneLinkPlugin extends Plugin {
                 call.reject("This version of daft.fit can't use the local network on Android 17", "local-network-undeclared");
                 return;
             case ASK:
-                if (getPermissionState(LOCAL_NETWORK) == PermissionState.DENIED) {
-                    // asked before and refused for good: only Settings can change that
+                if (!call.getBoolean("ask", false)) {
+                    // the app serves by itself (at start, back on screen): no question out of nowhere
                     call.reject("daft.fit isn't allowed to use the local network", "local-network-denied");
                     return;
                 }
+                // refused for good, Android says no at once, without a question; Capacitor's own
+                // DENIED isn't used: it also means a question that was closed without an answer
                 requestPermissionForAlias(LOCAL_NETWORK, call, "localNetworkResult");
                 return;
             default:

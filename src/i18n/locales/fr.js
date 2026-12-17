@@ -1004,6 +1004,8 @@ export const fr = Object.freeze({
     'computers.title': 'Ordinateurs connectés',
     'computers.note': 'Choisissez ce que chaque ordinateur peut faire. Seul ce téléphone peut le modifier. La synchronisation se fait quand DAFT.fit est ouvert ici.',
     'computers.none': 'Aucun ordinateur n\'a accès.',
+    'computers.blocked': 'Vos ordinateurs ne peuvent pas joindre ce téléphone : Android ne laisse pas encore DAFT.fit utiliser le réseau local.',
+    'computers.allowNetwork': 'Autoriser le réseau local',
     'computers.connected': 'Connecté en ce moment',
     'computers.lastSeen': 'Vu pour la dernière fois : {when}',
     'computers.notSeen': 'Jamais vu',

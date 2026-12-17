@@ -43,10 +43,12 @@ describe('texts', () => {
 
 describe('<connected-computers>', () => {
     const grant = (o = {}) => ({id: 'a', name: 'Laptop', scopes: ['read'], revokedAt: null, lastSeenAt: Date.now() - 3600_000, lastSyncAt: null, ...o});
-    async function mount(grants, {connected = null, log = []} = {}) {
+    async function mount(grants, {connected = null, log = [], offline = null, allow = () => true} = {}) {
         const c = {
             list: grants, now: connected, calls: [],
             grants: () => c.list, connected: () => c.now, log: () => log,
+            off: offline, offline: () => c.off,
+            allowNetwork: async () => { c.calls.push(['allow']); const ok = allow(); if(ok) c.off = null; return ok; },
             setScopes: async (id, scopes) => { c.calls.push(['scopes', id, scopes]); c.list = c.list.map(g => (g.id === id ? {...g, scopes} : g)); },
             revoke: async (id) => { c.calls.push(['revoke', id]); c.list = c.list.map(g => (g.id === id ? {...g, revokedAt: 1} : g)); },
         };
@@ -67,6 +69,56 @@ describe('<connected-computers>', () => {
         c.now = 'a';
         xf.dispatch('phone-host:status', {state: 'connected'});
         expect(el.querySelector('[data-seen]').textContent).toContain('Connected now');
+    });
+
+    test('Android 17: says why computers can\'t connect, and asks after a tap', async () => {
+        const {el, c} = await mount([grant()], {offline: 'local-network-denied'});
+        expect(el.querySelector('[data-blocked]').textContent).toBe(en['computers.blocked']);
+        expect(c.calls).toEqual([]);
+        el.querySelector('[data-allow-network]').click();
+        await tick();
+        expect(c.calls).toEqual([['allow']]);
+        expect(el.querySelector('[data-allow-network]')).toBeNull();
+        expect(el.querySelector('[data-say]').textContent).toBe('');
+    });
+
+    test('Android 17: refused for good, it points to the phone\'s settings', async () => {
+        const {el, c} = await mount([grant()], {offline: 'local-network-denied', allow: () => false});
+        el.querySelector('[data-allow-network]').click();
+        await tick();
+        expect(el.querySelector('[data-say]').textContent).toBe(en['pch.err.local-network-denied.detail']);
+        expect(el.querySelector('[data-allow-network]')).not.toBeNull();
+        // allowed there, and back: the phone serves again
+        c.off = null;
+        xf.dispatch('phone-host:status', {state: 'serving'});
+        expect(el.querySelector('[data-say]').textContent).toBe('');
+    });
+
+    test('Android 17: allowed, but there is no Wi-Fi: it says so', async () => {
+        const {el, c} = await mount([grant()], {offline: 'local-network-denied', allow: () => { c.off = 'no-network'; return false; }});
+        el.querySelector('[data-allow-network]').click();
+        await tick();
+        expect(el.querySelector('[data-allow-network]')).toBeNull();
+        expect(el.querySelector('[data-say]').textContent).toBe(en['pch.err.no-network.detail']);
+    });
+
+    test('Android 17: two quick taps ask once', async () => {
+        const {el, c} = await mount([grant()], {offline: 'local-network-denied', allow: () => false});
+        el.querySelector('[data-allow-network]').click();
+        el.querySelector('[data-allow-network]').click();
+        await tick();
+        expect(c.calls).toEqual([['allow']]);
+        el.querySelector('[data-allow-network]').click();
+        await tick();
+        expect(c.calls).toHaveLength(2);
+    });
+
+    test('no Wi-Fi, or no computers: nothing about the permission', async () => {
+        for(const [list, offline] of [[[grant()], 'no-network'], [[], 'local-network-denied']]) {
+            const {el} = await mount(list, {offline});
+            expect(el.querySelector('[data-allow-network]')).toBeNull();
+            el.remove();
+        }
     });
 
     test('Read is fixed on; each other switch changes only itself', async () => {
