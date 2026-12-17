@@ -890,6 +890,7 @@ div.graph--bar-group {
         width: 100vw !important;
         height: 100dvh !important;
         z-index: var(--z-fullscreen);
+        border: 0 !important;
         border-radius: 0 !important;
         background-color: var(--bg);
     }

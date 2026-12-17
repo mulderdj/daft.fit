@@ -546,7 +546,7 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .cs-quest-btns { display: flex; gap: var(--space-1); }
 .cs-wo-svg { max-width: 100%; height: auto; }
 .cs-crop { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2, 8px); }
-.cs-map { display: block; width: 100%; height: 220px; border-radius: var(--radius-s); overflow: hidden; }
+.cs-map { display: block; width: 100%; height: 220px; border: var(--line-w) solid var(--line); border-radius: var(--radius-s); overflow: hidden; }
 .ch-board { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .ch-board li { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); }
 .ch-board__rank { font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -554,7 +554,7 @@ bikes-panel { display: block; margin-top: var(--space-4); }
 .ch-board__value { font-family: var(--font-num); font-size: var(--text-l); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
 challenge-standings { display: block; margin-top: var(--space-3, 12px); }
 challenge-efforts { display: block; margin-top: var(--space-3, 12px); }
-.ch-eff__trend { display: block; width: 100%; height: 72px; color: var(--accent); }
+.ch-eff__trend { display: block; width: 100%; height: 72px; color: var(--accent); border: var(--line-w) solid var(--line); border-radius: var(--radius-s); }
 .ch-eff__dot { fill: currentColor; }
 .ch-eff__dot--best { fill: var(--gold, #d4a017); stroke: currentColor; stroke-width: 1; }
 .ch-eff { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 320px; overflow-y: auto; }
@@ -566,7 +566,7 @@ challenge-efforts { display: block; margin-top: var(--space-3, 12px); }
 .ch-det dd { margin: 0; overflow-wrap: anywhere; }
 .ch-det-desc { margin: 0 0 var(--space-2, 8px); }
 challenge-details { display: block; margin-top: var(--space-2, 8px); }
-.elev-svg { display: block; width: 100%; height: 96px; color: var(--muted); margin-top: var(--space-2, 8px); }
+.elev-svg { display: block; width: 100%; height: 96px; color: var(--muted); margin-top: var(--space-2, 8px); border: var(--line-w) solid var(--line); border-radius: var(--radius-s); }
 .cs-crop input[type="range"] { width: 100%; min-height: var(--tap); accent-color: var(--accent-fill); }
 .cs-crop output { font-variant-numeric: tabular-nums; color: var(--muted); }
 /* the worm: its width, and the organiser's own rides tried in it */
@@ -637,7 +637,7 @@ challenge-studio { display: block; min-width: 0; }
 .cs-limits-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
 .cs-segment-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
 .cs-segment-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); justify-items: start; min-width: 0; }
-.cs-seg-svg { display: block; max-width: 100%; height: auto; border-radius: var(--radius-s); }
+.cs-seg-svg { display: block; max-width: 100%; height: auto; border: var(--line-w) solid var(--line); border-radius: var(--radius-s); }
 .cs-dryrun { display: grid; gap: var(--space-1); width: 100%; padding: var(--space-2); border: var(--line-w) solid var(--line); border-radius: var(--radius-s); text-align: left; min-width: 0; }
 
 /* ---------- share switches, grouped ---------- */

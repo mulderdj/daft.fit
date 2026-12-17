@@ -364,8 +364,8 @@ class LiveChart extends HTMLElement {
 
     size() {
         const r = this.$plot?.getBoundingClientRect();
-        const width = Math.floor(r?.width || this.$plot?.clientWidth || 0);
-        const height = Math.floor(r?.height || this.$plot?.clientHeight || 0);
+        const width = Math.floor(this.$plot?.clientWidth || r?.width || 0);
+        const height = Math.floor(this.$plot?.clientHeight || r?.height || 0);
         return {width, height};
     }
 

@@ -53,6 +53,7 @@
     height: 48px;
     margin-top: var(--space-2);
     overflow: hidden;
+    border: var(--line-w) solid var(--line);
     border-radius: var(--radius-s);
     background-color: var(--surface-2);
 }

@@ -107,6 +107,8 @@
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
 }
 
 .lc--stage {

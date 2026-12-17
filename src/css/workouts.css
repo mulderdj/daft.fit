@@ -284,10 +284,13 @@ workout-item.workout {
 
 .workout-list--graph-cont {
     height: 96px;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-s);
+    overflow: hidden;
 }
 
 .workout-list--graph-cont svg.graph--bar-group {
-    height: 96px;
+    height: 100%;
 }
 
 .workout--description {
@@ -438,6 +441,7 @@ textarea.editor--input {
     align-items: flex-end;
     width: 100%;
     height: 96px;
+    border: var(--line-w) solid var(--line);
     border-radius: var(--radius-s);
     background-color: var(--bg);
     overflow: hidden;
