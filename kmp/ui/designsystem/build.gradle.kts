@@ -26,9 +26,18 @@ kotlin {
             api(compose.material3)
             api(compose.ui)
             api(compose.components.resources)
+            implementation(project(":core:domain"))
+            implementation(libs.material.kolor)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        getByName("desktopTest").dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(libs.junit)
+        }
+        getByName("androidUnitTest").dependencies {
+            implementation(libs.junit)
         }
     }
 }
@@ -47,5 +56,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
+    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 }

@@ -26,9 +26,26 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.ui)
             implementation(project(":ui:designsystem"))
+            implementation(project(":ui:charts"))
+        }
+        androidMain.dependencies {
+            implementation(libs.maplibre.compose)
+        }
+        getByName("desktopMain").dependencies {
+            implementation(libs.maplibre.compose.get().toString()) {
+                // maplibre-compose-desktop 0.13.1 publishes an accidental transitive dep on macos-arm64
+                exclude(group = "org.jetbrains.compose.desktop", module = "desktop-jvm-macos-arm64")
+            }
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        getByName("desktopTest").dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(libs.junit)
+        }
+        getByName("androidUnitTest").dependencies {
+            implementation(libs.junit)
         }
     }
 }

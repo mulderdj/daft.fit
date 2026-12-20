@@ -25,10 +25,18 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(project(":core:domain"))
             implementation(project(":ui:designsystem"))
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        getByName("desktopTest").dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(libs.junit)
+        }
+        getByName("androidUnitTest").dependencies {
+            implementation(libs.junit)
         }
     }
 }
