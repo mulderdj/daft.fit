@@ -19,6 +19,8 @@ junit = "4.13.2"
 robolectric = "4.16.1"
 androidx-test-ext-junit = "1.2.1"
 androidx-test-runner = "1.6.2"
+secret-service = "1.8.1-jdk17"
+jna-platform = "5.19.1"
 
 # Android SDK targets
 android-minSdk = "26"
@@ -58,6 +60,10 @@ bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref 
 
 # Hardware / BLE
 kable-core = { module = "com.juul.kable:kable-core", version.ref = "kable" }
+
+# Desktop OS Keychains (MIT / Apache 2.0)
+secret-service = { module = "de.swiesend:secret-service", version.ref = "secret-service" }
+jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna-platform" }
 
 # UI & Android
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }

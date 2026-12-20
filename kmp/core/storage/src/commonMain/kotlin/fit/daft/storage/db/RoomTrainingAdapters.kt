@@ -1,0 +1,118 @@
+package fit.daft.storage.db
+
+import fit.daft.training.history.KeyValueStore
+import fit.daft.training.history.TrainingHistoryRepository
+import fit.daft.training.model.Bike
+import fit.daft.training.model.PlanEntry
+import fit.daft.training.model.RideSummary
+import fit.daft.training.model.Shoe
+import fit.daft.training.model.WellnessDay
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+/**
+ * Adapts [DaftStore] to `:core:training`'s [TrainingHistoryRepository] contract.
+ */
+class RoomTrainingHistoryRepository(
+    private val store: DaftStore,
+    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false },
+) : TrainingHistoryRepository {
+
+    override suspend fun ownSummaries(): List<RideSummary> =
+        store.read(DaftStore.STORE_RIDE_SUMMARIES).map { json.decodeFromJsonElement(RideSummary.serializer(), it) }
+
+    override suspend fun externalRides(): List<RideSummary> =
+        store.read(DaftStore.STORE_EXTERNAL_RIDES).map { json.decodeFromJsonElement(RideSummary.serializer(), it) }
+
+    override suspend fun ignoredExternalIds(): Set<String> =
+        store.read(DaftStore.STORE_IGNORED_EXTERNAL_IDS)
+            .mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull }
+            .toSet()
+
+    override suspend fun hiddenRideIds(): Set<String> =
+        store.read(DaftStore.STORE_HIDDEN_RIDES)
+            .mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull }
+            .toSet()
+
+    override suspend fun planEntries(): List<PlanEntry> =
+        store.read(DaftStore.STORE_PLAN).map { json.decodeFromJsonElement(PlanEntry.serializer(), it) }
+
+    override suspend fun wellnessDays(riderId: String): List<WellnessDay> =
+        store.read(DaftStore.STORE_WELLNESS).map { json.decodeFromJsonElement(WellnessDay.serializer(), it) }
+
+    override suspend fun bikes(): List<Bike> =
+        store.read(DaftStore.STORE_BIKES).map { json.decodeFromJsonElement(Bike.serializer(), it) }
+
+    override suspend fun shoes(): List<Shoe> =
+        store.read(DaftStore.STORE_SHOES).map { json.decodeFromJsonElement(Shoe.serializer(), it) }
+
+    override suspend fun saveSummary(summary: RideSummary) {
+        store.put(DaftStore.STORE_RIDE_SUMMARIES, json.encodeToJsonElement(RideSummary.serializer(), summary).jsonObject)
+    }
+
+    override suspend fun saveExternalRide(summary: RideSummary) {
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(RideSummary.serializer(), summary).jsonObject)
+    }
+
+    override suspend fun ignoreExternalId(id: String) {
+        store.put(DaftStore.STORE_IGNORED_EXTERNAL_IDS, buildJsonObject { put("id", id) })
+    }
+
+    override suspend fun setRideHidden(id: String, hidden: Boolean) {
+        if (hidden) {
+            store.put(DaftStore.STORE_HIDDEN_RIDES, buildJsonObject { put("id", id) })
+        } else {
+            store.remove(DaftStore.STORE_HIDDEN_RIDES, id)
+        }
+    }
+
+    override suspend fun savePlanEntry(entry: PlanEntry) {
+        store.put(DaftStore.STORE_PLAN, json.encodeToJsonElement(PlanEntry.serializer(), entry).jsonObject)
+    }
+
+    override suspend fun upsertWellnessDay(day: WellnessDay) {
+        val encoded = json.encodeToJsonElement(WellnessDay.serializer(), day).jsonObject
+        val withId = if ("id" in encoded) encoded else JsonObject(encoded + ("id" to buildJsonObject { put("v", day.day) }["v"]!!))
+        store.put(DaftStore.STORE_WELLNESS, withId)
+    }
+
+    override suspend fun saveBike(bike: Bike) {
+        store.put(DaftStore.STORE_BIKES, json.encodeToJsonElement(Bike.serializer(), bike).jsonObject)
+    }
+
+    override suspend fun saveShoe(shoe: Shoe) {
+        store.put(DaftStore.STORE_SHOES, json.encodeToJsonElement(Shoe.serializer(), shoe).jsonObject)
+    }
+}
+
+/**
+ * Durable key-value storage backed by Room's `kv_store` table.
+ * Implements `:core:training`'s synchronous [KeyValueStore] contract as well as
+ * suspend helpers for async callers.
+ */
+class RoomKeyValueStore(
+    private val store: DaftStore,
+    private val clockMs: () -> Long = { 0L },
+) : KeyValueStore {
+    override fun getString(key: String): String? = runBlocking { store.kvGet(key) }
+    override fun putString(key: String, value: String) {
+        runBlocking { store.kvPut(key, value, clockMs()) }
+    }
+
+    fun remove(key: String) {
+        runBlocking { store.kvDelete(key) }
+    }
+
+    fun all(): Map<String, String> = runBlocking { store.kvAll() }
+
+    suspend fun getSuspend(key: String): String? = store.kvGet(key)
+    suspend fun putSuspend(key: String, value: String) = store.kvPut(key, value, clockMs())
+    suspend fun removeSuspend(key: String) = store.kvDelete(key)
+    suspend fun allSuspend(): Map<String, String> = store.kvAll()
+}

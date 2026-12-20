@@ -11,8 +11,8 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.room.Room
 import fit.daft.protocol.crypto.CryptoSmokeBackend
-import fit.daft.storage.smoke.SmokeDatabase
-import fit.daft.storage.smoke.SmokeStorageCheck
+import fit.daft.storage.db.DaftDatabase
+import fit.daft.storage.db.StorageSmokeCheck
 import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.FontSmokeCheck
 import fit.daft.ui.designsystem.SmokeCheckItem
@@ -29,8 +29,8 @@ suspend fun runDesktopSmokeChecks(): List<SmokeCheckItem> {
     val tempDir = Files.createTempDirectory("daft-kmp-smoke-")
     val dbFile = tempDir.resolve("smoke.db").toFile()
     try {
-        val dbResult = SmokeStorageCheck.run(
-            Room.databaseBuilder<SmokeDatabase>(name = dbFile.absolutePath),
+        val dbResult = StorageSmokeCheck.run(
+            Room.databaseBuilder<DaftDatabase>(name = dbFile.absolutePath),
         )
         results += SmokeCheckItem(dbResult.name, dbResult.passed, dbResult.detail)
     } finally {

@@ -11,8 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.room.Room
 import fit.daft.protocol.crypto.CryptoSmokeBackend
-import fit.daft.storage.smoke.SmokeDatabase
-import fit.daft.storage.smoke.SmokeStorageCheck
+import fit.daft.storage.db.DaftDatabase
+import fit.daft.storage.db.StorageSmokeCheck
 import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.FontSmokeCheck
 import fit.daft.ui.designsystem.SmokeCheckItem
@@ -27,8 +27,8 @@ suspend fun runAndroidSmokeChecks(
     val dbFile = context.getDatabasePath("daft_smoke.db")
     dbFile.parentFile?.mkdirs()
 
-    val dbResult = SmokeStorageCheck.run(
-        builder = Room.databaseBuilder<SmokeDatabase>(
+    val dbResult = StorageSmokeCheck.run(
+        builder = Room.databaseBuilder<DaftDatabase>(
             context = context.applicationContext,
             name = dbFile.absolutePath,
         ),
