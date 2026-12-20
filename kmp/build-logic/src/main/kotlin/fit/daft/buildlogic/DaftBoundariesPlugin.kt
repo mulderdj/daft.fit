@@ -112,6 +112,13 @@ class DaftBoundariesPlugin : Plugin<Project> {
                         }
                     }
 
+                    path == ":core:sync" -> {
+                        val allowed = setOf(":core:domain", ":core:fit", ":core:protocol", ":core:training", ":core:storage")
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :core:sync may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
                     path.startsWith(":feature:") -> {
                         if (depPath.startsWith(":feature:") && depPath != path) {
                             violations += "$path ($cfgName): feature modules must not depend on other feature modules ($depPath)"

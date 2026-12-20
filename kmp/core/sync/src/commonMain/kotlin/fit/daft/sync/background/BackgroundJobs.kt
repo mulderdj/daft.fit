@@ -1,0 +1,261 @@
+package fit.daft.sync.background
+
+import fit.daft.storage.backup.BackupFileCodec
+import fit.daft.storage.backup.BackupFolder
+import fit.daft.storage.backup.RiderBackupData
+import fit.daft.storage.db.DaftStore
+import fit.daft.storage.vault.ConnectorVault
+import fit.daft.storage.vault.VaultKeyValue
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+@Serializable
+data class BgSettings(
+    val on: Boolean = true,
+    val everyH: Int = DEFAULT_EVERY_H,
+) {
+    fun normalized(): BgSettings = copy(
+        everyH = if (everyH in EVERY_H) everyH else DEFAULT_EVERY_H,
+    )
+
+    companion object {
+        val EVERY_H: List<Int> = listOf(1, 3, 6, 12)
+        const val DEFAULT_EVERY_H: Int = 3
+    }
+}
+
+@Serializable
+data class BgJobOutcome(
+    val name: String,
+    val ok: Boolean,
+    val skipped: String? = null,
+    val error: String? = null,
+    val ms: Long = 0L,
+)
+
+@Serializable
+data class BgRunResult(
+    val ran: Boolean,
+    val skipped: String? = null, // "off" | "busy" | "no-rider"
+    val atMs: Long = 0L,
+    val reason: String = "",
+    val ms: Long = 0L,
+    val jobs: List<BgJobOutcome> = emptyList(),
+)
+
+@Serializable
+private data class BgLock(
+    val token: String,
+    val untilMs: Long,
+)
+
+/**
+ * Per-rider background settings, last-run record, and state store.
+ * Ported from `src/background/settings.js`.
+ */
+class BackgroundSettingsStore(
+    private val kv: VaultKeyValue,
+    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true },
+) {
+    fun getSettings(): BgSettings {
+        val raw = kv.getItem(SETTINGS_KEY) ?: return BgSettings()
+        return runCatching { json.decodeFromString(BgSettings.serializer(), raw).normalized() }
+            .getOrDefault(BgSettings())
+    }
+
+    fun setSettings(next: BgSettings): BgSettings {
+        val normalized = next.normalized()
+        kv.setItem(SETTINGS_KEY, json.encodeToString(BgSettings.serializer(), normalized))
+        return normalized
+    }
+
+    fun getLastRun(): BgRunResult? {
+        val raw = kv.getItem(LAST_KEY) ?: return null
+        return runCatching { json.decodeFromString(BgRunResult.serializer(), raw) }.getOrNull()
+    }
+
+    fun setLastRun(result: BgRunResult) {
+        kv.setItem(LAST_KEY, json.encodeToString(BgRunResult.serializer(), result))
+    }
+
+    companion object {
+        const val SETTINGS_KEY: String = "bg:settings"
+        const val LAST_KEY: String = "bg:last"
+    }
+}
+
+/**
+ * Pure coroutine runner for background jobs (`sync`, `circles`, `plan`,
+ * `challenges`, `backup`, `reminder`, `notify`) ready for Android `WorkManager`
+ * and Desktop timers in Slice 10.
+ *
+ * Enforces cross-run locking (`daft:bg:lock` with TTL = `budgetMs + 30s`),
+ * per-job timeouts, and full fault isolation between jobs.
+ *
+ * Ported from `src/background/run.js`.
+ */
+class BackgroundJobRunner(
+    private val kv: VaultKeyValue,
+    private val settingsStore: BackgroundSettingsStore,
+    private val jobs: Map<String, suspend () -> Unit>,
+    private val riderReady: () -> Boolean = { true },
+    private val clockMs: () -> Long = { fit.daft.sync.identity.currentTimeMillisCompat() },
+    private val json: Json = Json { ignoreUnknownKeys = true },
+) {
+    private val inProcess = Mutex()
+
+    private fun takeLock(token: String, ttlMs: Long): Boolean {
+        val now = clockMs()
+        val raw = kv.getItem(LOCK_KEY)
+        if (raw != null) {
+            val existing = runCatching { json.decodeFromString(BgLock.serializer(), raw) }.getOrNull()
+            if (existing != null && existing.untilMs > now) return false
+        }
+        kv.setItem(LOCK_KEY, json.encodeToString(BgLock.serializer(), BgLock(token, now + ttlMs)))
+        return true
+    }
+
+    private fun releaseLock(token: String) {
+        val raw = kv.getItem(LOCK_KEY) ?: return
+        val existing = runCatching { json.decodeFromString(BgLock.serializer(), raw) }.getOrNull()
+        if (existing?.token == token) kv.removeItem(LOCK_KEY)
+    }
+
+    suspend fun run(
+        reason: String,
+        budgetMs: Long = DEFAULT_BUDGET_MS,
+        ignoreSetting: Boolean = false,
+    ): BgRunResult {
+        val settings = settingsStore.getSettings()
+        if (!ignoreSetting && !settings.on) {
+            return BgRunResult(ran = false, skipped = "off", reason = reason)
+        }
+        if (!riderReady()) {
+            return BgRunResult(ran = false, skipped = "no-rider", reason = reason)
+        }
+        if (!inProcess.tryLock()) {
+            return BgRunResult(ran = false, skipped = "busy", reason = reason)
+        }
+        val token = "bg-${clockMs()}"
+        try {
+            if (!takeLock(token, budgetMs + LOCK_EXTRA_MS)) {
+                return BgRunResult(ran = false, skipped = "busy", reason = reason)
+            }
+            val start = clockMs()
+            val selectedOrder = when (reason) {
+                "reminder" -> listOf("reminder", "notify")
+                "timer", "focus" -> JOBS.filterNot { it == "reminder" }
+                else -> JOBS
+            }
+            val outcomes = ArrayList<BgJobOutcome>()
+            for (name in selectedOrder) {
+                val handler = jobs[name]
+                if (handler == null) {
+                    outcomes.add(BgJobOutcome(name = name, ok = true, skipped = "unregistered"))
+                    continue
+                }
+                val elapsed = clockMs() - start
+                val remaining = budgetMs - elapsed - if (name != "notify") NOTIFY_RESERVE_MS else 0L
+                if (remaining <= 0L) {
+                    outcomes.add(BgJobOutcome(name = name, ok = false, skipped = "budget"))
+                    continue
+                }
+                val jobStart = clockMs()
+                try {
+                    withTimeout(remaining) { handler() }
+                    outcomes.add(BgJobOutcome(name = name, ok = true, ms = clockMs() - jobStart))
+                } catch (t: Throwable) {
+                    outcomes.add(
+                        BgJobOutcome(
+                            name = name,
+                            ok = false,
+                            error = t.message ?: t::class.simpleName ?: "error",
+                            ms = clockMs() - jobStart,
+                        ),
+                    )
+                }
+            }
+            val result = BgRunResult(
+                ran = true,
+                atMs = start,
+                reason = reason,
+                ms = clockMs() - start,
+                jobs = outcomes,
+            )
+            runCatching { settingsStore.setLastRun(result) }
+            return result
+        } finally {
+            releaseLock(token)
+            inProcess.unlock()
+        }
+    }
+
+    companion object {
+        val JOBS: List<String> = listOf("sync", "circles", "plan", "challenges", "backup", "reminder", "notify")
+        const val LOCK_KEY: String = "daft:bg:lock"
+        const val DEFAULT_BUDGET_MS: Long = 60_000L
+        const val LOCK_EXTRA_MS: Long = 30_000L
+        const val NOTIFY_RESERVE_MS: Long = 3_000L
+    }
+}
+
+/**
+ * Suspend use-case for scheduled encrypted `.daftbackup` v1 exports into a [BackupFolder].
+ */
+class ScheduledBackupCoordinator(
+    private val localKv: VaultKeyValue,
+    private val store: DaftStore,
+    private val folder: BackupFolder,
+    private val getSecretKey: () -> ByteArray,
+    private val getPassphrase: () -> String?,
+    private val getRiderName: () -> String = { "Rider" },
+    private val riderId: String = "default",
+    private val connectorVault: ConnectorVault? = null,
+    private val nowMs: () -> Long = { fit.daft.sync.identity.currentTimeMillisCompat() },
+    private val minIntervalMs: Long = 24L * 3600L * 1000L,
+    private val logN: Int = fit.daft.protocol.crypto.Nip49.DEFAULT_LOG_N,
+) {
+    private var lastBackupMs: Long = 0L
+
+    suspend fun runIfDue(force: Boolean = false): String? {
+        val now = nowMs()
+        if (!force && lastBackupMs > 0L && now - lastBackupMs < minIntervalMs) return null
+        if (!folder.ready()) return null
+        val password = getPassphrase()?.takeIf { it.length >= fit.daft.protocol.crypto.Nip49.MIN_BACKUP_PASSWORD_LENGTH }
+            ?: return null
+        val payload: JsonObject = RiderBackupData.collectRider(
+            local = localKv,
+            store = store,
+            connectorVault = connectorVault,
+            riderId = riderId,
+            riderName = getRiderName(),
+        )
+        val sk = getSecretKey()
+        val pubkey: String
+        val written = try {
+            pubkey = fit.daft.protocol.crypto.Nip01.derivePublicKey(sk)
+            val ncryptsec = BackupFileCodec.makeNcryptsec(sk, password, logN)
+            BackupFileCodec.writeBackupFile(
+                secretKey = sk,
+                pubkey = pubkey,
+                ncryptsec = ncryptsec,
+                payload = payload,
+                riderName = getRiderName(),
+            )
+        } finally {
+            sk.fill(0)
+        }
+        val fileName = BackupFileCodec.backupFileName(
+            riderName = getRiderName(),
+            pubkey = pubkey,
+            epochMs = now,
+        )
+        folder.write(fileName, written.bytes)
+        lastBackupMs = now
+        return fileName
+    }
+}

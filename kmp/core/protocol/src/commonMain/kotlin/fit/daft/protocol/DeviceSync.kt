@@ -231,7 +231,7 @@ object DeviceSync {
         if (msgRider != rider) bad("Data for a different rider")
         val cursor = (obj["cursor"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it >= 0 } ?: bad("Bad cursor")
         val moreEl = obj["more"]
-        val more = if (moreEl != null) {
+        val more = if (moreEl != null && moreEl !is kotlinx.serialization.json.JsonNull) {
             val b = (moreEl as? JsonPrimitive)?.booleanOrNull
             if (b != true) bad("Bad more flag")
             true
@@ -239,7 +239,7 @@ object DeviceSync {
             null
         }
         val epochEl = obj["epoch"]
-        val epoch = if (epochEl != null) {
+        val epoch = if (epochEl != null && epochEl !is kotlinx.serialization.json.JsonNull) {
             val e = (epochEl as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
             if (!validEpoch(e)) bad("Bad epoch")
             e
@@ -299,7 +299,7 @@ object DeviceSync {
         }
         val since = (obj["since"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it >= 0 } ?: bad("Bad cursor")
         val epochEl = obj["epoch"]
-        val epoch = if (epochEl != null) {
+        val epoch = if (epochEl != null && epochEl !is kotlinx.serialization.json.JsonNull) {
             val e = (epochEl as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
             if (!validEpoch(e)) bad("Bad epoch")
             e
@@ -667,7 +667,11 @@ class PhoneSyncResponder internal constructor(
             }
         }
         return SyncHandleResult(
-            frames = built.messages.map { channel.seal(it) },
+            frames = built.messages.map { m ->
+                val raw = Nip01.json.encodeToJsonElement(PhoneDataMessage.serializer(), m) as JsonObject
+                val cleaned = JsonObject(raw.filterValues { it !is kotlinx.serialization.json.JsonNull })
+                channel.sealJson(cleaned.toString())
+            },
             close = false,
             summary = summary,
             skipped = built.skipped,
