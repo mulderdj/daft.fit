@@ -105,6 +105,13 @@ class DaftBoundariesPlugin : Plugin<Project> {
                         }
                     }
 
+                    path == ":core:hardware" -> {
+                        val allowed = setOf(":core:domain", ":core:training")
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :core:hardware may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
                     path.startsWith(":feature:") -> {
                         if (depPath.startsWith(":feature:") && depPath != path) {
                             violations += "$path ($cfgName): feature modules must not depend on other feature modules ($depPath)"
@@ -190,8 +197,9 @@ abstract class DaftBoundaryCheckTask : DefaultTask() {
                 rel.startsWith("core/fit/src/commonMain/") ||
                 rel.startsWith("core/training/src/commonMain/")
             val isProtocolCommon = rel.startsWith("core/protocol/src/commonMain/")
+            val isHardwareCommon = rel.startsWith("core/hardware/src/commonMain/")
             val isMapsModule = rel.startsWith("ui/maps/")
-            val isHardwareModule = rel.startsWith("core/hardware/")
+            val isHardwarePlatform = rel.startsWith("core/hardware/") && !isHardwareCommon
 
             for ((idx, line) in commentOnlyStrippedLines.withIndex()) {
                 val trimmed = line.trim()
@@ -215,8 +223,8 @@ abstract class DaftBoundaryCheckTask : DefaultTask() {
                 if (!isMapsModule && imported.startsWith("org.maplibre.")) {
                     violations += "$rel:${idx + 1}: org.maplibre.* imports are restricted to :ui:maps (found `$imported`)"
                 }
-                if (!isHardwareModule && imported.startsWith("com.juul.kable.")) {
-                    violations += "$rel:${idx + 1}: com.juul.kable.* imports are restricted to :core:hardware (found `$imported`)"
+                if (!isHardwarePlatform && imported.startsWith("com.juul.kable.")) {
+                    violations += "$rel:${idx + 1}: com.juul.kable.* imports are restricted to :core:hardware platform source sets (found `$imported`)"
                 }
             }
         }

@@ -11,7 +11,9 @@ datetime = "0.7.1"
 ktor = "3.4.2"
 secp256k1 = "0.22.0"
 bouncycastle = "1.81"
-kable = "0.46.1"
+kable = "0.43.0"
+zxing-core = "3.5.4"
+androidx-core-ktx = "1.16.0"
 material-kolor = "5.0.1"
 java-websocket = "1.6.0"
 androidx-activity-compose = "1.10.1"
@@ -58,14 +60,16 @@ secp256k1-kmp-jni-jvm-linux = { module = "fr.acinq.secp256k1:secp256k1-kmp-jni-j
 secp256k1-kmp-jni-jvm-mingw = { module = "fr.acinq.secp256k1:secp256k1-kmp-jni-jvm-mingw", version.ref = "secp256k1" }
 bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
-# Hardware / BLE
+# Hardware / BLE & QR
 kable-core = { module = "com.juul.kable:kable-core", version.ref = "kable" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing-core" }
 
 # Desktop OS Keychains (MIT / Apache 2.0)
 secret-service = { module = "de.swiesend:secret-service", version.ref = "secret-service" }
 jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna-platform" }
 
 # UI & Android
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core-ktx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }
 

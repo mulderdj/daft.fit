@@ -15,3 +15,7 @@
 -dontwarn org.openjsse.**
 -dontwarn javax.naming.**
 -dontwarn java.lang.management.**
+
+# Preserve Kable startup initializer and foreground RideService
+-keep class com.juul.kable.KableInitializer { *; }
+-keep class fit.daft.hardware.service.RideService { *; }

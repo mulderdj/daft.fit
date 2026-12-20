@@ -1,0 +1,814 @@
+{
+  "uuids": {
+    "bleUuidNum": "00001826-0000-1000-8000-00805f9b34fb",
+    "bleUuidStrHex": "00002ad2-0000-1000-8000-00805f9b34fb",
+    "bleUuidFull": "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",
+    "normalizeShort": "00002a37-0000-1000-8000-00805f9b34fb",
+    "services": {
+      "genericAccess": "00001800-0000-1000-8000-00805f9b34fb",
+      "genericAttribute": "00001801-0000-1000-8000-00805f9b34fb",
+      "deviceInformation": "0000180a-0000-1000-8000-00805f9b34fb",
+      "heartRate": "0000180d-0000-1000-8000-00805f9b34fb",
+      "battery": "0000180f-0000-1000-8000-00805f9b34fb",
+      "cyclingSpeedCadence": "00001816-0000-1000-8000-00805f9b34fb",
+      "cyclingPower": "00001818-0000-1000-8000-00805f9b34fb",
+      "runningSpeedCadence": "00001814-0000-1000-8000-00805f9b34fb",
+      "userData": "0000181c-0000-1000-8000-00805f9b34fb",
+      "fitnessMachine": "00001826-0000-1000-8000-00805f9b34fb",
+      "fec": "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",
+      "smo2": "6404d801-4cb9-11e8-b566-0800200c9a66",
+      "coreTemp": "00002100-5b1e-4347-b07c-97b514dae121",
+      "openBikeControl": "d273f680-d548-419d-b9d1-fa0472345229"
+    },
+    "characteristics": {
+      "deviceName": "00002a00-0000-1000-8000-00805f9b34fb",
+      "batteryLevel": "00002a19-0000-1000-8000-00805f9b34fb",
+      "modelNumber": "00002a24-0000-1000-8000-00805f9b34fb",
+      "serialNumber": "00002a25-0000-1000-8000-00805f9b34fb",
+      "firmwareRevision": "00002a26-0000-1000-8000-00805f9b34fb",
+      "hardwareRevision": "00002a27-0000-1000-8000-00805f9b34fb",
+      "manufacturerName": "00002a29-0000-1000-8000-00805f9b34fb",
+      "heartRateMeasurement": "00002a37-0000-1000-8000-00805f9b34fb",
+      "bodySensorLocation": "00002a38-0000-1000-8000-00805f9b34fb",
+      "cscMeasurement": "00002a5b-0000-1000-8000-00805f9b34fb",
+      "cscFeature": "00002a5c-0000-1000-8000-00805f9b34fb",
+      "cyclingPowerMeasurement": "00002a63-0000-1000-8000-00805f9b34fb",
+      "cyclingPowerFeature": "00002a65-0000-1000-8000-00805f9b34fb",
+      "cyclingPowerControlPoint": "00002a66-0000-1000-8000-00805f9b34fb",
+      "rscMeasurement": "00002a53-0000-1000-8000-00805f9b34fb",
+      "rscFeature": "00002a54-0000-1000-8000-00805f9b34fb",
+      "fitnessMachineFeature": "00002acc-0000-1000-8000-00805f9b34fb",
+      "treadmillData": "00002acd-0000-1000-8000-00805f9b34fb",
+      "indoorBikeData": "00002ad2-0000-1000-8000-00805f9b34fb",
+      "supportedSpeedRange": "00002ad4-0000-1000-8000-00805f9b34fb",
+      "supportedInclinationRange": "00002ad5-0000-1000-8000-00805f9b34fb",
+      "supportedResistanceLevelRange": "00002ad6-0000-1000-8000-00805f9b34fb",
+      "supportedPowerRange": "00002ad8-0000-1000-8000-00805f9b34fb",
+      "fitnessMachineControlPoint": "00002ad9-0000-1000-8000-00805f9b34fb",
+      "fitnessMachineStatus": "00002ada-0000-1000-8000-00805f9b34fb",
+      "fecNotify": "6e40fec2-b5a3-f393-e0a9-e50e24dcca9e",
+      "fecWrite": "6e40fec3-b5a3-f393-e0a9-e50e24dcca9e",
+      "smo2Measurement": "6404d804-4cb9-11e8-b566-0800200c9a66",
+      "coreTempMeasurement": "00002101-5b1e-4347-b07c-97b514dae121",
+      "openBikeControlButtonState": "d273f681-d548-419d-b9d1-fa0472345229",
+      "openBikeControlAppState": "d273f682-d548-419d-b9d1-fa0472345229"
+    },
+    "names": {
+      "ftms": "Fitness Machine",
+      "indoorBikeData": "Indoor Bike Data",
+      "fec": "ANT+ FE-C over BLE",
+      "unknown": "12345678-0000-1000-8000-00805f9b34fb"
+    }
+  },
+  "ftms": {
+    "indoorBikeDecodes": [
+      {
+        "name": "full",
+        "hex": "fe1fad0cb80bb500b0003412012d00ff00f000a401ee020c98550807580200",
+        "expected": {
+          "flags": 8190,
+          "speedKmh": 32.45,
+          "speed": 9.01388888888889,
+          "averageSpeedKmh": 30,
+          "cadence": 90.5,
+          "averageCadence": 88,
+          "totalDistance": 70196,
+          "resistanceLevel": 45,
+          "power": 255,
+          "averagePower": 240,
+          "totalEnergy": 420,
+          "energyPerHour": 750,
+          "energyPerMinute": 12,
+          "heartRate": 152,
+          "metabolicEquivalent": 8.5,
+          "elapsedTime": 1800,
+          "remainingTime": 600
+        }
+      },
+      {
+        "name": "moreDataWithEnergySentinels",
+        "hex": "4501a000c300ffffffffff",
+        "expected": {
+          "flags": 325,
+          "cadence": 80,
+          "power": 195
+        }
+      },
+      {
+        "name": "truncated",
+        "hex": "4400c409aa",
+        "expected": {
+          "flags": 68,
+          "speedKmh": 25,
+          "speed": 6.944444444444445
+        }
+      },
+      {
+        "name": "tooShort",
+        "hex": "00",
+        "expected": {
+          "flags": 0
+        }
+      }
+    ],
+    "treadmillDecodes": [
+      {
+        "name": "full",
+        "hex": "fe1fe204b00488130023001400e204c8000202360158020aa26ea00568012a003601",
+        "expected": {
+          "flags": 8190,
+          "speedKmh": 12.5,
+          "speed": 3.4722222222222223,
+          "averageSpeedKmh": 12,
+          "distance": 5000,
+          "inclination": 3.5,
+          "rampAngle": 2,
+          "elevationGain": 125,
+          "elevationLoss": 20,
+          "energy": 310,
+          "heartRate": 162,
+          "elapsedTime": 1440,
+          "remainingTime": 360,
+          "beltForce": 42,
+          "power": 310
+        }
+      },
+      {
+        "name": "sentinels",
+        "hex": "0910ff7fff7f0f00ff7f",
+        "expected": {
+          "flags": 4105,
+          "beltForce": 15
+        }
+      }
+    ],
+    "ranges": {
+      "power": {
+        "hex": "000008070100",
+        "expected": {
+          "min": 0,
+          "max": 1800,
+          "increment": 1
+        }
+      },
+      "resistance": {
+        "hex": "9cff2c010500",
+        "expected": {
+          "min": -10,
+          "max": 30,
+          "increment": 0.5
+        }
+      },
+      "speed": {
+        "hex": "640098080a00",
+        "expected": {
+          "min": 1,
+          "max": 22,
+          "increment": 0.1
+        }
+      },
+      "inclination": {
+        "hex": "e2ff96000500",
+        "expected": {
+          "min": -3,
+          "max": 15,
+          "increment": 0.5
+        }
+      }
+    },
+    "controlResponses": [
+      {
+        "name": "success",
+        "hex": "800001",
+        "expected": {
+          "responseOpCode": 128,
+          "requestOpCode": 0,
+          "resultCode": 1,
+          "ok": true
+        }
+      },
+      {
+        "name": "opCodeNotSupported",
+        "hex": "800402",
+        "expected": {
+          "responseOpCode": 128,
+          "requestOpCode": 4,
+          "resultCode": 2,
+          "ok": false
+        }
+      },
+      {
+        "name": "controlNotPermitted",
+        "hex": "800505",
+        "expected": {
+          "responseOpCode": 128,
+          "requestOpCode": 5,
+          "resultCode": 5,
+          "ok": false
+        }
+      },
+      {
+        "name": "invalid",
+        "hex": "050001",
+        "expected": null
+      }
+    ],
+    "statuses": [
+      {
+        "name": "targetPowerChanged",
+        "hex": "08fa00",
+        "expected": {
+          "statusCode": 8,
+          "targetPower": 250
+        }
+      },
+      {
+        "name": "targetResistanceU8",
+        "hex": "0732",
+        "expected": {
+          "statusCode": 7,
+          "targetResistance": 5
+        }
+      },
+      {
+        "name": "targetResistanceS16",
+        "hex": "079cff",
+        "expected": {
+          "statusCode": 7,
+          "targetResistance": -10
+        }
+      },
+      {
+        "name": "spinDownStatus",
+        "hex": "1401",
+        "expected": {
+          "statusCode": 20
+        }
+      },
+      {
+        "name": "controlPermissionLost",
+        "hex": "ff",
+        "expected": {
+          "statusCode": 255,
+          "controlLost": true
+        }
+      }
+    ],
+    "encodes": {
+      "requestControl": "00",
+      "reset": "01",
+      "startOrResume": "07",
+      "stop": "0801",
+      "pause": "0802",
+      "targetPower250": "05fa00",
+      "targetPowerClampedHigh": "05b004",
+      "targetPowerNegativeClamped": "050000",
+      "targetResistanceU8": "047d",
+      "targetResistanceSigned16": "04c9ff",
+      "resistancePercent50Default": "0464",
+      "resistancePercent75Ranged": "04c800",
+      "indoorBikeSimDefault": "1100000d022833",
+      "indoorBikeSimFull": "113cf666fe2130",
+      "targetSpeed350": "02ec04",
+      "targetInclinationNeg2": "03ecff"
+    }
+  },
+  "fec": {
+    "decodes": [
+      {
+        "name": "page16Framed",
+        "hex": "a4094e051019782d342194003b",
+        "expected": {
+          "page": 16,
+          "channel": 5,
+          "msgId": 78,
+          "elapsedTime": 30,
+          "distance": 45,
+          "speed": 8.5,
+          "speedKmh": 30.6,
+          "heartRate": 148
+        }
+      },
+      {
+        "name": "page16Sentinels",
+        "hex": "a4094e0510190400ffffff0014",
+        "expected": {
+          "page": 16,
+          "channel": 5,
+          "msgId": 78,
+          "elapsedTime": 1,
+          "distance": 0
+        }
+      },
+      {
+        "name": "page25Framed",
+        "hex": "a4094e05192a5c204e2a3100fc",
+        "expected": {
+          "page": 25,
+          "channel": 5,
+          "msgId": 78,
+          "eventCount": 42,
+          "accumulatedPower": 20000,
+          "cadence": 92,
+          "power": 298
+        }
+      },
+      {
+        "name": "page25Sentinels",
+        "hex": "a4094e05192bff0000ff0f00db",
+        "expected": {
+          "page": 25,
+          "channel": 5,
+          "msgId": 78,
+          "eventCount": 43,
+          "accumulatedPower": 0
+        }
+      },
+      {
+        "name": "page25Raw8",
+        "hex": "1907551000fa0000",
+        "expected": {
+          "page": 25,
+          "channel": 5,
+          "msgId": 78,
+          "eventCount": 7,
+          "accumulatedPower": 16,
+          "cadence": 85,
+          "power": 250
+        }
+      },
+      {
+        "name": "badChecksum",
+        "hex": "a4094e05192a5c204e2a310003",
+        "expected": null
+      },
+      {
+        "name": "badLength",
+        "hex": "a40501",
+        "expected": null
+      }
+    ],
+    "encodes": {
+      "basicResistance50": "a4094f0530ffffffffffff64b3",
+      "basicResistanceClamped": "a4094f0530ffffffffffffc81f",
+      "targetPower250": "a4094f0531ffffffffffe803c2",
+      "targetPower250Quarter": "a4094f0531ffffffffffe903c3",
+      "trackResistanceGrade6": "a4094f0533ffffffffaa50507e",
+      "trackResistanceNeg4": "a4094f0533ffffffff774c50bf"
+    },
+    "checksumSample": {
+      "hex": "a4094e051019782de8039400",
+      "checksum": 197
+    }
+  },
+  "cps": {
+    "rawDecodes": [
+      {
+        "name": "full",
+        "hex": "35000901668003e80300000008f4010004",
+        "expected": {
+          "flags": 53,
+          "power": 265,
+          "pedalPowerBalance": 51,
+          "accumulatedTorque": 28,
+          "wheelRevolutions": 1000,
+          "lastWheelEventTime": 2048,
+          "crankRevolutions": 500,
+          "lastCrankEventTime": 1024
+        }
+      },
+      {
+        "name": "truncated",
+        "hex": "3100c8006401",
+        "expected": {
+          "flags": 49,
+          "power": 200,
+          "pedalPowerBalance": 50
+        }
+      },
+      {
+        "name": "tooShort",
+        "hex": "0102",
+        "expected": null
+      }
+    ],
+    "sequence": [
+      {
+        "nowMs": 1000,
+        "hex": "3000c800fcffffffe8fdfeffe8fd",
+        "expected": {
+          "flags": 48,
+          "power": 200,
+          "wheelRevolutions": 4294967292,
+          "lastWheelEventTime": 65000,
+          "crankRevolutions": 65534,
+          "lastCrankEventTime": 65000
+        }
+      },
+      {
+        "nowMs": 2000,
+        "hex": "3000d200feffffffe80100003d03",
+        "expected": {
+          "flags": 48,
+          "power": 210,
+          "wheelRevolutions": 4294967294,
+          "lastWheelEventTime": 488,
+          "crankRevolutions": 0,
+          "lastCrankEventTime": 829,
+          "speed": 8.42,
+          "speedKmh": 30.312,
+          "cadence": 90
+        }
+      },
+      {
+        "nowMs": 3000,
+        "hex": "3000dc0001000000e80702009208",
+        "expected": {
+          "flags": 48,
+          "power": 220,
+          "wheelRevolutions": 1,
+          "lastWheelEventTime": 2024,
+          "crankRevolutions": 2,
+          "lastCrankEventTime": 2194,
+          "speed": 8.42,
+          "speedKmh": 30.312,
+          "cadence": 90
+        }
+      },
+      {
+        "nowMs": 4500,
+        "hex": "3000000001000000e80702009208",
+        "expected": {
+          "flags": 48,
+          "power": 0,
+          "wheelRevolutions": 1,
+          "lastWheelEventTime": 2024,
+          "crankRevolutions": 2,
+          "lastCrankEventTime": 2194,
+          "speed": 8.42,
+          "speedKmh": 30.312,
+          "cadence": 90
+        }
+      },
+      {
+        "nowMs": 6500,
+        "hex": "3000000001000000e80702009208",
+        "expected": {
+          "flags": 48,
+          "power": 0,
+          "wheelRevolutions": 1,
+          "lastWheelEventTime": 2024,
+          "crankRevolutions": 2,
+          "lastCrankEventTime": 2194,
+          "speed": 0,
+          "speedKmh": 0,
+          "cadence": 0
+        }
+      }
+    ]
+  },
+  "csc": {
+    "rawDecodes": [
+      {
+        "name": "wheelAndCrank",
+        "hex": "03feffffffe8fdffffe8fd",
+        "expected": {
+          "flags": 3,
+          "wheelRevolutions": 4294967294,
+          "lastWheelEventTime": 65000,
+          "crankRevolutions": 65535,
+          "lastCrankEventTime": 65000
+        }
+      },
+      {
+        "name": "truncatedWheel",
+        "hex": "03010203",
+        "expected": {
+          "flags": 3
+        }
+      }
+    ],
+    "sequence": [
+      {
+        "nowMs": 1000,
+        "hex": "03feffffffe8fdffffe8fd",
+        "expected": {
+          "flags": 3,
+          "wheelRevolutions": 4294967294,
+          "lastWheelEventTime": 65000,
+          "crankRevolutions": 65535,
+          "lastCrankEventTime": 65000
+        }
+      },
+      {
+        "nowMs": 2000,
+        "hex": "0302000000e8010100e801",
+        "expected": {
+          "flags": 3,
+          "wheelRevolutions": 2,
+          "lastWheelEventTime": 488,
+          "crankRevolutions": 1,
+          "lastCrankEventTime": 488,
+          "speed": 8.42,
+          "speedKmh": 30.312,
+          "cadence": 120
+        }
+      },
+      {
+        "nowMs": 3500,
+        "hex": "0302000000e8010100e801",
+        "expected": {
+          "flags": 3,
+          "wheelRevolutions": 2,
+          "lastWheelEventTime": 488,
+          "crankRevolutions": 1,
+          "lastCrankEventTime": 488,
+          "speed": 8.42,
+          "speedKmh": 30.312,
+          "cadence": 120
+        }
+      },
+      {
+        "nowMs": 5500,
+        "hex": "0302000000e8010100e801",
+        "expected": {
+          "flags": 3,
+          "wheelRevolutions": 2,
+          "lastWheelEventTime": 488,
+          "crankRevolutions": 1,
+          "lastCrankEventTime": 488,
+          "speed": 0,
+          "speedKmh": 0,
+          "cadence": 0
+        }
+      }
+    ]
+  },
+  "rsc": {
+    "decodes": [
+      {
+        "name": "runningFull",
+        "hex": "078003b2760079cc0000",
+        "expected": {
+          "speed": 3.5,
+          "cadence": 178,
+          "running": true,
+          "strideLength": 1.18,
+          "distance": 5234.5
+        }
+      },
+      {
+        "name": "walkingBasic",
+        "hex": "0080016e",
+        "expected": {
+          "speed": 1.5,
+          "cadence": 110,
+          "running": false
+        }
+      },
+      {
+        "name": "truncatedDistance",
+        "hex": "070003aa6e00",
+        "expected": {
+          "speed": 3,
+          "cadence": 170,
+          "running": true,
+          "strideLength": 1.1
+        }
+      },
+      {
+        "name": "tooShort",
+        "hex": "000102",
+        "expected": null
+      }
+    ]
+  },
+  "heartRate": {
+    "decodes": [
+      {
+        "name": "hr8BitWithContactEnergyRr",
+        "hex": "1e9cc2010c032503",
+        "expected": {
+          "flags": 30,
+          "heartRate": 156,
+          "contactDetected": true,
+          "energyExpended": 450,
+          "rrIntervals": [
+            0.762,
+            0.786
+          ]
+        }
+      },
+      {
+        "name": "hr16BitWithRrFilter",
+        "hex": "110401ffff0002",
+        "expected": {
+          "flags": 17,
+          "heartRate": 260,
+          "rrIntervals": [
+            0.5
+          ]
+        }
+      },
+      {
+        "name": "tooShort",
+        "hex": "00",
+        "expected": null
+      }
+    ]
+  },
+  "battery": {
+    "decodes": [
+      {
+        "name": "zero",
+        "hex": "00",
+        "expected": 0
+      },
+      {
+        "name": "normal",
+        "hex": "49",
+        "expected": 73
+      },
+      {
+        "name": "full",
+        "hex": "64",
+        "expected": 100
+      },
+      {
+        "name": "clamped",
+        "hex": "ff",
+        "expected": 100
+      },
+      {
+        "name": "empty",
+        "hex": "",
+        "expected": null
+      }
+    ]
+  },
+  "moxy": {
+    "decodes": [
+      {
+        "name": "standard7Byte",
+        "hex": "01451a181add04",
+        "expected": {
+          "smo2": 67.25,
+          "previousSmo2": 66.8,
+          "thb": 12.45
+        }
+      },
+      {
+        "name": "compact4Byte",
+        "hex": "da16a604",
+        "expected": {
+          "smo2": 58.5,
+          "thb": 11.9
+        }
+      },
+      {
+        "name": "sentinels",
+        "hex": "01ff03ffffff0f",
+        "expected": {}
+      },
+      {
+        "name": "tooShort",
+        "hex": "010203",
+        "expected": null
+      }
+    ]
+  },
+  "coreTemp": {
+    "decodes": [
+      {
+        "name": "celsiusFull",
+        "hex": "17e40ed40d000005a5",
+        "expected": {
+          "flags": 23,
+          "coreBodyTemperature": 38.12,
+          "skinTemperature": 35.4,
+          "quality": 5,
+          "heartRate": 165
+        }
+      },
+      {
+        "name": "fahrenheit",
+        "hex": "0938271c25",
+        "expected": {
+          "flags": 9,
+          "coreBodyTemperature": 38,
+          "skinTemperature": 35
+        }
+      },
+      {
+        "name": "sentinel",
+        "hex": "00ff7f",
+        "expected": {
+          "flags": 0
+        }
+      },
+      {
+        "name": "tooShort",
+        "hex": "0001",
+        "expected": null
+      }
+    ],
+    "healthThermometer": [
+      {
+        "name": "celsius",
+        "hex": "00a60e00fe",
+        "expected": {
+          "flags": 0,
+          "coreBodyTemperature": 37.5
+        }
+      },
+      {
+        "name": "fahrenheit",
+        "hex": "01602600fe",
+        "expected": {
+          "flags": 1,
+          "coreBodyTemperature": 36.8
+        }
+      },
+      {
+        "name": "nan",
+        "hex": "00ffff7f00",
+        "expected": null
+      }
+    ],
+    "ieeeSample": 37.5
+  },
+  "openBikeControl": {
+    "decodes": [
+      {
+        "name": "multiButtons",
+        "hex": "013001310035013802",
+        "expected": [
+          {
+            "id": 48,
+            "action": "increaseDifficulty",
+            "state": "pressed"
+          },
+          {
+            "id": 49,
+            "action": "decreaseDifficulty",
+            "state": "released"
+          },
+          {
+            "id": 53,
+            "action": "lap",
+            "state": "pressed"
+          },
+          {
+            "id": 56,
+            "action": "changeMode",
+            "state": "pressed",
+            "value": 2
+          }
+        ]
+      },
+      {
+        "name": "analogGearSet",
+        "hex": "010300030103080403",
+        "expected": [
+          {
+            "id": 3,
+            "action": "gearSet",
+            "state": "released"
+          },
+          {
+            "id": 3,
+            "action": "gearSet",
+            "state": "noop"
+          },
+          {
+            "id": 3,
+            "action": "gearSet",
+            "state": "value",
+            "value": 7
+          },
+          {
+            "id": 4,
+            "action": "chainringSet",
+            "state": "value",
+            "value": 2
+          }
+        ]
+      },
+      {
+        "name": "wrongMsgType",
+        "hex": "023001",
+        "expected": []
+      },
+      {
+        "name": "tooShort",
+        "hex": "0130",
+        "expected": []
+      }
+    ]
+  },
+  "geminiWav": {
+    "sampleRate": 24000,
+    "pcmHex": "0000ff7f00803412cced0100",
+    "wavHex": "524946463000000057415645666d74201000000001000100c05d000080bb000002001000646174610c0000000000ff7f00803412cced0100"
+  }
+}
