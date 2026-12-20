@@ -210,6 +210,42 @@ class DaftStore(
     }
 
     /**
+     * Atomically replaces all rows of [storeName] iff the KV value for [revisionKey]
+     * equals [expectedRevision] (treating missing key as `0L`), then writes `newRevision`.
+     * Returns the new revision, or `null` if the revision check did not match (nothing written).
+     */
+    suspend fun replaceStoreIfKvEquals(
+        storeName: String,
+        revisionKey: String,
+        expectedRevision: Long?,
+        updatedAt: Long = 0L,
+        buildRows: suspend (currentRows: List<JsonObject>) -> List<JsonObject>,
+    ): Long? {
+        requireOpen()
+        validateStore(storeName)
+        var committedRevision: Long? = null
+        db.useWriterConnection { transactor ->
+            transactor.immediateTransaction {
+                val curRev = db.kvDao().get(revisionKey)?.value?.toLongOrNull() ?: 0L
+                if (expectedRevision != null && curRev != expectedRevision) {
+                    return@immediateTransaction
+                }
+                val current = readRowsInternal(storeName)
+                val next = buildRows(current)
+                clearStoreInternal(storeName)
+                for (row in next) {
+                    putRowInternal(storeName, row, fitBlobOverride = null)
+                }
+                val nextRev = curRev + 1L
+                db.kvDao().put(KvEntity(key = revisionKey, value = nextRev.toString(), updatedAt = updatedAt))
+                committedRevision = nextRev
+            }
+        }
+        if (committedRevision != null) writeCount += 1L
+        return committedRevision
+    }
+
+    /**
      * Drops oldest rows from `activities` beyond [keepLatest] while strictly
      * leaving `ride_summaries` untouched.
      */

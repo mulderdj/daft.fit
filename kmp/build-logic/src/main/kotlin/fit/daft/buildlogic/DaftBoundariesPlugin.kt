@@ -119,6 +119,20 @@ class DaftBoundariesPlugin : Plugin<Project> {
                         }
                     }
 
+                    path == ":core:connectors" -> {
+                        val allowed = setOf(":core:domain", ":core:fit", ":core:training", ":core:storage")
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :core:connectors may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
+                    path == ":core:ai" -> {
+                        val allowed = setOf(":core:domain", ":core:training", ":core:storage")
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :core:ai may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
                     path.startsWith(":feature:") -> {
                         if (depPath.startsWith(":feature:") && depPath != path) {
                             violations += "$path ($cfgName): feature modules must not depend on other feature modules ($depPath)"
