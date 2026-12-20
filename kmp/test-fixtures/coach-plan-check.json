@@ -1,0 +1,102 @@
+{
+  "schema": "daft.fixture.coach-plan-check.v1",
+  "rulesVersion": 1,
+  "limits": {
+    "minPct": 30,
+    "maxPct": 200,
+    "maxDayS": 21600,
+    "aheadDays": 366,
+    "rampPerWeek": 8,
+    "hardDayTss": 90,
+    "baseEasyShare": 0.75,
+    "easyPct": 75,
+    "recoveryEvery": 4,
+    "recoveryShare": 0.75
+  },
+  "today": "2026-06-01",
+  "ftp": 250,
+  "enduranceMetrics": {
+    "durationS": 3600,
+    "loadTss": 42.25
+  },
+  "cases": {
+    "valid": {
+      "passed": true,
+      "findings": [],
+      "weeks": [
+        {
+          "week_of": "2026-06-01",
+          "phase": null,
+          "tss": 85,
+          "fitness_start": 0,
+          "fitness_end": 1.9,
+          "fitness_change": 1.9
+        }
+      ]
+    },
+    "pastDay": {
+      "passed": false,
+      "findings": [
+        {
+          "rule": "day",
+          "day": "2026-05-31",
+          "message": "2026-05-31 is in the past."
+        }
+      ],
+      "weeks": []
+    },
+    "farFuture": {
+      "passed": false,
+      "findings": [
+        {
+          "rule": "day",
+          "day": "2027-07-15",
+          "message": "2027-07-15 is more than a year ahead."
+        }
+      ],
+      "weeks": []
+    },
+    "stepAbove200Pct": {
+      "passed": false,
+      "findings": [
+        {
+          "rule": "steps",
+          "day": "2026-06-03",
+          "message": "2026-06-03 (Out of Range): a step is over 200 % FTP."
+        }
+      ],
+      "weeks": []
+    },
+    "overwriteIntervalsIcu": {
+      "passed": false,
+      "findings": [
+        {
+          "rule": "day",
+          "day": "2026-06-05",
+          "message": "2026-06-05 has \"Easy Endurance\" planned on intervals.icu, which DAFT.fit doesn't overwrite; plan another day, or the rider changes it on intervals.icu."
+        }
+      ],
+      "weeks": [
+        {
+          "week_of": "2026-06-01",
+          "phase": null,
+          "tss": 85,
+          "fitness_start": 0,
+          "fitness_end": 1.9,
+          "fitness_change": 1.9
+        }
+      ]
+    },
+    "exceedsSixHours": {
+      "passed": false,
+      "findings": [
+        {
+          "rule": "steps",
+          "day": "2026-06-04",
+          "message": "2026-06-04 has 7 h planned; at most 6 h a day."
+        }
+      ],
+      "weeks": []
+    }
+  }
+}

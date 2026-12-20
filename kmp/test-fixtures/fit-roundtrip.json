@@ -1,0 +1,136 @@
+{
+  "schema": "daft.fixture.fit-roundtrip.v1",
+  "binaryFile": "fit-roundtrip.fit",
+  "byteLength": 1490,
+  "integrity": true,
+  "fullCrc16": 0,
+  "input": {
+    "startMs": 1780300800000,
+    "ftp": 250,
+    "sport": "cycling",
+    "recordCount": 30,
+    "lapCount": 2,
+    "workout": {
+      "meta": {
+        "name": "Slice0 Parity Test",
+        "category": "Threshold"
+      },
+      "intervals": [
+        {
+          "duration": 10,
+          "steps": [
+            {
+              "duration": 10,
+              "powerStart": 0.5,
+              "powerEnd": 0.8,
+              "ramp": true,
+              "name": "Warmup Ramp"
+            }
+          ]
+        },
+        {
+          "duration": 10,
+          "steps": [
+            {
+              "duration": 10,
+              "power": 1,
+              "cadence": 90,
+              "name": "Steady FTP"
+            }
+          ]
+        },
+        {
+          "duration": 10,
+          "steps": [
+            {
+              "duration": 10,
+              "powerStart": 0.8,
+              "powerEnd": 0.4,
+              "ramp": true,
+              "name": "Cooldown Ramp"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "decodedSummary": {
+    "messageCount": 42,
+    "messageNames": [
+      "file_id",
+      "file_creator",
+      "workout",
+      "workout_step",
+      "record",
+      "event",
+      "lap",
+      "session",
+      "activity"
+    ],
+    "recordCount": 30,
+    "lapCount": 2,
+    "workoutCount": 1,
+    "workoutSteps": [
+      {
+        "wkt_step_name": "Warmup Ramp",
+        "duration_type": "time",
+        "duration_value": 10000,
+        "target_type": "power",
+        "target_value": 0,
+        "custom_target_value_low": 1125,
+        "custom_target_value_high": 1200,
+        "intensity": "warmup",
+        "message_index": 0
+      },
+      {
+        "wkt_step_name": "Steady FTP",
+        "duration_type": "time",
+        "duration_value": 10000,
+        "target_type": "power",
+        "target_value": 0,
+        "custom_target_value_low": 1250,
+        "custom_target_value_high": 1250,
+        "intensity": "active",
+        "secondary_target_type": "cadence",
+        "secondary_target_value": 0,
+        "secondary_custom_target_value_low": 85,
+        "secondary_custom_target_value_high": 95,
+        "message_index": 1
+      },
+      {
+        "wkt_step_name": "Cooldown Ramp",
+        "duration_type": "time",
+        "duration_value": 10000,
+        "target_type": "power",
+        "target_value": 0,
+        "custom_target_value_low": 1100,
+        "custom_target_value_high": 1200,
+        "intensity": "cooldown",
+        "message_index": 2
+      }
+    ],
+    "firstRecord": {
+      "position_lat": 582881942,
+      "position_long": 28062839,
+      "altitude": 120,
+      "heart_rate": 140,
+      "cadence": 88,
+      "distance": 0,
+      "speed": 8.5,
+      "power": 200,
+      "timestamp": 1780300800000,
+      "enhanced_speed": 8.5,
+      "enhanced_altitude": 120
+    },
+    "nullGapRecord": {
+      "position_lat": 582889100,
+      "position_long": 28069997,
+      "altitude": 122.39999999999998,
+      "distance": 102,
+      "speed": 9.1,
+      "timestamp": 1780300812000,
+      "enhanced_speed": 9.1,
+      "enhanced_altitude": 122.39999999999998
+    }
+  }
+}
