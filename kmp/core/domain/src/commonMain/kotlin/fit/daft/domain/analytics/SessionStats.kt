@@ -261,9 +261,12 @@ class SessionStats(
     private var matchSmoothSum: Double = 0.0
     var inMatch: Boolean = false
         private set
-    private var matchStartW: Double = 0.0
-    private var matchMinW: Double = 0.0
-    private var matchStart: Int = 0
+    var matchStartW: Double = 0.0
+        private set
+    var matchMinW: Double = 0.0
+        private set
+    var matchStart: Int = 0
+        private set
     private val _matches = ArrayList<MatchRecord>()
     val matches: List<MatchRecord> get() = _matches
 
