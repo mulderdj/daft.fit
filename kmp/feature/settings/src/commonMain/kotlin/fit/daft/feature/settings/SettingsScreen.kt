@@ -59,7 +59,6 @@ import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
-import kotlinx.coroutines.launch
 
 /**
  * Stateful Settings entry point backed by [SettingsController].
@@ -84,7 +83,7 @@ fun SettingsScreen(
     SettingsContent(
         state = state,
         windowSizeClass = windowSizeClass,
-        onIntent = { intent -> scope.launch { controller.handle(intent) } },
+        onIntent = { intent -> controller.dispatch(intent, scope) },
         onPickBackupFolder = onPickBackupFolder,
         onExportBackup = onExportBackup,
         onImportBackup = onImportBackup,

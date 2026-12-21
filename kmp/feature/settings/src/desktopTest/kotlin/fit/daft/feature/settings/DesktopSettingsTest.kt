@@ -59,4 +59,9 @@ class DesktopSettingsTest {
     fun gearCrudAndLocaleSwitch() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runGearCrudAndLocaleSwitchTest(rm.store("default"), rep)
     }
+
+    @Test
+    fun syncOutlivesScreenScope() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runSyncOutlivesScreenScopeTest(rm.store("default"), rep)
+    }
 }

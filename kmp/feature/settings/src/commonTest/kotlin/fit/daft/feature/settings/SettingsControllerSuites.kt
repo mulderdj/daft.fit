@@ -40,6 +40,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 
 /**
  * Shared Room-backed test suite for `:feature:settings` executed identically on
@@ -106,7 +108,10 @@ object SettingsControllerSuites {
         val bgStore = BackgroundSettingsStore(kvStorage)
         val phoneGrants = PhoneGrantStore(kvStorage)
 
-        fun createController(): SettingsController = SettingsController(
+        fun createController(
+            garminSyncAction: (suspend () -> Result<String>)? = null,
+            actionScope: kotlinx.coroutines.CoroutineScope? = null,
+        ): SettingsController = SettingsController(
             store = store,
             vaultStorage = kvStorage,
             identityManager = identityManager,
@@ -121,7 +126,32 @@ object SettingsControllerSuites {
             aiGrantStore = aiGrantStore,
             initialPairedPhones = initialPairedPhones,
             exportLogN = Nip49.MIN_LOG_N,
+            garminSyncAction = garminSyncAction,
+            actionScope = actionScope,
         )
+    }
+
+    /** Leaving Settings mid-sync (its composition scope cancelled) must not cancel or fail the sync. */
+    suspend fun runSyncOutlivesScreenScopeTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val riderScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
+        val screenScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
+        val ctrl = Harness(store, replicaManager).createController(
+            garminSyncAction = { runCatching { started.complete(Unit); release.await(); "Imported 2 rides" } },
+            actionScope = riderScope,
+        )
+        ctrl.dispatch(SettingsIntent.SyncGarminNow, screenScope)
+        started.await()
+        screenScope.cancel()
+        release.complete(Unit)
+        kotlinx.coroutines.withTimeout(5_000) { ctrl.state.first { it.statusMessage == "Imported 2 rides" } }
+        assertNull(ctrl.state.value.errorMessage)
+        assertNull(ctrl.state.value.garmin.lastError)
+        riderScope.cancel()
     }
 
     suspend fun runRecoverAccountAndQuarantineTest(

@@ -29,10 +29,12 @@ import fit.daft.training.model.Shoe
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -74,6 +76,8 @@ class SettingsController(
     private val regradeSignRequest: (suspend (SignRequest) -> Result<Proof>)? = null,
     private val garminSyncAction: (suspend () -> Result<String>)? = null,
     private val intervalsSyncAction: (suspend () -> Result<String>)? = null,
+    /** Long-lived scope for intents (connector syncs outlive the Settings screen); null = caller's scope. */
+    private val actionScope: CoroutineScope? = null,
     private val aiGrantStore: AiAccessGrantStore? = null,
     private val initialPairingInfo: PhonePairingInfo? = null,
     private val initialPairedPhones: List<PairedPhoneItem> = emptyList(),
@@ -199,6 +203,11 @@ class SettingsController(
                 seedColorArgb = savedSeed,
             )
         }
+    }
+
+    /** Runs [intent] in [actionScope] when set, so leaving Settings mid-sync doesn't cancel it. */
+    fun dispatch(intent: SettingsIntent, fallback: CoroutineScope) {
+        (actionScope ?: fallback).launch { handle(intent) }
     }
 
     suspend fun handle(intent: SettingsIntent) {

@@ -138,7 +138,7 @@ object TrainingStrings {
         "wk.plain" to "{prefix}: {label} at {w} W{where}.",
     )
 
-    private val PLACEHOLDER = Regex("""\{(\w+)}(\.?)""")
+    private val PLACEHOLDER = Regex("""\{(\w+)\}(\.?)""")
 
     fun get(key: String, params: Map<String, Any?> = emptyMap()): String {
         val template = EN[key] ?: return key

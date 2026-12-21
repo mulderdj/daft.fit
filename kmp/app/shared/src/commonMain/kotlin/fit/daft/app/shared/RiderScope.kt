@@ -336,6 +336,7 @@ class RiderScope internal constructor(
         signRequestProcessorFactory = signRequestProcessorFactory,
         garminSyncAction = { runCatching { syncGarmin() } },
         intervalsSyncAction = { runCatching { syncIntervals() } },
+        actionScope = scope,
         aiGrantStore = services.aiGrantStore,
         onThemeChanged = onThemeChanged,
         onPowerMatchChanged = { enabled -> ride.dispatch(RideIntent.SetPowerMatchEnabled(enabled)) },
