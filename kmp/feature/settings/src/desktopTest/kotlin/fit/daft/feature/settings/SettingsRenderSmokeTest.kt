@@ -1,0 +1,105 @@
+package fit.daft.feature.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.ImageComposeScene
+import fit.daft.protocol.PrivacyZone
+import fit.daft.protocol.Proof
+import fit.daft.protocol.SharePrivacy
+import fit.daft.sync.identity.VaultStatus
+import fit.daft.sync.phonelink.SignRequest
+import fit.daft.training.model.Bike
+import fit.daft.training.model.Shoe
+import fit.daft.ui.designsystem.DaftTheme
+import fit.daft.ui.designsystem.DaftThemeMode
+import fit.daft.ui.designsystem.DaftWindowSizeClass
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class SettingsRenderSmokeTest {
+    private fun render(width: Int, height: Int, mode: DaftThemeMode, content: @Composable () -> Unit) {
+        val scene = ImageComposeScene(width = width, height = height) {
+            DaftTheme(mode = mode) { content() }
+        }
+        try {
+            val img = scene.render(nanoTime = 1_000_000L)
+            assertEquals(width, img.width)
+            assertEquals(height, img.height)
+        } finally {
+            scene.close()
+        }
+    }
+
+    private val sizes = listOf(
+        Triple(390, 844, DaftWindowSizeClass.COMPACT),
+        Triple(844, 390, DaftWindowSizeClass.MEDIUM),
+        Triple(1280, 800, DaftWindowSizeClass.EXPANDED),
+    )
+    private val themes = listOf(DaftThemeMode.DARK, DaftThemeMode.LIGHT)
+
+    private fun baseState(): SettingsUiState = SettingsUiState(
+        isLoading = false,
+        pubkey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        npub = "npub1example00000000000000000000000000000000000000000000000",
+        vaultStatus = VaultStatus.READY,
+        quarantinedKeys = listOf("daftfit:nostr:identity.v1.unopened.1000"),
+        replacedArchiveCount = 1,
+        backup = BackupScheduleState(enabled = true, intervalHours = 24, folderLabel = "Backups", lastBackupAt = 1000L),
+        pairingInfo = PhonePairingInfo(
+            uri = "daftfit://pair?v=2&h=192.168.1.42&p=8443",
+            verificationCode = "4829 1034",
+            hosts = listOf("192.168.1.42"),
+            port = 8443,
+        ),
+        pairedPhones = listOf(PairedPhoneItem("ph1", "Pixel 9", 1000L, listOf("read", "write"))),
+        pendingSignRequests = listOf(
+            SignRequestItem(
+                request = SignRequest("sr1", "claim", "ride_1", "30078:abc:climb"),
+                regradedProof = Proof(medal = "silver", fitSha256Prefix = "0123456789abcdef", completedAt = "2026-12-20", durationS = 600, compliancePct = 92, cardiacDriftPct = 3.0, minWbalPct = 60),
+                claimMismatch = true,
+                mismatchDetail = "Claimed medal \"gold\" differs from locally verified \"silver\"",
+            ),
+        ),
+        garmin = ConnectorUiStatus(connected = true, stateLabel = "Connected"),
+        intervals = ConnectorUiStatus(connected = true, stateLabel = "Connected", athleteId = "i12345", twoWayPlanSync = true),
+        aiAccessAvailable = true,
+        aiGrants = listOf(AiAccessGrant("g1", "Coach MCP", listOf("read", "notes"), 1000L)),
+        relays = listOf("wss://relay.example"),
+        blossomServers = listOf("https://blossom.example"),
+        shareSettings = SharePrivacy.defaultShareSettings().copy(zones = listOf(PrivacyZone(45.0, 6.0, 500.0))),
+        bikes = listOf(Bike("b1", "Aero Road", "road", isDefault = true, serviceKm = 4000.0)),
+        shoes = listOf(Shoe("s1", "Tempo Racer", "BrandX", isDefault = true, retireMeters = 600_000.0)),
+    )
+
+    @Test
+    fun renderAllSettingsSectionsAcrossSizesAndThemes() {
+        val base = baseState()
+        for (section in SettingsSection.entries) {
+            val st = base.copy(activeSection = section)
+            for ((w, h, cls) in sizes) {
+                for (mode in themes) {
+                    render(w, h, mode) {
+                        SettingsContent(state = st, windowSizeClass = cls)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun renderSettingsDialogsAcrossSizesAndThemes() {
+        val dialogs: List<@Composable () -> Unit> = listOf(
+            { RecoverAccountDialogContent(onDismiss = {}, onConfirm = { _, _ -> }) },
+            { AiGrantRevealDialogContent(oneTimeToken = null, onCreate = { _, _ -> }, onDismiss = {}) },
+            { AiGrantRevealDialogContent(oneTimeToken = "dft_preview_one_time_token_1234567890", onCreate = { _, _ -> }, onDismiss = {}) },
+            { GearEditorDialogContent(GearEditorState(isOpen = true, isBike = true, name = "Gravel Bike", subtitle = "gravel"), {}, {}, {}) },
+            { ForgetPhoneConfirmDialogContent("ph1", {}, {}) },
+        )
+        for (dlg in dialogs) {
+            for ((w, h, _) in sizes) {
+                for (mode in themes) {
+                    render(w, h, mode, dlg)
+                }
+            }
+        }
+    }
+}

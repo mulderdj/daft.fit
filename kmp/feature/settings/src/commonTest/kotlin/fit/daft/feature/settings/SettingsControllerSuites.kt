@@ -1,0 +1,412 @@
+package fit.daft.feature.settings
+
+import fit.daft.protocol.Challenge
+import fit.daft.protocol.ChallengeRules
+import fit.daft.protocol.Challenges
+import fit.daft.protocol.Proof
+import fit.daft.protocol.crypto.ByteEncoding
+import fit.daft.protocol.crypto.CryptoPrimitives
+import fit.daft.protocol.crypto.Nip01
+import fit.daft.protocol.crypto.Nip49
+import fit.daft.protocol.grading.GradeRideInput
+import fit.daft.protocol.grading.GradeSample
+import fit.daft.storage.db.DaftStore
+import fit.daft.storage.db.ReplicaDatabaseManager
+import fit.daft.storage.db.ReplicaRecordEntity
+import fit.daft.storage.db.SyncOutboxDao
+import fit.daft.storage.db.SyncOutboxEntity
+import fit.daft.storage.vault.ConnectorVault
+import fit.daft.storage.vault.InMemoryVaultKeyValue
+import fit.daft.storage.vault.KeyVault
+import fit.daft.storage.vault.PlatformSealer
+import fit.daft.sync.background.BackgroundSettingsStore
+import fit.daft.sync.identity.DaftIdentityManager
+import fit.daft.sync.phonelink.PhoneGrantStore
+import fit.daft.sync.phonelink.SignRequest
+import fit.daft.sync.phonelink.SignRequestProcessor
+import fit.daft.sync.relay.ShareOutbox
+import fit.daft.sync.relay.SharingController
+import fit.daft.ui.designsystem.i18n.DaftLocale
+import fit.daft.ui.designsystem.i18n.DaftLocaleController
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Shared Room-backed test suite for `:feature:settings` executed identically on
+ * Desktop (`BundledSQLiteDriver`) and Android Robolectric (`AndroidSQLiteDriver`, SDK 35).
+ */
+@OptIn(ExperimentalEncodingApi::class)
+object SettingsControllerSuites {
+
+    private class FakeSealer : PlatformSealer {
+        override val kind: String = "fake-os-keyring"
+        override suspend fun isAvailable(): Boolean = true
+        override suspend fun seal(plaintext: String): String {
+            val raw = plaintext.encodeToByteArray()
+            val xored = ByteArray(raw.size) { i -> (raw[i].toInt() xor 0x5A).toByte() }
+            return "SEALED:" + Base64.encode(xored)
+        }
+        override suspend fun open(data: String): String {
+            require(data.startsWith("SEALED:")) { "Invalid sealed envelope" }
+            val decoded = Base64.decode(data.removePrefix("SEALED:"))
+            val plain = ByteArray(decoded.size) { i -> (decoded[i].toInt() xor 0x5A).toByte() }
+            return plain.decodeToString()
+        }
+    }
+
+    private class FakeSyncOutboxDao : SyncOutboxDao {
+        private val rows = LinkedHashMap<String, SyncOutboxEntity>()
+        override suspend fun getAll(): List<SyncOutboxEntity> = rows.values.toList()
+        override suspend fun due(nowMs: Long): List<SyncOutboxEntity> = rows.values.filter { it.nextAttemptAt <= nowMs }
+        override suspend fun put(entity: SyncOutboxEntity) { rows[entity.id] = entity }
+        override suspend fun deleteById(id: String) { rows.remove(id) }
+        override suspend fun clear() { rows.clear() }
+    }
+
+    private class Harness(
+        val store: DaftStore,
+        val replicaManager: ReplicaDatabaseManager,
+        val kvStorage: InMemoryVaultKeyValue = InMemoryVaultKeyValue(),
+        val sealer: FakeSealer = FakeSealer(),
+        val localeController: DaftLocaleController = DaftLocaleController(),
+        val aiGrantStore: AiAccessGrantStore? = null,
+        val initialPairedPhones: List<PairedPhoneItem> = emptyList(),
+        val signRequestProcessorFactory: ((() -> Boolean) -> SignRequestProcessor)? = null,
+        val regradeSignRequest: (suspend (SignRequest) -> Result<Proof>)? = null,
+    ) {
+        val keyVault = KeyVault(
+            base = kvStorage,
+            isSecret = { k -> k == DaftIdentityManager.STORAGE_KEY_IDENTITY || k.endsWith(":${DaftIdentityManager.STORAGE_KEY_IDENTITY}") },
+            initialSealers = listOf(sealer),
+            clockMs = { 1_766_000_000_000L },
+        )
+        val identityManager = DaftIdentityManager(
+            vault = keyVault,
+            maxLogN = { 16 },
+        )
+        val connectorVault = ConnectorVault(
+            storage = kvStorage,
+            initialSealers = listOf(sealer),
+        )
+        val sharing = SharingController(
+            storage = kvStorage,
+            outbox = ShareOutbox(FakeSyncOutboxDao()),
+            getSecretKey = { identityManager.ensureIdentity().secretKey },
+        )
+        val bgStore = BackgroundSettingsStore(kvStorage)
+        val phoneGrants = PhoneGrantStore(kvStorage)
+
+        fun createController(): SettingsController = SettingsController(
+            store = store,
+            vaultStorage = kvStorage,
+            identityManager = identityManager,
+            connectorVault = connectorVault,
+            sharingController = sharing,
+            backgroundSettingsStore = bgStore,
+            replicaManager = replicaManager,
+            localeController = localeController,
+            phoneGrantStore = phoneGrants,
+            signRequestProcessorFactory = signRequestProcessorFactory,
+            regradeSignRequest = regradeSignRequest,
+            aiGrantStore = aiGrantStore,
+            initialPairedPhones = initialPairedPhones,
+            exportLogN = Nip49.MIN_LOG_N,
+        )
+    }
+
+    suspend fun runRecoverAccountAndQuarantineTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val h = Harness(store, replicaManager)
+        val first = h.identityManager.ensureIdentityAsync()
+        val firstPubkey = first.pubkey
+        first.wipe()
+
+        // Seed a quarantined unopened vault record to verify banner detection
+        h.kvStorage.setItem("${DaftIdentityManager.STORAGE_KEY_IDENTITY}.unopened.1700000000", "{\"v\":2}")
+
+        val ctrl = h.createController()
+        ctrl.load()
+        assertEquals(firstPubkey, ctrl.state.value.pubkey)
+        assertEquals(1, ctrl.state.value.quarantinedKeys.size)
+
+        // Export NIP-49 -> shown transiently, cleared on dismiss, never in Room kv_store
+        ctrl.handle(SettingsIntent.ExportNcryptsec("correct-horse"))
+        val exported = assertNotNull(ctrl.state.value.exportedNcryptsec)
+        assertTrue(exported.startsWith("ncryptsec1"))
+        val kvDumpAfterExport = store.kvAll().values.joinToString("\n")
+        assertFalse(kvDumpAfterExport.contains("ncryptsec1"))
+        assertFalse(kvDumpAfterExport.contains("correct-horse"))
+        ctrl.handle(SettingsIntent.DismissExportedKey)
+        assertNull(ctrl.state.value.exportedNcryptsec)
+
+        // Recover Account with a second key -> swaps identity & archives old to .replaced.<ts>
+        val second = Nip01.generateIdentity()
+        val secondNcryptsec = Nip49.encryptSecretKey(second.secretKey, "recover-pass", logN = Nip49.MIN_LOG_N)
+        ctrl.handle(SettingsIntent.ConfirmRecoverAccount(secondNcryptsec, "recover-pass"))
+
+        assertEquals(second.pubkey, ctrl.state.value.pubkey)
+        assertNotEquals(firstPubkey, ctrl.state.value.pubkey)
+        val replacedKeys = h.kvStorage.keys().filter { it.contains(".replaced.") }
+        assertTrue(replacedKeys.isNotEmpty(), "Previous identity must be archived to .replaced.<ts>")
+        assertEquals(replacedKeys.size, ctrl.state.value.replacedArchiveCount)
+        second.secretKey.fill(0)
+    }
+
+    suspend fun runForgetPhoneDeletesReplicaOnlyTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val phoneId = "phoneabc123"
+        // Seed rider data in store.db
+        store.put(
+            DaftStore.STORE_RIDE_SUMMARIES,
+            JsonObject(
+                mapOf(
+                    "id" to JsonPrimitive("rider_ride_1"),
+                    "day" to JsonPrimitive("2026-12-20"),
+                    "name" to JsonPrimitive("Keep Me Safe"),
+                    "sport" to JsonPrimitive("cycling"),
+                    "duration" to JsonPrimitive(3600.0),
+                ),
+            ),
+        )
+        store.kvPut("rider.sentinel", "must-stay-intact")
+
+        // Populate replica_<phoneId>.db
+        val replicaDb = replicaManager.open(phoneId)
+        replicaDb.replicaDao().putRecord(
+            ReplicaRecordEntity(scope = "rides", recordId = "rep_1", seq = 1L, deleted = false, payloadJson = "{}"),
+        )
+        assertTrue(replicaManager.exists(phoneId))
+
+        val h = Harness(
+            store = store,
+            replicaManager = replicaManager,
+            initialPairedPhones = listOf(PairedPhoneItem(phoneId = phoneId, name = "My Pixel")),
+        )
+        val ctrl = h.createController()
+        ctrl.load()
+        assertEquals(1, ctrl.state.value.pairedPhones.size)
+
+        ctrl.handle(SettingsIntent.RequestForgetPhone(phoneId))
+        assertEquals(phoneId, ctrl.state.value.confirmForgetPhoneId)
+        ctrl.handle(SettingsIntent.ConfirmForgetPhone(phoneId))
+
+        assertFalse(replicaManager.exists(phoneId), "replica_$phoneId.db must be deleted cleanly")
+        assertTrue(ctrl.state.value.pairedPhones.isEmpty())
+        assertNotNull(store.get(DaftStore.STORE_RIDE_SUMMARIES, "rider_ride_1"), "Rider ride_summaries must stay intact")
+        assertEquals("must-stay-intact", store.kvGet("rider.sentinel"), "Rider kv_store must stay intact")
+    }
+
+    suspend fun runSignRequestRejectsTamperedClaimTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val issuer = Nip01.generateIdentity()
+        val rules = ChallengeRules(
+            id = "fedcba9876543210",
+            title = "60s Ride",
+            tier = "bronze",
+            sport = "cycling",
+            minDurationS = 60,
+        )
+        val ev = Nip01.finalizeEvent(Challenges.buildChallengeTemplate(rules, CryptoPrimitives.currentEpochSeconds()), issuer.secretKey)
+        val challenge = Challenge(issuer.pubkey, rules.id, "${Challenges.CHALLENGE_KIND}:${issuer.pubkey}:${rules.id}", rules, ev)
+        val fitBytes = ByteArray(100) { 0x1A }
+        val shaPrefix = ByteEncoding.bytesToHex(CryptoPrimitives.sha256(fitBytes)).take(12)
+
+        val shortRide = GradeRideInput(startMs = 1000L, sport = "cycling", samples = List(15) { GradeSample(power = 180.0) })
+        val goodRide = GradeRideInput(startMs = 1000L, sport = "cycling", samples = List(120) { GradeSample(power = 220.0) })
+
+        val signedAwards = mutableListOf<Pair<String, Proof>>()
+
+        val h = Harness(
+            store = store,
+            replicaManager = replicaManager,
+            regradeSignRequest = { req ->
+                if (req.rideId == "bad_ride") {
+                    Result.failure(IllegalStateException("did-not-pass"))
+                } else {
+                    Result.success(
+                        Proof(
+                            medal = "bronze",
+                            fitSha256Prefix = shaPrefix,
+                            completedAt = "2026-12-20T12:00:00Z",
+                            durationS = 120,
+                            compliancePct = 95,
+                            cardiacDriftPct = 2.0,
+                            minWbalPct = 85,
+                        ),
+                    )
+                }
+            },
+            signRequestProcessorFactory = { decide ->
+                SignRequestProcessor(
+                    loadLocalRide = { rideId ->
+                        when (rideId) {
+                            "bad_ride" -> fitBytes to shortRide
+                            "good_ride" -> fitBytes to goodRide
+                            else -> null
+                        }
+                    },
+                    challengeLookup = { coord -> if (coord == challenge.coordinate) challenge else null },
+                    confirmWithUser = { decide() },
+                    signAward = { coord, proof -> signedAwards.add(coord to proof) },
+                )
+            },
+        )
+        val ctrl = h.createController()
+        ctrl.load()
+
+        // 1) Tampered failing claim -> flagged as mismatch AND rejected on approve
+        val tamperedReq = SignRequest(
+            id = "req_bad",
+            type = "claim",
+            rideId = "bad_ride",
+            coordinate = challenge.coordinate,
+            claimedProof = Proof(medal = "gold", fitSha256Prefix = shaPrefix, completedAt = "2026-12-20T12:00:00Z", durationS = 120, compliancePct = 100, cardiacDriftPct = 1.0, minWbalPct = 90),
+        )
+        ctrl.handle(SettingsIntent.EnqueueSignRequest(tamperedReq))
+        val badItem = ctrl.state.value.pendingSignRequests.single()
+        assertTrue(badItem.claimMismatch, "Tampered claim must flag claimMismatch")
+        ctrl.handle(SettingsIntent.ApproveSignRequest("req_bad"))
+        assertTrue(signedAwards.isEmpty(), "Tampered non-passing claim must NEVER be signed")
+
+        // 2) Valid ride with explicit reject -> NOT signed
+        val goodReq = SignRequest(id = "req_good_reject", type = "claim", rideId = "good_ride", coordinate = challenge.coordinate)
+        ctrl.handle(SettingsIntent.EnqueueSignRequest(goodReq))
+        ctrl.handle(SettingsIntent.RejectSignRequest("req_good_reject"))
+        assertTrue(signedAwards.isEmpty())
+
+        // 3) Valid ride with explicit approve -> signed with locally re-graded proof
+        val goodApprove = SignRequest(id = "req_good_ok", type = "claim", rideId = "good_ride", coordinate = challenge.coordinate)
+        ctrl.handle(SettingsIntent.EnqueueSignRequest(goodApprove))
+        ctrl.handle(SettingsIntent.ApproveSignRequest("req_good_ok"))
+        assertEquals(1, signedAwards.size)
+        assertEquals(challenge.coordinate, signedAwards.single().first)
+    }
+
+    suspend fun runConnectorCredentialsNoPlaintextLeakTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val h = Harness(store, replicaManager)
+        val ctrl = h.createController()
+        ctrl.load()
+
+        val garminSecret = "GARMIN-SUPER-SECRET-TOKEN-99999"
+        val intervalsSecret = "INTERVALS-SUPER-SECRET-KEY-88888"
+
+        ctrl.handle(SettingsIntent.SaveGarminCredentials(garminSecret, expiresOn = "2027-01-01"))
+        ctrl.handle(SettingsIntent.SaveIntervalsCredentials(intervalsSecret, athleteId = "i12345"))
+
+        assertTrue(ctrl.state.value.garmin.connected)
+        assertTrue(ctrl.state.value.intervals.connected)
+        assertEquals("i12345", ctrl.state.value.intervals.athleteId)
+
+        // Verify ConnectorVault holds them sealed and decrypts properly
+        assertEquals(garminSecret, h.connectorVault.openCredentials("garmin")?.get("apiKey")?.jsonPrimitive?.content)
+        assertEquals(intervalsSecret, h.connectorVault.openCredentials("intervals")?.get("apiKey")?.jsonPrimitive?.content)
+
+        // Verify ZERO plaintext secrets leaked into Room kv_store
+        val kvDump = store.kvAll().entries.joinToString("\n") { "${it.key}=${it.value}" }
+        assertFalse(kvDump.contains(garminSecret), "Garmin API key must never enter Room kv_store")
+        assertFalse(kvDump.contains(intervalsSecret), "intervals.icu API key must never enter Room kv_store")
+
+        // Verify raw vault storage contains only sealed ciphertext, never plaintext
+        val vaultDump = h.kvStorage.keys().mapNotNull { h.kvStorage.getItem(it) }.joinToString("\n")
+        assertFalse(vaultDump.contains(garminSecret))
+        assertFalse(vaultDump.contains(intervalsSecret))
+    }
+
+    suspend fun runAiGrantOneTimeRevealAndRevokeTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+        aiGrantStore: AiAccessGrantStore,
+    ) {
+        val h = Harness(store, replicaManager, aiGrantStore = aiGrantStore)
+        val ctrl = h.createController()
+        ctrl.load()
+        assertTrue(ctrl.state.value.aiAccessAvailable)
+
+        // Create grant -> full dft_... token revealed ONCE
+        ctrl.handle(SettingsIntent.CreateAiGrant("Local Coach MCP", listOf("read", "notes")))
+        val token = assertNotNull(ctrl.state.value.oneTimeAiToken)
+        assertTrue(token.startsWith("dft_"), "Expected dft_ token prefix")
+        assertEquals(1, ctrl.state.value.aiGrants.size)
+        val grantId = ctrl.state.value.aiGrants.single().id
+
+        // Dismiss clears token
+        ctrl.handle(SettingsIntent.DismissOneTimeAiToken)
+        assertNull(ctrl.state.value.oneTimeAiToken)
+
+        // Reload fresh controller -> token is omitted while grant persists
+        val reloaded = h.createController()
+        reloaded.load()
+        assertNull(reloaded.state.value.oneTimeAiToken)
+        assertEquals(1, reloaded.state.value.aiGrants.size)
+
+        // Revoke immediately removes grant
+        reloaded.handle(SettingsIntent.RevokeAiGrant(grantId))
+        assertTrue(reloaded.state.value.aiGrants.isEmpty())
+
+        // Also confirm null store reports unavailable cleanly (Android behavior)
+        val noAi = Harness(store, replicaManager, aiGrantStore = null).createController()
+        noAi.load()
+        assertFalse(noAi.state.value.aiAccessAvailable)
+    }
+
+    suspend fun runGearCrudAndLocaleSwitchTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val localeController = DaftLocaleController(DaftLocale.EN)
+        val h = Harness(store, replicaManager, localeController = localeController)
+        val ctrl = h.createController()
+        ctrl.load()
+
+        // Create bike
+        ctrl.handle(SettingsIntent.OpenGearEditor(isBike = true))
+        ctrl.handle(SettingsIntent.UpdateGearEditor { it.copy(name = "Aero Road", subtitle = "road", isDefault = true, serviceIntervalKm = "4000") })
+        ctrl.handle(SettingsIntent.SaveGearItem)
+        assertEquals(1, ctrl.state.value.bikes.size)
+
+        // Create shoe
+        ctrl.handle(SettingsIntent.OpenGearEditor(isBike = false))
+        ctrl.handle(SettingsIntent.UpdateGearEditor { it.copy(name = "Vapor Racer", subtitle = "BrandX", isDefault = true, serviceIntervalKm = "600") })
+        ctrl.handle(SettingsIntent.SaveGearItem)
+        assertEquals(1, ctrl.state.value.shoes.size)
+
+        // Verify persistence across reload
+        val reloaded = h.createController()
+        reloaded.load()
+        assertEquals("Aero Road", reloaded.state.value.bikes.single().name)
+        assertEquals("Vapor Racer", reloaded.state.value.shoes.single().name)
+
+        // Delete bike
+        val bikeId = reloaded.state.value.bikes.single().id
+        reloaded.handle(SettingsIntent.DeleteBike(bikeId))
+        assertTrue(reloaded.state.value.bikes.isEmpty())
+
+        // Switch locale EN -> FR -> NL and confirm instant localized label update
+        assertEquals("Language", DaftStrings.t("settings.language", locale = localeController.locale))
+        reloaded.handle(SettingsIntent.SelectLocale(DaftLocale.FR))
+        assertEquals(DaftLocale.FR, localeController.locale)
+        assertEquals("Langue", DaftStrings.t("settings.language", locale = localeController.locale))
+        reloaded.handle(SettingsIntent.SelectLocale(DaftLocale.NL))
+        assertEquals(DaftLocale.NL, localeController.locale)
+        assertEquals("Taal", DaftStrings.t("settings.language", locale = localeController.locale))
+    }
+}

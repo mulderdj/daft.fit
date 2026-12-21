@@ -191,6 +191,38 @@ class DaftBoundariesPlugin : Plugin<Project> {
                         }
                     }
 
+                    path == ":feature:social" -> {
+                        val allowed = setOf(
+                            ":core:domain",
+                            ":core:protocol",
+                            ":core:training",
+                            ":core:storage",
+                            ":core:sync",
+                            ":ui:designsystem",
+                            ":ui:charts",
+                            ":ui:maps",
+                        )
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :feature:social may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
+                    path == ":feature:settings" -> {
+                        val allowed = setOf(
+                            ":core:domain",
+                            ":core:protocol",
+                            ":core:training",
+                            ":core:storage",
+                            ":core:sync",
+                            ":core:connectors",
+                            ":core:ai",
+                            ":ui:designsystem",
+                        )
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :feature:settings may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
                     path.startsWith(":feature:") -> {
                         if (depPath.startsWith(":feature:") && depPath != path) {
                             violations += "$path ($cfgName): feature modules must not depend on other feature modules ($depPath)"
