@@ -1,0 +1,29 @@
+package fit.daft.feature.analysis
+
+import fit.daft.ui.charts.RideSeriesToggles
+
+/**
+ * Unidirectional user intents for `:feature:analysis`.
+ */
+sealed interface AnalysisIntent {
+    data class Load(val rideId: String) : AnalysisIntent
+    data class ToggleSeries(val transform: (RideSeriesToggles) -> RideSeriesToggles) : AnalysisIntent
+    data object ToggleMapCollapsed : AnalysisIntent
+    data class SelectIntervalMode(val mode: IntervalMode) : AnalysisIntent
+    data class ToggleIntervalExpanded(val index: Int) : AnalysisIntent
+    data class SelectClimb(val index: Int) : AnalysisIntent
+    data object ClearRangeSelection : AnalysisIntent
+    data class SetRpe(val rpe: Int?) : AnalysisIntent
+    data class SetFeelRating(val rating: Int?) : AnalysisIntent
+    data class SaveRiderNotes(val notes: String) : AnalysisIntent
+    data class AssignBike(val bikeId: String?) : AnalysisIntent
+    data class AssignShoe(val shoeId: String?) : AnalysisIntent
+    data object OpenCropDialog : AnalysisIntent
+    data object DismissCropDialog : AnalysisIntent
+    data class UpdateCropBounds(val startSec: Int, val endSec: Int) : AnalysisIntent
+    data object RequestCropConfirm : AnalysisIntent
+    data object CancelCropConfirm : AnalysisIntent
+    data object ConfirmApplyCrop : AnalysisIntent
+    data object DeleteCurrentRide : AnalysisIntent
+    data object DismissStatus : AnalysisIntent
+}

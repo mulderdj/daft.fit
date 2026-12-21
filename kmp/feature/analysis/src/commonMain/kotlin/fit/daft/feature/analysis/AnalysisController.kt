@@ -1,0 +1,919 @@
+package fit.daft.feature.analysis
+
+import fit.daft.fit.FitCrc
+import fit.daft.training.analysis.Insights
+import fit.daft.training.analysis.Intervals
+import fit.daft.training.analysis.RideAnalysis
+import fit.daft.training.analysis.RunAnalysis
+import fit.daft.training.analysis.RunInsights
+import fit.daft.training.analysis.RunIntervals
+import fit.daft.training.fit.CropRide
+import fit.daft.training.fit.FitRecords
+import fit.daft.training.history.KeyValueStore
+import fit.daft.training.history.RiderModel
+import fit.daft.training.history.Summary
+import fit.daft.training.model.Bike
+import fit.daft.training.model.RideSample
+import fit.daft.training.model.RideSummary
+import fit.daft.training.model.Shoe
+import fit.daft.storage.db.DaftStore
+import fit.daft.ui.charts.ChartCursorState
+import fit.daft.ui.charts.ChartMath
+import fit.daft.ui.charts.ChartViewportState
+import fit.daft.ui.charts.CpModelOverlay
+import fit.daft.ui.charts.IntervalHighlightBand
+import fit.daft.ui.charts.PowerDurationPoint
+import fit.daft.ui.charts.RideAnalysisSample
+import fit.daft.ui.charts.RideSeriesToggles
+import fit.daft.ui.maps.MapProjection
+import fit.daft.ui.maps.RouteMapPoint
+import fit.daft.ui.maps.SegmentHandleState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Unidirectional controller for `:feature:analysis` (`<ride-page>`).
+ *
+ * Strictly delegates all physiological/statistical metrics to `:core:training`'s
+ * [RideAnalysis], [RunAnalysis], and [Summary] (which reuse `:core:domain`'s `SessionStats`).
+ * Keeps raw `.fit` bytes outside [AnalysisUiState] for clean structural equality.
+ */
+class AnalysisController(
+    private val store: DaftStore,
+    private val kv: KeyValueStore,
+    private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = false
+        explicitNulls = false
+    }
+
+    private val _state = MutableStateFlow(AnalysisUiState())
+    val state: StateFlow<AnalysisUiState> = _state.asStateFlow()
+
+    val cursorState: ChartCursorState = ChartCursorState()
+    val viewportState: ChartViewportState = ChartViewportState()
+
+    private var rawFitBytes: ByteArray? = null
+    private var cachedDecoded: FitRecords.DecodedRideRecords? = null
+    private var cachedTimeline: CropRide.CropTimeline? = null
+    private var cachedAllSummaries: List<RideSummary> = emptyList()
+    private var cachedLthr: Double? = null
+    private var cachedWprime: Double = DEFAULT_WPRIME_J
+
+    fun exportFitPayload(): Pair<String, ByteArray>? {
+        val bytes = rawFitBytes ?: return null
+        val name = _state.value.exportFileName.ifBlank { "${_state.value.rideId.ifBlank { "ride" }}.fit" }
+        return name to bytes.copyOf()
+    }
+
+    fun currentSegmentBounds(): Pair<Int, Int> {
+        val s = _state.value
+        s.selectedRange?.let { return it.startIndex to it.endIndex }
+        if (s.crop.isOpen && s.samples.size >= 2) {
+            val lo = s.crop.startSec.coerceIn(0, s.samples.size - 2)
+            val hi = s.crop.endSec.coerceIn(lo + 1, s.samples.size - 1)
+            return lo to hi
+        }
+        return 0 to s.samples.lastIndex.coerceAtLeast(0)
+    }
+
+    suspend fun handle(intent: AnalysisIntent) {
+        when (intent) {
+            is AnalysisIntent.Load -> load(intent.rideId)
+            is AnalysisIntent.ToggleSeries -> _state.update { it.copy(seriesToggles = intent.transform(it.seriesToggles)) }
+            AnalysisIntent.ToggleMapCollapsed -> _state.update { it.copy(mapCollapsed = !it.mapCollapsed) }
+            is AnalysisIntent.SelectIntervalMode -> selectIntervalMode(intent.mode)
+            is AnalysisIntent.ToggleIntervalExpanded -> toggleIntervalExpanded(intent.index)
+            is AnalysisIntent.SelectClimb -> selectClimb(intent.index)
+            AnalysisIntent.ClearRangeSelection -> clearRangeSelection()
+            is AnalysisIntent.SetRpe -> saveRatings(rpe = intent.rpe, feelRating = _state.value.feelRating)
+            is AnalysisIntent.SetFeelRating -> saveRatings(rpe = _state.value.rpe, feelRating = intent.rating)
+            is AnalysisIntent.SaveRiderNotes -> saveRiderNotes(intent.notes)
+            is AnalysisIntent.AssignBike -> assignGear(bikeId = intent.bikeId, updateBike = true)
+            is AnalysisIntent.AssignShoe -> assignGear(shoeId = intent.shoeId, updateBike = false)
+            AnalysisIntent.OpenCropDialog -> openCropDialog()
+            AnalysisIntent.DismissCropDialog -> _state.update { it.copy(crop = CropPreviewState()) }
+            is AnalysisIntent.UpdateCropBounds -> updateCropBounds(intent.startSec, intent.endSec)
+            AnalysisIntent.RequestCropConfirm -> requestCropConfirm()
+            AnalysisIntent.CancelCropConfirm -> _state.update { it.copy(crop = it.crop.copy(confirmingOverwrite = false)) }
+            AnalysisIntent.ConfirmApplyCrop -> applyCrop()
+            AnalysisIntent.DeleteCurrentRide -> deleteCurrentRide()
+            AnalysisIntent.DismissStatus -> _state.update { it.copy(statusMessage = null) }
+        }
+    }
+
+    suspend fun load(rideId: String) {
+        _state.update {
+            it.copy(
+                isLoading = true,
+                errorMessage = null,
+                rideId = rideId,
+                expandedIntervalIndex = null,
+                selectedClimbIndex = null,
+                selectedRange = null,
+                crop = CropPreviewState(),
+                deleted = false,
+            )
+        }
+        cursorState.clear()
+        viewportState.reset()
+        rawFitBytes = null
+        cachedDecoded = null
+        cachedTimeline = null
+
+        try {
+            val ownObj = store.get(DaftStore.STORE_RIDE_SUMMARIES, rideId)
+            val isExternal = ownObj == null
+            val summaryObj = ownObj ?: store.get(DaftStore.STORE_EXTERNAL_RIDES, rideId)
+            if (summaryObj == null) {
+                _state.value = AnalysisUiState(
+                    isLoading = false,
+                    rideId = rideId,
+                    errorMessage = "Ride not found",
+                )
+                return
+            }
+
+            val summary = decodeSummary(summaryObj)
+            val allSummaries = store.getAll(DaftStore.STORE_RIDE_SUMMARIES).mapNotNull { runCatching { decodeSummary(it) }.getOrNull() }
+            cachedAllSummaries = allSummaries
+
+            val bikes = store.getAll(DaftStore.STORE_BIKES).mapNotNull { runCatching { json.decodeFromJsonElement(Bike.serializer(), it) }.getOrNull() }
+            val shoes = store.getAll(DaftStore.STORE_SHOES).mapNotNull { runCatching { json.decodeFromJsonElement(Shoe.serializer(), it) }.getOrNull() }
+
+            val ratingObj = store.get(DaftStore.STORE_RIDE_RATINGS, rideId)
+            val savedRpe = ratingObj?.get("rpe")?.jsonPrimitive?.intOrNull ?: summary.rpe
+            val savedFeel = ratingObj?.get("rating")?.jsonPrimitive?.intOrNull ?: summary.rating
+
+            val intervalObj = store.get(DaftStore.STORE_RIDE_INTERVALS, rideId)
+            val savedChoice = IntervalMode.fromWire(intervalObj?.get("choice")?.jsonPrimitive?.contentOrNull)
+
+            val kvFtp = kv.getString(FTP_KV_KEY)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+            val kvWeight = kv.getString(WEIGHT_KV_KEY)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+            val kvWprime = kv.getString(WPRIME_KV_KEY)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+            val kvLthr = kv.getString(LTHR_KV_KEY)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+            val kvRunPace = kv.getString(RUNNING_PACE_KV_KEY)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+
+            val ftp = summary.ftp?.takeIf { it > 0.0 } ?: kvFtp ?: DEFAULT_FTP_W
+            val weightKg = summary.weight?.takeIf { it > 0.0 } ?: kvWeight ?: DEFAULT_WEIGHT_KG
+            val wprime = kvWprime ?: DEFAULT_WPRIME_J
+            val lthr = summary.lthr?.takeIf { it > 0 }?.toDouble() ?: kvLthr
+            val thresholdPaceSec = summary.runningPace?.takeIf { it > 0 }?.toDouble() ?: kvRunPace
+            val thresholdSpeed = thresholdPaceSec?.takeIf { it > 0.0 }?.let { 1000.0 / it }
+            cachedLthr = lthr
+            cachedWprime = wprime
+
+            val fitBlob = if (!isExternal) store.getActivityFitBlob(rideId) else null
+            rawFitBytes = fitBlob?.takeIf { it.isNotEmpty() }
+
+            val exportFileName = "${summary.day}-${safeFileSlug(summary.name ?: rideId)}.fit"
+
+            val decoded = rawFitBytes?.let { bytes ->
+                runCatching { FitRecords.readRide(bytes) }.getOrNull()
+            }
+            cachedDecoded = decoded
+            cachedTimeline = rawFitBytes?.let { bytes -> CropRide.cropTimeline(bytes) }
+
+            val isRun = RunAnalysis.isRunSport(decoded?.sport ?: summary.sport)
+
+            // 90-day cycling MMP curve & optional CP model
+            val curve90Day = if (!isRun) build90DayCurve(allSummaries, summary.day) else emptyList()
+            val cpModel = if (!isRun) {
+                val fitted = RiderModel.fitCp(RiderModel.meanMaximal(allSummaries, summary.day, days = 90))
+                if (fitted.ok && fitted.cp != null && fitted.wprime != null) {
+                    CpModelOverlay(cpWatts = fitted.cp!!.toDouble(), wPrimeJoules = fitted.wprime!!.toDouble())
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+
+            if (decoded == null || decoded.samples.isEmpty()) {
+                val rideCurve = if (!isRun) {
+                    summary.best.entries
+                        .filter { it.key in 5..3600 && it.value.isFinite() && it.value > 0.0 }
+                        .sortedBy { it.key }
+                        .map { PowerDurationPoint(it.key, it.value) }
+                } else {
+                    emptyList()
+                }
+                _state.value = AnalysisUiState(
+                    isLoading = false,
+                    rideId = rideId,
+                    isExternal = isExternal,
+                    summary = summary,
+                    hasSamples = false,
+                    hasGps = false,
+                    hasRawFit = rawFitBytes != null,
+                    isRun = isRun,
+                    canCrop = false,
+                    ftp = ftp,
+                    weightKg = weightKg,
+                    rideCurve = rideCurve,
+                    curve90Day = curve90Day,
+                    cpModel = cpModel,
+                    intervalChoice = savedChoice,
+                    rpe = savedRpe,
+                    feelRating = savedFeel,
+                    riderNotes = summary.notes.orEmpty(),
+                    aiNotes = summary.aiNotes,
+                    bikes = bikes,
+                    shoes = shoes,
+                    assignedBikeId = summary.bikeId,
+                    assignedShoeId = summary.shoeId,
+                    exportFileName = exportFileName,
+                )
+                return
+            }
+
+            val samples = decoded.samples
+            val runAnalysis = if (isRun) {
+                RunAnalysis.analyseRun(
+                    samples = samples,
+                    pauses = decoded.pauses,
+                    thresholdSpeed = thresholdSpeed,
+                )
+            } else {
+                null
+            }
+
+            val choiceArg = if (savedChoice == IntervalMode.AUTO) null else savedChoice.wireValue
+            val rideAnalysis = RideAnalysis.analyseRide(
+                samples = samples,
+                pauses = decoded.pauses,
+                laps = decoded.laps,
+                workout = decoded.workout,
+                ftp = ftp,
+                weight = weightKg,
+                wprime = wprime,
+                lthr = lthr,
+                summaries = allSummaries,
+                day = summary.day,
+                id = rideId,
+                gap = runAnalysis?.series?.gap,
+                choice = choiceArg,
+            )
+
+            val availableModes = computeAvailableModes(decoded, ftp, runAnalysis?.series?.gap)
+            val routePoints = buildRoutePoints(samples, ftp, isRun)
+            val hasGps = routePoints.size >= 2
+            val elevations = samples.map { it.altitude }
+            val hasSmo2 = samples.any { it.smo2 != null }
+            val hasCoreTemp = samples.any { it.coreTemperature != null }
+            val hasTarget = samples.any { it.target != null }
+            val hasCadence = samples.any { (it.cadence ?: 0.0) > 0.0 }
+            val hasHr = samples.any { (it.heartRate ?: 0.0) > 0.0 }
+
+            val chartSamples = samples.mapIndexed { idx, s ->
+                RideAnalysisSample(
+                    power = s.power,
+                    targetPower = s.target,
+                    heartRate = s.heartRate,
+                    cadence = s.cadence,
+                    speedMps = runAnalysis?.series?.speed?.getOrNull(idx) ?: s.speed,
+                    elevationM = runAnalysis?.series?.altitude?.getOrNull(idx) ?: s.altitude,
+                    wbalJ = rideAnalysis.wbal?.series?.getOrNull(idx)?.toDouble(),
+                    smo2Pct = s.smo2,
+                    coreTempC = s.coreTemperature,
+                    gapSpeedMps = runAnalysis?.series?.gap?.getOrNull(idx),
+                )
+            }
+
+            val intervalBands = buildIntervalBands(rideAnalysis.intervals, samples.size)
+            val rideCurve = if (!isRun) {
+                rideAnalysis.bests
+                    .filter { it.seconds in 5..3600 && it.watts > 0 }
+                    .sortedBy { it.seconds }
+                    .map { PowerDurationPoint(it.seconds, it.watts.toDouble()) }
+            } else {
+                emptyList()
+            }
+
+            val defaultToggles = if (isRun) {
+                RideSeriesToggles(
+                    power = false,
+                    target = false,
+                    heartRate = hasHr,
+                    cadence = false,
+                    speed = true,
+                    elevation = elevations.any { it != null },
+                    wbal = false,
+                    smo2 = false,
+                    coreTemp = false,
+                    gap = true,
+                )
+            } else {
+                RideSeriesToggles(
+                    power = rideAnalysis.hasPower,
+                    target = hasTarget,
+                    heartRate = hasHr,
+                    cadence = false,
+                    speed = false,
+                    elevation = elevations.any { it != null },
+                    wbal = false,
+                    smo2 = false,
+                    coreTemp = false,
+                    gap = false,
+                )
+            }
+
+            val canCrop = !isExternal && rawFitBytes != null &&
+                samples.size >= CropRide.CROP_MIN_S &&
+                (cachedTimeline?.durationS ?: 0) >= CropRide.CROP_MIN_S
+
+            _state.value = AnalysisUiState(
+                isLoading = false,
+                rideId = rideId,
+                isExternal = isExternal,
+                summary = summary,
+                hasSamples = true,
+                hasGps = hasGps,
+                hasRawFit = rawFitBytes != null,
+                isRun = isRun,
+                canCrop = canCrop,
+                ftp = ftp,
+                weightKg = weightKg,
+                rideAnalysis = rideAnalysis,
+                runAnalysis = runAnalysis,
+                runRepSets = if (isRun) rideAnalysis.sets else emptyList(),
+                runPaceCurve = if (runAnalysis != null) RunInsights.runPaceCurve(runAnalysis, allSummaries, summary.day, rideId) else emptyList(),
+                runDynamicsByGrade = if (runAnalysis != null) RunInsights.dynamicsByGrade(samples, runAnalysis, decoded.pauses) else emptyList(),
+                runThirds = if (runAnalysis != null) RunInsights.thirds(samples, runAnalysis, decoded.pauses) else emptyList(),
+                cyclingEfforts = if (!isRun) Insights.efforts(rideAnalysis, ftp) else emptyList(),
+                cyclingReps = if (!isRun) Insights.reps(rideAnalysis, ftp) else emptyList(),
+                cyclingHrRecovery = if (!isRun && hasHr) Insights.hrRecovery(samples, rideAnalysis, ftp, decoded.pauses) else emptyList(),
+                samples = samples,
+                chartSamples = chartSamples,
+                intervalBands = intervalBands,
+                routePoints = routePoints,
+                elevations = elevations,
+                rideCurve = rideCurve,
+                curve90Day = curve90Day,
+                cpModel = cpModel,
+                seriesToggles = defaultToggles,
+                hasSmo2 = hasSmo2,
+                hasCoreTemp = hasCoreTemp,
+                hasTarget = hasTarget,
+                hasCadence = hasCadence,
+                hasHr = hasHr,
+                intervalChoice = savedChoice,
+                activeIntervalSource = rideAnalysis.intervalSource,
+                availableIntervalModes = availableModes,
+                rpe = savedRpe,
+                feelRating = savedFeel,
+                riderNotes = summary.notes.orEmpty(),
+                aiNotes = summary.aiNotes,
+                bikes = bikes,
+                shoes = shoes,
+                assignedBikeId = summary.bikeId,
+                assignedShoeId = summary.shoeId,
+                exportFileName = exportFileName,
+            )
+        } catch (t: Throwable) {
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = t.message ?: "Failed to load ride analysis",
+                )
+            }
+        }
+    }
+
+    private suspend fun selectIntervalMode(mode: IntervalMode) {
+        val cur = _state.value
+        val decoded = cachedDecoded ?: return
+        val summary = cur.summary ?: return
+        val rideId = cur.rideId
+        if (rideId.isBlank()) return
+
+        val record = JsonObject(
+            mapOf(
+                "id" to JsonPrimitive(rideId),
+                "choice" to JsonPrimitive(mode.wireValue),
+            ),
+        )
+        store.put(DaftStore.STORE_RIDE_INTERVALS, record)
+
+        val choiceArg = if (mode == IntervalMode.AUTO) null else mode.wireValue
+        val updatedAnalysis = RideAnalysis.analyseRide(
+            samples = decoded.samples,
+            pauses = decoded.pauses,
+            laps = decoded.laps,
+            workout = decoded.workout,
+            ftp = cur.ftp,
+            weight = cur.weightKg,
+            wprime = cachedWprime,
+            lthr = cachedLthr,
+            summaries = cachedAllSummaries,
+            day = summary.day,
+            id = rideId,
+            gap = cur.runAnalysis?.series?.gap,
+            choice = choiceArg,
+        )
+
+        _state.update {
+            it.copy(
+                intervalChoice = mode,
+                activeIntervalSource = updatedAnalysis.intervalSource,
+                rideAnalysis = updatedAnalysis,
+                runRepSets = if (it.isRun) updatedAnalysis.sets else emptyList(),
+                cyclingEfforts = if (!it.isRun) Insights.efforts(updatedAnalysis, it.ftp) else emptyList(),
+                cyclingReps = if (!it.isRun) Insights.reps(updatedAnalysis, it.ftp) else emptyList(),
+                intervalBands = buildIntervalBands(updatedAnalysis.intervals, it.samples.size),
+                expandedIntervalIndex = null,
+                selectedRange = null,
+            )
+        }
+        viewportState.reset()
+    }
+
+    private fun toggleIntervalExpanded(index: Int) {
+        val cur = _state.value
+        val iv = cur.rideAnalysis?.intervals?.getOrNull(index)?.interval ?: return
+        if (cur.expandedIntervalIndex == index) {
+            clearRangeSelection()
+            return
+        }
+        val start = iv.start ?: return
+        val end = iv.end ?: return
+        focusRangeInternal(start, end, cur.samples.size)
+        _state.update {
+            it.copy(
+                expandedIntervalIndex = index,
+                selectedClimbIndex = null,
+                selectedRange = MapProjection.clampSegmentHandles(start, end - 1, it.samples.size),
+            )
+        }
+    }
+
+    private fun selectClimb(index: Int) {
+        val cur = _state.value
+        val climb = cur.rideAnalysis?.climbs?.getOrNull(index)?.climb ?: return
+        if (cur.selectedClimbIndex == index) {
+            clearRangeSelection()
+            return
+        }
+        focusRangeInternal(climb.start, climb.end, cur.samples.size)
+        _state.update {
+            it.copy(
+                selectedClimbIndex = index,
+                expandedIntervalIndex = null,
+                selectedRange = MapProjection.clampSegmentHandles(climb.start, climb.end - 1, it.samples.size),
+            )
+        }
+    }
+
+    /** Public helper to focus/zoom an arbitrary sample index range with clamping. */
+    fun focusRange(startIndex: Int, endIndex: Int) {
+        val count = _state.value.samples.size
+        if (count <= 0) return
+        val clampedStart = startIndex.coerceIn(0, count - 1)
+        val clampedEnd = endIndex.coerceIn(clampedStart + 1, count)
+        focusRangeInternal(clampedStart, clampedEnd, count)
+        _state.update {
+            it.copy(
+                selectedRange = MapProjection.clampSegmentHandles(clampedStart, clampedEnd - 1, count),
+            )
+        }
+    }
+
+    private fun focusRangeInternal(startIndex: Int, endIndex: Int, sampleCount: Int) {
+        if (sampleCount <= 0) return
+        val s = startIndex.coerceIn(0, sampleCount - 1)
+        val e = endIndex.coerceIn(s + 1, sampleCount)
+        viewportState.focusRange(s, e, sampleCount)
+        cursorState.setFromIndex(s, sampleCount)
+    }
+
+    private fun clearRangeSelection() {
+        viewportState.reset()
+        _state.update {
+            it.copy(
+                expandedIntervalIndex = null,
+                selectedClimbIndex = null,
+                selectedRange = null,
+            )
+        }
+    }
+
+    private suspend fun saveRatings(rpe: Int?, feelRating: Int?) {
+        val cur = _state.value
+        val rideId = cur.rideId
+        if (rideId.isBlank()) return
+        val clampedRpe = rpe?.coerceIn(1, 10)
+        val clampedFeel = feelRating?.coerceIn(1, 5)
+
+        val ratingFields = LinkedHashMap<String, JsonPrimitive>()
+        ratingFields["id"] = JsonPrimitive(rideId)
+        if (clampedRpe != null) ratingFields["rpe"] = JsonPrimitive(clampedRpe)
+        if (clampedFeel != null) ratingFields["rating"] = JsonPrimitive(clampedFeel)
+        store.put(DaftStore.STORE_RIDE_RATINGS, JsonObject(ratingFields))
+
+        val storeName = if (cur.isExternal) DaftStore.STORE_EXTERNAL_RIDES else DaftStore.STORE_RIDE_SUMMARIES
+        var updatedSummary: RideSummary? = null
+        store.change(storeName, rideId) { existing ->
+            val base = existing?.let { decodeSummary(it) } ?: cur.summary ?: return@change null
+            val next = base.copy(rpe = clampedRpe, rating = clampedFeel)
+            updatedSummary = next
+            encodeSummary(next)
+        }
+
+        _state.update {
+            it.copy(
+                rpe = clampedRpe,
+                feelRating = clampedFeel,
+                summary = updatedSummary ?: it.summary?.copy(rpe = clampedRpe, rating = clampedFeel),
+                statusMessage = "Rating saved",
+            )
+        }
+    }
+
+    private suspend fun saveRiderNotes(notes: String) {
+        val cur = _state.value
+        val rideId = cur.rideId
+        if (rideId.isBlank()) return
+        val normalized = notes.trim().ifEmpty { null }
+        val storeName = if (cur.isExternal) DaftStore.STORE_EXTERNAL_RIDES else DaftStore.STORE_RIDE_SUMMARIES
+        var updatedSummary: RideSummary? = null
+        store.change(storeName, rideId) { existing ->
+            val base = existing?.let { decodeSummary(it) } ?: cur.summary ?: return@change null
+            // Preserve base.aiNotes strictly untouched when updating rider notes.
+            val next = base.copy(notes = normalized)
+            updatedSummary = next
+            encodeSummary(next)
+        }
+
+        _state.update {
+            it.copy(
+                riderNotes = normalized.orEmpty(),
+                summary = updatedSummary ?: it.summary?.copy(notes = normalized),
+                aiNotes = updatedSummary?.aiNotes ?: it.aiNotes,
+                statusMessage = "Notes saved",
+            )
+        }
+    }
+
+    private suspend fun assignGear(bikeId: String? = null, shoeId: String? = null, updateBike: Boolean) {
+        val cur = _state.value
+        val rideId = cur.rideId
+        if (rideId.isBlank()) return
+        val storeName = if (cur.isExternal) DaftStore.STORE_EXTERNAL_RIDES else DaftStore.STORE_RIDE_SUMMARIES
+        var updatedSummary: RideSummary? = null
+        store.change(storeName, rideId) { existing ->
+            val base = existing?.let { decodeSummary(it) } ?: cur.summary ?: return@change null
+            val next = if (updateBike) {
+                base.copy(bikeId = bikeId)
+            } else {
+                base.copy(shoeId = shoeId)
+            }
+            updatedSummary = next
+            encodeSummary(next)
+        }
+
+        _state.update {
+            it.copy(
+                assignedBikeId = if (updateBike) bikeId else it.assignedBikeId,
+                assignedShoeId = if (!updateBike) shoeId else it.assignedShoeId,
+                summary = updatedSummary ?: it.summary,
+                statusMessage = "Gear updated",
+            )
+        }
+    }
+
+    private fun openCropDialog() {
+        val cur = _state.value
+        val timeline = cachedTimeline
+        if (!cur.canCrop || timeline == null || timeline.durationS < CropRide.CROP_MIN_S) {
+            _state.update { it.copy(statusMessage = "Cropping requires a raw FIT file of at least ${CropRide.CROP_MIN_S} s") }
+            return
+        }
+        val total = timeline.durationS
+        val previewDist = computePreviewDistance(cur.samples, 0, total)
+        _state.update {
+            it.copy(
+                crop = CropPreviewState(
+                    isOpen = true,
+                    totalDurationSec = total,
+                    startSec = 0,
+                    endSec = total,
+                    minDurationSec = CropRide.CROP_MIN_S,
+                    previewDurationSec = total,
+                    previewDistanceM = previewDist,
+                    validationError = null,
+                    confirmingOverwrite = false,
+                ),
+            )
+        }
+    }
+
+    private fun updateCropBounds(startSec: Int, endSec: Int) {
+        val cur = _state.value
+        val total = cur.crop.totalDurationSec.coerceAtLeast(0)
+        val clampedStart = startSec.coerceIn(0, total)
+        val clampedEnd = endSec.coerceIn(clampedStart, total)
+        val kept = clampedEnd - clampedStart
+        val validationError = if (kept < CropRide.CROP_MIN_S) {
+            "Keep at least ${CropRide.CROP_MIN_S} seconds of the activity"
+        } else {
+            null
+        }
+        val previewDist = computePreviewDistance(cur.samples, clampedStart, clampedEnd)
+        _state.update {
+            it.copy(
+                crop = it.crop.copy(
+                    startSec = clampedStart,
+                    endSec = clampedEnd,
+                    previewDurationSec = kept,
+                    previewDistanceM = previewDist,
+                    validationError = validationError,
+                    confirmingOverwrite = false,
+                ),
+            )
+        }
+    }
+
+    private fun requestCropConfirm() {
+        val crop = _state.value.crop
+        if (!crop.isOpen) return
+        val kept = crop.endSec - crop.startSec
+        if (kept < CropRide.CROP_MIN_S) {
+            _state.update {
+                it.copy(
+                    crop = it.crop.copy(
+                        validationError = "Keep at least ${CropRide.CROP_MIN_S} seconds of the activity",
+                        confirmingOverwrite = false,
+                    ),
+                )
+            }
+            return
+        }
+        _state.update {
+            it.copy(crop = it.crop.copy(validationError = null, confirmingOverwrite = true))
+        }
+    }
+
+    private suspend fun applyCrop() {
+        val cur = _state.value
+        val crop = cur.crop
+        val fitBytes = rawFitBytes
+        val timeline = cachedTimeline
+        val prevSummary = cur.summary
+        if (fitBytes == null || timeline == null || prevSummary == null || cur.isExternal) {
+            _state.update { it.copy(crop = it.crop.copy(validationError = "No raw FIT file available", confirmingOverwrite = false)) }
+            return
+        }
+
+        val kept = crop.endSec - crop.startSec
+        if (kept < CropRide.CROP_MIN_S) {
+            _state.update {
+                it.copy(
+                    crop = it.crop.copy(
+                        validationError = "Keep at least ${CropRide.CROP_MIN_S} seconds of the activity",
+                        confirmingOverwrite = false,
+                    ),
+                )
+            }
+            return
+        }
+
+        _state.update { it.copy(crop = it.crop.copy(isApplying = true)) }
+        try {
+            val fromMs = timeline.startMs + crop.startSec.toLong() * 1000L
+            val toMs = min(timeline.endMs, timeline.startMs + crop.endSec.toLong() * 1000L)
+            val croppedBytes = CropRide.cropFit(fitBytes, fromMs, toMs)
+            if (!FitCrc.checkIntegrity(croppedBytes)) {
+                throw IllegalStateException("Cropped FIT file failed integrity check")
+            }
+
+            val croppedDecoded = FitRecords.readRide(croppedBytes)
+            val baseRecomputed = Summary.rideSummary(
+                samples = croppedDecoded.samples,
+                id = prevSummary.id,
+                start = croppedDecoded.start ?: fromMs,
+                name = prevSummary.name,
+                workoutId = prevSummary.workoutId,
+                ftp = cur.ftp,
+                weight = cur.weightKg,
+                distance = croppedDecoded.distance,
+                sport = croppedDecoded.sport ?: prevSummary.sport,
+                subSport = croppedDecoded.subSport ?: prevSummary.subSport,
+                lthr = prevSummary.lthr ?: cachedLthr?.toInt(),
+                runningPace = prevSummary.runningPace,
+                timeZone = timeZone,
+            )
+
+            val runExtra = if (RunAnalysis.isRunSport(baseRecomputed.sport)) {
+                val thrSpd = prevSummary.runningPace?.takeIf { it > 0 }?.let { 1000.0 / it }
+                RunAnalysis.analyseRun(croppedDecoded.samples, croppedDecoded.pauses, thrSpd)
+            } else {
+                null
+            }
+
+            val nextSummary = baseRecomputed.copy(
+                source = prevSummary.source,
+                onPhone = prevSummary.onPhone,
+                hasFit = true,
+                auukiRideId = prevSummary.auukiRideId,
+                mergedIds = prevSummary.mergedIds,
+                hidden = prevSummary.hidden,
+                rating = prevSummary.rating,
+                rpe = prevSummary.rpe,
+                notes = prevSummary.notes,
+                aiNotes = prevSummary.aiNotes,
+                bikeId = prevSummary.bikeId,
+                shoeId = prevSummary.shoeId,
+                gapSpeed = runExtra?.gapSpeed ?: baseRecomputed.gapSpeed,
+                ngp = runExtra?.ngp ?: baseRecomputed.ngp,
+                runDecoupling = runExtra?.decoupling ?: baseRecomputed.runDecoupling,
+                bestGap = runExtra?.bestGap ?: baseRecomputed.bestGap,
+                bestPace = runExtra?.bestPace ?: baseRecomputed.bestPace,
+                bestRunPower = runExtra?.bestRunPower ?: baseRecomputed.bestRunPower,
+                dynamics = runExtra?.dynamics ?: baseRecomputed.dynamics,
+                elevationGain = runExtra?.gain?.toDouble() ?: baseRecomputed.elevationGain,
+                avgSpeed = runExtra?.avgSpeed ?: baseRecomputed.avgSpeed,
+            )
+
+            val activityRecord = JsonObject(
+                mapOf(
+                    "id" to JsonPrimitive(prevSummary.id),
+                    "name" to JsonPrimitive(prevSummary.name ?: cur.exportFileName),
+                    "createdAt" to JsonPrimitive(croppedDecoded.start ?: fromMs),
+                    "size" to JsonPrimitive(croppedBytes.size.toLong()),
+                ),
+            )
+            store.saveCroppedActivityAtomically(
+                activityRecord = activityRecord,
+                fitBlob = croppedBytes,
+                summaryRecord = encodeSummary(nextSummary),
+                clearIntervalsId = prevSummary.id,
+            )
+
+            load(prevSummary.id)
+            _state.update { it.copy(statusMessage = "Activity cropped") }
+        } catch (t: Throwable) {
+            _state.update {
+                it.copy(
+                    crop = it.crop.copy(
+                        isApplying = false,
+                        confirmingOverwrite = false,
+                        validationError = t.message ?: "Failed to crop activity",
+                    ),
+                )
+            }
+        }
+    }
+
+    private suspend fun deleteCurrentRide() {
+        val cur = _state.value
+        val rideId = cur.rideId
+        if (rideId.isBlank()) return
+        val summary = cur.summary
+        if (cur.isExternal) {
+            store.deleteExternalRideAndIgnoreAtomically(
+                idsToIgnore = summary?.mergedIds.orEmpty(),
+                externalRideId = rideId,
+                ignoredAt = summary?.start ?: 0L,
+            )
+        } else {
+            store.deleteOwnRideAtomically(
+                id = rideId,
+                ignoredExternalIds = summary?.mergedIds.orEmpty(),
+                ignoredAt = summary?.start ?: 0L,
+            )
+        }
+        rawFitBytes = null
+        cachedDecoded = null
+        cachedTimeline = null
+        _state.update { it.copy(deleted = true, statusMessage = "Ride deleted") }
+    }
+
+    private fun computeAvailableModes(
+        decoded: FitRecords.DecodedRideRecords,
+        ftp: Double,
+        gap: List<Double?>?,
+    ): List<IntervalMode> {
+        val modes = ArrayList<IntervalMode>()
+        modes.add(IntervalMode.AUTO)
+        if (decoded.workout != null &&
+            Intervals.intervalsFromSteps(decoded.workout, decoded.samples, ftp, decoded.pauses, decoded.laps).isNotEmpty()
+        ) {
+            modes.add(IntervalMode.WORKOUT)
+        }
+        if (Intervals.intervalsFromLaps(decoded.laps, decoded.pauses, decoded.samples).isNotEmpty()) {
+            modes.add(IntervalMode.LAPS)
+        }
+        val detected = if (gap != null) {
+            RunIntervals.detectRunIntervals(gap, decoded.pauses, decoded.samples.map { it.heartRate }, decoded.samples.map { it.speed })
+        } else {
+            Intervals.detectIntervals(decoded.samples, ftp, decoded.pauses)
+        }
+        if (detected.isNotEmpty()) {
+            modes.add(IntervalMode.DETECTED)
+        }
+        return modes
+    }
+
+    private fun buildRoutePoints(samples: List<RideSample>, ftp: Double, isRun: Boolean): List<RouteMapPoint> {
+        val out = ArrayList<RouteMapPoint>()
+        for (s in samples) {
+            val lat = s.lat ?: continue
+            val lon = s.lon ?: continue
+            if (!lat.isFinite() || !lon.isFinite()) continue
+            val colorArgb = if (!isRun && s.power != null && s.power!!.isFinite()) {
+                ZONE_COLORS_ARGB[ChartMath.powerZoneFor(s.power!!, ftp).coerceIn(1, 7) - 1]
+            } else {
+                null
+            }
+            out.add(RouteMapPoint(latitude = lat, longitude = lon, colorArgb = colorArgb))
+        }
+        return out
+    }
+
+    private fun buildIntervalBands(
+        intervals: List<RideAnalysis.AnalysedInterval>,
+        sampleCount: Int,
+    ): List<IntervalHighlightBand> {
+        if (sampleCount <= 0) return emptyList()
+        return intervals.mapNotNull { ai ->
+            val iv = ai.interval
+            if (iv.kind != "work") return@mapNotNull null
+            val s = iv.start ?: return@mapNotNull null
+            val e = iv.end ?: return@mapNotNull null
+            val cs = s.coerceIn(0, sampleCount - 1)
+            val ce = e.coerceIn(cs + 1, sampleCount)
+            IntervalHighlightBand(
+                startIndex = cs,
+                endIndex = ce,
+                label = iv.rep?.let { "Int $it" },
+            )
+        }
+    }
+
+    private fun build90DayCurve(summaries: List<RideSummary>, today: String): List<PowerDurationPoint> {
+        val mmp = RiderModel.meanMaximal(summaries, today, days = 90)
+        return mmp.entries
+            .filter { it.key in 5..3600 && it.value != null && it.value!!.watts > 0.0 }
+            .sortedBy { it.key }
+            .map { PowerDurationPoint(it.key, it.value!!.watts) }
+    }
+
+    private fun computePreviewDistance(samples: List<RideSample>, startSec: Int, endSec: Int): Double? {
+        if (samples.isEmpty()) return null
+        val sIdx = startSec.coerceIn(0, samples.lastIndex)
+        val eIdx = endSec.coerceIn(sIdx, samples.lastIndex)
+        val d0 = (sIdx..eIdx).firstNotNullOfOrNull { samples[it].distance?.takeIf { v -> v.isFinite() } } ?: return null
+        val d1 = (eIdx downTo sIdx).firstNotNullOfOrNull { samples[it].distance?.takeIf { v -> v.isFinite() } } ?: return null
+        return max(0.0, d1 - d0)
+    }
+
+    private fun decodeSummary(obj: JsonObject): RideSummary =
+        json.decodeFromJsonElement(RideSummary.serializer(), obj)
+
+    private fun encodeSummary(summary: RideSummary): JsonObject =
+        json.encodeToJsonElement(summary).jsonObject
+
+    private fun safeFileSlug(raw: String): String =
+        raw.lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .ifBlank { "ride" }
+
+    companion object {
+        const val DEFAULT_FTP_W: Double = 250.0
+        const val DEFAULT_WEIGHT_KG: Double = 75.0
+        const val DEFAULT_WPRIME_J: Double = 20_000.0
+
+        const val FTP_KV_KEY: String = "daft.rider.ftp"
+        const val WPRIME_KV_KEY: String = "daft.rider.wprime"
+        const val WEIGHT_KV_KEY: String = "daft.rider.weight"
+        const val LTHR_KV_KEY: String = "daft.rider.lthr"
+        const val RUNNING_PACE_KV_KEY: String = "daft.rider.runningPace"
+
+        // Matches dark zone palette hues from DaftTokens for non-Composable route coloring.
+        private val ZONE_COLORS_ARGB = longArrayOf(
+            0xFF94A3B8L, // Z1
+            0xFF38BDF8L, // Z2
+            0xFF22C55EL, // Z3
+            0xFFFACC15L, // Z4
+            0xFFFB923CL, // Z5
+            0xFFEF4444L, // Z6
+            0xFFA855F7L, // Z7
+        )
+    }
+}

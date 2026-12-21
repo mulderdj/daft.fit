@@ -124,6 +124,8 @@ data class RideSummary(
     val bestRunPower: Map<Int, Double> = emptyMap(),
     val runPowerDevice: String? = null,
     val dynamics: RunningDynamics? = null,
+    val bikeId: String? = null,
+    val shoeId: String? = null,
 )
 
 @Serializable

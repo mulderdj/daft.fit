@@ -266,6 +266,29 @@ class DaftStore(
     }
 
     /**
+     * Atomically updates a cropped ride's `.fit` blob, recomputed `RideSummary`, and
+     * invalidates any cached `ride_intervals` record inside a single SQLite `IMMEDIATE` transaction.
+     */
+    suspend fun saveCroppedActivityAtomically(
+        activityRecord: JsonObject,
+        fitBlob: ByteArray,
+        summaryRecord: JsonObject,
+        clearIntervalsId: String? = summaryRecord["id"]?.jsonPrimitive?.contentOrNull,
+    ) {
+        requireOpen()
+        db.useWriterConnection { transactor ->
+            transactor.immediateTransaction {
+                putRowInternal(STORE_ACTIVITY, activityRecord, fitBlobOverride = fitBlob)
+                putRowInternal(STORE_RIDE_SUMMARIES, summaryRecord, fitBlobOverride = null)
+                if (!clearIntervalsId.isNullOrBlank()) {
+                    db.rideIntervalsDao().deleteById(clearIntervalsId)
+                }
+            }
+        }
+        writeCount += 1L
+    }
+
+    /**
      * Atomically removes an external ride and records its id (plus any absorbed duplicate ids)
      * in `ignored_external_ids` so it is never re-imported, without touching `ride_summaries`.
      */

@@ -1,0 +1,126 @@
+package fit.daft.feature.analysis
+
+import fit.daft.training.analysis.Insights
+import fit.daft.training.analysis.RideAnalysis
+import fit.daft.training.analysis.RunAnalysis
+import fit.daft.training.analysis.RunInsights
+import fit.daft.training.analysis.RunIntervals
+import fit.daft.training.fit.CropRide
+import fit.daft.training.model.AiNote
+import fit.daft.training.model.Bike
+import fit.daft.training.model.RideSample
+import fit.daft.training.model.RideSummary
+import fit.daft.training.model.Shoe
+import fit.daft.ui.charts.CpModelOverlay
+import fit.daft.ui.charts.IntervalHighlightBand
+import fit.daft.ui.charts.PowerDurationPoint
+import fit.daft.ui.charts.RideAnalysisSample
+import fit.daft.ui.charts.RideSeriesToggles
+import fit.daft.ui.maps.RouteMapPoint
+import fit.daft.ui.maps.SegmentHandleState
+
+/**
+ * Interval selection mode persisted in Room `rideIntervals`.
+ */
+enum class IntervalMode(val wireValue: String, val label: String) {
+    AUTO("auto", "Auto"),
+    WORKOUT("workout", "Workout"),
+    LAPS("laps", "Laps"),
+    DETECTED("detected", "Detected");
+
+    companion object {
+        fun fromWire(value: String?): IntervalMode =
+            entries.firstOrNull { it.wireValue.equals(value, ignoreCase = true) } ?: AUTO
+    }
+}
+
+/**
+ * Interactive FIT cropper dialog state and live preview metrics.
+ */
+data class CropPreviewState(
+    val isOpen: Boolean = false,
+    val totalDurationSec: Int = 0,
+    val startSec: Int = 0,
+    val endSec: Int = 0,
+    val minDurationSec: Int = CropRide.CROP_MIN_S,
+    val previewDurationSec: Int = 0,
+    val previewDistanceM: Double? = null,
+    val validationError: String? = null,
+    val confirmingOverwrite: Boolean = false,
+    val isApplying: Boolean = false,
+) {
+    val isValid: Boolean get() = validationError == null && (endSec - startSec) >= minDurationSec
+}
+
+/**
+ * Immutable UI state for `:feature:analysis` (`<ride-page>`).
+ * Raw `.fit` bytes are intentionally kept on [AnalysisController] to preserve
+ * structural equality semantics on this state class.
+ */
+data class AnalysisUiState(
+    val isLoading: Boolean = true,
+    val errorMessage: String? = null,
+    val statusMessage: String? = null,
+    val rideId: String = "",
+    val isExternal: Boolean = false,
+    val summary: RideSummary? = null,
+    val hasSamples: Boolean = false,
+    val hasGps: Boolean = false,
+    val hasRawFit: Boolean = false,
+    val isRun: Boolean = false,
+    val canCrop: Boolean = false,
+    val ftp: Double = 250.0,
+    val weightKg: Double = 75.0,
+    val rideAnalysis: RideAnalysis.RideAnalysisResult? = null,
+    val runAnalysis: RunAnalysis.RunAnalysisResult? = null,
+    val runRepSets: List<RunIntervals.RepSet> = emptyList(),
+    val runPaceCurve: List<RunInsights.PaceCurvePoint> = emptyList(),
+    val runDynamicsByGrade: List<RunInsights.GradeDynamicsBucket> = emptyList(),
+    val runThirds: List<RunInsights.ThirdSummary> = emptyList(),
+    val cyclingEfforts: List<Insights.EffortSummary> = emptyList(),
+    val cyclingReps: List<Insights.RepSummary> = emptyList(),
+    val cyclingHrRecovery: List<Insights.HrRecoveryItem> = emptyList(),
+    val samples: List<RideSample> = emptyList(),
+    val chartSamples: List<RideAnalysisSample> = emptyList(),
+    val intervalBands: List<IntervalHighlightBand> = emptyList(),
+    val routePoints: List<RouteMapPoint> = emptyList(),
+    val elevations: List<Double?> = emptyList(),
+    val mapCollapsed: Boolean = false,
+    val rideCurve: List<PowerDurationPoint> = emptyList(),
+    val curve90Day: List<PowerDurationPoint> = emptyList(),
+    val cpModel: CpModelOverlay? = null,
+    val seriesToggles: RideSeriesToggles = RideSeriesToggles(),
+    val hasSmo2: Boolean = false,
+    val hasCoreTemp: Boolean = false,
+    val hasTarget: Boolean = false,
+    val hasCadence: Boolean = false,
+    val hasHr: Boolean = false,
+    val intervalChoice: IntervalMode = IntervalMode.AUTO,
+    val activeIntervalSource: String = "none",
+    val availableIntervalModes: List<IntervalMode> = listOf(IntervalMode.AUTO),
+    val expandedIntervalIndex: Int? = null,
+    val selectedClimbIndex: Int? = null,
+    val selectedRange: SegmentHandleState? = null,
+    val rpe: Int? = null,
+    val feelRating: Int? = null,
+    val riderNotes: String = "",
+    val aiNotes: List<AiNote> = emptyList(),
+    val bikes: List<Bike> = emptyList(),
+    val shoes: List<Shoe> = emptyList(),
+    val assignedBikeId: String? = null,
+    val assignedShoeId: String? = null,
+    val crop: CropPreviewState = CropPreviewState(),
+    val exportFileName: String = "",
+    val deleted: Boolean = false,
+) {
+    /** Active highlight range for `RouteMap` and `ElevationProfile`. */
+    val activeMapHandles: SegmentHandleState?
+        get() = when {
+            crop.isOpen && samples.size >= 2 -> {
+                val s = crop.startSec.coerceIn(0, samples.size - 2)
+                val e = crop.endSec.coerceIn(s + 1, samples.size - 1)
+                SegmentHandleState(s, e)
+            }
+            else -> selectedRange
+        }
+}

@@ -90,6 +90,31 @@ class ChartViewportState(
         panOffset = 0f
     }
 
+    /**
+     * Zooms and pans the viewport to frame `[startIndex, endIndex)` inside `[0, sampleCount)`.
+     * Indices are safely clamped and zoom stays within `[minZoom, maxZoom]`.
+     */
+    fun focusRange(startIndex: Int, endIndex: Int, sampleCount: Int) {
+        if (sampleCount <= 1) {
+            reset()
+            return
+        }
+        val s = startIndex.coerceIn(0, sampleCount - 1)
+        val e = endIndex.coerceIn(s + 1, sampleCount)
+        if (s == 0 && e >= sampleCount) {
+            reset()
+            return
+        }
+        val lastIdx = (sampleCount - 1).toFloat()
+        val startFrac = s.toFloat() / lastIdx
+        val endFrac = (e - 1).toFloat() / lastIdx
+        val span = (endFrac - startFrac).coerceAtLeast(1f / maxZoom)
+        val targetZoom = (1f / span).coerceIn(minZoom, maxZoom)
+        val targetSpan = 1f / targetZoom
+        zoom = targetZoom
+        panOffset = startFrac.coerceIn(0f, (1f - targetSpan).coerceAtLeast(0f))
+    }
+
     /** Returns half-open sample index range `[start, end)` visible inside this viewport. */
     fun visibleRange(sampleCount: Int): IntRange {
         if (sampleCount <= 0) return 0 until 0

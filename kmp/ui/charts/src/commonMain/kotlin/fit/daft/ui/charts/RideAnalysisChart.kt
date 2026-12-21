@@ -32,6 +32,7 @@ data class RideAnalysisSample(
     val wbalJ: Double? = null,
     val smo2Pct: Double? = null,
     val coreTempC: Double? = null,
+    val gapSpeedMps: Double? = null,
 )
 
 data class RideSeriesToggles(
@@ -44,6 +45,7 @@ data class RideSeriesToggles(
     val wbal: Boolean = false,
     val smo2: Boolean = false,
     val coreTemp: Boolean = false,
+    val gap: Boolean = false,
 )
 
 data class IntervalHighlightBand(
@@ -231,6 +233,9 @@ fun RideAnalysisChart(
         }
         if (toggles.coreTemp) {
             drawNormalizedLine(samples.map { it.coreTempC }, visStart, visEndExclusive, maxBuckets, colors.warnFill, ::xOf, padT, drawH)
+        }
+        if (toggles.gap) {
+            drawNormalizedLine(samples.map { it.gapSpeedMps }, visStart, visEndExclusive, maxBuckets, colors.goodFill, ::xOf, padT, drawH)
         }
 
         // Synchronized cursor crosshair
