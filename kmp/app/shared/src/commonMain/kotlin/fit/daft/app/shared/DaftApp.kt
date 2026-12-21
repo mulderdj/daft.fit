@@ -2,6 +2,9 @@ package fit.daft.app.shared
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,12 +73,18 @@ fun DaftApp(
         locale = container.localeController.locale,
     ) {
         val scope = rider
-        if (scope == null) {
-            Box(modifier.fillMaxSize().background(DaftThemeTokens.colors.bg), contentAlignment = Alignment.Center) {
-                Text("DAFT.fit", color = DaftThemeTokens.colors.ink)
+        // Android 15 draws edge to edge: keep the app clear of the status bar, navigation bar and cutouts.
+        Box(
+            modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            if (scope == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("DAFT.fit", color = DaftThemeTokens.colors.ink)
+                }
+            } else {
+                DaftAppContent(container, scope, Modifier, initialTab, forcedSizeClass, preferNativeMap, onStatus)
             }
-        } else {
-            DaftAppContent(container, scope, modifier, initialTab, forcedSizeClass, preferNativeMap, onStatus)
         }
     }
 }
