@@ -66,6 +66,11 @@ class DesktopSettingsTest {
     }
 
     @Test
+    fun syncNowSavesTypedKeyFirst() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runSyncNowSavesTypedKeyFirstTest(rm.store("default"), rep)
+    }
+
+    @Test
     fun voiceCoachAndPowerMatchLink() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runVoiceCoachAndPowerMatchLinkTest(rm.store("default"), rep)
     }

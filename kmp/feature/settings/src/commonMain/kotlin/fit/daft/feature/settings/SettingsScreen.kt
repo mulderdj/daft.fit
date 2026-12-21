@@ -1,5 +1,7 @@
 package fit.daft.feature.settings
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import fit.daft.protocol.grading.QrCode
 import fit.daft.ui.designsystem.qrModules
 import fit.daft.ui.designsystem.DaftQrMatrix
@@ -754,7 +756,14 @@ private fun ConnectorsAndAiSection(
                     onIntent(SettingsIntent.SaveGarminCredentials(garminKey))
                     garminKey = ""
                 },
-                onSyncNow = { onIntent(SettingsIntent.SyncGarminNow) },
+                onSyncNow = {
+                    // A key still in the box is sealed first, so Sync now never runs without it.
+                    if (garminKey.isNotBlank()) onIntent(SettingsIntent.SaveGarminCredentials(garminKey, thenSync = true))
+                    else onIntent(SettingsIntent.SyncGarminNow)
+                    garminKey = ""
+                },
+                canSync = state.garmin.connected || garminKey.isNotBlank(),
+                status = state.garmin,
                 connected = state.garmin.connected,
                 serviceName = "Garmin",
                 onClear = { onIntent(SettingsIntent.ClearGarminCredentials) },
@@ -809,7 +818,13 @@ private fun ConnectorsAndAiSection(
                     onIntent(SettingsIntent.SaveIntervalsCredentials(intervalsKey, intervalsAthlete))
                     intervalsKey = ""
                 },
-                onSyncNow = { onIntent(SettingsIntent.SyncIntervalsNow) },
+                onSyncNow = {
+                    if (intervalsKey.isNotBlank()) onIntent(SettingsIntent.SaveIntervalsCredentials(intervalsKey, intervalsAthlete, thenSync = true))
+                    else onIntent(SettingsIntent.SyncIntervalsNow)
+                    intervalsKey = ""
+                },
+                canSync = state.intervals.connected || intervalsKey.isNotBlank(),
+                status = state.intervals,
                 connected = state.intervals.connected,
                 serviceName = "intervals.icu",
                 onClear = { onIntent(SettingsIntent.ClearIntervalsCredentials) },
@@ -873,23 +888,28 @@ private fun ConnectorActionRow(
     connected: Boolean,
     serviceName: String,
     onClear: () -> Unit,
+    canSync: Boolean = connected,
+    status: ConnectorUiStatus = ConnectorUiStatus(),
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Capacitor order: Save key, then Sync now.
+        OutlinedButton(onClick = onSave, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
+            Text(daftString("kmp.settings.saveSealed"), color = colors.ink)
+        }
         Button(
             onClick = onSyncNow,
+            enabled = canSync && !status.syncing,
             shape = shape,
             colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
         ) {
             Text(daftString("rider.syncNow"))
-        }
-        OutlinedButton(onClick = onSave, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-            Text(daftString("kmp.settings.saveSealed"), color = colors.ink)
         }
         Spacer(Modifier.weight(1f))
         if (connected) {
@@ -910,6 +930,21 @@ private fun ConnectorActionRow(
                 ),
             )
         }
+    }
+    // The result shows right under the buttons, not only in the banner at the top of the section.
+    val line = when {
+        status.syncing -> daftString("connectors.syncing")
+        status.lastError != null -> status.lastError
+        else -> status.lastResult
+    }
+    if (line != null) {
+        Text(
+            line,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (!status.syncing && status.lastError != null) colors.danger else colors.muted,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
     }
 }
 

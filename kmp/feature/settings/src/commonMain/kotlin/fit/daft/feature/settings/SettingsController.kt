@@ -243,7 +243,10 @@ class SettingsController(
             is SettingsIntent.ApproveSignRequest -> decideSignRequest(intent.requestId, approve = true)
             is SettingsIntent.RejectSignRequest -> decideSignRequest(intent.requestId, approve = false)
 
-            is SettingsIntent.SaveGarminCredentials -> saveGarminCredentials(intent.apiKey, intent.expiresOn)
+            is SettingsIntent.SaveGarminCredentials -> {
+                saveGarminCredentials(intent.apiKey, intent.expiresOn)
+                if (intent.thenSync && _state.value.garmin.connected) runGarminSync()
+            }
             SettingsIntent.ClearGarminCredentials -> {
                 connectorVault.wipeCredentials("garmin")
                 _state.update {
@@ -251,7 +254,10 @@ class SettingsController(
                 }
             }
             SettingsIntent.SyncGarminNow -> runGarminSync()
-            is SettingsIntent.SaveIntervalsCredentials -> saveIntervalsCredentials(intent.apiKey, intent.athleteId)
+            is SettingsIntent.SaveIntervalsCredentials -> {
+                saveIntervalsCredentials(intent.apiKey, intent.athleteId)
+                if (intent.thenSync && _state.value.intervals.connected) runIntervalsSync()
+            }
             SettingsIntent.ClearIntervalsCredentials -> {
                 connectorVault.wipeCredentials("intervals")
                 _state.update {
@@ -487,10 +493,11 @@ class SettingsController(
             _state.update { it.copy(statusMessage = "Garmin sync handler not attached") }
             return
         }
+        _state.update { it.copy(garmin = it.garmin.copy(syncing = true)) }
         action().onSuccess { msg ->
-            _state.update { it.copy(garmin = it.garmin.copy(lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L, lastError = null), statusMessage = msg) }
+            _state.update { it.copy(garmin = it.garmin.copy(syncing = false, lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L, lastError = null, lastResult = msg), statusMessage = msg) }
         }.onFailure { t ->
-            _state.update { it.copy(garmin = it.garmin.copy(lastError = t.message ?: "Sync failed"), errorMessage = t.message) }
+            _state.update { it.copy(garmin = it.garmin.copy(syncing = false, lastError = t.message ?: "Sync failed", lastResult = null), errorMessage = t.message) }
         }
     }
 
@@ -499,10 +506,11 @@ class SettingsController(
             _state.update { it.copy(statusMessage = "intervals.icu sync handler not attached") }
             return
         }
+        _state.update { it.copy(intervals = it.intervals.copy(syncing = true)) }
         action().onSuccess { msg ->
-            _state.update { it.copy(intervals = it.intervals.copy(lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L, lastError = null), statusMessage = msg) }
+            _state.update { it.copy(intervals = it.intervals.copy(syncing = false, lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L, lastError = null, lastResult = msg), statusMessage = msg) }
         }.onFailure { t ->
-            _state.update { it.copy(intervals = it.intervals.copy(lastError = t.message ?: "Sync failed"), errorMessage = t.message) }
+            _state.update { it.copy(intervals = it.intervals.copy(syncing = false, lastError = t.message ?: "Sync failed", lastResult = null), errorMessage = t.message) }
         }
     }
 

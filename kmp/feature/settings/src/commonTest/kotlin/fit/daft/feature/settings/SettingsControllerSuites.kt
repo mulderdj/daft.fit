@@ -226,6 +226,29 @@ object SettingsControllerSuites {
         riderScope.cancel()
     }
 
+    /** Sync now with a key still typed in seals it first, shows Syncing while it runs, then the result. */
+    suspend fun runSyncNowSavesTypedKeyFirstTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val riderScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())
+        val ctrl = Harness(store, replicaManager).createController(
+            garminSyncAction = { runCatching { started.complete(Unit); release.await(); "Garmin: 2 imported, 14 wellness days" } },
+            actionScope = riderScope,
+        )
+        ctrl.dispatch(SettingsIntent.SaveGarminCredentials("garmin-key", thenSync = true), riderScope)
+        started.await()
+        assertTrue(ctrl.state.value.garmin.connected, "the typed key is sealed before the sync starts")
+        assertTrue(ctrl.state.value.garmin.syncing)
+        release.complete(Unit)
+        val done = kotlinx.coroutines.withTimeout(5_000) { ctrl.state.first { !it.garmin.syncing && it.garmin.lastResult != null } }
+        assertEquals("Garmin: 2 imported, 14 wellness days", done.garmin.lastResult)
+        assertNull(done.garmin.lastError)
+        riderScope.cancel()
+    }
+
     suspend fun runRecoverAccountAndQuarantineTest(
         store: DaftStore,
         replicaManager: ReplicaDatabaseManager,

@@ -42,6 +42,10 @@ data class ConnectorUiStatus(
     val lastSyncAt: Long? = null,
     val lastError: String? = null,
     val twoWayPlanSync: Boolean = true,
+    /** A Sync now is running; the card shows "Syncing…" next to its buttons. */
+    val syncing: Boolean = false,
+    /** What the last Sync now brought in (e.g. "Garmin: 3 imported, 14 wellness days"). */
+    val lastResult: String? = null,
 )
 
 data class PhonePairingInfo(

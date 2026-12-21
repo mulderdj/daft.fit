@@ -454,11 +454,20 @@ class RiderScope internal constructor(
     )
 
     private suspend fun syncGarmin(): String = garminSync().let { r ->
+        refreshAfterSync()
         "Garmin: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days"
     }
 
     private suspend fun syncIntervals(): String = intervalsSync().let { r ->
+        refreshAfterSync()
         "intervals.icu: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days"
+    }
+
+    /** Synced rides, wellness and plan entries only reach Feed, Plan and Progress once they reload. */
+    private suspend fun refreshAfterSync() {
+        runCatching { feed.refresh() }
+        runCatching { plan.refresh() }
+        runCatching { progress.refresh() }
     }
 
     /** Background "sync" job: each connected service syncs on its own; one failing never blocks the other. */
@@ -467,6 +476,7 @@ class RiderScope internal constructor(
         var imported = 0
         if (garmin.status().connected) runCatching { imported += garminSync().activitiesImported }.onFailure { firstError = firstError ?: it }
         if (intervals.status().connected) runCatching { imported += intervalsSync().activitiesImported }.onFailure { firstError = firstError ?: it }
+        if (imported > 0) refreshAfterSync()
         firstError?.let { throw it }
         return imported
     }

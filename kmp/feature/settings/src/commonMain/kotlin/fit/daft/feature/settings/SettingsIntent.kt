@@ -31,10 +31,11 @@ sealed interface SettingsIntent {
     data class RejectSignRequest(val requestId: String) : SettingsIntent
 
     // Connectors & AI
-    data class SaveGarminCredentials(val apiKey: String, val expiresOn: String? = null) : SettingsIntent
+    /** [thenSync]: Sync now was pressed with a key still typed in, so seal it first, then sync. */
+    data class SaveGarminCredentials(val apiKey: String, val expiresOn: String? = null, val thenSync: Boolean = false) : SettingsIntent
     data object ClearGarminCredentials : SettingsIntent
     data object SyncGarminNow : SettingsIntent
-    data class SaveIntervalsCredentials(val apiKey: String, val athleteId: String = "0") : SettingsIntent
+    data class SaveIntervalsCredentials(val apiKey: String, val athleteId: String = "0", val thenSync: Boolean = false) : SettingsIntent
     data object ClearIntervalsCredentials : SettingsIntent
     data object SyncIntervalsNow : SettingsIntent
     data class ToggleIntervalsTwoWayPlanSync(val enabled: Boolean) : SettingsIntent
