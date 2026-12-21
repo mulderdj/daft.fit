@@ -1,0 +1,75 @@
+package fit.daft.app.shared
+
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import fit.daft.feature.settings.AiAccessGrantStore
+import fit.daft.hardware.audio.AudioOutput
+import fit.daft.hardware.ble.BleAdvertisement
+import fit.daft.hardware.ble.BleConnection
+import fit.daft.hardware.ble.BleRoleFilter
+import fit.daft.hardware.ble.BleTransport
+import fit.daft.hardware.gps.GpsProvider
+import fit.daft.hardware.tts.TtsEngine
+import fit.daft.hardware.wake.PlatformWakeLock
+import fit.daft.storage.backup.BackupFolder
+import fit.daft.storage.backup.DesktopBackupFolder
+import fit.daft.storage.db.PlatformStorageContext
+import fit.daft.storage.vault.InMemoryVaultKeyValue
+import fit.daft.storage.vault.PlatformSealer
+import fit.daft.storage.vault.VaultKeyValue
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import java.io.File
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/** Reversible stand-in for an OS keyring so tests can create a sealed identity. */
+@OptIn(ExperimentalEncodingApi::class)
+class FakeSealer : PlatformSealer {
+    override val kind: String = "fake-os-keyring"
+    override suspend fun isAvailable(): Boolean = true
+    override suspend fun seal(plaintext: String): String {
+        val raw = plaintext.encodeToByteArray()
+        return "SEALED:" + Base64.encode(ByteArray(raw.size) { i -> (raw[i].toInt() xor 0x5A).toByte() })
+    }
+    override suspend fun open(data: String): String {
+        require(data.startsWith("SEALED:")) { "Invalid sealed envelope" }
+        val d = Base64.decode(data.removePrefix("SEALED:"))
+        return ByteArray(d.size) { i -> (d[i].toInt() xor 0x5A).toByte() }.decodeToString()
+    }
+}
+
+class NoBleTransport : BleTransport {
+    override fun isAvailable(): Boolean = false
+    override fun scan(filter: BleRoleFilter): Flow<BleAdvertisement> = emptyFlow()
+    override suspend fun connect(deviceId: String, advertisedName: String?): BleConnection =
+        error("No Bluetooth in tests")
+}
+
+class TestPlatformServices(
+    val dir: File,
+    override val vaultStorage: VaultKeyValue = InMemoryVaultKeyValue(),
+    var clock: Long = 1_766_300_000_000L,
+) : PlatformAppServices {
+    val opened = ArrayList<String>()
+    override suspend fun pickImportFile(): PickedFile? = null
+    override suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean = false
+    override suspend fun pickBackupFolder(): String? = null
+    override suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean = false
+    override suspend fun importBackupFile(): PickedFile? = null
+    override suspend fun scanQrCode(): String? = null
+    override fun openExternalUri(uri: String) { opened += uri }
+    override val storageContext: PlatformStorageContext = PlatformStorageContext(File(dir, "db"))
+    override val sqliteDriver: SQLiteDriver = BundledSQLiteDriver()
+    override suspend fun sealers(): List<PlatformSealer> = listOf(FakeSealer())
+    override fun backupFolder(): BackupFolder = DesktopBackupFolder(File(dir, "backup"))
+    override fun bleTransport(): BleTransport = NoBleTransport()
+    override fun gpsProvider(): GpsProvider? = null
+    override fun audioOutput(): AudioOutput? = null
+    override fun ttsEngine(): TtsEngine? = null
+    override fun wakeLock(): PlatformWakeLock? = null
+    override fun httpClient(): HttpClient = HttpClient()
+    override val aiGrantStore: AiAccessGrantStore? = null
+    override fun nowMs(): Long = clock
+}

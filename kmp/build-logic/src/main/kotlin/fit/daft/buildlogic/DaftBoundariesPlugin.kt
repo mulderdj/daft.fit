@@ -57,6 +57,9 @@ class DaftBoundariesPlugin : Plugin<Project> {
             ":core:ai",
         )
 
+        // Only the app shells may pull several feature modules together (navigation + DI wiring).
+        val multiFeatureAllowed = setOf(":app:shared", ":app:android", ":app:desktop")
+
         root.subprojects.forEach { proj ->
             val path = proj.path
             val projectDeps = proj.configurations
@@ -69,6 +72,14 @@ class DaftBoundariesPlugin : Plugin<Project> {
                     cfg.dependencies.filterIsInstance<ProjectDependency>().map { cfg.name to it.path }
                 }
                 .distinct()
+
+            val featureDeps = projectDeps.map { it.second }.filter { it.startsWith(":feature:") }.toSet()
+            if (path !in multiFeatureAllowed && featureDeps.size > 1) {
+                violations += "$path: only ${multiFeatureAllowed.joinToString()} may depend on multiple :feature:* modules, found ${featureDeps.sorted().joinToString()}"
+            }
+            if (path == ":app:shared" && projectDeps.any { it.second.startsWith(":app:") }) {
+                violations += "$path: :app:shared must not depend on platform app modules"
+            }
 
             for ((cfgName, depPath) in projectDeps) {
                 when {

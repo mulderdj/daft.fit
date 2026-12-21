@@ -50,5 +50,6 @@ include(":feature:social")
 include(":feature:devices")
 include(":feature:settings")
 
+include(":app:shared")
 include(":app:android")
 include(":app:desktop")

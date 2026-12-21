@@ -1,25 +1,26 @@
 package fit.daft.desktop
 
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.room.Room
+import fit.daft.app.shared.AppContainer
+import fit.daft.app.shared.DaftApp
+import fit.daft.app.shared.DaftTabs
 import fit.daft.protocol.crypto.CryptoSmokeBackend
 import fit.daft.storage.db.DaftDatabase
 import fit.daft.storage.db.StorageSmokeCheck
-import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.FontSmokeCheck
 import fit.daft.ui.designsystem.SmokeCheckItem
-import fit.daft.ui.designsystem.SmokeCheckScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.awt.Font
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.nio.file.Files
 import kotlin.system.exitProcess
 
@@ -64,11 +65,47 @@ suspend fun runDesktopSmokeChecks(): List<SmokeCheckItem> {
     }
     results += awtFontResult
 
+    results += runAppContainerSmoke()
     return results
 }
 
+/**
+ * Boots the full AppContainer in a throwaway data directory: Room, vault, sealer probe, every
+ * feature controller, a rider switch and a background run. Never touches the rider's real data.
+ */
+suspend fun runAppContainerSmoke(): SmokeCheckItem {
+    val dir = Files.createTempDirectory("daft-kmp-app-smoke-").toFile()
+    val services = DesktopPlatformServices(dataDir = dir)
+    val container = AppContainer(services)
+    return try {
+        withContext(Dispatchers.Default) { withTimeout(60_000) {
+            val first = container.boot()
+            val sealers = services.sealers().map { it.kind }
+            first.feed.refresh()
+            val second = container.switchRider("smoke-2")
+            val back = container.switchRider(first.riderId)
+            val bg = container.runBackgroundJobs("timer")
+            val ok = second.riderId == "smoke-2" && back.riderId == "default" && File(dir, "db/store.db").exists()
+            SmokeCheckItem(
+                name = "AppContainer Boot",
+                passed = ok,
+                detail = "riders default→smoke-2→default, sealers=${sealers.ifEmpty { listOf("none (headless)") }}, " +
+                    "identity=${if (back.identity.publicKey() != null) "sealed" else "absent (no sealer)"}, bg=${bg.skipped ?: "ran"}",
+            )
+        } }
+    } catch (t: Throwable) {
+        SmokeCheckItem("AppContainer Boot", false, "${t::class.simpleName}: ${t.message}")
+    } finally {
+        container.close()
+        dir.deleteRecursively()
+    }
+}
+
+
+
 fun main(args: Array<String>) {
-    if ("--smoke" in args) {
+    val launch = DesktopCli.parse(args)
+    if (launch.smoke) {
         val results = runBlocking { runDesktopSmokeChecks() }
         results.forEach { item ->
             val tag = if (item.passed) "PASS" else "FAIL"
@@ -79,19 +116,31 @@ fun main(args: Array<String>) {
         exitProcess(if (allPassed) 0 else 1)
     }
 
+    val services = DesktopPlatformServices()
+    val container = AppContainer(services)
+    val timer = DesktopBackgroundTimer(container)
+    val aiBridge = DesktopAiBridge.create(container, services)
+
     application {
-        var results by remember { mutableStateOf<List<SmokeCheckItem>>(emptyList()) }
         LaunchedEffect(Unit) {
-            results = runDesktopSmokeChecks()
+            container.boot()
+            // CLI forwarding: links only open a preview; files are imported into the current rider.
+            for (link in launch.deepLinks) container.handleDeepLink(link)
+            for (file in launch.files) container.importFile(file.name, file.readBytes())
+            timer.start(container.appScope)
+            runCatching { aiBridge?.start() }
         }
         Window(
-            onCloseRequest = ::exitApplication,
-            title = "DAFT.fit KMP (Slice 0 Smoke)",
-            state = rememberWindowState(width = 720.dp, height = 640.dp),
+            onCloseRequest = {
+                timer.stop()
+                runCatching { aiBridge?.stop() }
+                container.close()
+                exitApplication()
+            },
+            title = "DAFT.fit",
+            state = rememberWindowState(width = 1280.dp, height = 800.dp),
         ) {
-            DaftTheme(darkTheme = true) {
-                SmokeCheckScreen(platformLabel = "Desktop JVM", items = results)
-            }
+            DaftApp(container = container, initialTab = if (launch.deepLinks.isEmpty()) DaftTabs.FEED else DaftTabs.YOU)
         }
     }
 }

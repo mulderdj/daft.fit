@@ -1,0 +1,67 @@
+package fit.daft.desktop
+
+import fit.daft.ai.bridge.AiGate
+import fit.daft.ai.bridge.AiSocketBridge
+import fit.daft.ai.coach.CoachContract
+import fit.daft.ai.coach.CoachToolDispatcher
+import fit.daft.ai.coach.RoomCoachSource
+import fit.daft.app.shared.AppContainer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * In-process coroutine timer for background sync and backups while the desktop app runs
+ * (Desktop has no OS job scheduler hook). Runs once shortly after start, then every N hours.
+ */
+class DesktopBackgroundTimer(
+    private val container: AppContainer,
+    private val firstDelayMs: Long = 60_000L,
+) {
+    private var job: Job? = null
+
+    fun start(scope: CoroutineScope) {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            delay(firstDelayMs)
+            while (isActive) {
+                runCatching { container.runBackgroundJobs(reason = "timer") }
+                val everyH = container.rider.value?.backgroundSettings?.getSettings()?.everyH ?: 3
+                delay(everyH.coerceIn(1, 24) * 3_600_000L)
+            }
+        }
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+    }
+}
+
+/**
+ * Local AI coach socket (Linux Unix domain socket, Java 21). Each tool call is checked against
+ * the grant's scopes by [AiGate] and answered from the active rider's own database only.
+ */
+object DesktopAiBridge {
+    fun isSupportedOs(): Boolean = System.getProperty("os.name").orEmpty().lowercase().contains("linux")
+
+    fun create(container: AppContainer, services: DesktopPlatformServices): AiSocketBridge? {
+        if (!isSupportedOs()) return null
+        val gate = AiGate(
+            grants = services.aiGrants,
+            ask = { tool, args, scopes, rider ->
+                val scope = container.rider.value
+                if (scope == null || scope.riderId != rider) {
+                    CoachContract.refusalJson("unavailable", "That athlete is not open in DAFT.fit right now")
+                } else {
+                    val source = RoomCoachSource(scope.store, scope::todayIso, services::nowMs)
+                    CoachToolDispatcher(source).call(tool, args, scopes)
+                }
+            },
+        )
+        return AiSocketBridge(dataDir = File(services.dataDir, "ai").toPath(), gate = gate)
+    }
+}

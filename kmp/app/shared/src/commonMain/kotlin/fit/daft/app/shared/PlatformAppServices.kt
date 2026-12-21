@@ -1,0 +1,74 @@
+package fit.daft.app.shared
+
+import androidx.sqlite.SQLiteDriver
+import fit.daft.feature.settings.AiAccessGrantStore
+import fit.daft.hardware.audio.AudioOutput
+import fit.daft.hardware.ble.BleTransport
+import fit.daft.hardware.gps.GpsProvider
+import fit.daft.hardware.tts.TtsEngine
+import fit.daft.hardware.wake.PlatformWakeLock
+import fit.daft.storage.backup.BackupFolder
+import fit.daft.storage.db.PlatformStorageContext
+import fit.daft.storage.vault.PlatformSealer
+import fit.daft.storage.vault.VaultKeyValue
+import fit.daft.protocol.CertificatePin
+import fit.daft.sync.phonelink.NativePhoneLink
+import fit.daft.sync.phonelink.PhoneTransport
+import io.ktor.client.HttpClient
+
+/** A file the rider picked through the platform's document picker. */
+class PickedFile(
+    val name: String,
+    val bytes: ByteArray,
+)
+
+/**
+ * Everything the shared shell needs from the platform. Android and Desktop implement this once;
+ * [AppContainer] wires it into every rider graph so navigation and DI live only in :app:shared.
+ *
+ * Pickers and launchers are suspend/fire-and-forget so the shared UI never blocks on platform UI.
+ */
+interface PlatformAppServices {
+    // --- Platform pickers / launchers ---
+    suspend fun pickImportFile(): PickedFile?
+    suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean
+    /** Lets the rider choose the backup folder; returns its label, or null if cancelled. */
+    suspend fun pickBackupFolder(): String?
+    suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean
+    suspend fun importBackupFile(): PickedFile?
+    suspend fun scanQrCode(): String?
+    fun openExternalUri(uri: String)
+
+    // --- Storage ---
+    val storageContext: PlatformStorageContext
+    val sqliteDriver: SQLiteDriver
+    /** App-level persistent key/value store backing the vault (identity, connectors, grants). */
+    val vaultStorage: VaultKeyValue
+    suspend fun sealers(): List<PlatformSealer>
+    fun backupFolder(): BackupFolder
+
+    // --- Hardware ---
+    fun bleTransport(): BleTransport
+    fun gpsProvider(): GpsProvider?
+    fun audioOutput(): AudioOutput?
+    fun ttsEngine(): TtsEngine?
+    fun wakeLock(): PlatformWakeLock?
+
+    // --- Networking / AI / phone link ---
+    fun httpClient(): HttpClient
+    val aiGrantStore: AiAccessGrantStore?
+    /** Phone side: serves this device's data to paired computers (Android). */
+    val phoneLinkServerFactory: (() -> NativePhoneLink)?
+        get() = null
+
+    /** Computer side: opens a certificate-pinned link to a paired phone (Desktop). */
+    val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport)?
+        get() = null
+
+    /** Name this device shows on the phone's pairing screen. */
+    val deviceName: String
+        get() = "DAFT.fit"
+
+    /** Current wall clock in ms (overridable in tests). */
+    fun nowMs(): Long
+}

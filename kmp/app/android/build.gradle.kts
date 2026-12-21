@@ -35,6 +35,19 @@ android {
         compose = true
     }
 
+    // Per-ABI APKs: MapLibre ships native .so files for every ABI, which made the universal
+    // release APK ~72 MB. Play gets the .aab (bundleRelease), which splits by ABI on its own.
+    splits {
+        abi {
+            // AGP cannot shrink resources for ABI splits and a bundle in one build (issuetracker 402800800);
+            // bundles split by ABI on Play anyway, so the APK splits are off whenever a bundle task runs.
+            isEnable = gradle.startParameter.taskNames.none { it.contains("bundle", ignoreCase = true) }
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -60,7 +73,20 @@ android {
 
 dependencies {
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+
+    implementation(project(":app:shared"))
+    implementation(project(":feature:ride"))
+    implementation(project(":feature:devices"))
+    implementation(project(":feature:training"))
+    implementation(project(":feature:analysis"))
+    implementation(project(":feature:social"))
+    implementation(project(":feature:settings"))
 
     implementation(project(":core:domain"))
     implementation(project(":core:fit"))
@@ -80,6 +106,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.sqlite.framework)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.work.testing)
     // Host JVM JNI library for running Android unit tests on the dev/CI host
     testImplementation(libs.secp256k1.kmp.jni.jvm)
 
