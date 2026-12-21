@@ -1,5 +1,9 @@
 package fit.daft.feature.settings
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -368,26 +372,38 @@ private fun AccountAndBackupsSection(
                     color = if (autoBackupPassphraseSet) colors.muted else colors.warnFill,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                DaftPillToggle(
-                    label = if (state.backup.enabled) "Auto Backup ON" else "Auto Backup OFF",
-                    selected = state.backup.enabled,
-                    onClick = { onIntent(SettingsIntent.UpdateBackupSchedule(!state.backup.enabled, state.backup.intervalHours)) },
-                )
+            // Auto backup is an on/off setting: a switch row, not a pill whose label flips.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(
+                        value = state.backup.enabled,
+                        role = Role.Switch,
+                        onValueChange = { on -> onIntent(SettingsIntent.UpdateBackupSchedule(on, state.backup.intervalHours)) },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Auto backup", style = MaterialTheme.typography.bodyMedium, color = colors.ink, modifier = Modifier.weight(1f))
+                Switch(checked = state.backup.enabled, onCheckedChange = null)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                OutlinedButton(onClick = onPickBackupFolder, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-                    Text("Pick Folder", color = colors.ink)
-                }
+            // The three actions wrap onto a second line on a narrow phone instead of squeezing.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+                verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+            ) {
                 Button(
                     onClick = { passphraseMode = BackupPassphraseMode.EXPORT },
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Export Backup")
+                    Text("Export Backup", maxLines = 1)
+                }
+                OutlinedButton(onClick = onPickBackupFolder, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
+                    Text("Pick Folder", color = colors.ink, maxLines = 1)
                 }
                 OutlinedButton(onClick = { passphraseMode = BackupPassphraseMode.IMPORT }, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-                    Text("Restore", color = colors.ink)
+                    Text("Restore", color = colors.ink, maxLines = 1)
                 }
             }
         }

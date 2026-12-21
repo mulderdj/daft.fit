@@ -32,7 +32,7 @@ import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftMetricTile
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftSectionHeader
-import fit.daft.ui.designsystem.DaftSegmentedControl
+import fit.daft.ui.designsystem.DaftChipSelect
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.DaftZoneBadge
@@ -115,12 +115,12 @@ fun ProgressScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Form & Health", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        DaftSegmentedControl(
+                        DaftChipSelect(
                             options = ProgressRange.entries,
                             selected = state.range,
                             onSelect = { onIntent(ProgressIntent.SetRange(it)) },
                             labelOf = { it.label },
-                            modifier = Modifier.width(if (windowSizeClass == DaftWindowSizeClass.COMPACT) 200.dp else 260.dp),
+                            contentDescription = "Range",
                         )
                     }
                     Spacer(Modifier.height(spacing.s2))

@@ -61,6 +61,7 @@ kotlin {
         val desktopTest by getting {
             dependencies {
                 implementation(compose.desktop.currentOs)
+                implementation(compose.desktop.uiTestJUnit4)
                 implementation(libs.sqlite.bundled)
                 implementation(libs.junit)
             }

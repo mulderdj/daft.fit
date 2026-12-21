@@ -1,5 +1,8 @@
 package fit.daft.feature.analysis
 
+import fit.daft.ui.designsystem.DaftConfirm
+import fit.daft.ui.designsystem.DaftMenuItem
+import fit.daft.ui.designsystem.DaftOverflowMenu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -335,54 +338,43 @@ private fun HeaderBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
-            verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
-        ) {
             if (summary != null) {
-                DaftPillToggle(
-                    label = "Share",
-                    selected = false,
-                    onClick = onShareRide,
-                    icon = DaftIcons.Share,
-                )
-                if (state.hasGps && state.hasSamples) {
-                    DaftPillToggle(
-                        label = "Create Segment",
-                        selected = false,
-                        onClick = onCreateSegment,
-                        icon = DaftIcons.LocationOn,
-                    )
+                IconButton(onClick = onShareRide) {
+                    Icon(DaftIcons.Share, contentDescription = "Share ride", tint = colors.ink)
                 }
-                if (state.hasRawFit) {
-                    DaftPillToggle(
-                        label = "Export FIT",
-                        selected = false,
-                        onClick = onExportFit,
-                        icon = DaftIcons.Download,
-                    )
-                }
-                if (state.canCrop) {
-                    DaftPillToggle(
-                        label = "Crop",
-                        selected = state.crop.isOpen,
-                        onClick = onCrop,
-                        icon = DaftIcons.Edit,
-                    )
-                }
-                DaftPillToggle(
-                    label = "Delete",
-                    selected = false,
-                    onClick = onDelete,
-                    icon = DaftIcons.Delete,
-                    accentColor = colors.danger,
+                DaftOverflowMenu(
+                    contentDescription = "More ride actions",
+                    items = analysisMenuItems(state, onCreateSegment, onExportFit, onCrop, onDelete),
                 )
             }
         }
     }
+}
+
+/** Secondary ride actions; Delete is last, in the danger colour, and asks first. */
+internal fun analysisMenuItems(
+    state: AnalysisUiState,
+    onCreateSegment: () -> Unit,
+    onExportFit: () -> Unit,
+    onCrop: () -> Unit,
+    onDelete: () -> Unit,
+): List<DaftMenuItem> = buildList {
+    if (state.hasGps && state.hasSamples) add(DaftMenuItem("Create segment", DaftIcons.LocationOn, onClick = onCreateSegment))
+    if (state.hasRawFit) add(DaftMenuItem("Export FIT", DaftIcons.Download, onClick = onExportFit))
+    if (state.canCrop) add(DaftMenuItem("Crop", DaftIcons.Edit, onClick = onCrop))
+    add(
+        DaftMenuItem(
+            label = "Delete ride",
+            icon = DaftIcons.Delete,
+            destructive = true,
+            confirm = DaftConfirm(
+                title = "Delete this ride?",
+                message = "The ride and its file are removed from this device. This cannot be undone.",
+                confirmLabel = "Delete",
+            ),
+            onClick = onDelete,
+        ),
+    )
 }
 
 @Composable
