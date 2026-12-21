@@ -266,6 +266,66 @@ class DaftStore(
     }
 
     /**
+     * Atomically removes an external ride and records its id (plus any absorbed duplicate ids)
+     * in `ignored_external_ids` so it is never re-imported, without touching `ride_summaries`.
+     */
+    suspend fun deleteExternalRideAndIgnoreAtomically(
+        idsToIgnore: List<String>,
+        externalRideId: String,
+        ignoredAt: Long = 0L,
+    ) {
+        requireOpen()
+        val uniqueIds = (idsToIgnore + externalRideId).filter { it.isNotBlank() }.distinct()
+        db.useWriterConnection { transactor ->
+            transactor.immediateTransaction {
+                db.externalRideDao().deleteById(externalRideId)
+                for (id in uniqueIds) {
+                    val rec = JsonObject(
+                        mapOf(
+                            "id" to JsonPrimitive(id),
+                            "ignoredAt" to JsonPrimitive(ignoredAt),
+                        ),
+                    )
+                    putRowInternal(STORE_IGNORED_EXTERNAL_IDS, rec, fitBlobOverride = null)
+                }
+            }
+        }
+        writeCount += 1L
+    }
+
+    /**
+     * Atomically deletes an own ride across `activities`, `ride_summaries`, `ride_intervals`,
+     * `ride_ratings`, and `hidden_rides`, optionally ignoring absorbed external ids.
+     */
+    suspend fun deleteOwnRideAtomically(
+        id: String,
+        ignoredExternalIds: List<String> = emptyList(),
+        ignoredAt: Long = 0L,
+    ) {
+        requireOpen()
+        val uniqueIgnored = ignoredExternalIds.filter { it.isNotBlank() }.distinct()
+        db.useWriterConnection { transactor ->
+            transactor.immediateTransaction {
+                db.activityDao().deleteById(id)
+                db.rideSummaryDao().deleteById(id)
+                db.rideIntervalsDao().deleteById(id)
+                db.rideRatingDao().deleteById(id)
+                db.hiddenRideDao().deleteById(id)
+                for (extId in uniqueIgnored) {
+                    val rec = JsonObject(
+                        mapOf(
+                            "id" to JsonPrimitive(extId),
+                            "ignoredAt" to JsonPrimitive(ignoredAt),
+                        ),
+                    )
+                    putRowInternal(STORE_IGNORED_EXTERNAL_IDS, rec, fitBlobOverride = null)
+                }
+            }
+        }
+        writeCount += 1L
+    }
+
+    /**
      * Drops oldest rows from `activities` beyond [keepLatest] while strictly
      * leaving `ride_summaries` untouched.
      */

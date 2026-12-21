@@ -162,6 +162,20 @@ class DaftBoundariesPlugin : Plugin<Project> {
                         }
                     }
 
+                    path == ":feature:training" -> {
+                        val allowed = setOf(
+                            ":core:domain",
+                            ":core:fit",
+                            ":core:training",
+                            ":core:storage",
+                            ":ui:designsystem",
+                            ":ui:charts",
+                        )
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :feature:training may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
                     path.startsWith(":feature:") -> {
                         if (depPath.startsWith(":feature:") && depPath != path) {
                             violations += "$path ($cfgName): feature modules must not depend on other feature modules ($depPath)"
