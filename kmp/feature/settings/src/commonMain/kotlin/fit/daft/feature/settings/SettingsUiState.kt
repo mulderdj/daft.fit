@@ -46,6 +46,16 @@ data class ConnectorUiStatus(
     val syncing: Boolean = false,
     /** What the last Sync now brought in (e.g. "Garmin: 3 imported, 14 wellness days"). */
     val lastResult: String? = null,
+    /** Garmin only: older history the rider asked for (range `3m`/`6m`/`1y`/`2y`/`all`) and how far it got. */
+    val history: ConnectorHistoryUi = ConnectorHistoryUi(),
+)
+
+data class ConnectorHistoryUi(
+    val range: String = "1y",
+    val from: String? = null,
+    val done: Boolean = false,
+    val activitiesOldest: String? = null,
+    val healthOldest: String? = null,
 )
 
 data class PhonePairingInfo(

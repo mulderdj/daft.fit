@@ -768,6 +768,7 @@ private fun ConnectorsAndAiSection(
                 serviceName = "Garmin",
                 onClear = { onIntent(SettingsIntent.ClearGarminCredentials) },
             )
+            if (state.garmin.connected) GarminHistoryBlock(state.garmin, onIntent)
         }
     }
 
@@ -876,6 +877,44 @@ private fun ConnectorsAndAiSection(
                     if (idx < state.aiGrants.lastIndex) HorizontalDivider(color = colors.line)
                 }
             }
+        }
+    }
+}
+
+/** Older Garmin history (Capacitor layout): how far back, Get history, and how far it got. */
+@Composable
+private fun GarminHistoryBlock(status: ConnectorUiStatus, onIntent: (SettingsIntent) -> Unit) {
+    val colors = DaftThemeTokens.colors
+    val h = status.history
+    var range by remember(h.range) { mutableStateOf(h.range) }
+    val ranges = listOf("3m", "6m", "1y", "2y", "all")
+    val labels = ranges.associateWith { daftString("connectors.history.$it") }
+    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
+        Text(daftString("connectors.historyHint"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+            DaftChipSelect(
+                options = ranges,
+                selected = range,
+                onSelect = { range = it },
+                labelOf = { labels.getValue(it) },
+                contentDescription = daftString("connectors.historyLabel"),
+            )
+            OutlinedButton(
+                onClick = { onIntent(SettingsIntent.GetGarminHistory(range)) },
+                enabled = !status.syncing,
+                shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
+                border = BorderStroke(1.dp, colors.borderControl),
+            ) { Text(daftString("connectors.historyGet"), color = colors.ink) }
+        }
+        val health = h.healthOldest
+        val activities = h.activitiesOldest
+        if (health != null && activities != null) {
+            val line = when {
+                h.from != null && h.done -> daftString("connectors.historyDone", mapOf("health" to health, "activities" to activities))
+                h.from != null -> daftString("connectors.historyBusy", mapOf("health" to health, "from" to h.from))
+                else -> daftString("connectors.historyNow", mapOf("health" to health, "activities" to activities))
+            }
+            Text(line, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         }
     }
 }

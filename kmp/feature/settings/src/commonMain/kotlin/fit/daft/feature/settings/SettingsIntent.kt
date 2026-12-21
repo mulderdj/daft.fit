@@ -39,6 +39,8 @@ sealed interface SettingsIntent {
     data object ClearIntervalsCredentials : SettingsIntent
     data object SyncIntervalsNow : SettingsIntent
     data class ToggleIntervalsTwoWayPlanSync(val enabled: Boolean) : SettingsIntent
+    /** Settings > Connectors > Get history: `3m`, `6m`, `1y`, `2y` or `all`. */
+    data class GetGarminHistory(val range: String) : SettingsIntent
     data object OpenCreateAiGrantDialog : SettingsIntent
     data object DismissCreateAiGrantDialog : SettingsIntent
     data class CreateAiGrant(val name: String, val scopes: List<String>) : SettingsIntent

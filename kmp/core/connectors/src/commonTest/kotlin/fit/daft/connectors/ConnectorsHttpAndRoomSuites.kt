@@ -228,6 +228,55 @@ object ConnectorsHttpAndRoomSuites {
         }
     }
 
+    /** Get history: activities back to the chosen day at once, health a few 28-day windows per sync, pausing between. */
+    fun runGarminHistoryBackfill(openDb: () -> DaftDatabase) = runTest {
+        val store = DaftStore(openDb())
+        try {
+            val vault = ConnectorVault(InMemoryVaultKeyValue(), listOf(FakeSealer()))
+            val nowMs = 1_750_000_000_000L
+            val jwt = makeJwt(nowMs / 1000L + 7200L)
+            val activityRanges = mutableListOf<String>()
+            val healthRanges = mutableListOf<String>()
+            val sleeps = mutableListOf<Long>()
+            val engine = StubHttpEngine { req, _ ->
+                val path = req.url.encodedPath
+                when {
+                    path.endsWith(GarminMappers.TOKEN_PATH) -> StubReply(body = """{"access_token":"$jwt"}""".encodeToByteArray())
+                    path.startsWith("/activitylist-service/") -> {
+                        activityRanges += "${req.url.parameters["startDate"]}..${req.url.parameters["endDate"]}"
+                        StubReply(body = "[]".encodeToByteArray())
+                    }
+                    path.startsWith("/usersummary-service/v2/") -> {
+                        healthRanges += "${req.url.parameters["startDate"]}..${req.url.parameters["endDate"]}"
+                        StubReply(body = "[]".encodeToByteArray())
+                    }
+                    else -> StubReply(body = "[]".encodeToByteArray())
+                }
+            }
+            val connector = GarminConnector(HttpClient(engine), vault, store, WellnessStore(store), now = { nowMs }, sleep = { sleeps += it })
+            connector.connect("garmin_personal_api_key_123", expiresOn = null)
+            connector.noteSyncedFrom("2026-06-01")
+            connector.setHistory("3m", today = "2026-06-15")
+            assertEquals("2026-03-16", connector.history("2026-06-01").from)
+
+            connector.backfillHistory("default", defaultOldest = "2026-06-01", manual = false)
+            assertEquals(listOf("2026-03-16..2026-06-01"), activityRanges)
+            assertEquals(listOf("2026-05-04..2026-05-31", "2026-04-06..2026-05-03", "2026-03-16..2026-04-05"), healthRanges)
+            assertEquals(listOf(1500L, 1500L), sleeps)
+            val h = connector.history("2026-06-01")
+            assertTrue(h.done)
+            assertEquals("2026-03-16", h.healthOldest)
+            assertEquals("2026-03-16", h.activitiesOldest)
+
+            // Done: the next sync asks Garmin for nothing older.
+            connector.backfillHistory("default", defaultOldest = "2026-06-01", manual = false)
+            assertEquals(1, activityRanges.size)
+            assertEquals(3, healthRanges.size)
+        } finally {
+            store.close()
+        }
+    }
+
     fun runIntervalsTwoWayPlanAndRetryAfterHttpDate(openDb: () -> DaftDatabase) = runTest {
         val db = openDb()
         val store = DaftStore(db)

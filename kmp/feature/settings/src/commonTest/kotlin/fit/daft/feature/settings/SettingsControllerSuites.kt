@@ -243,7 +243,10 @@ object SettingsControllerSuites {
         assertTrue(ctrl.state.value.garmin.connected, "the typed key is sealed before the sync starts")
         assertTrue(ctrl.state.value.garmin.syncing)
         release.complete(Unit)
-        val done = kotlinx.coroutines.withTimeout(5_000) { ctrl.state.first { !it.garmin.syncing && it.garmin.lastResult != null } }
+        // The sync runs on Dispatchers.Default: wait in real time, not the test's virtual time.
+        val done = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeout(5_000) { ctrl.state.first { !it.garmin.syncing && it.garmin.lastResult != null } }
+        }
         assertEquals("Garmin: 2 imported, 14 wellness days", done.garmin.lastResult)
         assertNull(done.garmin.lastError)
         riderScope.cancel()

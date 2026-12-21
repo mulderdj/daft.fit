@@ -17,7 +17,9 @@ import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.delay
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
+import kotlinx.datetime.minus
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -61,6 +63,14 @@ data class GarminStatus(
     val rateLimitedUntil: Long?,
     val lastSyncAt: Long?,
     val lastError: String?,
+)
+
+data class GarminHistory(
+    val range: String?,
+    val from: String?,
+    val done: Boolean,
+    val activitiesOldest: String,
+    val healthOldest: String,
 )
 
 data class GarminSyncResult(
@@ -609,6 +619,7 @@ class GarminConnector(
         fetchFitFiles: Boolean = true,
         ftp: Double = 200.0,
         weight: Double = 75.0,
+        includeWellness: Boolean = true,
     ): GarminSyncResult {
         val ignored = store.read(DaftStore.STORE_IGNORED_EXTERNAL_IDS)
             .mapNotNull { GarminMappers.str(it["id"]) }
@@ -675,26 +686,8 @@ class GarminConnector(
             }
 
             // 2. Wellness windows (precedence: manual > garmin > intervals)
-            for ((a, b) in GarminMappers.buildDateWindows(fromDay, toDay)) {
-                val q = "startDate=$a&endDate=$b"
-                val daysMap = GarminMappers.wellnessFrom(
-                    rider = rider,
-                    hrv = getJson("/hrv-service/hrv/daily/$a/$b", optional = true),
-                    daily = getJson("/usersummary-service/v2/dailysummaries?$q", optional = true),
-                    sleep = getJson("/sleep-service/sleep/dailySleepSummariesByDate?$q", optional = true),
-                    bodyBattery = getJson("/wellness-service/wellness/bodyBattery/reports/daily?$q", optional = true),
-                    stress = getJson("/usersummary-service/stats/stress/daily/$a/$b", optional = true),
-                    spo2 = getJson("/wellness-service/wellness/dailySpo2/$a/$b", optional = true),
-                    weight = getJson("/weight-service/weight/range/$a/$b?includeAll=true", optional = true),
-                    vo2 = getJson("/metrics-service/metrics/maxmet/daily/$a/$b", optional = true),
-                )
-                val saved = wellnessStore.upsertBatch(
-                    rider = rider,
-                    source = "garmin",
-                    days = daysMap.values,
-                    now = now(),
-                )
-                wellnessSaved += saved.size
+            if (includeWellness) {
+                for ((a, b) in GarminMappers.buildDateWindows(fromDay, toDay)) wellnessSaved += wellnessWindow(rider, a, b)
             }
 
             vault.updateMeta(
@@ -726,6 +719,122 @@ class GarminConnector(
         )
     }
 
+    /** Health data for one date window; returns how many days were saved. */
+    private suspend fun wellnessWindow(rider: String, a: String, b: String): Int {
+        val q = "startDate=$a&endDate=$b"
+        val daysMap = GarminMappers.wellnessFrom(
+            rider = rider,
+            hrv = getJson("/hrv-service/hrv/daily/$a/$b", optional = true),
+            daily = getJson("/usersummary-service/v2/dailysummaries?$q", optional = true),
+            sleep = getJson("/sleep-service/sleep/dailySleepSummariesByDate?$q", optional = true),
+            bodyBattery = getJson("/wellness-service/wellness/bodyBattery/reports/daily?$q", optional = true),
+            stress = getJson("/usersummary-service/stats/stress/daily/$a/$b", optional = true),
+            spo2 = getJson("/wellness-service/wellness/dailySpo2/$a/$b", optional = true),
+            weight = getJson("/weight-service/weight/range/$a/$b?includeAll=true", optional = true),
+            vo2 = getJson("/metrics-service/metrics/maxmet/daily/$a/$b", optional = true),
+        )
+        val saved = wellnessStore.upsertBatch(
+            rider = rider,
+            source = "garmin",
+            days = daysMap.values,
+            now = now(),
+        )
+        return saved.size
+    }
+
+    /** How far back the rider asked Garmin history to go, and how far it got. */
+    fun history(defaultOldest: String): GarminHistory {
+        val m = vault.getMeta(SERVICE)
+        fun str(k: String) = (m?.get(k) as? JsonPrimitive)?.contentOrNull
+        return GarminHistory(
+            range = str("historyRange"),
+            from = str("historyFrom"),
+            done = str("historyDone") == "true",
+            activitiesOldest = str("actOldest") ?: defaultOldest,
+            healthOldest = str("healthOldest") ?: defaultOldest,
+        )
+    }
+
+    /** Records how far back a regular sync reached, so history knows where to continue from. */
+    fun noteSyncedFrom(day: String) {
+        val m = vault.getMeta(SERVICE)
+        fun str(k: String) = (m?.get(k) as? JsonPrimitive)?.contentOrNull
+        vault.updateMeta(
+            SERVICE,
+            buildJsonObject {
+                if (str("actOldest").let { it == null || it > day }) put("actOldest", day)
+                if (str("healthOldest").let { it == null || it > day }) put("healthOldest", day)
+            },
+        )
+    }
+
+    /** Starts (or restarts) getting older history: `3m`, `6m`, `1y`, `2y` or `all`. */
+    fun setHistory(range: String, today: String) {
+        require(range in HISTORY_RANGES) { "Unknown history range" }
+        val days = HISTORY_RANGES.getValue(range)
+        val from = if (days == null) HISTORY_ALL_FROM else LocalDate.parse(today).minus(days, DateTimeUnit.DAY).toString()
+        vault.updateMeta(
+            SERVICE,
+            buildJsonObject {
+                put("historyRange", range)
+                put("historyFrom", from)
+                put("historyAll", days == null)
+                put("historyDone", false)
+                put("historyEmpty", 0)
+            },
+        )
+    }
+
+    /**
+     * One step of the history the rider asked for: activities back to that day at once, then health
+     * data a few 28-day windows at a time going back, with a pause between them so Garmin doesn't
+     * rate-limit the app. The rest continues with the next sync.
+     */
+    suspend fun backfillHistory(
+        rider: String,
+        defaultOldest: String,
+        manual: Boolean,
+        ftp: Double = 200.0,
+        weight: Double = 75.0,
+    ): GarminSyncResult {
+        val m = vault.getMeta(SERVICE) ?: return GarminSyncResult(0, 0, 0, 0)
+        fun str(k: String) = (m[k] as? JsonPrimitive)?.contentOrNull
+        val from = str("historyFrom") ?: return GarminSyncResult(0, 0, 0, 0)
+        if (str("historyDone") == "true") return GarminSyncResult(0, 0, 0, 0)
+        val all = str("historyAll") == "true"
+        var activities = 0
+        var skipped = 0
+        var fits = 0
+        val actOldest = str("actOldest") ?: defaultOldest
+        if (actOldest > from) {
+            val r = sync(rider, fromDay = from, toDay = actOldest, ftp = ftp, weight = weight, includeWellness = false)
+            activities = r.activitiesImported
+            skipped = r.activitiesSkipped
+            fits = r.fitFilesImported
+            vault.updateMeta(SERVICE, buildJsonObject { put("actOldest", from) })
+        }
+        var oldest = str("healthOldest") ?: defaultOldest
+        var empty = str("historyEmpty")?.toIntOrNull() ?: 0
+        var health = 0
+        val max = if (manual) HISTORY_WINDOWS_MANUAL else HISTORY_WINDOWS
+        var i = 0
+        while (i < max && oldest > from && !(all && empty >= HISTORY_EMPTY_STOP)) {
+            if (i > 0) (sleep ?: { ms -> delay(ms) })(HISTORY_PAUSE_MS)
+            val end = LocalDate.parse(oldest).minus(1, DateTimeUnit.DAY)
+            val start = maxOf(LocalDate.parse(from), end.minus(WINDOW_DAYS_HISTORY - 1, DateTimeUnit.DAY))
+            val saved = wellnessWindow(rider, start.toString(), end.toString())
+            health += saved
+            empty = if (saved > 0) 0 else empty + 1
+            oldest = start.toString()
+            vault.updateMeta(SERVICE, buildJsonObject { put("healthOldest", oldest); put("historyEmpty", empty) })
+            i++
+        }
+        if (oldest <= from || (all && empty >= HISTORY_EMPTY_STOP)) {
+            vault.updateMeta(SERVICE, buildJsonObject { put("historyDone", true) })
+        }
+        return GarminSyncResult(activities, skipped, fits, health)
+    }
+
     private fun encodePathSegment(raw: String): String =
         buildString(raw.length) {
             for (b in raw.encodeToByteArray()) {
@@ -744,6 +853,14 @@ class GarminConnector(
 
     companion object {
         const val SERVICE: String = "garmin"
+        /** Days back per history range (null = everything since [HISTORY_ALL_FROM]); same as the Capacitor app. */
+        val HISTORY_RANGES: Map<String, Int?> = linkedMapOf("3m" to 91, "6m" to 182, "1y" to 365, "2y" to 730, "all" to null)
+        const val HISTORY_ALL_FROM: String = "2000-01-01"
+        private const val HISTORY_WINDOWS = 3
+        private const val HISTORY_WINDOWS_MANUAL = 6
+        private const val HISTORY_EMPTY_STOP = 4
+        private const val HISTORY_PAUSE_MS = 1500L
+        private const val WINDOW_DAYS_HISTORY = 28
         private const val HEX = "0123456789ABCDEF"
     }
 }

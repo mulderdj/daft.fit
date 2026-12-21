@@ -342,6 +342,7 @@ class RiderScope internal constructor(
         phoneGrantStore = phoneGrants,
         signRequestProcessorFactory = signRequestProcessorFactory,
         garminSyncAction = { runCatching { syncGarmin() } },
+        garminHistoryAction = { range -> runCatching { getGarminHistory(range) } },
         intervalsSyncAction = { runCatching { syncIntervals() } },
         actionScope = scope,
         aiGrantStore = services.aiGrantStore,
@@ -443,8 +444,23 @@ class RiderScope internal constructor(
     private fun dayOffsetIso(days: Int): String =
         Instant.fromEpochMilliseconds(nowMs() + days * 86_400_000L).toLocalDateTime(timeZone).date.toString()
 
-    private suspend fun garminSync() =
-        garmin.sync(rider = riderId, fromDay = dayOffsetIso(-SYNC_WINDOW_DAYS), toDay = todayIso(), ftp = ftp, weight = weightKg)
+    private suspend fun garminSync(manual: Boolean = true): fit.daft.connectors.GarminSyncResult {
+        val from = dayOffsetIso(-SYNC_WINDOW_DAYS)
+        val recent = garmin.sync(rider = riderId, fromDay = from, toDay = todayIso(), ftp = ftp, weight = weightKg)
+        garmin.noteSyncedFrom(from)
+        // Older history the rider asked for (Settings > Connectors > Get history) continues a step per sync.
+        val older = garmin.backfillHistory(riderId, defaultOldest = from, manual = manual, ftp = ftp, weight = weightKg)
+        return recent.copy(
+            activitiesImported = recent.activitiesImported + older.activitiesImported,
+            wellnessDaysSaved = recent.wellnessDaysSaved + older.wellnessDaysSaved,
+        )
+    }
+
+    /** Settings > Connectors > Get history: how far back, then a sync that starts on it. */
+    private suspend fun getGarminHistory(range: String): String {
+        garmin.setHistory(range, todayIso())
+        return syncGarmin()
+    }
 
     private suspend fun intervalsSync() = intervals.sync(
         rider = riderId,
@@ -474,7 +490,7 @@ class RiderScope internal constructor(
     suspend fun syncConnectors(): Int {
         var firstError: Throwable? = null
         var imported = 0
-        if (garmin.status().connected) runCatching { imported += garminSync().activitiesImported }.onFailure { firstError = firstError ?: it }
+        if (garmin.status().connected) runCatching { imported += garminSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
         if (intervals.status().connected) runCatching { imported += intervalsSync().activitiesImported }.onFailure { firstError = firstError ?: it }
         if (imported > 0) refreshAfterSync()
         firstError?.let { throw it }

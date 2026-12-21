@@ -75,6 +75,7 @@ class SettingsController(
     private val signRequestProcessorFactory: ((approveDecision: () -> Boolean) -> SignRequestProcessor)? = null,
     private val regradeSignRequest: (suspend (SignRequest) -> Result<Proof>)? = null,
     private val garminSyncAction: (suspend () -> Result<String>)? = null,
+    private val garminHistoryAction: (suspend (String) -> Result<String>)? = null,
     private val intervalsSyncAction: (suspend () -> Result<String>)? = null,
     /** Long-lived scope for intents (connector syncs outlive the Settings screen); null = caller's scope. */
     private val actionScope: CoroutineScope? = null,
@@ -119,6 +120,7 @@ class SettingsController(
             stateLabel = if (garminMeta?.get("hasSecret")?.jsonPrimitive?.booleanOrNull == true) "Connected" else "Disconnected",
             lastSyncAt = garminMeta?.get("lastSyncAt")?.jsonPrimitive?.longOrNull,
             lastError = garminMeta?.get("lastError")?.jsonPrimitive?.contentOrNull,
+            history = garminHistory(),
         )
         val intervalsTwoWay = store.kvGet(INTERVALS_TWO_WAY_KV_KEY)?.toBooleanStrictOrNull() ?: true
         val intervalsStatus = ConnectorUiStatus(
@@ -254,6 +256,15 @@ class SettingsController(
                 }
             }
             SettingsIntent.SyncGarminNow -> runGarminSync()
+            is SettingsIntent.GetGarminHistory -> {
+                val action = garminHistoryAction
+                if (action == null) {
+                    _state.update { it.copy(statusMessage = "Garmin sync handler not attached") }
+                } else {
+                    _state.update { it.copy(garmin = it.garmin.copy(history = it.garmin.history.copy(range = intent.range))) }
+                    runGarminSync { action(intent.range) }
+                }
+            }
             is SettingsIntent.SaveIntervalsCredentials -> {
                 saveIntervalsCredentials(intent.apiKey, intent.athleteId)
                 if (intent.thenSync && _state.value.intervals.connected) runIntervalsSync()
@@ -488,16 +499,29 @@ class SettingsController(
         }
     }
 
-    private suspend fun runGarminSync() {
-        val action = garminSyncAction ?: run {
+    /** Garmin history fields from the connector's metadata. */
+    private fun garminHistory(): ConnectorHistoryUi {
+        val m = connectorVault.getMeta("garmin")
+        fun str(k: String) = m?.get(k)?.jsonPrimitive?.contentOrNull
+        return ConnectorHistoryUi(
+            range = str("historyRange") ?: "1y",
+            from = str("historyFrom"),
+            done = str("historyDone") == "true",
+            activitiesOldest = str("actOldest"),
+            healthOldest = str("healthOldest"),
+        )
+    }
+
+    private suspend fun runGarminSync(override: (suspend () -> Result<String>)? = null) {
+        val action = override ?: garminSyncAction ?: run {
             _state.update { it.copy(statusMessage = "Garmin sync handler not attached") }
             return
         }
         _state.update { it.copy(garmin = it.garmin.copy(syncing = true)) }
         action().onSuccess { msg ->
-            _state.update { it.copy(garmin = it.garmin.copy(syncing = false, lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L, lastError = null, lastResult = msg), statusMessage = msg) }
+            _state.update { it.copy(garmin = it.garmin.copy(syncing = false, lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L, lastError = null, lastResult = msg, history = garminHistory()), statusMessage = msg) }
         }.onFailure { t ->
-            _state.update { it.copy(garmin = it.garmin.copy(syncing = false, lastError = t.message ?: "Sync failed", lastResult = null), errorMessage = t.message) }
+            _state.update { it.copy(garmin = it.garmin.copy(syncing = false, lastError = t.message ?: "Sync failed", lastResult = null, history = garminHistory()), errorMessage = t.message) }
         }
     }
 
