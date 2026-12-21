@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.background.Notifier
 import fit.daft.feature.ride.RideIntent
 import fit.daft.feature.settings.SettingsController
 import fit.daft.hardware.audio.SoundController
@@ -128,6 +129,18 @@ class AppContainer(
         val seed = store.kvGet(SettingsController.SEED_COLOR_KV_KEY)?.toLongOrNull()
         _theme.value = ThemeState(mode, seed)
     }
+
+    private val _openRequest = MutableStateFlow<String?>(null)
+
+    /** An in-app page a notification tap asked for (`plan`, `challenges`, `settings/...`); DaftApp consumes it. */
+    val openRequest: StateFlow<String?> = _openRequest.asStateFlow()
+
+    /** Opens a notification's target: in-app pages only, anything else is dropped. */
+    fun openTarget(open: String?) {
+        _openRequest.value = Notifier.sanitizeOpen(open) ?: return
+    }
+
+    fun consumeOpenRequest(): String? = _openRequest.value.also { _openRequest.value = null }
 
     /**
      * Routes a `daftfit://` link to a preview only. It never joins, pairs or follows by itself:

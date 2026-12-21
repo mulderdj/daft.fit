@@ -1,5 +1,12 @@
 package fit.daft.app.shared
 
+import fit.daft.training.model.SimpleWorkoutMeta
+import fit.daft.training.model.SimpleWorkoutInterval
+import fit.daft.training.model.SimpleWorkout
+import fit.daft.training.model.PlanEntry
+import fit.daft.sync.background.NotifyStore
+import fit.daft.sync.background.NotifySettings
+import fit.daft.sync.background.BackgroundJobRunner
 import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.feature.ride.RideController
 import fit.daft.feature.ride.RideIntent
@@ -213,5 +220,48 @@ class AppContainerTest {
 
         val next = container.switchRider("second")
         assertFalse(next.autoBackupPassphraseSet.value, "a new rider graph starts without a passphrase")
+    }
+
+    @Test
+    fun allSevenBackgroundJobsAreRegisteredAndTheReminderStaysWithItsRider() = runBlocking {
+        val rider = container.boot()
+        val run = container.runBackgroundJobs("android")
+        assertTrue(run.ran, "run: $run")
+        assertEquals(BackgroundJobRunner.JOBS, run.jobs.map { it.name })
+        assertEquals(emptyList(), run.jobs.filter { it.skipped == "unregistered" }.map { it.name }, "0 unregistered jobs")
+        // No backup passphrase this session: the backup job skips cleanly, it doesn't error.
+        assertTrue(run.jobs.first { it.name == "backup" }.ok)
+
+        val workout = SimpleWorkout(meta = SimpleWorkoutMeta(name = "Sweet spot"), intervals = listOf(SimpleWorkoutInterval(duration = 1800.0, power = 0.9)))
+        rider.repo.savePlanEntry(PlanEntry(id = "today", day = rider.todayIso(), workout = workout))
+        rider.notifyStore.setSettings(NotifySettings(reminderAt = "00:00"))
+        container.runBackgroundJobs("reminder")
+        container.runBackgroundJobs("reminder")
+        val told = services.shownNotifications.single()
+        assertEquals("Today: Sweet spot", told.title, "rendered in the rider's language")
+        assertEquals("30 min · 41 TSS", told.body)
+        assertEquals("plan", told.open)
+
+        // A second rider has its own plan, switches and seen ledger: nothing of the first leaks in.
+        val second = container.switchRider("second")
+        second.notifyStore.setSettings(NotifySettings(reminderAt = "00:00"))
+        val secondRun = container.runBackgroundJobs("reminder")
+        assertTrue(secondRun.ran)
+        assertEquals(1, services.shownNotifications.size)
+        assertNotNull(services.vaultStorage.getItem(NotifyStore.SEEN_KEY), "default rider's ledger: bare key")
+        assertNull(services.vaultStorage.getItem("rider:second:${NotifyStore.SEEN_KEY}"), "second rider told nothing")
+        assertNotNull(services.vaultStorage.getItem("rider:second:${NotifyStore.SETTINGS_KEY}"))
+        Unit
+    }
+
+    @Test
+    fun notificationTapOpensAnInAppPageOnly() {
+        container.openTarget("daftfit://circle?join=1")
+        assertNull(container.openRequest.value)
+        container.openTarget("challenges")
+        assertEquals("challenges", container.consumeOpenRequest())
+        assertEquals(DaftTabs.YOU, tabForTarget("challenges"))
+        assertEquals(DaftTabs.SETTINGS, tabForTarget("settings/account"))
+        assertNull(container.openRequest.value)
     }
 }

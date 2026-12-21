@@ -1,5 +1,23 @@
 package fit.daft.app.shared
 
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.training.model.RideSummary
+import fit.daft.training.model.PlanEntry
+import fit.daft.sync.social.ChallengeGraderAdapters
+import fit.daft.sync.background.NotifyingJobsData
+import fit.daft.sync.background.NotifyingJobs
+import fit.daft.sync.background.NotifyStore
+import fit.daft.sync.background.Notifier
+import fit.daft.sync.background.EarnedMedal
+import fit.daft.sync.background.ChallengeInfo
+import fit.daft.sync.background.ChallengeGrading
+import fit.daft.sync.background.BgJobContext
+import fit.daft.protocol.grading.GradeAthlete
+import fit.daft.protocol.DateWindow
+import fit.daft.protocol.BlockSpec
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -209,14 +227,28 @@ class RiderScope internal constructor(
         connectorVault = connectorVault,
         nowMs = nowMs,
     )
+    /** Per-rider notification switches, seen ledger and job state (rider-scoped vault keys). */
+    val notifyStore: NotifyStore = NotifyStore(vault)
+    val notifier: Notifier = Notifier(
+        store = notifyStore,
+        sink = services.notificationSink(),
+        localize = { key, params -> DaftStrings.t(key, params, localeController.locale) },
+    )
+    val notifyingJobs: NotifyingJobs = NotifyingJobs(
+        data = RiderJobsData(),
+        store = notifyStore,
+        notifier = notifier,
+        nowMs = nowMs,
+        timeZone = { timeZone },
+    )
     val backgroundJobs: BackgroundJobRunner = BackgroundJobRunner(
         kv = vault,
         settingsStore = backgroundSettings,
-        jobs = mapOf(
-            "sync" to { syncConnectors() },
+        jobs = mapOf<String, suspend BgJobContext.() -> Unit>(
+            "sync" to { report("rides", syncConnectors()) },
             "circles" to { sharing.flush() },
-            "backup" to { scheduledBackup.runIfDue() },
-        ),
+            "backup" to { report("written", scheduledBackup.runIfDue() != null) },
+        ) + notifyingJobs.asMap(),
         riderReady = { identity.publicKey() != null },
         clockMs = nowMs,
     )
@@ -373,23 +405,103 @@ class RiderScope internal constructor(
     private fun dayOffsetIso(days: Int): String =
         Instant.fromEpochMilliseconds(nowMs() + days * 86_400_000L).toLocalDateTime(timeZone).date.toString()
 
-    private suspend fun syncGarmin(): String {
-        val r = garmin.sync(rider = riderId, fromDay = dayOffsetIso(-SYNC_WINDOW_DAYS), toDay = todayIso(), ftp = ftp, weight = weightKg)
-        return "Garmin: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days"
+    private suspend fun garminSync() =
+        garmin.sync(rider = riderId, fromDay = dayOffsetIso(-SYNC_WINDOW_DAYS), toDay = todayIso(), ftp = ftp, weight = weightKg)
+
+    private suspend fun intervalsSync() = intervals.sync(
+        rider = riderId,
+        oldestDay = dayOffsetIso(-SYNC_WINDOW_DAYS),
+        newestDay = todayIso(),
+        syncPlan = store.kvGet(SettingsController.INTERVALS_TWO_WAY_KV_KEY)?.toBooleanStrictOrNull() ?: true,
+    )
+
+    private suspend fun syncGarmin(): String = garminSync().let { r ->
+        "Garmin: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days"
     }
 
-    private suspend fun syncIntervals(): String {
-        val twoWay = store.kvGet(SettingsController.INTERVALS_TWO_WAY_KV_KEY)?.toBooleanStrictOrNull() ?: true
-        val r = intervals.sync(rider = riderId, oldestDay = dayOffsetIso(-SYNC_WINDOW_DAYS), newestDay = todayIso(), syncPlan = twoWay)
-        return "intervals.icu: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days"
+    private suspend fun syncIntervals(): String = intervalsSync().let { r ->
+        "intervals.icu: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days"
     }
 
     /** Background "sync" job: each connected service syncs on its own; one failing never blocks the other. */
-    suspend fun syncConnectors() {
+    suspend fun syncConnectors(): Int {
         var firstError: Throwable? = null
-        if (garmin.status().connected) runCatching { syncGarmin() }.onFailure { firstError = firstError ?: it }
-        if (intervals.status().connected) runCatching { syncIntervals() }.onFailure { firstError = firstError ?: it }
+        var imported = 0
+        if (garmin.status().connected) runCatching { imported += garminSync().activitiesImported }.onFailure { firstError = firstError ?: it }
+        if (intervals.status().connected) runCatching { imported += intervalsSync().activitiesImported }.onFailure { firstError = firstError ?: it }
         firstError?.let { throw it }
+        return imported
+    }
+
+    /** The rider's data for the plan / challenges / reminder / notify jobs. */
+    private inner class RiderJobsData : NotifyingJobsData {
+        override suspend fun summaries(): List<RideSummary> = repo.ownSummaries() + repo.externalRides()
+        override suspend fun planEntries(): List<PlanEntry> = repo.planEntries()
+
+        override suspend fun linkRide(entry: PlanEntry, rideId: String) {
+            repo.savePlanEntry(entry.copy(rideId = rideId, updatedAt = nowMs(), dirty = true))
+        }
+
+        override fun challenges(): List<ChallengeInfo> = challenges.listChallenges().map { c ->
+            val block = c.spec?.block
+            ChallengeInfo(
+                coordinate = c.coordinate,
+                title = c.rules.title,
+                hasBests = c.version == 2 && (block is BlockSpec.Segment || block is BlockSpec.BestEffort),
+                lowerIsBetter = block is BlockSpec.Segment || (block is BlockSpec.BestEffort && block.metric == "run_distance_s"),
+                endsOn = (c.spec?.window as? DateWindow.Dates)?.to,
+            )
+        }
+
+        override fun ftp(): Double = ftp
+
+        /** Grades the held per-ride challenges over the recent rides that have their .fit here. */
+        override suspend fun gradeChallenges(): ChallengeGrading {
+            val held = challenges.listChallenges().filter { c ->
+                val kind = c.spec?.block?.kind
+                c.spec == null || kind == "segment" || kind == "best_effort" || kind == "workout"
+            }
+            if (held.isEmpty()) return ChallengeGrading()
+            val since = dayOffsetIso(-GRADE_WINDOW_DAYS)
+            val rides = repo.ownSummaries().filter { !it.hidden && it.day >= since }
+                .sortedByDescending { it.start }
+                .take(GRADE_MAX_RIDES)
+                .mapNotNull { s -> store.getActivityFitBlob(s.id)?.let { s.id to it } }
+            val athlete = GradeAthlete(ftp = ftp, weight = weightKg)
+            val best = HashMap<String, Double?>()
+            val medals = HashMap<String, String>()
+            for ((id, bytes) in rides) {
+                val input = runCatching { gradeInputOf(bytes, id) }.getOrNull() ?: continue
+                for (c in held) {
+                    val (medal, value) = runCatching {
+                        val spec = c.spec
+                        if (spec != null) {
+                            ChallengeGraderAdapters.gradeRideV2(input, bytes, c.rules.sport, spec, athlete).let { it.medal to it.value }
+                        } else {
+                            ChallengeGraderAdapters.gradeRideV1(input, bytes, c.rules, athlete).let { g ->
+                                (if (g.pass) g.proof.medal else null) to null
+                            }
+                        }
+                    }.getOrNull() ?: continue
+                    val lower = c.spec?.block.let { it is BlockSpec.Segment || (it is BlockSpec.BestEffort && it.metric == "run_distance_s") }
+                    if (value != null && value.isFinite()) {
+                        val cur = best[c.coordinate]
+                        if (cur == null || (if (lower) value < cur else value > cur)) best[c.coordinate] = value
+                    }
+                    if (medal != null && MEDAL_ORDER.indexOf(medal) > MEDAL_ORDER.indexOf(medals[c.coordinate])) medals[c.coordinate] = medal
+                }
+            }
+            val ledger = notifyStore.state().let { st ->
+                (st["challengeMedals"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+            }
+            val newly = medals.map { (coord, medal) -> EarnedMedal(coord, medal) }.filter { "${it.coordinate}:${it.medal}" !in ledger }
+            if (newly.isNotEmpty()) {
+                notifyStore.setState(
+                    mapOf("challengeMedals" to JsonArray((ledger + newly.map { "${it.coordinate}:${it.medal}" }).map(::JsonPrimitive))),
+                )
+            }
+            return ChallengeGrading(newlyEarned = newly, progress = best)
+        }
     }
 
     /** Runs the rider's background jobs (WorkManager on Android, coroutine timer on Desktop). */
@@ -452,5 +564,9 @@ class RiderScope internal constructor(
 
     companion object {
         const val SYNC_WINDOW_DAYS: Int = 14
+        /** Challenge grading looks at the own rides of these last days, newest first, at most [GRADE_MAX_RIDES]. */
+        const val GRADE_WINDOW_DAYS: Int = 60
+        const val GRADE_MAX_RIDES: Int = 30
+        private val MEDAL_ORDER: List<String?> = listOf(null, "bronze", "silver", "gold", "signature")
     }
 }

@@ -33,6 +33,7 @@ open class DaftApplication : Application() {
         super.onCreate()
         services = createServices()
         container = AppContainer(services)
+        services.notifyLocale = { container.localeController.locale }
         checkLegacyCapacitorData()
         container.appScope.launch {
             val rider = runCatching { container.boot() }.getOrElse {
@@ -44,7 +45,19 @@ open class DaftApplication : Application() {
                 if (bg.on) DaftBackgroundWorker.schedule(this@DaftApplication, bg.everyH) else DaftBackgroundWorker.cancel(this@DaftApplication)
             }.onFailure { Log.w(TAG, "background work not scheduled: ${it::class.simpleName}") }
         }
+        // Each rider's reminder at their own time: re-scheduled whenever the active rider changes.
+        container.appScope.launch {
+            container.rider.filterNotNull().collect { scheduleReminder() }
+        }
         connectRideService()
+    }
+
+    /** Schedules the active rider's workout reminder at their reminder time (next occurrence). */
+    fun scheduleReminder() {
+        val rider = container.rider.value ?: return
+        runCatching {
+            DaftBackgroundWorker.scheduleReminder(this, rider.riderId, rider.notifyStore.settings().reminderAt)
+        }.onFailure { Log.w(TAG, "reminder not scheduled: ${it::class.simpleName}") }
     }
 
     /** Platform services; host unit tests override this to swap the SQLite driver and sealer. */

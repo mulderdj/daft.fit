@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.background.NotificationSink
+import fit.daft.sync.background.NotifyPermission
+import fit.daft.sync.background.SystemNotification
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import fit.daft.feature.settings.AiAccessGrantStore
@@ -76,5 +79,12 @@ class TestPlatformServices(
     override fun wakeLock(): PlatformWakeLock? = null
     override fun httpClient(): HttpClient = HttpClient()
     override val aiGrantStore: AiAccessGrantStore? = null
+    /** Every notification the background jobs showed. */
+    val shownNotifications = ArrayList<SystemNotification>()
+    override fun notificationSink(): NotificationSink = object : NotificationSink {
+        override fun permission() = NotifyPermission.GRANTED
+        override suspend fun show(notification: SystemNotification): Boolean = shownNotifications.add(notification)
+    }
+
     override fun nowMs(): Long = clock
 }

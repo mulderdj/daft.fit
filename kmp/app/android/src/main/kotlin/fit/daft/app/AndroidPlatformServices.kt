@@ -1,5 +1,8 @@
 package fit.daft.app
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.ui.designsystem.i18n.DaftLocale
+import fit.daft.sync.background.NotificationSink
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -149,6 +152,19 @@ class AndroidPlatformServices(
             bridge?.requestPermission(permission) ?: false
         }
     }
+
+    /** The rider's language for the notification channel names (set once the container exists). */
+    @Volatile
+    var notifyLocale: () -> DaftLocale = { DaftLocale.EN }
+
+    val notifications: AndroidNotificationSink by lazy {
+        AndroidNotificationSink(context.applicationContext) { kind ->
+            val locale = notifyLocale()
+            DaftStrings.t("notify.kind.${kind.id}", locale = locale) to DaftStrings.t("notify.kind.${kind.id}.hint", locale = locale)
+        }
+    }
+
+    override fun notificationSink(): NotificationSink = notifications
 
     override fun nowMs(): Long = System.currentTimeMillis()
 

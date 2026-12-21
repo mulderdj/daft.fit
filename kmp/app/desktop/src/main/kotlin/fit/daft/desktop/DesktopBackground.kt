@@ -20,17 +20,29 @@ import java.io.File
 class DesktopBackgroundTimer(
     private val container: AppContainer,
     private val firstDelayMs: Long = 60_000L,
+    private val reminderFirstDelayMs: Long = 30_000L,
 ) {
     private var job: Job? = null
+
+    private var reminderJob: Job? = null
 
     fun start(scope: CoroutineScope) {
         if (job?.isActive == true) return
         job = scope.launch {
             delay(firstDelayMs)
             while (isActive) {
+                // "timer" runs every job except the reminder, which has its own minute tick below.
                 runCatching { container.runBackgroundJobs(reason = "timer") }
                 val everyH = container.rider.value?.backgroundSettings?.getSettings()?.everyH ?: 3
                 delay(everyH.coerceIn(1, 24) * 3_600_000L)
+            }
+        }
+        // The workout reminder, checked each minute like the web app (told once a day per rider).
+        reminderJob = scope.launch {
+            delay(reminderFirstDelayMs)
+            while (isActive) {
+                runCatching { container.runBackgroundJobs(reason = "reminder") }
+                delay(60_000L)
             }
         }
     }
@@ -38,6 +50,8 @@ class DesktopBackgroundTimer(
     fun stop() {
         job?.cancel()
         job = null
+        reminderJob?.cancel()
+        reminderJob = null
     }
 }
 

@@ -11,6 +11,9 @@ sealed interface IncomingAction {
 
     /** A `.fit/.gpx/.tcx/.zwo` file opened or shared into the app. */
     data class ImportFile(val uri: Uri, val nameHint: String?) : IncomingAction
+
+    /** A tap on one of the app's notifications: opens an in-app page, nothing else. */
+    data class OpenTarget(val open: String?) : IncomingAction
 }
 
 object IncomingIntentRouter {
@@ -20,6 +23,7 @@ object IncomingIntentRouter {
     fun route(intent: Intent?): IncomingAction? {
         if (intent == null) return null
         return when (intent.action) {
+            AndroidNotificationSink.ACTION_OPEN -> IncomingAction.OpenTarget(intent.getStringExtra(AndroidNotificationSink.EXTRA_OPEN))
             Intent.ACTION_VIEW -> {
                 val data = intent.data ?: return null
                 when {

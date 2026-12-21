@@ -1,5 +1,6 @@
 package fit.daft.desktop
 
+import fit.daft.sync.background.NotificationSink
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import fit.daft.ai.bridge.AiGrants
@@ -128,6 +129,15 @@ class DesktopPlatformServices(
     override val aiGrantStore: AiAccessGrantStore = DesktopAiAccessGrantStore(aiGrants)
     override val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport) = { pin -> PinnedWssClient().connect(pin) }
     override val deviceName: String = "DAFT.fit on ${System.getProperty("os.name") ?: "desktop"}"
+    /** Tray balloons where there is a tray; an in-app queue otherwise (headless included). */
+    val notifications: DesktopNotificationSink = DesktopNotificationSink(onOpen = { open -> notificationOpened(open) })
+
+    /** Set by Main once the container exists: a tray-balloon click opens its in-app page. */
+    @Volatile
+    var notificationOpened: (String?) -> Unit = {}
+
+    override fun notificationSink(): NotificationSink = notifications
+
     override fun nowMs(): Long = System.currentTimeMillis()
 
     companion object {

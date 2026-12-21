@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
                     .onSuccess(::toast)
                     .onFailure { toast(it.message ?: "Import failed") }
             }
+            is IncomingAction.OpenTarget -> app.container.openTarget(action.open)
             null -> Unit
         }
     }

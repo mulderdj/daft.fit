@@ -1,5 +1,7 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.background.NoNotificationSink
+import fit.daft.sync.background.NotificationSink
 import androidx.sqlite.SQLiteDriver
 import fit.daft.feature.settings.AiAccessGrantStore
 import fit.daft.hardware.audio.AudioOutput
@@ -64,6 +66,9 @@ interface PlatformAppServices {
     /** Computer side: opens a certificate-pinned link to a paired phone (Desktop). */
     val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport)?
         get() = null
+
+    /** System notifications for the background jobs (reminder, challenges, sync summary). */
+    fun notificationSink(): NotificationSink = NoNotificationSink
 
     /** Name this device shows on the phone's pairing screen. */
     val deviceName: String

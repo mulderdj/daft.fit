@@ -93,6 +93,11 @@ private fun DaftAppContent(
     val services = container.services
     val ui = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(initialTab) }
+    val openRequest by container.openRequest.collectAsState()
+    LaunchedEffect(openRequest) {
+        val open = container.consumeOpenRequest() ?: return@LaunchedEffect
+        tabForTarget(open)?.let { tab = it }
+    }
     var openRideId by remember(rider) { mutableStateOf<String?>(null) }
     var devicesOpen by remember(rider) { mutableStateOf(false) }
 
@@ -266,4 +271,14 @@ private fun DaftAppContent(
             )
         }
     }
+}
+
+/** The tab a notification target lives on (`circles`/`feed` -> Feed, `challenges` -> You, ...). */
+internal fun tabForTarget(open: String): String? = when {
+    open == "circles" || open == "feed" -> DaftTabs.FEED
+    open == "plan" -> DaftTabs.PLAN
+    open == "progress" -> DaftTabs.PROGRESS
+    open == "challenges" || open == "you" -> DaftTabs.YOU
+    open == "settings" || open.startsWith("settings/") -> DaftTabs.SETTINGS
+    else -> null
 }

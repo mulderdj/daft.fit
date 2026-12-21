@@ -118,6 +118,7 @@ fun main(args: Array<String>) {
 
     val services = DesktopPlatformServices()
     val container = AppContainer(services)
+    services.notificationOpened = container::openTarget
     val timer = DesktopBackgroundTimer(container)
     val aiBridge = DesktopAiBridge.create(container, services)
 
@@ -134,6 +135,7 @@ fun main(args: Array<String>) {
             onCloseRequest = {
                 timer.stop()
                 runCatching { aiBridge?.stop() }
+                services.notifications.close()
                 container.close()
                 exitApplication()
             },
