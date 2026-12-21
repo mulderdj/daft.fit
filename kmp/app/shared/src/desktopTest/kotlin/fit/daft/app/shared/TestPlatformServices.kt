@@ -56,7 +56,12 @@ class TestPlatformServices(
     override suspend fun pickImportFile(): PickedFile? = null
     override suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean = false
     override suspend fun pickBackupFolder(): String? = null
-    override suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean = false
+    /** Last backup handed to the "save" dialog. */
+    var exportedBackup: ByteArray? = null
+    override suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean {
+        exportedBackup = bytes
+        return true
+    }
     override suspend fun importBackupFile(): PickedFile? = null
     override suspend fun scanQrCode(): String? = null
     override fun openExternalUri(uri: String) { opened += uri }

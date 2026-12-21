@@ -98,6 +98,7 @@ private fun DaftAppContent(
 
     val rideState by rider.ride.state.collectAsState()
     val devicesState by rider.devices.state.collectAsState()
+    val autoBackupPassphraseSet by rider.autoBackupPassphraseSet.collectAsState()
     val feedState by rider.feed.state.collectAsState()
     val planState by rider.plan.state.collectAsState()
     val progressState by rider.progress.state.collectAsState()
@@ -201,15 +202,16 @@ private fun DaftAppContent(
                             rider.settings.load()
                         }
                     },
-                    onExportBackup = {
-                        ui.launch { report(container.exportBackup()) }
+                    onExportBackup = { passphrase, useForAutoBackup ->
+                        ui.launch { report(container.exportBackup(passphrase, useForAutoBackup)) }
                     },
-                    onImportBackup = {
+                    onImportBackup = { passphrase ->
                         ui.launch {
                             val picked = services.importBackupFile() ?: return@launch
-                            report(container.importBackup(picked.bytes))
+                            report(container.importBackup(picked.bytes, passphrase))
                         }
                     },
+                    autoBackupPassphraseSet = autoBackupPassphraseSet,
                     onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
                     onScanQrRequest = scanQr,
                     onOpenExternalUri = services::openExternalUri,

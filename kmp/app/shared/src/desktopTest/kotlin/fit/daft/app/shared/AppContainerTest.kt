@@ -1,6 +1,10 @@
 package fit.daft.app.shared
 
+import fit.daft.domain.powermatch.PowerMatchPrefs
+import fit.daft.feature.ride.RideController
 import fit.daft.feature.ride.RideIntent
+import fit.daft.feature.settings.SettingsController
+import fit.daft.feature.settings.SettingsIntent
 import fit.daft.protocol.Circles
 import fit.daft.protocol.crypto.Nip01
 import fit.daft.storage.db.DaftStore
@@ -161,5 +165,53 @@ class AppContainerTest {
         val result = container.runBackgroundJobs("timer")
         assertTrue(result.ran, "background run: $result")
         assertTrue(result.jobs.any { it.name == "backup" })
+    }
+
+    @Test
+    fun settingsPowerMatchToggleFlipsRideAndSharesOneKey() = runBlocking {
+        val rider = container.boot()
+        assertFalse(rider.ride.state.value.powerMatchEnabled, "off by default, as in the web app")
+        assertFalse(rider.settings.state.value.rideBehaviour.powerMatchEnabled)
+
+        val on = rider.settings.state.value.rideBehaviour.copy(powerMatchEnabled = true)
+        rider.settings.handle(SettingsIntent.UpdateRideBehaviour(on))
+        withTimeout(5_000) { while (!rider.ride.state.value.powerMatchEnabled) delay(10) }
+        assertEquals("true", rider.kvStore.getString(PowerMatchPrefs.KV_KEY))
+        assertEquals(PowerMatchPrefs.KV_KEY, SettingsController.POWER_MATCH_KV_KEY)
+        assertEquals(PowerMatchPrefs.KV_KEY, RideController.POWER_MATCH_KV_KEY)
+
+        rider.settings.handle(SettingsIntent.UpdateRideBehaviour(on.copy(powerMatchEnabled = false)))
+        withTimeout(5_000) { while (rider.ride.state.value.powerMatchEnabled) delay(10) }
+        assertEquals("false", rider.kvStore.getString(PowerMatchPrefs.KV_KEY))
+
+        // A fresh rider graph (e.g. after a restart) reads the same key back on both sides.
+        rider.settings.handle(SettingsIntent.UpdateRideBehaviour(on))
+        val again = container.switchRider("default-reopen").let { container.switchRider("default") }
+        assertTrue(again.ride.state.value.powerMatchEnabled)
+        assertTrue(again.settings.state.value.rideBehaviour.powerMatchEnabled)
+    }
+
+    @Test
+    fun backupPassphraseIsPromptedPerUseAndOnlyKeptInMemoryWhenAsked() = runBlocking {
+        val rider = container.boot()
+        val secret = "correct horse battery"
+        assertTrue(container.exportBackup("short").isFailure, "export refuses a passphrase under 8 characters")
+
+        assertTrue(container.exportBackup(secret).isSuccess)
+        assertFalse(rider.autoBackupPassphraseSet.value, "a manual export does not keep the passphrase")
+        val file = assertNotNull(services.exportedBackup)
+        assertTrue(container.importBackup(file, "wrong passphrase").isFailure)
+        assertEquals("Backup restored", container.importBackup(file, secret).getOrThrow())
+
+        container.exportBackup(secret, useForAutoBackup = true).getOrThrow()
+        assertTrue(rider.autoBackupPassphraseSet.value)
+        // Never persisted: no kv value, vault entry or Room kv row holds the passphrase.
+        val vault = services.vaultStorage
+        assertTrue(vault.keys().none { vault.getItem(it)?.contains(secret) == true })
+        assertNull(rider.store.kvGet("backup.passphrase"))
+        assertTrue(File(dir, "db").walk().filter { it.isFile }.none { String(it.readBytes(), Charsets.ISO_8859_1).contains(secret) })
+
+        val next = container.switchRider("second")
+        assertFalse(next.autoBackupPassphraseSet.value, "a new rider graph starts without a passphrase")
     }
 }

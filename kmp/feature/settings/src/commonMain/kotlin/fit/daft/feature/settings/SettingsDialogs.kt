@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import fit.daft.ai.coach.CoachContract
+import fit.daft.protocol.crypto.Nip49
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftPillToggle
 import fit.daft.ui.designsystem.DaftThemeTokens
@@ -412,6 +413,154 @@ fun ForgetPhoneConfirmDialogContent(
                     colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.onAccentFill),
                 ) {
                     Text("Forget Phone")
+                }
+            }
+        }
+    }
+}
+
+/** What the backup passphrase prompt is for. */
+enum class BackupPassphraseMode { EXPORT, IMPORT }
+
+/** Minimum length for a new backup passphrase (export only; a restore takes whatever was used). */
+const val MIN_BACKUP_PASSPHRASE_LENGTH: Int = Nip49.MIN_BACKUP_PASSWORD_LENGTH
+
+/**
+ * Asks for the .daftbackup passphrase right before a manual export or restore. The text lives only
+ * in this dialog's state and is handed straight to the callback: it is never written to kv storage
+ * or logged. On export the rider can opt in to keep it in memory for auto backups until the app closes.
+ */
+@Composable
+fun BackupPassphraseDialog(
+    mode: BackupPassphraseMode,
+    onDismiss: () -> Unit,
+    onConfirm: (passphrase: String, useForAutoBackup: Boolean) -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        BackupPassphraseDialogContent(mode = mode, onDismiss = onDismiss, onConfirm = onConfirm)
+    }
+}
+
+@Composable
+fun BackupPassphraseDialogContent(
+    mode: BackupPassphraseMode,
+    onDismiss: () -> Unit,
+    onConfirm: (passphrase: String, useForAutoBackup: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = DaftThemeTokens.colors
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    var passphrase by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var useForAutoBackup by remember { mutableStateOf(false) }
+    val export = mode == BackupPassphraseMode.EXPORT
+    val tooShort = export && passphrase.isNotEmpty() && passphrase.length < MIN_BACKUP_PASSPHRASE_LENGTH
+    val mismatch = export && confirm.isNotEmpty() && confirm != passphrase
+    val canConfirm = if (export) {
+        passphrase.length >= MIN_BACKUP_PASSPHRASE_LENGTH && confirm == passphrase
+    } else {
+        passphrase.isNotEmpty()
+    }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = colors.ink,
+        unfocusedTextColor = colors.ink,
+        focusedBorderColor = colors.accent,
+        unfocusedBorderColor = colors.borderControl,
+    )
+    val clearAndDismiss = {
+        passphrase = ""
+        confirm = ""
+        onDismiss()
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = colors.surface,
+        shape = shape,
+        border = BorderStroke(1.dp, colors.borderControl),
+    ) {
+        Column(
+            modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
+            verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+            ) {
+                Icon(DaftIcons.Lock, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                Text(
+                    text = if (export) "Backup Passphrase" else "Restore Backup",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink,
+                )
+            }
+            Text(
+                text = if (export) {
+                    "This passphrase locks the backup file. You need it to restore, and DAFT.fit never saves it."
+                } else {
+                    "Enter the passphrase used when this backup was made. You pick the file next."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+            )
+            OutlinedTextField(
+                value = passphrase,
+                onValueChange = { passphrase = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                label = { Text("Passphrase") },
+                isError = tooShort,
+                supportingText = if (tooShort) {
+                    { Text("At least $MIN_BACKUP_PASSPHRASE_LENGTH characters") }
+                } else {
+                    null
+                },
+                colors = fieldColors,
+            )
+            if (export) {
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text("Repeat passphrase") },
+                    isError = mismatch,
+                    supportingText = if (mismatch) {
+                        { Text("Passphrases don't match") }
+                    } else {
+                        null
+                    },
+                    colors = fieldColors,
+                )
+                DaftPillToggle(
+                    label = "Use for auto backup until the app closes",
+                    selected = useForAutoBackup,
+                    onClick = { useForAutoBackup = !useForAutoBackup },
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                OutlinedButton(
+                    onClick = clearAndDismiss,
+                    shape = shape,
+                    border = BorderStroke(1.dp, colors.borderControl),
+                ) {
+                    Text("Cancel", color = colors.ink)
+                }
+                Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
+                Button(
+                    onClick = {
+                        val chosen = passphrase
+                        passphrase = ""
+                        confirm = ""
+                        onConfirm(chosen, export && useForAutoBackup)
+                    },
+                    enabled = canConfirm,
+                    shape = shape,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
+                ) {
+                    Text(if (export) "Export Backup" else "Choose File")
                 }
             }
         }

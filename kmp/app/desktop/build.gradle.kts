@@ -1,3 +1,5 @@
+import java.nio.file.Files
+
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -48,15 +50,6 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "fit.daft.desktop.MainKt"
-        // Startup: JDK 21 dynamic AppCDS. The archive is created on first exit and reused after.
-        // Compose 1.10.3 has no CDS/AOT DSL; where the install dir is read-only the JVM just
-        // skips the archive (logging muted so it never prints on exit).
-        jvmArgs(
-            "-XX:+AutoCreateSharedArchive",
-            "-XX:SharedArchiveFile=\$APPDIR/daft-fit.jsa",
-            "-Xlog:cds=off",
-            "-Xlog:cds+dynamic=off",
-        )
         nativeDistributions {
             // jpackage can't cross-build: each OS packages its own formats.
             // Linux: .deb/.rpm (wrap createDistributable externally for an AppImage).
@@ -120,10 +113,71 @@ compose.desktop {
     }
 }
 
-// The AppCDS archive path uses jpackage's $APPDIR, which only exists in packaged apps. A dev
-// `run` would try to dump the archive to a missing directory and exit with 1, so drop it there.
-tasks.withType<JavaExec>().configureEach {
-    doFirst {
-        jvmArgs = jvmArgs.orEmpty().filterNot { it.startsWith("-XX:SharedArchiveFile") || it == "-XX:+AutoCreateSharedArchive" }
+
+// jpackage's default .desktop entry has `Exec=<launcher>` with no field code, so the desktop never
+// hands an opened daftfit:// link or file to the app. packaging/linux/DAFT.fit.desktop overrides
+// jpackage's template (same tokens, plus %U; the name is jpackage's `<launcher name>.desktop`).
+// Compose empties its own --resource-dir inside the task and jpackage keeps the last
+// --resource-dir it is given, so the Deb/Rpm tasks run jpackage through a thin wrapper JDK that
+// appends ours. Everything else in the wrapper links to the real JDK.
+// Registered after evaluation so it runs after Compose's own javaHome setup.
+afterEvaluate {
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    if (name.endsWith("Deb") || name.endsWith("Rpm")) {
+        val linuxResources = layout.projectDirectory.dir("packaging/linux").asFile
+        val wrapperHome = layout.buildDirectory.dir("compose/jpackage-wrapper-jdk").get().asFile
+        inputs.dir(linuxResources)
+        val realHome = File(javaHome.get())
+        check(realHome != wrapperHome)
+        javaHome.set(wrapperHome.absolutePath)
+        doFirst {
+            // Remove only the links themselves: never walk into them (they point into the real JDK).
+            wrapperHome.resolve("bin").listFiles().orEmpty().forEach { Files.deleteIfExists(it.toPath()) }
+            wrapperHome.listFiles().orEmpty().forEach { Files.deleteIfExists(it.toPath()) }
+            val bin = wrapperHome.resolve("bin").apply { mkdirs() }
+            realHome.listFiles().orEmpty().filter { it.name != "bin" }.forEach {
+                Files.createSymbolicLink(wrapperHome.resolve(it.name).toPath(), it.toPath())
+            }
+            realHome.resolve("bin").listFiles().orEmpty().filter { it.name != "jpackage" }.forEach {
+                Files.createSymbolicLink(bin.resolve(it.name).toPath(), it.toPath())
+            }
+            bin.resolve("jpackage").apply {
+                writeText(
+                    "#!/bin/sh\nexec \"${realHome.resolve("bin/jpackage").absolutePath}\" \"\$@\" " +
+                        "--resource-dir \"${linuxResources.absolutePath}\"\n",
+                )
+                setExecutable(true)
+            }
+        }
+    }
+}
+}
+
+// Startup: the jlinked runtime gets a default CDS archive (lib/server/classes.jsa), which the JVM
+// maps automatically, so JDK classes load from the archive in installed builds. jlink's own
+// --generate-cds-archive needs bin/java, which Compose strips (--strip-native-commands), so the
+// archive is dumped here with the matching launcher borrowed from the JDK for the duration. The old
+// dynamic AppCDS flags (`-XX:SharedArchiveFile=$APPDIR/...`) are gone: /opt and Program Files are
+// read-only and jpackage's config can't point at the user's data dir. App classes: JDK 25 AOT cache.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
+    doLast {
+        val image = destinationDir.get().asFile
+        val launcher = image.resolve("bin/java")
+        val borrowed = !launcher.exists()
+        if (borrowed) {
+            File(javaHome.get()).resolve("bin/java").copyTo(launcher)
+            launcher.setExecutable(true)
+        }
+        try {
+            val dump = ProcessBuilder(launcher.absolutePath, "-Xshare:dump", "-Xlog:cds=warning")
+                .redirectErrorStream(true)
+                .start()
+            val output = dump.inputStream.bufferedReader().readText()
+            check(dump.waitFor() == 0 && image.resolve("lib/server/classes.jsa").isFile) {
+                "CDS archive dump failed:\n$output"
+            }
+        } finally {
+            if (borrowed) launcher.delete()
+        }
     }
 }

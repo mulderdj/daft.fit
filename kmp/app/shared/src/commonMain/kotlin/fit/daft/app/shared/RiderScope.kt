@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import fit.daft.connectors.GarminConnector
 import fit.daft.connectors.IntervalsConnector
 import fit.daft.connectors.WellnessStore
@@ -182,8 +185,18 @@ class RiderScope internal constructor(
     val intervals: IntervalsConnector = IntervalsConnector(http, connectorVault, store, wellness, now = nowMs)
 
     // --- Background work ---
-    /** Session-only backup passphrase: the passphrase itself is never persisted (web parity). */
-    var backupPassphrase: String? = null
+    /**
+     * Session-only passphrase for scheduled backups. It lives in memory only, is never written to kv
+     * or logged, and is gone when the app closes; scheduled runs skip ("no passphrase") until it is set.
+     */
+    private var backupPassphrase: String? = null
+    private val _autoBackupPassphraseSet = MutableStateFlow(false)
+    val autoBackupPassphraseSet: StateFlow<Boolean> = _autoBackupPassphraseSet.asStateFlow()
+
+    fun setAutoBackupPassphrase(passphrase: String?) {
+        backupPassphrase = passphrase?.takeIf { it.isNotEmpty() }
+        _autoBackupPassphraseSet.value = backupPassphrase != null
+    }
     val backgroundSettings: BackgroundSettingsStore = BackgroundSettingsStore(vault)
     val scheduledBackup: ScheduledBackupCoordinator = ScheduledBackupCoordinator(
         // Backup collection applies the `rider:<id>:` prefix itself, so it gets the app-level storage.
@@ -293,6 +306,7 @@ class RiderScope internal constructor(
         intervalsSyncAction = { runCatching { syncIntervals() } },
         aiGrantStore = services.aiGrantStore,
         onThemeChanged = onThemeChanged,
+        onPowerMatchChanged = { enabled -> ride.dispatch(RideIntent.SetPowerMatchEnabled(enabled)) },
     )
 
     /**
@@ -427,6 +441,7 @@ class RiderScope internal constructor(
 
     /** Ends this rider graph: stops the beacon, cancels jobs, and closes the rider database. */
     fun close() {
+        setAutoBackupPassphrase(null)
         runCatching { runBlocking { beaconBridge.onRideEnded() } }
         runCatching { ride.dispose() }
         runCatching { devices.dispose() }

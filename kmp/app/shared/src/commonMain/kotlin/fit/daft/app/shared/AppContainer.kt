@@ -9,6 +9,7 @@ import fit.daft.hardware.gps.GpsTracker
 import fit.daft.hardware.tts.TtsEngine
 import fit.daft.hardware.wake.WakeLockController
 import fit.daft.protocol.crypto.Nip01
+import fit.daft.protocol.crypto.Nip49
 import fit.daft.storage.backup.BackupFileCodec
 import fit.daft.storage.backup.RiderBackupData
 import fit.daft.storage.db.DaftStore
@@ -157,10 +158,17 @@ class AppContainer(
         }
     }
 
-    /** Writes an encrypted backup of the active rider and hands it to the platform's save dialog. */
-    suspend fun exportBackup(): Result<String> = runCatching {
+    /**
+     * Writes an encrypted backup of the active rider and hands it to the platform's save dialog.
+     * [passphrase] comes from the Settings prompt and is used once; with [useForAutoBackup] it is also
+     * kept in memory (never in kv) for scheduled backups until the app closes.
+     */
+    suspend fun exportBackup(passphrase: String, useForAutoBackup: Boolean = false): Result<String> = runCatching {
+        require(passphrase.length >= Nip49.MIN_BACKUP_PASSWORD_LENGTH) {
+            "Use a backup passphrase of at least ${Nip49.MIN_BACKUP_PASSWORD_LENGTH} characters."
+        }
         val scope = _rider.value ?: boot()
-        val passphrase = scope.backupPassphrase ?: error("Set a backup passphrase first.")
+        if (useForAutoBackup) scope.setAutoBackupPassphrase(passphrase)
         val payload = RiderBackupData.collectRider(
             local = services.vaultStorage,
             store = scope.store,
@@ -185,10 +193,10 @@ class AppContainer(
         name
     }
 
-    /** Restores a backup file into the active rider (same passphrase rules as export). */
-    suspend fun importBackup(bytes: ByteArray): Result<String> = runCatching {
+    /** Restores a backup file into the active rider with the passphrase the rider just typed. */
+    suspend fun importBackup(bytes: ByteArray, passphrase: String): Result<String> = runCatching {
+        require(passphrase.isNotEmpty()) { "Enter the backup passphrase." }
         val scope = _rider.value ?: boot()
-        val passphrase = scope.backupPassphrase ?: error("Set a backup passphrase first.")
         val opened = BackupFileCodec.openBackupFile(bytes, passphrase)
         try {
             RiderBackupData.applyRider(

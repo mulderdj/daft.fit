@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.ai.coach.CoachContract
 import fit.daft.protocol.PrivacyZone
 import fit.daft.protocol.Proof
@@ -78,6 +79,7 @@ class SettingsController(
     private val initialPairedPhones: List<PairedPhoneItem> = emptyList(),
     private val exportLogN: Int = Nip49.DEFAULT_LOG_N,
     private val onThemeChanged: ((DaftThemeMode, Long) -> Unit)? = null,
+    private val onPowerMatchChanged: ((Boolean) -> Unit)? = null,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -137,7 +139,7 @@ class SettingsController(
             runningThresholdPaceSec = store.kvGet(RUN_PACE_KV_KEY)?.toIntOrNull() ?: 270,
         )
         val rideBehaviour = RideBehaviourState(
-            powerMatchEnabled = store.kvGet(POWER_MATCH_KV_KEY)?.toBooleanStrictOrNull() ?: true,
+            powerMatchEnabled = store.kvGet(POWER_MATCH_KV_KEY)?.toBooleanStrictOrNull() ?: PowerMatchPrefs.DEFAULT_ENABLED,
             autoPauseMode = store.kvGet(AUTO_PAUSE_KV_KEY) ?: "auto",
             voiceCoachTone = store.kvGet(VOICE_TONE_KV_KEY)?.toIntOrNull() ?: 2,
             voiceCoachChattiness = store.kvGet(VOICE_CHAT_KV_KEY)?.toIntOrNull() ?: 2,
@@ -659,12 +661,14 @@ class SettingsController(
             voiceCoachTone = b.voiceCoachTone.coerceIn(1, 5),
             voiceCoachChattiness = b.voiceCoachChattiness.coerceIn(0, 3),
         )
+        val powerMatchChanged = norm.powerMatchEnabled != _state.value.rideBehaviour.powerMatchEnabled
         store.kvPut(POWER_MATCH_KV_KEY, norm.powerMatchEnabled.toString())
         store.kvPut(AUTO_PAUSE_KV_KEY, norm.autoPauseMode)
         store.kvPut(VOICE_TONE_KV_KEY, norm.voiceCoachTone.toString())
         store.kvPut(VOICE_CHAT_KV_KEY, norm.voiceCoachChattiness.toString())
         store.kvPut(UNITS_KV_KEY, norm.units)
         _state.update { it.copy(rideBehaviour = norm, statusMessage = "Ride behaviour saved") }
+        if (powerMatchChanged) onPowerMatchChanged?.invoke(norm.powerMatchEnabled)
     }
 
     private suspend fun selectLocale(locale: DaftLocale) {
@@ -680,7 +684,7 @@ class SettingsController(
         const val LTHR_KV_KEY = "daft.rider.lthr"
         const val MAX_HR_KV_KEY = "daft.rider.maxHr"
         const val RUN_PACE_KV_KEY = "daft.rider.runningPace"
-        const val POWER_MATCH_KV_KEY = "daft.ride.powerMatch"
+        const val POWER_MATCH_KV_KEY = PowerMatchPrefs.KV_KEY
         const val AUTO_PAUSE_KV_KEY = "daft.ride.autoPause"
         const val VOICE_TONE_KV_KEY = "daft.voice.tone"
         const val VOICE_CHAT_KV_KEY = "daft.voice.chattiness"
