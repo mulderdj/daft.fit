@@ -220,7 +220,9 @@ object SettingsControllerSuites {
         started.await()
         screenScope.cancel()
         release.complete(Unit)
-        kotlinx.coroutines.withTimeout(5_000) { ctrl.state.first { it.statusMessage == "Imported 2 rides" } }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeout(5_000) { ctrl.state.first { it.statusMessage == "Imported 2 rides" } }
+        }
         assertNull(ctrl.state.value.errorMessage)
         assertNull(ctrl.state.value.garmin.lastError)
         riderScope.cancel()
