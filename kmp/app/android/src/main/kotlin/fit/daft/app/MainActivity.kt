@@ -1,63 +1,89 @@
 package fit.daft.app
 
-import android.content.Context
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.room.Room
-import fit.daft.protocol.crypto.CryptoSmokeBackend
-import fit.daft.storage.db.DaftDatabase
-import fit.daft.storage.db.StorageSmokeCheck
-import fit.daft.ui.designsystem.DaftTheme
-import fit.daft.ui.designsystem.FontSmokeCheck
-import fit.daft.ui.designsystem.SmokeCheckItem
-import fit.daft.ui.designsystem.SmokeCheckScreen
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import fit.daft.app.shared.DaftApp
+import kotlinx.coroutines.launch
 
-suspend fun runAndroidSmokeChecks(
-    context: Context,
-    driver: androidx.sqlite.SQLiteDriver = androidx.sqlite.driver.bundled.BundledSQLiteDriver(),
-    driverLabel: String = "BundledSQLiteDriver",
-): List<SmokeCheckItem> {
-    val results = mutableListOf<SmokeCheckItem>()
-    val dbFile = context.getDatabasePath("daft_smoke.db")
-    dbFile.parentFile?.mkdirs()
-
-    val dbResult = StorageSmokeCheck.run(
-        builder = Room.databaseBuilder<DaftDatabase>(
-            context = context.applicationContext,
-            name = dbFile.absolutePath,
-        ),
-        driver = driver,
-        driverLabel = driverLabel,
-    )
-    results += SmokeCheckItem(dbResult.name, dbResult.passed, dbResult.detail)
-
-    val secpResult = CryptoSmokeBackend.verifySecp256k1Schnorr()
-    results += SmokeCheckItem(secpResult.name, secpResult.passed, secpResult.detail)
-
-    val bcResult = CryptoSmokeBackend.verifyBouncyCastleLightweight()
-    results += SmokeCheckItem(bcResult.name, bcResult.passed, bcResult.detail)
-
-    results += FontSmokeCheck.run()
-    return results
-}
-
+/**
+ * The single Android activity: hosts the shared [DaftApp] and routes incoming intents.
+ * `daftfit://` links only open a preview; `.fit/.gpx/.tcx/.zwo` files are imported.
+ */
 class MainActivity : ComponentActivity() {
+    private lateinit var bridge: ActivityBridge
+    private val app: DaftApplication get() = application as DaftApplication
+
+    private val askRuntimePermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        bridge = ActivityBridge(this)
+        app.services.bridge = bridge
         setContent {
-            var results by remember { mutableStateOf<List<SmokeCheckItem>>(emptyList()) }
-            LaunchedEffect(Unit) {
-                results = runAndroidSmokeChecks(this@MainActivity)
-            }
-            DaftTheme(darkTheme = true) {
-                SmokeCheckScreen(platformLabel = "Android", items = results)
+            DaftApp(
+                container = app.container,
+                onStatus = ::toast,
+            )
+        }
+        if (savedInstanceState == null) {
+            handleIncoming(intent)
+            requestSensorPermissions()
+            if (app.consumeLegacyNotice()) {
+                toast("Data from the previous DAFT.fit version was found. Restore it from a backup file in Settings.")
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncoming(intent)
+    }
+
+    override fun onDestroy() {
+        if (app.services.bridge === bridge) app.services.bridge = null
+        bridge.cancelPending()
+        super.onDestroy()
+    }
+
+    internal fun handleIncoming(intent: Intent?) {
+        when (val action = IncomingIntentRouter.route(intent)) {
+            is IncomingAction.DeepLink -> lifecycleScope.launch { app.container.handleDeepLink(action.raw) }
+            is IncomingAction.ImportFile -> lifecycleScope.launch {
+                val picked = app.services.readUri(action.uri, action.nameHint) ?: return@launch toast("Could not read that file")
+                if (!IncomingIntentRouter.isSupportedFileName(picked.name)) return@launch toast("Unsupported file: ${picked.name}")
+                app.container.importFile(picked.name, picked.bytes)
+                    .onSuccess(::toast)
+                    .onFailure { toast(it.message ?: "Import failed") }
+            }
+            is IncomingAction.OpenTarget -> app.container.openTarget(action.open)
+            null -> Unit
+        }
+    }
+
+    private fun requestSensorPermissions() {
+        val wanted = buildList {
+            if (Build.VERSION.SDK_INT >= 31) {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = wanted.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) askRuntimePermissions.launch(missing.toTypedArray())
+    }
+
+    private fun toast(message: String) {
+        runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
     }
 }

@@ -1,5 +1,6 @@
 package fit.daft.feature.devices
 
+import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.domain.model.ControlMode as DomainControlMode
 import fit.daft.domain.powermatch.PowerMatchActivationState
 import fit.daft.domain.powermatch.isExternalPowerActive
@@ -489,7 +490,7 @@ class DevicesController(
     companion object {
         const val SAVED_SENSORS_KV_KEY: String = "daft.devices.saved.v1"
         const val AUTO_RECONNECT_KV_KEY: String = "daft.devices.autoReconnect"
-        const val POWER_MATCH_KV_KEY: String = "daft.ride.powerMatch.enabled"
+        const val POWER_MATCH_KV_KEY: String = PowerMatchPrefs.KV_KEY
         const val SPIN_DOWN_KV_KEY: String = "daft.devices.spindown.v1"
 
         private fun formatOneDecimal(v: Double): String {

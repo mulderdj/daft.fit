@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.domain.analytics.SessionStats
 import fit.daft.domain.analytics.TelemetrySample
 import fit.daft.domain.course.CourseEffect
@@ -1159,7 +1160,7 @@ class RideController(
     )
 
     companion object {
-        const val POWER_MATCH_KV_KEY: String = "daft.ride.powerMatch.enabled"
+        const val POWER_MATCH_KV_KEY: String = PowerMatchPrefs.KV_KEY
         const val MAX_LIVE_CHART_POINTS: Int = 600
 
         fun buildWorkoutBlocks(workout: Workout?, ftp: Double = 250.0): List<WorkoutProfileBlock> {

@@ -1,0 +1,267 @@
+package fit.daft.app.shared
+
+import fit.daft.training.model.SimpleWorkoutMeta
+import fit.daft.training.model.SimpleWorkoutInterval
+import fit.daft.training.model.SimpleWorkout
+import fit.daft.training.model.PlanEntry
+import fit.daft.sync.background.NotifyStore
+import fit.daft.sync.background.NotifySettings
+import fit.daft.sync.background.BackgroundJobRunner
+import fit.daft.domain.powermatch.PowerMatchPrefs
+import fit.daft.feature.ride.RideController
+import fit.daft.feature.ride.RideIntent
+import fit.daft.feature.settings.SettingsController
+import fit.daft.feature.settings.SettingsIntent
+import fit.daft.protocol.Circles
+import fit.daft.protocol.crypto.Nip01
+import fit.daft.storage.db.DaftStore
+import fit.daft.sync.deeplink.DeepLinkKind
+import fit.daft.sync.deeplink.DeepLinkPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** Boots the real AppContainer over Room KMP + BundledSQLiteDriver (no fakes below the platform edge). */
+class AppContainerTest {
+    private lateinit var dir: File
+    private lateinit var services: TestPlatformServices
+    private lateinit var container: AppContainer
+
+    @Before
+    fun setUp() {
+        dir = Files.createTempDirectory("daft-app-shared-").toFile()
+        services = TestPlatformServices(dir)
+        container = AppContainer(services)
+    }
+
+    @After
+    fun tearDown() {
+        container.close()
+        dir.deleteRecursively()
+    }
+
+    private fun planEntry(id: String) = buildJsonObject {
+        put("id", JsonPrimitive(id))
+        put("date", JsonPrimitive("2026-12-21"))
+        put("name", JsonPrimitive("Probe $id"))
+    }
+
+    @Test
+    fun bootsDefaultRiderOverRoomWithSealedIdentity() = runBlocking {
+        val rider = container.boot()
+        assertEquals("default", rider.riderId)
+        assertTrue(File(dir, "db/store.db").exists(), "default rider uses legacy store.db")
+        val pubkey = assertNotNull(rider.identity.publicKey(), "identity created on first boot")
+        assertTrue(pubkey.matches(Regex("^[0-9a-f]{64}$")))
+        // The stored identity record is sealed, never a plaintext secret.
+        val raw = assertNotNull(services.vaultStorage.getItem("daftfit:nostr:identity.v1"))
+        val hex = rider.identity.ensureIdentity().secretKeyHex
+        assertFalse(raw.contains(hex), "identity must be sealed at rest")
+        assertSame(rider, container.rider.value)
+        assertEquals("default", container.riders.current())
+    }
+
+    @Test
+    fun switchingRidersSwapsDatabasesWithZeroDataBleed() = runBlocking {
+        val first = container.boot()
+        first.store.kvPut("probe", "default-only")
+        first.store.put(DaftStore.STORE_PLAN, planEntry("p-default"))
+        first.vault.setItem("share:probe", "default-vault")
+        val defaultPk = assertNotNull(first.identity.publicKey())
+
+        val second = container.switchRider("r2")
+        assertEquals("r2", second.riderId)
+        assertFalse(first.scope.isActive, "previous rider graph is closed")
+        assertTrue(File(dir, "db/store_r2.db").exists())
+        assertNull(second.store.kvGet("probe"))
+        assertTrue(second.store.getAll(DaftStore.STORE_PLAN).isEmpty())
+        assertNull(second.vault.getItem("share:probe"))
+        val secondPk = assertNotNull(second.identity.publicKey())
+        assertNotEquals(defaultPk, secondPk, "each rider has its own identity")
+        assertTrue(services.vaultStorage.keys().any { it.startsWith("rider:r2:") })
+
+        second.store.kvPut("probe", "r2-only")
+        second.store.put(DaftStore.STORE_PLAN, planEntry("p-r2"))
+        second.vault.setItem("share:probe", "r2-vault")
+
+        val back = container.switchRider("default")
+        assertEquals("default-only", back.store.kvGet("probe"))
+        assertEquals(listOf("p-default"), back.store.getAll(DaftStore.STORE_PLAN).map { (it["id"] as JsonPrimitive).content })
+        assertEquals("default-vault", back.vault.getItem("share:probe"))
+        assertEquals(defaultPk, back.identity.publicKey())
+        // The default rider never sees prefixed keys of other riders.
+        assertTrue(back.vault.keys().none { it.startsWith("rider:") })
+        assertEquals(listOf("default", "r2"), container.riders.ids())
+    }
+
+    @Test
+    fun deepLinkOpensPreviewWithoutMutatingStores() = runBlocking {
+        val rider = container.boot()
+        val owner = Nip01.generateIdentity()
+        val link = Circles.circleInviteUrl(
+            circle = "1234567890abcdef1234567890abcdef",
+            owner = owner.pubkey,
+            name = "Summit Crew",
+            code = "abcdef1234567890abcdef1234567890",
+            mutual = true,
+            relays = listOf("wss://relay.example"),
+        )
+        val kvBefore = rider.store.kvAll()
+        val vaultBefore = services.vaultStorage.keys().associateWith { services.vaultStorage.getItem(it) }
+
+        container.handleDeepLink(link)
+
+        assertTrue(rider.social.state.value.pendingDeepLink is DeepLinkPreview.Circle)
+        assertNotNull(container.pendingDeepLinks.peek(DeepLinkKind.CIRCLE))
+        assertTrue(rider.circles.list().isEmpty(), "no circle joined without confirmation")
+        assertEquals(kvBefore, rider.store.kvAll())
+        assertEquals(vaultBefore, services.vaultStorage.keys().associateWith { services.vaultStorage.getItem(it) })
+    }
+
+    @Test
+    fun rideBeaconStartsOffAndStopsWhenRideEnds() = runBlocking {
+        val rider = container.boot()
+        assertFalse(rider.ride.state.value.liveBeaconActive)
+        assertFalse(rider.beaconBridge.active.value)
+        assertFalse(rider.liveBeacon.isActive)
+
+        rider.circles.createCircle("Crew")
+        rider.ride.handleIntent(RideIntent.Start)
+        assertFalse(rider.beaconBridge.active.value, "beacon stays OFF when a ride starts")
+        rider.ride.handleIntent(RideIntent.SetLiveBeacon(true))
+        assertTrue(rider.beaconBridge.active.value)
+        assertTrue(rider.liveBeacon.isActive)
+
+        rider.ride.handleIntent(RideIntent.DiscardRide)
+        withTimeout(5_000) { while (rider.beaconBridge.active.value) delay(10) }
+        assertFalse(rider.liveBeacon.isActive, "beacon auto-stops at ride end")
+
+        // Next ride starts OFF again.
+        rider.ride.handleIntent(RideIntent.Start)
+        assertFalse(rider.beaconBridge.active.value)
+        rider.ride.handleIntent(RideIntent.DiscardRide)
+    }
+
+    @Test
+    fun routesIncomingFilesByExtension() {
+        assertEquals(ImportTarget.ACTIVITY, AppContainer.importTargetOf("ride.FIT"))
+        assertEquals(ImportTarget.ACTIVITY, AppContainer.importTargetOf("a.gpx"))
+        assertEquals(ImportTarget.ACTIVITY, AppContainer.importTargetOf("a.tcx"))
+        assertEquals(ImportTarget.WORKOUT, AppContainer.importTargetOf("w.zwo"))
+        assertEquals(ImportTarget.UNSUPPORTED, AppContainer.importTargetOf("notes.txt"))
+    }
+
+    @Test
+    fun backgroundJobsRunForActiveRider() = runBlocking {
+        container.boot()
+        val result = container.runBackgroundJobs("timer")
+        assertTrue(result.ran, "background run: $result")
+        assertTrue(result.jobs.any { it.name == "backup" })
+    }
+
+    @Test
+    fun settingsPowerMatchToggleFlipsRideAndSharesOneKey() = runBlocking {
+        val rider = container.boot()
+        assertFalse(rider.ride.state.value.powerMatchEnabled, "off by default, as in the web app")
+        assertFalse(rider.settings.state.value.rideBehaviour.powerMatchEnabled)
+
+        val on = rider.settings.state.value.rideBehaviour.copy(powerMatchEnabled = true)
+        rider.settings.handle(SettingsIntent.UpdateRideBehaviour(on))
+        withTimeout(5_000) { while (!rider.ride.state.value.powerMatchEnabled) delay(10) }
+        assertEquals("true", rider.kvStore.getString(PowerMatchPrefs.KV_KEY))
+        assertEquals(PowerMatchPrefs.KV_KEY, SettingsController.POWER_MATCH_KV_KEY)
+        assertEquals(PowerMatchPrefs.KV_KEY, RideController.POWER_MATCH_KV_KEY)
+
+        rider.settings.handle(SettingsIntent.UpdateRideBehaviour(on.copy(powerMatchEnabled = false)))
+        withTimeout(5_000) { while (rider.ride.state.value.powerMatchEnabled) delay(10) }
+        assertEquals("false", rider.kvStore.getString(PowerMatchPrefs.KV_KEY))
+
+        // A fresh rider graph (e.g. after a restart) reads the same key back on both sides.
+        rider.settings.handle(SettingsIntent.UpdateRideBehaviour(on))
+        val again = container.switchRider("default-reopen").let { container.switchRider("default") }
+        assertTrue(again.ride.state.value.powerMatchEnabled)
+        assertTrue(again.settings.state.value.rideBehaviour.powerMatchEnabled)
+    }
+
+    @Test
+    fun backupPassphraseIsPromptedPerUseAndOnlyKeptInMemoryWhenAsked() = runBlocking {
+        val rider = container.boot()
+        val secret = "correct horse battery"
+        assertTrue(container.exportBackup("short").isFailure, "export refuses a passphrase under 8 characters")
+
+        assertTrue(container.exportBackup(secret).isSuccess)
+        assertFalse(rider.autoBackupPassphraseSet.value, "a manual export does not keep the passphrase")
+        val file = assertNotNull(services.exportedBackup)
+        assertTrue(container.importBackup(file, "wrong passphrase").isFailure)
+        assertEquals("Backup restored", container.importBackup(file, secret).getOrThrow())
+
+        container.exportBackup(secret, useForAutoBackup = true).getOrThrow()
+        assertTrue(rider.autoBackupPassphraseSet.value)
+        // Never persisted: no kv value, vault entry or Room kv row holds the passphrase.
+        val vault = services.vaultStorage
+        assertTrue(vault.keys().none { vault.getItem(it)?.contains(secret) == true })
+        assertNull(rider.store.kvGet("backup.passphrase"))
+        assertTrue(File(dir, "db").walk().filter { it.isFile }.none { String(it.readBytes(), Charsets.ISO_8859_1).contains(secret) })
+
+        val next = container.switchRider("second")
+        assertFalse(next.autoBackupPassphraseSet.value, "a new rider graph starts without a passphrase")
+    }
+
+    @Test
+    fun allSevenBackgroundJobsAreRegisteredAndTheReminderStaysWithItsRider() = runBlocking {
+        val rider = container.boot()
+        val run = container.runBackgroundJobs("android")
+        assertTrue(run.ran, "run: $run")
+        assertEquals(BackgroundJobRunner.JOBS, run.jobs.map { it.name })
+        assertEquals(emptyList(), run.jobs.filter { it.skipped == "unregistered" }.map { it.name }, "0 unregistered jobs")
+        // No backup passphrase this session: the backup job skips cleanly, it doesn't error.
+        assertTrue(run.jobs.first { it.name == "backup" }.ok)
+
+        val workout = SimpleWorkout(meta = SimpleWorkoutMeta(name = "Sweet spot"), intervals = listOf(SimpleWorkoutInterval(duration = 1800.0, power = 0.9)))
+        rider.repo.savePlanEntry(PlanEntry(id = "today", day = rider.todayIso(), workout = workout))
+        rider.notifyStore.setSettings(NotifySettings(reminderAt = "00:00"))
+        container.runBackgroundJobs("reminder")
+        container.runBackgroundJobs("reminder")
+        val told = services.shownNotifications.single()
+        assertEquals("Today: Sweet spot", told.title, "rendered in the rider's language")
+        assertEquals("30 min · 41 TSS", told.body)
+        assertEquals("plan", told.open)
+
+        // A second rider has its own plan, switches and seen ledger: nothing of the first leaks in.
+        val second = container.switchRider("second")
+        second.notifyStore.setSettings(NotifySettings(reminderAt = "00:00"))
+        val secondRun = container.runBackgroundJobs("reminder")
+        assertTrue(secondRun.ran)
+        assertEquals(1, services.shownNotifications.size)
+        assertNotNull(services.vaultStorage.getItem(NotifyStore.SEEN_KEY), "default rider's ledger: bare key")
+        assertNull(services.vaultStorage.getItem("rider:second:${NotifyStore.SEEN_KEY}"), "second rider told nothing")
+        assertNotNull(services.vaultStorage.getItem("rider:second:${NotifyStore.SETTINGS_KEY}"))
+        Unit
+    }
+
+    @Test
+    fun notificationTapOpensAnInAppPageOnly() {
+        container.openTarget("daftfit://circle?join=1")
+        assertNull(container.openRequest.value)
+        container.openTarget("challenges")
+        assertEquals("challenges", container.consumeOpenRequest())
+        assertEquals(DaftTabs.YOU, tabForTarget("challenges"))
+        assertEquals(DaftTabs.SETTINGS, tabForTarget("settings/account"))
+        assertNull(container.openRequest.value)
+    }
+}

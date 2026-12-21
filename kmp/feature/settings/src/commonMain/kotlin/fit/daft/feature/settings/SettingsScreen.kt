@@ -70,8 +70,9 @@ fun SettingsScreen(
     controller: SettingsController,
     windowSizeClass: DaftWindowSizeClass = DaftWindowSizeClass.EXPANDED,
     onPickBackupFolder: () -> Unit = {},
-    onExportBackup: () -> Unit = {},
-    onImportBackup: () -> Unit = {},
+    onExportBackup: (passphrase: String, useForAutoBackup: Boolean) -> Unit = { _, _ -> },
+    onImportBackup: (passphrase: String) -> Unit = {},
+    autoBackupPassphraseSet: Boolean = false,
     onSwitchRider: (String) -> Unit = {},
     onScanQrRequest: () -> Unit = {},
     onOpenExternalUri: (String) -> Unit = {},
@@ -87,6 +88,7 @@ fun SettingsScreen(
         onPickBackupFolder = onPickBackupFolder,
         onExportBackup = onExportBackup,
         onImportBackup = onImportBackup,
+        autoBackupPassphraseSet = autoBackupPassphraseSet,
         onSwitchRider = onSwitchRider,
         onScanQrRequest = onScanQrRequest,
         onOpenExternalUri = onOpenExternalUri,
@@ -100,8 +102,9 @@ fun SettingsContent(
     windowSizeClass: DaftWindowSizeClass = DaftWindowSizeClass.EXPANDED,
     onIntent: (SettingsIntent) -> Unit = {},
     onPickBackupFolder: () -> Unit = {},
-    onExportBackup: () -> Unit = {},
-    onImportBackup: () -> Unit = {},
+    onExportBackup: (passphrase: String, useForAutoBackup: Boolean) -> Unit = { _, _ -> },
+    onImportBackup: (passphrase: String) -> Unit = {},
+    autoBackupPassphraseSet: Boolean = false,
     onSwitchRider: (String) -> Unit = {},
     onScanQrRequest: () -> Unit = {},
     onOpenExternalUri: (String) -> Unit = {},
@@ -199,7 +202,7 @@ fun SettingsContent(
         }
 
         when (state.activeSection) {
-            SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, onPickBackupFolder, onExportBackup, onImportBackup)
+            SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, onPickBackupFolder, onExportBackup, onImportBackup, autoBackupPassphraseSet)
             SettingsSection.SYNC -> SyncAndPhoneLinkSection(state, onIntent, onScanQrRequest)
             SettingsSection.CONNECTORS -> ConnectorsAndAiSection(state, onIntent)
             SettingsSection.SHARING -> SharingAndBackgroundSection(state, onIntent, onOpenExternalUri)
@@ -213,8 +216,9 @@ private fun AccountAndBackupsSection(
     state: SettingsUiState,
     onIntent: (SettingsIntent) -> Unit,
     onPickBackupFolder: () -> Unit,
-    onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit,
+    onExportBackup: (passphrase: String, useForAutoBackup: Boolean) -> Unit,
+    onImportBackup: (passphrase: String) -> Unit,
+    autoBackupPassphraseSet: Boolean,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
@@ -329,6 +333,21 @@ private fun AccountAndBackupsSection(
         }
     }
 
+    var passphraseMode by remember { mutableStateOf<BackupPassphraseMode?>(null) }
+    passphraseMode?.let { mode ->
+        BackupPassphraseDialog(
+            mode = mode,
+            onDismiss = { passphraseMode = null },
+            onConfirm = { passphrase, useForAutoBackup ->
+                passphraseMode = null
+                when (mode) {
+                    BackupPassphraseMode.EXPORT -> onExportBackup(passphrase, useForAutoBackup)
+                    BackupPassphraseMode.IMPORT -> onImportBackup(passphrase)
+                }
+            },
+        )
+    }
+
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader("Encrypted .daftbackup")
@@ -338,6 +357,18 @@ private fun AccountAndBackupsSection(
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = colors.muted,
             )
+            if (state.backup.enabled) {
+                Text(
+                    text = if (autoBackupPassphraseSet) {
+                        "Auto backup is using the passphrase you entered this session. It is forgotten when the app closes."
+                    } else {
+                        "Auto backup is paused: it needs a passphrase, which DAFT.fit never saves. " +
+                            "Export a backup with \"Use for auto backup\" on to resume it until the app closes."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (autoBackupPassphraseSet) colors.muted else colors.warnFill,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
                 DaftPillToggle(
                     label = if (state.backup.enabled) "Auto Backup ON" else "Auto Backup OFF",
@@ -350,13 +381,13 @@ private fun AccountAndBackupsSection(
                     Text("Pick Folder", color = colors.ink)
                 }
                 Button(
-                    onClick = onExportBackup,
+                    onClick = { passphraseMode = BackupPassphraseMode.EXPORT },
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
                     Text("Export Backup")
                 }
-                OutlinedButton(onClick = onImportBackup, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
+                OutlinedButton(onClick = { passphraseMode = BackupPassphraseMode.IMPORT }, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
                     Text("Restore", color = colors.ink)
                 }
             }

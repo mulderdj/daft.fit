@@ -6,6 +6,8 @@ import fit.daft.storage.backup.RiderBackupData
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.vault.ConnectorVault
 import fit.daft.storage.vault.VaultKeyValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
@@ -35,7 +37,27 @@ data class BgJobOutcome(
     val skipped: String? = null,
     val error: String? = null,
     val ms: Long = 0L,
+    /** What the job reported (e.g. `rides=2`, `linked=1`, `written=false`), for the next jobs and the log. */
+    val detail: Map<String, String> = emptyMap(),
 )
+
+/**
+ * What a job sees of its run: why it runs, what the jobs before it reported, and its own
+ * [report] for the jobs after it (the `challenges` job grades when `sync` brought rides).
+ */
+class BgJobContext(
+    val reason: String,
+    val deadlineMs: Long,
+    private val results: Map<String, Map<String, String>>,
+) {
+    internal val reported = LinkedHashMap<String, String>()
+
+    fun resultOf(job: String): Map<String, String> = results[job].orEmpty()
+
+    fun report(key: String, value: Any?) {
+        reported[key] = value.toString()
+    }
+}
 
 @Serializable
 data class BgRunResult(
@@ -101,7 +123,7 @@ class BackgroundSettingsStore(
 class BackgroundJobRunner(
     private val kv: VaultKeyValue,
     private val settingsStore: BackgroundSettingsStore,
-    private val jobs: Map<String, suspend () -> Unit>,
+    private val jobs: Map<String, suspend BgJobContext.() -> Unit>,
     private val riderReady: () -> Boolean = { true },
     private val clockMs: () -> Long = { fit.daft.sync.identity.currentTimeMillisCompat() },
     private val json: Json = Json { ignoreUnknownKeys = true },
@@ -131,7 +153,8 @@ class BackgroundJobRunner(
         ignoreSetting: Boolean = false,
     ): BgRunResult {
         val settings = settingsStore.getSettings()
-        if (!ignoreSetting && !settings.on) {
+        // The reminder follows the notifications' own switch, not the background one (run.js).
+        if (!ignoreSetting && reason != "reminder" && !settings.on) {
             return BgRunResult(ran = false, skipped = "off", reason = reason)
         }
         if (!riderReady()) {
@@ -152,6 +175,7 @@ class BackgroundJobRunner(
                 else -> JOBS
             }
             val outcomes = ArrayList<BgJobOutcome>()
+            val results = LinkedHashMap<String, Map<String, String>>()
             for (name in selectedOrder) {
                 val handler = jobs[name]
                 if (handler == null) {
@@ -165,9 +189,15 @@ class BackgroundJobRunner(
                     continue
                 }
                 val jobStart = clockMs()
+                val ctx = BgJobContext(reason = reason, deadlineMs = jobStart + remaining, results = results)
                 try {
-                    withTimeout(remaining) { handler() }
-                    outcomes.add(BgJobOutcome(name = name, ok = true, ms = clockMs() - jobStart))
+                    withTimeout(remaining) { handler(ctx) }
+                    results[name] = ctx.reported.toMap()
+                    outcomes.add(BgJobOutcome(name = name, ok = true, ms = clockMs() - jobStart, detail = ctx.reported.toMap()))
+                } catch (t: CancellationException) {
+                    // A job that outran its budget is a job error; the run (and the jobs after it) go on.
+                    if (t !is TimeoutCancellationException) throw t
+                    outcomes.add(BgJobOutcome(name = name, ok = false, error = "timeout", ms = clockMs() - jobStart))
                 } catch (t: Throwable) {
                     outcomes.add(
                         BgJobOutcome(

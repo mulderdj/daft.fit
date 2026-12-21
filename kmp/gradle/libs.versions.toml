@@ -24,6 +24,7 @@ androidx-test-runner = "1.6.2"
 secret-service = "1.8.1-jdk17"
 jna-platform = "5.19.1"
 maplibre-compose = "0.13.1"
+androidx-work = "2.12.0"
 
 # Android SDK targets
 android-minSdk = "26"
@@ -72,6 +73,8 @@ jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna-pl
 # UI & Android
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core-ktx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }
+androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "androidx-work" }
+androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "androidx-work" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }
 maplibre-compose = { module = "org.maplibre.compose:maplibre-compose", version.ref = "maplibre-compose" }
 
