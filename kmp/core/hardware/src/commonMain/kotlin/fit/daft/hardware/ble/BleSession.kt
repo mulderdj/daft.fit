@@ -44,6 +44,12 @@ sealed class SensorEvent {
         override val identifier: String,
         val messages: List<OpenBikeControlCodec.ObcButtonMessage>,
     ) : SensorEvent()
+    data class SpinDownStatus(
+        override val identifier: String,
+        val statusCode: Int,
+        val targetSpeedLowKmh: Double? = null,
+        val targetSpeedHighKmh: Double? = null,
+    ) : SensorEvent()
 }
 
 /**
@@ -301,11 +307,28 @@ class BleSession(
         }
     }
 
+    val supportsFtmsControl: Boolean
+        get() = controlIsFtms && canControlTrainer() && !isTreadmill
+
     suspend fun resetTrainer(): Boolean {
         val ch = control ?: return false
         if (!controlIsFtms || !canControlTrainer() || isTreadmill) return false
         log.add(identifier, "control", "Reset trainer (FTMS)")
         return ch.again(listOf(FtmsCodec.encodeRequestControl(), FtmsCodec.encodeReset(), FtmsCodec.encodeRequestControl()))
+    }
+
+    suspend fun startSpinDown(): Boolean {
+        val ch = control ?: return false
+        if (!controlIsFtms || !canControlTrainer() || isTreadmill) return false
+        log.add(identifier, "control", "Start spin-down (FTMS)")
+        return ch.request(FtmsCodec.encodeSpinDownControl(start = true))
+    }
+
+    suspend fun cancelSpinDown(): Boolean {
+        val ch = control ?: return false
+        if (!controlIsFtms || !canControlTrainer() || isTreadmill) return false
+        log.add(identifier, "control", "Cancel spin-down (FTMS)")
+        return ch.request(FtmsCodec.encodeSpinDownControl(start = false))
     }
 
     private fun clearListeners() {
@@ -436,6 +459,20 @@ class BleSession(
                     if (reply.ok && reply.requestOpCode == FtmsCodec.OpCode.REQUEST_CONTROL) {
                         log.add(identifier, "reply", "Trainer gave control")
                     }
+                    if (reply.requestOpCode == FtmsCodec.OpCode.SPIN_DOWN_CONTROL) {
+                        if (reply.ok) {
+                            emit(
+                                SensorEvent.SpinDownStatus(
+                                    identifier = identifier,
+                                    statusCode = 0x01,
+                                    targetSpeedLowKmh = reply.spinDownTargetLowKmh,
+                                    targetSpeedHighKmh = reply.spinDownTargetHighKmh,
+                                ),
+                            )
+                        } else {
+                            emit(SensorEvent.SpinDownStatus(identifier = identifier, statusCode = 0x03))
+                        }
+                    }
                 }
                 runCatching {
                     ch.request(FtmsCodec.encodeRequestControl())
@@ -447,6 +484,10 @@ class BleSession(
                 if (hasChar(ftms, BleUuids.Characteristics.fitnessMachineStatus)) {
                     observeChar(conn, BleUuids.Services.fitnessMachine, BleUuids.Characteristics.fitnessMachineStatus) { raw ->
                         val st = FtmsCodec.decodeFitnessMachineStatus(raw) ?: return@observeChar
+                        val sd = st.spinDownStatus
+                        if (sd != null) {
+                            emit(SensorEvent.SpinDownStatus(identifier = identifier, statusCode = sd))
+                        }
                         if (st.controlLost == true) {
                             val now = nowMs()
                             if (now - regainedAtMs < REGAIN_PAUSE_MS) {

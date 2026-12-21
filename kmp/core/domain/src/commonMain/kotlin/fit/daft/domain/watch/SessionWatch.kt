@@ -358,9 +358,10 @@ class SessionWatch(
         return when {
             stepIndex + 1 < currentSteps.size -> advanceStep(intervals, intervalIndex, stepIndex + 1)
             intervalIndex + 1 < intervals.size -> {
+                val nextIdx = intervalIndex + 1
                 val effects = ArrayList<WatchEffect>()
-                effects.addAll(advanceInterval(intervals, intervalIndex + 1))
-                effects.addAll(advanceStep(intervals, intervalIndex + 1, 0))
+                effects.addAll(advanceInterval(intervals, nextIdx))
+                effects.addAll(advanceStep(intervals, nextIdx, 0))
                 effects
             }
             else -> finishWorkout()

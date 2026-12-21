@@ -1,0 +1,442 @@
+package fit.daft.feature.devices
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import fit.daft.domain.spindown.SpinDown
+import fit.daft.hardware.ble.ConnectionStatus
+import fit.daft.hardware.ble.SensorRole
+import fit.daft.ui.designsystem.DaftCard
+import fit.daft.ui.designsystem.DaftNumericStyles
+import fit.daft.ui.designsystem.DaftPillToggle
+import fit.daft.ui.designsystem.DaftSectionHeader
+import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.icons.DaftIcons
+
+/**
+ * Full sensor pairing, role assignment, dropout recovery, Power Match,
+ * and FTMS spin-down management screen. Zero emojis; flat-shade aesthetic.
+ */
+@Composable
+fun DevicesScreen(
+    state: DevicesUiState,
+    onIntent: (DevicesIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .verticalScroll(rememberScrollState())
+            .padding(spacing.s3),
+        verticalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        // Header row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                Icon(
+                    imageVector = DaftIcons.Bluetooth,
+                    contentDescription = null,
+                    tint = if (state.bleAvailable) colors.accent else colors.danger,
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = "Sensors",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink,
+                )
+            }
+            DaftPillToggle(
+                label = "Auto-reconnect",
+                selected = state.autoReconnectEnabled,
+                onClick = { onIntent(DevicesIntent.SetAutoReconnect(!state.autoReconnectEnabled)) },
+                icon = DaftIcons.Sensors,
+            )
+        }
+
+        // Dropout recovery banner
+        if (state.dropoutRoles.isNotEmpty()) {
+            DaftCard(accentStripeColor = colors.danger) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sensor Dropout",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.danger,
+                        )
+                        Text(
+                            text = state.dropoutRoles.joinToString(", ") { roleDisplayName(it) },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.ink,
+                        )
+                    }
+                    Button(
+                        onClick = { onIntent(DevicesIntent.ReconnectSaved) },
+                        shape = shape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.dangerFill,
+                            contentColor = colors.onDanger,
+                        ),
+                    ) {
+                        Text("Reconnect")
+                    }
+                }
+            }
+        }
+
+        // Error banner
+        val err = state.errorMessage
+        if (err != null) {
+            DaftCard(accentStripeColor = colors.warn) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f))
+                    Text(
+                        text = "Dismiss",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.accent,
+                        modifier = Modifier.clickable { onIntent(DevicesIntent.DismissError) }.padding(spacing.s1),
+                    )
+                }
+            }
+        }
+
+        // Active scan results panel
+        if (state.scanning && state.scanRole != null) {
+            DaftCard(accentStripeColor = colors.accent) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Scanning for ${roleDisplayName(state.scanRole)}...",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accent,
+                    )
+                    OutlinedButton(
+                        onClick = { onIntent(DevicesIntent.StopScan) },
+                        shape = shape,
+                        border = BorderStroke(1.dp, colors.borderControl),
+                    ) {
+                        Text("Stop", color = colors.ink)
+                    }
+                }
+                if (state.discoveredDevices.isEmpty()) {
+                    Text(
+                        text = "Wake your sensor and wait for it to appear.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        modifier = Modifier.padding(top = spacing.s2),
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.padding(top = spacing.s2),
+                        verticalArrangement = Arrangement.spacedBy(spacing.s1),
+                    ) {
+                        for (ad in state.discoveredDevices) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(DaftThemeTokens.radii.small))
+                                    .background(colors.surface2)
+                                    .border(1.dp, colors.line, RoundedCornerShape(DaftThemeTokens.radii.small))
+                                    .clickable {
+                                        onIntent(DevicesIntent.ConnectDevice(state.scanRole, ad.id, ad.name))
+                                    }
+                                    .padding(spacing.s2),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ad.name ?: "Unnamed Sensor",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = ad.id,
+                                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                        color = colors.muted,
+                                    )
+                                }
+                                Text(
+                                    text = "${ad.rssi} dBm",
+                                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                    color = colors.muted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // All 8 sensor role cards
+        DaftSectionHeader(title = "Sensor Roles")
+        for (role in SensorRole.entries) {
+            val rs = state.roles[role] ?: SensorRoleUiState(role = role)
+            SensorRoleCard(
+                roleState = rs,
+                onScan = { onIntent(DevicesIntent.StartScan(role)) },
+                onConnectSaved = {
+                    rs.savedDeviceId?.let { id ->
+                        onIntent(DevicesIntent.ConnectDevice(role, id, rs.savedDeviceName))
+                    }
+                },
+                onDisconnect = { onIntent(DevicesIntent.DisconnectRole(role)) },
+                onForget = { onIntent(DevicesIntent.ForgetRole(role)) },
+            )
+        }
+
+        // Power Match settings card
+        DaftSectionHeader(title = "Trainer Calibration & Power Match")
+        DaftCard(accentStripeColor = if (state.powerMatchEnabled && state.powerMatchEligible) colors.good else null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Power Match",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                    Text(
+                        text = state.powerMatchStatusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                }
+                Spacer(Modifier.width(spacing.s2))
+                DaftPillToggle(
+                    label = if (state.powerMatchEnabled) "ON" else "OFF",
+                    selected = state.powerMatchEnabled,
+                    onClick = { onIntent(DevicesIntent.SetPowerMatchEnabled(!state.powerMatchEnabled)) },
+                )
+            }
+        }
+
+        // FTMS Spin-Down card
+        val trainer = state.roles[SensorRole.CONTROLLABLE]
+        val reminderEntry = state.spinDown.reminderEntry
+        DaftCard(accentStripeColor = if (state.spinDown.reminderDue) colors.warn else null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Spin-Down Calibration",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                    val subtitle = buildString {
+                        if (state.spinDown.reminderDue) append("Due now · ")
+                        val every = reminderEntry?.every ?: 0
+                        if (every > 0) append("Every $every rides (${reminderEntry?.rides ?: 0}/$every)")
+                        else append("Reminder off")
+                        reminderEntry?.at?.let { append(" · Last $it") }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.spinDown.reminderDue) colors.warn else colors.muted,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { onIntent(DevicesIntent.CycleSpinDownReminder) },
+                        shape = shape,
+                        border = BorderStroke(1.dp, colors.borderControl),
+                    ) {
+                        val every = reminderEntry?.every ?: 0
+                        Text(if (every > 0) "${every}r" else "Off", color = colors.ink)
+                    }
+                    Button(
+                        onClick = { onIntent(DevicesIntent.OpenSpinDown) },
+                        enabled = trainer?.supportsSpinDown == true,
+                        shape = shape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accentFill,
+                            contentColor = colors.onAccentFill,
+                        ),
+                    ) {
+                        Text("Calibrate")
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.showSpinDownDialog) {
+        SpinDownDialog(
+            state = state.spinDown,
+            onStart = { onIntent(DevicesIntent.StartSpinDown) },
+            onCancel = { onIntent(DevicesIntent.CancelSpinDown) },
+            onDismiss = { onIntent(DevicesIntent.CloseSpinDown) },
+        )
+    }
+}
+
+@Composable
+private fun SensorRoleCard(
+    roleState: SensorRoleUiState,
+    onScan: () -> Unit,
+    onConnectSaved: () -> Unit,
+    onDisconnect: () -> Unit,
+    onForget: () -> Unit,
+) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val accent = when {
+        roleState.isDroppedOut -> colors.danger
+        roleState.status == ConnectionStatus.CONNECTED -> colors.good
+        roleState.status == ConnectionStatus.CONNECTING -> colors.warn
+        else -> null
+    }
+
+    DaftCard(accentStripeColor = accent) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                Icon(
+                    imageVector = roleIcon(roleState.role),
+                    contentDescription = null,
+                    tint = accent ?: colors.muted,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = roleDisplayName(roleState.role),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitle = roleState.deviceName ?: roleState.savedDeviceName ?: roleState.status.wireName
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                roleState.liveValueText?.let { live ->
+                    Text(
+                        text = live,
+                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        color = colors.ink,
+                    )
+                }
+                roleState.batteryPercent?.let { pct ->
+                    Text(
+                        text = "$pct% BAT",
+                        style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                        color = if (pct < 20) colors.warn else colors.muted,
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = spacing.s2),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(
+                onClick = onScan,
+                shape = shape,
+                border = BorderStroke(1.dp, colors.borderControl),
+            ) {
+                Text("Scan", color = colors.ink)
+            }
+            if (roleState.status == ConnectionStatus.CONNECTED || roleState.status == ConnectionStatus.CONNECTING) {
+                OutlinedButton(
+                    onClick = onDisconnect,
+                    shape = shape,
+                    border = BorderStroke(1.dp, colors.borderControl),
+                ) {
+                    Text("Disconnect", color = colors.ink)
+                }
+            } else if (roleState.savedDeviceId != null) {
+                Button(
+                    onClick = onConnectSaved,
+                    shape = shape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accentFill,
+                        contentColor = colors.onAccentFill,
+                    ),
+                ) {
+                    Text("Connect")
+                }
+            }
+            if (roleState.savedDeviceId != null) {
+                OutlinedButton(
+                    onClick = onForget,
+                    shape = shape,
+                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.6f)),
+                ) {
+                    Text("Forget", color = colors.danger)
+                }
+            }
+        }
+    }
+}

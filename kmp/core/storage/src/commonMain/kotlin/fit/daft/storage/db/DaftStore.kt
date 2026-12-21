@@ -246,6 +246,26 @@ class DaftStore(
     }
 
     /**
+     * Atomically saves a finished ride's `.fit` blob and summary, and clears `session_samples`,
+     * inside a single SQLite `IMMEDIATE` transaction.
+     */
+    suspend fun saveCompletedActivityAtomically(
+        activityRecord: JsonObject,
+        fitBlob: ByteArray,
+        summaryRecord: JsonObject,
+    ) {
+        requireOpen()
+        db.useWriterConnection { transactor ->
+            transactor.immediateTransaction {
+                putRowInternal(STORE_ACTIVITY, activityRecord, fitBlobOverride = fitBlob)
+                putRowInternal(STORE_RIDE_SUMMARIES, summaryRecord, fitBlobOverride = null)
+                clearStoreInternal(STORE_SESSION)
+            }
+        }
+        writeCount += 1L
+    }
+
+    /**
      * Drops oldest rows from `activities` beyond [keepLatest] while strictly
      * leaving `ride_summaries` untouched.
      */

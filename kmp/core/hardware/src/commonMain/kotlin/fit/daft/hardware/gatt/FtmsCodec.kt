@@ -95,6 +95,8 @@ object FtmsCodec {
         val requestOpCode: Int,
         val resultCode: Int,
         val ok: Boolean,
+        val spinDownTargetLowKmh: Double? = null,
+        val spinDownTargetHighKmh: Double? = null,
     )
 
     data class FitnessMachineStatus(
@@ -102,6 +104,7 @@ object FtmsCodec {
         val targetPower: Int? = null,
         val targetResistance: Double? = null,
         val controlLost: Boolean? = null,
+        val spinDownStatus: Int? = null,
     )
 
     private fun clamp(min: Double, max: Double, v: Double): Double = v.coerceIn(min, max)
@@ -386,11 +389,23 @@ object FtmsCodec {
         if (respOp != OpCode.RESPONSE_CODE) return null
         val reqOp = BleBytes.u8(raw, 1)
         val resCode = BleBytes.u8(raw, 2)
+        val lowKmh = if (reqOp == OpCode.SPIN_DOWN_CONTROL && raw.size >= 7) {
+            BleBytes.u16Le(raw, 3) * 0.01
+        } else {
+            null
+        }
+        val highKmh = if (reqOp == OpCode.SPIN_DOWN_CONTROL && raw.size >= 7) {
+            BleBytes.u16Le(raw, 5) * 0.01
+        } else {
+            null
+        }
         return ControlPointResponse(
             responseOpCode = respOp,
             requestOpCode = reqOp,
             resultCode = resCode,
             ok = resCode == ResultCode.SUCCESS,
+            spinDownTargetLowKmh = lowKmh,
+            spinDownTargetHighKmh = highKmh,
         )
     }
 
@@ -405,6 +420,8 @@ object FtmsCodec {
                     code,
                     targetResistance = if (raw.size >= 3) BleBytes.s16Le(raw, 1) * 0.1 else BleBytes.u8(raw, 1) * 0.1,
                 )
+            code == StatusCode.SPIN_DOWN_STATUS && raw.size >= 2 ->
+                FitnessMachineStatus(code, spinDownStatus = BleBytes.u8(raw, 1))
             code == StatusCode.CONTROL_PERMISSION_LOST ->
                 FitnessMachineStatus(code, controlLost = true)
             else -> FitnessMachineStatus(code)

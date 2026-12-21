@@ -133,6 +133,35 @@ class DaftBoundariesPlugin : Plugin<Project> {
                         }
                     }
 
+                    path == ":feature:ride" -> {
+                        val allowed = setOf(
+                            ":core:domain",
+                            ":core:fit",
+                            ":core:training",
+                            ":core:storage",
+                            ":core:hardware",
+                            ":ui:designsystem",
+                            ":ui:charts",
+                            ":ui:maps",
+                        )
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :feature:ride may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
+                    path == ":feature:devices" -> {
+                        val allowed = setOf(
+                            ":core:domain",
+                            ":core:training",
+                            ":core:storage",
+                            ":core:hardware",
+                            ":ui:designsystem",
+                        )
+                        if (depPath !in allowed) {
+                            violations += "$path ($cfgName): :feature:devices may only depend on ${allowed.joinToString()}, found $depPath"
+                        }
+                    }
+
                     path.startsWith(":feature:") -> {
                         if (depPath.startsWith(":feature:") && depPath != path) {
                             violations += "$path ($cfgName): feature modules must not depend on other feature modules ($depPath)"

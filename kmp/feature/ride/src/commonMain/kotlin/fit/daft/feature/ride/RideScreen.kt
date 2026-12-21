@@ -1,0 +1,838 @@
+package fit.daft.feature.ride
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import fit.daft.domain.model.ControlMode
+import fit.daft.domain.model.TimerStatus
+import fit.daft.feature.ride.layout.RideScreenConfig
+import fit.daft.feature.ride.layout.RideTileCatalog
+import fit.daft.feature.ride.layout.RideTilePlacement
+import fit.daft.feature.ride.layout.RideTileSize
+import fit.daft.ui.charts.ChartMath
+import fit.daft.ui.charts.LiveTelemetryChart
+import fit.daft.ui.charts.WorkoutProfileGraph
+import fit.daft.ui.designsystem.DaftCard
+import fit.daft.ui.designsystem.DaftDialog
+import fit.daft.ui.designsystem.DaftMetricTile
+import fit.daft.ui.designsystem.DaftNumericStyles
+import fit.daft.ui.designsystem.DaftPillToggle
+import fit.daft.ui.designsystem.DaftSegmentedControl
+import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.DaftWindowSizeClass
+import fit.daft.ui.designsystem.DaftZoneBadge
+import fit.daft.ui.designsystem.icons.DaftIcons
+import fit.daft.ui.maps.RouteMap
+import fit.daft.ui.maps.RouteMapStyle
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Responsive live ride screen rendering customizable 12-column tile screens across
+ * `COMPACT` (portrait phone), `MEDIUM` (handlebar landscape), and `EXPANDED` (desktop).
+ *
+ * Strictly zero emojis; all icons come from [DaftIcons] and all numbers use
+ * `Barlow Condensed` / `JetBrains Mono` tabular figures.
+ */
+@Composable
+fun RideScreen(
+    state: RideUiState,
+    layoutScreens: List<RideScreenConfig>,
+    windowSizeClass: DaftWindowSizeClass,
+    onIntent: (RideIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    sensorHeaderSlot: @Composable () -> Unit = {},
+    preferNativeMap: Boolean = true,
+    onAddTile: ((screenId: String, tileId: String) -> Unit)? = null,
+    onRemoveTile: ((screenId: String, tileId: String) -> Unit)? = null,
+    onMoveTile: ((screenId: String, fromIndex: Int, toIndex: Int) -> Unit)? = null,
+    onResizeTile: ((screenId: String, tileId: String, size: RideTileSize) -> Unit)? = null,
+    onResetLayout: (() -> Unit)? = null,
+) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val screens = layoutScreens.ifEmpty { RideTileCatalog.defaultScreensFor(windowSizeClass) }
+    val safeIndex = state.selectedScreenIndex.coerceIn(0, screens.lastIndex)
+    val activeScreen = screens[safeIndex]
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .padding(spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        // Header bar: screen tabs, embedded sensor-pill slot, outdoor/beacon/layout controls
+        RideHeaderBar(
+            screens = screens,
+            selectedIndex = safeIndex,
+            state = state,
+            windowSizeClass = windowSizeClass,
+            onIntent = onIntent,
+            sensorHeaderSlot = sensorHeaderSlot,
+        )
+
+        // Dropout alert banner
+        if (state.dropoutSensors.isNotEmpty()) {
+            val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.dangerFill.copy(alpha = 0.16f), shape)
+                    .border(1.dp, colors.danger, shape)
+                    .padding(horizontal = spacing.s3, vertical = spacing.s2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                Icon(
+                    imageVector = DaftIcons.Sensors,
+                    contentDescription = null,
+                    tint = colors.danger,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Sensor dropout: ${state.dropoutSensors.joinToString(", ")}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.danger,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        // Active text cue banner from workout
+        if (state.activeTextCue.isNotBlank()) {
+            DaftCard(
+                accentStripeColor = colors.accent,
+                contentPadding = true,
+            ) {
+                Text(
+                    text = state.activeTextCue,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        // Error banner
+        val err = state.errorMessage
+        if (err != null) {
+            DaftCard(accentStripeColor = colors.danger) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = colors.danger, modifier = Modifier.weight(1f))
+                    Text(
+                        text = "Dismiss",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.ink,
+                        modifier = Modifier.clickable { onIntent(RideIntent.DismissError) }.padding(spacing.s1),
+                    )
+                }
+            }
+        }
+
+        // 12-column packed tile grid
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            val rows = packIntoRows(activeScreen.tiles, windowSizeClass)
+            for (rowTiles in rows) {
+                val maxRows = rowTiles.maxOf { RideTileCatalog.effectiveRows(it, windowSizeClass) }
+                val baseUnit: Dp = when (windowSizeClass) {
+                    DaftWindowSizeClass.COMPACT -> 82.dp
+                    DaftWindowSizeClass.MEDIUM -> 74.dp
+                    DaftWindowSizeClass.EXPANDED -> 88.dp
+                }
+                val rowHeight = baseUnit * maxRows + spacing.s2 * (maxRows - 1).coerceAtLeast(0)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
+                    for (placement in rowTiles) {
+                        val cols = RideTileCatalog.effectiveCols(placement, windowSizeClass)
+                        RideTileView(
+                            placement = placement,
+                            state = state,
+                            preferNativeMap = preferNativeMap,
+                            modifier = Modifier
+                                .weight(cols.toFloat())
+                                .fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Control dock
+        RideControlDock(
+            state = state,
+            onIntent = onIntent,
+        )
+    }
+
+    if (state.showFinishDialog) {
+        DaftDialog(
+            title = "Finish Ride",
+            onDismissRequest = { onIntent(RideIntent.DismissFinish) },
+            confirmLabel = "Finish & Save",
+            onConfirm = { onIntent(RideIntent.FinishAndSave()) },
+            dismissLabel = "Keep Riding",
+        ) {
+            Text(
+                text = "Save ${formatDuration(state.elapsedSec)} ride (${formatDistanceKm(state.distanceM)} km) to history?",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+            )
+            OutlinedButton(
+                onClick = { onIntent(RideIntent.DiscardRide) },
+                border = BorderStroke(1.dp, colors.danger),
+                shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
+            ) {
+                Text("Discard Ride", color = colors.danger)
+            }
+        }
+    }
+
+    if (state.showWorkoutPicker) {
+        DaftDialog(
+            title = "Select Workout",
+            onDismissRequest = { onIntent(RideIntent.ToggleWorkoutPicker(false)) },
+            dismissLabel = "Close",
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(spacing.s1),
+            ) {
+                item {
+                    OutlinedButton(
+                        onClick = { onIntent(RideIntent.SelectWorkout(null)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, colors.borderControl),
+                    ) {
+                        Text("Free Ride (No Workout)", color = colors.ink)
+                    }
+                }
+                items(state.availableWorkouts, key = { it.meta.name }) { w ->
+                    val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(colors.surface2, shape)
+                            .border(1.dp, colors.line, shape)
+                            .clickable { onIntent(RideIntent.SelectWorkout(w)) }
+                            .padding(spacing.s3),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = w.meta.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${w.intervals.size} iv",
+                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            color = colors.muted,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.showLayoutEditor) {
+        LayoutEditorDialog(
+            screen = activeScreen,
+            sizeClass = windowSizeClass,
+            onAddTile = { tileId -> onAddTile?.invoke(activeScreen.id, tileId) },
+            onRemoveTile = { tileId -> onRemoveTile?.invoke(activeScreen.id, tileId) },
+            onMoveTile = { from, to -> onMoveTile?.invoke(activeScreen.id, from, to) },
+            onCycleTileSize = { tileId, next -> onResizeTile?.invoke(activeScreen.id, tileId, next) },
+            onResetDefault = { onResetLayout?.invoke() },
+            onDismiss = { onIntent(RideIntent.ToggleLayoutEditor(false)) },
+        )
+    }
+}
+
+@Composable
+private fun RideHeaderBar(
+    screens: List<RideScreenConfig>,
+    selectedIndex: Int,
+    state: RideUiState,
+    windowSizeClass: DaftWindowSizeClass,
+    onIntent: (RideIntent) -> Unit,
+    sensorHeaderSlot: @Composable () -> Unit,
+) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val isCompact = windowSizeClass == DaftWindowSizeClass.COMPACT
+
+    if (isCompact) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) { sensorHeaderSlot() }
+                RideHeaderActions(state, onIntent)
+            }
+            DaftSegmentedControl(
+                options = screens.indices.toList(),
+                selected = selectedIndex,
+                onSelect = { onIntent(RideIntent.SelectScreen(it)) },
+                labelOf = { screens[it].name },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DaftSegmentedControl(
+                options = screens.indices.toList(),
+                selected = selectedIndex,
+                onSelect = { onIntent(RideIntent.SelectScreen(it)) },
+                labelOf = { screens[it].name },
+                modifier = Modifier.width(280.dp),
+            )
+            Box(modifier = Modifier.weight(1f)) { sensorHeaderSlot() }
+            RideHeaderActions(state, onIntent)
+        }
+    }
+    if (state.liveBeaconActive) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = spacing.s1),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(colors.danger, CircleShape),
+            )
+            Text(
+                text = "Live Beacon ON (redacted)",
+                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                color = colors.danger,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RideHeaderActions(
+    state: RideUiState,
+    onIntent: (RideIntent) -> Unit,
+) {
+    val colors = DaftThemeTokens.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        DaftPillToggle(
+            label = if (state.outdoorHighContrast) "Outdoor" else "Indoor",
+            selected = state.outdoorHighContrast,
+            onClick = { onIntent(RideIntent.ToggleOutdoorTheme) },
+            icon = DaftIcons.Fullscreen,
+        )
+        DaftPillToggle(
+            label = "Beacon",
+            selected = state.liveBeaconActive,
+            onClick = { onIntent(RideIntent.SetLiveBeacon(!state.liveBeaconActive)) },
+            icon = DaftIcons.Share,
+            accentColor = colors.dangerFill,
+            onAccentColor = colors.onDanger,
+        )
+        DaftPillToggle(
+            label = "Layout",
+            selected = state.showLayoutEditor,
+            onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) },
+            icon = DaftIcons.Dashboard,
+        )
+    }
+}
+
+@Composable
+private fun RideTileView(
+    placement: RideTilePlacement,
+    state: RideUiState,
+    preferNativeMap: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = DaftThemeTokens.colors
+    val zones = DaftThemeTokens.zones
+    val powerZone = state.power?.let { ChartMath.powerZoneFor(it, state.ftp) }
+    val powerAccent: Color? = powerZone?.let { zones.textColor(it) }
+    val isHero = placement.id == "power" && (placement.h ?: 1) >= 2
+
+    when (placement.id) {
+        "chart" -> LiveTelemetryChart(
+            samples = state.liveChartSamples,
+            ftp = state.ftp,
+            modifier = modifier,
+        )
+        "workout" -> WorkoutProfileGraph(
+            blocks = state.workoutBlocks,
+            playheadSeconds = state.workoutPlayheadSec,
+            modifier = modifier,
+        )
+        "map" -> RouteMap(
+            points = state.routePoints,
+            style = if (colors.isDark) RouteMapStyle.DARK else RouteMapStyle.LIGHT,
+            liveBeaconPosition = state.livePosition,
+            preferNativeMap = preferNativeMap,
+            modifier = modifier,
+        )
+        "stats" -> {
+            val s = state.summary
+            DaftCard(modifier = modifier) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    StatColumn("NP", s?.np?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--", "W")
+                    StatColumn("IF", s?.intensity?.takeIf { it > 0 }?.let { formatTwoDecimals(it) } ?: "--", "")
+                    StatColumn("TSS", s?.tss?.takeIf { it > 0 }?.let { formatOneDecimal(it) } ?: "--", "")
+                    StatColumn("kJ", s?.kj?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--", "kJ")
+                    StatColumn("AVG HR", s?.avgHR?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--", "bpm")
+                }
+            }
+        }
+        "power" -> Box(modifier = modifier) {
+            DaftMetricTile(
+                label = "Power",
+                value = state.power?.roundToInt()?.toString() ?: "--",
+                unit = "W",
+                accentColor = powerAccent,
+                subtext = if (state.powerMatchActive) "Match ${signedInt(state.powerMatchOffset)} W" else null,
+                hero = isHero,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (powerZone != null) {
+                DaftZoneBadge(
+                    zone = powerZone,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                )
+            }
+        }
+        "power-3s" -> DaftMetricTile(
+            label = "Power 3s",
+            value = state.power3s?.roundToInt()?.toString() ?: "--",
+            unit = "W",
+            accentColor = state.power3s?.let { zones.textColor(ChartMath.powerZoneFor(it, state.ftp)) },
+            modifier = modifier,
+        )
+        "power-10s" -> DaftMetricTile(
+            label = "Power 10s",
+            value = state.power10s?.roundToInt()?.toString() ?: "--",
+            unit = "W",
+            modifier = modifier,
+        )
+        "power-30s" -> DaftMetricTile(
+            label = "Power 30s",
+            value = state.power30s?.roundToInt()?.toString() ?: "--",
+            unit = "W",
+            modifier = modifier,
+        )
+        "np" -> DaftMetricTile(
+            label = "NP",
+            value = state.summary?.np?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--",
+            unit = "W",
+            modifier = modifier,
+        )
+        "heart-rate" -> DaftMetricTile(
+            label = "Heart Rate",
+            value = state.heartRate?.roundToInt()?.toString() ?: "--",
+            unit = "bpm",
+            accentColor = colors.hr,
+            modifier = modifier,
+        )
+        "cadence" -> DaftMetricTile(
+            label = "Cadence",
+            value = state.cadence?.roundToInt()?.toString() ?: "--",
+            unit = "rpm",
+            accentColor = colors.cadence,
+            modifier = modifier,
+        )
+        "speed" -> DaftMetricTile(
+            label = "Speed",
+            value = state.speedMps?.let { formatOneDecimal(it * 3.6) } ?: "--",
+            unit = "km/h",
+            modifier = modifier,
+        )
+        "distance" -> DaftMetricTile(
+            label = "Distance",
+            value = formatDistanceKm(state.distanceM),
+            unit = "km",
+            modifier = modifier,
+        )
+        "elapsed-time" -> DaftMetricTile(
+            label = "Elapsed",
+            value = formatDuration(state.elapsedSec),
+            modifier = modifier,
+        )
+        "lap-time" -> DaftMetricTile(
+            label = "Lap",
+            value = formatDuration(state.lapTimeSec),
+            modifier = modifier,
+        )
+        "interval-time" -> DaftMetricTile(
+            label = "Interval",
+            value = formatDuration(state.stepTimeSec),
+            modifier = modifier,
+        )
+        "target" -> DaftMetricTile(
+            label = when (state.controlMode) {
+                ControlMode.ERG -> "Target"
+                ControlMode.RESISTANCE -> "Resist"
+                ControlMode.SIM -> "Grade"
+            },
+            value = when (state.controlMode) {
+                ControlMode.ERG -> if (state.powerTarget > 0.0) state.powerTarget.roundToInt().toString() else "--"
+                ControlMode.RESISTANCE -> state.resistanceTarget.roundToInt().toString()
+                ControlMode.SIM -> formatOneDecimal(state.slopeTarget)
+            },
+            unit = when (state.controlMode) {
+                ControlMode.ERG -> "W"
+                ControlMode.RESISTANCE, ControlMode.SIM -> "%"
+            },
+            subtext = if (state.controlMode == ControlMode.ERG && state.powerMatchActive) {
+                "Trainer ${state.effectiveErgSetpoint} W"
+            } else if (state.workoutScalePercent != 100) {
+                "${state.workoutScalePercent}%"
+            } else null,
+            accentColor = colors.accent,
+            modifier = modifier,
+        )
+        "wbal" -> DaftMetricTile(
+            label = "W'bal",
+            value = state.summary?.wbal?.let { formatOneDecimal(it / 1000.0) } ?: "--",
+            unit = "kJ",
+            accentColor = colors.wbal,
+            modifier = modifier,
+        )
+        "tss" -> DaftMetricTile(
+            label = "TSS",
+            value = state.summary?.tss?.let { formatOneDecimal(it) } ?: "--",
+            modifier = modifier,
+        )
+        "if" -> DaftMetricTile(
+            label = "IF",
+            value = state.summary?.intensity?.let { formatTwoDecimals(it) } ?: "--",
+            modifier = modifier,
+        )
+        "grade" -> DaftMetricTile(
+            label = "Grade",
+            value = state.gradePct?.let { formatOneDecimal(it) } ?: "--",
+            unit = "%",
+            modifier = modifier,
+        )
+        "smo2" -> DaftMetricTile(
+            label = "SmO2",
+            value = state.smo2?.let { formatOneDecimal(it) } ?: "--",
+            unit = "%",
+            modifier = modifier,
+        )
+        "core-temp" -> DaftMetricTile(
+            label = "Core Temp",
+            value = state.coreTempC?.let { formatOneDecimal(it) } ?: "--",
+            unit = "°C",
+            modifier = modifier,
+        )
+        "fuelling" -> DaftMetricTile(
+            label = "Fuelling",
+            value = state.fuelling?.intake?.targetGh?.toString() ?: "--",
+            unit = "g/h",
+            modifier = modifier,
+        )
+        "partner" -> DaftMetricTile(
+            label = "Partner",
+            value = state.partnerUpdate?.gap?.let { signedInt(it.roundToInt()) } ?: "--",
+            unit = "s",
+            modifier = modifier,
+        )
+        else -> DaftMetricTile(label = placement.id, value = "--", modifier = modifier)
+    }
+}
+
+@Composable
+private fun StatColumn(label: String, value: String, unit: String) {
+    val colors = DaftThemeTokens.colors
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = label,
+            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+            color = colors.muted,
+        )
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = value,
+                style = DaftNumericStyles.tile(DaftThemeTokens.displayFont),
+                color = colors.ink,
+            )
+            if (unit.isNotEmpty()) {
+                Text(text = unit, style = MaterialTheme.typography.labelSmall, color = colors.muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RideControlDock(
+    state: RideUiState,
+    onIntent: (RideIntent) -> Unit,
+) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surface, shape)
+            .border(1.dp, colors.line, shape)
+            .padding(spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        // Mode switcher + target steppers
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DaftSegmentedControl(
+                options = listOf(ControlMode.ERG, ControlMode.RESISTANCE, ControlMode.SIM),
+                selected = state.controlMode,
+                onSelect = { onIntent(RideIntent.SetControlMode(it)) },
+                labelOf = { it.name.take(3) },
+                modifier = Modifier.width(176.dp),
+            )
+            StepperButton("-5", onClick = {
+                when (state.controlMode) {
+                    ControlMode.ERG -> onIntent(RideIntent.AdjustPowerTarget(-5))
+                    ControlMode.RESISTANCE -> onIntent(RideIntent.SetResistanceTarget(state.resistanceTarget - 5.0))
+                    ControlMode.SIM -> onIntent(RideIntent.SetSlopeTarget(state.slopeTarget - 0.5))
+                }
+            })
+            StepperButton("+5", onClick = {
+                when (state.controlMode) {
+                    ControlMode.ERG -> onIntent(RideIntent.AdjustPowerTarget(5))
+                    ControlMode.RESISTANCE -> onIntent(RideIntent.SetResistanceTarget(state.resistanceTarget + 5.0))
+                    ControlMode.SIM -> onIntent(RideIntent.SetSlopeTarget(state.slopeTarget + 0.5))
+                }
+            })
+            Spacer(Modifier.weight(1f))
+            DaftPillToggle(
+                label = state.workout?.meta?.name?.take(14) ?: "Workout",
+                selected = state.workout != null,
+                onClick = { onIntent(RideIntent.ToggleWorkoutPicker(true)) },
+                icon = DaftIcons.List,
+            )
+        }
+
+        // Primary ride lifecycle controls
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (state.watchStatus) {
+                TimerStatus.STARTED -> {
+                    Button(
+                        onClick = { onIntent(RideIntent.Pause) },
+                        shape = shape,
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.warnFill, contentColor = colors.onWarn),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(DaftIcons.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pause")
+                    }
+                }
+                TimerStatus.PAUSED -> {
+                    Button(
+                        onClick = { onIntent(RideIntent.Resume) },
+                        shape = shape,
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.goodFill, contentColor = Color.Black),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(DaftIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Resume")
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = { onIntent(RideIntent.Start) },
+                        shape = shape,
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(DaftIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Start")
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { onIntent(RideIntent.Lap) },
+                enabled = state.watchStatus != TimerStatus.STOPPED,
+                shape = shape,
+                border = BorderStroke(1.dp, colors.borderControl),
+            ) {
+                Icon(DaftIcons.Timer, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Lap", color = colors.ink)
+            }
+            if (state.workout != null && state.watchStatus != TimerStatus.STOPPED) {
+                OutlinedButton(
+                    onClick = { onIntent(RideIntent.PreviousInterval) },
+                    shape = shape,
+                    border = BorderStroke(1.dp, colors.borderControl),
+                ) {
+                    Icon(DaftIcons.SkipPrevious, contentDescription = "Previous interval", tint = colors.ink, modifier = Modifier.size(16.dp))
+                }
+                OutlinedButton(
+                    onClick = { onIntent(RideIntent.SkipInterval) },
+                    shape = shape,
+                    border = BorderStroke(1.dp, colors.borderControl),
+                ) {
+                    Icon(DaftIcons.ChevronRight, contentDescription = "Next interval", tint = colors.ink, modifier = Modifier.size(16.dp))
+                }
+            }
+            OutlinedButton(
+                onClick = { onIntent(RideIntent.RequestFinish) },
+                enabled = state.watchStatus != TimerStatus.STOPPED,
+                shape = shape,
+                border = BorderStroke(1.dp, colors.danger),
+            ) {
+                Icon(DaftIcons.Stop, contentDescription = null, tint = colors.danger, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Stop", color = colors.danger)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepperButton(label: String, onClick: () -> Unit) {
+    val colors = DaftThemeTokens.colors
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
+    Box(
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(colors.surface2, shape)
+            .border(1.dp, colors.borderControl, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+            color = colors.ink,
+        )
+    }
+}
+
+private fun packIntoRows(
+    tiles: List<RideTilePlacement>,
+    sizeClass: DaftWindowSizeClass,
+): List<List<RideTilePlacement>> {
+    val rows = ArrayList<List<RideTilePlacement>>()
+    var current = ArrayList<RideTilePlacement>()
+    var usedCols = 0
+    for (tile in tiles) {
+        val cols = RideTileCatalog.effectiveCols(tile, sizeClass)
+        if (current.isNotEmpty() && usedCols + cols > RideTileCatalog.GRID_COLS) {
+            rows.add(current)
+            current = ArrayList()
+            usedCols = 0
+        }
+        current.add(tile)
+        usedCols += cols
+    }
+    if (current.isNotEmpty()) rows.add(current)
+    return rows
+}
+
+private fun formatDuration(totalSec: Int): String {
+    val s = totalSec.coerceAtLeast(0)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) {
+        "$h:${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}"
+    } else {
+        "${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}"
+    }
+}
+
+private fun formatOneDecimal(v: Double): String {
+    val scaled = (v * 10.0).roundToInt()
+    val sign = if (scaled < 0) "-" else ""
+    val a = abs(scaled)
+    return "$sign${a / 10}.${a % 10}"
+}
+
+private fun formatTwoDecimals(v: Double): String {
+    val scaled = (v * 100.0).roundToInt()
+    val sign = if (scaled < 0) "-" else ""
+    val a = abs(scaled)
+    return "$sign${a / 100}.${(a % 100).toString().padStart(2, '0')}"
+}
+
+private fun formatDistanceKm(meters: Double): String = formatTwoDecimals(meters / 1000.0)
+
+private fun signedInt(v: Int): String = if (v > 0) "+$v" else "$v"

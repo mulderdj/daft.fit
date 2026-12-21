@@ -1,0 +1,1182 @@
+package fit.daft.feature.ride
+
+import fit.daft.domain.analytics.SessionStats
+import fit.daft.domain.analytics.TelemetrySample
+import fit.daft.domain.course.CourseEffect
+import fit.daft.domain.course.CourseFollower
+import fit.daft.domain.fuelling.FuellingTracker
+import fit.daft.domain.math.jsRoundInt
+import fit.daft.domain.model.ActivityKind
+import fit.daft.domain.model.ControlMode
+import fit.daft.domain.model.TimerStatus
+import fit.daft.domain.model.Workout
+import fit.daft.domain.partner.PartnerTracker
+import fit.daft.domain.physics.PhysicsModel
+import fit.daft.domain.physics.PhysicsOptions
+import fit.daft.domain.powermatch.PowerMatchActivationState
+import fit.daft.domain.powermatch.PowerMatchDispatchGate
+import fit.daft.domain.powermatch.PowerMatchSample
+import fit.daft.domain.powermatch.PowerMatcher
+import fit.daft.domain.powermatch.isExternalPowerActive
+import fit.daft.domain.voicecoach.CoachSnapshot
+import fit.daft.domain.voicecoach.PhraseProvider
+import fit.daft.domain.voicecoach.VoiceCoach
+import fit.daft.domain.watch.SessionWatch
+import fit.daft.domain.watch.WatchEffect
+import fit.daft.domain.workouts.BuiltInWorkouts
+import fit.daft.fit.FitActivityInput
+import fit.daft.fit.FitActivityItem
+import fit.daft.fit.FitEventInput
+import fit.daft.fit.FitLapInput
+import fit.daft.fit.FitWorkoutInput
+import fit.daft.fit.FitWorkoutIntervalInput
+import fit.daft.fit.FitWorkoutStepInput
+import fit.daft.fit.LocalActivity
+import fit.daft.hardware.audio.SoundController
+import fit.daft.hardware.ble.BleDeviceManager
+import fit.daft.hardware.ble.ConnectionStatus
+import fit.daft.hardware.ble.SensorEvent
+import fit.daft.hardware.ble.SensorRole
+import fit.daft.hardware.gps.GpsTracker
+import fit.daft.hardware.tts.TtsEngine
+import fit.daft.hardware.tts.TtsPriority
+import fit.daft.hardware.tts.TtsSpeakOptions
+import fit.daft.hardware.wake.WakeLockController
+import fit.daft.storage.db.DaftStore
+import fit.daft.training.history.KeyValueStore
+import fit.daft.training.history.Summary
+import fit.daft.training.model.RideSample
+import fit.daft.training.model.RideSummary
+import fit.daft.ui.charts.LiveTelemetryPoint
+import fit.daft.ui.charts.WorkoutProfileBlock
+import fit.daft.ui.designsystem.i18n.DaftLocale
+import fit.daft.ui.designsystem.i18n.LocalizedPhraseProvider
+import fit.daft.ui.maps.RouteMapPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlin.math.max
+import kotlin.math.min
+import fit.daft.hardware.ble.ControlMode as BleControlMode
+
+/**
+ * Live ride state-machine orchestrator bridging `:core:domain`, `:core:hardware`,
+ * `:core:fit`, `:core:training`, and `:core:storage`.
+ *
+ * Key invariants:
+ * - Power Match NEVER mutates `powerTarget` (only sends an offset to the trainer).
+ * - Live Beacon is strictly OFF by default every ride and auto-stops on ride stop/finish/discard.
+ * - Missing sensor readings remain `null` (never coerced to `0` for absent HR/cadence averages).
+ */
+class RideController(
+    private val scope: CoroutineScope,
+    private val bleManager: BleDeviceManager,
+    private val store: DaftStore,
+    private val kvStore: KeyValueStore,
+    private val gpsTracker: GpsTracker? = null,
+    private val soundController: SoundController? = null,
+    private val ttsEngine: TtsEngine? = null,
+    private val wakeLock: WakeLockController? = null,
+    private val beaconBridge: RideBeaconBridge = NoOpRideBeaconBridge(),
+    phraseProvider: PhraseProvider = LocalizedPhraseProvider(DaftLocale.EN),
+    ftp: Double = 250.0,
+    weightKg: Double = 75.0,
+    riderBikeMassKg: Double = 85.0,
+    private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    private val clockMs: () -> Long = { 0L },
+    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false },
+) {
+    private val watch = SessionWatch(ftp = ftp, activityKind = ActivityKind.RIDE_INDOOR)
+    private var stats = SessionStats(ftp = ftp, weight = weightKg)
+    private val physics = PhysicsModel(PhysicsOptions(mass = riderBikeMassKg))
+    private val powerMatcher = PowerMatcher()
+    private val courseFollower = CourseFollower()
+    private val partnerTracker = PartnerTracker()
+    private val fuellingTracker = FuellingTracker(ftp = ftp)
+    private val voiceCoach = VoiceCoach(chattiness = 0, tone = 3, provider = phraseProvider)
+
+    private val _state = MutableStateFlow(
+        RideUiState(
+            ftp = ftp,
+            weightKg = weightKg,
+            powerMatchEnabled = kvStore.getString(POWER_MATCH_KV_KEY) == "true",
+            availableWorkouts = BuiltInWorkouts.all(),
+            liveBeaconActive = false,
+        ),
+    )
+    val state: StateFlow<RideUiState> = _state.asStateFlow()
+
+    private val recordedSamples = ArrayList<RideSample>()
+    private val fitRecords = ArrayList<FitActivityItem>()
+    private val fitLaps = ArrayList<FitLapInput>()
+    private val fitEvents = ArrayList<FitEventInput>()
+    private val powerWindow = ArrayDeque<Double>()
+    private val liveChartBuffer = ArrayList<LiveTelemetryPoint>()
+    private val routeBuffer = ArrayList<RouteMapPoint>()
+
+    private var rideStartMs: Long = 0L
+    private var lapStartMs: Long = 0L
+    private var sampleSeq: Int = 0
+    private var latestSensorPower: Double? = null
+    private var latestTrainerPower: Double? = null
+    private var latestTrainerPowerMs: Long? = null
+    private var latestHeartRate: Double? = null
+    private var latestCadence: Double? = null
+    private var latestSpeedMps: Double? = null
+    private var latestSmo2: Double? = null
+    private var latestCoreTemp: Double? = null
+    private var lastSensorSpeedMs: Long = Long.MIN_VALUE / 2
+    private var lastDispatchedOffset: Int? = null
+    private var lastDispatchMs: Long = Long.MIN_VALUE / 2
+    private var baseWorkoutTarget: Double = 0.0
+    private var virtualSpeedMps: Double = 0.0
+    private var virtualDistanceM: Double = 0.0
+    private var virtualAltitudeM: Double = 0.0
+    private var virtualAscentM: Double = 0.0
+
+    private var eventJob: Job? = null
+    private var tickJob: Job? = null
+
+    init {
+        eventJob = scope.launch {
+            bleManager.events.collect { event -> handleSensorEvent(event) }
+        }
+    }
+
+    fun startTickLoop() {
+        if (tickJob?.isActive == true) return
+        tickJob = scope.launch {
+            while (isActive) {
+                delay(1_000L)
+                tickOneSecond()
+            }
+        }
+    }
+
+    fun stopTickLoop() {
+        tickJob?.cancel()
+        tickJob = null
+    }
+
+    fun dispose() {
+        stopTickLoop()
+        eventJob?.cancel()
+        eventJob = null
+    }
+
+    fun dispatch(intent: RideIntent) {
+        scope.launch { handleIntent(intent) }
+    }
+
+    suspend fun handleIntent(intent: RideIntent) {
+        when (intent) {
+            RideIntent.Start -> startRide()
+            RideIntent.Pause -> pauseRide()
+            RideIntent.Resume -> resumeRide()
+            RideIntent.Lap -> recordLap()
+            RideIntent.RequestFinish -> _state.update { it.copy(showFinishDialog = true) }
+            RideIntent.DismissFinish -> _state.update { it.copy(showFinishDialog = false) }
+            is RideIntent.FinishAndSave -> finishAndSave(intent.rideName)
+            RideIntent.DiscardRide -> discardRide()
+            is RideIntent.SetControlMode -> setControlMode(intent.mode)
+            is RideIntent.AdjustPowerTarget -> setPowerTarget((_state.value.powerTarget + intent.deltaWatts).coerceAtLeast(0.0))
+            is RideIntent.SetPowerTarget -> setPowerTarget(intent.watts.coerceAtLeast(0.0))
+            is RideIntent.AdjustWorkoutScale -> adjustWorkoutScale(intent.deltaPercent)
+            is RideIntent.SetResistanceTarget -> setResistanceTarget(intent.percent)
+            is RideIntent.SetSlopeTarget -> setSlopeTarget(intent.grade)
+            is RideIntent.SelectWorkout -> selectWorkout(intent.workout)
+            RideIntent.SkipInterval -> applyWatchEffects(watch.step())
+            RideIntent.PreviousInterval -> applyWatchEffects(watch.back())
+            is RideIntent.ToggleWorkoutPicker -> _state.update { it.copy(showWorkoutPicker = intent.open) }
+            RideIntent.ToggleOutdoorTheme -> _state.update { it.copy(outdoorHighContrast = !it.outdoorHighContrast) }
+            is RideIntent.SetLiveBeacon -> setLiveBeacon(intent.enabled)
+            is RideIntent.SetPowerMatchEnabled -> setPowerMatchEnabled(intent.enabled)
+            is RideIntent.SelectScreen -> _state.update { it.copy(selectedScreenIndex = intent.index.coerceAtLeast(0)) }
+            is RideIntent.ToggleLayoutEditor -> _state.update { it.copy(showLayoutEditor = intent.open) }
+            RideIntent.DismissError -> _state.update { it.copy(errorMessage = null) }
+        }
+    }
+
+    private suspend fun startRide() {
+        val now = clockMs()
+        if (watch.isStopped()) {
+            resetRideBuffers(now)
+            // Live Beacon is strictly OFF by default every ride.
+            if (beaconBridge.active.value || _state.value.liveBeaconActive) {
+                beaconBridge.stop()
+            }
+            _state.update { it.copy(liveBeaconActive = false, lastSavedActivityId = null) }
+        }
+        val effects = watch.start()
+        fitEvents.add(FitEventInput(timestamp = now, event = "timer", eventType = "start", startTime = now))
+        gpsTracker?.setRecording(true)
+        gpsTracker?.start()
+        wakeLock?.onWatchStatus("started")
+        applyWatchEffects(effects)
+        if (_state.value.workout != null && !watch.isWorkoutStarted()) {
+            applyWatchEffects(watch.startWorkout())
+        }
+        partnerTracker.start(watch.elapsed)
+        courseFollower.start().forEach { applyCourseEffect(it) }
+        bleManager.controllable.setControlMode(_state.value.controlMode.toBle())
+        if (_state.value.controlMode == ControlMode.ERG && _state.value.powerTarget > 0.0) {
+            bleManager.controllable.setPowerTarget(_state.value.powerTarget)
+        }
+        syncStateFromWatch()
+    }
+
+    private suspend fun pauseRide() {
+        val effects = watch.pause()
+        fitEvents.add(FitEventInput(timestamp = clockMs(), event = "timer", eventType = "stop"))
+        wakeLock?.onWatchStatus("paused")
+        applyWatchEffects(effects)
+        syncStateFromWatch()
+    }
+
+    private suspend fun resumeRide() {
+        val effects = watch.resume()
+        fitEvents.add(FitEventInput(timestamp = clockMs(), event = "timer", eventType = "start"))
+        wakeLock?.onWatchStatus("started")
+        applyWatchEffects(effects)
+        syncStateFromWatch()
+    }
+
+    private suspend fun recordLap() {
+        val now = clockMs()
+        if (watch.isStarted() || watch.isPaused()) {
+            fitLaps.add(
+                FitLapInput(
+                    startTime = lapStartMs.takeIf { it > 0L } ?: now,
+                    timestamp = now,
+                    lapTrigger = "manual",
+                ),
+            )
+            lapStartMs = now
+        }
+        val effects = watch.lap()
+        applyWatchEffects(effects)
+        _state.update { it.copy(lapCount = fitLaps.size) }
+        syncStateFromWatch()
+    }
+
+    private fun setControlMode(mode: ControlMode) {
+        if (mode != ControlMode.ERG) {
+            powerMatcher.reset()
+            lastDispatchedOffset = null
+            bleManager.controllable.updatePowerMatchOffset(0.0, active = false)
+        }
+        bleManager.controllable.setControlMode(mode.toBle())
+        _state.update {
+            it.copy(
+                controlMode = mode,
+                powerMatchActive = if (mode == ControlMode.ERG) it.powerMatchActive else false,
+                powerMatchOffset = if (mode == ControlMode.ERG) it.powerMatchOffset else 0,
+                effectiveErgSetpoint = if (mode == ControlMode.ERG) it.effectiveErgSetpoint else 0,
+            )
+        }
+    }
+
+    private fun setPowerTarget(watts: Double) {
+        val clean = if (watts.isFinite() && watts >= 0.0) watts else 0.0
+        baseWorkoutTarget = clean
+        bleManager.controllable.setPowerTarget(clean)
+        _state.update {
+            it.copy(
+                powerTarget = clean,
+                effectiveErgSetpoint = if (it.powerMatchActive) {
+                    max(0, jsRoundInt(clean + it.powerMatchOffset))
+                } else {
+                    jsRoundInt(clean)
+                },
+            )
+        }
+    }
+
+    private fun adjustWorkoutScale(deltaPercent: Int) {
+        val nextScale = (_state.value.workoutScalePercent + deltaPercent).coerceIn(50, 150)
+        _state.update { it.copy(workoutScalePercent = nextScale) }
+        if (baseWorkoutTarget > 0.0) {
+            val scaled = jsRoundInt(baseWorkoutTarget * (nextScale / 100.0)).toDouble()
+            bleManager.controllable.setPowerTarget(scaled)
+            _state.update {
+                it.copy(
+                    powerTarget = scaled,
+                    effectiveErgSetpoint = if (it.powerMatchActive) {
+                        max(0, jsRoundInt(scaled + it.powerMatchOffset))
+                    } else {
+                        jsRoundInt(scaled)
+                    },
+                )
+            }
+        }
+    }
+
+    private fun setResistanceTarget(percent: Double) {
+        val clamped = percent.coerceIn(0.0, 100.0)
+        bleManager.controllable.setResistanceTarget(clamped)
+        _state.update { it.copy(resistanceTarget = clamped) }
+    }
+
+    private fun setSlopeTarget(grade: Double) {
+        val clamped = grade.coerceIn(-25.0, 25.0)
+        bleManager.controllable.setSlopeTarget(clamped)
+        _state.update { it.copy(slopeTarget = clamped, gradePct = clamped) }
+    }
+
+    private suspend fun selectWorkout(workout: Workout?) {
+        val effects = watch.loadWorkout(workout)
+        courseFollower.loadWorkout(workout).forEach { applyCourseEffect(it) }
+        partnerTracker.loadWorkout(workout)
+        val totalDur = workout?.intervals?.sumOf { iv ->
+            iv.duration ?: iv.steps.sumOf { s -> s.duration ?: 0.0 }
+        } ?: 0.0
+        fuellingTracker.setPlannedDurationSec(totalDur)
+        val blocks = buildWorkoutBlocks(workout, _state.value.ftp)
+        _state.update {
+            it.copy(
+                workout = workout,
+                workoutBlocks = blocks,
+                workoutPlayheadSec = 0.0,
+                workoutScalePercent = 100,
+                showWorkoutPicker = false,
+            )
+        }
+        applyWatchEffects(effects)
+        syncStateFromWatch()
+    }
+
+    private suspend fun setLiveBeacon(enabled: Boolean) {
+        if (enabled) {
+            val ok = beaconBridge.start()
+            _state.update { it.copy(liveBeaconActive = ok) }
+        } else {
+            beaconBridge.stop()
+            _state.update { it.copy(liveBeaconActive = false) }
+        }
+    }
+
+    private fun setPowerMatchEnabled(enabled: Boolean) {
+        kvStore.putString(POWER_MATCH_KV_KEY, enabled.toString())
+        if (!enabled) {
+            powerMatcher.reset()
+            lastDispatchedOffset = null
+            bleManager.controllable.updatePowerMatchOffset(0.0, active = false)
+        }
+        _state.update {
+            it.copy(
+                powerMatchEnabled = enabled,
+                powerMatchActive = if (enabled) it.powerMatchActive else false,
+                powerMatchOffset = if (enabled) it.powerMatchOffset else 0,
+                effectiveErgSetpoint = if (enabled) it.effectiveErgSetpoint else jsRoundInt(it.powerTarget),
+            )
+        }
+    }
+
+    /**
+     * Drives one 1 Hz telemetry/clock/analytics/persistence cycle.
+     * Directly callable from deterministic tests.
+     */
+    suspend fun tickOneSecond() {
+        val now = clockMs()
+        val power = latestSensorPower
+        val hr = latestHeartRate
+        val cad = latestCadence
+
+        // Feed auto-start / auto-pause signals into SessionWatch
+        if (cad != null) watch.onCadence(cad)
+        latestSpeedMps?.let { watch.onSpeed(it) }
+        val autoEffects = watch.onPower1s(watts = power ?: 0.0)
+        if (autoEffects.isNotEmpty()) {
+            applyWatchEffects(autoEffects)
+        }
+
+        val wasStarted = watch.isStarted()
+        if (wasStarted) {
+            val tickEffects = watch.tick()
+            applyWatchEffects(tickEffects)
+        }
+
+        // Power Match runs closed-loop without EVER mutating `powerTarget`.
+        updatePowerMatch(now)
+
+        if (!wasStarted) {
+            // Keep live sensor preview fresh even while stopped/paused.
+            _state.update {
+                it.copy(
+                    power = power,
+                    heartRate = hr,
+                    cadence = cad,
+                    smo2 = latestSmo2,
+                    coreTempC = latestCoreTemp,
+                    watchStatus = watch.watchStatus,
+                )
+            }
+            return
+        }
+
+        val gps = gpsTracker?.snapshot?.value
+        val hasFreshSensorSpeed = (now - lastSensorSpeedMs) <= 3_500L && latestSpeedMps != null
+        val speedMps: Double
+        val distanceM: Double
+        val altitudeM: Double?
+        val lat: Double? = gps?.lat
+        val lon: Double? = gps?.lon
+
+        if (gps != null && gps.status == ConnectionStatus.CONNECTED && !hasFreshSensorSpeed && gps.lat != null && gps.lon != null) {
+            speedMps = gps.speed ?: 0.0
+            distanceM = gps.distanceM
+            altitudeM = gps.altitude
+            virtualSpeedMps = speedMps
+            virtualDistanceM = distanceM
+            if (altitudeM != null) virtualAltitudeM = altitudeM
+            virtualAscentM = gps.ascentM
+        } else if (hasFreshSensorSpeed) {
+            speedMps = latestSpeedMps!!
+            val res = physics.trainerSpeed(
+                slope = _state.value.slopeTarget / 100.0,
+                dt = 1.0,
+                speedPrev = virtualSpeedMps,
+                speed = speedMps,
+                distance = virtualDistanceM,
+                altitude = virtualAltitudeM,
+                ascent = virtualAscentM,
+            )
+            virtualSpeedMps = speedMps
+            virtualDistanceM = res.distance
+            virtualAltitudeM = res.altitude
+            virtualAscentM = res.ascent
+            distanceM = res.distance
+            altitudeM = res.altitude
+        } else {
+            val res = physics.virtualSpeedCF(
+                power = power ?: 0.0,
+                slope = _state.value.slopeTarget / 100.0,
+                dt = 1.0,
+                speed = virtualSpeedMps,
+                distance = virtualDistanceM,
+                altitude = virtualAltitudeM,
+                ascent = virtualAscentM,
+            )
+            virtualSpeedMps = res.speed
+            virtualDistanceM = res.distance
+            virtualAltitudeM = res.altitude
+            virtualAscentM = res.ascent
+            speedMps = res.speed
+            distanceM = res.distance
+            altitudeM = res.altitude
+        }
+
+        // Advance CourseFollower & VirtualPartner
+        courseFollower.onDistance(distanceM).forEach { applyCourseEffect(it) }
+        partnerTracker.onProgress(distanceM, watch.elapsed)
+        val partnerUpdate = partnerTracker.onElapsed(watch.elapsed)
+
+        // Advance Fuelling tracker
+        val fuelTick = fuellingTracker.tick(power = power ?: 0.0, elapsedSec = watch.elapsed, dt = 1.0)
+        if (fuelTick.reminder != null) {
+            soundController?.fuel()
+        }
+
+        // Advance VoiceCoach
+        val activeWorkout = _state.value.workout
+        if (activeWorkout != null && activeWorkout.intervals.isNotEmpty()) {
+            val lines = voiceCoach.tick(
+                CoachSnapshot(
+                    elapsed = watch.elapsed.toInt(),
+                    intervalIndex = watch.intervalIndex,
+                    lapTime = watch.lapTime,
+                    intervals = activeWorkout.intervals,
+                    ftp = _state.value.ftp,
+                    power = power ?: 0.0,
+                    powerTarget = _state.value.powerTarget.takeIf { it > 0.0 },
+                ),
+            )
+            for (line in lines) {
+                val prio = when (line.priority.wireName) {
+                    "high" -> TtsPriority.HIGH
+                    "low" -> TtsPriority.LOW
+                    else -> TtsPriority.NORMAL
+                }
+                ttsEngine?.say(line.text, TtsSpeakOptions(priority = prio))
+            }
+        }
+
+        // Preserve strict null-means-missing for HR/cadence/power in SessionStats.
+        val sample = TelemetrySample(
+            power = power,
+            heartRate = hr,
+            cadence = cad,
+            speed = speedMps,
+            target = _state.value.powerTarget.takeIf { it > 0.0 },
+            interval = watch.intervalIndex,
+        )
+        stats.push(sample)
+        val summary = stats.summary()
+
+        // Rolling 3s / 10s / 30s power averages
+        if (power != null) {
+            powerWindow.addLast(power)
+            while (powerWindow.size > 30) powerWindow.removeFirst()
+        }
+        val p3 = if (powerWindow.isNotEmpty()) powerWindow.toList().takeLast(3).average() else null
+        val p10 = if (powerWindow.isNotEmpty()) powerWindow.toList().takeLast(10).average() else null
+        val p30 = if (powerWindow.isNotEmpty()) powerWindow.toList().takeLast(30).average() else null
+
+        val seq = ++sampleSeq
+        val rideSample = RideSample(
+            power = power,
+            heartRate = hr,
+            cadence = cad,
+            speed = speedMps,
+            distance = distanceM,
+            altitude = altitudeM,
+            lat = lat,
+            lon = lon,
+        )
+        recordedSamples.add(rideSample)
+        fitRecords.add(
+            FitActivityItem.Record(
+                timestamp = now,
+                positionLat = lat,
+                positionLong = lon,
+                altitude = altitudeM,
+                grade = _state.value.gradePct,
+                heartRate = hr,
+                cadence = cad,
+                power = power,
+                speed = speedMps,
+                distance = distanceM,
+                saturatedHemoglobinPercent = latestSmo2,
+                coreTemperature = latestCoreTemp,
+            ),
+        )
+
+        // Persist 1 Hz sample for crash recovery.
+        val persistedJson = buildJsonObject {
+            put("id", "s_${seq.toString().padStart(6, '0')}")
+            put("seq", seq)
+            put("ts", now)
+            if (power != null) put("power", power)
+            if (hr != null) put("hr", hr)
+            if (cad != null) put("cadence", cad)
+            put("speed", speedMps)
+            put("distance", distanceM)
+            if (altitudeM != null) put("altitude", altitudeM)
+            if (lat != null) put("lat", lat)
+            if (lon != null) put("lon", lon)
+            if (latestSmo2 != null) put("smo2", latestSmo2)
+            if (latestCoreTemp != null) put("coreTemp", latestCoreTemp)
+            if (_state.value.powerTarget > 0.0) put("target", _state.value.powerTarget)
+            put("interval", watch.intervalIndex)
+        }
+        store.put(DaftStore.STORE_SESSION, persistedJson)
+
+        val livePoint = LiveTelemetryPoint(
+            power = power,
+            heartRate = hr,
+            cadence = cad,
+            targetPower = _state.value.powerTarget.takeIf { it > 0.0 },
+        )
+        liveChartBuffer.add(livePoint)
+        if (liveChartBuffer.size > MAX_LIVE_CHART_POINTS) {
+            liveChartBuffer.removeAt(0)
+        }
+
+        val routePt = if (lat != null && lon != null) RouteMapPoint(lat, lon) else null
+        if (routePt != null) {
+            routeBuffer.add(routePt)
+        }
+
+        val playheadSec = if (activeWorkout != null) {
+            SessionWatch.resolveWorkoutSecond(
+                intervals = activeWorkout.intervals,
+                intervalIndex = watch.intervalIndex,
+                stepIndex = watch.stepIndex,
+                stepDuration = watch.stepDuration.takeIf { it > 0.0 },
+                stepTimeRemaining = (watch.stepDuration - watch.stepTime).coerceAtLeast(0.0),
+            )
+        } else {
+            0.0
+        }
+
+        _state.update {
+            it.copy(
+                watchStatus = watch.watchStatus,
+                workoutStatus = watch.workoutStatus,
+                power = power,
+                power3s = p3,
+                power10s = p10,
+                power30s = p30,
+                heartRate = hr,
+                cadence = cad,
+                speedMps = speedMps,
+                distanceM = distanceM,
+                altitudeM = altitudeM,
+                ascentM = virtualAscentM,
+                smo2 = latestSmo2,
+                coreTempC = latestCoreTemp,
+                lat = lat,
+                lon = lon,
+                elapsedSec = watch.elapsed.toInt(),
+                lapTimeSec = watch.lapTime.toInt(),
+                stepTimeSec = watch.stepTime.toInt(),
+                intervalIndex = watch.intervalIndex,
+                stepIndex = watch.stepIndex,
+                workoutRan = watch.workoutRan,
+                workoutPlayheadSec = playheadSec,
+                summary = summary,
+                fuelling = fuelTick,
+                partnerUpdate = partnerUpdate,
+                liveChartSamples = liveChartBuffer.toList(),
+                routePoints = routeBuffer.toList(),
+                livePosition = routePt ?: it.livePosition,
+            )
+        }
+
+        if (_state.value.liveBeaconActive) {
+            beaconBridge.publishTick(
+                RideBeaconSample(
+                    timestampMs = now,
+                    elapsedSec = watch.elapsed.toInt(),
+                    power = power,
+                    heartRate = hr,
+                    cadence = cad,
+                    speedMps = speedMps,
+                    distanceM = distanceM,
+                    lat = lat,
+                    lon = lon,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Recovers an unfinished ride from Room `session_samples` by replaying every
+     * persisted 1 Hz sample through [SessionStats] (preserving `null` HR/cadence gaps).
+     */
+    suspend fun recoverActiveSession(): Boolean {
+        val rows = store.read(DaftStore.STORE_SESSION)
+        if (rows.isEmpty()) return false
+        val sorted = rows.sortedWith(
+            compareBy<JsonObject>(
+                { it["seq"]?.jsonPrimitive?.intOrNull ?: Int.MAX_VALUE },
+                { it["ts"]?.jsonPrimitive?.longOrNull ?: Long.MAX_VALUE },
+            ),
+        )
+        val curFtp = _state.value.ftp
+        val curWeight = _state.value.weightKg
+        stats = SessionStats(ftp = curFtp, weight = curWeight)
+        recordedSamples.clear()
+        fitRecords.clear()
+        liveChartBuffer.clear()
+        routeBuffer.clear()
+        powerWindow.clear()
+
+        rideStartMs = sorted.first()["ts"]?.jsonPrimitive?.longOrNull ?: clockMs()
+        lapStartMs = rideStartMs
+        sampleSeq = 0
+        var lastDist = 0.0
+        var lastAlt: Double? = null
+        var lastLat: Double? = null
+        var lastLon: Double? = null
+        var lastPower: Double? = null
+        var lastHr: Double? = null
+        var lastCad: Double? = null
+        var lastSpeed: Double? = null
+
+        for (row in sorted) {
+            val ts = row["ts"]?.jsonPrimitive?.longOrNull ?: rideStartMs
+            val power = row["power"]?.jsonPrimitive?.doubleOrNull
+            val hr = row["hr"]?.jsonPrimitive?.doubleOrNull
+            val cad = row["cadence"]?.jsonPrimitive?.doubleOrNull
+            val speed = row["speed"]?.jsonPrimitive?.doubleOrNull
+            val dist = row["distance"]?.jsonPrimitive?.doubleOrNull ?: lastDist
+            val alt = row["altitude"]?.jsonPrimitive?.doubleOrNull
+            val lat = row["lat"]?.jsonPrimitive?.doubleOrNull
+            val lon = row["lon"]?.jsonPrimitive?.doubleOrNull
+            val target = row["target"]?.jsonPrimitive?.doubleOrNull
+            val iv = row["interval"]?.jsonPrimitive?.intOrNull
+
+            stats.push(
+                TelemetrySample(
+                    power = power,
+                    heartRate = hr,
+                    cadence = cad,
+                    speed = speed,
+                    target = target,
+                    interval = iv,
+                ),
+            )
+            recordedSamples.add(
+                RideSample(
+                    power = power,
+                    heartRate = hr,
+                    cadence = cad,
+                    speed = speed,
+                    distance = dist,
+                    altitude = alt,
+                    lat = lat,
+                    lon = lon,
+                ),
+            )
+            fitRecords.add(
+                FitActivityItem.Record(
+                    timestamp = ts,
+                    positionLat = lat,
+                    positionLong = lon,
+                    altitude = alt,
+                    heartRate = hr,
+                    cadence = cad,
+                    power = power,
+                    speed = speed,
+                    distance = dist,
+                ),
+            )
+            liveChartBuffer.add(LiveTelemetryPoint(power = power, heartRate = hr, cadence = cad, targetPower = target))
+            if (lat != null && lon != null) routeBuffer.add(RouteMapPoint(lat, lon))
+            if (power != null) {
+                powerWindow.addLast(power)
+                while (powerWindow.size > 30) powerWindow.removeFirst()
+            }
+            lastDist = dist
+            lastAlt = alt ?: lastAlt
+            lastLat = lat ?: lastLat
+            lastLon = lon ?: lastLon
+            lastPower = power
+            lastHr = hr
+            lastCad = cad
+            lastSpeed = speed
+            sampleSeq = max(sampleSeq, row["seq"]?.jsonPrimitive?.intOrNull ?: (sampleSeq + 1))
+        }
+
+        virtualDistanceM = lastDist
+        if (lastAlt != null) virtualAltitudeM = lastAlt
+        if (lastSpeed != null) virtualSpeedMps = lastSpeed
+        val summary = stats.summary()
+        wakeLock?.onWatchStatus("paused")
+        _state.update {
+            it.copy(
+                watchStatus = TimerStatus.PAUSED,
+                elapsedSec = summary.seconds,
+                distanceM = lastDist,
+                altitudeM = lastAlt,
+                lat = lastLat,
+                lon = lastLon,
+                power = lastPower,
+                heartRate = lastHr,
+                cadence = lastCad,
+                speedMps = lastSpeed,
+                summary = summary,
+                liveChartSamples = liveChartBuffer.takeLast(MAX_LIVE_CHART_POINTS),
+                routePoints = routeBuffer.toList(),
+                livePosition = routeBuffer.lastOrNull(),
+                liveBeaconActive = false,
+            )
+        }
+        return true
+    }
+
+    /**
+     * Ends the ride, auto-stops Live Beacon, releases the trainer and wake lock,
+     * encodes `.fit` (respecting `workoutRan`), computes `RideSummary`, and saves
+     * both atomically while clearing `session_samples`.
+     */
+    suspend fun finishAndSave(rideName: String? = null): String? {
+        val now = clockMs()
+        stopBeaconAndHardware()
+        val workoutRan = watch.workoutRan
+        val activeWorkout = _state.value.workout
+        watch.stop()
+        fitEvents.add(FitEventInput(timestamp = now, event = "timer", eventType = "stop_all"))
+
+        if (recordedSamples.isEmpty()) {
+            store.clear(DaftStore.STORE_SESSION)
+            resetRideBuffers(now)
+            _state.update {
+                it.copy(
+                    watchStatus = TimerStatus.STOPPED,
+                    workoutStatus = TimerStatus.STOPPED,
+                    showFinishDialog = false,
+                    liveBeaconActive = false,
+                )
+            }
+            return null
+        }
+
+        val activityId = "ride_${rideStartMs.takeIf { it > 0L } ?: now}"
+        val startMs = rideStartMs.takeIf { it > 0L } ?: now
+        val finalName = rideName?.takeIf { it.isNotBlank() } ?: activeWorkout?.meta?.name?.takeIf { it.isNotBlank() } ?: "Ride"
+
+        val fitWorkout = if (workoutRan && activeWorkout != null) toFitWorkoutInput(activeWorkout) else null
+        val lapsToWrite = if (fitLaps.isNotEmpty()) {
+            fitLaps.toList()
+        } else {
+            listOf(FitLapInput(startTime = startMs, timestamp = now))
+        }
+        val fitBytes = LocalActivity.encode(
+            FitActivityInput(
+                records = fitRecords.toList(),
+                laps = lapsToWrite,
+                events = fitEvents.toList(),
+                ftp = _state.value.ftp,
+                workout = fitWorkout,
+                workoutRan = workoutRan,
+                sport = "cycling",
+                fallbackNowMs = now,
+            ),
+        )
+
+        val rideSummary = Summary.rideSummary(
+            samples = recordedSamples.toList(),
+            id = activityId,
+            start = startMs,
+            name = finalName,
+            workoutId = if (workoutRan) activeWorkout?.meta?.name else null,
+            ftp = _state.value.ftp,
+            weight = _state.value.weightKg,
+            distance = virtualDistanceM.takeIf { it > 0.0 },
+            sport = "cycling",
+            timeZone = timeZone,
+        )
+
+        val activityRecord = buildJsonObject {
+            put("id", activityId)
+            put("name", finalName)
+            put("createdAt", startMs)
+            put("size", fitBytes.size.toLong())
+        }
+        val summaryRecord = json.encodeToJsonElement(RideSummary.serializer(), rideSummary).jsonObject
+
+        return try {
+            store.saveCompletedActivityAtomically(
+                activityRecord = activityRecord,
+                fitBlob = fitBytes,
+                summaryRecord = summaryRecord,
+            )
+            resetRideBuffers(now)
+            _state.update {
+                it.copy(
+                    watchStatus = TimerStatus.STOPPED,
+                    workoutStatus = TimerStatus.STOPPED,
+                    showFinishDialog = false,
+                    liveBeaconActive = false,
+                    powerMatchActive = false,
+                    powerMatchOffset = 0,
+                    effectiveErgSetpoint = jsRoundInt(it.powerTarget),
+                    elapsedSec = 0,
+                    lapTimeSec = 0,
+                    stepTimeSec = 0,
+                    lapCount = 0,
+                    distanceM = 0.0,
+                    summary = null,
+                    liveChartSamples = emptyList(),
+                    routePoints = emptyList(),
+                    livePosition = null,
+                    lastSavedActivityId = activityId,
+                )
+            }
+            activityId
+        } catch (t: Throwable) {
+            _state.update { it.copy(errorMessage = "Failed to save ride: ${t.message}", showFinishDialog = false) }
+            null
+        }
+    }
+
+    suspend fun discardRide() {
+        stopBeaconAndHardware()
+        watch.discard()
+        store.clear(DaftStore.STORE_SESSION)
+        resetRideBuffers(clockMs())
+        _state.update {
+            it.copy(
+                watchStatus = TimerStatus.STOPPED,
+                workoutStatus = TimerStatus.STOPPED,
+                showFinishDialog = false,
+                liveBeaconActive = false,
+                powerMatchActive = false,
+                powerMatchOffset = 0,
+                effectiveErgSetpoint = jsRoundInt(it.powerTarget),
+                elapsedSec = 0,
+                lapTimeSec = 0,
+                stepTimeSec = 0,
+                lapCount = 0,
+                distanceM = 0.0,
+                summary = null,
+                liveChartSamples = emptyList(),
+                routePoints = emptyList(),
+                livePosition = null,
+            )
+        }
+    }
+
+    private suspend fun stopBeaconAndHardware() {
+        if (beaconBridge.active.value || _state.value.liveBeaconActive) {
+            beaconBridge.stop()
+        }
+        gpsTracker?.setRecording(false)
+        wakeLock?.onWatchStatus("stopped")
+        courseFollower.onStopped()
+        partnerTracker.reset()
+        powerMatcher.reset()
+        lastDispatchedOffset = null
+        bleManager.controllable.updatePowerMatchOffset(0.0, active = false)
+        bleManager.controllable.onRideStopped()
+    }
+
+    private fun resetRideBuffers(nowMs: Long) {
+        rideStartMs = nowMs
+        lapStartMs = nowMs
+        sampleSeq = 0
+        recordedSamples.clear()
+        fitRecords.clear()
+        fitLaps.clear()
+        fitEvents.clear()
+        liveChartBuffer.clear()
+        routeBuffer.clear()
+        powerWindow.clear()
+        virtualSpeedMps = 0.0
+        virtualDistanceM = 0.0
+        virtualAltitudeM = 0.0
+        virtualAscentM = 0.0
+        stats = SessionStats(ftp = _state.value.ftp, weight = _state.value.weightKg)
+        fuellingTracker.reset()
+        voiceCoach.reset()
+        powerMatcher.reset()
+    }
+
+    private fun updatePowerMatch(nowMs: Long) {
+        val st = _state.value
+        val active = isExternalPowerActive(
+            PowerMatchActivationState(
+                enabled = st.powerMatchEnabled,
+                mode = st.controlMode,
+                target = st.powerTarget,
+                controllableConnected = bleManager.controllable.status.value == ConnectionStatus.CONNECTED,
+                powerMeterConnected = bleManager.powerMeter.status.value == ConnectionStatus.CONNECTED,
+                powerSource = bleManager.sources.sourceOf("power") ?: SensorRole.CONTROLLABLE.identifier,
+                controllableId = bleManager.controllable.connectedDeviceId,
+                powerMeterId = bleManager.powerMeter.connectedDeviceId,
+            ),
+        )
+        if (!active) {
+            if (st.powerMatchActive || st.powerMatchOffset != 0) {
+                powerMatcher.reset()
+                lastDispatchedOffset = null
+                bleManager.controllable.updatePowerMatchOffset(0.0, active = false)
+                _state.update {
+                    it.copy(
+                        powerMatchActive = false,
+                        powerMatchOffset = 0,
+                        effectiveErgSetpoint = jsRoundInt(it.powerTarget),
+                    )
+                }
+            }
+            return
+        }
+
+        val meterPower = latestSensorPower ?: return
+        val trainerFresh = PowerMatchDispatchGate.isTrainerPowerFresh(latestTrainerPowerMs, nowMs)
+        val update = powerMatcher.update(
+            PowerMatchSample(
+                target = st.powerTarget,
+                meterPower = meterPower,
+                trainerPower = if (trainerFresh) latestTrainerPower else null,
+                cadence = latestCadence,
+                dt = 1.0,
+                active = true,
+            ),
+        )
+
+        val shouldSend = PowerMatchDispatchGate.shouldDispatch(
+            lastDispatchedOffset = lastDispatchedOffset,
+            nextOffset = update.offset,
+            lastDispatchMs = lastDispatchMs,
+            nowMs = nowMs,
+            force = update.reset,
+        )
+        if (shouldSend) {
+            lastDispatchedOffset = update.offset
+            lastDispatchMs = nowMs
+            bleManager.controllable.updatePowerMatchOffset(update.offset.toDouble(), active = true)
+        }
+
+        // Invariant: NEVER mutate `powerTarget` here — only update offset & effective setpoint.
+        _state.update {
+            it.copy(
+                powerMatchActive = true,
+                powerMatchOffset = update.offset,
+                effectiveErgSetpoint = update.setpoint,
+            )
+        }
+    }
+
+    private fun handleSensorEvent(event: SensorEvent) {
+        val now = clockMs()
+        when (event) {
+            is SensorEvent.Power -> {
+                if (event.identifier == SensorRole.CONTROLLABLE.identifier) {
+                    latestTrainerPower = event.watts.toDouble()
+                    latestTrainerPowerMs = now
+                }
+                if (event.isPrimary) {
+                    latestSensorPower = event.watts.toDouble()
+                }
+            }
+            is SensorEvent.HeartRate -> if (event.isPrimary) {
+                latestHeartRate = event.bpm.toDouble()
+            }
+            is SensorEvent.Cadence -> if (event.isPrimary) {
+                latestCadence = event.rpm.toDouble()
+            }
+            is SensorEvent.Speed -> if (event.isPrimary) {
+                latestSpeedMps = event.mps
+                lastSensorSpeedMs = now
+                gpsTracker?.onSensorSpeedReceived(now)
+            }
+            is SensorEvent.Metric -> {
+                if (event.name == "smo2" && event.isPrimary) latestSmo2 = event.value
+                if (event.name == "coreBodyTemperature" && event.isPrimary) latestCoreTemp = event.value
+            }
+            is SensorEvent.Lost -> {
+                _state.update { cur ->
+                    if (event.identifier in cur.dropoutSensors) cur
+                    else cur.copy(dropoutSensors = cur.dropoutSensors + event.identifier)
+                }
+            }
+            is SensorEvent.StatusChanged -> {
+                if (event.status == ConnectionStatus.CONNECTED) {
+                    _state.update { cur ->
+                        cur.copy(dropoutSensors = cur.dropoutSensors.filterNot { it == event.identifier })
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private suspend fun applyWatchEffects(effects: List<WatchEffect>) {
+        for (effect in effects) {
+            when (effect) {
+                is WatchEffect.SetControlMode -> setControlMode(effect.mode)
+                is WatchEffect.SetPowerTarget -> {
+                    baseWorkoutTarget = effect.watts
+                    val scaled = if (_state.value.workoutScalePercent != 100) {
+                        jsRoundInt(effect.watts * (_state.value.workoutScalePercent / 100.0)).toDouble()
+                    } else {
+                        effect.watts
+                    }
+                    bleManager.controllable.setPowerTarget(scaled)
+                    _state.update {
+                        it.copy(
+                            powerTarget = scaled,
+                            effectiveErgSetpoint = if (it.powerMatchActive) {
+                                max(0, jsRoundInt(scaled + it.powerMatchOffset))
+                            } else {
+                                jsRoundInt(scaled)
+                            },
+                        )
+                    }
+                }
+                is WatchEffect.SetSlopeTarget -> setSlopeTarget(effect.slope)
+                is WatchEffect.TextCueChanged -> _state.update { it.copy(activeTextCue = effect.message) }
+                WatchEffect.BeepInterval -> soundController?.interval()
+                WatchEffect.LapRecorded -> soundController?.lap()
+                is WatchEffect.SetWatchStatus -> _state.update { it.copy(watchStatus = effect.status) }
+                is WatchEffect.SetWorkoutStatus -> _state.update { it.copy(workoutStatus = effect.status) }
+                WatchEffect.WorkoutDone -> _state.update { it.copy(workoutStatus = TimerStatus.DONE) }
+                else -> Unit
+            }
+        }
+    }
+
+    private fun applyCourseEffect(effect: CourseEffect) {
+        when (effect) {
+            is CourseEffect.SlopeChanged -> setSlopeTarget(effect.slope)
+            is CourseEffect.ProgressChanged -> _state.update { it.copy(courseProgress = effect.progress) }
+            is CourseEffect.ControlModeChanged -> setControlMode(effect.mode)
+            is CourseEffect.InitialAltitude -> virtualAltitudeM = effect.altitude
+            else -> Unit
+        }
+    }
+
+    private fun syncStateFromWatch() {
+        _state.update {
+            it.copy(
+                watchStatus = watch.watchStatus,
+                workoutStatus = watch.workoutStatus,
+                workoutRan = watch.workoutRan,
+                elapsedSec = watch.elapsed.toInt(),
+                lapTimeSec = watch.lapTime.toInt(),
+                stepTimeSec = watch.stepTime.toInt(),
+                intervalIndex = watch.intervalIndex,
+                stepIndex = watch.stepIndex,
+            )
+        }
+    }
+
+    private fun ControlMode.toBle(): BleControlMode = when (this) {
+        ControlMode.ERG -> BleControlMode.ERG
+        ControlMode.SIM -> BleControlMode.SIM
+        ControlMode.RESISTANCE -> BleControlMode.RESISTANCE
+    }
+
+    private fun toFitWorkoutInput(workout: Workout): FitWorkoutInput = FitWorkoutInput(
+        name = workout.meta.name.ifBlank { "Workout" },
+        description = workout.meta.description,
+        intervals = workout.intervals.map { iv ->
+            FitWorkoutIntervalInput(
+                duration = iv.duration,
+                steps = iv.steps.map { step ->
+                    FitWorkoutStepInput(
+                        duration = step.duration ?: 0.0,
+                        power = step.power,
+                        powerStart = step.powerStart,
+                        powerEnd = step.powerEnd,
+                        cadence = step.cadence,
+                        ramp = step.ramp,
+                        name = step.name ?: step.text,
+                        text = step.text,
+                    )
+                },
+            )
+        },
+    )
+
+    companion object {
+        const val POWER_MATCH_KV_KEY: String = "daft.ride.powerMatch.enabled"
+        const val MAX_LIVE_CHART_POINTS: Int = 600
+
+        fun buildWorkoutBlocks(workout: Workout?, ftp: Double = 250.0): List<WorkoutProfileBlock> {
+            if (workout == null) return emptyList()
+            val safeFtp = if (ftp.isFinite() && ftp > 0.0) ftp else 250.0
+            val blocks = ArrayList<WorkoutProfileBlock>()
+            for (iv in workout.intervals) {
+                for (step in iv.steps) {
+                    val dur = (step.duration ?: 0.0).toInt()
+                    if (dur <= 0) continue
+                    fun norm(raw: Double): Double = if (raw >= 10.0) min(2.5, raw / safeFtp) else raw
+                    val startPct = norm(step.powerStart ?: step.power ?: 0.5)
+                    val endPct = norm(step.powerEnd ?: step.power ?: startPct)
+                    blocks.add(WorkoutProfileBlock(durationSeconds = dur, startPowerPct = startPct, endPowerPct = endPct))
+                }
+            }
+            return blocks
+        }
+    }
+}
