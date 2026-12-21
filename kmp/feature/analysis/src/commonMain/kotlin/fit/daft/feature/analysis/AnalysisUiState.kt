@@ -80,6 +80,8 @@ data class AnalysisUiState(
     val cyclingEfforts: List<Insights.EffortSummary> = emptyList(),
     val cyclingReps: List<Insights.RepSummary> = emptyList(),
     val cyclingHrRecovery: List<Insights.HrRecoveryItem> = emptyList(),
+    /** Every 30 s of the ride as (power, heart rate), for the Power and heart rate card. */
+    val powerHr: List<Insights.PowerHrPoint> = emptyList(),
     val samples: List<RideSample> = emptyList(),
     val chartSamples: List<RideAnalysisSample> = emptyList(),
     val intervalBands: List<IntervalHighlightBand> = emptyList(),

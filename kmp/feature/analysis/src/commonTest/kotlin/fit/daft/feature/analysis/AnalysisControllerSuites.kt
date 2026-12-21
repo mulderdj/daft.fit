@@ -393,6 +393,44 @@ object AnalysisControllerSuites {
         assertEquals("shoe_1", checkRun.state.value.summary?.shoeId)
     }
 
+    /**
+     * A Garmin activity keeps its .fit under its own id: the page must show it (it used to read
+     * the file only for own rides). One imported without it gets the file when opened.
+     */
+    suspend fun runExternalRideFileTest(store: DaftStore) {
+        val bytes = buildCyclingFitBytes()
+        // Stored like GarminConnector does: summary in externalRides, file in activity.
+        val own = seedOwnRide(store, "garmin-1", bytes, "Garmin ride")
+        store.remove(DaftStore.STORE_RIDE_SUMMARIES, "garmin-1")
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(source = "garmin")).jsonObject)
+        val controller = AnalysisController(store, FakeKvStore(), tz)
+        controller.load("garmin-1")
+        assertTrue(controller.state.value.isExternal)
+        assertTrue(controller.state.value.hasSamples, "A Garmin ride with its .fit stored must show map and charts")
+        assertTrue(controller.state.value.hasGps)
+
+        // Imported without its file: opening it asks for the file once, then shows it.
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-2", source = "garmin", hasFit = false)).jsonObject)
+        var asked = 0
+        controller.fileFetcher = { id ->
+            asked += 1
+            store.put(DaftStore.STORE_ACTIVITY, JsonObject(mapOf("id" to JsonPrimitive(id))), fitBlob = bytes)
+            RideFileResult(stored = true)
+        }
+        controller.load("garmin-2")
+        assertEquals(1, asked)
+        assertTrue(controller.state.value.hasSamples)
+
+        // A file Garmin doesn't have: one ask, then the reason on the page.
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-3", source = "garmin", hasFit = false)).jsonObject)
+        controller.fileFetcher = { asked += 1; RideFileResult(stored = false, problem = "Garmin sent no file (HTTP 404)") }
+        controller.load("garmin-3")
+        controller.load("garmin-3")
+        assertEquals(2, asked)
+        assertFalse(controller.state.value.hasSamples)
+        assertEquals("No activity file: Garmin sent no file (HTTP 404)", controller.state.value.statusMessage)
+    }
+
     suspend fun runSummaryOnlyRideTest(store: DaftStore) {
         seedBikeAndShoe(store)
         val summary = RideSummary(

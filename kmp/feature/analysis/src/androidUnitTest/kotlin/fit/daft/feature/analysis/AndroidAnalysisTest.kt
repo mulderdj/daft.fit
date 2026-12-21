@@ -46,6 +46,11 @@ class AndroidAnalysisTest {
     }
 
     @Test
+    fun externalRideFileOnAndroidRoom() = withTempManager { mgr ->
+        AnalysisControllerSuites.runExternalRideFileTest(mgr.store("default"))
+    }
+
+    @Test
     fun summaryOnlyRideOnAndroidRoom() = withTempManager { mgr ->
         AnalysisControllerSuites.runSummaryOnlyRideTest(mgr.store("default"))
     }

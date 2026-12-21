@@ -228,6 +228,62 @@ object ConnectorsHttpAndRoomSuites {
         }
     }
 
+    /**
+     * .fit downloads are paced (250 ms apart), capped per sync, and stop after 3 misses in a row;
+     * an activity left without its file gets it when the rider opens it (fetchActivityFile).
+     */
+    fun runGarminFilePacing(openDb: () -> DaftDatabase) = runTest {
+        val store = DaftStore(openDb())
+        try {
+            val vault = ConnectorVault(InMemoryVaultKeyValue(), listOf(FakeSealer()))
+            val nowMs = 1_750_000_000_000L
+            val jwt = makeJwt(nowMs / 1000L + 7200L)
+            val payload = sampleFitBytes(nowMs - 3600_000L)
+            var serve = false
+            val downloads = mutableListOf<String>()
+            val sleeps = mutableListOf<Long>()
+            val list = (1..5).joinToString(",", "[", "]") {
+                """{"activityId":$it,"activityName":"Ride $it","startTimeLocal":"2026-06-1${it}T08:00:00","activityType":{"typeKey":"road_biking"},"duration":60}"""
+            }
+            val engine = StubHttpEngine { req, _ ->
+                val path = req.url.encodedPath
+                when {
+                    path.endsWith(GarminMappers.TOKEN_PATH) -> StubReply(body = """{"access_token":"$jwt"}""".encodeToByteArray())
+                    path.startsWith("/activitylist-service/") -> StubReply(body = list.encodeToByteArray())
+                    path.startsWith("/download-service/files/activity/") -> {
+                        downloads += path.substringAfterLast('/')
+                        if (serve) StubReply(body = payload, contentType = "application/octet-stream") else StubReply(status = HttpStatusCode.NotFound)
+                    }
+                    else -> StubReply(body = "[]".encodeToByteArray())
+                }
+            }
+            val connector = GarminConnector(HttpClient(engine), vault, store, WellnessStore(store), now = { nowMs }, sleep = { sleeps += it })
+            connector.connect("garmin_personal_api_key_123", expiresOn = null)
+
+            val missed = connector.sync(fromDay = "2026-06-11", toDay = "2026-06-15", includeWellness = false)
+            assertEquals(5, missed.activitiesImported)
+            assertEquals(3, downloads.size, "3 misses in a row stop the .fit downloads")
+            assertEquals(listOf(250L, 250L), sleeps)
+            assertEquals(3, missed.fitFilesMissing)
+            assertEquals("Garmin sent no file (HTTP 404)", missed.fitProblem)
+
+            downloads.clear()
+            serve = true
+            val capped = connector.sync(fromDay = "2026-06-11", toDay = "2026-06-15", includeWellness = false, maxFitFiles = 2)
+            assertEquals(2, downloads.size)
+            assertEquals(2, capped.fitFilesImported)
+
+            // Opened later: the file comes then, and the summary now says it has one.
+            val left = (1..5).map { "garmin-$it" }.first { store.getActivityFitBlob(it) == null }
+            val (stored, problem) = connector.fetchActivityFile(left)
+            assertTrue(stored, problem.toString())
+            assertNotNull(store.getActivityFitBlob(left))
+            assertTrue(store.get(DaftStore.STORE_EXTERNAL_RIDES, left).toString().contains("\"hasFit\":true"))
+        } finally {
+            store.close()
+        }
+    }
+
     /** Get history: activities back to the chosen day at once, health a few 28-day windows per sync, pausing between. */
     fun runGarminHistoryBackfill(openDb: () -> DaftDatabase) = runTest {
         val store = DaftStore(openDb())

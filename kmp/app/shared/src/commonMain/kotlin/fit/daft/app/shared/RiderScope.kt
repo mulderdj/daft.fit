@@ -314,7 +314,14 @@ class RiderScope internal constructor(
             kvStore.putString(SettingsController.WPRIME_KV_KEY, wprime.toDouble().toString())
         },
     )
-    val analysis: AnalysisController = AnalysisController(store, kvStore, timeZone)
+    val analysis: AnalysisController = AnalysisController(store, kvStore, timeZone).also { a ->
+        // Opening a Garmin activity imported without its .fit gets the file then (Capacitor: ensureRideFile).
+        a.fileFetcher = { id ->
+            val (stored, problem) = garmin.fetchActivityFile(id, ftp = ftp, weight = weightKg)
+            if (stored) refreshAfterSync()
+            fit.daft.feature.analysis.RideFileResult(stored, problem)
+        }
+    }
     val social: SocialController = SocialController(
         circlesManager = circles,
         followsManager = follows,
@@ -446,10 +453,11 @@ class RiderScope internal constructor(
 
     private suspend fun garminSync(manual: Boolean = true): fit.daft.connectors.GarminSyncResult {
         val from = dayOffsetIso(-SYNC_WINDOW_DAYS)
-        val recent = garmin.sync(rider = riderId, fromDay = from, toDay = todayIso(), ftp = ftp, weight = weightKg)
+        val files = if (manual) Int.MAX_VALUE else fit.daft.connectors.GarminConnector.FILES_BACKGROUND
+        val recent = garmin.sync(rider = riderId, fromDay = from, toDay = todayIso(), ftp = ftp, weight = weightKg, maxFitFiles = files)
         garmin.noteSyncedFrom(from)
         // Older history the rider asked for (Settings > Connectors > Get history) continues a step per sync.
-        val older = garmin.backfillHistory(riderId, defaultOldest = from, manual = manual, ftp = ftp, weight = weightKg)
+        val older = garmin.backfillHistory(riderId, defaultOldest = from, manual = manual, ftp = ftp, weight = weightKg, maxFitFiles = (files - recent.fitFilesImported - recent.fitFilesMissing).coerceAtLeast(0))
         return recent.copy(
             activitiesImported = recent.activitiesImported + older.activitiesImported,
             wellnessDaysSaved = recent.wellnessDaysSaved + older.wellnessDaysSaved,

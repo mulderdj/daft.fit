@@ -13,6 +13,8 @@ sealed interface AnalysisIntent {
     data class ToggleIntervalExpanded(val index: Int) : AnalysisIntent
     data class SelectClimb(val index: Int) : AnalysisIntent
     data object ClearRangeSelection : AnalysisIntent
+    /** Show seconds [start]..[end] on the chart and map (a W′ match, a rep). */
+    data class FocusRange(val start: Int, val end: Int) : AnalysisIntent
     data class SetRpe(val rpe: Int?) : AnalysisIntent
     data class SetFeelRating(val rating: Int?) : AnalysisIntent
     data class SaveRiderNotes(val notes: String) : AnalysisIntent

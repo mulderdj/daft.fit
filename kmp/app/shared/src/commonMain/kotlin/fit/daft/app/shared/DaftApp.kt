@@ -345,6 +345,7 @@ private fun DaftAppContent(
                         }
                     },
                     preferNativeMap = preferNativeMap,
+                    headerLeading = photoPill,
                 )
             }
         }

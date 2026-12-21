@@ -13,7 +13,7 @@ import fit.daft.ui.designsystem.DaftWindowSizeClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Delete lives in the header overflow menu and never runs without the confirm dialog. */
+/** Delete has its own header button (as in the Capacitor app) and never runs without the confirm dialog. */
 @OptIn(ExperimentalTestApi::class)
 class AnalysisDeleteConfirmTest {
     @Test
@@ -36,9 +36,8 @@ class AnalysisDeleteConfirmTest {
                 )
             }
         }
-        // One tap on the menu item only opens the confirm dialog.
-        onNodeWithContentDescription("More ride actions").performClick()
-        onNodeWithText("Delete ride").performClick()
+        // One tap on the header's Delete button only opens the confirm dialog.
+        onNodeWithContentDescription("Delete ride").performClick()
         waitForIdle()
         assertEquals(0, deletes, "Delete ran without confirmation")
         onNodeWithText("Delete this ride?").assertExists()
@@ -48,8 +47,7 @@ class AnalysisDeleteConfirmTest {
         onNodeWithText("Delete this ride?").assertDoesNotExist()
 
         // Confirming deletes exactly once.
-        onNodeWithContentDescription("More ride actions").performClick()
-        onNodeWithText("Delete ride").performClick()
+        onNodeWithContentDescription("Delete ride").performClick()
         onNodeWithText("Delete").performClick()
         waitForIdle()
         assertEquals(1, deletes)

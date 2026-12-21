@@ -68,6 +68,15 @@ class AnalysisController(
     val cursorState: ChartCursorState = ChartCursorState()
     val viewportState: ChartViewportState = ChartViewportState()
 
+    /**
+     * Gets the .fit of a Garmin or intervals.icu activity that was imported without it,
+     * when the rider opens it (the Capacitor app's ensureRideFile). Set by the app.
+     */
+    var fileFetcher: (suspend (rideId: String) -> RideFileResult)? = null
+    private val fetchTried = mutableSetOf<String>()
+    /** Why a file could not be fetched, shown again when the rider reopens the activity. */
+    private val fetchProblems = mutableMapOf<String, String>()
+
     private var rawFitBytes: ByteArray? = null
     private var cachedDecoded: FitRecords.DecodedRideRecords? = null
     private var cachedTimeline: CropRide.CropTimeline? = null
@@ -101,6 +110,13 @@ class AnalysisController(
             is AnalysisIntent.ToggleIntervalExpanded -> toggleIntervalExpanded(intent.index)
             is AnalysisIntent.SelectClimb -> selectClimb(intent.index)
             AnalysisIntent.ClearRangeSelection -> clearRangeSelection()
+            is AnalysisIntent.FocusRange -> {
+                val n = _state.value.samples.size
+                focusRangeInternal(intent.start, intent.end, n)
+                _state.update {
+                    it.copy(selectedClimbIndex = null, expandedIntervalIndex = null, selectedRange = MapProjection.clampSegmentHandles(intent.start, intent.end - 1, n))
+                }
+            }
             is AnalysisIntent.SetRpe -> saveRatings(rpe = intent.rpe, feelRating = _state.value.feelRating)
             is AnalysisIntent.SetFeelRating -> saveRatings(rpe = _state.value.rpe, feelRating = intent.rating)
             is AnalysisIntent.SaveRiderNotes -> saveRiderNotes(intent.notes)
@@ -114,6 +130,19 @@ class AnalysisController(
             AnalysisIntent.ConfirmApplyCrop -> applyCrop()
             AnalysisIntent.DeleteCurrentRide -> deleteCurrentRide()
             AnalysisIntent.DismissStatus -> _state.update { it.copy(statusMessage = null) }
+        }
+    }
+
+    private suspend fun fetchMissingFile(rideId: String) {
+        val fetch = fileFetcher ?: return
+        if (!fetchTried.add(rideId)) return
+        val result = runCatching { fetch(rideId) }.getOrElse { RideFileResult(stored = false, problem = it.message) }
+        if (_state.value.rideId != rideId) return
+        if (result.stored) {
+            load(rideId)
+        } else {
+            result.problem?.let { fetchProblems[rideId] = it }
+            _state.update { it.copy(statusMessage = result.problem?.let { p -> "No activity file: $p" }) }
         }
     }
 
@@ -178,7 +207,8 @@ class AnalysisController(
             cachedLthr = lthr
             cachedWprime = wprime
 
-            val fitBlob = if (!isExternal) store.getActivityFitBlob(rideId) else null
+            // Garmin and intervals.icu keep their .fit under the same id as the summary.
+            val fitBlob = store.getActivityFitBlob(rideId)
             rawFitBytes = fitBlob?.takeIf { it.isNotEmpty() }
 
             val exportFileName = "${summary.day}-${safeFileSlug(summary.name ?: rideId)}.fit"
@@ -238,7 +268,13 @@ class AnalysisController(
                     assignedBikeId = summary.bikeId,
                     assignedShoeId = summary.shoeId,
                     exportFileName = exportFileName,
+                    statusMessage = when {
+                        !isExternal || rawFitBytes != null || fileFetcher == null -> null
+                        rideId !in fetchTried -> "Getting the activity file…"
+                        else -> fetchProblems[rideId]?.let { "No activity file: $it" }
+                    },
                 )
+                if (isExternal && rawFitBytes == null) fetchMissingFile(rideId)
                 return
             }
 
@@ -358,6 +394,7 @@ class AnalysisController(
                 cyclingEfforts = if (!isRun) Insights.efforts(rideAnalysis, ftp) else emptyList(),
                 cyclingReps = if (!isRun) Insights.reps(rideAnalysis, ftp) else emptyList(),
                 cyclingHrRecovery = if (!isRun && hasHr) Insights.hrRecovery(samples, rideAnalysis, ftp, decoded.pauses) else emptyList(),
+                powerHr = if (!isRun && hasHr) Insights.powerHr(samples, decoded.pauses) else emptyList(),
                 samples = samples,
                 chartSamples = chartSamples,
                 intervalBands = intervalBands,
@@ -917,3 +954,6 @@ class AnalysisController(
         )
     }
 }
+
+/** What [AnalysisController.fileFetcher] got: the file is stored, or why not (null: nothing to say). */
+data class RideFileResult(val stored: Boolean, val problem: String? = null)
