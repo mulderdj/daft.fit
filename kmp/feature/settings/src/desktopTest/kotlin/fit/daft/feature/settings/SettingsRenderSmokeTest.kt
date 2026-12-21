@@ -122,6 +122,8 @@ class SettingsRenderSmokeTest {
     fun savesEverySettingsSectionAtPhoneAndDesktop() {
         val base = baseState()
         val voices = listOf(CoachVoiceOption("en-gb-1", "Daniel (en-GB)"), CoachVoiceOption("nl-1", "Xander (nl-NL)"))
+        // Drop captures left by an earlier section list so the count below only sees this run.
+        java.io.File(System.getProperty("user.dir"), "build/ui-batch2").listFiles { f -> f.name.startsWith("settings-") }?.forEach { it.delete() }
         capture("settings-list-phone", 390, 844) { SettingsContent(state = base, windowSizeClass = DaftWindowSizeClass.COMPACT) }
         for (section in SettingsSection.entries) {
             val st = base.copy(activeSection = section, compactSectionOpen = true)

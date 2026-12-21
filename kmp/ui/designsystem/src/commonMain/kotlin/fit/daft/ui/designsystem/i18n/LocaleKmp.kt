@@ -427,6 +427,11 @@ internal object LocaleKmp {
             "kmp.ride.modeResistance" to "Resistance",
             "kmp.ride.modeSlope" to "Slope",
             "kmp.ride.resist" to "Resist",
+            "kmp.settings.sensorsHint" to "Pair sensors, set their roles and Power Match",
+            "kmp.settings.version" to "Version {v}",
+            "kmp.you.idLine" to "Your DAFT.fit ID: {id}",
+            "kmp.you.copyId" to "Copy full ID",
+            "kmp.you.profileHint" to "FTP {ftp} W · {kg} kg",
         )
     }
 
@@ -851,6 +856,11 @@ internal object LocaleKmp {
             "kmp.ride.modeResistance" to "Résistance",
             "kmp.ride.modeSlope" to "Pente",
             "kmp.ride.resist" to "Résist.",
+            "kmp.settings.sensorsHint" to "Associe tes capteurs, choisis leurs rôles et Power Match",
+            "kmp.settings.version" to "Version {v}",
+            "kmp.you.idLine" to "Ton identifiant DAFT.fit : {id}",
+            "kmp.you.copyId" to "Copier l’identifiant complet",
+            "kmp.you.profileHint" to "FTP {ftp} W · {kg} kg",
         )
     }
 
@@ -1275,6 +1285,11 @@ internal object LocaleKmp {
             "kmp.ride.modeResistance" to "Weerstand",
             "kmp.ride.modeSlope" to "Helling",
             "kmp.ride.resist" to "Weerst.",
+            "kmp.settings.sensorsHint" to "Koppel sensoren, kies hun rol en Power Match",
+            "kmp.settings.version" to "Versie {v}",
+            "kmp.you.idLine" to "Je DAFT.fit-ID: {id}",
+            "kmp.you.copyId" to "Volledige ID kopiëren",
+            "kmp.you.profileHint" to "FTP {ftp} W · {kg} kg",
         )
     }
 

@@ -105,8 +105,9 @@ class Batch2UiTest {
                 val st = if (section == null) base.copy(compactSectionOpen = false) else base.copy(activeSection = section, compactSectionOpen = true)
                 runDesktopComposeUiTest(width = w, height = h) {
                     setContent { DaftTheme { SettingsContent(state = st, windowSizeClass = cls, coachVoices = voices) } }
-                    // Sync lost its own Scan QR pill in Batch 3 (the one entry is in the You header).
-                    assertTouchTargets("Settings ${section ?: "list"} ${w}x$h", minTargets = if (section == SettingsSection.SYNC) 1 else 2)
+                    // Storage's list comes from the app shell and About is text only: just Back here.
+                    val min = if (section == SettingsSection.STORAGE || section == SettingsSection.ABOUT) 1 else 2
+                    assertTouchTargets("Settings ${section ?: "list"} ${w}x$h", minTargets = min)
                 }
             }
         }
@@ -135,7 +136,7 @@ class Batch2UiTest {
     }
 
     @Test
-    fun youTabAndSettingsInsideYouKeep48dpTargetsWithoutOverlap() {
+    fun youAndSettingsPagesKeep48dpTargetsWithoutOverlap() {
         for ((w, h, cls) in phones) {
             for (tab in listOf(DaftTabs.YOU, DaftTabs.SETTINGS)) {
                 runDesktopComposeUiTest(width = w, height = h) {
@@ -151,7 +152,7 @@ class Batch2UiTest {
         val before = rider.devices.state.value.powerMatchEnabled
         setContent { DaftApp(container = container, initialTab = DaftTabs.SETTINGS, forcedSizeClass = DaftWindowSizeClass.EXPANDED, preferNativeMap = false) }
         waitForIdle()
-        onNodeWithText("Ride & voice coach").performClick()
+        onNodeWithText("Ride behaviour").performClick()
         waitForIdle()
         val powerMatchSwitch = hasText("Power Match") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
         assertEquals(0, onAllNodes(powerMatchSwitch).fetchSemanticsNodes().size, "Settings must not have its own Power Match switch")

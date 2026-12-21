@@ -87,6 +87,8 @@ fun SocialScreen(
     extraTabs: List<YouExtraTab> = emptyList(),
     selectedExtraTab: String? = null,
     onSelectExtraTab: (String?) -> Unit = {},
+    tabs: List<SocialTab> = SocialTab.entries,
+    header: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
@@ -103,6 +105,8 @@ fun SocialScreen(
         extraTabs = extraTabs,
         selectedExtraTab = selectedExtraTab,
         onSelectExtraTab = onSelectExtraTab,
+        tabs = tabs,
+        header = header,
         modifier = modifier,
     )
 }
@@ -126,6 +130,8 @@ fun SocialContent(
     extraTabs: List<YouExtraTab> = emptyList(),
     selectedExtraTab: String? = null,
     onSelectExtraTab: (String?) -> Unit = {},
+    tabs: List<SocialTab> = SocialTab.entries,
+    header: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -165,37 +171,42 @@ fun SocialContent(
     val pad = if (isCompact) DaftThemeTokens.spacing.s3 else DaftThemeTokens.spacing.s4
     val extra = extraTabs.firstOrNull { it.id == selectedExtraTab }
     Column(modifier = modifier.fillMaxSize().background(colors.bg)) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = pad, end = pad, top = pad),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = daftString("nav.you"),
-                    style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                    color = colors.ink,
-                )
-                if (state.myNpub.isNotBlank()) {
+        // Header: the app shell can put its own (a You view with Back) in place of this one.
+        if (header != null) {
+            header()
+        } else {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = pad, end = pad, top = pad),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${state.myNpub.take(16)}...${state.myNpub.takeLast(6)}",
-                        style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                        color = colors.muted,
+                        text = daftString("nav.you"),
+                        style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                        color = colors.ink,
                     )
+                    if (state.myNpub.isNotBlank()) {
+                        Text(
+                            text = "${state.myNpub.take(16)}...${state.myNpub.takeLast(6)}",
+                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            color = colors.muted,
+                        )
+                    }
                 }
-            }
-            // The one Scan QR entry for You (follows, circle invites, phone link): a labelled icon button.
-            TextButton(onClick = onScanQrRequest, modifier = Modifier.heightIn(min = 48.dp).daftFocusRing()) {
-                Icon(DaftIcons.QrScan, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(daftString("kmp.you.scanQr"), color = colors.accent)
+                // The one Scan QR entry for You (follows, circle invites, phone link): a labelled icon button.
+                TextButton(onClick = onScanQrRequest, modifier = Modifier.heightIn(min = 48.dp).daftFocusRing()) {
+                    Icon(DaftIcons.QrScan, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(daftString("kmp.you.scanQr"), color = colors.accent)
+                }
             }
         }
 
         // Scrollable tab row with indicator: the social tabs, then the app's extra tabs (Settings).
-        val selectedIndex = if (extra != null) SocialTab.entries.size + extraTabs.indexOf(extra) else state.activeTab.ordinal
-        PrimaryScrollableTabRow(
+        val selectedIndex = if (extra != null) tabs.size + extraTabs.indexOf(extra) else tabs.indexOf(state.activeTab).coerceAtLeast(0)
+        if (tabs.size + extraTabs.size > 1) PrimaryScrollableTabRow(
             selectedTabIndex = selectedIndex,
             edgePadding = pad,
             containerColor = colors.bg,
@@ -209,7 +220,7 @@ fun SocialContent(
             },
             divider = { HorizontalDivider(color = colors.line) },
         ) {
-            SocialTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val sel = extra == null && state.activeTab == tab
                 Tab(
                     selected = sel,
@@ -963,3 +974,20 @@ internal fun SocialTab.text(): String = daftString(
         SocialTab.LIVE -> "kmp.you.liveNow"
     },
 )
+
+/**
+ * Live Now for the top of Feed (as in the Capacitor app): circle members riding right now.
+ * Draws nothing while nobody is live.
+ */
+@Composable
+fun LiveNowCard(
+    controller: SocialController,
+    preferNativeMap: Boolean = true,
+    onOpenExternalUri: (String) -> Unit = {},
+) {
+    val state by controller.state.collectAsState()
+    if (state.liveRiders.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+        LiveNowTab(state, preferNativeMap, onOpenExternalUri)
+    }
+}

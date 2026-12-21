@@ -16,6 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,7 +32,11 @@ import fit.daft.feature.social.DeepLinkPreviewDialog
 import fit.daft.feature.social.SocialIntent
 import fit.daft.feature.social.SocialScreen
 import fit.daft.feature.social.PrivacyMatrixEditor
-import fit.daft.feature.social.YouExtraTab
+import fit.daft.feature.social.LiveNowCard
+import fit.daft.feature.social.SocialTab
+import fit.daft.feature.settings.SettingsYouView
+import fit.daft.feature.settings.YouSettingsView
+import fit.daft.ui.designsystem.DaftPhotoPill
 import fit.daft.feature.training.feed.FeedScreen
 import fit.daft.feature.training.plan.PlanScreen
 import fit.daft.feature.training.progress.ProgressScreen
@@ -48,15 +55,14 @@ object DaftTabs {
     const val FEED = "feed"
     const val PLAN = "plan"
     const val PROGRESS = "progress"
+    /** Not a tab: You opens from the photo pill at the top left of every page (Capacitor layout). */
     const val YOU = "you"
-    /** Not a bottom tab any more: Settings is a tab inside You ([YouPanes.SETTINGS]). Kept so old deep links resolve. */
+    /** Not a tab: the gear on You, and pinned at the bottom of the desktop rail. */
     const val SETTINGS = "settings"
-    val ALL: List<String> = listOf(RIDE, FEED, PLAN, PROGRESS, YOU)
-}
-
-/** Panes the app shell adds to the You tab row after the social tabs. */
-object YouPanes {
-    const val SETTINGS = "settings"
+    /** The four tabs of the bottom bar and rail. */
+    val BAR: List<String> = listOf(RIDE, FEED, PLAN, PROGRESS)
+    /** Every top-level page (tabs plus You). */
+    val ALL: List<String> = BAR + YOU
 }
 
 /**
@@ -109,19 +115,17 @@ private fun DaftAppContent(
 ) {
     val services = container.services
     val ui = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableStateOf(if (initialTab == DaftTabs.SETTINGS) DaftTabs.YOU else initialTab) }
-    var youPane by rememberSaveable { mutableStateOf(if (initialTab == DaftTabs.SETTINGS) YouPanes.SETTINGS else null) }
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    var youView by remember(rider) { mutableStateOf<YouView?>(null) }
     var privacyOpen by remember(rider) { mutableStateOf(false) }
-    val openSettings: () -> Unit = {
-        tab = DaftTabs.YOU
-        youPane = YouPanes.SETTINGS
-    }
+    var feedView by remember(rider) { mutableStateOf(FeedView.MINE) }
+    val openSettings: () -> Unit = { tab = DaftTabs.SETTINGS }
     val openRequest by container.openRequest.collectAsState()
     LaunchedEffect(openRequest) {
         val open = container.consumeOpenRequest() ?: return@LaunchedEffect
         tabForTarget(open)?.let {
             tab = it
-            youPane = youPaneForTarget(open)
+            youView = if (it == DaftTabs.YOU) youViewForTarget(open) else null
         }
     }
     var openRideId by remember(rider) { mutableStateOf<String?>(null) }
@@ -136,13 +140,27 @@ private fun DaftAppContent(
     val socialState by rider.social.state.collectAsState()
     val layoutDoc by rider.layoutStore.document.collectAsState()
 
+    val settingsState by rider.settings.state.collectAsState()
+    // Capacitor: My feed · Circle feed · Following shows only once the rider is in a circle or follows someone.
+    val feedSwitchVisible = socialState.circles.isNotEmpty() || socialState.follows.isNotEmpty()
+    LaunchedEffect(feedView) {
+        val want = when (feedView) { FeedView.CIRCLES -> SocialTab.CIRCLES; FeedView.FOLLOWING -> SocialTab.FOLLOWING; else -> null }
+        if (want != null) rider.social.handle(SocialIntent.SelectTab(want))
+    }
+    // Capacitor layout: four tabs (Ride has the house icon, Feed the list); Settings pinned at the rail bottom.
     val destinations = listOf(
-        DaftNavDestination(DaftTabs.RIDE, daftString("nav.ride"), DaftIcons.DirectionsBike),
-        DaftNavDestination(DaftTabs.FEED, daftString("nav.feed"), DaftIcons.Home),
+        DaftNavDestination(DaftTabs.RIDE, daftString("nav.ride"), DaftIcons.Home),
+        DaftNavDestination(DaftTabs.FEED, daftString("nav.feed"), DaftIcons.List),
         DaftNavDestination(DaftTabs.PLAN, daftString("nav.plan"), DaftIcons.CalendarMonth),
         DaftNavDestination(DaftTabs.PROGRESS, daftString("nav.progress"), DaftIcons.TrendingUp),
-        DaftNavDestination(DaftTabs.YOU, daftString("nav.you"), DaftIcons.ChatBubble),
     )
+    val pinned = listOf(DaftNavDestination(DaftTabs.SETTINGS, daftString("nav.settings"), DaftIcons.Settings))
+    val riderName = settingsState.profile.riderId.let { if (it == "default") daftString("rider.me") else it }
+    val youLabel = daftString("you.open", mapOf("name" to riderName))
+    // The photo pill: top left of every page (in the ride header on Ride), opens You. Hidden on You itself.
+    val photoPill: @Composable () -> Unit = {
+        DaftPhotoPill(name = riderName, contentDescription = youLabel, onClick = { tab = DaftTabs.YOU; youView = null; openRideId = null })
+    }
 
     fun report(result: Result<String>) {
         result.onSuccess(onStatus).onFailure { onStatus(it.message ?: "Something went wrong") }
@@ -169,8 +187,9 @@ private fun DaftAppContent(
         DaftNavigationShell(
             destinations = destinations,
             selectedId = tab,
-            onSelect = { tab = it; openRideId = null },
+            onSelect = { tab = it; youView = null; openRideId = null },
             forcedSizeClass = forcedSizeClass,
+            pinnedBottom = pinned,
         ) { sizeClass ->
             when (tab) {
                 DaftTabs.RIDE -> {
@@ -182,7 +201,10 @@ private fun DaftAppContent(
                         windowSizeClass = sizeClass,
                         onIntent = rider.ride::dispatch,
                         sensorHeaderSlot = {
-                            SensorStatusPillBar(state = devicesState, onOpenDevices = { devicesOpen = true })
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                photoPill()
+                                SensorStatusPillBar(state = devicesState, onOpenDevices = { devicesOpen = true })
+                            }
                         },
                         preferNativeMap = preferNativeMap,
                         onAddTile = { s, t -> rider.layoutStore.addTile(sizeClass, s, t) },
@@ -192,13 +214,37 @@ private fun DaftAppContent(
                         onResetLayout = { rider.layoutStore.reset(sizeClass) },
                     )
                 }
-                DaftTabs.FEED -> FeedScreen(
+                DaftTabs.FEED -> if (feedSwitchVisible && feedView != FeedView.MINE) {
+                    // Circle feed and Following show the rider's social posts under the same header.
+                    SocialScreen(
+                        controller = rider.social,
+                        windowSizeClass = sizeClass,
+                        onOpenRide = { openRideId = it },
+                        onScanQrRequest = scanQr,
+                        onOpenExternalUri = services::openExternalUri,
+                        preferNativeMap = preferNativeMap,
+                        tabs = listOf(if (feedView == FeedView.CIRCLES) SocialTab.CIRCLES else SocialTab.FOLLOWING),
+                        header = {
+                            Column(Modifier.padding(horizontal = DaftThemeTokens.spacing.s3)) {
+                                FeedTitle(photoPill)
+                                FeedSwitch(feedView, onSelect = { feedView = it })
+                            }
+                        },
+                    )
+                } else FeedScreen(
                     state = feedState,
                     windowSizeClass = sizeClass,
                     onIntent = rider.feed::dispatch,
                     onOpenRide = { openRideId = it },
                     onStartWorkout = startWorkout,
                     onImportFileRequest = importActivity,
+                    headerLeading = photoPill,
+                    topContent = {
+                        Column {
+                            if (feedSwitchVisible) FeedSwitch(feedView, onSelect = { feedView = it })
+                            LiveNowCard(rider.social, preferNativeMap, services::openExternalUri)
+                        }
+                    },
                 )
                 DaftTabs.PLAN -> PlanScreen(
                     state = planState,
@@ -207,56 +253,66 @@ private fun DaftAppContent(
                     onStartWorkout = startWorkout,
                     onImportWorkoutRequest = importActivity,
                     ftp = rider.ftp,
+                    headerLeading = photoPill,
                 )
                 DaftTabs.PROGRESS -> ProgressScreen(
                     state = progressState,
                     windowSizeClass = sizeClass,
                     onIntent = rider.progress::dispatch,
+                    headerLeading = photoPill,
                 )
-                else -> SocialScreen(
-                    controller = rider.social,
+                DaftTabs.SETTINGS -> SettingsScreen(
+                    controller = rider.settings,
                     windowSizeClass = sizeClass,
-                    onOpenRide = { openRideId = it },
+                    onPickBackupFolder = {
+                        ui.launch {
+                            val label = services.pickBackupFolder() ?: return@launch
+                            rider.store.kvPut(SettingsController.BACKUP_FOLDER_KV_KEY, label)
+                            rider.settings.load()
+                        }
+                    },
+                    onExportBackup = { passphrase, useForAutoBackup ->
+                        ui.launch { report(container.exportBackup(passphrase, useForAutoBackup)) }
+                    },
+                    onImportBackup = { passphrase ->
+                        ui.launch {
+                            val picked = services.importBackupFile() ?: return@launch
+                            report(container.importBackup(picked.bytes, passphrase))
+                        }
+                    },
+                    autoBackupPassphraseSet = autoBackupPassphraseSet,
+                    onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
                     onScanQrRequest = scanQr,
                     onOpenExternalUri = services::openExternalUri,
+                    coachVoices = remember(rider) { rider.coachVoices() },
+                    onPreviewVoice = rider::previewCoachVoice,
+                    onOpenDevices = { devicesOpen = true },
+                    onOpenPrivacy = {
+                        rider.refreshShareSettings()
+                        privacyOpen = true
+                    },
+                    storageContent = {
+                        StorageSection(
+                            rides = feedState.rides,
+                            onOpen = { openRideId = it },
+                            onDelete = { item -> ui.launch { rider.feed.deleteRide(item) } },
+                        )
+                    },
+                    appVersion = services.appVersion,
+                    headerLeading = photoPill,
+                )
+                else -> YouPane(
+                    view = youView,
+                    onView = { youView = it },
+                    rider = rider,
+                    riderName = riderName,
+                    sizeClass = sizeClass,
                     preferNativeMap = preferNativeMap,
-                    extraTabs = listOf(
-                        YouExtraTab(YouPanes.SETTINGS, daftString("nav.settings")) {
-                            SettingsScreen(
-                                controller = rider.settings,
-                                windowSizeClass = sizeClass,
-                                onPickBackupFolder = {
-                                    ui.launch {
-                                        val label = services.pickBackupFolder() ?: return@launch
-                                        rider.store.kvPut(SettingsController.BACKUP_FOLDER_KV_KEY, label)
-                                        rider.settings.load()
-                                    }
-                                },
-                                onExportBackup = { passphrase, useForAutoBackup ->
-                                    ui.launch { report(container.exportBackup(passphrase, useForAutoBackup)) }
-                                },
-                                onImportBackup = { passphrase ->
-                                    ui.launch {
-                                        val picked = services.importBackupFile() ?: return@launch
-                                        report(container.importBackup(picked.bytes, passphrase))
-                                    }
-                                },
-                                autoBackupPassphraseSet = autoBackupPassphraseSet,
-                                onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
-                                onScanQrRequest = scanQr,
-                                onOpenExternalUri = services::openExternalUri,
-                                coachVoices = remember(rider) { rider.coachVoices() },
-                                onPreviewVoice = rider::previewCoachVoice,
-                                onOpenDevices = { devicesOpen = true },
-                                onOpenPrivacy = {
-                                    rider.refreshShareSettings()
-                                    privacyOpen = true
-                                },
-                            )
-                        },
-                    ),
-                    selectedExtraTab = youPane,
-                    onSelectExtraTab = { youPane = it },
+                    onOpenSettings = openSettings,
+                    onOpenRide = { openRideId = it },
+                    onScanQr = scanQr,
+                    onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
+                    onOpenExternalUri = services::openExternalUri,
                 )
             }
         }
@@ -273,6 +329,7 @@ private fun DaftAppContent(
                             if (rider.prepareRideShare(id)) {
                                 openRideId = null
                                 tab = DaftTabs.YOU
+                                youView = YouView.CIRCLES
                             }
                         }
                     },
@@ -308,9 +365,10 @@ private fun DaftAppContent(
             )
         }
 
-        // Global deep-link preview: SocialScreen shows its own copy while the You tab is open.
+        // Global deep-link preview: SocialScreen shows its own copy while a social You view is open.
         val pending = socialState.pendingDeepLink
-        if (pending != null && tab != DaftTabs.YOU) {
+        val socialOpen = tab == DaftTabs.YOU && youView in setOf(YouView.CHALLENGES, YouView.FOLLOWING, YouView.CIRCLES)
+        if (pending != null && !socialOpen) {
             DeepLinkPreviewDialog(
                 preview = pending,
                 onCancel = { ui.launch { rider.social.handle(SocialIntent.CancelPendingDeepLink) } },
@@ -320,16 +378,12 @@ private fun DaftAppContent(
     }
 }
 
-/** The tab a notification target lives on (`circles`/`feed` -> Feed, `challenges` -> You, ...). */
+/** The page a notification target lives on (`circles`/`feed` -> Feed, `challenges` -> You, `settings/...` -> Settings). */
 internal fun tabForTarget(open: String): String? = when {
     open == "circles" || open == "feed" -> DaftTabs.FEED
     open == "plan" -> DaftTabs.PLAN
     open == "progress" -> DaftTabs.PROGRESS
-    open == "challenges" || open == "you" -> DaftTabs.YOU
-    open == "settings" || open.startsWith("settings/") -> DaftTabs.YOU
+    open == "settings" || open.startsWith("settings/") -> DaftTabs.SETTINGS
+    open == "challenges" || open == "you" || open.startsWith("you/") -> DaftTabs.YOU
     else -> null
 }
-
-/** The You pane a target opens (`settings`, `settings/...` -> Settings), or null for the social tabs. */
-internal fun youPaneForTarget(open: String): String? =
-    if (open == "settings" || open.startsWith("settings/")) YouPanes.SETTINGS else null

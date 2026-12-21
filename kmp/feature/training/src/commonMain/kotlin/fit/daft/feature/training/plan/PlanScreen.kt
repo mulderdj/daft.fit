@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +77,8 @@ fun PlanScreen(
     onStartWorkout: (Workout) -> Unit,
     onImportWorkoutRequest: () -> Unit,
     ftp: Double = 250.0,
+    /** Slot before the page title: the app shell puts the photo pill (opens You) here. */
+    headerLeading: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -89,12 +92,18 @@ fun PlanScreen(
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
         val tabLabels = PlanTab.entries.associateWith { it.text() }
+        // Capacitor layout: the header switch is Calendar | Library; goal events open from "+ Goal".
+        val switchTabs = listOf(PlanTab.CALENDAR, PlanTab.LIBRARY)
+        val switchSelected = if (state.activeTab == PlanTab.LIBRARY) PlanTab.LIBRARY else PlanTab.CALENDAR
         if (windowSizeClass == DaftWindowSizeClass.COMPACT) {
-            // Phone: the title, then Calendar / Library / Season full width underneath.
-            Text(text = daftString("nav.plan"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+            // Phone: the title, then Calendar / Library full width underneath.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                headerLeading?.invoke()
+                Text(text = daftString("nav.plan"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+            }
             DaftSegmentedControl(
-                options = PlanTab.entries,
-                selected = state.activeTab,
+                options = switchTabs,
+                selected = switchSelected,
                 onSelect = { onIntent(PlanIntent.SelectTab(it)) },
                 labelOf = { tabLabels.getValue(it) },
                 modifier = Modifier.fillMaxWidth(),
@@ -105,14 +114,17 @@ fun PlanScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = daftString("nav.plan"),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.ink,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    headerLeading?.invoke()
+                    Text(
+                        text = daftString("nav.plan"),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.ink,
+                    )
+                }
                 DaftSegmentedControl(
-                    options = PlanTab.entries,
-                    selected = state.activeTab,
+                    options = switchTabs,
+                    selected = switchSelected,
                     onSelect = { onIntent(PlanIntent.SelectTab(it)) },
                     labelOf = { tabLabels.getValue(it) },
                     modifier = Modifier.width(300.dp),
@@ -144,7 +156,7 @@ fun PlanScreen(
             when (state.activeTab) {
                 PlanTab.CALENDAR -> CalendarTabContent(state, onIntent)
                 PlanTab.LIBRARY -> LibraryTabContent(state, onIntent, onStartWorkout, onImportWorkoutRequest)
-                PlanTab.SEASON -> SeasonTabContent(state, onIntent)
+                PlanTab.SEASON -> SeasonTabContent(state, onIntent, onBack = { onIntent(PlanIntent.SelectTab(PlanTab.CALENDAR)) })
             }
         }
     }
@@ -194,52 +206,61 @@ private fun CalendarTabContent(
     val step = if (yearMode) 12 else 1
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s2), modifier = Modifier.fillMaxSize()) {
+        // Capacitor order: title (tap to jump) · Days | Year, then + Goal · ‹ Today ›.
+        val daysLabel = daftString("kmp.plan.modeDays")
+        val yearLabel = daftString("calendar.year")
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(
-                onClick = { onIntent(PlanIntent.NavigateMonth(-step)) },
-                shape = shape,
-                border = BorderStroke(1.dp, colors.borderControl),
-            ) {
-                Icon(
-                    DaftIcons.ChevronLeft,
-                    contentDescription = daftString(if (yearMode) "calendar.prevYear" else "calendar.prevMonth"),
-                    tint = colors.ink,
-                    modifier = Modifier.size(16.dp),
+            Box(Modifier.weight(1f)) {
+                MonthJumpMenu(
+                    title = title,
+                    year = anchorYear,
+                    monthNames = monthNames,
+                    today = state.today,
+                    onJump = { onIntent(PlanIntent.JumpToMonth(it)) },
                 )
             }
-            MonthJumpMenu(
-                title = title,
-                year = anchorYear,
-                monthNames = monthNames,
-                today = state.today,
-                onJump = { onIntent(PlanIntent.JumpToMonth(it)) },
+            DaftSegmentedControl(
+                options = CalendarMode.entries,
+                selected = state.calendarMode,
+                onSelect = { onIntent(PlanIntent.SetCalendarMode(it)) },
+                labelOf = { if (it == CalendarMode.YEAR) yearLabel else daysLabel },
+                modifier = Modifier.width(160.dp),
             )
-            OutlinedButton(
-                onClick = { onIntent(PlanIntent.NavigateMonth(step)) },
-                shape = shape,
-                border = BorderStroke(1.dp, colors.borderControl),
-            ) {
-                Icon(
-                    DaftIcons.ChevronRight,
-                    contentDescription = daftString(if (yearMode) "calendar.nextYear" else "calendar.nextMonth"),
-                    tint = colors.ink,
-                    modifier = Modifier.size(16.dp),
-                )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = { onIntent(PlanIntent.SelectTab(PlanTab.SEASON)) }) {
+                Text(daftString("calendar.addGoal"), color = colors.ink)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onIntent(PlanIntent.NavigateMonth(-step)) }) {
+                    Icon(
+                        DaftIcons.ChevronLeft,
+                        contentDescription = daftString(if (yearMode) "calendar.prevYear" else "calendar.prevMonth"),
+                        tint = colors.ink,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                TextButton(onClick = { onIntent(PlanIntent.JumpToMonth(state.today.take(8) + "01")) }) {
+                    Text(daftString("calendar.today"), color = colors.ink)
+                }
+                IconButton(onClick = { onIntent(PlanIntent.NavigateMonth(step)) }) {
+                    Icon(
+                        DaftIcons.ChevronRight,
+                        contentDescription = daftString(if (yearMode) "calendar.nextYear" else "calendar.nextMonth"),
+                        tint = colors.ink,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
-        val daysLabel = daftString("kmp.plan.modeDays")
-        val yearLabel = daftString("calendar.year")
-        DaftSegmentedControl(
-            options = CalendarMode.entries,
-            selected = state.calendarMode,
-            onSelect = { onIntent(PlanIntent.SetCalendarMode(it)) },
-            labelOf = { if (it == CalendarMode.YEAR) yearLabel else daysLabel },
-            modifier = Modifier.fillMaxWidth(),
-        )
         if (yearMode) {
             YearGrid(state.yearMonths, monthNames, onJump = { onIntent(PlanIntent.JumpToMonth(it)) }, modifier = Modifier.weight(1f))
             return@Column
@@ -551,6 +572,7 @@ private fun LibraryTabContent(
 private fun SeasonTabContent(
     state: PlanUiState,
     onIntent: (PlanIntent) -> Unit,
+    onBack: () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
@@ -560,6 +582,12 @@ private fun SeasonTabContent(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
+        item("goals-back") {
+            TextButton(onClick = onBack) {
+                Icon(DaftIcons.ChevronLeft, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                Text(daftString("workouts.calendar"), color = colors.accent)
+            }
+        }
         item("goals-header") {
             DaftSectionHeader(
                 title = daftString("kmp.plan.goalEventsN", mapOf("n" to "${state.goalEvents.size}")),

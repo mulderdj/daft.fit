@@ -34,6 +34,11 @@ import fit.daft.ui.designsystem.DaftMetricTile
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.ui.designsystem.DaftSegmentedControl
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.DaftZoneBadge
@@ -49,6 +54,8 @@ fun ProgressScreen(
     state: ProgressUiState,
     windowSizeClass: DaftWindowSizeClass,
     onIntent: (ProgressIntent) -> Unit,
+    /** Slot before the page title: the app shell puts the photo pill (opens You) here. */
+    headerLeading: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -69,11 +76,14 @@ fun ProgressScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = daftString("nav.progress"),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                headerLeading?.invoke()
+                Text(
+                    text = daftString("nav.progress"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink,
+                )
+            }
             OutlinedButton(
                 onClick = { onIntent(ProgressIntent.OpenWellnessDialog) },
                 shape = shape,
@@ -82,6 +92,20 @@ fun ProgressScreen(
                 Text(daftString("kmp.training.logWellness"), color = colors.ink)
             }
         }
+
+        // Capacitor layout: a topic switch under the header picks which cards show.
+        var topic by rememberSaveable { mutableStateOf(ProgressTopic.ALL) }
+        val topicLabels = ProgressTopic.entries.associateWith { daftString(it.key) }
+        DaftSegmentedControl(
+            options = ProgressTopic.entries,
+            selected = topic,
+            onSelect = { topic = it },
+            labelOf = { topicLabels.getValue(it) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val showLoad = topic == ProgressTopic.ALL || topic == ProgressTopic.LOAD || topic == ProgressTopic.HEALTH
+        val showCycling = topic == ProgressTopic.ALL || topic == ProgressTopic.CYCLING
+        val showRunning = topic == ProgressTopic.ALL || topic == ProgressTopic.RUNNING
 
         val banner = state.statusMessage ?: state.errorMessage
         if (banner != null) {
@@ -108,7 +132,7 @@ fun ProgressScreen(
             verticalArrangement = Arrangement.spacedBy(spacing.s3),
         ) {
             // 1. Form & Health (Synchronized)
-            item("form-health") {
+            if (showLoad) item("form-health") {
                 DaftCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -156,7 +180,7 @@ fun ProgressScreen(
             }
 
             // 2. Power & Rider Model (Cycling Only)
-            item("power-model") {
+            if (showCycling) item("power-model") {
                 DaftCard {
                     DaftSectionHeader(title = daftString("kmp.training.powerRiderModelCycling"))
                     if (state.showCpOffer) {
@@ -251,7 +275,7 @@ fun ProgressScreen(
             }
 
             // 3. Running Progress & Personal Bests
-            item("running-progress") {
+            if (showRunning) item("running-progress") {
                 DaftCard {
                     DaftSectionHeader(title = daftString("kmp.training.runningProgress"))
                     Row(
@@ -310,4 +334,13 @@ private fun distanceLabel(meters: Int): String = when (meters) {
     21_097 -> "Half Marathon"
     42_195 -> "Marathon"
     else -> "${meters} m"
+}
+
+/** Progress topics, in the Capacitor order. */
+private enum class ProgressTopic(val key: String) {
+    ALL("training.topicAll"),
+    CYCLING("training.topicCycling"),
+    RUNNING("training.topicRunning"),
+    LOAD("training.topicLoad"),
+    HEALTH("training.topicHealth"),
 }

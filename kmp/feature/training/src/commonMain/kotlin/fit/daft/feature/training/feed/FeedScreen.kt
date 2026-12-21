@@ -72,6 +72,10 @@ fun FeedScreen(
     onOpenRide: (rideId: String) -> Unit,
     onStartWorkout: (Workout) -> Unit,
     onImportFileRequest: () -> Unit,
+    /** Slot before the page title: the app shell puts the photo pill (opens You) here. */
+    headerLeading: (@Composable () -> Unit)? = null,
+    /** Cards the shell puts first in My feed (Live Now). */
+    topContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -91,11 +95,14 @@ fun FeedScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = daftString("nav.feed"),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                headerLeading?.invoke()
+                Text(
+                    text = daftString("nav.feed"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
                     onClick = onImportFileRequest,
@@ -150,6 +157,7 @@ fun FeedScreen(
             modifier = Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.Start).widthIn(max = DaftThemeTokens.sizes.formMax),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
+            topContent?.let { top -> item("top") { top() } }
             // Readiness banner
             state.readiness?.let { verdict ->
                 item("readiness") {

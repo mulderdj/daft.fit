@@ -44,6 +44,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import fit.daft.ui.designsystem.daftFocusRing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -393,13 +394,17 @@ private fun RideHeaderBar(
                 RideWorkoutButton(state, onIntent, Modifier.widthIn(max = 140.dp))
                 screenSwitcher(Modifier.weight(1f))
                 Box(modifier = Modifier.widthIn(max = 200.dp)) { sensorHeaderSlot() }
-                RideOverflow(state, onIntent)
+                RideOverflow(state, onIntent, inline = false)
             }
         }
         isCompact -> {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
                 // Its own 48dp row, so its touch target cannot reach into the row below.
-                Box(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
+                // Capacitor order: photo pill and sensors on the left, Edit layout and the look menu on the right.
+                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
+                    RideOverflow(state, onIntent)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -407,7 +412,6 @@ private fun RideHeaderBar(
                 ) {
                     RideActivityMenu(state, onIntent)
                     RideWorkoutButton(state, onIntent, Modifier.weight(1f))
-                    RideOverflow(state, onIntent)
                 }
                 screenSwitcher(Modifier.fillMaxWidth())
             }
@@ -415,7 +419,11 @@ private fun RideHeaderBar(
         else -> {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
                 // Its own 48dp row, so its touch target cannot reach into the row below.
-                Box(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
+                // Capacitor order: photo pill and sensors on the left, Edit layout and the look menu on the right.
+                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
+                    RideOverflow(state, onIntent)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -424,7 +432,6 @@ private fun RideHeaderBar(
                     screenSwitcher(Modifier.width(320.dp))
                     RideActivityMenu(state, onIntent)
                     RideWorkoutButton(state, onIntent, Modifier.weight(1f))
-                    RideOverflow(state, onIntent)
                 }
             }
         }
@@ -517,13 +524,18 @@ private fun RideWorkoutButton(state: RideUiState, onIntent: (RideIntent) -> Unit
     }
 }
 
-/** Secondary ride actions: layout editor and the outdoor high-contrast look. */
+/** Right side of the ride header (Capacitor order): Edit layout, then the outdoor high-contrast look. */
 @Composable
-private fun RideOverflow(state: RideUiState, onIntent: (RideIntent) -> Unit) {
+private fun RideOverflow(state: RideUiState, onIntent: (RideIntent) -> Unit, inline: Boolean = true) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+    if (inline) IconButton(onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }, modifier = Modifier.daftFocusRing(CircleShape)) {
+        Icon(DaftIcons.Dashboard, contentDescription = daftString("layout.editLayout"), tint = DaftThemeTokens.colors.ink)
+    }
     DaftOverflowMenu(
         contentDescription = daftString("kmp.ride.moreRideOptions"),
-        items = listOf(
-            DaftMenuItem(label = daftString("layout.editLayout"), icon = DaftIcons.Dashboard, onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }),
+        items = listOfNotNull(
+            // Phone landscape has no room for the icon, so Edit layout stays in the menu there.
+            if (inline) null else DaftMenuItem(label = daftString("layout.editLayout"), icon = DaftIcons.Dashboard, onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }),
             DaftMenuItem(
                 label = if (state.outdoorHighContrast) daftString("kmp.ride.indoorLook") else daftString("kmp.ride.outdoorLookHighContrast"),
                 icon = if (state.outdoorHighContrast) DaftIcons.FullscreenExit else DaftIcons.Fullscreen,
@@ -531,6 +543,7 @@ private fun RideOverflow(state: RideUiState, onIntent: (RideIntent) -> Unit) {
             ),
         ),
     )
+    }
 }
 
 @Composable

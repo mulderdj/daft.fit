@@ -11,14 +11,21 @@ import fit.daft.training.model.Shoe
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 
+/** The nine Settings sections, in the Capacitor app's order (Settings > section). */
 enum class SettingsSection(val label: String, val labelKey: String, val hintKey: String) {
-    ACCOUNT("Account & Backups", "kmp.settings.section.account", "kmp.settings.hint.account"),
-    SYNC("PhoneLink & Sign Requests", "kmp.settings.section.sync", "kmp.settings.hint.sync"),
-    CONNECTORS("Connectors & AI", "kmp.settings.section.connectors", "kmp.settings.hint.connectors"),
-    SHARING("Sharing & Relays", "kmp.settings.section.sharing", "kmp.settings.hint.sharing"),
-    RIDE("Ride & Voice Coach", "kmp.settings.section.ride", "kmp.settings.hint.ride"),
-    PROFILE("Profile, Gear & Theme", "kmp.settings.section.profile", "kmp.settings.hint.profile"),
+    CONNECTORS("Connectors", "connectors.title", "settings.hint.connectors"),
+    DEVICES("Devices & sync", "settings.devicesSync", "settings.hint.devices"),
+    RIDE("Ride behaviour", "settings.rideBehaviour", "settings.hint.ride"),
+    NOTIFICATIONS("Notifications", "notify.title", "notify.hint"),
+    SHARING("Sharing & privacy", "settings.sharingPrivacy", "settings.hint.sharing"),
+    ACCOUNT("Account & backup", "settings.accountBackup", "settings.hint.account"),
+    APPEARANCE("Appearance", "settings.appearance", "settings.hint.appearance"),
+    STORAGE("Storage", "settings.storage", "settings.hint.storage"),
+    ABOUT("About", "settings.about", "settings.hint.about"),
 }
+
+/** Rider views that live under You (not Settings) in the Capacitor app; their content comes from Settings state. */
+enum class YouSettingsView { PROFILE, EQUIPMENT, ATHLETES }
 
 data class SignRequestItem(
     val request: SignRequest,
@@ -97,7 +104,7 @@ data class GearEditorState(
 
 data class SettingsUiState(
     val isLoading: Boolean = true,
-    val activeSection: SettingsSection = SettingsSection.ACCOUNT,
+    val activeSection: SettingsSection = SettingsSection.CONNECTORS,
     /** Phone only: false shows the section list, true shows [activeSection] (drill-in). */
     val compactSectionOpen: Boolean = false,
     val errorMessage: String? = null,

@@ -261,9 +261,9 @@ class AppContainerTest {
         container.openTarget("challenges")
         assertEquals("challenges", container.consumeOpenRequest())
         assertEquals(DaftTabs.YOU, tabForTarget("challenges"))
-        assertEquals(DaftTabs.YOU, tabForTarget("settings/account"))
-        assertEquals(YouPanes.SETTINGS, youPaneForTarget("settings/account"))
-        assertNull(youPaneForTarget("challenges"))
+        assertEquals(DaftTabs.SETTINGS, tabForTarget("settings/account"))
+        assertEquals(YouView.CHALLENGES, youViewForTarget("challenges"))
+        assertNull(youViewForTarget("settings/account"))
         assertNull(container.openRequest.value)
     }
 }

@@ -51,6 +51,9 @@ class AndroidPlatformServices(
     @Volatile
     var bridge: ActivityBridge? = null
 
+    override val appVersion: String =
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+
     init {
         val app = context.applicationContext
         PlatformBleTransports.appContext = app

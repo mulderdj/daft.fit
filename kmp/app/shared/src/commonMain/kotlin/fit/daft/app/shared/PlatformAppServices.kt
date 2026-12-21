@@ -36,6 +36,8 @@ interface PlatformAppServices {
     suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean
     /** Lets the rider choose the backup folder; returns its label, or null if cancelled. */
     suspend fun pickBackupFolder(): String?
+    /** The app version shown in Settings > About ("" when unknown). */
+    val appVersion: String get() = ""
     suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean
     suspend fun importBackupFile(): PickedFile?
     suspend fun scanQrCode(): String?

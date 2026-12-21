@@ -72,7 +72,7 @@ class DaftAppRenderTest {
     private fun renderTabs(prefix: String): Int {
         var rendered = 0
         for (size in sizes) {
-            // The five bottom tabs, plus Settings (now a pane inside You, opened by its old target).
+            // The four tabs and You, plus Settings (pinned on the rail, gear on You).
             for (tab in DaftTabs.ALL + DaftTabs.SETTINGS) {
                 render("$prefix-$tab-${size.name}", size) {
                     DaftApp(container = container, initialTab = tab, forcedSizeClass = size.cls, preferNativeMap = false)

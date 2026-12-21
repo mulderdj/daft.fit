@@ -52,6 +52,7 @@ class DesktopPlatformServices(
     private val sealerProvider: suspend () -> List<PlatformSealer> = { PlatformSealers.available() },
 ) : PlatformAppServices {
     val headless: Boolean = GraphicsEnvironment.isHeadless()
+    override val appVersion: String = System.getProperty("jpackage.app-version").orEmpty()
     val aiGrants: AiGrants = AiGrants(File(dataDir, "ai/grants.json").toPath())
 
     private suspend fun chooseFile(title: String, save: Boolean, suggested: String? = null): File? =

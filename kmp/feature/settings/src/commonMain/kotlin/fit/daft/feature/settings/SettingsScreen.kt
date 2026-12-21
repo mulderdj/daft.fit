@@ -104,6 +104,9 @@ fun SettingsScreen(
     onPreviewVoice: (text: String, voiceId: String, tone: Int) -> Unit = { _, _, _ -> },
     onOpenDevices: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
+    storageContent: @Composable () -> Unit = {},
+    appVersion: String = "",
+    headerLeading: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
@@ -124,6 +127,9 @@ fun SettingsScreen(
         onPreviewVoice = onPreviewVoice,
         onOpenDevices = onOpenDevices,
         onOpenPrivacy = onOpenPrivacy,
+        storageContent = storageContent,
+        appVersion = appVersion,
+        headerLeading = headerLeading,
         modifier = modifier,
     )
 }
@@ -144,6 +150,9 @@ fun SettingsContent(
     onPreviewVoice: (text: String, voiceId: String, tone: Int) -> Unit = { _, _, _ -> },
     onOpenDevices: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
+    storageContent: @Composable () -> Unit = {},
+    appVersion: String = "",
+    headerLeading: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -188,12 +197,18 @@ fun SettingsContent(
     val body: @Composable () -> Unit = {
         SettingsStatusBanner(state, onIntent)
         when (state.activeSection) {
-            SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, onPickBackupFolder, onExportBackup, onImportBackup, autoBackupPassphraseSet)
-            SettingsSection.SYNC -> SyncAndPhoneLinkSection(state, onIntent)
             SettingsSection.CONNECTORS -> ConnectorsAndAiSection(state, onIntent)
-            SettingsSection.SHARING -> SharingAndBackgroundSection(state, onIntent, onOpenExternalUri, onOpenPrivacy)
+            SettingsSection.DEVICES -> {
+                SensorsCard(onOpenDevices)
+                SyncAndPhoneLinkSection(state, onIntent)
+            }
             SettingsSection.RIDE -> RideAndVoiceSection(state, onIntent, coachVoices, onPreviewVoice, onOpenDevices)
-            SettingsSection.PROFILE -> ProfileGearAndAppearanceSection(state, onIntent, onSwitchRider)
+            SettingsSection.NOTIFICATIONS -> NotificationsSection(state, onIntent)
+            SettingsSection.SHARING -> SharingAndBackgroundSection(state, onIntent, onOpenExternalUri, onOpenPrivacy)
+            SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, onPickBackupFolder, onExportBackup, onImportBackup, autoBackupPassphraseSet)
+            SettingsSection.APPEARANCE -> AppearanceSection(state, onIntent)
+            SettingsSection.STORAGE -> storageContent()
+            SettingsSection.ABOUT -> AboutSection(appVersion)
         }
     }
 
@@ -204,6 +219,7 @@ fun SettingsContent(
                 modifier = Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(pad),
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),
             ) {
+                headerLeading?.invoke()
                 Text(
                     text = daftString("nav.settings"),
                     style = MaterialTheme.typography.headlineSmall,
@@ -238,7 +254,10 @@ fun SettingsContent(
             modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).padding(pad),
             verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
         ) {
-            Text(daftString("nav.settings"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+                headerLeading?.invoke()
+                Text(daftString("nav.settings"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+            }
             SettingsStatusBanner(state, onIntent)
             DaftCard {
                 Column {
@@ -1029,36 +1048,32 @@ private fun SharingAndBackgroundSection(
         }
     }
 
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("kmp.settings.notificationsBackgroundSync"))
-            DaftSwitchRow(
-                label = daftString("bg.title"),
-                checked = state.bgSettings.on,
-                onCheckedChange = { onIntent(SettingsIntent.UpdateBackgroundSettings(state.bgSettings.copy(on = it))) },
-            )
-            DaftSwitchRow(
-                label = daftString("notify.title"),
-                checked = state.notificationsEnabled,
-                onCheckedChange = { onIntent(SettingsIntent.SetNotificationsEnabled(it)) },
-            )
-            DaftSegmentedControl(
-                options = BgSettings.EVERY_H,
-                selected = state.bgSettings.everyH,
-                onSelect = { h -> onIntent(SettingsIntent.UpdateBackgroundSettings(state.bgSettings.copy(everyH = h))) },
-                labelOf = { "${it}h" },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
+}
+
+/**
+ * The rider views that sit under You in the Capacitor app (Profile & Thresholds, Equipment, Athletes on
+ * this device). Their state lives in [SettingsController], so the You page renders them from here.
+ */
+@Composable
+fun SettingsYouView(
+    controller: SettingsController,
+    view: YouSettingsView,
+    onSwitchRider: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val state by controller.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    SettingsYouViewContent(state, view, { controller.dispatch(it, scope) }, onSwitchRider, modifier)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileGearAndAppearanceSection(
+fun SettingsYouViewContent(
     state: SettingsUiState,
+    view: YouSettingsView,
     onIntent: (SettingsIntent) -> Unit,
-    onSwitchRider: (String) -> Unit,
+    onSwitchRider: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
@@ -1066,22 +1081,22 @@ private fun ProfileGearAndAppearanceSection(
     var wprimeText by remember(state.profile.wprime) { mutableStateOf(state.profile.wprime.toInt().toString()) }
     var weightText by remember(state.profile.weightKg) { mutableStateOf(state.profile.weightKg.toString()) }
 
+
+    if (state.gearEditor.isOpen) {
+        GearEditorDialog(
+            editor = state.gearEditor,
+            onUpdate = { onIntent(SettingsIntent.UpdateGearEditor(it)) },
+            onSave = { onIntent(SettingsIntent.SaveGearItem) },
+            onDismiss = { onIntent(SettingsIntent.DismissGearEditor) },
+        )
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
+        SettingsStatusBanner(state, onIntent)
+        when (view) {
+            YouSettingsView.PROFILE -> {
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("kmp.settings.riderProfile"))
-            val defaultRider = daftString("kmp.settings.defaultRider")
-            if (state.profile.availableRiders.size > 1) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(daftString("kmp.settings.rider"), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
-                    DaftChipSelect(
-                        options = state.profile.availableRiders,
-                        selected = state.profile.riderId,
-                        onSelect = onSwitchRider,
-                        labelOf = { if (it == "default") defaultRider else it },
-                        contentDescription = daftString("kmp.settings.rider"),
-                    )
-                }
-            }
+            DaftSectionHeader(daftString("rider.athleteMetrics"))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(value = ftpText, onValueChange = { ftpText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.ftpW")) })
                 OutlinedTextField(value = wprimeText, onValueChange = { wprimeText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.wprimeJ")) })
@@ -1107,6 +1122,8 @@ private fun ProfileGearAndAppearanceSection(
         }
     }
 
+            }
+            YouSettingsView.EQUIPMENT -> {
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
@@ -1172,6 +1189,39 @@ private fun ProfileGearAndAppearanceSection(
         }
     }
 
+            }
+            YouSettingsView.ATHLETES -> DaftCard {
+                Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+                    DaftSectionHeader(daftString("rider.athletesOnDevice"))
+            val defaultRider = daftString("kmp.settings.defaultRider")
+            run {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(daftString("kmp.settings.rider"), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                    DaftChipSelect(
+                        options = state.profile.availableRiders,
+                        selected = state.profile.riderId,
+                        onSelect = onSwitchRider,
+                        labelOf = { if (it == "default") defaultRider else it },
+                        contentDescription = daftString("kmp.settings.rider"),
+                    )
+                }
+            }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearanceSection(
+    state: SettingsUiState,
+    onIntent: (SettingsIntent) -> Unit,
+) {
+    val colors = DaftThemeTokens.colors
+    val behaviour = state.rideBehaviour
+    val metric = daftString("kmp.units.metric")
+    val imperial = daftString("kmp.units.imperial")
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(daftString("kmp.settings.languageTheme"))
@@ -1228,6 +1278,76 @@ private fun ProfileGearAndAppearanceSection(
             }
         }
     }
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            SettingRow(daftString("settings.units")) {
+                DaftSegmentedControl(
+                    options = listOf("metric", "imperial"),
+                    selected = if (behaviour.units == "imperial") "imperial" else "metric",
+                    onSelect = { onIntent(SettingsIntent.UpdateRideBehaviour(behaviour.copy(units = it))) },
+                    labelOf = { if (it == "imperial") imperial else metric },
+                    modifier = Modifier.width(220.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationsSection(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit) {
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            DaftSectionHeader(daftString("notify.title"))
+            DaftSwitchRow(
+                label = daftString("bg.title"),
+                checked = state.bgSettings.on,
+                onCheckedChange = { onIntent(SettingsIntent.UpdateBackgroundSettings(state.bgSettings.copy(on = it))) },
+            )
+            DaftSwitchRow(
+                label = daftString("notify.title"),
+                checked = state.notificationsEnabled,
+                onCheckedChange = { onIntent(SettingsIntent.SetNotificationsEnabled(it)) },
+            )
+            DaftSegmentedControl(
+                options = BgSettings.EVERY_H,
+                selected = state.bgSettings.everyH,
+                onSelect = { h -> onIntent(SettingsIntent.UpdateBackgroundSettings(state.bgSettings.copy(everyH = h))) },
+                labelOf = { "${it}h" },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Devices & sync starts with the sensors: the Devices screen holds pairing, roles and Power Match. */
+@Composable
+private fun SensorsCard(onOpenDevices: () -> Unit) {
+    val colors = DaftThemeTokens.colors
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            DaftSectionHeader(daftString("settings.sensors"))
+            SettingRow(daftString("kmp.settings.sensorsHint")) {
+                TextButton(onClick = onOpenDevices, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(daftString("kmp.settings.openDevices"), color = colors.accent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutSection(appVersion: String) {
+    val colors = DaftThemeTokens.colors
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            DaftSectionHeader(daftString("settings.about"))
+            Text(
+                daftString("kmp.settings.version", mapOf("v" to appVersion.ifBlank { "—" })),
+                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                color = colors.ink,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1240,21 +1360,9 @@ private fun RideAndVoiceSection(
 ) {
     val colors = DaftThemeTokens.colors
     val behaviour = state.rideBehaviour
-    val metric = daftString("kmp.units.metric")
-    val imperial = daftString("kmp.units.imperial")
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(daftString("settings.rideBehaviour"))
-            SettingRow(daftString("settings.units")) {
-                DaftSegmentedControl(
-                    options = listOf("metric", "imperial"),
-                    selected = if (behaviour.units == "imperial") "imperial" else "metric",
-                    onSelect = { onIntent(SettingsIntent.UpdateRideBehaviour(behaviour.copy(units = it))) },
-                    labelOf = { if (it == "imperial") imperial else metric },
-                    modifier = Modifier.width(220.dp),
-                )
-            }
-            HorizontalDivider(color = colors.line)
             // Power Match has a single switch, in Devices; Settings only links to it.
             Column(Modifier.fillMaxWidth()) {
                 SettingRow(daftString("settings.powerMatch")) {
