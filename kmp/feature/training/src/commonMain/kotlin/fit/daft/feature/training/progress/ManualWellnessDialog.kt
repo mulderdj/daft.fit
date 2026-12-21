@@ -1,5 +1,6 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,9 +33,9 @@ fun ManualWellnessDialog(
     var readiness by remember { mutableStateOf("") }
 
     DaftDialog(
-        title = "Log Wellness",
+        title = daftString("kmp.training.logWellness"),
         onDismissRequest = onDismiss,
-        confirmLabel = "Save",
+        confirmLabel = daftString("common.save"),
         onConfirm = {
             onSave(
                 ManualWellnessInput(
@@ -47,7 +48,7 @@ fun ManualWellnessDialog(
                 ),
             )
         },
-        dismissLabel = "Cancel",
+        dismissLabel = daftString("common.cancel"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -56,42 +57,42 @@ fun ManualWellnessDialog(
             OutlinedTextField(
                 value = day,
                 onValueChange = { day = it },
-                label = { Text("Date (YYYY-MM-DD)") },
+                label = { Text(daftString("kmp.training.dateYyyyMmDd")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = hrv,
                 onValueChange = { hrv = it },
-                label = { Text("HRV (ms)") },
+                label = { Text(daftString("kmp.training.hrvMs")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = rhr,
                 onValueChange = { rhr = it },
-                label = { Text("Resting HR (bpm)") },
+                label = { Text(daftString("kmp.training.restingHrBpm")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = sleepHours,
                 onValueChange = { sleepHours = it },
-                label = { Text("Sleep (hours)") },
+                label = { Text(daftString("kmp.training.sleepHours")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = weightKg,
                 onValueChange = { weightKg = it },
-                label = { Text("Weight (kg)") },
+                label = { Text(daftString("ic.weightKg")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = readiness,
                 onValueChange = { readiness = it },
-                label = { Text("Readiness (0–100)") },
+                label = { Text(daftString("kmp.training.readiness0100")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )

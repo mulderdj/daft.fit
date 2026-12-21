@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +48,22 @@ import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.ui.designsystem.DaftFilterChips
+import fit.daft.ui.designsystem.daftFocusRing
+import fit.daft.ui.designsystem.dismissOnEscape
+import fit.daft.ui.designsystem.i18n.daftString
 
 /**
  * Adaptive Plan screen with Calendar, Workout Library, and Season tabs.
@@ -71,14 +88,15 @@ fun PlanScreen(
             .padding(spacing.s3),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
+        val tabLabels = PlanTab.entries.associateWith { it.text() }
         if (windowSizeClass == DaftWindowSizeClass.COMPACT) {
             // Phone: the title, then Calendar / Library / Season full width underneath.
-            Text(text = "Plan", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+            Text(text = daftString("nav.plan"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
             DaftSegmentedControl(
                 options = PlanTab.entries,
                 selected = state.activeTab,
                 onSelect = { onIntent(PlanIntent.SelectTab(it)) },
-                labelOf = { it.label },
+                labelOf = { tabLabels.getValue(it) },
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
@@ -88,7 +106,7 @@ fun PlanScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Plan",
+                    text = daftString("nav.plan"),
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                 )
@@ -96,7 +114,7 @@ fun PlanScreen(
                     options = PlanTab.entries,
                     selected = state.activeTab,
                     onSelect = { onIntent(PlanIntent.SelectTab(it)) },
-                    labelOf = { it.label },
+                    labelOf = { tabLabels.getValue(it) },
                     modifier = Modifier.width(300.dp),
                 )
             }
@@ -113,7 +131,7 @@ fun PlanScreen(
                 ) {
                     Text(banner, style = MaterialTheme.typography.bodySmall, color = if (isErr) colors.danger else colors.ink, modifier = Modifier.weight(1f))
                     Text(
-                        text = "Dismiss",
+                        text = daftString("kmp.common.dismiss"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.accent,
                         modifier = Modifier.clickable { onIntent(PlanIntent.DismissMessage) }.padding(4.dp),
@@ -166,7 +184,14 @@ private fun CalendarTabContent(
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
-    val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    val dayNames = (1..7).map { daftString("kmp.wd.$it") }
+    val yearMode = state.calendarMode == CalendarMode.YEAR
+    val anchorYear = state.visibleMonthAnchor.take(4)
+    val anchorMonth = state.visibleMonthAnchor.drop(5).take(2).toIntOrNull() ?: 1
+    val monthNames = (1..12).map { daftString("kmp.month.$it") }
+    val title = if (yearMode) anchorYear
+    else daftString("kmp.plan.monthYear", mapOf("month" to monthNames[anchorMonth - 1], "year" to anchorYear))
+    val step = if (yearMode) 12 else 1
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s2), modifier = Modifier.fillMaxSize()) {
         Row(
@@ -175,24 +200,49 @@ private fun CalendarTabContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedButton(
-                onClick = { onIntent(PlanIntent.NavigateMonth(-1)) },
+                onClick = { onIntent(PlanIntent.NavigateMonth(-step)) },
                 shape = shape,
                 border = BorderStroke(1.dp, colors.borderControl),
             ) {
-                Icon(DaftIcons.ChevronLeft, contentDescription = "Previous month", tint = colors.ink, modifier = Modifier.size(16.dp))
+                Icon(
+                    DaftIcons.ChevronLeft,
+                    contentDescription = daftString(if (yearMode) "calendar.prevYear" else "calendar.prevMonth"),
+                    tint = colors.ink,
+                    modifier = Modifier.size(16.dp),
+                )
             }
-            Text(
-                text = state.visibleMonthAnchor.take(7),
-                style = DaftNumericStyles.tile(DaftThemeTokens.displayFont),
-                color = colors.ink,
+            MonthJumpMenu(
+                title = title,
+                year = anchorYear,
+                monthNames = monthNames,
+                today = state.today,
+                onJump = { onIntent(PlanIntent.JumpToMonth(it)) },
             )
             OutlinedButton(
-                onClick = { onIntent(PlanIntent.NavigateMonth(1)) },
+                onClick = { onIntent(PlanIntent.NavigateMonth(step)) },
                 shape = shape,
                 border = BorderStroke(1.dp, colors.borderControl),
             ) {
-                Icon(DaftIcons.ChevronRight, contentDescription = "Next month", tint = colors.ink, modifier = Modifier.size(16.dp))
+                Icon(
+                    DaftIcons.ChevronRight,
+                    contentDescription = daftString(if (yearMode) "calendar.nextYear" else "calendar.nextMonth"),
+                    tint = colors.ink,
+                    modifier = Modifier.size(16.dp),
+                )
             }
+        }
+        val daysLabel = daftString("kmp.plan.modeDays")
+        val yearLabel = daftString("calendar.year")
+        DaftSegmentedControl(
+            options = CalendarMode.entries,
+            selected = state.calendarMode,
+            onSelect = { onIntent(PlanIntent.SetCalendarMode(it)) },
+            labelOf = { if (it == CalendarMode.YEAR) yearLabel else daysLabel },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (yearMode) {
+            YearGrid(state.yearMonths, monthNames, onJump = { onIntent(PlanIntent.JumpToMonth(it)) }, modifier = Modifier.weight(1f))
+            return@Column
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -207,64 +257,160 @@ private fun CalendarTabContent(
         }
 
         val weeks = state.calendarCells.chunked(7)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-            for (week in weeks) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    for (cell in week) {
-                        val borderCol = when {
-                            cell.isToday -> colors.accent
-                            cell.status == "done" -> colors.good
-                            cell.status == "missed" -> colors.danger
-                            else -> colors.line
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize()
-                                .clip(shape)
-                                .background(if (cell.inMonth) colors.surface else colors.recessed)
-                                .border(if (cell.isToday) 2.dp else 1.dp, borderCol, shape)
-                                .clickable { onIntent(PlanIntent.SelectDay(cell.day)) }
-                                .padding(4.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // Short windows (phone landscape): rows keep a 48dp target and the month scrolls instead.
+            val fits = weeks.isEmpty() || (maxHeight - 4.dp * (weeks.size - 1)) / weeks.size >= 48.dp
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = if (fits) Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) {
+                for (week in weeks) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().then(if (fits) Modifier.weight(1f) else Modifier.height(48.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        for (cell in week) {
+                            val borderCol = when {
+                                cell.isToday -> colors.accent
+                                cell.status == "done" -> colors.good
+                                cell.status == "missed" -> colors.danger
+                                else -> colors.line
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxSize()
+                                    .clip(shape)
+                                    .background(if (cell.inMonth) colors.surface else colors.recessed)
+                                    .border(if (cell.isToday) 2.dp else 1.dp, borderCol, shape)
+                                    .clickable { onIntent(PlanIntent.SelectDay(cell.day)) }
+                                    .padding(4.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(
-                                    text = cell.day.takeLast(2),
-                                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                                    color = if (cell.inMonth) colors.ink else colors.muted.copy(alpha = 0.5f),
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    if (cell.hasGoalEvent) {
-                                        Icon(DaftIcons.StarFill, contentDescription = "Goal", tint = colors.warn, modifier = Modifier.size(10.dp))
-                                    }
-                                    if (cell.hasIntervalsOrigin) {
-                                        Icon(DaftIcons.Intervals, contentDescription = "Intervals", tint = colors.brandIntervals, modifier = Modifier.size(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = cell.day.takeLast(2),
+                                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                        color = if (cell.inMonth) colors.ink else colors.muted.copy(alpha = 0.5f),
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        if (cell.hasGoalEvent) {
+                                            Icon(DaftIcons.StarFill, contentDescription = daftString("kmp.plan.goal"), tint = colors.warn, modifier = Modifier.size(10.dp))
+                                        }
+                                        if (cell.hasIntervalsOrigin) {
+                                            Icon(DaftIcons.Intervals, contentDescription = daftString("analysis.intervals"), tint = colors.brandIntervals, modifier = Modifier.size(10.dp))
+                                        }
                                     }
                                 }
-                            }
-                            if (cell.totalTss > 0.0) {
-                                Text(
-                                    text = "${cell.totalTss.roundToInt()}",
-                                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                                    color = when (cell.status) {
-                                        "done" -> colors.good
-                                        "missed" -> colors.danger
-                                        else -> colors.accent
-                                    },
-                                    maxLines = 1,
-                                )
+                                if (cell.totalTss > 0.0) {
+                                    Text(
+                                        text = "${cell.totalTss.roundToInt()}",
+                                        style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                                        color = when (cell.status) {
+                                            "done" -> colors.good
+                                            "missed" -> colors.danger
+                                            else -> colors.accent
+                                        },
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The month title: opens a menu of this year's months plus Today. */
+@Composable
+private fun MonthJumpMenu(
+    title: String,
+    year: String,
+    monthNames: List<String>,
+    today: String,
+    onJump: (String) -> Unit,
+) {
+    val colors = DaftThemeTokens.colors
+    var open by remember { mutableStateOf(false) }
+    val jumpLabel = daftString("calendar.jump")
+    Box {
+        TextButton(
+            onClick = { open = true },
+            modifier = Modifier.heightIn(min = 48.dp).daftFocusRing().semantics { contentDescription = "$jumpLabel: $title" },
+        ) {
+            Text(title, style = DaftNumericStyles.tile(DaftThemeTokens.displayFont), color = colors.ink, maxLines = 1)
+            Icon(DaftIcons.KeyboardArrowDown, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.dismissOnEscape { open = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text(daftString("calendar.today"), color = colors.accent) },
+                onClick = { open = false; onJump(today.take(8) + "01") },
+            )
+            monthNames.forEachIndexed { i, name ->
+                val mm = (i + 1).toString().padStart(2, '0')
+                DropdownMenuItem(
+                    text = { Text(name, color = colors.ink) },
+                    onClick = { open = false; onJump("$year-$mm-01") },
+                )
+            }
+        }
+    }
+}
+
+/** Year view: one card per month with its done/planned count and load; tap opens the month. */
+@Composable
+private fun YearGrid(
+    months: List<YearMonthCell>,
+    monthNames: List<String>,
+    onJump: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = DaftThemeTokens.colors
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (row in months.chunked(3)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (m in row) {
+                    val month = m.monthStart.drop(5).take(2).toIntOrNull() ?: 1
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 72.dp)
+                            .clip(shape)
+                            .background(colors.surface)
+                            .border(if (m.isCurrent) 2.dp else 1.dp, if (m.isCurrent) colors.accent else colors.line, shape)
+                            .daftFocusRing(shape)
+                            .clickable { onJump(m.monthStart) }
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(monthNames[month - 1], style = MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            daftString("kmp.plan.yearCell", mapOf("done" to "${m.done}", "planned" to "${m.planned}", "rides" to "${m.rides}")),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                            maxLines = 2,
+                        )
+                        if (m.tss > 0.0) {
+                            Text(
+                                daftString("kmp.plan.tss", mapOf("tss" to "${m.tss.roundToInt()}")),
+                                style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                                color = colors.accent,
+                            )
+                        }
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -290,7 +436,7 @@ private fun LibraryTabContent(
             OutlinedTextField(
                 value = state.libraryQuery,
                 onValueChange = { onIntent(PlanIntent.SetLibraryQuery(it)) },
-                placeholder = { Text("Search workouts...", color = colors.muted) },
+                placeholder = { Text(daftString("kmp.plan.searchWorkouts"), color = colors.muted) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
@@ -299,7 +445,7 @@ private fun LibraryTabContent(
                 shape = shape,
                 border = BorderStroke(1.dp, colors.borderControl),
             ) {
-                Icon(DaftIcons.UploadFile, contentDescription = "Import workout", tint = colors.ink, modifier = Modifier.size(16.dp))
+                Icon(DaftIcons.UploadFile, contentDescription = daftString("kmp.plan.importWorkout"), tint = colors.ink, modifier = Modifier.size(16.dp))
             }
             Button(
                 onClick = { onIntent(PlanIntent.OpenWorkoutEditor(Workout(meta = WorkoutMeta(name = "New Workout", category = "Custom")))) },
@@ -308,21 +454,27 @@ private fun LibraryTabContent(
             ) {
                 Icon(DaftIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("New")
+                Text(daftString("kmp.plan.new"))
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            for (cat in state.categories) {
-                DaftPillToggle(
-                    label = cat,
-                    selected = state.selectedCategory == cat,
-                    onClick = { onIntent(PlanIntent.SetLibraryCategory(cat)) },
-                )
-            }
+        // Few categories: one scrollable row of filter chips. Many: a dropdown.
+        if (state.categories.size > 5) {
+            DaftChipSelect(
+                options = state.categories,
+                selected = state.selectedCategory,
+                onSelect = { onIntent(PlanIntent.SetLibraryCategory(it)) },
+                labelOf = { it },
+                contentDescription = daftString("analysis.category"),
+            )
+        } else {
+            DaftFilterChips(
+                options = state.categories,
+                isSelected = { state.selectedCategory == it },
+                onToggle = { onIntent(PlanIntent.SetLibraryCategory(it)) },
+                labelOf = { it },
+                multiSelect = false,
+            )
         }
 
         LazyColumn(
@@ -356,7 +508,7 @@ private fun LibraryTabContent(
                             shape = shape,
                             colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                         ) {
-                            Text("Ride")
+                            Text(daftString("nav.ride"))
                         }
                     }
                     Spacer(Modifier.height(spacing.s2))
@@ -369,20 +521,20 @@ private fun LibraryTabContent(
                         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
                     ) {
                         Text(
-                            text = "Schedule Today",
+                            text = daftString("kmp.training.scheduleToday"),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.accent,
                             modifier = Modifier.clickable { onIntent(PlanIntent.ScheduleWorkout(state.today, item.workout)) }.padding(4.dp),
                         )
                         if (!item.isBuiltIn) {
                             Text(
-                                text = "Edit",
+                                text = daftString("dialog.edit"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.ink,
                                 modifier = Modifier.clickable { onIntent(PlanIntent.OpenWorkoutEditor(item.workout)) }.padding(4.dp),
                             )
                             Text(
-                                text = "Delete",
+                                text = daftString("common.delete"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.danger,
                                 modifier = Modifier.clickable { onIntent(PlanIntent.DeleteCustomWorkout(item.id)) }.padding(4.dp),
@@ -410,7 +562,7 @@ private fun SeasonTabContent(
     ) {
         item("goals-header") {
             DaftSectionHeader(
-                title = "Goal Events (${state.goalEvents.size})",
+                title = daftString("kmp.plan.goalEventsN", mapOf("n" to "${state.goalEvents.size}")),
                 trailing = {
                     OutlinedButton(
                         onClick = {
@@ -445,7 +597,7 @@ private fun SeasonTabContent(
                         Text(goal.day, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
                     }
                     Text(
-                        text = "Remove",
+                        text = daftString("common.remove"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.danger,
                         modifier = Modifier.clickable { onIntent(PlanIntent.DeleteGoalEvent(goal.id)) }.padding(4.dp),
@@ -455,7 +607,7 @@ private fun SeasonTabContent(
         }
 
         item("weeks-header") {
-            DaftSectionHeader(title = "Weekly Phases & Load")
+            DaftSectionHeader(title = daftString("kmp.training.weeklyPhasesLoad"))
         }
         val maxTss = state.seasonWeeks.maxOfOrNull { maxOf(it.plannedTss, it.actualTss) }?.coerceAtLeast(100.0) ?: 100.0
         items(state.seasonWeeks, key = { it.weekStart }) { week ->
@@ -486,3 +638,12 @@ private fun SeasonTabContent(
         }
     }
 }
+
+@Composable
+private fun PlanTab.text(): String = daftString(
+    when (this) {
+        PlanTab.CALENDAR -> "workouts.calendar"
+        PlanTab.LIBRARY -> "workouts.library"
+        PlanTab.SEASON -> "kmp.plan.tab.season"
+    },
+)

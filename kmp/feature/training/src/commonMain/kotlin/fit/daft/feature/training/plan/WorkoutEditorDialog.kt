@@ -1,5 +1,6 @@
 package fit.daft.feature.training.plan
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,11 +81,11 @@ fun WorkoutEditorDialog(
     )
 
     DaftDialog(
-        title = "Workout Editor",
+        title = daftString("kmp.training.workoutEditor"),
         onDismissRequest = onDismiss,
-        confirmLabel = "Save",
+        confirmLabel = daftString("common.save"),
         onConfirm = { onSave(previewWorkout) },
-        dismissLabel = "Cancel",
+        dismissLabel = daftString("common.cancel"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -93,7 +94,7 @@ fun WorkoutEditorDialog(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Workout name") },
+                label = { Text(daftString("kmp.training.workoutName")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -102,7 +103,7 @@ fun WorkoutEditorDialog(
                 modifier = Modifier.fillMaxWidth().height(92.dp),
             )
             DaftSectionHeader(
-                title = "Steps (${steps.size})",
+                title = daftString("kmp.plan.stepsN", mapOf("n" to "${steps.size}")),
                 trailing = {
                     OutlinedButton(
                         onClick = { steps.add(EditableStep(300, 0.85)) },

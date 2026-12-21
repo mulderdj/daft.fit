@@ -69,6 +69,10 @@ class PlanController(
             PlanIntent.Refresh -> refresh()
             is PlanIntent.SelectTab -> _state.update { it.copy(activeTab = intent.tab) }
             is PlanIntent.NavigateMonth -> navigateMonth(intent.deltaMonths)
+            is PlanIntent.JumpToMonth -> jumpToMonth(intent.monthStart)
+            is PlanIntent.SetCalendarMode -> _state.update {
+                it.copy(calendarMode = intent.mode, yearMonths = buildYearMonths(it.visibleMonthAnchor, it.today, cachedPlan, cachedRides))
+            }
             is PlanIntent.SelectDay -> selectDay(intent.day)
             is PlanIntent.ScheduleWorkout -> scheduleWorkout(intent.day, intent.workout)
             is PlanIntent.RescheduleEntry -> rescheduleEntry(intent.entryId, intent.newDay)
@@ -151,6 +155,7 @@ class PlanController(
                 it.copy(
                     loading = false,
                     calendarCells = cells,
+                    yearMonths = buildYearMonths(it.visibleMonthAnchor, today, allPlan, rides),
                     dayEntries = if (selDay != null) allPlan.filter { e -> e.day == selDay } else emptyList(),
                     dayRides = if (selDay != null) rides.filter { r -> r.day == selDay } else emptyList(),
                     categories = categories,
@@ -172,9 +177,42 @@ class PlanController(
         } else {
             cur.minus(-deltaMonths, DateTimeUnit.MONTH)
         }
-        val anchor = LocalDates.monthStart(next.toString())
+        showMonth(LocalDates.monthStart(next.toString()))
+    }
+
+    private fun jumpToMonth(monthStart: String) {
+        val parsed = runCatching { LocalDate.parse(monthStart) }.getOrNull() ?: return
+        showMonth(LocalDates.monthStart(parsed.toString()))
+        _state.update { it.copy(calendarMode = CalendarMode.DAYS) }
+    }
+
+    private fun showMonth(anchor: String) {
         val cells = buildCalendarCells(anchor, _state.value.today, cachedPlan, cachedRides, ftpProvider())
-        _state.update { it.copy(visibleMonthAnchor = anchor, calendarCells = cells) }
+        _state.update {
+            it.copy(
+                visibleMonthAnchor = anchor,
+                calendarCells = cells,
+                yearMonths = buildYearMonths(anchor, it.today, cachedPlan, cachedRides),
+            )
+        }
+    }
+
+    /** The 12 months of [anchor]'s year: planned/done workouts, rides and their load. */
+    internal fun buildYearMonths(anchor: String, today: String, plan: List<PlanEntry>, rides: List<RideSummary>): List<YearMonthCell> {
+        val year = anchor.take(4)
+        return (1..12).map { m ->
+            val prefix = "$year-${m.toString().padStart(2, '0')}"
+            val entries = plan.filter { it.day.startsWith(prefix) && it.workout != null }
+            val monthRides = rides.filter { it.day.startsWith(prefix) }
+            YearMonthCell(
+                monthStart = "$prefix-01",
+                planned = entries.size,
+                done = entries.count { it.rideId != null },
+                rides = monthRides.size,
+                tss = monthRides.sumOf { LoadSources.effectiveLoad(it).tss },
+                isCurrent = today.startsWith(prefix),
+            )
+        }
     }
 
     private fun selectDay(day: String?) {

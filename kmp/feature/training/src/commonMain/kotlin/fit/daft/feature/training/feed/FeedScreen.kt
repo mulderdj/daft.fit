@@ -1,5 +1,7 @@
 package fit.daft.feature.training.feed
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -90,7 +92,7 @@ fun FeedScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Feed",
+                text = daftString("nav.feed"),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.ink,
             )
@@ -102,7 +104,7 @@ fun FeedScreen(
                 ) {
                     Icon(DaftIcons.UploadFile, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Import", color = colors.ink)
+                    Text(daftString("kmp.training.import"), color = colors.ink)
                 }
                 // Settings now live in You; the header keeps Import plus an overflow for the rarer view options.
                 DaftOverflowMenu(
@@ -135,7 +137,7 @@ fun FeedScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = "Dismiss",
+                        text = daftString("kmp.common.dismiss"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.accent,
                         modifier = Modifier.clickable { onIntent(FeedIntent.DismissMessage) }.padding(spacing.s1),
@@ -145,7 +147,7 @@ fun FeedScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.Start).widthIn(max = DaftThemeTokens.sizes.formMax),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
             // Readiness banner
@@ -162,18 +164,24 @@ fun FeedScreen(
             // Filter & search bar
             item("filters") {
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
+                    val sportLabels = mapOf(
+                        FeedSportFilter.ALL to daftString("common.all"),
+                        FeedSportFilter.CYCLING to daftString("ch.sport.cycling"),
+                        FeedSportFilter.RUNNING to daftString("ch.sport.running"),
+                        FeedSportFilter.OTHER to daftString("sport.other"),
+                    )
                     DaftFilterChips(
                         options = FeedSportFilter.entries,
                         isSelected = { state.sportFilter == it },
                         onToggle = { onIntent(FeedIntent.SetSportFilter(it)) },
-                        labelOf = { it.label },
+                        labelOf = { sportLabels.getValue(it) },
                         multiSelect = false,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = { onIntent(FeedIntent.SetSearchQuery(it)) },
-                        placeholder = { Text("Search activities, date, gear...", color = colors.muted) },
+                        placeholder = { Text(daftString("kmp.training.searchActivitiesDateGear"), color = colors.muted) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -181,16 +189,16 @@ fun FeedScreen(
             }
 
             item("section-header") {
-                DaftSectionHeader(title = "Activities (${state.rides.size})")
+                DaftSectionHeader(title = daftString("kmp.feed.activitiesN", mapOf("n" to "${state.rides.size}")))
             }
 
             if (state.rides.isEmpty()) {
                 item("empty") {
                     DaftEmptyState(
-                        title = "No activities yet",
-                        message = "Complete a ride or import a .fit, .gpx, or .tcx file to build your training feed.",
+                        title = daftString("training.emptyTitle"),
+                        message = daftString("kmp.training.completeARideOr"),
                         icon = DaftIcons.DirectionsBike,
-                        actionLabel = "Import Activity",
+                        actionLabel = daftString("kmp.training.importActivity"),
                         onAction = onImportFileRequest,
                     )
                 }
@@ -236,7 +244,17 @@ private fun ReadinessBanner(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Readiness · ${verdict.state.replaceFirstChar { it.uppercase() }}",
+                        text = daftString(
+                            "kmp.feed.readiness",
+                            mapOf(
+                                "state" to when (verdict.state) {
+                                    "ready" -> daftString("kmp.feed.ready")
+                                    "easy" -> daftString("kmp.feed.easy")
+                                    "take-care" -> daftString("kmp.feed.takeCare")
+                                    else -> verdict.state.replaceFirstChar { it.uppercase() }
+                                },
+                            ),
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.ink,
                     )
@@ -372,24 +390,24 @@ private fun FeedRideCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s3)) {
-                MetricChip("TIME", TrainingConverters.formatDuration(s.duration.roundToInt()))
+                MetricChip(daftString("kmp.feed.time"), TrainingConverters.formatDuration(s.duration.roundToInt()))
                 MetricChip("TSS", item.effectiveTss.roundToInt().toString())
                 s.distance?.takeIf { it > 0.0 }?.let { d ->
-                    MetricChip("DIST", "${TrainingConverters.formatOneDec(d / 1000.0)} km")
+                    MetricChip(daftString("kmp.feed.dist"), "${TrainingConverters.formatOneDec(d / 1000.0)} km")
                 }
                 s.kj?.takeIf { it > 0.0 }?.let { kj ->
-                    MetricChip("WORK", "${kj.roundToInt()} kJ")
+                    MetricChip(daftString("kmp.feed.work"), "${kj.roundToInt()} kJ")
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = if (item.isHidden) "Unhide" else "Hide",
+                    text = daftString(if (item.isHidden) "kmp.feed.unhide" else "kmp.feed.hide"),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                     modifier = Modifier.clickable(onClick = onToggleHide).padding(4.dp),
                 )
                 Text(
-                    text = "Delete",
+                    text = daftString("common.delete"),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.danger,
                     modifier = Modifier.clickable(onClick = onDelete).padding(4.dp),

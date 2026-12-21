@@ -9,6 +9,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -255,6 +260,7 @@ fun DaftPillToggle(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .heightIn(min = 36.dp)
+            .daftFocusRing(shape)
             .clip(shape)
             .background(bg, shape)
             .border(1.dp, border, shape)
@@ -307,7 +313,20 @@ fun <T> DaftSegmentedControl(
             .background(colors.surface2, shape)
             .border(1.dp, colors.borderControl, shape)
             .padding(2.dp)
-            .selectableGroup(),
+            .selectableGroup()
+            // Left/Right (and Up/Down) move the selection while a segment has keyboard focus.
+            .onPreviewKeyEvent { e ->
+                if (!enabled || e.type != KeyEventType.KeyDown || options.isEmpty()) return@onPreviewKeyEvent false
+                val step = when (e.key) {
+                    Key.DirectionRight, Key.DirectionDown -> 1
+                    Key.DirectionLeft, Key.DirectionUp -> -1
+                    else -> return@onPreviewKeyEvent false
+                }
+                val i = options.indexOf(selected).coerceAtLeast(0)
+                val next = (i + step).coerceIn(0, options.lastIndex)
+                if (next != i) onSelect(options[next])
+                true
+            },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEach { option ->
@@ -324,6 +343,7 @@ fun <T> DaftSegmentedControl(
                     .weight(1f)
                     .fillMaxHeight()
                     .heightIn(min = 44.dp)
+                    .daftFocusRing(itemShape)
                     .clip(itemShape)
                     .background(fill, itemShape)
                     .selectable(
@@ -371,6 +391,8 @@ fun DaftDialog(
     onConfirm: (() -> Unit)? = null,
     dismissLabel: String? = null,
     confirmDestructive: Boolean = false,
+    /** An action pinned bottom-left, apart from Cancel/Confirm (e.g. a danger "Discard" text button). */
+    leadingAction: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
@@ -396,12 +418,16 @@ fun DaftDialog(
                     verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
                     content = content,
                 )
-                if (confirmLabel != null || dismissLabel != null) {
+                if (confirmLabel != null || dismissLabel != null || leadingAction != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (leadingAction != null) {
+                            leadingAction()
+                            Spacer(Modifier.weight(1f))
+                        }
                         if (dismissLabel != null) {
                             OutlinedButton(
                                 onClick = onDismissRequest,

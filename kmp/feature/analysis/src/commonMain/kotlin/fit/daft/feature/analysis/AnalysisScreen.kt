@@ -72,6 +72,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import fit.daft.ui.designsystem.daftFocusRing
+import fit.daft.ui.designsystem.dismissOnEscape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -221,8 +224,8 @@ fun AnalysisContent(
 
         if (state.errorMessage != null || summary == null) {
             DaftErrorState(
-                title = "Unavailable",
-                message = state.errorMessage ?: "Ride not found",
+                title = daftString("kmp.analysis.unavailable"),
+                message = state.errorMessage ?: daftString("kmp.analysis.rideNotFound"),
                 retryLabel = if (state.rideId.isNotBlank()) "Retry" else null,
                 onRetry = if (state.rideId.isNotBlank()) {
                     { onIntent(AnalysisIntent.Load(state.rideId)) }
@@ -245,55 +248,69 @@ fun AnalysisContent(
             CyclingKpiGrid(summary = summary, ride = state.rideAnalysis, windowSizeClass = windowSizeClass)
         }
 
-        // Synchronized telemetry chart + GPS map + elevation
-        if (state.hasSamples) {
-            TelemetrySection(
+        val telemetryAndIntervals: @Composable () -> Unit = {
+            // Synchronized telemetry chart + GPS map + elevation
+            if (state.hasSamples) {
+                TelemetrySection(
+                    state = state,
+                    cursorState = cursorState,
+                    viewportState = viewportState,
+                    isExpanded = isExpanded,
+                    preferNativeMap = preferNativeMap,
+                    onIntent = onIntent,
+                )
+            }
+
+            // Interval Accordion (cycling & running)
+            if (state.hasSamples && state.rideAnalysis != null) {
+                IntervalAccordionCard(
+                    state = state,
+                    onSelectMode = { mode -> onIntent(AnalysisIntent.SelectIntervalMode(mode)) },
+                    onToggleInterval = { idx -> onIntent(AnalysisIntent.ToggleIntervalExpanded(idx)) },
+                    onClearSelection = { onIntent(AnalysisIntent.ClearRangeSelection) },
+                )
+            }
+
+        }
+        val insightsAndNotes: @Composable () -> Unit = {
+            // Sport-specific analytical cards
+            if (state.isRun) {
+                RunAnalysisSections(
+                    runAnalysis = state.runAnalysis,
+                    runRepSets = state.runRepSets,
+                    paceCurve = state.runPaceCurve,
+                    dynamicsByGrade = state.runDynamicsByGrade,
+                    thirds = state.runThirds,
+                )
+            } else {
+                CyclingAnalysisSections(
+                    state = state,
+                    isExpanded = false, // single-column layout: the desktop right pane is narrow
+                    onSelectClimb = { idx -> onIntent(AnalysisIntent.SelectClimb(idx)) },
+                )
+            }
+
+            // Ratings, Rider Notes (editable), AI Notes (read-only), and Gear Assignment
+            RatingsNotesGearSection(
                 state = state,
-                cursorState = cursorState,
-                viewportState = viewportState,
-                isExpanded = isExpanded,
-                preferNativeMap = preferNativeMap,
-                onIntent = onIntent,
+                isExpanded = false, // single-column layout: the desktop right pane is narrow
+                onSetRpe = { onIntent(AnalysisIntent.SetRpe(it)) },
+                onSetFeel = { onIntent(AnalysisIntent.SetFeelRating(it)) },
+                onSaveNotes = { onIntent(AnalysisIntent.SaveRiderNotes(it)) },
+                onAssignBike = { onIntent(AnalysisIntent.AssignBike(it)) },
+                onAssignShoe = { onIntent(AnalysisIntent.AssignShoe(it)) },
             )
         }
-
-        // Sport-specific analytical cards
-        if (state.isRun) {
-            RunAnalysisSections(
-                runAnalysis = state.runAnalysis,
-                runRepSets = state.runRepSets,
-                paceCurve = state.runPaceCurve,
-                dynamicsByGrade = state.runDynamicsByGrade,
-                thirds = state.runThirds,
-            )
+        if (isExpanded) {
+            // Desktop: two panes. Chart, map and intervals on the left; analysis cards and notes on the right.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
+                Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) { telemetryAndIntervals() }
+                Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) { insightsAndNotes() }
+            }
         } else {
-            CyclingAnalysisSections(
-                state = state,
-                isExpanded = isExpanded,
-                onSelectClimb = { idx -> onIntent(AnalysisIntent.SelectClimb(idx)) },
-            )
+            telemetryAndIntervals()
+            insightsAndNotes()
         }
-
-        // Interval Accordion (cycling & running)
-        if (state.hasSamples && state.rideAnalysis != null) {
-            IntervalAccordionCard(
-                state = state,
-                onSelectMode = { mode -> onIntent(AnalysisIntent.SelectIntervalMode(mode)) },
-                onToggleInterval = { idx -> onIntent(AnalysisIntent.ToggleIntervalExpanded(idx)) },
-                onClearSelection = { onIntent(AnalysisIntent.ClearRangeSelection) },
-            )
-        }
-
-        // Ratings, Rider Notes (editable), AI Notes (read-only), and Gear Assignment
-        RatingsNotesGearSection(
-            state = state,
-            isExpanded = isExpanded,
-            onSetRpe = { onIntent(AnalysisIntent.SetRpe(it)) },
-            onSetFeel = { onIntent(AnalysisIntent.SetFeelRating(it)) },
-            onSaveNotes = { onIntent(AnalysisIntent.SaveRiderNotes(it)) },
-            onAssignBike = { onIntent(AnalysisIntent.AssignBike(it)) },
-            onAssignShoe = { onIntent(AnalysisIntent.AssignShoe(it)) },
-        )
     }
 }
 
@@ -328,7 +345,7 @@ private fun HeaderBar(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = DaftIcons.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = daftString("analysis.back"),
                     tint = colors.ink,
                 )
             }
@@ -356,10 +373,10 @@ private fun HeaderBar(
             }
             if (summary != null) {
                 IconButton(onClick = onShareRide) {
-                    Icon(DaftIcons.Share, contentDescription = "Share ride", tint = colors.ink)
+                    Icon(DaftIcons.Share, contentDescription = daftString("kmp.analysis.shareRide"), tint = colors.ink)
                 }
                 DaftOverflowMenu(
-                    contentDescription = "More ride actions",
+                    contentDescription = daftString("kmp.analysis.moreRideActions"),
                     items = analysisMenuItems(state, onCreateSegment, onExportFit, onCrop, onDelete),
                 )
             }
@@ -368,6 +385,7 @@ private fun HeaderBar(
 }
 
 /** Secondary ride actions; Delete is last, in the danger colour, and asks first. */
+@Composable
 internal fun analysisMenuItems(
     state: AnalysisUiState,
     onCreateSegment: () -> Unit,
@@ -375,18 +393,18 @@ internal fun analysisMenuItems(
     onCrop: () -> Unit,
     onDelete: () -> Unit,
 ): List<DaftMenuItem> = buildList {
-    if (state.hasGps && state.hasSamples) add(DaftMenuItem("Create segment", DaftIcons.LocationOn, onClick = onCreateSegment))
-    if (state.hasRawFit) add(DaftMenuItem("Export FIT", DaftIcons.Download, onClick = onExportFit))
-    if (state.canCrop) add(DaftMenuItem("Crop", DaftIcons.Edit, onClick = onCrop))
+    if (state.hasGps && state.hasSamples) add(DaftMenuItem(daftString("kmp.analysis.createSegment"), DaftIcons.LocationOn, onClick = onCreateSegment))
+    if (state.hasRawFit) add(DaftMenuItem(daftString("kmp.analysis.exportFit"), DaftIcons.Download, onClick = onExportFit))
+    if (state.canCrop) add(DaftMenuItem(daftString("rcrop.save"), DaftIcons.Edit, onClick = onCrop))
     add(
         DaftMenuItem(
-            label = "Delete ride",
+            label = daftString("kmp.analysis.deleteRide"),
             icon = DaftIcons.Delete,
             destructive = true,
             confirm = DaftConfirm(
-                title = "Delete this ride?",
-                message = "The ride and its file are removed from this device. This cannot be undone.",
-                confirmLabel = "Delete",
+                title = daftString("kmp.analysis.deleteThisRide"),
+                message = daftString("kmp.analysis.theRideAndIts"),
+                confirmLabel = daftString("common.delete"),
             ),
             onClick = onDelete,
         ),
@@ -408,7 +426,7 @@ private fun StatusBanner(message: String, onDismiss: () -> Unit) {
     ) {
         Text(text = message, style = MaterialTheme.typography.bodySmall, color = colors.ink)
         IconButton(onClick = onDismiss) {
-            Icon(DaftIcons.Close, contentDescription = "Dismiss", tint = colors.muted, modifier = Modifier.size(16.dp))
+            Icon(DaftIcons.Close, contentDescription = daftString("kmp.common.dismiss"), tint = colors.muted, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -433,7 +451,7 @@ private fun SummaryOnlyBanner() {
             modifier = Modifier.size(18.dp),
         )
         Text(
-            text = "Raw telemetry unavailable — showing summary metrics only. Charts, map, and cropping are disabled.",
+            text = daftString("kmp.analysis.rawTelemetryUnavailableShowing"),
             style = MaterialTheme.typography.bodySmall,
             color = colors.ink,
         )
@@ -454,12 +472,12 @@ private fun CyclingKpiGrid(
         Triple("Duration", AnalysisFormatters.formatDuration(summary.duration.roundToInt()), null),
         Triple("Distance", summary.distance?.let { AnalysisFormatters.formatOneDec(it / 1000.0) } ?: "--", "km"),
         Triple("Work", summary.kj?.let { it.roundToInt().toString() } ?: "--", "kJ"),
-        Triple("Avg Power", summary.avgPower?.let { it.roundToInt().toString() } ?: "--", "W"),
+        Triple(daftString("kmp.analysis.avgPower"), summary.avgPower?.let { it.roundToInt().toString() } ?: "--", "W"),
         Triple("NP", np?.let { it.roundToInt().toString() } ?: "--", "W"),
         Triple("IF", summary.intensity?.let { AnalysisFormatters.formatTwoDec(it) } ?: "--", null),
         Triple("TSS", summary.tss?.let { AnalysisFormatters.formatOneDec(it) } ?: "--", null),
         Triple("VI", summary.vi?.let { AnalysisFormatters.formatTwoDec(it) } ?: "--", null),
-        Triple("Avg HR", avgHr?.let { it.roundToInt().toString() } ?: "--", "bpm"),
+        Triple(daftString("kmp.analysis.avgHr"), avgHr?.let { it.roundToInt().toString() } ?: "--", "bpm"),
         Triple("EF", ef?.let { AnalysisFormatters.formatTwoDec(it) } ?: "--", null),
         Triple("Decoupling", dec?.let { "${AnalysisFormatters.formatOneDec(it)}%" } ?: "--", null),
     )
@@ -481,11 +499,11 @@ private fun RunKpiGrid(
     val items = listOf(
         Triple("Duration", AnalysisFormatters.formatDuration((run?.movingSeconds ?: summary.duration.roundToInt())), null),
         Triple("Distance", summary.distance?.let { AnalysisFormatters.formatOneDec(it / 1000.0) } ?: "--", "km"),
-        Triple("Avg Pace", AnalysisFormatters.formatPaceFromSeconds(avgPace), "/km"),
+        Triple(daftString("kmp.analysis.avgPace"), AnalysisFormatters.formatPaceFromSeconds(avgPace), "/km"),
         Triple("GAP", AnalysisFormatters.formatPaceFromSeconds(gapPace), "/km"),
         Triple("NGP", AnalysisFormatters.formatPaceFromSeconds(ngp), "/km"),
-        Triple("Avg HR", avgHr?.let { it.roundToInt().toString() } ?: "--", "bpm"),
-        Triple("Elev Gain", gain?.let { it.roundToInt().toString() } ?: "--", "m"),
+        Triple(daftString("kmp.analysis.avgHr"), avgHr?.let { it.roundToInt().toString() } ?: "--", "bpm"),
+        Triple(daftString("kmp.analysis.elevGain"), gain?.let { it.roundToInt().toString() } ?: "--", "m"),
         Triple("Decoupling", dec?.let { "${AnalysisFormatters.formatOneDec(it)}%" } ?: "--", null),
     )
     KpiGrid(items, windowSizeClass)
@@ -556,17 +574,29 @@ internal fun SeriesMenu(
     var open by remember { mutableStateOf(initiallyOpen) }
     val count = series.count { it.isOn(toggles) }
     val label = daftString("kmp.analysis.series", mapOf("n" to count, "total" to series.size))
+    // Series names stay English on the option (tests, files) and are shown in the rider's language here.
+    val seriesText = mapOf(
+        "Pace/Speed" to daftString("kmp.analysis.paceSpeed"),
+        "Power" to daftString("analysis.power"),
+        "Target" to daftString("ride.target"),
+        "W'bal" to daftString("kmp.ride.wBal"),
+        "Speed" to daftString("ride.speed"),
+        "HR" to daftString("analysis.hr"),
+        "Cadence" to daftString("analysis.cadence"),
+        "Elevation" to daftString("analysis.elevation"),
+        "CoreTemp" to daftString("kmp.analysis.coreTemp"),
+    )
     Box {
         TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.DropdownList }) {
             Text(label, color = colors.ink, style = MaterialTheme.typography.labelMedium)
             Icon(DaftIcons.KeyboardArrowDown, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface, modifier = Modifier.dismissOnEscape { open = false }) {
             DaftFilterChips(
                 options = series,
                 isSelected = { it.isOn(toggles) },
                 onToggle = { opt -> onIntent(AnalysisIntent.ToggleSeries(opt.toggle)) },
-                labelOf = { it.label },
+                labelOf = { seriesText[it.label] ?: it.label },
                 wrap = true,
                 modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = DaftThemeTokens.spacing.s3, vertical = DaftThemeTokens.spacing.s1),
             )
@@ -592,16 +622,11 @@ private fun TelemetrySection(
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             val series = availableSeries(state)
             DaftSectionHeader(
-                title = if (state.isRun) "Pace & Telemetry" else "Power & Telemetry",
+                title = daftString(if (state.isRun) "kmp.analysis.paceTelemetry" else "kmp.analysis.powerTelemetry"),
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
                         if (viewportState.zoom > 1.01f || state.selectedRange != null) {
-                            DaftPillToggle(
-                                label = "Reset Zoom",
-                                selected = false,
-                                onClick = { onIntent(AnalysisIntent.ClearRangeSelection) },
-                                icon = DaftIcons.ZoomOut,
-                            )
+                            AnalysisTextAction(daftString("kmp.analysis.resetZoom"), DaftIcons.ZoomOut) { onIntent(AnalysisIntent.ClearRangeSelection) }
                         }
                         SeriesMenu(series, toggles, onIntent)
                     }
@@ -627,14 +652,12 @@ private fun TelemetrySection(
             if (state.hasGps) {
                 Spacer(Modifier.height(DaftThemeTokens.spacing.s1))
                 DaftSectionHeader(
-                    title = "Route & Elevation",
+                    title = daftString("kmp.analysis.routeElevation"),
                     trailing = {
-                        DaftPillToggle(
-                            label = if (state.mapCollapsed) "Show Map" else "Hide Map",
-                            selected = !state.mapCollapsed,
-                            onClick = { onIntent(AnalysisIntent.ToggleMapCollapsed) },
-                            icon = DaftIcons.LocationOn,
-                        )
+                        AnalysisTextAction(
+                            daftString(if (state.mapCollapsed) "kmp.analysis.showMap" else "kmp.analysis.hideMap"),
+                            DaftIcons.LocationOn,
+                        ) { onIntent(AnalysisIntent.ToggleMapCollapsed) }
                     },
                 )
                 if (!state.mapCollapsed) {
@@ -757,7 +780,7 @@ private fun PowerZonesCard(
 
     DaftCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Power Zones")
+            DaftSectionHeader(daftString("kmp.analysis.powerZones"))
             zones.forEachIndexed { idx, bucket ->
                 val zoneNum = idx + 1
                 val frac = bucket.seconds.toFloat() / maxSec.toFloat()
@@ -803,11 +826,11 @@ private fun PowerDurationCard(
     DaftCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
-                title = "Power Duration",
+                title = daftString("kmp.analysis.powerDuration"),
                 trailing = {
                     if (state.cpModel != null) {
                         Text(
-                            text = "CP ${state.cpModel.cpWatts.roundToInt()} W",
+                            text = daftString("kmp.analysis.cpW", mapOf("w" to "${state.cpModel.cpWatts.roundToInt()}")),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.accent,
                         )
@@ -830,7 +853,7 @@ private fun PlannedVsActualCard(reps: List<RideAnalysis.PlannedRepComparison>) {
     val colors = DaftThemeTokens.colors
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Planned vs Actual")
+            DaftSectionHeader(daftString("kmp.analysis.plannedVsActual"))
             reps.forEachIndexed { idx, rep ->
                 val statusColor = when (rep.status.lowercase()) {
                     "hit", "on_target" -> colors.goodFill
@@ -843,18 +866,18 @@ private fun PlannedVsActualCard(reps: List<RideAnalysis.PlannedRepComparison>) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Rep ${rep.rep ?: (idx + 1)}",
+                        text = daftString("kmp.analysis.rep", mapOf("n" to "${rep.rep ?: (idx + 1)}")),
                         style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                         color = colors.ink,
                         modifier = Modifier.width(64.dp),
                     )
                     Text(
-                        text = "Plan ${rep.planned.roundToInt()} W",
+                        text = daftString("kmp.analysis.planW", mapOf("w" to "${rep.planned.roundToInt()}")),
                         style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                         color = colors.muted,
                     )
                     Text(
-                        text = "Actual ${rep.actual ?: "--"} W",
+                        text = daftString("kmp.analysis.actualW", mapOf("w" to "${rep.actual ?: "--"}")),
                         style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                         color = colors.ink,
                     )
@@ -882,7 +905,7 @@ private fun ClimbsCard(
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Climbs (${climbs.size})")
+            DaftSectionHeader(daftString("kmp.analysis.climbsN", mapOf("n" to "${climbs.size}")))
             climbs.forEachIndexed { idx, ac ->
                 val c = ac.climb
                 val selected = selectedIndex == idx
@@ -899,7 +922,7 @@ private fun ClimbsCard(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Climb ${idx + 1}${c.category?.let { "  |  Cat $it" }.orEmpty()}",
+                            text = daftString("kmp.analysis.climbN", mapOf("n" to "${idx + 1}")) + (c.category?.let { "  |  " + daftString("kmp.analysis.climbCat", mapOf("cat" to it)) }.orEmpty()),
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.ink,
                         )
@@ -941,12 +964,12 @@ private fun CyclingInsightsCard(
     val colors = DaftThemeTokens.colors
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Insights")
+            DaftSectionHeader(daftString("kmp.analysis.insights"))
             if (efforts.isNotEmpty()) {
                 val top = efforts.maxByOrNull { it.avgPower ?: 0 }
                 if (top != null) {
                     Text(
-                        text = "Peak work interval: ${top.avgPower ?: "--"} W (${top.pctFtp ?: "--"}% FTP) for ${AnalysisFormatters.formatDurationShort(top.duration)}.",
+                        text = daftString("kmp.analysis.peakWork", mapOf("w" to "${top.avgPower ?: "--"}", "pct" to "${top.pctFtp ?: "--"}", "dur" to AnalysisFormatters.formatDurationShort(top.duration))),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.ink,
                     )
@@ -956,7 +979,7 @@ private fun CyclingInsightsCard(
                 val lastFade = reps.lastOrNull { it.fadePct != null }?.fadePct
                 if (lastFade != null) {
                     Text(
-                        text = "Rep fade: ${AnalysisFormatters.formatOneDec(lastFade)}% from first to last work rep.",
+                        text = daftString("kmp.analysis.repFade", mapOf("pct" to AnalysisFormatters.formatOneDec(lastFade))),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.ink,
                     )
@@ -966,7 +989,7 @@ private fun CyclingInsightsCard(
                 val bestDrop = hrRecovery.mapNotNull { it.drop60s }.maxOrNull()
                 if (bestDrop != null) {
                     Text(
-                        text = "Best 60 s HR recovery: -$bestDrop bpm.",
+                        text = daftString("kmp.analysis.hrRecovery", mapOf("bpm" to "$bestDrop")),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.ink,
                     )
@@ -988,7 +1011,7 @@ private fun RunAnalysisSections(
     if (runAnalysis != null && runAnalysis.splits.isNotEmpty()) {
         DaftCard {
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                DaftSectionHeader("Kilometre Splits")
+                DaftSectionHeader(daftString("kmp.analysis.kilometreSplits"))
                 runAnalysis.splits.forEachIndexed { idx, sp ->
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -1025,7 +1048,7 @@ private fun RunAnalysisSections(
     if (runRepSets.isNotEmpty()) {
         DaftCard {
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                DaftSectionHeader("Detected Run Sets")
+                DaftSectionHeader(daftString("kmp.analysis.detectedRunSets"))
                 runRepSets.forEach { rs ->
                     Text(
                         text = "${rs.reps} x ${rs.distanceM?.let { "${it}m" } ?: AnalysisFormatters.formatDurationShort(rs.durationS)}" +
@@ -1042,7 +1065,7 @@ private fun RunAnalysisSections(
     if (paceCurve.isNotEmpty() || dynamicsByGrade.any { it.seconds > 0 } || thirds.isNotEmpty()) {
         DaftCard {
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                DaftSectionHeader("Run Insights")
+                DaftSectionHeader(daftString("kmp.analysis.runInsights"))
                 val records = paceCurve.count { it.isRecord }
                 if (records > 0) {
                     Text(
@@ -1053,7 +1076,7 @@ private fun RunAnalysisSections(
                 }
                 if (thirds.size == 3) {
                     Text(
-                        text = "Thirds GAP: ${thirds.joinToString("  |  ") { AnalysisFormatters.formatPaceFromSpeed(it.gapSpeed) }}",
+                        text = daftString("kmp.analysis.thirdsGap") + ": " + "${thirds.joinToString("  |  ") { AnalysisFormatters.formatPaceFromSpeed(it.gapSpeed) }}",
                         style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                         color = colors.ink,
                     )
@@ -1086,33 +1109,34 @@ private fun IntervalAccordionCard(
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
-                title = "Intervals (${state.activeIntervalSource})",
+                title = daftString("kmp.analysis.intervalsFrom", mapOf("source" to state.activeIntervalSource)),
                 trailing = {
                     if (state.expandedIntervalIndex != null) {
-                        DaftPillToggle(
-                            label = "Clear Focus",
-                            selected = false,
-                            onClick = onClearSelection,
-                            icon = DaftIcons.ZoomOut,
-                        )
+                        AnalysisTextAction(daftString("kmp.analysis.clearFocus"), DaftIcons.ZoomOut, onClearSelection)
                     }
                 },
             )
 
             if (state.availableIntervalModes.size > 1) {
+                val modeLabels = mapOf(
+                    IntervalMode.AUTO to daftString("analysis.modeAuto"),
+                    IntervalMode.WORKOUT to daftString("tile.workout.name"),
+                    IntervalMode.LAPS to daftString("analysis.modeLaps"),
+                    IntervalMode.DETECTED to daftString("analysis.modeFound"),
+                )
                 DaftSegmentedControl(
                     options = state.availableIntervalModes,
                     selected = state.intervalChoice,
                     onSelect = onSelectMode,
-                    labelOf = { it.label },
+                    labelOf = { modeLabels.getValue(it) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
             if (intervals.isEmpty()) {
                 DaftEmptyState(
-                    title = "No intervals detected",
-                    message = "Switch modes or record laps/workout steps to inspect segments.",
+                    title = daftString("kmp.analysis.noIntervalsDetected"),
+                    message = daftString("kmp.analysis.switchModesOrRecord"),
                     icon = DaftIcons.Timer,
                 )
             } else {
@@ -1183,7 +1207,7 @@ private fun IntervalAccordionCard(
                                     Text("Cad $it", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
                                 }
                                 st.adherence?.let {
-                                    Text("Target $it%", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.accent)
+                                    Text(daftString("kmp.analysis.targetPct", mapOf("pct" to "$it")), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.accent)
                                 }
                             }
                         }
@@ -1231,11 +1255,11 @@ private fun RatingsAndGearCard(
     val colors = DaftThemeTokens.colors
     DaftCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
-            DaftSectionHeader("Ratings & Gear")
+            DaftSectionHeader(daftString("kmp.analysis.ratingsGear"))
 
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("RPE (1–10)", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
+                    Text(daftString("kmp.analysis.rpe110"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
                     Text(state.rpe?.toString() ?: "–", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
                     if (state.rpe != null) {
                         TextButton(onClick = { onSetRpe(null) }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -1261,7 +1285,7 @@ private fun RatingsAndGearCard(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
-                Text("FEEL (1–5)", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(daftString("kmp.analysis.feel15"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
                 // 0 = not rated yet; tapping the chosen step again clears it.
                 DaftSegmentedControl(
                     options = (1..5).toList(),
@@ -1289,9 +1313,9 @@ private fun BikePicker(
 ) {
     val colors = DaftThemeTokens.colors
     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("BIKE", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
+        Text(daftString("bikes.bike").uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
         if (bikes.isEmpty()) {
-            Text("No bikes configured.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            Text(daftString("kmp.analysis.noBikesConfigured"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
             val none = daftString("bikes.none")
             val options: List<Bike?> = listOf(null) + bikes
@@ -1300,7 +1324,7 @@ private fun BikePicker(
                 selected = bikes.firstOrNull { it.id == selectedId },
                 onSelect = { onSelect(it?.id) },
                 labelOf = { it?.name ?: none },
-                contentDescription = "Bike",
+                contentDescription = daftString("bikes.bike"),
                 modifier = Modifier.widthIn(max = 220.dp),
             )
         }
@@ -1315,9 +1339,9 @@ private fun ShoePicker(
 ) {
     val colors = DaftThemeTokens.colors
     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("SHOES", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
+        Text(daftString("shoes.title").uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
         if (shoes.isEmpty()) {
-            Text("No shoes configured.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            Text(daftString("kmp.analysis.noShoesConfigured"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
             val none = daftString("bikes.none")
             val options: List<Shoe?> = listOf(null) + shoes
@@ -1326,7 +1350,7 @@ private fun ShoePicker(
                 selected = shoes.firstOrNull { it.id == selectedId },
                 onSelect = { onSelect(it?.id) },
                 labelOf = { it?.name ?: none },
-                contentDescription = "Shoes",
+                contentDescription = daftString("shoes.title"),
                 modifier = Modifier.widthIn(max = 220.dp),
             )
         }
@@ -1347,13 +1371,13 @@ private fun NotesCard(
 
     DaftCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
-            DaftSectionHeader("Rider Notes")
+            DaftSectionHeader(daftString("kmp.analysis.riderNotes"))
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3,
-                placeholder = { Text("Add private notes about this activity", color = colors.muted) },
+                placeholder = { Text(daftString("kmp.analysis.addPrivateNotesAbout"), color = colors.muted) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -1372,13 +1396,13 @@ private fun NotesCard(
                 ) {
                     Icon(DaftIcons.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Save Notes")
+                    Text(daftString("kmp.analysis.saveNotes"))
                 }
             }
 
             if (aiNotes.isNotEmpty()) {
                 HorizontalDivider(color = colors.line)
-                DaftSectionHeader("AI Ride Notes (Read-Only)")
+                DaftSectionHeader(daftString("kmp.analysis.aiRideNotesRead"))
                 aiNotes.forEach { note ->
                     Column(
                         modifier = Modifier
@@ -1397,5 +1421,16 @@ private fun NotesCard(
                 }
             }
         }
+    }
+}
+
+/** A secondary header action: a 48dp text button with a leading icon (not a toggle pill). */
+@Composable
+private fun AnalysisTextAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    val colors = DaftThemeTokens.colors
+    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).daftFocusRing()) {
+        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = colors.accent, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }

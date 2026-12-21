@@ -1,5 +1,6 @@
 package fit.daft.feature.devices
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -128,13 +129,14 @@ internal fun roleShortLabel(role: SensorRole): String = when (role) {
     SensorRole.FOOT_POD -> "POD"
 }
 
+@Composable
 internal fun roleDisplayName(role: SensorRole): String = when (role) {
-    SensorRole.CONTROLLABLE -> "Smart Trainer"
-    SensorRole.POWER_METER -> "Power Meter"
-    SensorRole.SPEED_CADENCE_SENSOR -> "Speed / Cadence"
-    SensorRole.HEART_RATE_MONITOR -> "Heart Rate Monitor"
+    SensorRole.CONTROLLABLE -> daftString("kmp.devices.smartTrainer")
+    SensorRole.POWER_METER -> daftString("kmp.devices.powerMeter")
+    SensorRole.SPEED_CADENCE_SENSOR -> daftString("kmp.devices.speedCadence")
+    SensorRole.HEART_RATE_MONITOR -> daftString("kmp.devices.heartRateMonitor")
     SensorRole.SMO2 -> "Muscle O2 (SmO2)"
-    SensorRole.CORE_TEMP -> "Core Body Temp"
-    SensorRole.OPEN_BIKE_CONTROL -> "Bike Controls"
-    SensorRole.FOOT_POD -> "Foot Pod"
+    SensorRole.CORE_TEMP -> daftString("kmp.devices.coreBodyTemp")
+    SensorRole.OPEN_BIKE_CONTROL -> daftString("kmp.devices.bikeControls")
+    SensorRole.FOOT_POD -> daftString("kmp.devices.footPod")
 }

@@ -79,10 +79,10 @@ fun RecoverAccountDialogContent(
                 horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
             ) {
                 Icon(DaftIcons.Lock, contentDescription = null, tint = colors.warnFill, modifier = Modifier.size(18.dp))
-                Text("Recover Account", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(daftString("rider.recoverAccount"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
             }
             Text(
-                text = "Importing a NIP-49 ncryptsec1 key replaces the active rider identity. " +
+                text = daftString("kmp.settings.importingANip49") +
                     "Your current key will be archived safely to .replaced.<ts>.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
@@ -106,7 +106,7 @@ fun RecoverAccountDialogContent(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
-                label = { Text("Passphrase") },
+                label = { Text(daftString("rider.passphrase")) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -120,7 +120,7 @@ fun RecoverAccountDialogContent(
                     shape = shape,
                     border = BorderStroke(1.dp, colors.borderControl),
                 ) {
-                    Text("Cancel", color = colors.ink)
+                    Text(daftString("common.cancel"), color = colors.ink)
                 }
                 Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                 Button(
@@ -129,7 +129,7 @@ fun RecoverAccountDialogContent(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Recover & Archive Old")
+                    Text(daftString("kmp.settings.recoverArchiveOld"))
                 }
             }
         }
@@ -175,9 +175,9 @@ fun AiGrantRevealDialogContent(
             verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
         ) {
             if (oneTimeToken != null) {
-                Text("One-Time AI Token", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(daftString("kmp.settings.oneTimeAiToken"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 Text(
-                    text = "Copy this bearer token now. It is stored only as a SHA-256 hash and will never be shown again.",
+                    text = daftString("kmp.settings.copyThisBearerToken"),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.warnFill,
                 )
@@ -200,17 +200,17 @@ fun AiGrantRevealDialogContent(
                         shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
-                        Text("Done — Clear Token")
+                        Text(daftString("kmp.settings.doneClearToken"))
                     }
                 }
             } else {
-                Text("Create AI Access Grant", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(daftString("kmp.settings.createAiAccessGrant"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Client Name") },
+                    label = { Text(daftString("kmp.settings.clientName")) },
                     placeholder = { Text("e.g. Local Coach MCP", color = colors.muted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
@@ -219,7 +219,7 @@ fun AiGrantRevealDialogContent(
                         unfocusedBorderColor = colors.borderControl,
                     ),
                 )
-                Text("SCOPES", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(daftString("kmp.settings.scopes"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
                 val scopeLabels = CoachContract.SCOPES.associateWith { aiScopeLabel(it) }
                 DaftFilterChips(
                     options = CoachContract.SCOPES,
@@ -234,7 +234,7 @@ fun AiGrantRevealDialogContent(
                         shape = shape,
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Cancel", color = colors.ink)
+                        Text(daftString("common.cancel"), color = colors.ink)
                     }
                     Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                     Button(
@@ -243,7 +243,7 @@ fun AiGrantRevealDialogContent(
                         shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
-                        Text("Create Grant")
+                        Text(daftString("kmp.settings.createGrant"))
                     }
                 }
             }
@@ -295,7 +295,7 @@ fun GearEditorDialogContent(
                 onValueChange = { v -> onUpdate { it.copy(name = v) } },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Name") },
+                label = { Text(daftString("workouts.name")) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -321,7 +321,7 @@ fun GearEditorDialogContent(
                 onValueChange = { v -> onUpdate { it.copy(serviceIntervalKm = v) } },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(if (editor.isBike) "Service Interval (km)" else "Retire Distance (km)") },
+                label = { Text(if (editor.isBike) daftString("kmp.settings.serviceIntervalKm") else daftString("kmp.settings.retireDistanceKm")) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -330,7 +330,7 @@ fun GearEditorDialogContent(
                 ),
             )
             DaftPillToggle(
-                label = if (editor.isDefault) "Default $kindLabel" else "Set as Default",
+                label = if (editor.isDefault) "Default $kindLabel" else daftString("kmp.settings.setAsDefault"),
                 selected = editor.isDefault,
                 onClick = { onUpdate { it.copy(isDefault = !it.isDefault) } },
                 icon = DaftIcons.Check,
@@ -341,7 +341,7 @@ fun GearEditorDialogContent(
                     shape = shape,
                     border = BorderStroke(1.dp, colors.borderControl),
                 ) {
-                    Text("Cancel", color = colors.ink)
+                    Text(daftString("common.cancel"), color = colors.ink)
                 }
                 Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                 Button(
@@ -350,7 +350,7 @@ fun GearEditorDialogContent(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Save")
+                    Text(daftString("common.save"))
                 }
             }
         }
@@ -387,10 +387,10 @@ fun ForgetPhoneConfirmDialogContent(
             modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
             verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
         ) {
-            Text("Forget Paired Phone?", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+            Text(daftString("kmp.settings.forgetPairedPhone"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
             Text(
                 text = "Deletes the local read-only replica database (replica_$phoneId.db) and revokes pairing. " +
-                    "Your own rider data and ride summaries are untouched.",
+                    daftString("kmp.settings.yourOwnRiderData"),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
             )
@@ -400,7 +400,7 @@ fun ForgetPhoneConfirmDialogContent(
                     shape = shape,
                     border = BorderStroke(1.dp, colors.borderControl),
                 ) {
-                    Text("Cancel", color = colors.ink)
+                    Text(daftString("common.cancel"), color = colors.ink)
                 }
                 Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                 Button(
@@ -408,7 +408,7 @@ fun ForgetPhoneConfirmDialogContent(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Forget Phone")
+                    Text(daftString("yourPhone.forget"))
                 }
             }
         }
@@ -485,7 +485,7 @@ fun BackupPassphraseDialogContent(
             ) {
                 Icon(DaftIcons.Lock, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                 Text(
-                    text = if (export) "Backup Passphrase" else "Restore Backup",
+                    text = if (export) daftString("kmp.settings.backupPassphrase") else daftString("kmp.settings.restoreBackup"),
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                 )
@@ -505,10 +505,10 @@ fun BackupPassphraseDialogContent(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
-                label = { Text("Passphrase") },
+                label = { Text(daftString("rider.passphrase")) },
                 isError = tooShort,
                 supportingText = if (tooShort) {
-                    { Text("At least $MIN_BACKUP_PASSPHRASE_LENGTH characters") }
+                    { Text(daftString("kmp.settings.minChars", mapOf("n" to "$MIN_BACKUP_PASSPHRASE_LENGTH"))) }
                 } else {
                     null
                 },
@@ -521,10 +521,10 @@ fun BackupPassphraseDialogContent(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    label = { Text("Repeat passphrase") },
+                    label = { Text(daftString("kmp.settings.repeatPassphrase")) },
                     isError = mismatch,
                     supportingText = if (mismatch) {
-                        { Text("Passphrases don't match") }
+                        { Text(daftString("kmp.settings.passphrasesDonTMatch")) }
                     } else {
                         null
                     },
@@ -542,7 +542,7 @@ fun BackupPassphraseDialogContent(
                     shape = shape,
                     border = BorderStroke(1.dp, colors.borderControl),
                 ) {
-                    Text("Cancel", color = colors.ink)
+                    Text(daftString("common.cancel"), color = colors.ink)
                 }
                 Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                 Button(
@@ -556,7 +556,7 @@ fun BackupPassphraseDialogContent(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text(if (export) "Export Backup" else "Choose File")
+                    Text(if (export) daftString("kmp.settings.exportBackup") else daftString("kmp.settings.chooseFile"))
                 }
             }
         }

@@ -1,5 +1,6 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,7 +70,7 @@ fun ProgressScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Progress",
+                text = daftString("nav.progress"),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.ink,
             )
@@ -78,7 +79,7 @@ fun ProgressScreen(
                 shape = shape,
                 border = BorderStroke(1.dp, colors.borderControl),
             ) {
-                Text("Log Wellness", color = colors.ink)
+                Text(daftString("kmp.training.logWellness"), color = colors.ink)
             }
         }
 
@@ -93,7 +94,7 @@ fun ProgressScreen(
                 ) {
                     Text(banner, style = MaterialTheme.typography.bodySmall, color = if (isErr) colors.danger else colors.ink, modifier = Modifier.weight(1f))
                     Text(
-                        text = "Dismiss",
+                        text = daftString("kmp.common.dismiss"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.accent,
                         modifier = Modifier.clickable { onIntent(ProgressIntent.DismissMessage) }.padding(4.dp),
@@ -114,13 +115,20 @@ fun ProgressScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Form & Health", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                        Text(daftString("kmp.training.formHealth"), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                        val rangeLabels = mapOf(
+                            ProgressRange.D42 to daftString("kmp.range.d42"),
+                            ProgressRange.D90 to daftString("kmp.range.d90"),
+                            ProgressRange.D180 to daftString("kmp.range.d180"),
+                            ProgressRange.Y1 to daftString("kmp.range.y1"),
+                            ProgressRange.ALL to daftString("common.all"),
+                        )
                         DaftChipSelect(
                             options = ProgressRange.entries,
                             selected = state.range,
                             onSelect = { onIntent(ProgressIntent.SetRange(it)) },
-                            labelOf = { it.label },
-                            contentDescription = "Range",
+                            labelOf = { rangeLabels.getValue(it) },
+                            contentDescription = daftString("kmp.training.range"),
                         )
                     }
                     Spacer(Modifier.height(spacing.s2))
@@ -150,7 +158,7 @@ fun ProgressScreen(
             // 2. Power & Rider Model (Cycling Only)
             item("power-model") {
                 DaftCard {
-                    DaftSectionHeader(title = "Power & Rider Model (Cycling)")
+                    DaftSectionHeader(title = daftString("kmp.training.powerRiderModelCycling"))
                     if (state.showCpOffer) {
                         val fit = state.riderModel?.fitted
                         if (fit != null && fit.cp != null && fit.wprime != null) {
@@ -163,23 +171,23 @@ fun ProgressScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "New CP / W' Estimate: ${fit.cp} W · ${TrainingConverters.formatOneDec(fit.wprime!! / 1000.0)} kJ",
+                                            text = daftString("kmp.progress.newCp", mapOf("cp" to "${fit.cp}", "kj" to TrainingConverters.formatOneDec(fit.wprime!! / 1000.0))),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = colors.ink,
                                         )
-                                        Text("Based on 90-day cycling peak powers", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                                        Text(daftString("kmp.training.basedOn90Day"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         OutlinedButton(
                                             onClick = { onIntent(ProgressIntent.DismissCpOffer) },
                                             shape = shape,
                                             border = BorderStroke(1.dp, colors.borderControl),
-                                        ) { Text("Dismiss", color = colors.ink) }
+                                        ) { Text(daftString("kmp.common.dismiss"), color = colors.ink) }
                                         Button(
                                             onClick = { onIntent(ProgressIntent.AcceptCpOffer) },
                                             shape = shape,
                                             colors = ButtonDefaults.buttonColors(containerColor = colors.goodFill, contentColor = colors.onAccentFill),
-                                        ) { Text("Accept") }
+                                        ) { Text(daftString("rider.accept")) }
                                     }
                                 }
                             }
@@ -196,7 +204,7 @@ fun ProgressScreen(
                     )
 
                     Spacer(Modifier.height(spacing.s3))
-                    DaftSectionHeader(title = "Time in Zone")
+                    DaftSectionHeader(title = daftString("kmp.training.timeInZone"))
                     val totalZoneSec = state.zoneSeconds.sum().coerceAtLeast(1.0)
                     for (z in 0 until 7) {
                         val sec = state.zoneSeconds.getOrElse(z) { 0.0 }
@@ -221,7 +229,7 @@ fun ProgressScreen(
 
                     if (state.thresholdEntries.isNotEmpty()) {
                         Spacer(Modifier.height(spacing.s3))
-                        DaftSectionHeader(title = "Threshold History")
+                        DaftSectionHeader(title = daftString("kmp.training.thresholdHistory"))
                         for (entry in state.thresholdEntries.takeLast(6).reversed()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -245,18 +253,18 @@ fun ProgressScreen(
             // 3. Running Progress & Personal Bests
             item("running-progress") {
                 DaftCard {
-                    DaftSectionHeader(title = "Running Progress")
+                    DaftSectionHeader(title = daftString("kmp.training.runningProgress"))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
                     ) {
                         DaftMetricTile(
-                            label = "Threshold Pace",
+                            label = daftString("term.thresholdPace.title"),
                             value = TrainingConverters.formatPace(state.runningThresholdPaceSec),
                             modifier = Modifier.weight(1f),
                         )
                         DaftMetricTile(
-                            label = "VDOT",
+                            label = daftString("term.vdot.title"),
                             value = state.runningVdot?.let { TrainingConverters.formatOneDec(it) } ?: "--",
                             modifier = Modifier.weight(1f),
                         )
@@ -264,7 +272,7 @@ fun ProgressScreen(
                     val pbs = state.runningPbs
                     if (pbs != null && pbs.any) {
                         Spacer(Modifier.height(spacing.s2))
-                        DaftSectionHeader(title = "Personal Bests")
+                        DaftSectionHeader(title = daftString("pb.title"))
                         for (k in pbs.keys) {
                             val ever = k.ever ?: continue
                             Row(

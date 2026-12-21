@@ -105,7 +105,8 @@ class Batch2UiTest {
                 val st = if (section == null) base.copy(compactSectionOpen = false) else base.copy(activeSection = section, compactSectionOpen = true)
                 runDesktopComposeUiTest(width = w, height = h) {
                     setContent { DaftTheme { SettingsContent(state = st, windowSizeClass = cls, coachVoices = voices) } }
-                    assertTouchTargets("Settings ${section ?: "list"} ${w}x$h", minTargets = 2)
+                    // Sync lost its own Scan QR pill in Batch 3 (the one entry is in the You header).
+                    assertTouchTargets("Settings ${section ?: "list"} ${w}x$h", minTargets = if (section == SettingsSection.SYNC) 1 else 2)
                 }
             }
         }

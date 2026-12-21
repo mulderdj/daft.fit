@@ -1,5 +1,6 @@
 package fit.daft.feature.analysis
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,7 +97,7 @@ fun CropRideDialogContent(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = if (crop.confirmingOverwrite) "Confirm Overwrite" else "Crop Activity",
+                    text = if (crop.confirmingOverwrite) daftString("kmp.analysis.confirmOverwrite") else daftString("kmp.analysis.cropActivity"),
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                 )
@@ -104,10 +105,10 @@ fun CropRideDialogContent(
 
             if (crop.confirmingOverwrite) {
                 Text(
-                    text = "Overwrite the original FIT file with the trimmed range " +
+                    text = daftString("kmp.analysis.overwriteTheOriginalFit") +
                         "${AnalysisFormatters.formatDuration(crop.startSec)} to " +
                         "${AnalysisFormatters.formatDuration(crop.endSec)}? " +
-                        "The ride summary will be recomputed and cached intervals will be cleared.",
+                        daftString("kmp.analysis.theRideSummaryWill"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.ink,
                 )
@@ -119,8 +120,8 @@ fun CropRideDialogContent(
                         .padding(DaftThemeTokens.spacing.s3),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    PreviewStat("Kept Duration", AnalysisFormatters.formatDuration(crop.previewDurationSec))
-                    PreviewStat("Kept Distance", AnalysisFormatters.formatKm(crop.previewDistanceM))
+                    PreviewStat(daftString("kmp.analysis.keptDuration"), AnalysisFormatters.formatDuration(crop.previewDurationSec))
+                    PreviewStat(daftString("kmp.analysis.keptDistance"), AnalysisFormatters.formatKm(crop.previewDistanceM))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -133,7 +134,7 @@ fun CropRideDialogContent(
                         shape = shape,
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Back", color = colors.ink)
+                        Text(daftString("analysis.back"), color = colors.ink)
                     }
                     Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                     Button(
@@ -145,12 +146,12 @@ fun CropRideDialogContent(
                             contentColor = colors.onAccentFill,
                         ),
                     ) {
-                        Text(if (crop.isApplying) "Applying..." else "Overwrite FIT")
+                        Text(if (crop.isApplying) daftString("kmp.analysis.applying") else daftString("kmp.analysis.overwriteFit"))
                     }
                 }
             } else {
                 Text(
-                    text = "Trim the start and end of the raw FIT recording. " +
+                    text = daftString("kmp.analysis.trimTheStartAnd") +
                         "At least ${crop.minDurationSec} s must remain.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
@@ -178,7 +179,7 @@ fun CropRideDialogContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "START TRIM",
+                            text = daftString("kmp.analysis.startTrim"),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
@@ -207,7 +208,7 @@ fun CropRideDialogContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "END TRIM",
+                            text = daftString("kmp.analysis.endTrim"),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
@@ -263,7 +264,7 @@ fun CropRideDialogContent(
                         shape = shape,
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Cancel", color = colors.ink)
+                        Text(daftString("common.cancel"), color = colors.ink)
                     }
                     Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                     Button(
@@ -275,7 +276,7 @@ fun CropRideDialogContent(
                             contentColor = colors.onAccentFill,
                         ),
                     ) {
-                        Text("Review & Apply")
+                        Text(daftString("kmp.analysis.reviewApply"))
                     }
                 }
             }

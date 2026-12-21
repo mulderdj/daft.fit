@@ -13,6 +13,19 @@ enum class PlanTab(val label: String) {
     SEASON("Season"),
 }
 
+/** Calendar shows one month of days, or the whole year as 12 month cells. */
+enum class CalendarMode { DAYS, YEAR }
+
+/** One month in the Year view: planned and done workouts and the month's training load. */
+data class YearMonthCell(
+    val monthStart: String,
+    val planned: Int,
+    val done: Int,
+    val rides: Int,
+    val tss: Double,
+    val isCurrent: Boolean,
+)
+
 data class CalendarDayCell(
     val day: String,
     val inMonth: Boolean,
@@ -48,6 +61,8 @@ data class PlanUiState(
     val today: String = "2026-01-01",
     val visibleMonthAnchor: String = "2026-01-01",
     val calendarCells: List<CalendarDayCell> = emptyList(),
+    val calendarMode: CalendarMode = CalendarMode.DAYS,
+    val yearMonths: List<YearMonthCell> = emptyList(),
     val selectedDay: String? = null,
     val dayEntries: List<PlanEntry> = emptyList(),
     val dayRides: List<RideSummary> = emptyList(),

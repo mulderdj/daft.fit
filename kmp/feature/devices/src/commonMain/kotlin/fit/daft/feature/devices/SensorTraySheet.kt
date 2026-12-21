@@ -1,5 +1,6 @@
 package fit.daft.feature.devices
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
@@ -18,9 +19,9 @@ fun SensorTraySheet(
     onDismiss: () -> Unit,
 ) {
     DaftDialog(
-        title = "Sensor Tray",
+        title = daftString("kmp.devices.sensorTray"),
         onDismissRequest = onDismiss,
-        confirmLabel = "Done",
+        confirmLabel = daftString("ride.done"),
         onConfirm = onDismiss,
     ) {
         DevicesScreen(

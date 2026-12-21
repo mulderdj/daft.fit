@@ -1,5 +1,10 @@
 package fit.daft.feature.ride
 
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
@@ -10,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import fit.daft.domain.model.ActivityKind
@@ -182,7 +189,7 @@ fun RideScreen(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = "Sensor dropout: ${state.dropoutSensors.joinToString(", ")}",
+                    text = daftString("kmp.ride.sensorDropout", mapOf("list" to state.dropoutSensors.joinToString(", "))),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.danger,
                     maxLines = 1,
@@ -218,7 +225,7 @@ fun RideScreen(
                 ) {
                     Text(err, style = MaterialTheme.typography.bodySmall, color = colors.danger, modifier = Modifier.weight(1f))
                     Text(
-                        text = "Dismiss",
+                        text = daftString("kmp.common.dismiss"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.ink,
                         modifier = Modifier.clickable { onIntent(RideIntent.DismissError) }.padding(spacing.s1),
@@ -252,36 +259,50 @@ fun RideScreen(
     }
 
     if (state.showFinishDialog) {
+        var confirmDiscard by remember { mutableStateOf(false) }
         DaftDialog(
-            title = "Finish Ride",
+            title = daftString("kmp.ride.finishTitle"),
             onDismissRequest = { onIntent(RideIntent.DismissFinish) },
-            confirmLabel = "Finish & Save",
+            confirmLabel = daftString("kmp.ride.finishSave"),
             onConfirm = { onIntent(RideIntent.FinishAndSave()) },
-            dismissLabel = "Keep Riding",
+            dismissLabel = daftString("kmp.ride.keepRiding"),
+            // Discard sits bottom-left, away from Save, as a danger text button that asks first.
+            leadingAction = {
+                TextButton(onClick = { confirmDiscard = true }) {
+                    Text(daftString("kmp.ride.discard"), color = colors.danger)
+                }
+            },
         ) {
             Text(
-                text = "Save ${formatDuration(state.elapsedSec)} ride (${formatDistanceKm(state.distanceM)} km) to history?",
+                text = daftString(
+                    "kmp.ride.finishBody",
+                    mapOf("time" to formatDuration(state.elapsedSec), "km" to formatDistanceKm(state.distanceM)),
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.ink,
             )
-            OutlinedButton(
-                onClick = { onIntent(RideIntent.DiscardRide) },
-                border = BorderStroke(1.dp, colors.danger),
-                shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
+        }
+        if (confirmDiscard) {
+            DaftDialog(
+                title = daftString("kmp.ride.discardTitle"),
+                onDismissRequest = { confirmDiscard = false },
+                confirmLabel = daftString("kmp.ride.discard"),
+                onConfirm = {
+                    confirmDiscard = false
+                    onIntent(RideIntent.DiscardRide)
+                },
+                dismissLabel = daftString("common.cancel"),
+                confirmDestructive = true,
             ) {
-                Text("Discard Ride", color = colors.danger)
+                Text(daftString("kmp.ride.discardBody"), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
             }
         }
     }
 
     if (state.showWorkoutPicker) {
-        DaftDialog(
-            title = "Select Workout",
-            onDismissRequest = { onIntent(RideIntent.ToggleWorkoutPicker(false)) },
-            dismissLabel = "Close",
-        ) {
+        WorkoutPickerSheet(onClose = { onIntent(RideIntent.ToggleWorkoutPicker(false)) }) {
             LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(spacing.s1),
             ) {
                 item {
@@ -290,7 +311,7 @@ fun RideScreen(
                         modifier = Modifier.fillMaxWidth(),
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Free Ride (No Workout)", color = colors.ink)
+                        Text(daftString("kmp.ride.freeRide"), color = colors.ink)
                     }
                 }
                 items(state.availableWorkouts, key = { it.meta.name }) { w ->
@@ -315,7 +336,7 @@ fun RideScreen(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = "${w.intervals.size} iv",
+                            text = daftString("kmp.ride.intervalsCount", mapOf("n" to w.intervals.size)),
                             style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
@@ -421,7 +442,7 @@ private fun RideHeaderBar(
                     .background(colors.danger, CircleShape),
             )
             Text(
-                text = "Live Beacon ON (redacted)",
+                text = daftString("kmp.ride.liveBeaconOnRedacted"),
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = colors.danger,
             )
@@ -429,11 +450,12 @@ private fun RideHeaderBar(
     }
 }
 
+@Composable
 private fun activityLabel(kind: ActivityKind): String = when (kind) {
-    ActivityKind.RIDE_INDOOR -> "Indoor ride"
-    ActivityKind.RIDE_OUTDOOR -> "Outdoor ride"
-    ActivityKind.RUN_INDOOR -> "Indoor run"
-    ActivityKind.RUN_OUTDOOR -> "Outdoor run"
+    ActivityKind.RIDE_INDOOR -> daftString("kmp.ride.indoorRide")
+    ActivityKind.RIDE_OUTDOOR -> daftString("kmp.ride.outdoorRide")
+    ActivityKind.RUN_INDOOR -> daftString("kmp.ride.indoorRun")
+    ActivityKind.RUN_OUTDOOR -> daftString("kmp.ride.outdoorRun")
 }
 
 /** The activity menu: what is being recorded, and the Live Beacon (asks before it broadcasts). */
@@ -441,23 +463,23 @@ private fun activityLabel(kind: ActivityKind): String = when (kind) {
 private fun RideActivityMenu(state: RideUiState, onIntent: (RideIntent) -> Unit) {
     val colors = DaftThemeTokens.colors
     val beaconItem = if (state.liveBeaconActive) {
-        DaftMenuItem(label = "Stop Live Beacon", icon = DaftIcons.Share, onClick = { onIntent(RideIntent.SetLiveBeacon(false)) })
+        DaftMenuItem(label = daftString("kmp.ride.stopLiveBeacon"), icon = DaftIcons.Share, onClick = { onIntent(RideIntent.SetLiveBeacon(false)) })
     } else {
         DaftMenuItem(
-            label = "Start Live Beacon\u2026",
+            label = daftString("kmp.ride.startLiveBeaconMenu"),
             icon = DaftIcons.Share,
             confirm = DaftConfirm(
-                title = "Start Live Beacon?",
-                message = "Your live position and ride numbers are broadcast while you ride. " +
+                title = daftString("kmp.ride.startLiveBeacon"),
+                message = daftString("kmp.ride.yourLivePositionAnd") +
                     "Privacy zones and your redaction settings still apply. You can stop it from this menu at any time.",
-                confirmLabel = "Start broadcasting",
+                confirmLabel = daftString("kmp.ride.startBroadcasting"),
             ),
             onClick = { onIntent(RideIntent.SetLiveBeacon(true)) },
         )
     }
     DaftOverflowMenu(
         items = listOf(beaconItem),
-        contentDescription = "Activity menu",
+        contentDescription = daftString("kmp.ride.activityMenu"),
         anchor = { open ->
             TextButton(onClick = open, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(
@@ -486,7 +508,7 @@ private fun RideWorkoutButton(state: RideUiState, onIntent: (RideIntent) -> Unit
         Icon(DaftIcons.List, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
         Text(
-            text = state.workout?.meta?.name ?: "Free ride",
+            text = state.workout?.meta?.name ?: daftString("kmp.ride.freeRide"),
             color = colors.ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -499,11 +521,11 @@ private fun RideWorkoutButton(state: RideUiState, onIntent: (RideIntent) -> Unit
 @Composable
 private fun RideOverflow(state: RideUiState, onIntent: (RideIntent) -> Unit) {
     DaftOverflowMenu(
-        contentDescription = "More ride options",
+        contentDescription = daftString("kmp.ride.moreRideOptions"),
         items = listOf(
-            DaftMenuItem(label = "Edit layout", icon = DaftIcons.Dashboard, onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }),
+            DaftMenuItem(label = daftString("layout.editLayout"), icon = DaftIcons.Dashboard, onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }),
             DaftMenuItem(
-                label = if (state.outdoorHighContrast) "Indoor look" else "Outdoor look (high contrast)",
+                label = if (state.outdoorHighContrast) daftString("kmp.ride.indoorLook") else daftString("kmp.ride.outdoorLookHighContrast"),
                 icon = if (state.outdoorHighContrast) DaftIcons.FullscreenExit else DaftIcons.Fullscreen,
                 onClick = { onIntent(RideIntent.ToggleOutdoorTheme) },
             ),
@@ -559,7 +581,7 @@ private fun RideTileView(
         }
         "power" -> Box(modifier = modifier) {
             DaftMetricTile(
-                label = "Power",
+                label = daftString("analysis.power"),
                 value = state.power?.roundToInt()?.toString() ?: "--",
                 unit = "W",
                 accentColor = powerAccent,
@@ -577,76 +599,76 @@ private fun RideTileView(
             }
         }
         "power-3s" -> DaftMetricTile(
-            label = "Power 3s",
+            label = daftString("ride.power3s"),
             value = state.power3s?.roundToInt()?.toString() ?: "--",
             unit = "W",
             accentColor = state.power3s?.let { zones.textColor(ChartMath.powerZoneFor(it, state.ftp)) },
             modifier = modifier,
         )
         "power-10s" -> DaftMetricTile(
-            label = "Power 10s",
+            label = daftString("kmp.ride.power10s"),
             value = state.power10s?.roundToInt()?.toString() ?: "--",
             unit = "W",
             modifier = modifier,
         )
         "power-30s" -> DaftMetricTile(
-            label = "Power 30s",
+            label = daftString("kmp.ride.power30s"),
             value = state.power30s?.roundToInt()?.toString() ?: "--",
             unit = "W",
             modifier = modifier,
         )
         "np" -> DaftMetricTile(
-            label = "NP",
+            label = daftString("analysis.np"),
             value = state.summary?.np?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--",
             unit = "W",
             modifier = modifier,
         )
         "heart-rate" -> DaftMetricTile(
-            label = "Heart Rate",
+            label = daftString("analysis.heartRate"),
             value = state.heartRate?.roundToInt()?.toString() ?: "--",
             unit = "bpm",
             accentColor = colors.hr,
             modifier = modifier,
         )
         "cadence" -> DaftMetricTile(
-            label = "Cadence",
+            label = daftString("analysis.cadence"),
             value = state.cadence?.roundToInt()?.toString() ?: "--",
             unit = "rpm",
             accentColor = colors.cadence,
             modifier = modifier,
         )
         "speed" -> DaftMetricTile(
-            label = "Speed",
+            label = daftString("ride.speed"),
             value = state.speedMps?.let { formatOneDecimal(it * 3.6) } ?: "--",
             unit = "km/h",
             modifier = modifier,
         )
         "distance" -> DaftMetricTile(
-            label = "Distance",
+            label = daftString("analysis.distance"),
             value = formatDistanceKm(state.distanceM),
             unit = "km",
             modifier = modifier,
         )
         "elapsed-time" -> DaftMetricTile(
-            label = "Elapsed",
+            label = daftString("kmp.ride.elapsed"),
             value = formatDuration(state.elapsedSec),
             modifier = modifier,
         )
         "lap-time" -> DaftMetricTile(
-            label = "Lap",
+            label = daftString("rideSvc.lap"),
             value = formatDuration(state.lapTimeSec),
             modifier = modifier,
         )
         "interval-time" -> DaftMetricTile(
-            label = "Interval",
+            label = daftString("kmp.ride.interval"),
             value = formatDuration(state.stepTimeSec),
             modifier = modifier,
         )
         "target" -> DaftMetricTile(
             label = when (state.controlMode) {
-                ControlMode.ERG -> "Target"
-                ControlMode.RESISTANCE -> "Resist"
-                ControlMode.SIM -> "Grade"
+                ControlMode.ERG -> daftString("tile.target.name")
+                ControlMode.RESISTANCE -> daftString("kmp.ride.resist")
+                ControlMode.SIM -> daftString("ride.grade")
             },
             value = when (state.controlMode) {
                 ControlMode.ERG -> if (state.powerTarget > 0.0) state.powerTarget.roundToInt().toString() else "--"
@@ -666,48 +688,48 @@ private fun RideTileView(
             modifier = modifier,
         )
         "wbal" -> DaftMetricTile(
-            label = "W'bal",
+            label = daftString("kmp.ride.wBal"),
             value = state.summary?.wbal?.let { formatOneDecimal(it / 1000.0) } ?: "--",
             unit = "kJ",
             accentColor = colors.wbal,
             modifier = modifier,
         )
         "tss" -> DaftMetricTile(
-            label = "TSS",
+            label = daftString("analysis.tss"),
             value = state.summary?.tss?.let { formatOneDecimal(it) } ?: "--",
             modifier = modifier,
         )
         "if" -> DaftMetricTile(
-            label = "IF",
+            label = daftString("analysis.if"),
             value = state.summary?.intensity?.let { formatTwoDecimals(it) } ?: "--",
             modifier = modifier,
         )
         "grade" -> DaftMetricTile(
-            label = "Grade",
+            label = daftString("ride.grade"),
             value = state.gradePct?.let { formatOneDecimal(it) } ?: "--",
             unit = "%",
             modifier = modifier,
         )
         "smo2" -> DaftMetricTile(
-            label = "SmO2",
+            label = daftString("tile.smo2.name"),
             value = state.smo2?.let { formatOneDecimal(it) } ?: "--",
             unit = "%",
             modifier = modifier,
         )
         "core-temp" -> DaftMetricTile(
-            label = "Core Temp",
+            label = daftString("kmp.ride.coreTemp"),
             value = state.coreTempC?.let { formatOneDecimal(it) } ?: "--",
             unit = "°C",
             modifier = modifier,
         )
         "fuelling" -> DaftMetricTile(
-            label = "Fuelling",
+            label = daftString("kmp.ride.fuelling"),
             value = state.fuelling?.intake?.targetGh?.toString() ?: "--",
             unit = "g/h",
             modifier = modifier,
         )
         "partner" -> DaftMetricTile(
-            label = "Partner",
+            label = daftString("tile.partner-gap.name"),
             value = state.partnerUpdate?.gap?.let { signedInt(it.roundToInt()) } ?: "--",
             unit = "s",
             modifier = modifier,
@@ -763,18 +785,19 @@ private fun RideControlDock(
             horizontalArrangement = Arrangement.spacedBy(spacing.s1),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val modeLabels = ControlMode.entries.associateWith { modeLabel(it, short = vertical) }
             DaftSegmentedControl(
                 options = listOf(ControlMode.ERG, ControlMode.RESISTANCE, ControlMode.SIM),
                 selected = state.controlMode,
                 onSelect = { onIntent(RideIntent.SetControlMode(it)) },
-                labelOf = { modeLabel(it, short = vertical) },
+                labelOf = { modeLabels.getValue(it) },
                 enabled = !modeLocked,
                 modifier = Modifier.weight(1f),
             )
             IconToggleButton(checked = modeLocked, onCheckedChange = { modeLocked = it }) {
                 Icon(
                     imageVector = if (modeLocked) DaftIcons.Lock else DaftIcons.LockOpen,
-                    contentDescription = if (modeLocked) "Unlock trainer mode" else "Lock trainer mode",
+                    contentDescription = if (modeLocked) daftString("kmp.ride.unlockTrainerMode") else daftString("kmp.ride.lockTrainerMode"),
                     tint = if (modeLocked) colors.accent else colors.muted,
                 )
             }
@@ -786,7 +809,7 @@ private fun RideControlDock(
                 value = state.powerTarget,
                 unit = "W",
                 stepLabel = "5 W",
-                label = "Power target",
+                label = daftString("kmp.ride.powerTarget"),
                 onStep = { dir -> onIntent(RideIntent.AdjustPowerTarget(5 * dir)) },
                 onSet = { onIntent(RideIntent.SetPowerTarget(it.coerceAtLeast(0.0))) },
                 modifier = Modifier.fillMaxWidth(),
@@ -795,7 +818,7 @@ private fun RideControlDock(
                 value = state.resistanceTarget,
                 unit = "%",
                 stepLabel = "5 %",
-                label = "Resistance",
+                label = daftString("ride.resistance"),
                 onStep = { dir -> onIntent(RideIntent.SetResistanceTarget(state.resistanceTarget + 5.0 * dir)) },
                 onSet = { onIntent(RideIntent.SetResistanceTarget(it)) },
                 modifier = Modifier.fillMaxWidth(),
@@ -804,7 +827,7 @@ private fun RideControlDock(
                 value = state.slopeTarget,
                 unit = "%",
                 stepLabel = "0.5 %",
-                label = "Slope",
+                label = daftString("ride.slope"),
                 decimals = 1,
                 onStep = { dir -> onIntent(RideIntent.SetSlopeTarget(state.slopeTarget + 0.5 * dir)) },
                 onSet = { onIntent(RideIntent.SetSlopeTarget(it)) },
@@ -816,9 +839,9 @@ private fun RideControlDock(
     val running = state.watchStatus != TimerStatus.STOPPED
     val primary: @Composable (Modifier) -> Unit = { m ->
         val (label, icon, fill) = when (state.watchStatus) {
-            TimerStatus.STARTED -> Triple("Pause", DaftIcons.Pause, colors.warn)
-            TimerStatus.PAUSED -> Triple("Resume", DaftIcons.PlayArrow, colors.good)
-            else -> Triple("Start", DaftIcons.PlayArrow, colors.accentFill)
+            TimerStatus.STARTED -> Triple(daftString("kmp.ride.pause"), DaftIcons.Pause, colors.warn)
+            TimerStatus.PAUSED -> Triple(daftString("kmp.ride.resume"), DaftIcons.PlayArrow, colors.good)
+            else -> Triple(daftString("kmp.common.start"), DaftIcons.PlayArrow, colors.accentFill)
         }
         val intent = when (state.watchStatus) {
             TimerStatus.STARTED -> RideIntent.Pause
@@ -845,15 +868,15 @@ private fun RideControlDock(
         ) {
             Icon(DaftIcons.Timer, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Lap", color = colors.ink)
+            Text(daftString("rideSvc.lap"), color = colors.ink)
         }
     }
     val intervalNav: @Composable () -> Unit = {
         IconButton(onClick = { onIntent(RideIntent.PreviousInterval) }) {
-            Icon(DaftIcons.SkipPrevious, contentDescription = "Previous interval", tint = colors.ink)
+            Icon(DaftIcons.SkipPrevious, contentDescription = daftString("ride.prevInterval"), tint = colors.ink)
         }
         IconButton(onClick = { onIntent(RideIntent.SkipInterval) }) {
-            Icon(DaftIcons.ChevronRight, contentDescription = "Next interval", tint = colors.ink)
+            Icon(DaftIcons.ChevronRight, contentDescription = daftString("kmp.ride.nextInterval"), tint = colors.ink)
         }
     }
     val stop: @Composable (Modifier) -> Unit = { m ->
@@ -866,7 +889,7 @@ private fun RideControlDock(
         ) {
             Icon(DaftIcons.Stop, contentDescription = null, tint = colors.danger, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Stop", color = colors.danger)
+            Text(daftString("kmp.devices.stop"), color = colors.danger)
         }
     }
     val hasWorkout = state.workout != null && running
@@ -943,10 +966,11 @@ private fun RideControlDock(
     }
 }
 
+@Composable
 private fun modeLabel(mode: ControlMode, short: Boolean): String = when (mode) {
     ControlMode.ERG -> "ERG"
-    ControlMode.RESISTANCE -> if (short) "Res." else "Resistance"
-    ControlMode.SIM -> "Slope"
+    ControlMode.RESISTANCE -> daftString(if (short) "kmp.ride.modeRes" else "kmp.ride.modeResistance")
+    ControlMode.SIM -> daftString("kmp.ride.modeSlope")
 }
 
 private fun packIntoRows(
@@ -999,3 +1023,42 @@ private fun formatTwoDecimals(v: Double): String {
 private fun formatDistanceKm(meters: Double): String = formatTwoDecimals(meters / 1000.0)
 
 private fun signedInt(v: Int): String = if (v > 0) "+$v" else "$v"
+
+/**
+ * The workout list. On a short window (phone landscape, under 480dp tall) it is a full-height
+ * sheet so the list gets the whole height; otherwise a dialog with a list of at most 300dp.
+ */
+@Composable
+private fun WorkoutPickerSheet(onClose: () -> Unit, list: @Composable () -> Unit) {
+    val colors = DaftThemeTokens.colors
+    val density = LocalDensity.current
+    val heightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    if (heightDp < 480.dp) {
+        Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(color = colors.surface, modifier = Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().padding(horizontal = DaftThemeTokens.spacing.s3)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            daftString("kmp.ride.selectWorkout"),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onClose) {
+                            Icon(DaftIcons.Close, contentDescription = daftString("common.close"), tint = colors.ink)
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) { list() }
+                }
+            }
+        }
+    } else {
+        DaftDialog(
+            title = daftString("kmp.ride.selectWorkout"),
+            onDismissRequest = onClose,
+            dismissLabel = daftString("common.close"),
+        ) {
+            Box(Modifier.fillMaxWidth().heightIn(max = 300.dp)) { list() }
+        }
+    }
+}

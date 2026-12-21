@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -99,6 +100,7 @@ fun <T> DaftChipSelect(
         Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
+                .daftFocusRing(shape)
                 .clickable(role = Role.DropdownList) { open = true }
                 .semantics {
                     this.contentDescription = contentDescription
@@ -128,7 +130,7 @@ fun <T> DaftChipSelect(
                 Icon(DaftIcons.KeyboardArrowDown, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.dismissOnEscape { open = false }) {
             options.forEach { option ->
                 val isSelected = option == selected
                 DropdownMenuItem(
@@ -187,11 +189,11 @@ fun DaftOverflowMenu(
         if (anchor != null) {
             anchor { open = true }
         } else {
-            IconButton(onClick = { open = true }) {
+            IconButton(onClick = { open = true }, modifier = Modifier.daftFocusRing(CircleShape)) {
                 Icon(DaftIcons.MoreVert, contentDescription = contentDescription, tint = colors.ink)
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.dismissOnEscape { open = false }) {
             items.forEach { item ->
                 val tint = if (item.destructive) colors.danger else colors.ink
                 DropdownMenuItem(
@@ -380,6 +382,7 @@ fun DaftSwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = if (supportingText != null) 56.dp else 48.dp)
+            .daftFocusRing()
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -495,6 +498,7 @@ private fun DaftFilterChip(label: String, on: Boolean, multiSelect: Boolean, onT
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .height(32.dp)
+            .daftFocusRing(shape)
             .clip(shape)
             .background(if (on) colors.accentFill.copy(alpha = 0.18f) else colors.surface2, shape)
             .border(1.dp, if (on) colors.accent else colors.borderControl, shape)

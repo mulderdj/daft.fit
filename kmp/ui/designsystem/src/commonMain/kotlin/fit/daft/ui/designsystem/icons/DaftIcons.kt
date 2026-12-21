@@ -284,6 +284,13 @@ object DaftIcons {
         }.build()
     }
 
+    /** KMP-only glyph (not in the web icon set): four corner brackets and a scan line. */
+    val QrScan: ImageVector by lazy {
+        materialIcon(
+            "qr_scan",
+            "M120-640v-240h240v60H180v180h-60ZM600-880h240v240h-60v-180H600v-60ZM120-80v-240h60v180h180v60H120ZM600-80v-60h180v-180h60v240H600ZM200-450v-60h560v60H200Z",
+        )
+    }
     val Df: ImageVector by lazy {
         ImageVector.Builder("df", 24.dp, 24.dp, 149.2f, 149.2f).apply {
             group(translationX = -279.2f, translationY = -220.4f) {

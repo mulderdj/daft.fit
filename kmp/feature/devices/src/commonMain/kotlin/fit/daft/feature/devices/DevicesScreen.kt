@@ -1,5 +1,7 @@
 package fit.daft.feature.devices
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,7 +65,10 @@ fun DevicesScreen(
             .fillMaxSize()
             .background(colors.bg)
             .verticalScroll(rememberScrollState())
-            .padding(spacing.s3),
+            .padding(spacing.s3)
+            // Desktop: forms and buttons stop at the max content width instead of spanning the window.
+            .wrapContentWidth(Alignment.Start)
+            .widthIn(max = DaftThemeTokens.sizes.formMax),
         verticalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
         // Header row
@@ -83,7 +88,7 @@ fun DevicesScreen(
                     modifier = Modifier.size(22.dp),
                 )
                 Text(
-                    text = "Sensors",
+                    text = daftString("settings.sensors"),
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                 )
@@ -105,12 +110,12 @@ fun DevicesScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Sensor Dropout",
+                            text = daftString("kmp.devices.sensorDropout"),
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.danger,
                         )
                         Text(
-                            text = state.dropoutRoles.joinToString(", ") { roleDisplayName(it) },
+                            text = state.dropoutRoles.map { roleDisplayName(it) }.joinToString(", "),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.ink,
                         )
@@ -123,7 +128,7 @@ fun DevicesScreen(
                             contentColor = colors.onDanger,
                         ),
                     ) {
-                        Text("Reconnect")
+                        Text(daftString("kmp.devices.reconnect"))
                     }
                 }
             }
@@ -140,7 +145,7 @@ fun DevicesScreen(
                 ) {
                     Text(err, style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f))
                     Text(
-                        text = "Dismiss",
+                        text = daftString("kmp.common.dismiss"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.accent,
                         modifier = Modifier.clickable { onIntent(DevicesIntent.DismissError) }.padding(spacing.s1),
@@ -158,7 +163,7 @@ fun DevicesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Scanning for ${roleDisplayName(state.scanRole)}...",
+                        text = daftString("kmp.devices.scanningFor", mapOf("role" to roleDisplayName(state.scanRole))),
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.accent,
                     )
@@ -167,12 +172,12 @@ fun DevicesScreen(
                         shape = shape,
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Stop", color = colors.ink)
+                        Text(daftString("kmp.devices.stop"), color = colors.ink)
                     }
                 }
                 if (state.discoveredDevices.isEmpty()) {
                     Text(
-                        text = "Wake your sensor and wait for it to appear.",
+                        text = daftString("kmp.devices.wakeYourSensorAnd"),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                         modifier = Modifier.padding(top = spacing.s2),
@@ -198,7 +203,7 @@ fun DevicesScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = ad.name ?: "Unnamed Sensor",
+                                        text = ad.name ?: daftString("kmp.devices.unnamedSensor"),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = colors.ink,
                                         maxLines = 1,
@@ -223,7 +228,7 @@ fun DevicesScreen(
         }
 
         // All 8 sensor role cards
-        DaftSectionHeader(title = "Sensor Roles")
+        DaftSectionHeader(title = daftString("kmp.devices.sensorRoles"))
         for (role in SensorRole.entries) {
             val rs = state.roles[role] ?: SensorRoleUiState(role = role)
             SensorRoleCard(
@@ -240,11 +245,11 @@ fun DevicesScreen(
         }
 
         // Power Match settings card
-        DaftSectionHeader(title = "Trainer Calibration & Power Match")
+        DaftSectionHeader(title = daftString("kmp.devices.trainerCalibrationPowerMatch"))
         // The one Power Match switch in the app (Settings links here).
         DaftCard(accentStripeColor = if (state.powerMatchEnabled && state.powerMatchEligible) colors.good else null) {
             DaftSwitchRow(
-                label = "Power Match",
+                label = daftString("kmp.devices.powerMatch"),
                 checked = state.powerMatchEnabled,
                 onCheckedChange = { onIntent(DevicesIntent.SetPowerMatchEnabled(it)) },
                 supportingText = state.powerMatchStatusText.ifBlank { null },
@@ -262,7 +267,7 @@ fun DevicesScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Spin-Down Calibration",
+                        text = daftString("kmp.devices.spinDownCalibration"),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.ink,
                     )
@@ -270,7 +275,7 @@ fun DevicesScreen(
                         if (state.spinDown.reminderDue) append("Due now · ")
                         val every = reminderEntry?.every ?: 0
                         if (every > 0) append("Every $every rides (${reminderEntry?.rides ?: 0}/$every)")
-                        else append("Reminder off")
+                        else append(daftString("kmp.devices.reminderOff"))
                         reminderEntry?.at?.let { append(" · Last $it") }
                     }
                     Text(
@@ -298,7 +303,7 @@ fun DevicesScreen(
                             contentColor = colors.onAccentFill,
                         ),
                     ) {
-                        Text("Calibrate")
+                        Text(daftString("kmp.devices.calibrate"))
                     }
                 }
             }
@@ -401,7 +406,7 @@ private fun SensorRoleCard(
                     shape = shape,
                     border = BorderStroke(1.dp, colors.borderControl),
                 ) {
-                    Text("Disconnect", color = colors.ink)
+                    Text(daftString("sensor.disconnect"), color = colors.ink)
                 }
                 saved -> Button(
                     onClick = onConnectSaved,
@@ -411,14 +416,14 @@ private fun SensorRoleCard(
                         contentColor = colors.onAccentFill,
                     ),
                 ) {
-                    Text("Connect")
+                    Text(daftString("sensor.connect"))
                 }
                 else -> OutlinedButton(
                     onClick = onScan,
                     shape = shape,
                     border = BorderStroke(1.dp, colors.borderControl),
                 ) {
-                    Text("Scan", color = colors.ink)
+                    Text(daftString("kmp.devices.scan"), color = colors.ink)
                 }
             }
             Spacer(Modifier.weight(1f))

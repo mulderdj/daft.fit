@@ -7,6 +7,9 @@ sealed interface PlanIntent {
     data object Refresh : PlanIntent
     data class SelectTab(val tab: PlanTab) : PlanIntent
     data class NavigateMonth(val deltaMonths: Int) : PlanIntent
+    /** Jump straight to the month starting [monthStart] (`yyyy-MM-01`) and show its days. */
+    data class JumpToMonth(val monthStart: String) : PlanIntent
+    data class SetCalendarMode(val mode: CalendarMode) : PlanIntent
     data class SelectDay(val day: String?) : PlanIntent
     data class ScheduleWorkout(val day: String, val workout: Workout) : PlanIntent
     data class RescheduleEntry(val entryId: String, val newDay: String) : PlanIntent

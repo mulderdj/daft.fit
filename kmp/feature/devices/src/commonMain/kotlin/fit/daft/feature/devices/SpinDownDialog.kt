@@ -1,5 +1,6 @@
 package fit.daft.feature.devices
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,16 +34,16 @@ fun SpinDownDialog(
     val inProgress = state.phase in setOf(SpinDownPhase.REQUESTING, SpinDownPhase.PEDAL_UP, SpinDownPhase.COASTING)
 
     val headline = when (state.phase) {
-        SpinDownPhase.IDLE -> "Warm up the trainer for 10 minutes before calibrating."
-        SpinDownPhase.REQUESTING -> "Requesting spin-down control..."
-        SpinDownPhase.PEDAL_UP -> "Pedal up to target speed"
-        SpinDownPhase.COASTING -> "Stop pedaling and coast to zero"
-        SpinDownPhase.SUCCESS -> "Calibration succeeded"
-        SpinDownPhase.ERROR -> "Calibration failed"
+        SpinDownPhase.IDLE -> daftString("kmp.devices.warmUpTheTrainer")
+        SpinDownPhase.REQUESTING -> daftString("kmp.devices.requestingSpinDownControl")
+        SpinDownPhase.PEDAL_UP -> daftString("kmp.devices.pedalUpToTarget")
+        SpinDownPhase.COASTING -> daftString("kmp.devices.stopPedalingAndCoast")
+        SpinDownPhase.SUCCESS -> daftString("kmp.devices.calibrationSucceeded")
+        SpinDownPhase.ERROR -> daftString("kmp.devices.calibrationFailed")
     }
 
     DaftDialog(
-        title = "Trainer Spin-Down",
+        title = daftString("kmp.devices.trainerSpinDown"),
         onDismissRequest = onDismiss,
         confirmLabel = if (inProgress) null else if (state.phase == SpinDownPhase.SUCCESS) "Done" else "Start",
         onConfirm = if (inProgress) null else if (state.phase == SpinDownPhase.SUCCESS) onDismiss else onStart,
@@ -65,7 +66,7 @@ fun SpinDownDialog(
             val high = state.targetSpeedHighKmh
             if (low != null && high != null) {
                 DaftMetricTile(
-                    label = "Target Speed",
+                    label = daftString("kmp.devices.targetSpeed"),
                     value = "${formatOneDec(low)}–${formatOneDec(high)}",
                     unit = "km/h",
                     accentColor = colors.accent,
@@ -74,7 +75,7 @@ fun SpinDownDialog(
             }
             state.currentSpeedKmh?.let { spd ->
                 DaftMetricTile(
-                    label = "Current Speed",
+                    label = daftString("kmp.devices.currentSpeed"),
                     value = formatOneDec(spd),
                     unit = "km/h",
                     modifier = Modifier.fillMaxWidth(),
@@ -87,7 +88,7 @@ fun SpinDownDialog(
                     shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
                     border = BorderStroke(1.dp, colors.danger),
                 ) {
-                    Text("Cancel Calibration", color = colors.danger)
+                    Text(daftString("kmp.devices.cancelCalibration"), color = colors.danger)
                 }
             }
         }

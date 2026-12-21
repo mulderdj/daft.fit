@@ -1,5 +1,7 @@
 package fit.daft.feature.social
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import fit.daft.protocol.grading.QrCode
 import fit.daft.ui.designsystem.qrModules
 import fit.daft.ui.designsystem.DaftQrMatrix
@@ -15,6 +17,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.TextButton
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.ui.designsystem.daftFocusRing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -135,16 +141,16 @@ fun SocialContent(
 
     if (state.activeInviteUrl != null) {
         DaftDialog(
-            title = "Circle Invite QR",
+            title = daftString("kmp.social.circleInviteQr"),
             onDismissRequest = { onIntent(SocialIntent.CloseInvite) },
-            dismissLabel = "Close",
+            dismissLabel = daftString("common.close"),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
             ) {
-                DaftQrMatrix(matrix = remember(state.activeInviteUrl) { runCatching { qrModules(QrCode.qrMatrix(state.activeInviteUrl)) }.getOrNull() }, contentDescription = "Circle invite QR code", size = 200.dp)
+                DaftQrMatrix(matrix = remember(state.activeInviteUrl) { runCatching { qrModules(QrCode.qrMatrix(state.activeInviteUrl)) }.getOrNull() }, contentDescription = daftString("kmp.social.circleInviteQrCode"), size = 200.dp)
                 Text(
                     text = state.activeInviteUrl,
                     style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
@@ -179,12 +185,12 @@ fun SocialContent(
                     )
                 }
             }
-            DaftPillToggle(
-                label = "Scan QR",
-                selected = false,
-                onClick = onScanQrRequest,
-                icon = DaftIcons.Sensors,
-            )
+            // The one Scan QR entry for You (follows, circle invites, phone link): a labelled icon button.
+            TextButton(onClick = onScanQrRequest, modifier = Modifier.heightIn(min = 48.dp).daftFocusRing()) {
+                Icon(DaftIcons.QrScan, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(daftString("kmp.you.scanQr"), color = colors.accent)
+            }
         }
 
         // Scrollable tab row with indicator: the social tabs, then the app's extra tabs (Settings).
@@ -211,7 +217,7 @@ fun SocialContent(
                         onSelectExtraTab(null)
                         onIntent(SocialIntent.SelectTab(tab))
                     },
-                    text = { Text(tab.label, fontWeight = if (sel) FontWeight.Bold else null) },
+                    text = { Text(tab.text(), fontWeight = if (sel) FontWeight.Bold else null) },
                     selectedContentColor = colors.accent,
                     unselectedContentColor = colors.muted,
                 )
@@ -238,14 +244,16 @@ fun SocialContent(
             .weight(1f)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(pad),
+            .padding(pad)
+            .wrapContentWidth(Alignment.Start)
+            .widthIn(max = DaftThemeTokens.sizes.formMax),
         verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
     ) {
         if (state.errorMessage != null) {
             DaftErrorState(
-                title = "Action Failed",
+                title = daftString("kmp.social.actionFailed"),
                 message = state.errorMessage,
-                retryLabel = "Dismiss",
+                retryLabel = daftString("kmp.common.dismiss"),
                 onRetry = { onIntent(SocialIntent.DismissStatus) },
             )
         } else if (state.statusMessage != null) {
@@ -261,14 +269,14 @@ fun SocialContent(
             ) {
                 Text(state.statusMessage, style = MaterialTheme.typography.bodySmall, color = colors.ink)
                 IconButton(onClick = { onIntent(SocialIntent.DismissStatus) }) {
-                    Icon(DaftIcons.Close, contentDescription = "Dismiss", tint = colors.muted, modifier = Modifier.size(16.dp))
+                    Icon(DaftIcons.Close, contentDescription = daftString("kmp.common.dismiss"), tint = colors.muted, modifier = Modifier.size(16.dp))
                 }
             }
         }
 
         when (state.activeTab) {
             SocialTab.CIRCLES -> CirclesTab(state, onIntent, onOpenRide)
-            SocialTab.FOLLOWING -> FollowingTab(state, onIntent, onScanQrRequest)
+            SocialTab.FOLLOWING -> FollowingTab(state, onIntent)
             SocialTab.CHALLENGES -> ChallengesTab(state)
             SocialTab.STUDIO -> StudioTab(state, onIntent)
             SocialTab.CLUBS -> ClubsTab(state, onIntent)
@@ -292,7 +300,7 @@ private fun CirclesTab(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Encrypted Circles")
+            DaftSectionHeader(daftString("kmp.social.encryptedCircles"))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
@@ -303,7 +311,7 @@ private fun CirclesTab(
                     onValueChange = { newCircleName = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("New circle name", color = colors.muted) },
+                    placeholder = { Text(daftString("share.circleName"), color = colors.muted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -323,28 +331,42 @@ private fun CirclesTab(
                 ) {
                     Icon(DaftIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Create")
+                    Text(daftString("kmp.social.create"))
                 }
             }
 
             if (state.circles.isEmpty()) {
                 DaftEmptyState(
-                    title = "No circles yet",
-                    message = "Create an encrypted training circle to share redacted rides with mutual follows.",
+                    title = daftString("kmp.social.noCirclesYet"),
+                    message = daftString("kmp.social.createAnEncryptedTraining"),
                     icon = DaftIcons.Lock,
                 )
             } else {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    state.circles.forEach { circle ->
-                        DaftPillToggle(
-                            label = "${circle.name} (${circle.members.size})",
-                            selected = state.selectedCircleId == circle.id,
-                            onClick = { onIntent(SocialIntent.SelectCircle(circle.id)) },
-                            icon = DaftIcons.Lock,
-                        )
+                val circleLabels = state.circles.associate { c ->
+                    c.id to daftString("kmp.you.circleLabel", mapOf("name" to c.name, "n" to "${c.members.size}"))
+                }
+                if (state.circles.size > 4) {
+                    // Many circles: one dropdown instead of a wall of pills.
+                    DaftChipSelect(
+                        options = state.circles.map { it.id },
+                        selected = state.selectedCircleId ?: state.circles.first().id,
+                        onSelect = { onIntent(SocialIntent.SelectCircle(it)) },
+                        labelOf = { circleLabels[it].orEmpty() },
+                        contentDescription = daftString("kmp.you.circle"),
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        state.circles.forEach { circle ->
+                            DaftPillToggle(
+                                label = circleLabels.getValue(circle.id),
+                                selected = state.selectedCircleId == circle.id,
+                                onClick = { onIntent(SocialIntent.SelectCircle(circle.id)) },
+                                icon = DaftIcons.Lock,
+                            )
+                        }
                     }
                 }
                 state.selectedCircleId?.let { activeId ->
@@ -356,7 +378,7 @@ private fun CirclesTab(
                         ) {
                             Icon(DaftIcons.Share, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Show Invite QR", color = colors.ink)
+                            Text(daftString("kmp.social.showInviteQr"), color = colors.ink)
                         }
                     }
                 }
@@ -369,7 +391,7 @@ private fun CirclesTab(
     if (preview != null) {
         DaftCard(borderColor = colors.accent) {
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                DaftSectionHeader("Outbound Privacy Preview (redactForShare)")
+                DaftSectionHeader(daftString("kmp.social.outboundPrivacyPreviewRedactforshare"))
                 Text(
                     text = "Audience: ${preview.redacted.audience.uppercase()}  |  " +
                         "GPS: ${if (preview.gpsStripped) "STRIPPED" else if (preview.redacted.hasRoute) "TRIMMED" else "OFF"}  |  " +
@@ -395,7 +417,7 @@ private fun CirclesTab(
                         shape = shape,
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Cancel", color = colors.ink)
+                        Text(daftString("common.cancel"), color = colors.ink)
                     }
                     Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                     Button(
@@ -403,7 +425,7 @@ private fun CirclesTab(
                         shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
-                        Text("Publish Redacted")
+                        Text(daftString("kmp.social.publishRedacted"))
                     }
                 }
             }
@@ -413,11 +435,11 @@ private fun CirclesTab(
     // Circle posts & comments
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Circle Feed")
+            DaftSectionHeader(daftString("cfeed.circles"))
             if (state.circlePosts.isEmpty()) {
                 DaftEmptyState(
-                    title = "No posts yet",
-                    message = "Outbound posts always pass through redactForShare before encrypting.",
+                    title = daftString("kmp.social.noPostsYet"),
+                    message = daftString("kmp.social.outboundPostsAlwaysPass"),
                     icon = DaftIcons.ChatBubble,
                 )
             } else {
@@ -444,7 +466,7 @@ private fun CirclesTab(
                             Text(post.note, style = MaterialTheme.typography.bodySmall, color = colors.muted)
                         }
                         Text(
-                            text = if (post.hasRoute) "Route attached (trimmed)" else "GPS hidden",
+                            text = if (post.hasRoute) daftString("kmp.social.routeAttachedTrimmed") else daftString("kmp.social.gpsHidden"),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
@@ -466,7 +488,7 @@ private fun CirclesTab(
                                 onValueChange = { commentDraft = it },
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
-                                placeholder = { Text("Add comment", color = colors.muted) },
+                                placeholder = { Text(daftString("kmp.social.addComment"), color = colors.muted) },
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = colors.ink,
                                     unfocusedTextColor = colors.ink,
@@ -484,7 +506,7 @@ private fun CirclesTab(
                                 shape = shape,
                                 border = BorderStroke(1.dp, colors.borderControl),
                             ) {
-                                Text("Reply", color = colors.ink)
+                                Text(daftString("kmp.social.reply"), color = colors.ink)
                             }
                         }
                     }
@@ -499,7 +521,6 @@ private fun CirclesTab(
 private fun FollowingTab(
     state: SocialUiState,
     onIntent: (SocialIntent) -> Unit,
-    onScanQrRequest: () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
@@ -509,10 +530,7 @@ private fun FollowingTab(
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
-                title = "Following (kind 30000)",
-                trailing = {
-                    DaftPillToggle("Scan", false, onScanQrRequest, icon = DaftIcons.Sensors)
-                },
+                title = daftString("kmp.social.followingKind30000"),
             )
             OutlinedTextField(
                 value = pubkeyInput,
@@ -537,7 +555,7 @@ private fun FollowingTab(
                     onValueChange = { labelInput = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("Label (optional)", color = colors.muted) },
+                    placeholder = { Text(daftString("kmp.social.labelOptional"), color = colors.muted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -556,14 +574,14 @@ private fun FollowingTab(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Follow")
+                    Text(daftString("follow.follow"))
                 }
             }
 
             if (state.follows.isEmpty()) {
                 DaftEmptyState(
-                    title = "Not following anyone",
-                    message = "Add peers by npub or hex key to discover their NIP-65 relays.",
+                    title = daftString("kmp.social.notFollowingAnyone"),
+                    message = daftString("kmp.social.addPeersByNpub"),
                     icon = DaftIcons.List,
                 )
             } else {
@@ -582,7 +600,7 @@ private fun FollowingTab(
                             )
                         }
                         IconButton(onClick = { onIntent(SocialIntent.UnfollowPeer(f.pubkey)) }) {
-                            Icon(DaftIcons.Delete, contentDescription = "Unfollow", tint = colors.muted, modifier = Modifier.size(18.dp))
+                            Icon(DaftIcons.Delete, contentDescription = daftString("follow.unfollow"), tint = colors.muted, modifier = Modifier.size(18.dp))
                         }
                     }
                     if (idx < state.follows.lastIndex) HorizontalDivider(color = colors.line)
@@ -599,11 +617,11 @@ private fun ChallengesTab(state: SocialUiState) {
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Challenges & Standings")
+            DaftSectionHeader(daftString("kmp.social.challengesStandings"))
             if (state.challenges.isEmpty()) {
                 DaftEmptyState(
-                    title = "No active challenges",
-                    message = "Open a daftfit://challenge link or build one in Challenge Studio.",
+                    title = daftString("kmp.social.noActiveChallenges"),
+                    message = daftString("kmp.social.openADaftfitChallenge"),
                     icon = DaftIcons.StarFill,
                 )
             } else {
@@ -674,13 +692,13 @@ private fun StudioTab(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Challenge Studio Builder")
+            DaftSectionHeader(daftString("kmp.social.challengeStudioBuilder"))
             OutlinedTextField(
                 value = d.title,
                 onValueChange = { v -> onIntent(SocialIntent.UpdateStudioDraft { it.copy(title = v) }) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Challenge Title") },
+                label = { Text(daftString("kmp.social.challengeTitle")) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -694,7 +712,7 @@ private fun StudioTab(
                     onValueChange = { v -> onIntent(SocialIntent.UpdateStudioDraft { it.copy(targetValue = v) }) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    label = { Text("Target") },
+                    label = { Text(daftString("ride.target")) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -707,7 +725,7 @@ private fun StudioTab(
                     onValueChange = { v -> onIntent(SocialIntent.UpdateStudioDraft { it.copy(durationSec = v) }) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    label = { Text("Duration (s)") },
+                    label = { Text(daftString("kmp.social.durationS")) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -721,7 +739,7 @@ private fun StudioTab(
                 onValueChange = { v -> onIntent(SocialIntent.UpdateStudioDraft { it.copy(noteText = v) }) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
-                label = { Text("Note") },
+                label = { Text(daftString("kmp.social.note")) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -740,7 +758,7 @@ private fun StudioTab(
                 ) {
                     Icon(DaftIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Validate Bundle")
+                    Text(daftString("kmp.social.validateBundle"))
                 }
             }
             if (d.previewJson != null) {
@@ -774,13 +792,13 @@ private fun ClubsTab(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Clubs")
+            DaftSectionHeader(daftString("kmp.social.clubs"))
             OutlinedTextField(
                 value = clubPk,
                 onValueChange = { clubPk = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text("Club npub or hex pubkey", color = colors.muted) },
+                placeholder = { Text(daftString("kmp.social.clubNpubOrHex"), color = colors.muted) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -798,7 +816,7 @@ private fun ClubsTab(
                     onValueChange = { clubName = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("Club name", color = colors.muted) },
+                    placeholder = { Text(daftString("kmp.social.clubName"), color = colors.muted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -817,13 +835,13 @@ private fun ClubsTab(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Add")
+                    Text(daftString("bikes.add"))
                 }
             }
             if (state.clubs.isEmpty()) {
                 DaftEmptyState(
-                    title = "No clubs followed",
-                    message = "Add clubs to mark their challenges as CURATED.",
+                    title = daftString("kmp.social.noClubsFollowed"),
+                    message = daftString("kmp.social.addClubsToMark"),
                     icon = DaftIcons.Home,
                 )
             } else {
@@ -842,7 +860,7 @@ private fun ClubsTab(
                             )
                         }
                         IconButton(onClick = { onIntent(SocialIntent.RemoveClub(club.pubkey)) }) {
-                            Icon(DaftIcons.Delete, contentDescription = "Remove club", tint = colors.muted, modifier = Modifier.size(18.dp))
+                            Icon(DaftIcons.Delete, contentDescription = daftString("kmp.social.removeClub"), tint = colors.muted, modifier = Modifier.size(18.dp))
                         }
                     }
                     if (idx < state.clubs.lastIndex) HorizontalDivider(color = colors.line)
@@ -870,7 +888,7 @@ private fun LiveNowTab(
             ) {
                 Icon(DaftIcons.MyLocation, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                 Text(
-                    text = "Your live beacon defaults OFF every ride and stops automatically when the ride ends.",
+                    text = daftString("kmp.social.yourLiveBeaconDefaults"),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.ink,
                 )
@@ -880,11 +898,11 @@ private fun LiveNowTab(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Live Now (${state.liveRiders.size})")
+            DaftSectionHeader(daftString("kmp.you.liveNowN", mapOf("n" to "${state.liveRiders.size}")))
             if (state.liveRiders.isEmpty()) {
                 DaftEmptyState(
-                    title = "No live beacons active",
-                    message = "Circle members who explicitly enable their live beacon appear here.",
+                    title = daftString("kmp.social.noLiveBeaconsActive"),
+                    message = daftString("kmp.social.circleMembersWhoExplicitly"),
                     icon = DaftIcons.LocationOn,
                 )
             } else {
@@ -925,10 +943,23 @@ private fun LiveNowTab(
                         shape = shape,
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Open Profile", color = colors.ink)
+                        Text(daftString("kmp.social.openProfile"), color = colors.ink)
                     }
                 }
             }
         }
     }
 }
+
+/** The tab's name in the rider's language. */
+@Composable
+internal fun SocialTab.text(): String = daftString(
+    when (this) {
+        SocialTab.CIRCLES -> "you.circles"
+        SocialTab.FOLLOWING -> "follow.tabFollowing"
+        SocialTab.CHALLENGES -> "ch.list.title"
+        SocialTab.STUDIO -> "kmp.you.tab.studio"
+        SocialTab.CLUBS -> "kmp.social.clubs"
+        SocialTab.LIVE -> "kmp.you.liveNow"
+    },
+)

@@ -11,11 +11,17 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.text.font.FontWeight
 import fit.daft.ui.designsystem.DaftSwitchRow
 import fit.daft.ui.designsystem.DaftOverflowMenu
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.ui.designsystem.daftFocusRing
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import fit.daft.ui.designsystem.DaftMenuItem
 import fit.daft.ui.designsystem.DaftConfirm
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Switch
 import androidx.compose.foundation.selection.toggleable
@@ -183,7 +189,7 @@ fun SettingsContent(
         SettingsStatusBanner(state, onIntent)
         when (state.activeSection) {
             SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, onPickBackupFolder, onExportBackup, onImportBackup, autoBackupPassphraseSet)
-            SettingsSection.SYNC -> SyncAndPhoneLinkSection(state, onIntent, onScanQrRequest)
+            SettingsSection.SYNC -> SyncAndPhoneLinkSection(state, onIntent)
             SettingsSection.CONNECTORS -> ConnectorsAndAiSection(state, onIntent)
             SettingsSection.SHARING -> SharingAndBackgroundSection(state, onIntent, onOpenExternalUri, onOpenPrivacy)
             SettingsSection.RIDE -> RideAndVoiceSection(state, onIntent, coachVoices, onPreviewVoice, onOpenDevices)
@@ -217,7 +223,9 @@ fun SettingsContent(
             }
             VerticalDivider(color = colors.line)
             Column(
-                modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(pad),
+                modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(pad)
+                    .wrapContentWidth(Alignment.Start)
+                    .widthIn(max = DaftThemeTokens.sizes.formMax),
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
             ) {
                 Text(daftString(state.activeSection.labelKey), style = MaterialTheme.typography.titleLarge, color = colors.ink)
@@ -267,9 +275,9 @@ private fun SettingsStatusBanner(state: SettingsUiState, onIntent: (SettingsInte
     val colors = DaftThemeTokens.colors
     if (state.errorMessage != null) {
         DaftErrorState(
-            title = "Error",
+            title = daftString("kmp.settings.error"),
             message = state.errorMessage,
-            retryLabel = "Dismiss",
+            retryLabel = daftString("kmp.common.dismiss"),
             onRetry = { onIntent(SettingsIntent.DismissStatus) },
         )
     } else if (state.statusMessage != null) {
@@ -307,6 +315,7 @@ private fun SettingsSectionRow(
             .heightIn(min = if (showHint) 56.dp else 48.dp)
             .clip(shape)
             .background(if (selected) colors.surface2 else Color.Transparent, shape)
+            .daftFocusRing(shape)
             .selectable(selected = selected, role = if (showHint) Role.Button else Role.Tab, onClick = onClick)
             .padding(horizontal = DaftThemeTokens.spacing.s2, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -344,7 +353,7 @@ private fun AccountAndBackupsSection(
     if (state.quarantinedKeys.isNotEmpty()) {
         DaftCard(borderColor = colors.warnFill) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                DaftSectionHeader("Vault Quarantine Warning")
+                DaftSectionHeader(daftString("kmp.settings.vaultQuarantineWarning"))
                 Text(
                     text = "${state.quarantinedKeys.size} unopenable sealed key record(s) quarantined (.unopened.*). Nothing was deleted.",
                     style = MaterialTheme.typography.bodySmall,
@@ -358,7 +367,7 @@ private fun AccountAndBackupsSection(
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
             DaftSectionHeader(daftString("settings.accountBackup"))
             Text(
-                text = "Vault: ${state.vaultStatus.name}  |  Archived keys (.replaced): ${state.replacedArchiveCount}",
+                text = daftString("kmp.settings.vaultLine", mapOf("status" to state.vaultStatus.name, "n" to "${state.replacedArchiveCount}")),
                 style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                 color = colors.muted,
             )
@@ -368,9 +377,9 @@ private fun AccountAndBackupsSection(
                     horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    DaftQrMatrix(matrix = remember(state.npub) { runCatching { qrModules(QrCode.qrMatrix(state.npub)) }.getOrNull() }, contentDescription = "Public key QR code", size = 128.dp)
+                    DaftQrMatrix(matrix = remember(state.npub) { runCatching { qrModules(QrCode.qrMatrix(state.npub)) }.getOrNull() }, contentDescription = daftString("kmp.settings.publicKeyQrCode"), size = 128.dp)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("PUBLIC KEY (NPUB)", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                        Text(daftString("kmp.settings.publicKeyNpub"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
                         Text(
                             text = state.npub,
                             style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
@@ -381,7 +390,7 @@ private fun AccountAndBackupsSection(
             }
 
             HorizontalDivider(color = colors.line)
-            Text("EXPORT ENCRYPTED KEY (NIP-49)", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+            Text(daftString("kmp.settings.exportEncryptedKeyNip"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
@@ -393,7 +402,7 @@ private fun AccountAndBackupsSection(
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    placeholder = { Text("Passphrase", color = colors.muted) },
+                    placeholder = { Text(daftString("rider.passphrase"), color = colors.muted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -409,7 +418,7 @@ private fun AccountAndBackupsSection(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Export")
+                    Text(daftString("kmp.settings.export"))
                 }
             }
 
@@ -432,7 +441,7 @@ private fun AccountAndBackupsSection(
                         shape = shape,
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Clear From Screen", color = colors.ink)
+                        Text(daftString("kmp.settings.clearFromScreen"), color = colors.ink)
                     }
                 }
             }
@@ -444,7 +453,7 @@ private fun AccountAndBackupsSection(
             ) {
                 Icon(DaftIcons.LockOpen, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Recover Account", color = colors.ink)
+                Text(daftString("rider.recoverAccount"), color = colors.ink)
             }
         }
     }
@@ -466,21 +475,25 @@ private fun AccountAndBackupsSection(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Encrypted .daftbackup")
+            DaftSectionHeader(daftString("kmp.settings.encryptedDaftbackup"))
             Text(
-                text = "Folder: ${state.backup.folderLabel ?: "Not selected"}  |  " +
-                    "Schedule: ${if (state.backup.enabled) "Every ${state.backup.intervalHours}h" else "Manual"}",
+                text = daftString(
+                    "kmp.settings.folderLine",
+                    mapOf(
+                        "folder" to (state.backup.folderLabel ?: daftString("kmp.settings.notSelected")),
+                        "schedule" to if (state.backup.enabled) {
+                            daftString("kmp.settings.everyHours", mapOf("h" to "${state.backup.intervalHours}"))
+                        } else {
+                            daftString("kmp.settings.manual")
+                        },
+                    ),
+                ),
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = colors.muted,
             )
             if (state.backup.enabled) {
                 Text(
-                    text = if (autoBackupPassphraseSet) {
-                        "Auto backup is using the passphrase you entered this session. It is forgotten when the app closes."
-                    } else {
-                        "Auto backup is paused: it needs a passphrase, which DAFT.fit never saves. " +
-                            "Export a backup with \"Use for auto backup\" on to resume it until the app closes."
-                    },
+                    text = daftString(if (autoBackupPassphraseSet) "kmp.settings.autoBackupOn" else "kmp.settings.autoBackupPaused"),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (autoBackupPassphraseSet) colors.muted else colors.warnFill,
                 )
@@ -497,7 +510,7 @@ private fun AccountAndBackupsSection(
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Auto backup", style = MaterialTheme.typography.bodyMedium, color = colors.ink, modifier = Modifier.weight(1f))
+                Text(daftString("kmp.settings.autoBackup"), style = MaterialTheme.typography.bodyMedium, color = colors.ink, modifier = Modifier.weight(1f))
                 Switch(checked = state.backup.enabled, onCheckedChange = null)
             }
             // The three actions wrap onto a second line on a narrow phone instead of squeezing.
@@ -510,13 +523,13 @@ private fun AccountAndBackupsSection(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Export Backup", maxLines = 1)
+                    Text(daftString("kmp.settings.exportBackup"), maxLines = 1)
                 }
                 OutlinedButton(onClick = onPickBackupFolder, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-                    Text("Pick Folder", color = colors.ink, maxLines = 1)
+                    Text(daftString("kmp.settings.pickFolder"), color = colors.ink, maxLines = 1)
                 }
                 OutlinedButton(onClick = { passphraseMode = BackupPassphraseMode.IMPORT }, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-                    Text("Restore", color = colors.ink, maxLines = 1)
+                    Text(daftString("backup.restoreBtn"), color = colors.ink, maxLines = 1)
                 }
             }
         }
@@ -527,19 +540,14 @@ private fun AccountAndBackupsSection(
 private fun SyncAndPhoneLinkSection(
     state: SettingsUiState,
     onIntent: (SettingsIntent) -> Unit,
-    onScanQrRequest: () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(
-                title = "PhoneLink (pairing-v2)",
-                trailing = {
-                    DaftPillToggle("Scan QR", false, onScanQrRequest, icon = DaftIcons.Sensors)
-                },
-            )
+            // Scanning a phone's code uses the one Scan QR button in the You header.
+            DaftSectionHeader(title = daftString("kmp.settings.phoneLink"))
             val pairing = state.pairingInfo
             if (pairing != null) {
                 Row(
@@ -547,9 +555,9 @@ private fun SyncAndPhoneLinkSection(
                     horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    DaftQrMatrix(matrix = remember(pairing.uri) { runCatching { qrModules(QrCode.qrMatrix(pairing.uri)) }.getOrNull() }, contentDescription = "Pairing QR code", size = 144.dp)
+                    DaftQrMatrix(matrix = remember(pairing.uri) { runCatching { qrModules(QrCode.qrMatrix(pairing.uri)) }.getOrNull() }, contentDescription = daftString("kmp.settings.pairingQrCode"), size = 144.dp)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("VERIFICATION CODE", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                        Text(daftString("kmp.settings.verificationCode"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
                         Text(
                             text = pairing.verificationCode,
                             style = DaftNumericStyles.tile(DaftThemeTokens.displayFont),
@@ -565,8 +573,8 @@ private fun SyncAndPhoneLinkSection(
                 }
             } else {
                 DaftEmptyState(
-                    title = "Pairing idle",
-                    message = "Start the PhoneLink host or scan a daftfit://pair QR code from your phone.",
+                    title = daftString("kmp.settings.pairingIdle"),
+                    message = daftString("kmp.settings.startThePhonelinkHost"),
                     icon = DaftIcons.Sensors,
                 )
             }
@@ -575,9 +583,9 @@ private fun SyncAndPhoneLinkSection(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Paired Devices (${state.pairedPhones.size})")
+            DaftSectionHeader(daftString("kmp.settings.pairedN", mapOf("n" to "${state.pairedPhones.size}")))
             if (state.pairedPhones.isEmpty()) {
-                Text("No paired phones or computers.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                Text(daftString("kmp.settings.noPairedPhonesOr"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
             } else {
                 state.pairedPhones.forEachIndexed { idx, phone ->
                     Row(
@@ -598,7 +606,7 @@ private fun SyncAndPhoneLinkSection(
                             shape = shape,
                             border = BorderStroke(1.dp, colors.danger),
                         ) {
-                            Text("Forget", color = colors.danger)
+                            Text(daftString("devices.forget"), color = colors.danger)
                         }
                     }
                     if (idx < state.pairedPhones.lastIndex) HorizontalDivider(color = colors.line)
@@ -610,10 +618,10 @@ private fun SyncAndPhoneLinkSection(
     // Pending Sign Requests Queue
     DaftCard(borderColor = if (state.pendingSignRequests.any { it.claimMismatch }) colors.danger else colors.line) {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Pending Sign Requests (${state.pendingSignRequests.size})")
+            DaftSectionHeader(daftString("kmp.settings.pendingSignN", mapOf("n" to "${state.pendingSignRequests.size}")))
             if (state.pendingSignRequests.isEmpty()) {
                 Text(
-                    text = "Incoming signing requests are always re-graded locally before approval.",
+                    text = daftString("kmp.settings.incomingSigningRequestsAre"),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                 )
@@ -655,7 +663,7 @@ fun SignRequestCard(
             )
             if (item.claimMismatch) {
                 Text(
-                    text = "CLAIM MISMATCH",
+                    text = daftString("kmp.settings.claimMismatch"),
                     style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                     color = colors.danger,
                 )
@@ -675,7 +683,7 @@ fun SignRequestCard(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             OutlinedButton(onClick = onReject, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-                Text("Reject", color = colors.ink)
+                Text(daftString("kmp.settings.reject"), color = colors.ink)
             }
             Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
             Button(
@@ -683,7 +691,7 @@ fun SignRequestCard(
                 shape = shape,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
             ) {
-                Text("Approve & Sign")
+                Text(daftString("kmp.settings.approveSign"))
             }
         }
     }
@@ -702,9 +710,9 @@ private fun ConnectorsAndAiSection(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Garmin Personal API")
+            DaftSectionHeader(daftString("connectors.garminTitle"))
             Text(
-                text = "Status: ${state.garmin.stateLabel}${state.garmin.lastError?.let { " ($it)" }.orEmpty()}",
+                text = daftString("kmp.settings.status", mapOf("s" to state.garmin.stateLabel)) + state.garmin.lastError?.let { " ($it)" }.orEmpty(),
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = if (state.garmin.connected) colors.goodFill else colors.muted,
             )
@@ -714,7 +722,7 @@ private fun ConnectorsAndAiSection(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
-                placeholder = { Text("Sealed API Key (never stored in KV)", color = colors.muted) },
+                placeholder = { Text(daftString("kmp.settings.sealedApiKeyNever"), color = colors.muted) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -739,7 +747,7 @@ private fun ConnectorsAndAiSection(
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader("intervals.icu")
             Text(
-                text = "Status: ${state.intervals.stateLabel}${state.intervals.lastError?.let { " ($it)" }.orEmpty()}",
+                text = daftString("kmp.settings.status", mapOf("s" to state.intervals.stateLabel)) + state.intervals.lastError?.let { " ($it)" }.orEmpty(),
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = if (state.intervals.connected) colors.goodFill else colors.muted,
             )
@@ -750,7 +758,7 @@ private fun ConnectorsAndAiSection(
                     modifier = Modifier.weight(2f),
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    placeholder = { Text("API Key (sealed)", color = colors.muted) },
+                    placeholder = { Text(daftString("kmp.settings.apiKeySealed"), color = colors.muted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -763,7 +771,7 @@ private fun ConnectorsAndAiSection(
                     onValueChange = { intervalsAthlete = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    label = { Text("Athlete ID") },
+                    label = { Text(daftString("connectors.athleteId")) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -793,21 +801,21 @@ private fun ConnectorsAndAiSection(
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
-                title = "Local AI Access (MCP Socket)",
+                title = daftString("kmp.settings.localAiAccessMcp"),
                 trailing = {
                     if (state.aiAccessAvailable) {
-                        DaftPillToggle("New Grant", false, { onIntent(SettingsIntent.OpenCreateAiGrantDialog) }, icon = DaftIcons.Add)
+                        DaftPillToggle(daftString("kmp.settings.newGrant"), false, { onIntent(SettingsIntent.OpenCreateAiGrantDialog) }, icon = DaftIcons.Add)
                     }
                 },
             )
             if (!state.aiAccessAvailable) {
                 Text(
-                    text = "Local Unix-socket AI access is available on Desktop only.",
+                    text = daftString("kmp.settings.localUnixSocketAi"),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                 )
             } else if (state.aiGrants.isEmpty()) {
-                Text("No active AI grants.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                Text(daftString("kmp.settings.noActiveAiGrants"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
             } else {
                 state.aiGrants.forEachIndexed { idx, grant ->
                     Row(
@@ -828,7 +836,7 @@ private fun ConnectorsAndAiSection(
                             shape = shape,
                             border = BorderStroke(1.dp, colors.danger),
                         ) {
-                            Text("Revoke", color = colors.danger)
+                            Text(daftString("computers.revoke"), color = colors.danger)
                         }
                     }
                     if (idx < state.aiGrants.lastIndex) HorizontalDivider(color = colors.line)
@@ -921,7 +929,7 @@ private fun SharingAndBackgroundSection(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Relays (NIP-65) & Blossom")
+            DaftSectionHeader(daftString("kmp.settings.relaysNip65Blossom"))
             Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = relayInput,
@@ -946,7 +954,7 @@ private fun SharingAndBackgroundSection(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Add")
+                    Text(daftString("bikes.add"))
                 }
             }
             state.relays.forEach { url ->
@@ -962,7 +970,7 @@ private fun SharingAndBackgroundSection(
                         modifier = Modifier.clickable { onOpenExternalUri(url) },
                     )
                     IconButton(onClick = { onIntent(SettingsIntent.RemoveRelay(url)) }) {
-                        Icon(DaftIcons.Delete, contentDescription = "Remove", tint = colors.muted, modifier = Modifier.size(16.dp))
+                        Icon(DaftIcons.Delete, contentDescription = daftString("common.remove"), tint = colors.muted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -992,7 +1000,7 @@ private fun SharingAndBackgroundSection(
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
-                    Text("Add")
+                    Text(daftString("bikes.add"))
                 }
             }
             state.blossomServers.forEach { url ->
@@ -1003,7 +1011,7 @@ private fun SharingAndBackgroundSection(
                 ) {
                     Text(url, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
                     IconButton(onClick = { onIntent(SettingsIntent.RemoveBlossomServer(url)) }) {
-                        Icon(DaftIcons.Delete, contentDescription = "Remove", tint = colors.muted, modifier = Modifier.size(16.dp))
+                        Icon(DaftIcons.Delete, contentDescription = daftString("common.remove"), tint = colors.muted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1023,7 +1031,7 @@ private fun SharingAndBackgroundSection(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Notifications & Background Sync")
+            DaftSectionHeader(daftString("kmp.settings.notificationsBackgroundSync"))
             DaftSwitchRow(
                 label = daftString("bg.title"),
                 checked = state.bgSettings.on,
@@ -1060,20 +1068,24 @@ private fun ProfileGearAndAppearanceSection(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Rider Profile & Multi-Rider")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                state.profile.availableRiders.forEach { rid ->
-                    DaftPillToggle(
-                        label = if (rid == "default") "default (store.db)" else rid,
-                        selected = state.profile.riderId == rid,
-                        onClick = { onSwitchRider(rid) },
+            DaftSectionHeader(daftString("kmp.settings.riderProfile"))
+            val defaultRider = daftString("kmp.settings.defaultRider")
+            if (state.profile.availableRiders.size > 1) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(daftString("kmp.settings.rider"), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                    DaftChipSelect(
+                        options = state.profile.availableRiders,
+                        selected = state.profile.riderId,
+                        onSelect = onSwitchRider,
+                        labelOf = { if (it == "default") defaultRider else it },
+                        contentDescription = daftString("kmp.settings.rider"),
                     )
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(value = ftpText, onValueChange = { ftpText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("FTP (W)") })
-                OutlinedTextField(value = wprimeText, onValueChange = { wprimeText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("W' (J)") })
-                OutlinedTextField(value = weightText, onValueChange = { weightText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Weight (kg)") })
+                OutlinedTextField(value = ftpText, onValueChange = { ftpText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.ftpW")) })
+                OutlinedTextField(value = wprimeText, onValueChange = { wprimeText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.wprimeJ")) })
+                OutlinedTextField(value = weightText, onValueChange = { weightText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.weightKg")) })
             }
             Button(
                 onClick = {
@@ -1090,7 +1102,7 @@ private fun ProfileGearAndAppearanceSection(
                 shape = shape,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
             ) {
-                Text("Save Thresholds")
+                Text(daftString("kmp.settings.saveThresholds"))
             }
         }
     }
@@ -1098,28 +1110,42 @@ private fun ProfileGearAndAppearanceSection(
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
-                title = "Bikes & Shoes",
+                title = daftString("kmp.settings.bikesShoes"),
                 trailing = {
-                    DaftPillToggle("Add Bike", false, { onIntent(SettingsIntent.OpenGearEditor(isBike = true)) }, icon = DaftIcons.Add)
-                    DaftPillToggle("Add Shoe", false, { onIntent(SettingsIntent.OpenGearEditor(isBike = false)) }, icon = DaftIcons.Add)
+                    val addLabel = daftString("bikes.add")
+                    val addGear = daftString("kmp.settings.addGear")
+                    DaftOverflowMenu(
+                        items = listOf(
+                            DaftMenuItem(daftString("bikes.addBike"), icon = DaftIcons.Add) { onIntent(SettingsIntent.OpenGearEditor(isBike = true)) },
+                            DaftMenuItem(daftString("shoes.addShoe"), icon = DaftIcons.Add) { onIntent(SettingsIntent.OpenGearEditor(isBike = false)) },
+                        ),
+                        contentDescription = addGear,
+                        anchor = { open ->
+                            TextButton(onClick = open, modifier = Modifier.heightIn(min = 48.dp).daftFocusRing().semantics { contentDescription = addGear }) {
+                                Icon(DaftIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(addLabel)
+                            }
+                        },
+                    )
                 },
             )
             state.bikes.forEach { bike ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f).clickable { onIntent(SettingsIntent.OpenGearEditor(true, bike.id)) }) {
                         Text(
-                            text = bike.name + if (bike.isDefault) " (Default)" else "",
+                            text = if (bike.isDefault) daftString("kmp.settings.defaultSuffix", mapOf("name" to bike.name)) else bike.name,
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.ink,
                         )
                         Text(
-                            text = "${bike.type}  |  Service: ${bike.serviceKm?.toInt() ?: "--"} km",
+                            text = daftString("kmp.settings.bikeLine", mapOf("type" to bike.type, "km" to (bike.serviceKm?.toInt()?.toString() ?: "--"))),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
                     }
                     IconButton(onClick = { onIntent(SettingsIntent.DeleteBike(bike.id)) }) {
-                        Icon(DaftIcons.Delete, contentDescription = "Delete bike", tint = colors.muted, modifier = Modifier.size(16.dp))
+                        Icon(DaftIcons.Delete, contentDescription = daftString("kmp.settings.deleteBike"), tint = colors.muted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1128,18 +1154,18 @@ private fun ProfileGearAndAppearanceSection(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f).clickable { onIntent(SettingsIntent.OpenGearEditor(false, shoe.id)) }) {
                         Text(
-                            text = shoe.name + if (shoe.isDefault) " (Default)" else "",
+                            text = if (shoe.isDefault) daftString("kmp.settings.defaultSuffix", mapOf("name" to shoe.name)) else shoe.name,
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.ink,
                         )
                         Text(
-                            text = "${shoe.brand ?: "Running"}  |  Retire: ${(shoe.retireMeters / 1000.0).toInt()} km",
+                            text = daftString("kmp.settings.shoeLine", mapOf("brand" to (shoe.brand ?: daftString("kmp.settings.running")), "km" to "${(shoe.retireMeters / 1000.0).toInt()}")),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
                     }
                     IconButton(onClick = { onIntent(SettingsIntent.DeleteShoe(shoe.id)) }) {
-                        Icon(DaftIcons.Delete, contentDescription = "Delete shoe", tint = colors.muted, modifier = Modifier.size(16.dp))
+                        Icon(DaftIcons.Delete, contentDescription = daftString("kmp.settings.deleteShoe"), tint = colors.muted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1148,19 +1174,29 @@ private fun ProfileGearAndAppearanceSection(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("settings.language") + " & " + daftString("settings.theme"))
-            DaftSegmentedControl(
-                options = DaftLocale.entries,
-                selected = state.locale,
-                onSelect = { onIntent(SettingsIntent.SelectLocale(it)) },
-                labelOf = { it.label },
-                modifier = Modifier.fillMaxWidth(),
+            DaftSectionHeader(daftString("kmp.settings.languageTheme"))
+            val languageLabel = daftString("settings.language")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(languageLabel, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                DaftChipSelect(
+                    options = DaftLocale.entries,
+                    selected = state.locale,
+                    onSelect = { onIntent(SettingsIntent.SelectLocale(it)) },
+                    labelOf = { it.label },
+                    contentDescription = languageLabel,
+                )
+            }
+            val themeLabels = mapOf(
+                DaftThemeMode.DARK to daftString("setup.theme.dark"),
+                DaftThemeMode.LIGHT to daftString("setup.theme.light"),
+                DaftThemeMode.SYSTEM to daftString("kmp.theme.system"),
+                DaftThemeMode.OUTDOOR to daftString("kmp.theme.outdoor"),
             )
             DaftSegmentedControl(
                 options = DaftThemeMode.entries,
                 selected = state.themeMode,
                 onSelect = { onIntent(SettingsIntent.SelectThemeMode(it)) },
-                labelOf = { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } },
+                labelOf = { themeLabels.getValue(it) },
                 modifier = Modifier.fillMaxWidth(),
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1170,7 +1206,8 @@ private fun ProfileGearAndAppearanceSection(
                     Box(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
-                            .clickable { onIntent(SettingsIntent.SelectSeedColor(argb)) },
+                            .daftFocusRing(RoundedCornerShape(DaftThemeTokens.radii.pill))
+                            .selectable(selected = isSelected, role = Role.RadioButton) { onIntent(SettingsIntent.SelectSeedColor(argb)) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(
@@ -1181,7 +1218,9 @@ private fun ProfileGearAndAppearanceSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(argb)))
+                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(argb)), contentAlignment = Alignment.Center) {
+                                if (isSelected) Icon(DaftIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            }
                             Text(label, style = MaterialTheme.typography.labelMedium, color = colors.ink)
                         }
                     }
@@ -1205,7 +1244,7 @@ private fun RideAndVoiceSection(
     val imperial = daftString("kmp.units.imperial")
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("Ride Behaviour")
+            DaftSectionHeader(daftString("settings.rideBehaviour"))
             SettingRow(daftString("settings.units")) {
                 DaftSegmentedControl(
                     options = listOf("metric", "imperial"),

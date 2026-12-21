@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,9 @@ import fit.daft.feature.ride.layout.RideScreenConfig
 import fit.daft.feature.ride.layout.RideTileCatalog
 import fit.daft.feature.ride.layout.RideTilePlacement
 import fit.daft.feature.ride.layout.RideTileSize
+import fit.daft.ui.designsystem.i18n.daftString
+import fit.daft.ui.designsystem.daftFocusRing
+import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftDialog
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftPillToggle
@@ -58,11 +62,11 @@ fun LayoutEditorDialog(
     val available = RideTileCatalog.TILES.filterNot { it.id in activeIds }
 
     DaftDialog(
-        title = "Layout · ${screen.name} (${sizeClass.name.lowercase()})",
+        title = daftString("kmp.layout.title", mapOf("name" to screen.name, "size" to sizeClass.name.lowercase())),
         onDismissRequest = onDismiss,
-        confirmLabel = "Done",
+        confirmLabel = daftString("ride.done"),
         onConfirm = onDismiss,
-        dismissLabel = "Reset",
+        dismissLabel = daftString("ride.reset"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -74,11 +78,11 @@ fun LayoutEditorDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DaftSectionHeader(
-                    title = "Active Tiles (${screen.tiles.size})",
+                    title = daftString("kmp.layout.activeTiles", mapOf("n" to "${screen.tiles.size}")),
                     modifier = Modifier.weight(1f),
                 )
                 DaftPillToggle(
-                    label = "Reset Default",
+                    label = daftString("kmp.ride.resetDefault"),
                     selected = false,
                     onClick = onResetDefault,
                 )
@@ -97,11 +101,7 @@ fun LayoutEditorDialog(
                         canMoveDown = index < screen.tiles.lastIndex,
                         onMoveUp = { onMoveTile(index, index - 1) },
                         onMoveDown = { onMoveTile(index, index + 1) },
-                        onCycleSize = {
-                            val def = RideTileCatalog.find(placement.id) ?: return@EditorTileRow
-                            val cur = RideTileSize.fromWire(placement.size) ?: def.defaultSize
-                            onCycleTileSize(placement.id, cur.next(def.sizes))
-                        },
+                        onSetSize = { size -> onCycleTileSize(placement.id, size) },
                         onRemove = { onRemoveTile(placement.id) },
                     )
                 }
@@ -109,7 +109,7 @@ fun LayoutEditorDialog(
 
             if (available.isNotEmpty()) {
                 Spacer(Modifier.height(spacing.s1))
-                DaftSectionHeader(title = "Add Tile")
+                DaftSectionHeader(title = daftString("kmp.ride.addTile"))
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -138,7 +138,7 @@ fun LayoutEditorDialog(
                             )
                             Icon(
                                 imageVector = DaftIcons.Add,
-                                contentDescription = "Add ${def.fallbackLabel}",
+                                contentDescription = daftString("kmp.layout.addTile", mapOf("name" to def.fallbackLabel)),
                                 tint = colors.accent,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -157,63 +157,46 @@ private fun EditorTileRow(
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onCycleSize: () -> Unit,
+    onSetSize: (RideTileSize) -> Unit,
     onRemove: () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     val def = RideTileCatalog.find(placement.id)
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
-    Row(
+    val sizes = def?.sizes.orEmpty()
+    val current = RideTileSize.fromWire(placement.size) ?: def?.defaultSize
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(colors.surface2, shape)
             .border(1.dp, colors.line, shape)
-            .padding(horizontal = DaftThemeTokens.spacing.s2, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(start = DaftThemeTokens.spacing.s2, bottom = 6.dp),
     ) {
-        Text(
-            text = def?.fallbackLabel ?: placement.id,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Box(
-            modifier = Modifier
-                .clip(shape)
-                .background(colors.surface, shape)
-                .border(1.dp, colors.borderControl, shape)
-                .clickable(onClick = onCycleSize)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = placement.size.uppercase(),
-                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                text = def?.fallbackLabel ?: placement.id,
+                style = MaterialTheme.typography.bodyMedium,
                 color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            SmallIconButton(DaftIcons.SkipPrevious, daftString("kmp.layout.moveUp"), canMoveUp, onClick = onMoveUp)
+            SmallIconButton(DaftIcons.ChevronRight, daftString("kmp.layout.moveDown"), canMoveDown, onClick = onMoveDown)
+            SmallIconButton(DaftIcons.Delete, daftString("kmp.layout.remove"), true, tintDanger = true, onClick = onRemove)
+        }
+        // S / M / L instead of a cycle button: every size the tile allows, one tap each.
+        if (sizes.size > 1 && current != null) {
+            val labels = mapOf(RideTileSize.SMALL to "S", RideTileSize.WIDE to "M", RideTileSize.LARGE to "L")
+            DaftSegmentedControl(
+                options = sizes,
+                selected = current,
+                onSelect = onSetSize,
+                labelOf = { labels.getValue(it) },
+                modifier = Modifier.padding(end = DaftThemeTokens.spacing.s2).width(180.dp),
             )
         }
-        SmallIconButton(
-            icon = DaftIcons.SkipPrevious,
-            contentDescription = "Move up",
-            enabled = canMoveUp,
-            onClick = onMoveUp,
-        )
-        SmallIconButton(
-            icon = DaftIcons.ChevronRight,
-            contentDescription = "Move down",
-            enabled = canMoveDown,
-            onClick = onMoveDown,
-        )
-        SmallIconButton(
-            icon = DaftIcons.Delete,
-            contentDescription = "Remove tile",
-            enabled = true,
-            tintDanger = true,
-            onClick = onRemove,
-        )
     }
 }
 
@@ -233,7 +216,8 @@ private fun SmallIconButton(
     }
     Box(
         modifier = Modifier
-            .size(28.dp)
+            .size(48.dp)
+            .daftFocusRing(RoundedCornerShape(DaftThemeTokens.radii.small))
             .clip(RoundedCornerShape(DaftThemeTokens.radii.small))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,

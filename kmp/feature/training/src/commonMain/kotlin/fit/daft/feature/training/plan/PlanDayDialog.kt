@@ -1,5 +1,6 @@
 package fit.daft.feature.training.plan
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,7 +68,7 @@ fun PlanDayDialog(
     DaftDialog(
         title = day,
         onDismissRequest = onDismiss,
-        confirmLabel = "Close",
+        confirmLabel = daftString("common.close"),
         onConfirm = onDismiss,
     ) {
         Column(
@@ -75,7 +76,7 @@ fun PlanDayDialog(
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
             if (entries.isNotEmpty()) {
-                DaftSectionHeader(title = "Planned (${entries.size})")
+                DaftSectionHeader(title = daftString("kmp.plan.plannedN", mapOf("n" to "${entries.size}")))
                 for (entry in entries) {
                     val status = if (entry.workout != null) Plan.planStatus(entry, today) else "event"
                     val isIntervals = entry.origin == "intervals"
@@ -105,7 +106,7 @@ fun PlanDayDialog(
                                     if (isIntervals) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Icon(DaftIcons.Intervals, contentDescription = "intervals.icu", tint = colors.brandIntervals, modifier = Modifier.size(12.dp))
-                                            Text("INTERVALS", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.brandIntervals)
+                                            Text(daftString("analysis.intervals").uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.brandIntervals)
                                         }
                                     }
                                 }
@@ -118,7 +119,7 @@ fun PlanDayDialog(
                                 ) {
                                     Icon(DaftIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Start")
+                                    Text(daftString("kmp.common.start"))
                                 }
                             }
                         }
@@ -139,7 +140,7 @@ fun PlanDayDialog(
                                     shape = shape,
                                     border = BorderStroke(1.dp, colors.good),
                                 ) {
-                                    Text("Mark Done", color = colors.good)
+                                    Text(daftString("kmp.training.markDone"), color = colors.good)
                                 }
                             }
                             OutlinedButton(
@@ -147,7 +148,7 @@ fun PlanDayDialog(
                                 shape = shape,
                                 border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.6f)),
                             ) {
-                                Text("Remove", color = colors.danger)
+                                Text(daftString("common.remove"), color = colors.danger)
                             }
                         }
                     }
@@ -155,7 +156,7 @@ fun PlanDayDialog(
             }
 
             if (rides.isNotEmpty()) {
-                DaftSectionHeader(title = "Completed (${rides.size})")
+                DaftSectionHeader(title = daftString("kmp.plan.completedN", mapOf("n" to "${rides.size}")))
                 for (r in rides) {
                     val rowShape = RoundedCornerShape(DaftThemeTokens.radii.small)
                     Row(
@@ -176,7 +177,7 @@ fun PlanDayDialog(
                 }
             }
 
-            DaftSectionHeader(title = "Schedule Workout")
+            DaftSectionHeader(title = daftString("kmp.training.scheduleWorkout"))
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing.s1),
