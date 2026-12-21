@@ -2,6 +2,7 @@ package fit.daft.app.shared
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -319,10 +320,11 @@ private fun DaftAppContent(
 
         openRideId?.let { rideId ->
             LaunchedEffect(rider, rideId) { rider.analysis.load(rideId) }
-            Box(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
+            // The activity page sits outside the shell, so it measures its own width (it was always laid out as desktop).
+            BoxWithConstraints(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
                 AnalysisScreen(
                     controller = rider.analysis,
-                    windowSizeClass = forcedSizeClass ?: DaftWindowSizeClass.EXPANDED,
+                    windowSizeClass = forcedSizeClass ?: DaftWindowSizeClass.fromWidth(maxWidth),
                     onBack = { openRideId = null },
                     onShareRide = { id ->
                         ui.launch {

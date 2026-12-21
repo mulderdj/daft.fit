@@ -453,6 +453,8 @@ class RiderScope internal constructor(
         return recent.copy(
             activitiesImported = recent.activitiesImported + older.activitiesImported,
             wellnessDaysSaved = recent.wellnessDaysSaved + older.wellnessDaysSaved,
+            fitFilesMissing = recent.fitFilesMissing + older.fitFilesMissing,
+            fitProblem = recent.fitProblem ?: older.fitProblem,
         )
     }
 
@@ -471,7 +473,8 @@ class RiderScope internal constructor(
 
     private suspend fun syncGarmin(): String = garminSync().let { r ->
         refreshAfterSync()
-        "Garmin: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days"
+        "Garmin: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days" +
+            if (r.fitFilesMissing > 0) ". ${r.fitFilesMissing} without a .fit file (no map or charts): ${r.fitProblem}" else ""
     }
 
     private suspend fun syncIntervals(): String = intervalsSync().let { r ->
