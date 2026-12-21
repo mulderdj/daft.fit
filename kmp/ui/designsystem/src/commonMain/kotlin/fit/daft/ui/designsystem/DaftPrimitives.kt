@@ -9,6 +9,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -299,6 +302,7 @@ fun <T> DaftSegmentedControl(
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     Row(
         modifier = modifier
+            .height(IntrinsicSize.Min)
             .clip(shape)
             .background(colors.surface2, shape)
             .border(1.dp, colors.borderControl, shape)
@@ -318,6 +322,7 @@ fun <T> DaftSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .heightIn(min = 44.dp)
                     .clip(itemShape)
                     .background(fill, itemShape)
@@ -335,8 +340,11 @@ fun <T> DaftSegmentedControl(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else null,
                     color = ink,
-                    maxLines = 1,
+                    // A long label ("Plus recap") wraps to a second line rather than losing its end.
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = if (isSelected) 4.dp else 0.dp),
                 )
                 if (isSelected) {
                     Box(

@@ -71,23 +71,35 @@ fun PlanScreen(
             .padding(spacing.s3),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Plan",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink,
-            )
+        if (windowSizeClass == DaftWindowSizeClass.COMPACT) {
+            // Phone: the title, then Calendar / Library / Season full width underneath.
+            Text(text = "Plan", style = MaterialTheme.typography.titleLarge, color = colors.ink)
             DaftSegmentedControl(
                 options = PlanTab.entries,
                 selected = state.activeTab,
                 onSelect = { onIntent(PlanIntent.SelectTab(it)) },
                 labelOf = { it.label },
-                modifier = Modifier.width(if (windowSizeClass == DaftWindowSizeClass.COMPACT) 230.dp else 300.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Plan",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink,
+                )
+                DaftSegmentedControl(
+                    options = PlanTab.entries,
+                    selected = state.activeTab,
+                    onSelect = { onIntent(PlanIntent.SelectTab(it)) },
+                    labelOf = { it.label },
+                    modifier = Modifier.width(300.dp),
+                )
+            }
         }
 
         val banner = state.statusMessage ?: state.errorMessage

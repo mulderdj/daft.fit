@@ -121,6 +121,7 @@ class DevicesController(
             DevicesIntent.StartSpinDown -> startSpinDown()
             DevicesIntent.CancelSpinDown -> cancelSpinDown()
             DevicesIntent.CycleSpinDownReminder -> cycleSpinDownReminder()
+            is DevicesIntent.SetSpinDownReminder -> setSpinDownReminder(intent.every)
             DevicesIntent.DismissError -> _state.update { it.copy(errorMessage = null) }
         }
     }
@@ -293,9 +294,14 @@ class DevicesController(
 
     private fun cycleSpinDownReminder() {
         val trainerName = bleManager.controllable.connectedDeviceName.orEmpty()
+        setSpinDownReminder(SpinDown.nextSetting(SpinDown.resolveEntry(loadSpinDownEntry(), trainerName).every))
+    }
+
+    private fun setSpinDownReminder(every: Int) {
+        if (every !in SpinDown.STEPS) return
+        val trainerName = bleManager.controllable.connectedDeviceName.orEmpty()
         val cur = SpinDown.resolveEntry(loadSpinDownEntry(), trainerName)
-        val nextEvery = SpinDown.nextSetting(cur.every)
-        val updated = cur.copy(every = nextEvery)
+        val updated = cur.copy(every = every)
         persistSpinDownEntry(updated)
         _state.update {
             it.copy(

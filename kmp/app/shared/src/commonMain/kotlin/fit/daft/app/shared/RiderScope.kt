@@ -30,6 +30,12 @@ import fit.daft.feature.ride.RideController
 import fit.daft.feature.ride.RideIntent
 import fit.daft.feature.ride.layout.RideLayoutStore
 import fit.daft.feature.settings.SettingsController
+import fit.daft.feature.settings.CoachVoiceOption
+import fit.daft.feature.settings.RideBehaviourState
+import fit.daft.feature.social.PrivacyMatrixController
+import fit.daft.hardware.tts.TtsEngine
+import fit.daft.hardware.tts.TtsPriority
+import fit.daft.hardware.tts.TtsSpeakOptions
 import fit.daft.feature.social.SocialController
 import fit.daft.feature.social.SocialIntent
 import fit.daft.protocol.CertificatePin
@@ -83,6 +89,7 @@ import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
 import fit.daft.ui.designsystem.i18n.LocalizedPhraseProvider
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -340,7 +347,37 @@ class RiderScope internal constructor(
         aiGrantStore = services.aiGrantStore,
         onThemeChanged = onThemeChanged,
         onPowerMatchChanged = { enabled -> ride.dispatch(RideIntent.SetPowerMatchEnabled(enabled)) },
+        onRideBehaviourChanged = { applyRideBehaviour(it) },
     )
+
+    /** Who sees what (You > Privacy): reads and writes the rider's persisted share settings. */
+    val privacy: PrivacyMatrixController = PrivacyMatrixController(
+        save = { next -> sharePosts.setSettings(next).also { settings.setShareSettingsSnapshot(it) } },
+    )
+
+    private val tts: TtsEngine? = hardware.tts
+
+    /** Platform voices for the Voice Coach picker (empty where the platform has no TTS). */
+    fun coachVoices(): List<CoachVoiceOption> =
+        runCatching { tts?.voices().orEmpty().map { CoachVoiceOption(it.id, it.name.ifBlank { it.id }) } }.getOrDefault(emptyList())
+
+    /** Speaks a sample line with the chosen voice and tone (Settings > Voice Coach > Preview). */
+    fun previewCoachVoice(text: String, voiceId: String, tone: Int) {
+        val engine = tts ?: return
+        scope.launch { runCatching { engine.say(text, TtsSpeakOptions(priority = TtsPriority.HIGH, voice = voiceId, tone = tone)) } }
+    }
+
+    /** Pushes the saved Voice Coach / auto-pause choices into the ride (at start-up and on every change). */
+    fun applyRideBehaviour(b: RideBehaviourState) {
+        ride.applyRideBehaviour(chattiness = b.voiceCoachChattiness, tone = b.voiceCoachTone, voiceId = b.voiceId, autoPause = b.autoPauseMode)
+    }
+
+    /** Re-reads persisted share settings into the Privacy editor and Settings (after the vault opens). */
+    fun refreshShareSettings() {
+        val current = sharePosts.getSettings()
+        privacy.reload(current)
+        settings.setShareSettingsSnapshot(current)
+    }
 
     /**
      * Opens the rider's vault with the platform sealers. A first launch creates the identity

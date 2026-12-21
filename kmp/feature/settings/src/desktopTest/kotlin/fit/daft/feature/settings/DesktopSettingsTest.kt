@@ -64,4 +64,9 @@ class DesktopSettingsTest {
     fun syncOutlivesScreenScope() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runSyncOutlivesScreenScopeTest(rm.store("default"), rep)
     }
+
+    @Test
+    fun voiceCoachAndPowerMatchLink() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runVoiceCoachAndPowerMatchLinkTest(rm.store("default"), rep)
+    }
 }

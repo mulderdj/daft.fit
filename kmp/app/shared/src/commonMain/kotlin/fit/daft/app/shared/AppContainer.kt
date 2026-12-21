@@ -108,6 +108,8 @@ class AppContainer(
         scope.open()
         restoreUiPrefs(scope.store)
         runCatching { scope.settings.load() }
+        runCatching { scope.refreshShareSettings() }
+        runCatching { scope.applyRideBehaviour(scope.settings.state.value.rideBehaviour) }
         runCatching { scope.social.refresh() }
         runCatching { scope.feed.refresh() }
         runCatching { scope.plan.refresh() }

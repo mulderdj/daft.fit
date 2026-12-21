@@ -1,5 +1,9 @@
 package fit.daft.sync.social
 
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import kotlinx.serialization.json.JsonObject
 import fit.daft.protocol.NostrEvent
 import fit.daft.protocol.NostrEventTemplate
 import fit.daft.protocol.RedactedRide
@@ -45,13 +49,20 @@ class SharePosts(
 ) {
     private var cachedSettings: ShareSettings? = null
 
-    fun getSettings(): ShareSettings =
-        cachedSettings ?: SharePrivacy.normalizeShareSettings(defaultSettings())
+    /** The stored settings (`daftfit:share:settings.v1`), as share-posts.js reads them. */
+    fun getSettings(): ShareSettings {
+        cachedSettings?.let { return it }
+        val raw = storage.getItem(SETTINGS_KEY)?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+        val loaded = if (raw != null) SharePrivacy.normalizeShareSettings(raw) else SharePrivacy.normalizeShareSettings(defaultSettings())
+        cachedSettings = loaded
+        return loaded
+    }
 
+    /** Saves the whole settings object (audience, every category switch, zones, trim), like share-posts.js. */
     fun setSettings(next: ShareSettings): ShareSettings {
         val normalized = SharePrivacy.normalizeShareSettings(next)
         cachedSettings = normalized
-        storage.setItem(SETTINGS_KEY, """{"defaultAudience":"${normalized.defaultAudience}","trimM":${normalized.trimM}}""")
+        storage.setItem(SETTINGS_KEY, shareSettingsJson(normalized).toString())
         return normalized
     }
 
@@ -124,4 +135,17 @@ class SharePosts(
         const val SETTINGS_KEY: String = "daftfit:share:settings.v1"
         const val DELETE_KIND: Int = 5
     }
+}
+
+internal fun shareSettingsJson(s: ShareSettings): JsonObject = buildJsonObject {
+    put("defaultAudience", s.defaultAudience)
+    putJsonObject("categories") {
+        for ((audience, switches) in listOf("circle" to s.categories.circle, "mutual" to s.categories.mutual, "public" to s.categories.public)) {
+            putJsonObject(audience) { switches.toMap().forEach { (k, v) -> put(k, v) } }
+        }
+    }
+    putJsonArray("zones") {
+        s.zones.forEach { z -> addJsonObject { put("lat", z.lat); put("lon", z.lon); put("radiusM", z.radiusM) } }
+    }
+    put("trimM", s.trimM)
 }

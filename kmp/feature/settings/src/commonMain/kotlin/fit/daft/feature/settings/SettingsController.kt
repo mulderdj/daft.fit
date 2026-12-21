@@ -84,6 +84,7 @@ class SettingsController(
     private val exportLogN: Int = Nip49.DEFAULT_LOG_N,
     private val onThemeChanged: ((DaftThemeMode, Long) -> Unit)? = null,
     private val onPowerMatchChanged: ((Boolean) -> Unit)? = null,
+    private val onRideBehaviourChanged: ((RideBehaviourState) -> Unit)? = null,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -148,6 +149,8 @@ class SettingsController(
             voiceCoachTone = store.kvGet(VOICE_TONE_KV_KEY)?.toIntOrNull() ?: 2,
             voiceCoachChattiness = store.kvGet(VOICE_CHAT_KV_KEY)?.toIntOrNull() ?: 2,
             units = store.kvGet(UNITS_KV_KEY) ?: "metric",
+            voiceEngine = store.kvGet(VOICE_ENGINE_KV_KEY)?.takeIf { it in VOICE_ENGINES } ?: "device",
+            voiceId = store.kvGet(VOICE_ID_KV_KEY).orEmpty(),
         )
         val backup = BackupScheduleState(
             enabled = store.kvGet(BACKUP_ON_KV_KEY)?.toBooleanStrictOrNull() ?: true,
@@ -213,7 +216,8 @@ class SettingsController(
     suspend fun handle(intent: SettingsIntent) {
         when (intent) {
             SettingsIntent.Load -> load()
-            is SettingsIntent.SelectSection -> _state.update { it.copy(activeSection = intent.section) }
+            is SettingsIntent.SelectSection -> _state.update { it.copy(activeSection = intent.section, compactSectionOpen = true) }
+            SettingsIntent.CloseSection -> _state.update { it.copy(compactSectionOpen = false) }
             SettingsIntent.DismissStatus -> _state.update { it.copy(statusMessage = null, errorMessage = null) }
 
             is SettingsIntent.ExportNcryptsec -> exportNcryptsec(intent.passphrase)
@@ -665,19 +669,33 @@ class SettingsController(
         _state.update { it.copy(shoes = refreshed) }
     }
 
+    /** Mirrors the rider's share settings (edited in the You tab's Privacy editor) without a status message. */
+    fun setShareSettingsSnapshot(settings: ShareSettings) {
+        shareSettingsCache = SharePrivacy.normalizeShareSettings(settings)
+        _state.update { it.copy(shareSettings = shareSettingsCache) }
+    }
+
     private suspend fun saveRideBehaviour(b: RideBehaviourState) {
         val norm = b.copy(
             voiceCoachTone = b.voiceCoachTone.coerceIn(1, 5),
             voiceCoachChattiness = b.voiceCoachChattiness.coerceIn(0, 3),
+            autoPauseMode = b.autoPauseMode.takeIf { it in AUTO_PAUSE_MODES } ?: "auto",
+            units = if (b.units == "imperial") "imperial" else "metric",
+            voiceEngine = b.voiceEngine.takeIf { it in VOICE_ENGINES } ?: "device",
         )
         val powerMatchChanged = norm.powerMatchEnabled != _state.value.rideBehaviour.powerMatchEnabled
-        store.kvPut(POWER_MATCH_KV_KEY, norm.powerMatchEnabled.toString())
+        // Power Match has one switch (Devices); only write it here when a caller really changed it,
+        // so saving voice or units never overwrites the Devices choice with a stale copy.
+        if (powerMatchChanged) store.kvPut(POWER_MATCH_KV_KEY, norm.powerMatchEnabled.toString())
         store.kvPut(AUTO_PAUSE_KV_KEY, norm.autoPauseMode)
         store.kvPut(VOICE_TONE_KV_KEY, norm.voiceCoachTone.toString())
         store.kvPut(VOICE_CHAT_KV_KEY, norm.voiceCoachChattiness.toString())
         store.kvPut(UNITS_KV_KEY, norm.units)
-        _state.update { it.copy(rideBehaviour = norm, statusMessage = "Ride behaviour saved") }
+        store.kvPut(VOICE_ENGINE_KV_KEY, norm.voiceEngine)
+        store.kvPut(VOICE_ID_KV_KEY, norm.voiceId)
+        _state.update { it.copy(rideBehaviour = norm, statusMessage = null) }
         if (powerMatchChanged) onPowerMatchChanged?.invoke(norm.powerMatchEnabled)
+        onRideBehaviourChanged?.invoke(norm)
     }
 
     private suspend fun selectLocale(locale: DaftLocale) {
@@ -697,6 +715,11 @@ class SettingsController(
         const val AUTO_PAUSE_KV_KEY = "daft.ride.autoPause"
         const val VOICE_TONE_KV_KEY = "daft.voice.tone"
         const val VOICE_CHAT_KV_KEY = "daft.voice.chattiness"
+        const val VOICE_ENGINE_KV_KEY = "daft.voice.engine"
+        const val VOICE_ID_KV_KEY = "daft.voice.voiceId"
+        val VOICE_ENGINES: List<String> = listOf("device", "gemini")
+        /** `off` plus the [fit.daft.domain.watch.AutoPauseMode] wire names. */
+        val AUTO_PAUSE_MODES: List<String> = listOf("off", "auto", "power", "cadence", "speed")
         const val UNITS_KV_KEY = "daft.ui.units"
         const val LOCALE_KV_KEY = "daft.ui.locale"
         const val THEME_MODE_KV_KEY = "daft.ui.themeMode"

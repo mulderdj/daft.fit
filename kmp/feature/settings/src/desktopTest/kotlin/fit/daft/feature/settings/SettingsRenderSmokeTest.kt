@@ -29,6 +29,21 @@ class SettingsRenderSmokeTest {
         }
     }
 
+    /** Batch 2 captures: build/ui-batch2/<name>.png (real 1x pixels, so the 390 and 1280 layouts read as on a device). */
+    private fun capture(name: String, width: Int, height: Int, content: @Composable () -> Unit) {
+        val out = java.io.File(System.getProperty("user.dir"), "build/ui-batch2").apply { mkdirs() }
+        val scene = ImageComposeScene(width = width, height = height, density = androidx.compose.ui.unit.Density(1f)) {
+            DaftTheme(mode = DaftThemeMode.DARK) { content() }
+        }
+        try {
+            scene.render(nanoTime = 0L)
+            val img = scene.render(nanoTime = 16_000_000L)
+            java.io.File(out, "$name.png").writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes)
+        } finally {
+            scene.close()
+        }
+    }
+
     private val sizes = listOf(
         Triple(390, 844, DaftWindowSizeClass.COMPACT),
         Triple(844, 390, DaftWindowSizeClass.MEDIUM),
@@ -74,7 +89,7 @@ class SettingsRenderSmokeTest {
     fun renderAllSettingsSectionsAcrossSizesAndThemes() {
         val base = baseState()
         for (section in SettingsSection.entries) {
-            val st = base.copy(activeSection = section)
+            val st = base.copy(activeSection = section, compactSectionOpen = true)
             for ((w, h, cls) in sizes) {
                 for (mode in themes) {
                     render(w, h, mode) {
@@ -101,5 +116,24 @@ class SettingsRenderSmokeTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun savesEverySettingsSectionAtPhoneAndDesktop() {
+        val base = baseState()
+        val voices = listOf(CoachVoiceOption("en-gb-1", "Daniel (en-GB)"), CoachVoiceOption("nl-1", "Xander (nl-NL)"))
+        capture("settings-list-phone", 390, 844) { SettingsContent(state = base, windowSizeClass = DaftWindowSizeClass.COMPACT) }
+        for (section in SettingsSection.entries) {
+            val st = base.copy(activeSection = section, compactSectionOpen = true)
+            val key = section.name.lowercase()
+            capture("settings-$key-phone", 390, 844) {
+                SettingsContent(state = st, windowSizeClass = DaftWindowSizeClass.COMPACT, coachVoices = voices)
+            }
+            capture("settings-$key-desktop", 1280, 800) {
+                SettingsContent(state = st, windowSizeClass = DaftWindowSizeClass.EXPANDED, coachVoices = voices)
+            }
+        }
+        val dir = java.io.File(System.getProperty("user.dir"), "build/ui-batch2")
+        assertEquals(1 + 2 * SettingsSection.entries.size, dir.listFiles { f -> f.name.startsWith("settings-") }!!.size)
     }
 }

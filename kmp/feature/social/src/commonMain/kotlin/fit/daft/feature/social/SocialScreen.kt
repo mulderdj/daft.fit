@@ -1,5 +1,8 @@
 package fit.daft.feature.social
 
+import fit.daft.protocol.grading.QrCode
+import fit.daft.ui.designsystem.qrModules
+import fit.daft.ui.designsystem.DaftQrMatrix
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +46,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fit.daft.sync.social.ClubTrust
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftDialog
 import fit.daft.ui.designsystem.DaftEmptyState
@@ -69,6 +78,9 @@ fun SocialScreen(
     onScanQrRequest: () -> Unit = {},
     onOpenExternalUri: (String) -> Unit = {},
     preferNativeMap: Boolean = true,
+    extraTabs: List<YouExtraTab> = emptyList(),
+    selectedExtraTab: String? = null,
+    onSelectExtraTab: (String?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
@@ -82,9 +94,18 @@ fun SocialScreen(
         onScanQrRequest = onScanQrRequest,
         onOpenExternalUri = onOpenExternalUri,
         preferNativeMap = preferNativeMap,
+        extraTabs = extraTabs,
+        selectedExtraTab = selectedExtraTab,
+        onSelectExtraTab = onSelectExtraTab,
         modifier = modifier,
     )
 }
+
+/**
+ * A tab the app shell adds to the You tab row after the social tabs (Settings), so
+ * `:feature:social` never depends on the feature that draws it. [content] scrolls by itself.
+ */
+data class YouExtraTab(val id: String, val label: String, val content: @Composable () -> Unit)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -96,6 +117,9 @@ fun SocialContent(
     onScanQrRequest: () -> Unit = {},
     onOpenExternalUri: (String) -> Unit = {},
     preferNativeMap: Boolean = true,
+    extraTabs: List<YouExtraTab> = emptyList(),
+    selectedExtraTab: String? = null,
+    onSelectExtraTab: (String?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -120,7 +144,7 @@ fun SocialContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
             ) {
-                SocialQrMatrixView(content = state.activeInviteUrl, size = 200.dp)
+                DaftQrMatrix(matrix = remember(state.activeInviteUrl) { runCatching { qrModules(QrCode.qrMatrix(state.activeInviteUrl)) }.getOrNull() }, contentDescription = "Circle invite QR code", size = 200.dp)
                 Text(
                     text = state.activeInviteUrl,
                     style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
@@ -132,23 +156,18 @@ fun SocialContent(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .verticalScroll(rememberScrollState())
-            .padding(if (isCompact) DaftThemeTokens.spacing.s3 else DaftThemeTokens.spacing.s4),
-        verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
-    ) {
+    val pad = if (isCompact) DaftThemeTokens.spacing.s3 else DaftThemeTokens.spacing.s4
+    val extra = extraTabs.firstOrNull { it.id == selectedExtraTab }
+    Column(modifier = modifier.fillMaxSize().background(colors.bg)) {
         // Header
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(start = pad, end = pad, top = pad),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Social",
+                    text = daftString("nav.you"),
                     style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                     color = colors.ink,
                 )
@@ -168,20 +187,60 @@ fun SocialContent(
             )
         }
 
-        // Tab strip
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+        // Scrollable tab row with indicator: the social tabs, then the app's extra tabs (Settings).
+        val selectedIndex = if (extra != null) SocialTab.entries.size + extraTabs.indexOf(extra) else state.activeTab.ordinal
+        PrimaryScrollableTabRow(
+            selectedTabIndex = selectedIndex,
+            edgePadding = pad,
+            containerColor = colors.bg,
+            contentColor = colors.ink,
+            indicator = {
+                TabRowDefaults.PrimaryIndicator(
+                    modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = true),
+                    color = colors.accent,
+                    width = Dp.Unspecified,
+                )
+            },
+            divider = { HorizontalDivider(color = colors.line) },
         ) {
             SocialTab.entries.forEach { tab ->
-                DaftPillToggle(
-                    label = tab.label,
-                    selected = state.activeTab == tab,
-                    onClick = { onIntent(SocialIntent.SelectTab(tab)) },
+                val sel = extra == null && state.activeTab == tab
+                Tab(
+                    selected = sel,
+                    onClick = {
+                        onSelectExtraTab(null)
+                        onIntent(SocialIntent.SelectTab(tab))
+                    },
+                    text = { Text(tab.label, fontWeight = if (sel) FontWeight.Bold else null) },
+                    selectedContentColor = colors.accent,
+                    unselectedContentColor = colors.muted,
+                )
+            }
+            extraTabs.forEach { t ->
+                val sel = extra == t
+                Tab(
+                    selected = sel,
+                    onClick = { onSelectExtraTab(t.id) },
+                    text = { Text(t.label, fontWeight = if (sel) FontWeight.Bold else null) },
+                    selectedContentColor = colors.accent,
+                    unselectedContentColor = colors.muted,
                 )
             }
         }
 
+        if (extra != null) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { extra.content() }
+            return@Column
+        }
+
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(pad),
+        verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
+    ) {
         if (state.errorMessage != null) {
             DaftErrorState(
                 title = "Action Failed",
@@ -196,12 +255,12 @@ fun SocialContent(
                     .fillMaxWidth()
                     .background(colors.surface2, shape)
                     .border(1.dp, colors.accent, shape)
-                    .padding(horizontal = DaftThemeTokens.spacing.s3, vertical = DaftThemeTokens.spacing.s2),
+                    .padding(start = DaftThemeTokens.spacing.s3),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(state.statusMessage, style = MaterialTheme.typography.bodySmall, color = colors.ink)
-                IconButton(onClick = { onIntent(SocialIntent.DismissStatus) }, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = { onIntent(SocialIntent.DismissStatus) }) {
                     Icon(DaftIcons.Close, contentDescription = "Dismiss", tint = colors.muted, modifier = Modifier.size(16.dp))
                 }
             }
@@ -215,6 +274,7 @@ fun SocialContent(
             SocialTab.CLUBS -> ClubsTab(state, onIntent)
             SocialTab.LIVE -> LiveNowTab(state, preferNativeMap, onOpenExternalUri)
         }
+    }
     }
 }
 

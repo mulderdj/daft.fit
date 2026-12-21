@@ -1,11 +1,27 @@
 package fit.daft.ui.designsystem
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -344,4 +360,156 @@ internal fun formatStepperValue(value: Double, decimals: Int): String {
     val whole = abs / factor.toLong()
     val frac = (abs % factor.toLong()).toString().padStart(decimals, '0')
     return "$sign$whole.$frac"
+}
+
+/**
+ * One on/off setting: label, optional supporting text and an M3 switch (check icon on the thumb).
+ * The whole row is the touch target (`toggleable`, [Role.Switch]); the switch itself is decorative.
+ */
+@Composable
+fun DaftSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
+    enabled: Boolean = true,
+) {
+    val colors = DaftThemeTokens.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = if (supportingText != null) 56.dp else 48.dp)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled) colors.ink else colors.muted,
+            )
+            if (supportingText != null) {
+                Text(supportingText, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            thumbContent = if (checked) {
+                { Icon(DaftIcons.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+            } else {
+                null
+            },
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = colors.accentFill,
+                checkedThumbColor = colors.onAccentFill,
+                checkedIconColor = colors.accentFill,
+            ),
+        )
+    }
+}
+
+/** A titled card of [DaftSwitchRow]s (or any rows), separated by hairlines. */
+@Composable
+fun DaftSwitchGroup(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    DaftCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            DaftSectionHeader(title)
+            content()
+        }
+    }
+}
+
+/**
+ * A row of filter chips. [multiSelect] chips are checkboxes ([Role.Checkbox]); otherwise they are
+ * radio buttons ([Role.RadioButton]). A selected chip shows a check mark and a bold label. The row
+ * scrolls sideways and fades at an edge that has more chips behind it.
+ */
+@Composable
+fun <T> DaftFilterChips(
+    options: List<T>,
+    isSelected: (T) -> Boolean,
+    onToggle: (T) -> Unit,
+    labelOf: (T) -> String,
+    modifier: Modifier = Modifier,
+    multiSelect: Boolean = true,
+    /** Wrap onto more lines instead of scrolling sideways (for menus and popovers). */
+    wrap: Boolean = false,
+) {
+    val colors = DaftThemeTokens.colors
+    val group = if (multiSelect) Modifier else Modifier.selectableGroup()
+    if (wrap) {
+        FlowRow(
+            modifier = modifier.then(group),
+            horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+        ) {
+            options.forEach { option -> DaftFilterChip(labelOf(option), isSelected(option), multiSelect) { onToggle(option) } }
+        }
+        return
+    }
+    val scroll = rememberScrollState()
+    val fadeColor = colors.bg
+    Row(
+        modifier = modifier
+            .drawWithContent {
+                drawContent()
+                val fade = 24.dp.toPx()
+                if (scroll.value > 0) {
+                    drawRect(Brush.horizontalGradient(listOf(fadeColor, Color.Transparent), startX = 0f, endX = fade), size = Size(fade, size.height))
+                }
+                if (scroll.value < scroll.maxValue) {
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, fadeColor), startX = size.width - fade, endX = size.width),
+                        topLeft = Offset(size.width - fade, 0f),
+                        size = Size(fade, size.height),
+                    )
+                }
+            }
+            .horizontalScroll(scroll)
+            .then(group),
+        horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { option -> DaftFilterChip(labelOf(option), isSelected(option), multiSelect) { onToggle(option) } }
+    }
+}
+
+@Composable
+private fun DaftFilterChip(label: String, on: Boolean, multiSelect: Boolean, onToggle: () -> Unit) {
+    val colors = DaftThemeTokens.colors
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.pill)
+    val selection = if (multiSelect) {
+        Modifier.toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle() })
+    } else {
+        Modifier.selectable(selected = on, role = Role.RadioButton, onClick = onToggle)
+    }
+    Row(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .height(32.dp)
+            .clip(shape)
+            .background(if (on) colors.accentFill.copy(alpha = 0.18f) else colors.surface2, shape)
+            .border(1.dp, if (on) colors.accent else colors.borderControl, shape)
+            .then(selection)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (on) Icon(DaftIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (on) FontWeight.Bold else null,
+            color = colors.ink,
+            maxLines = 1,
+        )
+    }
 }

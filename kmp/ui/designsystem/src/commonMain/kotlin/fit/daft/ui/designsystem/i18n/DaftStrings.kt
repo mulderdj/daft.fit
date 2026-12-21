@@ -60,7 +60,7 @@ object DaftStrings {
     fun keys(locale: DaftLocale): Set<String> = dictionary(locale).keys
 
     fun raw(key: String, locale: DaftLocale = DaftLocale.EN): String =
-        dictionary(locale)[key] ?: LocaleEn.entries[key] ?: key
+        dictionary(locale)[key] ?: LocaleKmp.dictionary(locale)[key] ?: LocaleEn.entries[key] ?: LocaleKmp.en[key] ?: key
 
     fun t(
         key: String,

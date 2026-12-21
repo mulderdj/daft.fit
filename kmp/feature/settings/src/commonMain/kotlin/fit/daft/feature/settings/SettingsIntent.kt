@@ -10,6 +10,8 @@ import fit.daft.ui.designsystem.i18n.DaftLocale
 sealed interface SettingsIntent {
     data object Load : SettingsIntent
     data class SelectSection(val section: SettingsSection) : SettingsIntent
+    /** Phone: back from a section to the section list. */
+    data object CloseSection : SettingsIntent
     data object DismissStatus : SettingsIntent
 
     // Account & Backup

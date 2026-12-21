@@ -66,6 +66,22 @@ import fit.daft.ui.designsystem.DaftEmptyState
 import fit.daft.ui.designsystem.DaftErrorState
 import fit.daft.ui.designsystem.DaftMetricTile
 import fit.daft.ui.designsystem.DaftNumericStyles
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import fit.daft.ui.charts.RideSeriesToggles
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.ui.designsystem.DaftFilterChips
+import fit.daft.ui.designsystem.DaftSegmentedControl
+import fit.daft.ui.designsystem.i18n.daftString
+import kotlin.math.roundToInt
 import fit.daft.ui.designsystem.DaftPillToggle
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftSegmentedControl
@@ -386,12 +402,12 @@ private fun StatusBanner(message: String, onDismiss: () -> Unit) {
             .fillMaxWidth()
             .background(colors.surface2, shape)
             .border(1.dp, colors.accent, shape)
-            .padding(horizontal = DaftThemeTokens.spacing.s3, vertical = DaftThemeTokens.spacing.s2),
+            .padding(start = DaftThemeTokens.spacing.s3),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = message, style = MaterialTheme.typography.bodySmall, color = colors.ink)
-        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+        IconButton(onClick = onDismiss) {
             Icon(DaftIcons.Close, contentDescription = "Dismiss", tint = colors.muted, modifier = Modifier.size(16.dp))
         }
     }
@@ -507,6 +523,57 @@ private fun KpiGrid(
     }
 }
 
+/** One chart series the rider can show or hide. */
+internal data class SeriesOption(val key: String, val label: String, val toggle: (RideSeriesToggles) -> RideSeriesToggles, val isOn: (RideSeriesToggles) -> Boolean)
+
+/** The series this ride has data for, in the Capacitor order (run: pace + GAP; ride: power, target, W'bal, speed), then HR, cadence, elevation, SmO2, core temp. */
+internal fun availableSeries(state: AnalysisUiState): List<SeriesOption> = buildList {
+    if (state.isRun) {
+        add(SeriesOption("speed", "Pace/Speed", { it.copy(speed = !it.speed) }, { it.speed }))
+        add(SeriesOption("gap", "GAP", { it.copy(gap = !it.gap) }, { it.gap }))
+    } else {
+        add(SeriesOption("power", "Power", { it.copy(power = !it.power) }, { it.power }))
+        if (state.hasTarget) add(SeriesOption("target", "Target", { it.copy(target = !it.target) }, { it.target }))
+        add(SeriesOption("wbal", "W'bal", { it.copy(wbal = !it.wbal) }, { it.wbal }))
+        add(SeriesOption("speed", "Speed", { it.copy(speed = !it.speed) }, { it.speed }))
+    }
+    if (state.hasHr) add(SeriesOption("hr", "HR", { it.copy(heartRate = !it.heartRate) }, { it.heartRate }))
+    if (state.hasCadence) add(SeriesOption("cadence", "Cadence", { it.copy(cadence = !it.cadence) }, { it.cadence }))
+    if (state.elevations.any { it != null }) add(SeriesOption("elevation", "Elevation", { it.copy(elevation = !it.elevation) }, { it.elevation }))
+    if (state.hasSmo2) add(SeriesOption("smo2", "SmO2", { it.copy(smo2 = !it.smo2) }, { it.smo2 }))
+    if (state.hasCoreTemp) add(SeriesOption("coreTemp", "CoreTemp", { it.copy(coreTemp = !it.coreTemp) }, { it.coreTemp }))
+}
+
+/** "Series · n" button; its popover holds check-mark filter chips, one per series. */
+@Composable
+internal fun SeriesMenu(
+    series: List<SeriesOption>,
+    toggles: RideSeriesToggles,
+    onIntent: (AnalysisIntent) -> Unit,
+    initiallyOpen: Boolean = false,
+) {
+    val colors = DaftThemeTokens.colors
+    var open by remember { mutableStateOf(initiallyOpen) }
+    val count = series.count { it.isOn(toggles) }
+    val label = daftString("kmp.analysis.series", mapOf("n" to count, "total" to series.size))
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.DropdownList }) {
+            Text(label, color = colors.ink, style = MaterialTheme.typography.labelMedium)
+            Icon(DaftIcons.KeyboardArrowDown, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface) {
+            DaftFilterChips(
+                options = series,
+                isSelected = { it.isOn(toggles) },
+                onToggle = { opt -> onIntent(AnalysisIntent.ToggleSeries(opt.toggle)) },
+                labelOf = { it.label },
+                wrap = true,
+                modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = DaftThemeTokens.spacing.s3, vertical = DaftThemeTokens.spacing.s1),
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TelemetrySection(
@@ -523,52 +590,23 @@ private fun TelemetrySection(
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            val series = availableSeries(state)
             DaftSectionHeader(
                 title = if (state.isRun) "Pace & Telemetry" else "Power & Telemetry",
                 trailing = {
-                    if (viewportState.zoom > 1.01f || state.selectedRange != null) {
-                        DaftPillToggle(
-                            label = "Reset Zoom",
-                            selected = false,
-                            onClick = { onIntent(AnalysisIntent.ClearRangeSelection) },
-                            icon = DaftIcons.ZoomOut,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
+                        if (viewportState.zoom > 1.01f || state.selectedRange != null) {
+                            DaftPillToggle(
+                                label = "Reset Zoom",
+                                selected = false,
+                                onClick = { onIntent(AnalysisIntent.ClearRangeSelection) },
+                                icon = DaftIcons.ZoomOut,
+                            )
+                        }
+                        SeriesMenu(series, toggles, onIntent)
                     }
                 },
             )
-
-            // Series toggles
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
-                verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),
-            ) {
-                if (state.isRun) {
-                    DaftPillToggle("Pace/Speed", toggles.speed, { onIntent(AnalysisIntent.ToggleSeries { it.copy(speed = !it.speed) }) })
-                    DaftPillToggle("GAP", toggles.gap, { onIntent(AnalysisIntent.ToggleSeries { it.copy(gap = !it.gap) }) })
-                } else {
-                    DaftPillToggle("Power", toggles.power, { onIntent(AnalysisIntent.ToggleSeries { it.copy(power = !it.power) }) })
-                    if (state.hasTarget) {
-                        DaftPillToggle("Target", toggles.target, { onIntent(AnalysisIntent.ToggleSeries { it.copy(target = !it.target) }) })
-                    }
-                    DaftPillToggle("W'bal", toggles.wbal, { onIntent(AnalysisIntent.ToggleSeries { it.copy(wbal = !it.wbal) }) })
-                    DaftPillToggle("Speed", toggles.speed, { onIntent(AnalysisIntent.ToggleSeries { it.copy(speed = !it.speed) }) })
-                }
-                if (state.hasHr) {
-                    DaftPillToggle("HR", toggles.heartRate, { onIntent(AnalysisIntent.ToggleSeries { it.copy(heartRate = !it.heartRate) }) })
-                }
-                if (state.hasCadence) {
-                    DaftPillToggle("Cadence", toggles.cadence, { onIntent(AnalysisIntent.ToggleSeries { it.copy(cadence = !it.cadence) }) })
-                }
-                if (state.elevations.any { it != null }) {
-                    DaftPillToggle("Elevation", toggles.elevation, { onIntent(AnalysisIntent.ToggleSeries { it.copy(elevation = !it.elevation) }) })
-                }
-                if (state.hasSmo2) {
-                    DaftPillToggle("SmO2", toggles.smo2, { onIntent(AnalysisIntent.ToggleSeries { it.copy(smo2 = !it.smo2) }) })
-                }
-                if (state.hasCoreTemp) {
-                    DaftPillToggle("CoreTemp", toggles.coreTemp, { onIntent(AnalysisIntent.ToggleSeries { it.copy(coreTemp = !it.coreTemp) }) })
-                }
-            }
 
             Box(
                 modifier = Modifier
@@ -1196,33 +1234,42 @@ private fun RatingsAndGearCard(
             DaftSectionHeader("Ratings & Gear")
 
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
-                Text("RPE (1–10)", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    (1..10).forEach { value ->
-                        DaftPillToggle(
-                            label = "$value",
-                            selected = state.rpe == value,
-                            onClick = { onSetRpe(if (state.rpe == value) null else value) },
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("RPE (1–10)", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
+                    Text(state.rpe?.toString() ?: "–", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                    if (state.rpe != null) {
+                        TextButton(onClick = { onSetRpe(null) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(daftString("picker.clear"), color = colors.muted)
+                        }
                     }
                 }
+                val rpeLabel = daftString("kmp.analysis.rpe")
+                Slider(
+                    value = (state.rpe ?: 1).toFloat(),
+                    onValueChange = { v -> onSetRpe(v.roundToInt().coerceIn(1, 10)) },
+                    valueRange = 1f..10f,
+                    steps = 8,
+                    colors = SliderDefaults.colors(
+                        thumbColor = if (state.rpe != null) colors.accent else colors.muted,
+                        activeTrackColor = if (state.rpe != null) colors.accent else colors.borderControl,
+                        inactiveTrackColor = colors.surface2,
+                        activeTickColor = colors.onAccentFill,
+                        inactiveTickColor = colors.muted,
+                    ),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = rpeLabel },
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
                 Text("FEEL (1–5)", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (1..5).forEach { value ->
-                        DaftPillToggle(
-                            label = "$value",
-                            selected = state.feelRating == value,
-                            onClick = { onSetFeel(if (state.feelRating == value) null else value) },
-                            icon = DaftIcons.StarFill,
-                        )
-                    }
-                }
+                // 0 = not rated yet; tapping the chosen step again clears it.
+                DaftSegmentedControl(
+                    options = (1..5).toList(),
+                    selected = state.feelRating ?: 0,
+                    onSelect = { value -> onSetFeel(if (state.feelRating == value) null else value) },
+                    labelOf = { "$it" },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             if (state.isRun) {
@@ -1234,7 +1281,6 @@ private fun RatingsAndGearCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BikePicker(
     bikes: List<Bike>,
@@ -1242,34 +1288,25 @@ private fun BikePicker(
     onSelect: (String?) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
-    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
-        Text("BIKE", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("BIKE", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
         if (bikes.isEmpty()) {
             Text("No bikes configured.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                DaftPillToggle(
-                    label = "None",
-                    selected = selectedId == null,
-                    onClick = { onSelect(null) },
-                )
-                bikes.forEach { bike ->
-                    DaftPillToggle(
-                        label = bike.name,
-                        selected = selectedId == bike.id,
-                        onClick = { onSelect(bike.id) },
-                        icon = DaftIcons.DirectionsBike,
-                    )
-                }
-            }
+            val none = daftString("bikes.none")
+            val options: List<Bike?> = listOf(null) + bikes
+            DaftChipSelect(
+                options = options,
+                selected = bikes.firstOrNull { it.id == selectedId },
+                onSelect = { onSelect(it?.id) },
+                labelOf = { it?.name ?: none },
+                contentDescription = "Bike",
+                modifier = Modifier.widthIn(max = 220.dp),
+            )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShoePicker(
     shoes: List<Shoe>,
@@ -1277,29 +1314,21 @@ private fun ShoePicker(
     onSelect: (String?) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
-    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
-        Text("SHOES", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("SHOES", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
         if (shoes.isEmpty()) {
             Text("No shoes configured.", style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                DaftPillToggle(
-                    label = "None",
-                    selected = selectedId == null,
-                    onClick = { onSelect(null) },
-                )
-                shoes.forEach { shoe ->
-                    DaftPillToggle(
-                        label = shoe.name,
-                        selected = selectedId == shoe.id,
-                        onClick = { onSelect(shoe.id) },
-                        icon = DaftIcons.DirectionsRun,
-                    )
-                }
-            }
+            val none = daftString("bikes.none")
+            val options: List<Shoe?> = listOf(null) + shoes
+            DaftChipSelect(
+                options = options,
+                selected = shoes.firstOrNull { it.id == selectedId },
+                onSelect = { onSelect(it?.id) },
+                labelOf = { it?.name ?: none },
+                contentDescription = "Shoes",
+                modifier = Modifier.widthIn(max = 220.dp),
+            )
         }
     }
 }

@@ -111,6 +111,8 @@ object SettingsControllerSuites {
         fun createController(
             garminSyncAction: (suspend () -> Result<String>)? = null,
             actionScope: kotlinx.coroutines.CoroutineScope? = null,
+            onPowerMatchChanged: ((Boolean) -> Unit)? = null,
+            onRideBehaviourChanged: ((RideBehaviourState) -> Unit)? = null,
         ): SettingsController = SettingsController(
             store = store,
             vaultStorage = kvStorage,
@@ -128,7 +130,77 @@ object SettingsControllerSuites {
             exportLogN = Nip49.MIN_LOG_N,
             garminSyncAction = garminSyncAction,
             actionScope = actionScope,
+            onPowerMatchChanged = onPowerMatchChanged,
+            onRideBehaviourChanged = onRideBehaviourChanged,
         )
+    }
+
+    /**
+     * Voice Coach settings: every control writes its kv key, is clamped/normalized, and reaches the ride
+     * through onRideBehaviourChanged. Power Match has one switch (Devices): saving voice or units from
+     * Settings never rewrites the Power Match key or fires its callback.
+     */
+    suspend fun runVoiceCoachAndPowerMatchLinkTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val pushed = mutableListOf<RideBehaviourState>()
+        val powerMatchCalls = mutableListOf<Boolean>()
+        val ctrl = Harness(store, replicaManager).createController(
+            onPowerMatchChanged = { powerMatchCalls += it },
+            onRideBehaviourChanged = { pushed += it },
+        )
+        ctrl.load()
+        val start = ctrl.state.value.rideBehaviour
+        assertEquals("device", start.voiceEngine)
+        assertEquals("", start.voiceId)
+
+        // Devices turns Power Match off behind Settings' back.
+        store.kvPut(SettingsController.POWER_MATCH_KV_KEY, "false")
+
+        ctrl.handle(SettingsIntent.UpdateRideBehaviour(start.copy(voiceCoachTone = 5, voiceCoachChattiness = 3, voiceEngine = "gemini", voiceId = "voice-nl-1", autoPauseMode = "cadence")))
+        val saved = ctrl.state.value.rideBehaviour
+        assertEquals(5, saved.voiceCoachTone)
+        assertEquals(3, saved.voiceCoachChattiness)
+        assertEquals("gemini", saved.voiceEngine)
+        assertEquals("voice-nl-1", saved.voiceId)
+        assertEquals("cadence", saved.autoPauseMode)
+        assertEquals("5", store.kvGet(SettingsController.VOICE_TONE_KV_KEY))
+        assertEquals("3", store.kvGet(SettingsController.VOICE_CHAT_KV_KEY))
+        assertEquals("gemini", store.kvGet(SettingsController.VOICE_ENGINE_KV_KEY))
+        assertEquals("voice-nl-1", store.kvGet(SettingsController.VOICE_ID_KV_KEY))
+        assertEquals("cadence", store.kvGet(SettingsController.AUTO_PAUSE_KV_KEY))
+        assertEquals(saved, pushed.last())
+        assertNull(ctrl.state.value.statusMessage, "chip changes must not raise a banner")
+
+        // Single Power Match toggle: Settings didn't touch it.
+        assertEquals("false", store.kvGet(SettingsController.POWER_MATCH_KV_KEY))
+        assertTrue(powerMatchCalls.isEmpty())
+
+        // Out-of-range and unknown values are normalized.
+        ctrl.handle(SettingsIntent.UpdateRideBehaviour(saved.copy(voiceCoachTone = 9, voiceCoachChattiness = -1, voiceEngine = "robot", autoPauseMode = "bogus", units = "furlongs")))
+        val norm = ctrl.state.value.rideBehaviour
+        assertEquals(5, norm.voiceCoachTone)
+        assertEquals(0, norm.voiceCoachChattiness)
+        assertEquals("device", norm.voiceEngine)
+        assertEquals("auto", norm.autoPauseMode)
+        assertEquals("metric", norm.units)
+
+        // Off is a valid auto-pause choice; reload reads everything back.
+        ctrl.handle(SettingsIntent.UpdateRideBehaviour(norm.copy(autoPauseMode = "off", units = "imperial")))
+        val fresh = Harness(store, replicaManager).createController()
+        fresh.load()
+        assertEquals("off", fresh.state.value.rideBehaviour.autoPauseMode)
+        assertEquals("imperial", fresh.state.value.rideBehaviour.units)
+        assertEquals("voice-nl-1", fresh.state.value.rideBehaviour.voiceId)
+        assertEquals(false, fresh.state.value.rideBehaviour.powerMatchEnabled)
+
+        // Phone drill-in: picking a section opens it, back returns to the list.
+        ctrl.handle(SettingsIntent.SelectSection(SettingsSection.RIDE))
+        assertEquals(SettingsSection.RIDE, ctrl.state.value.activeSection)
+        assertTrue(ctrl.state.value.compactSectionOpen)
+        ctrl.handle(SettingsIntent.CloseSection)
+        assertFalse(ctrl.state.value.compactSectionOpen)
     }
 
     /** Leaving Settings mid-sync (its composition scope cancelled) must not cancel or fail the sync. */

@@ -43,6 +43,10 @@ import fit.daft.domain.model.Workout
 import fit.daft.feature.training.TrainingConverters
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
+import fit.daft.ui.designsystem.DaftFilterChips
+import fit.daft.ui.designsystem.DaftMenuItem
+import fit.daft.ui.designsystem.DaftOverflowMenu
+import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftEmptyState
 import fit.daft.ui.designsystem.DaftNumericStyles
@@ -66,7 +70,6 @@ fun FeedScreen(
     onOpenRide: (rideId: String) -> Unit,
     onStartWorkout: (Workout) -> Unit,
     onImportFileRequest: () -> Unit,
-    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -101,13 +104,17 @@ fun FeedScreen(
                     Spacer(Modifier.width(6.dp))
                     Text("Import", color = colors.ink)
                 }
-                OutlinedButton(
-                    onClick = onOpenSettings,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
-                ) {
-                    Icon(DaftIcons.Settings, contentDescription = "Settings", tint = colors.ink, modifier = Modifier.size(16.dp))
-                }
+                // Settings now live in You; the header keeps Import plus an overflow for the rarer view options.
+                DaftOverflowMenu(
+                    contentDescription = daftString("kmp.feed.more"),
+                    items = listOf(
+                        DaftMenuItem(
+                            label = daftString("kmp.feed.showHidden"),
+                            icon = if (state.showHidden) DaftIcons.Check else null,
+                            onClick = { onIntent(FeedIntent.ToggleShowHidden) },
+                        ),
+                    ),
+                )
             }
         }
 
@@ -155,26 +162,14 @@ fun FeedScreen(
             // Filter & search bar
             item("filters") {
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        for (filter in FeedSportFilter.entries) {
-                            DaftPillToggle(
-                                label = filter.label,
-                                selected = state.sportFilter == filter,
-                                onClick = { onIntent(FeedIntent.SetSportFilter(filter)) },
-                            )
-                        }
-                        DaftPillToggle(
-                            label = if (state.showHidden) "Showing Hidden" else "Show Hidden",
-                            selected = state.showHidden,
-                            onClick = { onIntent(FeedIntent.ToggleShowHidden) },
-                        )
-                    }
+                    DaftFilterChips(
+                        options = FeedSportFilter.entries,
+                        isSelected = { state.sportFilter == it },
+                        onToggle = { onIntent(FeedIntent.SetSportFilter(it)) },
+                        labelOf = { it.label },
+                        multiSelect = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = { onIntent(FeedIntent.SetSearchQuery(it)) },

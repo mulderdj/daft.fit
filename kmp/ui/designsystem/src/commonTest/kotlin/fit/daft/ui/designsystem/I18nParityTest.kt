@@ -4,6 +4,7 @@ import fit.daft.domain.voicecoach.CoachMoment
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
 import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.ui.designsystem.i18n.LocaleKmp
 import fit.daft.ui.designsystem.i18n.LocalizedPhraseProvider
 import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlin.test.Test
@@ -108,5 +109,19 @@ class I18nParityTest {
         }
         assertEquals(DaftDefaultPalettes.DarkZones.fillColor(1), DaftDefaultPalettes.DarkZones.fillColor(0))
         assertEquals(DaftDefaultPalettes.DarkZones.fillColor(7), DaftDefaultPalettes.DarkZones.fillColor(99))
+    }
+
+    @Test
+    fun kmpOnlyStringsHaveFrAndNlWithTheSamePlaceholders() {
+        assertEquals(LocaleKmp.en.keys, LocaleKmp.fr.keys)
+        assertEquals(LocaleKmp.en.keys, LocaleKmp.nl.keys)
+        for ((k, v) in LocaleKmp.en) {
+            assertTrue(LocaleKmp.fr.getValue(k).isNotBlank() && LocaleKmp.nl.getValue(k).isNotBlank(), "blank $k")
+            assertEquals(placeholders(v), placeholders(LocaleKmp.fr.getValue(k)), "fr placeholders of $k")
+            assertEquals(placeholders(v), placeholders(LocaleKmp.nl.getValue(k)), "nl placeholders of $k")
+            assertTrue(k !in DaftStrings.keys(DaftLocale.EN), "$k shadows a web catalog key")
+        }
+        assertEquals("Metrisch", DaftStrings.t("kmp.units.metric", locale = DaftLocale.NL))
+        assertEquals("Zones privées\u00a0: 2", DaftStrings.t("kmp.privacy.zonesCount", mapOf("n" to 2), DaftLocale.FR))
     }
 }

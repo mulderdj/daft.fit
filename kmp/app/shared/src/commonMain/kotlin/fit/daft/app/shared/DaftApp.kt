@@ -28,6 +28,8 @@ import fit.daft.feature.settings.SettingsScreen
 import fit.daft.feature.social.DeepLinkPreviewDialog
 import fit.daft.feature.social.SocialIntent
 import fit.daft.feature.social.SocialScreen
+import fit.daft.feature.social.PrivacyMatrixEditor
+import fit.daft.feature.social.YouExtraTab
 import fit.daft.feature.training.feed.FeedScreen
 import fit.daft.feature.training.plan.PlanScreen
 import fit.daft.feature.training.progress.ProgressScreen
@@ -47,8 +49,14 @@ object DaftTabs {
     const val PLAN = "plan"
     const val PROGRESS = "progress"
     const val YOU = "you"
+    /** Not a bottom tab any more: Settings is a tab inside You ([YouPanes.SETTINGS]). Kept so old deep links resolve. */
     const val SETTINGS = "settings"
-    val ALL: List<String> = listOf(RIDE, FEED, PLAN, PROGRESS, YOU, SETTINGS)
+    val ALL: List<String> = listOf(RIDE, FEED, PLAN, PROGRESS, YOU)
+}
+
+/** Panes the app shell adds to the You tab row after the social tabs. */
+object YouPanes {
+    const val SETTINGS = "settings"
 }
 
 /**
@@ -101,11 +109,20 @@ private fun DaftAppContent(
 ) {
     val services = container.services
     val ui = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    var tab by rememberSaveable { mutableStateOf(if (initialTab == DaftTabs.SETTINGS) DaftTabs.YOU else initialTab) }
+    var youPane by rememberSaveable { mutableStateOf(if (initialTab == DaftTabs.SETTINGS) YouPanes.SETTINGS else null) }
+    var privacyOpen by remember(rider) { mutableStateOf(false) }
+    val openSettings: () -> Unit = {
+        tab = DaftTabs.YOU
+        youPane = YouPanes.SETTINGS
+    }
     val openRequest by container.openRequest.collectAsState()
     LaunchedEffect(openRequest) {
         val open = container.consumeOpenRequest() ?: return@LaunchedEffect
-        tabForTarget(open)?.let { tab = it }
+        tabForTarget(open)?.let {
+            tab = it
+            youPane = youPaneForTarget(open)
+        }
     }
     var openRideId by remember(rider) { mutableStateOf<String?>(null) }
     var devicesOpen by remember(rider) { mutableStateOf(false) }
@@ -125,7 +142,6 @@ private fun DaftAppContent(
         DaftNavDestination(DaftTabs.PLAN, daftString("nav.plan"), DaftIcons.CalendarMonth),
         DaftNavDestination(DaftTabs.PROGRESS, daftString("nav.progress"), DaftIcons.TrendingUp),
         DaftNavDestination(DaftTabs.YOU, daftString("nav.you"), DaftIcons.ChatBubble),
-        DaftNavDestination(DaftTabs.SETTINGS, daftString("nav.settings"), DaftIcons.Settings),
     )
 
     fun report(result: Result<String>) {
@@ -183,7 +199,6 @@ private fun DaftAppContent(
                     onOpenRide = { openRideId = it },
                     onStartWorkout = startWorkout,
                     onImportFileRequest = importActivity,
-                    onOpenSettings = { tab = DaftTabs.SETTINGS },
                 )
                 DaftTabs.PLAN -> PlanScreen(
                     state = planState,
@@ -198,37 +213,50 @@ private fun DaftAppContent(
                     windowSizeClass = sizeClass,
                     onIntent = rider.progress::dispatch,
                 )
-                DaftTabs.YOU -> SocialScreen(
+                else -> SocialScreen(
                     controller = rider.social,
                     windowSizeClass = sizeClass,
                     onOpenRide = { openRideId = it },
                     onScanQrRequest = scanQr,
                     onOpenExternalUri = services::openExternalUri,
                     preferNativeMap = preferNativeMap,
-                )
-                else -> SettingsScreen(
-                    controller = rider.settings,
-                    windowSizeClass = sizeClass,
-                    onPickBackupFolder = {
-                        ui.launch {
-                            val label = services.pickBackupFolder() ?: return@launch
-                            rider.store.kvPut(SettingsController.BACKUP_FOLDER_KV_KEY, label)
-                            rider.settings.load()
-                        }
-                    },
-                    onExportBackup = { passphrase, useForAutoBackup ->
-                        ui.launch { report(container.exportBackup(passphrase, useForAutoBackup)) }
-                    },
-                    onImportBackup = { passphrase ->
-                        ui.launch {
-                            val picked = services.importBackupFile() ?: return@launch
-                            report(container.importBackup(picked.bytes, passphrase))
-                        }
-                    },
-                    autoBackupPassphraseSet = autoBackupPassphraseSet,
-                    onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
-                    onScanQrRequest = scanQr,
-                    onOpenExternalUri = services::openExternalUri,
+                    extraTabs = listOf(
+                        YouExtraTab(YouPanes.SETTINGS, daftString("nav.settings")) {
+                            SettingsScreen(
+                                controller = rider.settings,
+                                windowSizeClass = sizeClass,
+                                onPickBackupFolder = {
+                                    ui.launch {
+                                        val label = services.pickBackupFolder() ?: return@launch
+                                        rider.store.kvPut(SettingsController.BACKUP_FOLDER_KV_KEY, label)
+                                        rider.settings.load()
+                                    }
+                                },
+                                onExportBackup = { passphrase, useForAutoBackup ->
+                                    ui.launch { report(container.exportBackup(passphrase, useForAutoBackup)) }
+                                },
+                                onImportBackup = { passphrase ->
+                                    ui.launch {
+                                        val picked = services.importBackupFile() ?: return@launch
+                                        report(container.importBackup(picked.bytes, passphrase))
+                                    }
+                                },
+                                autoBackupPassphraseSet = autoBackupPassphraseSet,
+                                onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
+                                onScanQrRequest = scanQr,
+                                onOpenExternalUri = services::openExternalUri,
+                                coachVoices = remember(rider) { rider.coachVoices() },
+                                onPreviewVoice = rider::previewCoachVoice,
+                                onOpenDevices = { devicesOpen = true },
+                                onOpenPrivacy = {
+                                    rider.refreshShareSettings()
+                                    privacyOpen = true
+                                },
+                            )
+                        },
+                    ),
+                    selectedExtraTab = youPane,
+                    onSelectExtraTab = { youPane = it },
                 )
             }
         }
@@ -262,6 +290,16 @@ private fun DaftAppContent(
             }
         }
 
+        if (privacyOpen) {
+            Box(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
+                PrivacyMatrixEditor(
+                    controller = rider.privacy,
+                    windowSizeClass = forcedSizeClass ?: DaftWindowSizeClass.EXPANDED,
+                    onBack = { privacyOpen = false },
+                )
+            }
+        }
+
         if (devicesOpen) {
             SensorTraySheet(
                 state = devicesState,
@@ -288,6 +326,10 @@ internal fun tabForTarget(open: String): String? = when {
     open == "plan" -> DaftTabs.PLAN
     open == "progress" -> DaftTabs.PROGRESS
     open == "challenges" || open == "you" -> DaftTabs.YOU
-    open == "settings" || open.startsWith("settings/") -> DaftTabs.SETTINGS
+    open == "settings" || open.startsWith("settings/") -> DaftTabs.YOU
     else -> null
 }
+
+/** The You pane a target opens (`settings`, `settings/...` -> Settings), or null for the social tabs. */
+internal fun youPaneForTarget(open: String): String? =
+    if (open == "settings" || open.startsWith("settings/")) YouPanes.SETTINGS else null

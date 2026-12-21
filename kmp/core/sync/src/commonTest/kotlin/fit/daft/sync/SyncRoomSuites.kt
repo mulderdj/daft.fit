@@ -163,6 +163,13 @@ object SyncRoomSuites {
 
             // Public post strips GPS and HR.
             val posts = SharePosts(sharing, kv)
+
+            // Every part of the settings survives a restart (audience, all category switches, zones, trim).
+            val saved = posts.setSettings(settings)
+            val reread = SharePosts(sharing, kv).getSettings()
+            assertEquals(saved, reread)
+            assertEquals(true, reread.categories.circle.gps)
+            assertEquals(listOf(homeZone), reread.zones)
             val pubOutcome = posts.sharePublic("r1", ride, samples, settings = settings)
             assertNotNull(pubOutcome)
             assertNull(pubOutcome.redacted.summary.avgHrBpm)

@@ -36,6 +36,9 @@ import androidx.compose.ui.window.Dialog
 import fit.daft.ai.coach.CoachContract
 import fit.daft.protocol.crypto.Nip49
 import fit.daft.ui.designsystem.DaftNumericStyles
+import fit.daft.ui.designsystem.DaftFilterChips
+import fit.daft.ui.designsystem.DaftSwitchRow
+import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftPillToggle
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.icons.DaftIcons
@@ -217,21 +220,14 @@ fun AiGrantRevealDialogContent(
                     ),
                 )
                 Text("SCOPES", style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    CoachContract.SCOPES.forEach { scope ->
-                        val active = scope in selectedScopes
-                        DaftPillToggle(
-                            label = scope,
-                            selected = active,
-                            onClick = {
-                                selectedScopes = if (active) selectedScopes - scope else selectedScopes + scope
-                            },
-                        )
-                    }
-                }
+                val scopeLabels = CoachContract.SCOPES.associateWith { aiScopeLabel(it) }
+                DaftFilterChips(
+                    options = CoachContract.SCOPES,
+                    isSelected = { it in selectedScopes },
+                    onToggle = { scope -> selectedScopes = if (scope in selectedScopes) selectedScopes - scope else selectedScopes + scope },
+                    labelOf = { scopeLabels.getValue(it) },
+                    multiSelect = true,
+                )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     OutlinedButton(
                         onClick = onDismiss,
@@ -534,10 +530,10 @@ fun BackupPassphraseDialogContent(
                     },
                     colors = fieldColors,
                 )
-                DaftPillToggle(
-                    label = "Use for auto backup until the app closes",
-                    selected = useForAutoBackup,
-                    onClick = { useForAutoBackup = !useForAutoBackup },
+                DaftSwitchRow(
+                    label = daftString("kmp.settings.useForAutoBackup"),
+                    checked = useForAutoBackup,
+                    onCheckedChange = { useForAutoBackup = it },
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -565,4 +561,11 @@ fun BackupPassphraseDialogContent(
             }
         }
     }
+}
+
+/** Short chip label for an AI grant scope (`read`, `health`, `plan`, `notes`); unknown scopes show as-is. */
+@Composable
+private fun aiScopeLabel(scope: String): String = when (scope) {
+    "read", "health", "plan", "notes" -> daftString("kmp.ai.scope.$scope")
+    else -> scope
 }

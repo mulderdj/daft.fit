@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import fit.daft.domain.watch.AutoPauseMode
 import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.domain.analytics.SessionStats
 import fit.daft.domain.analytics.TelemetrySample
@@ -111,6 +112,19 @@ class RideController(
     private val partnerTracker = PartnerTracker()
     private val fuellingTracker = FuellingTracker(ftp = ftp)
     private val voiceCoach = VoiceCoach(chattiness = 0, tone = 3, provider = phraseProvider)
+    private var coachVoiceId: String = ""
+
+    /**
+     * Applies the rider's Voice Coach and auto-pause settings (Settings > Ride behaviour).
+     * Not a [RideIntent]: the app shell calls it at start-up and whenever the settings change.
+     * [autoPause] is "off" or an [AutoPauseMode] wire name.
+     */
+    fun applyRideBehaviour(chattiness: Int, tone: Int, voiceId: String, autoPause: String) {
+        voiceCoach.configure(chattiness = chattiness, tone = tone)
+        coachVoiceId = voiceId
+        val mode = AutoPauseMode.fromWire(autoPause)
+        watch.configure(autoPauseEnabled = autoPause != "off", autoPauseMode = mode)
+    }
 
     private val _state = MutableStateFlow(
         RideUiState(
@@ -514,7 +528,7 @@ class RideController(
                     "low" -> TtsPriority.LOW
                     else -> TtsPriority.NORMAL
                 }
-                ttsEngine?.say(line.text, TtsSpeakOptions(priority = prio))
+                ttsEngine?.say(line.text, TtsSpeakOptions(priority = prio, voice = coachVoiceId, tone = voiceCoach.tone))
             }
         }
 

@@ -1,4 +1,4 @@
-package fit.daft.feature.settings
+package fit.daft.ui.designsystem
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,33 +11,34 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import fit.daft.protocol.grading.QrCode
-import fit.daft.ui.designsystem.DaftThemeTokens
 
 /**
- * Pure Compose QR matrix renderer backed by `:core:protocol`'s zero-dependency [QrCode.qrMatrix].
+ * Draws a QR code from a precomputed module matrix (`true` = dark), always pure black on pure white
+ * with a white quiet zone, whatever the theme (dark, light or outdoor), so any camera can read it.
+ * Callers compute the matrix (e.g. `QrCode.qrMatrix` in `:core:protocol`), which keeps this module
+ * free of protocol code. A `null` or empty matrix shows [unavailableText] instead.
  */
 @Composable
-fun SettingsQrMatrixView(
-    content: String,
+fun DaftQrMatrix(
+    matrix: List<BooleanArray>?,
+    contentDescription: String,
     modifier: Modifier = Modifier,
-    size: Dp = 180.dp,
-    quietZoneModules: Int = 3,
+    size: Dp = 192.dp,
+    quietZoneModules: Int = 4,
+    unavailableText: String = "QR unavailable",
 ) {
-    val matrixResult = remember(content) { runCatching { QrCode.qrMatrix(content) } }
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val colors = DaftThemeTokens.colors
-    val matrix = matrixResult.getOrNull()
-
-    if (matrix == null || matrix.isEmpty()) {
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
+    if (matrix.isNullOrEmpty()) {
         Box(
             modifier = modifier
                 .size(size)
@@ -46,29 +47,29 @@ fun SettingsQrMatrixView(
                 .padding(DaftThemeTokens.spacing.s3),
             contentAlignment = Alignment.Center,
         ) {
-            Text("QR unavailable", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            Text(unavailableText, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         }
         return
     }
-
     Box(
         modifier = modifier
             .size(size)
             .background(Color.White, shape)
-            .border(1.dp, colors.borderControl, shape),
+            .semantics { this.contentDescription = contentDescription },
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
             val n = matrix.size
             val total = n + quietZoneModules * 2
             val cell = minOf(this.size.width, this.size.height) / total.toFloat()
-            drawRect(color = Color.White, size = this.size)
+            drawRect(Color.White, size = this.size)
             for (r in 0 until n) {
                 val row = matrix[r]
-                for (c in 0 until n) {
-                    if (row[c].toInt() != 0) {
+                for (c in row.indices) {
+                    if (row[c]) {
                         drawRect(
                             color = Color.Black,
                             topLeft = Offset((c + quietZoneModules) * cell, (r + quietZoneModules) * cell),
+                            // a hair of overlap so no seams show between modules
                             size = Size(cell + 0.35f, cell + 0.35f),
                         )
                     }
@@ -77,3 +78,6 @@ fun SettingsQrMatrixView(
         }
     }
 }
+
+/** Converts a byte matrix (non-zero = dark) into the [DaftQrMatrix] input. */
+fun qrModules(bytes: Array<ByteArray>): List<BooleanArray> = bytes.map { row -> BooleanArray(row.size) { row[it].toInt() != 0 } }

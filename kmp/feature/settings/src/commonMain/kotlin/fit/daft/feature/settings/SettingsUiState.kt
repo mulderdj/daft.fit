@@ -11,12 +11,13 @@ import fit.daft.training.model.Shoe
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 
-enum class SettingsSection(val label: String) {
-    ACCOUNT("Account & Backups"),
-    SYNC("PhoneLink & Sign Requests"),
-    CONNECTORS("Connectors & AI"),
-    SHARING("Sharing & Relays"),
-    PROFILE("Profile, Gear & Theme"),
+enum class SettingsSection(val label: String, val labelKey: String, val hintKey: String) {
+    ACCOUNT("Account & Backups", "kmp.settings.section.account", "kmp.settings.hint.account"),
+    SYNC("PhoneLink & Sign Requests", "kmp.settings.section.sync", "kmp.settings.hint.sync"),
+    CONNECTORS("Connectors & AI", "kmp.settings.section.connectors", "kmp.settings.hint.connectors"),
+    SHARING("Sharing & Relays", "kmp.settings.section.sharing", "kmp.settings.hint.sharing"),
+    RIDE("Ride & Voice Coach", "kmp.settings.section.ride", "kmp.settings.hint.ride"),
+    PROFILE("Profile, Gear & Theme", "kmp.settings.section.profile", "kmp.settings.hint.profile"),
 }
 
 data class SignRequestItem(
@@ -75,7 +76,14 @@ data class RideBehaviourState(
     val voiceCoachTone: Int = 2,
     val voiceCoachChattiness: Int = 2,
     val units: String = "metric",
+    /** `device` (platform TTS) or `gemini` (own-key cloud voices; not built into the KMP app yet). */
+    val voiceEngine: String = "device",
+    /** Platform voice id; blank = the device voice for the rider's language. */
+    val voiceId: String = "",
 )
+
+/** One platform TTS voice the Voice Coach can use. */
+data class CoachVoiceOption(val id: String, val name: String)
 
 data class GearEditorState(
     val isOpen: Boolean = false,
@@ -90,6 +98,8 @@ data class GearEditorState(
 data class SettingsUiState(
     val isLoading: Boolean = true,
     val activeSection: SettingsSection = SettingsSection.ACCOUNT,
+    /** Phone only: false shows the section list, true shows [activeSection] (drill-in). */
+    val compactSectionOpen: Boolean = false,
     val errorMessage: String? = null,
     val statusMessage: String? = null,
     // Account, Identity & Backup

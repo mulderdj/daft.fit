@@ -72,7 +72,8 @@ class DaftAppRenderTest {
     private fun renderTabs(prefix: String): Int {
         var rendered = 0
         for (size in sizes) {
-            for (tab in DaftTabs.ALL) {
+            // The five bottom tabs, plus Settings (now a pane inside You, opened by its old target).
+            for (tab in DaftTabs.ALL + DaftTabs.SETTINGS) {
                 render("$prefix-$tab-${size.name}", size) {
                     DaftApp(container = container, initialTab = tab, forcedSizeClass = size.cls, preferNativeMap = false)
                 }
@@ -83,7 +84,7 @@ class DaftAppRenderTest {
     }
 
     @Test
-    fun rendersAllSixTabsAtAllSizeClasses() {
+    fun rendersAllTabsAndSettingsAtAllSizeClasses() {
         assertEquals(18, renderTabs("empty"))
     }
 
