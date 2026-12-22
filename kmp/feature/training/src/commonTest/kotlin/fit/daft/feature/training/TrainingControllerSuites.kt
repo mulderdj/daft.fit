@@ -21,6 +21,8 @@ import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.training.model.GoalEventData
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
+import fit.daft.training.model.SimpleWorkout
+import fit.daft.training.model.SimpleWorkoutMeta
 import fit.daft.training.model.WellnessDay
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
@@ -74,6 +76,9 @@ object TrainingControllerSuites {
         repo.saveSummary(ownCycling)
         repo.saveExternalRide(garminDup)
         repo.saveExternalRide(extRun)
+        repo.savePlanEntry(PlanEntry(id = "p_next", day = "2026-12-21", workout = SimpleWorkout(meta = SimpleWorkoutMeta(name = "Sweet spot"))))
+        repo.savePlanEntry(PlanEntry(id = "p_done", day = "2026-12-22", workout = SimpleWorkout(), rideId = "own_1"))
+        repo.savePlanEntry(PlanEntry(id = "p_goal", day = "2027-03-01", kind = "event", event = GoalEventData(name = "Gran Fondo", priority = "A")))
 
         val controller = FeedController(
             scope = backgroundScope,
@@ -86,6 +91,13 @@ object TrainingControllerSuites {
             clockMs = { startMs + 5_000_000L },
         )
         controller.refresh()
+
+        // Next up: open workouts from today on, then the next goal event; week card counts this week
+        val next = controller.state.value.nextUp
+        assertEquals(listOf("2026-12-21", "2027-03-01"), next.map { it.day })
+        assertEquals("Sweet spot", next[0].title)
+        assertEquals("A", next[1].goalPriority)
+        assertEquals(2, controller.state.value.week?.current?.rides)
 
         // Deduplicated: own_1 wins over garmin_dup_1; extRun kept
         val afterMerge = controller.state.value.rides
