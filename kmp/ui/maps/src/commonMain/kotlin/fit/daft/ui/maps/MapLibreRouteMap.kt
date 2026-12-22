@@ -20,6 +20,7 @@ expect fun NativeMapLibreRouteMap(
     liveBeaconPosition: RouteMapPoint?,
     segmentHandles: SegmentHandleState?,
     basemap: BasemapSource?,
+    controls: RouteMapControls?,
 )
 
 expect fun isNativeMapLibreSupported(): Boolean

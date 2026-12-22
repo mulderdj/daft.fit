@@ -27,6 +27,8 @@ import fit.daft.ui.charts.RideAnalysisSample
 import fit.daft.ui.charts.RideSeriesToggles
 import fit.daft.ui.maps.MapProjection
 import fit.daft.ui.maps.RouteMapPoint
+import fit.daft.ui.maps.RouteTrack
+import fit.daft.ui.maps.RouteTrackPoint
 import fit.daft.ui.maps.SegmentHandleState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -309,6 +311,7 @@ class AnalysisController(
             val availableModes = computeAvailableModes(decoded, ftp, runAnalysis?.series?.gap)
             val routePoints = buildRoutePoints(samples, ftp, isRun)
             val hasGps = routePoints.size >= 2
+            val routeTrack = if (hasGps) buildRouteTrack(samples, ftp, isRun) else null
             val elevations = samples.map { it.altitude }
             val hasSmo2 = samples.any { it.smo2 != null }
             val hasCoreTemp = samples.any { it.coreTemperature != null }
@@ -399,6 +402,7 @@ class AnalysisController(
                 chartSamples = chartSamples,
                 intervalBands = intervalBands,
                 routePoints = routePoints,
+                routeTrack = routeTrack,
                 elevations = elevations,
                 rideCurve = rideCurve,
                 curve90Day = curve90Day,
@@ -864,6 +868,18 @@ class AnalysisController(
             modes.add(IntervalMode.DETECTED)
         }
         return modes
+    }
+
+    /** The GPS track with what was measured at each point, for the Route map's colouring and zoom view. */
+    private fun buildRouteTrack(samples: List<RideSample>, ftp: Double, isRun: Boolean): RouteTrack {
+        val pts = ArrayList<RouteTrackPoint>()
+        samples.forEachIndexed { i, s ->
+            val lat = s.lat ?: return@forEachIndexed
+            val lon = s.lon ?: return@forEachIndexed
+            if (!lat.isFinite() || !lon.isFinite()) return@forEachIndexed
+            pts.add(RouteTrackPoint(lat, lon, s.distance, s.altitude, if (isRun) null else s.power, s.heartRate, s.speed, s.cadence, sampleIndex = i))
+        }
+        return RouteTrack(pts, ftp.takeIf { it > 0 && !isRun })
     }
 
     private fun buildRoutePoints(samples: List<RideSample>, ftp: Double, isRun: Boolean): List<RouteMapPoint> {

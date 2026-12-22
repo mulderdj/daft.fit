@@ -36,6 +36,8 @@ fun RouteMap(
     segmentHandles: SegmentHandleState? = null,
     preferNativeMap: Boolean = true,
     styleUri: String? = null,
+    /** +, − and Fit from outside the map (full-screen view). */
+    controls: RouteMapControls? = null,
 ) {
     val basemapSettings = LocalMapBasemap.current
     val basemap = remember(styleUri, basemapSettings, style) {
@@ -51,6 +53,7 @@ fun RouteMap(
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
             basemap = basemap,
+            controls = controls,
         )
     } else {
         CanvasRouteMapFallback(
@@ -61,6 +64,7 @@ fun RouteMap(
             cursorState = cursorState,
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
+            controls = controls,
         )
     }
 }

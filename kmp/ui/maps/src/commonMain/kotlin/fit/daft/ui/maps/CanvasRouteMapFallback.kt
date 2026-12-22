@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ fun CanvasRouteMapFallback(
     cursorState: ChartCursorState? = null,
     liveBeaconPosition: RouteMapPoint? = null,
     segmentHandles: SegmentHandleState? = null,
+    controls: RouteMapControls? = null,
 ) {
     val bgColor = when (style) {
         RouteMapStyle.DARK -> Color(0xFF101318)
@@ -59,6 +61,16 @@ fun CanvasRouteMapFallback(
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     val bounds = remember(points) { RouteBounds.fromPoints(points) }
+    LaunchedEffect(controls) {
+        controls?.commands?.collect { c ->
+            when (c) {
+                RouteMapControls.Command.ZOOM_IN -> zoom = (zoom * 2f).coerceAtMost(32f)
+                RouteMapControls.Command.ZOOM_OUT -> zoom = (zoom / 2f).coerceAtLeast(1f)
+                RouteMapControls.Command.FIT -> zoom = 1f
+            }
+            if (zoom <= 1f) { panX = 0f; panY = 0f }
+        }
+    }
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
 
     var scaleLabel by remember { mutableFloatStateOf(0f) }

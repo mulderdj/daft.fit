@@ -86,6 +86,8 @@ data class AnalysisUiState(
     val chartSamples: List<RideAnalysisSample> = emptyList(),
     val intervalBands: List<IntervalHighlightBand> = emptyList(),
     val routePoints: List<RouteMapPoint> = emptyList(),
+    /** The GPS track with its measurements (Route map colouring, legend and full-screen profile). */
+    val routeTrack: fit.daft.ui.maps.RouteTrack? = null,
     val elevations: List<Double?> = emptyList(),
     val mapCollapsed: Boolean = false,
     val rideCurve: List<PowerDurationPoint> = emptyList(),

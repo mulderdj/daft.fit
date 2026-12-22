@@ -95,8 +95,7 @@ import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.DaftZoneBadge
 import fit.daft.ui.designsystem.icons.DaftIcons
-import fit.daft.ui.maps.ElevationProfile
-import fit.daft.ui.maps.RouteMap
+import fit.daft.ui.maps.RouteMapPanel
 import fit.daft.ui.maps.RouteMapStyle
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -685,7 +684,7 @@ private fun TelemetrySection(
             // Map and elevation above the chart, as in the Capacitor app (hidden entirely when no GPS)
             if (state.hasGps) {
                 DaftSectionHeader(
-                    title = daftString("kmp.analysis.routeElevation"),
+                    title = daftString("analysis.route"),
                     trailing = {
                         AnalysisTextAction(
                             daftString(if (state.mapCollapsed) "kmp.analysis.showMap" else "kmp.analysis.hideMap"),
@@ -695,48 +694,18 @@ private fun TelemetrySection(
                 )
                 if (!state.mapCollapsed) {
                     val mapStyle = if (isDark) RouteMapStyle.DARK else RouteMapStyle.LIGHT
-                    val handles = state.activeMapHandles
-                    if (isExpanded) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
-                        ) {
-                            Box(modifier = Modifier.weight(1f).height(220.dp)) {
-                                RouteMap(
-                                    points = state.routePoints,
-                                    style = mapStyle,
-                                    strokeColor = colors.accent,
-                                    cursorState = cursorState,
-                                    segmentHandles = handles,
-                                    preferNativeMap = preferNativeMap,
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).height(220.dp)) {
-                                ElevationProfile(
-                                    elevationsMeters = state.elevations,
-                                    cursorState = cursorState,
-                                    segmentHandles = handles,
-                                )
-                            }
-                        }
-                    } else {
-                        Box(modifier = Modifier.fillMaxWidth().height(200.dp)) {
-                            RouteMap(
-                                points = state.routePoints,
-                                style = mapStyle,
-                                strokeColor = colors.accent,
-                                cursorState = cursorState,
-                                segmentHandles = handles,
-                                preferNativeMap = preferNativeMap,
-                            )
-                        }
-                        Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
-                            ElevationProfile(
-                                elevationsMeters = state.elevations,
-                                cursorState = cursorState,
-                                segmentHandles = handles,
-                            )
-                        }
+                    val track = state.routeTrack
+                    if (track != null) {
+                        // The Route card as in the Capacitor app: the trace coloured by a metric, its pickers,
+                        // Full screen and the colour scale on the map; the height profile is in full screen.
+                        RouteMapPanel(
+                            track = track,
+                            style = mapStyle,
+                            modifier = Modifier.fillMaxWidth().height(if (isExpanded) 320.dp else 280.dp),
+                            cursorState = cursorState,
+                            segmentHandles = state.activeMapHandles,
+                            preferNativeMap = preferNativeMap,
+                        )
                     }
                 }
             }

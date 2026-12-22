@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import org.maplibre.compose.expressions.dsl.convertToColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
@@ -34,6 +38,7 @@ actual fun NativeMapLibreRouteMap(
     liveBeaconPosition: RouteMapPoint?,
     segmentHandles: SegmentHandleState?,
     basemap: BasemapSource?,
+    controls: RouteMapControls?,
 ) {
     if (LocalInspectionMode.current) {
         CanvasRouteMapFallback(
@@ -44,6 +49,7 @@ actual fun NativeMapLibreRouteMap(
             cursorState = cursorState,
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
+            controls = controls,
         )
         return
     }
@@ -58,6 +64,7 @@ actual fun NativeMapLibreRouteMap(
             cursorState = cursorState,
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
+            controls = controls,
         )
         return
     }
@@ -74,6 +81,25 @@ actual fun NativeMapLibreRouteMap(
         }
     }
     val cameraState = rememberCameraState(firstPosition = initialCamera)
+    var mapSize by remember { mutableStateOf(IntSize(800, 600)) }
+    val fitCamera = { b: RouteBounds? ->
+        if (b == null) initialCamera else CameraPosition(
+            target = Position(latitude = b.centerLat, longitude = b.centerLon),
+            zoom = MapProjection.estimateZoomLevel(b, mapSize.width.toFloat(), mapSize.height.toFloat()),
+        )
+    }
+    LaunchedEffect(bounds, mapSize) { if (bounds != null && mapSize.width > 0) cameraState.position = fitCamera(bounds) }
+    LaunchedEffect(controls) {
+        controls?.commands?.collect { c ->
+            val now = cameraState.position
+            val next = when (c) {
+                RouteMapControls.Command.ZOOM_IN -> now.copy(zoom = (now.zoom + 1).coerceAtMost(20.0))
+                RouteMapControls.Command.ZOOM_OUT -> now.copy(zoom = (now.zoom - 1).coerceAtLeast(1.0))
+                RouteMapControls.Command.FIT -> fitCamera(bounds)
+            }
+            runCatching { cameraState.animateTo(next) }
+        }
+    }
     val baseStyle = remember(basemap, style) {
         when (basemap) {
             is BasemapSource.StyleUrl -> BaseStyle.Uri(basemap.url)
@@ -91,7 +117,7 @@ actual fun NativeMapLibreRouteMap(
     }
 
     MaplibreMap(
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { if (it.width > 0 && it.height > 0) mapSize = it },
         baseStyle = baseStyle,
         cameraState = cameraState,
         onMapLoadFailed = { failed = true },
@@ -100,15 +126,18 @@ actual fun NativeMapLibreRouteMap(
         LineLayer(
             id = "daft-route-line",
             source = lineSource,
-            color = const(strokeColor),
+            // each segment in its own metric colour (RouteGeoJson writes it per feature)
+            color = feature.get("color").convertToColor(),
             width = const(4.dp),
         )
         val markerSource = rememberGeoJsonSource(data = markerData)
         CircleLayer(
             id = "daft-route-markers",
             source = markerSource,
-            color = const(strokeColor),
+            color = feature.get("color").convertToColor(),
             radius = const(6.dp),
+            strokeColor = const(Color.White),
+            strokeWidth = const(1.5.dp),
         )
     }
 }
