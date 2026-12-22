@@ -51,6 +51,8 @@ data class TrendSeries(
     val digits: Int = 0,
     /** Draw each value as a dot instead of joining them (per-ride values). */
     val dots: Boolean = false,
+    /** Join across missing values instead of breaking the line. */
+    val spanGaps: Boolean = false,
 )
 
 /**
@@ -149,11 +151,17 @@ fun TrendChart(
     series: List<TrendSeries>,
     modifier: Modifier = Modifier,
     height: Dp = 170.dp,
-    /** Keep 0 on the left axis (volumes); off for values that live far from zero. */
+    /** Keep 0 at the foot of both axes (volumes, loads); off for values that live far from zero. */
     fromZero: Boolean = false,
     /** Numeric x positions (a scatter), with [xFormat] for the foot ticks; else evenly spaced [labels]. */
     xs: List<Double>? = null,
     xFormat: (Double) -> String = { ChartFrame.format(it, 0) },
+    /** Fixed foot ticks for [xs] (e.g. 1 min, 5 min, 20 min on a log axis); null = nice ticks. */
+    xTicks: List<Double>? = null,
+    /** Left-axis and read-out text (pace as m:ss); null = numbers. */
+    yFormat: ((Double) -> String)? = null,
+    /** Larger values at the bottom on the left axis (pace: faster is up). */
+    invert: Boolean = false,
 ) {
     val colors = DaftThemeTokens.colors
     val measurer = rememberTextMeasurer()
@@ -181,21 +189,25 @@ fun TrendChart(
             fun range(side: Boolean): Pair<Double, Double>? {
                 val nums = series.filter { it.right == side }.flatMap { it.values.filterNotNull() }
                 if (nums.isEmpty()) return null
-                var lo = if (fromZero && !side) 0.0 else nums.min(); var hi = nums.max()
-                val pad = maxOf((hi - lo) * 0.08, if (hi == lo) maxOf(1.0, kotlin.math.abs(hi) * 0.05) else 0.0)
-                if (!(fromZero && !side)) lo -= pad
+                var lo = if (fromZero) 0.0 else nums.min(); var hi = nums.max()
+                // a flat line stays flat: at least 2 % of the value either way, so noise doesn't fill the card
+                val pad = maxOf((hi - lo) * 0.08, if (hi - lo < kotlin.math.abs(hi) * 0.02) maxOf(0.5, kotlin.math.abs(hi) * 0.02) else 0.0)
+                if (!fromZero) lo -= pad
                 hi += pad
                 return lo to hi
             }
             val left = range(false); val right = range(true)
-            fun y(v: Double, rg: Pair<Double, Double>) = t + h * (1f - ((v - rg.first) / (rg.second - rg.first)).toFloat().coerceIn(0f, 1f))
+            fun y(v: Double, rg: Pair<Double, Double>): Float {
+                val f = ((v - rg.first) / (rg.second - rg.first)).toFloat().coerceIn(0f, 1f)
+                return t + h * (if (invert && rg === left) f else 1f - f)
+            }
             left?.let { rg ->
                 val unit = series.firstOrNull { !it.right }?.unit.orEmpty()
                 val leftTicks = ChartFrame.ticks(rg.first, rg.second, 4)
                 val fine = maxOf(1, series.filter { !it.right }.maxOfOrNull { it.digits } ?: 1)
                 for (tick in leftTicks) {
                     drawLine(colors.line.copy(alpha = 0.5f), Offset(l, y(tick, rg)), Offset(l + w, y(tick, rg)), 1f)
-                    with(ChartFrame) { label(measurer, ChartFrame.format(tick, tickDigits(leftTicks, fine)), l - 4.dp.toPx(), y(tick, rg), colors.muted, 10f, align = 1) }
+                    with(ChartFrame) { label(measurer, yFormat?.invoke(tick) ?: ChartFrame.format(tick, tickDigits(leftTicks, fine)), l - 4.dp.toPx(), y(tick, rg), colors.muted, 10f, align = 1) }
                 }
                 with(ChartFrame) { label(measurer, unit, l - 4.dp.toPx(), t - 10.dp.toPx(), colors.muted, 9f, align = 1) }
             }
@@ -208,7 +220,7 @@ fun TrendChart(
                 with(ChartFrame) { label(measurer, s0.unit, l + w + 4.dp.toPx(), t - 10.dp.toPx(), s0.color, 9f, align = -1) }
             }
             if (xs != null) {
-                for (tick in ChartFrame.ticks(xLo, xHi, 5)) {
+                for (tick in xTicks?.filter { it in xLo..xHi } ?: ChartFrame.ticks(xLo, xHi, 5)) {
                     with(ChartFrame) { label(measurer, xFormat(tick), xAt(tick), size.height - b / 2f, colors.muted, 10f, align = 0) }
                 }
             } else {
@@ -221,7 +233,7 @@ fun TrendChart(
                 val rg = (if (s.right) right else left) ?: continue
                 val path = Path(); var pen = false
                 s.values.forEachIndexed { i, v ->
-                    if (v == null) { pen = false; return@forEachIndexed }
+                    if (v == null) { if (!s.spanGaps) pen = false; return@forEachIndexed }
                     if (s.dots) { drawCircle(s.color, 3.dp.toPx(), Offset(x(i), y(v, rg))); return@forEachIndexed }
                     if (pen) path.lineTo(x(i), y(v, rg)) else path.moveTo(x(i), y(v, rg)); pen = true
                     if (!s.dashed && s.values.count { it != null } <= 16) drawCircle(s.color, 2.dp.toPx(), Offset(x(i), y(v, rg)))
@@ -230,7 +242,7 @@ fun TrendChart(
             }
             at?.takeIf { it in 0 until n }?.let { i ->
                 drawLine(colors.ink.copy(alpha = 0.7f), Offset(x(i), t), Offset(x(i), t + h), 1f)
-                val text = (listOf(labels[i]) + series.mapNotNull { s -> s.values.getOrNull(i)?.let { "${s.label} ${ChartFrame.format(it, s.digits)}${if (s.unit.isNotEmpty()) " " + s.unit else ""}" } }).joinToString(" · ")
+                val text = (listOf(labels[i]) + series.mapNotNull { s -> s.values.getOrNull(i)?.let { "${s.label} ${if (!s.right && yFormat != null) yFormat(it) else ChartFrame.format(it, s.digits)}${if (s.unit.isNotEmpty()) " " + s.unit else ""}" } }).joinToString(" · ")
                 with(ChartFrame) { label(measurer, text, l, t / 2f - 2.dp.toPx(), colors.ink, 11f, align = -1) }
             }
         }
@@ -253,7 +265,12 @@ fun ChartLegend(items: List<Pair<Color, String>>) {
 }
 
 /** Whole numbers when every tick is whole, else [fine] digits. */
-private fun tickDigits(ticks: List<Double>, fine: Int = 1): Int = if (ticks.all { kotlin.math.abs(it - kotlin.math.round(it)) < 1e-9 }) 0 else fine
+private fun tickDigits(ticks: List<Double>, fine: Int = 1): Int {
+    if (ticks.all { kotlin.math.abs(it - kotlin.math.round(it)) < 1e-9 }) return 0
+    var d = fine
+    while (d < 3 && ticks.map { ChartFrame.format(it, d) }.distinct().size < ticks.size) d++
+    return d
+}
 
 private fun androidx.compose.ui.unit.Density.indexAt(x: Float, width: Float, n: Int, right: Boolean, edges: Boolean = false): Int? {
     if (n <= 0) return null

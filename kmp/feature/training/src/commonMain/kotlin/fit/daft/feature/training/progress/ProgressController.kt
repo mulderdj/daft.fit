@@ -203,6 +203,7 @@ class ProgressController(
 
             // 4. Cycling Progress cards (volume, profile, trends, zones, compliance, weight)
             val cycling = CyclingCardsData.build(merged, wellness, plan, today, ftp)
+            val running = RunningCardsData.build(merged, today)
 
             _state.update {
                 it.copy(
@@ -226,6 +227,7 @@ class ProgressController(
                     runningPbs = runPbs,
                     weeklyRunning = weeklyRun,
                     cycling = cycling,
+                    running = running,
                     errorMessage = null,
                 )
             }

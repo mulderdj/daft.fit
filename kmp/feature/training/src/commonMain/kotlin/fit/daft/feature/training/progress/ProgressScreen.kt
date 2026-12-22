@@ -256,46 +256,7 @@ fun ProgressScreen(
                 CyclingProgressCards(state.cycling, onIntent, showVolume = false)
             }
 
-            // 3. Running Progress & Personal Bests
-            if (showRunning) item("running-progress") {
-                DaftCard {
-                    DaftSectionHeader(title = daftString("kmp.training.runningProgress"))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                    ) {
-                        DaftMetricTile(
-                            label = daftString("term.thresholdPace.title"),
-                            value = TrainingConverters.formatPace(state.runningThresholdPaceSec),
-                            modifier = Modifier.weight(1f),
-                        )
-                        DaftMetricTile(
-                            label = daftString("term.vdot.title"),
-                            value = state.runningVdot?.let { TrainingConverters.formatOneDec(it) } ?: "--",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    val pbs = state.runningPbs
-                    if (pbs != null && pbs.any) {
-                        Spacer(Modifier.height(spacing.s2))
-                        DaftSectionHeader(title = daftString("pb.title"))
-                        for (k in pbs.keys) {
-                            val ever = k.ever ?: continue
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(distanceLabel(k.key), style = MaterialTheme.typography.bodySmall, color = colors.ink)
-                                Text(
-                                    text = "${TrainingConverters.formatDuration(ever.value.roundToInt())} · ${ever.day}",
-                                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                                    color = colors.muted,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            if (showRunning) item("running-cards") { RunningProgressCards(state.running) }
         }
     }
 
@@ -306,16 +267,6 @@ fun ProgressScreen(
             onDismiss = { onIntent(ProgressIntent.CloseWellnessDialog) },
         )
     }
-}
-
-private fun distanceLabel(meters: Int): String = when (meters) {
-    1000 -> "1 km"
-    1609 -> "1 mi"
-    5000 -> "5 km"
-    10_000 -> "10 km"
-    21_097 -> "Half Marathon"
-    42_195 -> "Marathon"
-    else -> "${meters} m"
 }
 
 /** Progress topics, in the Capacitor order. */
