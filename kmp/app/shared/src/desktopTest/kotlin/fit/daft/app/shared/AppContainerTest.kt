@@ -253,11 +253,13 @@ class AppContainerTest {
         assertEquals("Backup restored", container.importBackup(file, secret).getOrThrow())
 
         container.exportBackup(secret, useForAutoBackup = true).getOrThrow()
-        assertTrue(rider.autoBackupPassphraseSet.value)
+        // The restore opened the rider again.
+        val reopened = assertNotNull(container.rider.value)
+        assertTrue(reopened.autoBackupPassphraseSet.value)
         // Never persisted: no kv value, vault entry or Room kv row holds the passphrase.
         val vault = services.vaultStorage
         assertTrue(vault.keys().none { vault.getItem(it)?.contains(secret) == true })
-        assertNull(rider.store.kvGet("backup.passphrase"))
+        assertNull(reopened.store.kvGet("backup.passphrase"))
         assertTrue(File(dir, "db").walk().filter { it.isFile }.none { String(it.readBytes(), Charsets.ISO_8859_1).contains(secret) })
 
         val next = container.switchRider("second")

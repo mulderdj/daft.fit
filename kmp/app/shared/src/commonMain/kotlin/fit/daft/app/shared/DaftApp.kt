@@ -56,6 +56,7 @@ import fit.daft.ui.designsystem.DaftNavigationShell
 import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlinx.coroutines.launch
@@ -92,6 +93,7 @@ fun DaftApp(
 ) {
     val theme by container.theme.collectAsState()
     val rider by container.rider.collectAsState()
+    val firstStart by container.firstStart.collectAsState()
     DaftTheme(
         mode = theme.mode,
         seedColor = theme.seedColorArgb?.let { Color(it.toInt()) },
@@ -107,6 +109,10 @@ fun DaftApp(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("DAFT.fit", color = DaftThemeTokens.colors.ink)
                 }
+            } else if (firstStart == FirstStart.WELCOME) {
+                WelcomeScreen(container, scope)
+            } else if (firstStart == FirstStart.SETUP) {
+                SetupScreen(container, scope)
             } else {
                 // Every map draws the basemap the rider chose in Settings > Appearance.
                 val settingsState by scope.settings.state.collectAsState()
@@ -178,15 +184,44 @@ private fun DaftAppContent(
         DaftNavDestination(DaftTabs.PROGRESS, daftString("nav.progress"), DaftIcons.TrendingUp),
     )
     val pinned = listOf(DaftNavDestination(DaftTabs.SETTINGS, daftString("nav.settings"), DaftIcons.Settings))
-    val riderName = settingsState.profile.riderId.let { if (it == "default") daftString("rider.me") else it }
+    val riders by container.riders.doc.collectAsState()
+    val riderEntry = riders.find(rider.riderId)
+    val riderName = riderEntry?.name ?: daftString("rider.me")
+    val riderPhoto = rememberRiderPhoto(riderEntry?.avatar)
     val youLabel = daftString("you.open", mapOf("name" to riderName))
     // The photo pill: top left of every page (in the ride header on Ride), opens You. Hidden on You itself.
     val photoPill: @Composable () -> Unit = {
-        DaftPhotoPill(name = riderName, contentDescription = youLabel, onClick = { tab = DaftTabs.YOU; youView = null; openRideId = null })
+        DaftPhotoPill(name = riderName, photo = riderPhoto, contentDescription = youLabel, onClick = { tab = DaftTabs.YOU; youView = null; openRideId = null })
     }
 
     fun report(result: Result<String>) {
         result.onSuccess(onStatus).onFailure { onStatus(it.message ?: "Something went wrong") }
+    }
+
+    val locale = container.localeController.locale
+    var riderMessage by remember(rider, youView) { mutableStateOf<String?>(null) }
+    val riderActions = remember(rider, youView, locale) {
+        fun say(key: String, params: Map<String, String> = emptyMap()) { riderMessage = DaftStrings.t(key, params, locale) }
+        RiderActions(
+            switchTo = { id -> ui.launch { container.switchRider(id) } },
+            add = { name -> say("kmp.athletes.added", mapOf("name" to container.riders.add(name).name)) },
+            rename = container.riders::rename,
+            pickPhoto = { id ->
+                ui.launch {
+                    services.pickRiderPhoto()
+                        ?.onSuccess { container.riders.setAvatar(id, it); say("photo.updated") }
+                        ?.onFailure { say("photo.failed") }
+                }
+            },
+            removePhoto = { id -> container.riders.setAvatar(id, null); say("photo.removed") },
+            remove = { id ->
+                ui.launch {
+                    runCatching { container.removeRider(id) }
+                        .onSuccess { say("riders.removed") }
+                        .onFailure { riderMessage = it.message }
+                }
+            },
+        )
     }
 
     val importActivity: () -> Unit = {
@@ -332,6 +367,8 @@ private fun DaftAppContent(
                         )
                     },
                     appVersion = services.appVersion,
+                    onShowWelcome = container::showWelcome,
+                    onSetUpAgain = container::setUpAgain,
                     headerLeading = photoPill,
                 )
                 else -> YouPane(
@@ -344,7 +381,9 @@ private fun DaftAppContent(
                     onOpenSettings = openSettings,
                     onOpenRide = { openRideId = it },
                     onScanQr = scanQr,
-                    onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
+                    riders = riders,
+                    riderMessage = riderMessage,
+                    riderActions = riderActions,
                     onOpenExternalUri = services::openExternalUri,
                 )
             }

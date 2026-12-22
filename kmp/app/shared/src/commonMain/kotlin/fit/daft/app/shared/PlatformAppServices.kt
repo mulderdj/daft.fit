@@ -41,6 +41,8 @@ interface PlatformAppServices {
     suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean
     suspend fun importBackupFile(): PickedFile?
     suspend fun scanQrCode(): String?
+    /** Lets the rider choose a photo and returns it as a [RiderPhoto] data URL: null if cancelled, a failure if unreadable. */
+    suspend fun pickRiderPhoto(): Result<String>? = null
     fun openExternalUri(uri: String)
 
     // --- Storage ---

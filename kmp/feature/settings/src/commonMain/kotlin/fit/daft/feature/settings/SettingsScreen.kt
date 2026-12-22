@@ -108,6 +108,8 @@ fun SettingsScreen(
     onOpenPrivacy: () -> Unit = {},
     storageContent: @Composable () -> Unit = {},
     appVersion: String = "",
+    onShowWelcome: () -> Unit = {},
+    onSetUpAgain: () -> Unit = {},
     headerLeading: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -131,6 +133,8 @@ fun SettingsScreen(
         onOpenPrivacy = onOpenPrivacy,
         storageContent = storageContent,
         appVersion = appVersion,
+        onShowWelcome = onShowWelcome,
+        onSetUpAgain = onSetUpAgain,
         headerLeading = headerLeading,
         modifier = modifier,
     )
@@ -154,6 +158,8 @@ fun SettingsContent(
     onOpenPrivacy: () -> Unit = {},
     storageContent: @Composable () -> Unit = {},
     appVersion: String = "",
+    onShowWelcome: () -> Unit = {},
+    onSetUpAgain: () -> Unit = {},
     headerLeading: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -210,7 +216,7 @@ fun SettingsContent(
             SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, onPickBackupFolder, onExportBackup, onImportBackup, autoBackupPassphraseSet)
             SettingsSection.APPEARANCE -> AppearanceSection(state, onIntent)
             SettingsSection.STORAGE -> storageContent()
-            SettingsSection.ABOUT -> AboutSection(appVersion)
+            SettingsSection.ABOUT -> AboutSection(appVersion, onShowWelcome, onSetUpAgain)
         }
     }
 
@@ -1132,12 +1138,11 @@ private fun SharingAndBackgroundSection(
 fun SettingsYouView(
     controller: SettingsController,
     view: YouSettingsView,
-    onSwitchRider: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
     val scope = rememberCoroutineScope()
-    SettingsYouViewContent(state, view, { controller.dispatch(it, scope) }, onSwitchRider, modifier)
+    SettingsYouViewContent(state, view, { controller.dispatch(it, scope) }, modifier)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1146,7 +1151,6 @@ fun SettingsYouViewContent(
     state: SettingsUiState,
     view: YouSettingsView,
     onIntent: (SettingsIntent) -> Unit,
-    onSwitchRider: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -1191,11 +1195,11 @@ fun SettingsYouViewContent(
                 shape = shape,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
             ) {
-                Text(daftString("kmp.settings.saveThresholds"))
+                Text(daftString("rider.saveMetrics"))
             }
         }
     }
-
+    ThresholdsCard(state.profile) { onIntent(SettingsIntent.SaveProfile(it)) }
             }
             YouSettingsView.EQUIPMENT -> {
     DaftCard {
@@ -1263,24 +1267,6 @@ fun SettingsYouViewContent(
         }
     }
 
-            }
-            YouSettingsView.ATHLETES -> DaftCard {
-                Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                    DaftSectionHeader(daftString("rider.athletesOnDevice"))
-            val defaultRider = daftString("kmp.settings.defaultRider")
-            run {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(daftString("kmp.settings.rider"), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
-                    DaftChipSelect(
-                        options = state.profile.availableRiders,
-                        selected = state.profile.riderId,
-                        onSelect = onSwitchRider,
-                        labelOf = { if (it == "default") defaultRider else it },
-                        contentDescription = daftString("kmp.settings.rider"),
-                    )
-                }
-            }
-                }
             }
         }
     }
@@ -1411,7 +1397,7 @@ private fun SensorsCard(onOpenDevices: () -> Unit) {
 }
 
 @Composable
-private fun AboutSection(appVersion: String) {
+private fun AboutSection(appVersion: String, onShowWelcome: () -> Unit, onSetUpAgain: () -> Unit) {
     val colors = DaftThemeTokens.colors
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
@@ -1421,6 +1407,8 @@ private fun AboutSection(appVersion: String) {
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = colors.ink,
             )
+            TextButton(onClick = onSetUpAgain, modifier = Modifier.heightIn(min = 48.dp)) { Text(daftString("setup.again")) }
+            TextButton(onClick = onShowWelcome, modifier = Modifier.heightIn(min = 48.dp)) { Text(daftString("rider.showWelcome")) }
         }
     }
 }

@@ -36,7 +36,7 @@ actual object PlatformDatabaseFactory {
     actual fun deleteDatabaseFiles(context: PlatformStorageContext, fileName: String): Boolean {
         val main = context.appContext.getDatabasePath(fileName)
         var removed = false
-        for (f in listOf(main, File("${main.path}-wal"), File("${main.path}-shm"), File("${main.path}-journal"))) {
+        for (f in listOf(main, File("${main.path}-wal"), File("${main.path}-shm"), File("${main.path}.lck"), File("${main.path}-journal"))) {
             if (f.exists() && f.delete()) removed = true
         }
         return removed
