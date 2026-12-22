@@ -16,6 +16,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import fit.daft.domain.model.ActivityKind
+import fit.daft.domain.model.SportsChoice
+import fit.daft.ui.designsystem.LocalSportsChoice
+import androidx.compose.runtime.CompositionLocalProvider
 import fit.daft.domain.model.ControlMode
 import fit.daft.domain.model.TimerStatus
 import fit.daft.feature.ride.RideBeaconCircle
@@ -43,13 +46,16 @@ class RideControlsTest {
     private fun ride(
         state: RideUiState,
         screens: List<RideScreenConfig> = RideTileCatalog.defaultCompactScreens(),
+        sports: SportsChoice = SportsChoice.BOTH,
         block: ComposeUiTest.(sent: MutableList<RideIntent>) -> Unit,
     ) = runDesktopComposeUiTest(width = 390, height = 760) {
         val sent = mutableListOf<RideIntent>()
         mainClock.autoAdvance = false
         setContent {
             DaftTheme(mode = DaftThemeMode.DARK) {
-                RideScreen(state, screens, DaftWindowSizeClass.COMPACT, { sent += it }, Modifier.size(390.dp, 760.dp), preferNativeMap = false)
+                CompositionLocalProvider(LocalSportsChoice provides sports) {
+                    RideScreen(state, screens, DaftWindowSizeClass.COMPACT, { sent += it }, Modifier.size(390.dp, 760.dp), preferNativeMap = false)
+                }
             }
         }
         mainClock.advanceTimeBy(300)
@@ -87,6 +93,14 @@ class RideControlsTest {
             assertTrue(RideIntent.SetLiveBeacon(true, "c2") in sent)
             assertFalse(RideIntent.Start in sent)
         }
+    }
+
+    @Test
+    fun holdOffersOnlyTheChosenSport() = ride(RideUiState(activityKind = ActivityKind.RIDE_INDOOR), sports = SportsChoice.CYCLING) {
+        onNodeWithContentDescription(start).performTouchInput { longClick(durationMillis = 700) }
+        mainClock.advanceTimeBy(400)
+        onNodeWithText("Run on a treadmill").assertDoesNotExist()
+        onNodeWithText("Ride outdoors").assertExists()
     }
 
     @Test

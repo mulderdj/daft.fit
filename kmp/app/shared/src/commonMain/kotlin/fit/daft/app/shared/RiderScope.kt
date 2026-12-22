@@ -157,7 +157,10 @@ class RiderScope internal constructor(
         _sports.value = v
         val kind = ActivityKind.fromWire(kvStore.getString(ACTIVITY_KIND_KV_KEY))
         if (v != SportsChoice.BOTH && (kind == null || kind.isRun != v.running)) {
-            kvStore.putString(ACTIVITY_KIND_KV_KEY, ActivityKind.defaultForSportsChoice(v.id).wireName)
+            val start = ActivityKind.defaultForSportsChoice(v.id)
+            kvStore.putString(ACTIVITY_KIND_KV_KEY, start.wireName)
+            // The Ride tab only reads the stored kind when it is created.
+            ride.dispatch(RideIntent.SetActivityKind(start))
         }
     }
 

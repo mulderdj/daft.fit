@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.model.TimerStatus
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.LocalSportsChoice
 import fit.daft.ui.designsystem.daftFocusRing
 import fit.daft.ui.designsystem.dismissOnEscape
 import fit.daft.ui.designsystem.i18n.daftString
@@ -318,7 +319,7 @@ internal fun StartMenuContent(
 ) {
     val colors = DaftThemeTokens.colors
     if (kinds) {
-        for (kind in ActivityKind.entries) {
+        for (kind in LocalSportsChoice.current.kinds(state.activityKind)) {
             val selected = kind == state.activityKind
             DropdownMenuItem(
                 text = { Text(activityLabel(kind), color = colors.ink, fontWeight = if (selected) FontWeight.Bold else null) },

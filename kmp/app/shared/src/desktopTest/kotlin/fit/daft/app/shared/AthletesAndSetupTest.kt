@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.graphics.asSkiaBitmap
+import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.model.SportsChoice
 import fit.daft.feature.settings.SettingsController
 import fit.daft.storage.vault.InMemoryVaultKeyValue
@@ -161,6 +162,7 @@ class AthletesAndSetupTest {
         waitUntil("the running cards replace the cycling ones", 10_000) { !has("Power & Rider Model") && has("Personal bests") }
         onNode(topic("Cycling")).assertDoesNotExist()
         assertEquals("run-outdoor", rider.kvStore.getString(RiderScope.ACTIVITY_KIND_KV_KEY))
+        waitUntil("the Ride tab follows without a restart", 5_000) { rider.ride.state.value.activityKind == ActivityKind.RUN_OUTDOOR }
         shot("sports-running-progress")
 
         onNode(hasContentDescription("profile, equipment and athletes", substring = true)).performClick()
