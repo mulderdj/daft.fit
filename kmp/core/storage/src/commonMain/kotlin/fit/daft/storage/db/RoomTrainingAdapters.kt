@@ -6,12 +6,15 @@ import fit.daft.training.model.Bike
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
 import fit.daft.training.model.Shoe
+import fit.daft.training.model.StoredRows
 import fit.daft.training.model.WellnessDay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -25,10 +28,10 @@ class RoomTrainingHistoryRepository(
 ) : TrainingHistoryRepository {
 
     override suspend fun ownSummaries(): List<RideSummary> =
-        store.read(DaftStore.STORE_RIDE_SUMMARIES).map { json.decodeFromJsonElement(RideSummary.serializer(), it) }
+        store.read(DaftStore.STORE_RIDE_SUMMARIES).mapNotNull(StoredRows::ride)
 
     override suspend fun externalRides(): List<RideSummary> =
-        store.read(DaftStore.STORE_EXTERNAL_RIDES).map { json.decodeFromJsonElement(RideSummary.serializer(), it) }
+        store.read(DaftStore.STORE_EXTERNAL_RIDES).mapNotNull(StoredRows::ride)
 
     override suspend fun ignoredExternalIds(): Set<String> =
         store.read(DaftStore.STORE_IGNORED_EXTERNAL_IDS)
@@ -40,11 +43,19 @@ class RoomTrainingHistoryRepository(
             .mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull }
             .toSet()
 
+    /** The rider's own ratings (1-10) by ride id. */
+    suspend fun rideRatings(): Map<String, Int> =
+        store.read(DaftStore.STORE_RIDE_RATINGS).mapNotNull { r ->
+            val id = (r["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val value = ((r["rating"] ?: r["rpe"]) as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..10 } ?: return@mapNotNull null
+            id to value
+        }.toMap()
+
     override suspend fun planEntries(): List<PlanEntry> =
         store.read(DaftStore.STORE_PLAN).map { json.decodeFromJsonElement(PlanEntry.serializer(), it) }
 
     override suspend fun wellnessDays(riderId: String): List<WellnessDay> =
-        store.read(DaftStore.STORE_WELLNESS).map { json.decodeFromJsonElement(WellnessDay.serializer(), it) }
+        store.read(DaftStore.STORE_WELLNESS).mapNotNull(StoredRows::wellness)
 
     override suspend fun bikes(): List<Bike> =
         store.read(DaftStore.STORE_BIKES).map { json.decodeFromJsonElement(Bike.serializer(), it) }

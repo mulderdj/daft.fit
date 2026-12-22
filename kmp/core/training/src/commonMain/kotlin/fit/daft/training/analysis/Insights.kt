@@ -6,6 +6,8 @@ import fit.daft.domain.math.jsRoundInt
 import fit.daft.training.history.Load
 import fit.daft.training.history.Merge
 import fit.daft.training.history.Plan
+import fit.daft.training.history.Summary
+import fit.daft.training.history.Wellness
 import fit.daft.training.model.PauseRange
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSample
@@ -23,6 +25,8 @@ import kotlin.math.sqrt
  */
 object Insights {
     val DURABILITY_KJ: Int = 1000
+    private const val STEADY_IF = 0.85
+    private const val STEADY_MIN = 30 * 60
     private val CURVE_WINDOWS = intArrayOf(5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600)
 
     data class EffortSummary(
@@ -235,113 +239,150 @@ object Insights {
         return out
     }
 
-    private fun rollingMean(points: List<TrendPoint>, rollDays: Int): List<TrendPoint> {
-        return points.mapIndexed { i, p ->
+    private fun rollingMean(points: List<TrendPoint>, rollDays: Int, digits: Int = 2): List<TrendPoint> {
+        // every ride of the day counts, also those listed after this one
+        return points.map { p ->
             val from = LocalDates.addDays(p.day, -(rollDays - 1))
-            var sum = 0.0
-            var n = 0
-            var j = i
-            while (j >= 0 && points[j].day >= from) {
-                sum += points[j].value
-                n++
-                j--
-            }
-            p.copy(rolling = if (n > 0) jsRoundDecimals(sum / n, 2) else null)
+            val window = points.filter { it.day >= from && it.day <= p.day }
+            p.copy(rolling = jsRoundDecimals(window.sumOf { it.value } / window.size, digits))
         }
     }
 
+    private fun pos(v: Double?): Double? = v?.takeIf { it.isFinite() && it > 0.0 }
+
+    private fun steadyVi(s: RideSummary): Boolean {
+        val np = pos(s.np)
+        val avg = pos(s.avgPower)
+        return np == null || avg == null || np / avg <= Summary.STEADY_VI
+    }
+
+    /** Power per heartbeat (NP / average HR) of steady cycling rides: at least 30 min, IF at most 0.85, VI at most 1.10. */
     fun efficiency(summaries: List<RideSummary>, rollDays: Int = 28): List<TrendPoint> {
         val pts = summaries
-            .filter { !it.hidden && it.ef != null && it.ef > 0.0 }
+            .filter {
+                !it.hidden && Merge.isCycling(it) && pos(it.np) != null && pos(it.avgHr) != null &&
+                    it.duration >= STEADY_MIN && (it.intensity ?: Double.MAX_VALUE) <= STEADY_IF && steadyVi(it)
+            }
             .sortedBy { it.day }
-            .map { TrendPoint(it.day, it.id, it.ef!!, null) }
+            .map { TrendPoint(it.day, it.id, jsRoundDecimals(it.np!! / it.avgHr!!, 2), null) }
         return rollingMean(pts, rollDays)
     }
 
+    /** Aerobic decoupling (%) of long steady cycling rides: at least 45 min, VI at most 1.10. */
     fun decouplingTrend(summaries: List<RideSummary>, rollDays: Int = 28): List<TrendPoint> {
         val pts = summaries
-            .filter { !it.hidden && it.decoupling != null }
+            .filter {
+                !it.hidden && Merge.isCycling(it) && it.decoupling?.isFinite() == true &&
+                    it.duration >= Summary.DECOUPLING_MIN && steadyVi(it)
+            }
             .sortedBy { it.day }
-            .map { TrendPoint(it.day, it.id, it.decoupling!!, null) }
-        return rollingMean(pts, rollDays)
+            .map { TrendPoint(it.day, it.id, jsRoundDecimals(it.decoupling!!, 1), null) }
+        return rollingMean(pts, rollDays, digits = 1)
     }
 
+    data class DurabilityWeek(val week: String, val watts: Double?, val fresh: Double?, val pct: Double?)
+
+    /**
+     * Per week: the best [duration] s power after [kj] kJ of work, as a share of the fresh best at
+     * that duration over the [freshDays] days up to that week.
+     */
     fun durabilityTrend(
         summaries: List<RideSummary>,
         today: String,
         kj: Int = 1000,
         duration: Int = 300,
         weeks: Int = 52,
-    ): List<TrendPoint> {
-        val from = LocalDates.addDays(today, -weeks * 7)
+        freshDays: Int = 90,
+    ): List<DurabilityWeek> {
         val key = "$kj:$duration"
-        val pts = summaries
-            .filter { !it.hidden && it.day >= from && it.day <= today && it.durability.containsKey(key) }
-            .sortedBy { it.day }
-            .map { TrendPoint(it.day, it.id, it.durability[key]!!, null) }
-        return rollingMean(pts, 28)
+        val rides = summaries.filter { !it.hidden && Merge.isCycling(it) }
+        return weekStarts(today, weeks).map { week ->
+            val end = minOf(LocalDates.addDays(week, 6), today)
+            val from = LocalDates.addDays(end, -(freshDays - 1))
+            val watts = rides.filter { it.day in week..end }.mapNotNull { pos(it.durability[key]) }.maxOrNull()
+            val fresh = rides.filter { it.day in from..end }.mapNotNull { pos(it.best[duration]) }.maxOrNull()
+            val pct = if (watts != null && fresh != null) jsRoundDecimals(min(100.0, watts / fresh * 100.0), 1) else null
+            DurabilityWeek(week, watts, fresh, pct)
+        }
     }
 
+    private fun weekStarts(today: String, weeks: Int): List<String> {
+        val current = LocalDates.weekStart(today)
+        return (0 until weeks).map { LocalDates.addDays(current, -7 * (weeks - 1 - it)) }
+    }
+
+    data class ReadinessPair(val day: String, val id: String, val x: Double, val y: Double)
+
+    private fun median(xs: List<Double>): Double {
+        val s = xs.sorted()
+        val m = s.size / 2
+        return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2.0
+    }
+
+    /**
+     * That morning's HRV against the middle of its normal range (%), or the night's sleep (h), against
+     * the ride's efficiency compared to the median of the comparable rides in the 42 days before it (%).
+     * Comparable: steady rides of IF 0.60-0.80 only.
+     */
     fun readinessPairs(
         summaries: List<RideSummary>,
         wellness: List<WellnessDay>,
         metric: String = "hrv",
-        minRides: Int = 12,
-    ): List<XYPoint> {
+        baseDays: Int = 42,
+    ): List<ReadinessPair> {
+        val rides = efficiency(summaries.filter { (it.intensity ?: 0.0) in 0.60..0.80 })
         val byDay = wellness.associateBy { it.day }
-        val pairs = ArrayList<XYPoint>()
-        for (s in summaries) {
-            if (s.hidden || s.ef == null || !(s.ef > 0.0)) continue
-            val w = byDay[s.day] ?: continue
-            val x = when (metric) {
-                "hrv" -> w.hrv
-                "rhr" -> w.rhr ?: w.restingHR
-                "sleep" -> w.sleepSeconds ?: w.sleep
-                "bodyBattery" -> w.bodyBattery
-                else -> w.hrv
+        val out = ArrayList<ReadinessPair>()
+        for (r in rides) {
+            val from = LocalDates.addDays(r.day, -baseDays)
+            val before = rides.filter { it.day >= from && it.day < r.day }.map { it.value }
+            if (before.size < 3) continue
+            val night = byDay[r.day] ?: continue
+            val x = if (metric == "sleep") {
+                (pos(night.sleepSeconds) ?: pos(night.sleep)?.let { if (it <= 24.0) it * 3600.0 else it })?.let { jsRoundDecimals(it / 3600.0, 1) }
+            } else {
+                val hrv = pos(night.hrv)
+                val range = if (hrv != null) Wellness.hrvRangeOn(wellness, r.day) else null
+                val mid = range?.let { (it.low + it.high) / 2.0 } ?: 0.0
+                if (hrv != null && mid > 0.0) jsRoundDecimals((hrv / mid - 1.0) * 100.0, 1) else null
             } ?: continue
-            pairs.add(XYPoint(x, s.ef))
-        }
-        return if (pairs.size >= minRides) pairs else emptyList()
-    }
-
-    fun polarised(summaries: List<RideSummary>, today: String, weeks: Int = 52): List<PolarisedWeek> {
-        val current = LocalDates.weekStart(today)
-        val out = (0 until weeks).map { i ->
-            val w = LocalDates.addDays(current, -7 * (weeks - 1 - i))
-            val end = LocalDates.addDays(w, 6)
-            var low = 0.0; var mid = 0.0; var high = 0.0
-            for (s in summaries) {
-                if (s.hidden || s.day < w || s.day > end) continue
-                val z = s.zoneSeconds
-                if (z.size >= 7) {
-                    low += z[0] + z[1]
-                    mid += z[2] + z[3]
-                    high += z[4] + z[5] + z[6]
-                } else if (s.duration > 0.0) {
-                    low += s.duration
-                }
-            }
-            PolarisedWeek(w, low, mid, high, low + mid + high)
+            out.add(ReadinessPair(r.day, r.id, x, jsRoundDecimals((r.value / median(before) - 1.0) * 100.0, 1)))
         }
         return out
     }
 
+    /** Easy (Z1-Z2), middle (Z3-Z5) and hard (Z6-Z7) seconds per week; cycling only, as the zones are against the cycling FTP. */
+    fun polarised(summaries: List<RideSummary>, today: String, weeks: Int = 52): List<PolarisedWeek> {
+        val byWeek = summaries.filter { !it.hidden && Merge.isCycling(it) && it.zoneSeconds.isNotEmpty() }
+            .groupBy { LocalDates.weekStart(it.day) }
+        return weekStarts(today, weeks).map { w ->
+            var low = 0.0; var mid = 0.0; var high = 0.0
+            for (s in byWeek[w].orEmpty()) {
+                val z = s.zoneSeconds
+                fun at(i: Int) = z.getOrElse(i) { 0.0 }
+                low += at(0) + at(1)
+                mid += at(2) + at(3) + at(4)
+                high += at(5) + at(6)
+            }
+            PolarisedWeek(w, low, mid, high, low + mid + high)
+        }
+    }
+
+    /** The last weeks' intensity split in a word: `polarised`, `pyramidal`, `threshold` or `base`; `none` under 30 min of zones. */
     fun classifyIntensity(summaries: List<RideSummary>, today: String, weeks: Int = 4): String {
         val rows = polarised(summaries, today, weeks)
-        val low = rows.sumOf { it.low }
-        val mid = rows.sumOf { it.mid }
-        val high = rows.sumOf { it.high }
-        val total = low + mid + high
-        if (!(total > 0.0)) return "none"
-        val pLow = low / total
-        val pMid = mid / total
-        val pHigh = high / total
+        val total = rows.sumOf { it.total }
+        if (total < 1800.0) return "none"
+        val easy = rows.sumOf { it.low } / total
+        val middle = rows.sumOf { it.mid } / total
+        val hard = rows.sumOf { it.high } / total
         return when {
-            pLow >= 0.7 && pHigh > pMid -> "polarised"
-            pMid >= 0.35 -> "pyramidal-tempo"
-            pLow >= 0.75 -> "base"
-            else -> "mixed"
+            middle >= 0.30 || middle > easy -> "threshold"
+            hard >= 0.05 && hard >= middle && easy >= 0.60 -> "polarised"
+            easy >= 0.85 && hard < 0.05 -> "base"
+            easy > middle && middle > hard -> "pyramidal"
+            hard >= middle && hard >= 0.05 -> "polarised"
+            else -> "threshold"
         }
     }
 

@@ -22,10 +22,11 @@ internal fun ComposeUiTest.assertTouchTargets(label: String, minTargets: Int) {
     val nodes = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
         .fetchSemanticsNodes()
         .filter { it.config.getOrNull(SemanticsProperties.Disabled) == null }
-        .filter { val r = it.touchBoundsInRoot; r.width > 0.5f && r.height > 0.5f }
+        .map { it to visibleTouchBounds(it) }
+        .filter { (_, r) -> r.width > 0.5f && r.height > 0.5f }
     val root = onRoot().fetchSemanticsNode().boundsInRoot
     assertTrue(nodes.size >= minTargets, "$label: found only ${nodes.size} tap targets")
-    val boxes = nodes.map { it to it.touchBoundsInRoot }
+    val boxes = nodes
     val overlaps = mutableListOf<String>()
     for (i in boxes.indices) for (j in i + 1 until boxes.size) {
         val (a, ra) = boxes[i]
@@ -38,6 +39,19 @@ internal fun ComposeUiTest.assertTouchTargets(label: String, minTargets: Int) {
     val cut = { r: Rect -> r.top <= root.top + 0.5f || r.bottom >= root.bottom - 0.5f }
     val small = boxes.filter { (n, r) -> targetName(n).isNotBlank() && !cut(r) && r.height < 47.5f && r.width < 47.5f }
     assertTrue(small.isEmpty(), "$label targets under 48dp: " + small.joinToString { (n, r) -> "${targetName(n)} $r" })
+}
+
+/** Touch bounds cut to every scrolling ancestor: a scroller clips hit testing, so what lies past its edge can't be tapped. */
+private fun visibleTouchBounds(n: SemanticsNode): Rect {
+    var r = n.touchBoundsInRoot
+    var p = n.parent
+    while (p != null) {
+        val scrolls = p.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null ||
+            p.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
+        if (scrolls) r = r.intersect(p.boundsInRoot)
+        p = p.parent
+    }
+    return r
 }
 
 private fun contains(outer: Rect, inner: Rect) =

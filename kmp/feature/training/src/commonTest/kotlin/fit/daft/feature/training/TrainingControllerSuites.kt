@@ -21,6 +21,8 @@ import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.training.model.GoalEventData
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
+import fit.daft.training.model.SimpleWorkout
+import fit.daft.training.model.SimpleWorkoutMeta
 import fit.daft.training.model.WellnessDay
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
@@ -74,6 +76,9 @@ object TrainingControllerSuites {
         repo.saveSummary(ownCycling)
         repo.saveExternalRide(garminDup)
         repo.saveExternalRide(extRun)
+        repo.savePlanEntry(PlanEntry(id = "p_next", day = "2026-12-21", workout = SimpleWorkout(meta = SimpleWorkoutMeta(name = "Sweet spot"))))
+        repo.savePlanEntry(PlanEntry(id = "p_done", day = "2026-12-22", workout = SimpleWorkout(), rideId = "own_1"))
+        repo.savePlanEntry(PlanEntry(id = "p_goal", day = "2027-03-01", kind = "event", event = GoalEventData(name = "Gran Fondo", priority = "A")))
 
         val controller = FeedController(
             scope = backgroundScope,
@@ -86,6 +91,13 @@ object TrainingControllerSuites {
             clockMs = { startMs + 5_000_000L },
         )
         controller.refresh()
+
+        // Next up: open workouts from today on, then the next goal event; week card counts this week
+        val next = controller.state.value.nextUp
+        assertEquals(listOf("2026-12-21", "2027-03-01"), next.map { it.day })
+        assertEquals("Sweet spot", next[0].title)
+        assertEquals("A", next[1].goalPriority)
+        assertEquals(2, controller.state.value.week?.current?.rides)
 
         // Deduplicated: own_1 wins over garmin_dup_1; extRun kept
         val afterMerge = controller.state.value.rides
@@ -271,6 +283,9 @@ object TrainingControllerSuites {
         )
         repo.saveSummary(cycling1)
         repo.saveSummary(running1)
+        // Only heart rate, no power and no TSS: its load comes from the threshold heart rate
+        repo.saveSummary(RideSummary(id = "hr_1", day = today, start = 1_797_740_000_000L, sport = "cycling", duration = 3600.0, avgHr = 150.0))
+        kv.putString("daft.rider.lthr", "165")
 
         // Seed existing Garmin wellness day using canonical Wellness.wellnessRecordId
         repo.upsertWellnessDay(
@@ -302,6 +317,8 @@ object TrainingControllerSuites {
         val st = controller.state.value
         // PMC includes BOTH cycling (90 TSS) and running (80 TSS)
         assertTrue(st.currentCtl > 3.0, "Expected all-sport CTL > 3.0, got ${st.currentCtl}")
+        assertTrue((st.cycling.volume.last().totals.sports["cycling"]?.tss ?: 0.0) > 50.0, "A heart-rate-only ride must count in the weekly load")
+        assertEquals(7, st.healthSmoothDays, "90 days of health data show a 7-day average")
         assertTrue(st.pmcPoints.any { it.isForecast }, "PMC should include 28-day forecast")
 
         // Cycling-only power curve MUST ignore the 999 W running entry

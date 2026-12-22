@@ -12,6 +12,10 @@ import fit.daft.training.fit.TrackActivity
 import fit.daft.training.history.KeyValueStore
 import fit.daft.training.history.LoadSources
 import fit.daft.training.history.Merge
+import fit.daft.training.history.Plan
+import fit.daft.training.history.Progress
+import fit.daft.training.history.Season
+import fit.daft.training.analysis.Insights
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
 import fit.daft.training.history.Summary
@@ -28,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -89,6 +94,25 @@ class FeedController(
         }
     }
 
+    /** Next up as in Capacitor: the next 3 planned workouts from today, then the next goal event. */
+    private fun nextUpRows(plan: List<fit.daft.training.model.PlanEntry>, today: String, ftp: Double): List<FeedNextUp> {
+        val next = plan
+            .filter { !it.deleted && !Season.isGoalEvent(it) && it.day >= today && Plan.planStatus(it, today) == "planned" }
+            .sortedBy { it.day }
+            .take(3)
+            .map { e ->
+                FeedNextUp(
+                    day = e.day,
+                    title = e.workout?.meta?.name,
+                    tss = e.workout?.let { w -> Plan.plannedTss(w, ftp)?.roundToInt() },
+                )
+            }
+        val goal = runCatching { Season.goalEventsFromPlan(plan) }.getOrDefault(emptyList())
+            .filter { it.day >= today }
+            .minByOrNull { it.day }
+        return if (goal != null) next + FeedNextUp(goal.day, goal.name, goalPriority = goal.priority) else next
+    }
+
     suspend fun refresh() {
         val today = todayProvider()
         val ftp = ftpProvider()
@@ -111,6 +135,11 @@ class FeedController(
             val visibleForReadiness = merged.filterNot { it.id in hiddenIds || it.hidden }
             val verdict = Readiness.readiness(today = today, days = wellness, summaries = visibleForReadiness, ftp = ftp)
             val todayPlanned = plan.firstOrNull { !it.deleted && it.day == today && it.workout != null }
+            val week = Progress.weekCompare(visibleForReadiness, today)
+            val weekNotes = runCatching {
+                Insights.weeklySummary(visibleForReadiness, plan, today, if (ftp > 0.0) ftp else 250.0).items
+            }.getOrDefault(emptyList())
+            val nextUp = nextUpRows(plan, today, ftp)
 
             val items = merged.map { s ->
                 val isHidden = s.id in hiddenIds || s.hidden
@@ -140,6 +169,9 @@ class FeedController(
                     loading = false,
                     readiness = verdict,
                     todayPlanned = todayPlanned,
+                    week = week,
+                    weekNotes = weekNotes,
+                    nextUp = nextUp,
                     totalCount = items.size,
                     errorMessage = null,
                 )

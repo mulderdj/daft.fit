@@ -77,6 +77,8 @@ object FitRecords {
         val sport: String? = null,
         val subSport: String? = null,
         val workout: SimpleWorkout? = null,
+        /** The recording device ("manufacturer:product"), so running power from different devices isn't compared. */
+        val device: String? = null,
     )
 
     data class FitSamplesOutput(
@@ -285,10 +287,16 @@ object FitRecords {
         var ftp: Double? = null
         var sportRaw: String? = null
         var subSportRaw: String? = null
+        var device: String? = null
 
         for (msg in messages) {
             val f = msg.fields
             when (msg.name) {
+                "file_id" -> if (device == null) {
+                    val maker = f.stringOrNull("manufacturer") ?: f.doubleOrNull("manufacturer")?.toLong()?.toString()
+                    val product = f.doubleOrNull("product")?.toLong()?.toString() ?: f.stringOrNull("product")
+                    if (maker != null || product != null) device = "${maker ?: "?"}:${product ?: "?"}"
+                }
                 "record" -> {
                     val ts = toMs(f.doubleOrNull("timestamp")) ?: continue
                     val power = f.doubleOrNull("power")
@@ -364,6 +372,7 @@ object FitRecords {
             sport = sport,
             subSport = subSport,
             workout = workoutOf(messages),
+            device = device,
         )
     }
 
@@ -371,8 +380,9 @@ object FitRecords {
      * Legacy-compatible summary helper matching `fitToSamples` in `src/training/fit-records.js`:
      * pauses removed, missing power/HR/cadence coerced to `0`.
      */
-    fun fitToSamples(bytes: ByteArray): FitSamplesOutput {
-        val ride = readRide(bytes)
+    fun fitToSamples(bytes: ByteArray): FitSamplesOutput = fitToSamples(readRide(bytes))
+
+    fun fitToSamples(ride: DecodedRideRecords): FitSamplesOutput {
         if (ride.samples.isEmpty()) {
             return FitSamplesOutput(ride.start, ride.distance, ride.ftp, ride.sport, ride.subSport, emptyList())
         }

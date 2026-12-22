@@ -992,6 +992,7 @@ private fun RunAnalysisSections(
         }
     }
 
+    ride?.let { RunRepByRepCard(it) }
     HrRecoveryCard(state.cyclingHrRecovery)
     if (state.rideCurve.isNotEmpty()) PowerDurationCard(state)
     PowerHrCard(state.powerHr)

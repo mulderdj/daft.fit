@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fit.daft.training.analysis.Insights
 import fit.daft.training.analysis.RideAnalysis
+import fit.daft.training.analysis.RunAnalysis
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftThemeTokens
@@ -158,6 +159,82 @@ internal fun RepByRepCard(efforts: List<Insights.EffortSummary>, reps: List<Insi
             }
             Legend(listOf(colors.accent to daftString("analysis.power"), colors.ink to daftString("ride.target"), colors.chartHr to daftString("analysis.avgHr")))
             CardNote(daftString("analysis.repsRideNote"))
+        }
+    }
+}
+
+/** Rep by rep for a run, as Capacitor repsChart(run): pace per rep as bars (taller is faster), average and highest heart rate on the right scale. */
+@Composable
+internal fun RunRepByRepCard(analysis: RideAnalysis.RideAnalysisResult) {
+    val reps = analysis.intervals.filter { it.interval.kind == "work" }.mapNotNull { it.stats }
+    if (reps.size < 2 || reps.none { (it.pace ?: 0.0) > 0.0 }) return
+    val colors = DaftThemeTokens.colors
+    val speeds = reps.map { st -> st.pace?.takeIf { it > 0.0 }?.let { 1000.0 / it } }
+    val lo = (speeds.filterNotNull().minOrNull() ?: 0.0) * 0.9
+    val hi = (speeds.filterNotNull().maxOrNull() ?: 1.0) * 1.03
+    val hrAll = reps.flatMap { listOfNotNull(it.avgHr, it.maxHr) }
+    val hrMin = (hrAll.minOrNull() ?: 0) - 10
+    val hrMax = (hrAll.maxOrNull() ?: 1) + 5
+    val measurer = rememberTextMeasurer()
+    fun pace(v: Double) = RunAnalysis.fmtPace(1000.0 / v)
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            CardTitle(daftString("analysis.repsTitle"))
+            Canvas(
+                Modifier.fillMaxWidth().height(160.dp).semantics {
+                    contentDescription = reps.mapIndexed { i, r -> "${i + 1}: ${RunAnalysis.fmtPace(r.pace)} /km" + (r.avgHr?.let { ", $it bpm" } ?: "") }.joinToString("; ")
+                },
+            ) {
+                val l = 38.dp.toPx(); val r = 26.dp.toPx(); val bt = 14.dp.toPx(); val tp = 4.dp.toPx()
+                val ih = size.height - bt - tp; val iw = size.width - l - r
+                fun yOf(v: Double) = tp + ih * (1f - ((v - lo) / (hi - lo)).toFloat())
+                for (t in ChartFrame.ticks(lo, hi, 4)) {
+                    if (t < lo || t > hi) continue
+                    val yy = yOf(t)
+                    drawLine(colors.line.copy(alpha = 0.5f), Offset(l, yy), Offset(l + iw, yy), 1f)
+                    with(ChartFrame) { label(measurer, pace(t), l - 4.dp.toPx(), yy, colors.muted, 10f, align = 1) }
+                }
+                if (hrAll.isNotEmpty() && hrMax > hrMin) for (t in ChartFrame.ticks(hrMin.toDouble(), hrMax.toDouble(), 3)) {
+                    val yy = tp + ih * (1f - ((t - hrMin) / (hrMax - hrMin)).toFloat())
+                    with(ChartFrame) { label(measurer, ChartFrame.format(t), l + iw + 4.dp.toPx(), yy, colors.chartHr, 10f, align = -1) }
+                }
+                val slot = iw / reps.size
+                val bw = slot * 0.6f
+                reps.indices.forEach { i -> with(ChartFrame) { label(measurer, "${i + 1}", l + slot * (i + 0.5f), size.height - bt / 2f, colors.muted, 10f, align = 0) } }
+                speeds.forEachIndexed { i, v ->
+                    if (v == null) return@forEachIndexed
+                    val top = yOf(v)
+                    drawRect(colors.accent, topLeft = Offset(l + slot * i + (slot - bw) / 2, top), size = Size(bw, tp + ih - top))
+                }
+                fun hrLine(values: List<Int?>, width: Float, dashed: Boolean) {
+                    if (values.count { it != null } < 2 || hrMax <= hrMin) return
+                    val path = Path()
+                    var started = false
+                    values.forEachIndexed { i, h ->
+                        if (h == null) return@forEachIndexed
+                        val px = l + slot * (i + 0.5f)
+                        val py = tp + ih * (1f - (h - hrMin).toFloat() / (hrMax - hrMin))
+                        if (!started) path.moveTo(px, py) else path.lineTo(px, py)
+                        started = true
+                        if (!dashed) drawCircle(colors.chartHr, 3.dp.toPx(), Offset(px, py))
+                    }
+                    drawPath(
+                        path, colors.chartHr,
+                        style = Stroke(width, pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(4f, 6f)) else null),
+                    )
+                }
+                hrLine(reps.map { it.avgHr }, 2.dp.toPx(), dashed = false)
+                hrLine(reps.map { it.maxHr }, 1.dp.toPx(), dashed = true)
+            }
+            val keys = buildList {
+                add(colors.accent to daftString("analysis.pace"))
+                if (hrAll.isNotEmpty()) {
+                    add(colors.chartHr to daftString("analysis.avgHr"))
+                    add(colors.chartHr.copy(alpha = 0.6f) to daftString("analysis.maxHr"))
+                }
+            }
+            Legend(keys)
+            CardNote(daftString("analysis.repsRunNote"))
         }
     }
 }

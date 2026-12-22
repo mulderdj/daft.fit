@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fit.daft.domain.model.Workout
 import fit.daft.feature.training.TrainingConverters
+import fit.daft.training.history.Progress
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
 import fit.daft.ui.designsystem.DaftFilterChips
@@ -78,6 +81,8 @@ fun FeedScreen(
     headerLeading: (@Composable () -> Unit)? = null,
     /** Cards the shell puts first in My feed (Live Now). */
     topContent: (@Composable () -> Unit)? = null,
+    /** A Next up row opens its day (in Plan), as Capacitor's day-open event. */
+    onOpenDay: ((day: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -170,6 +175,10 @@ fun FeedScreen(
                     )
                 }
             }
+
+            // Next up, then this week (Capacitor Feed order)
+            item("next-up") { NextUpCard(state.nextUp, state.today, onOpenDay) }
+            state.week?.let { week -> item("week") { WeekCard(week, state.weekNotes) } }
 
             // Filter & search bar
             item("filters") {
@@ -393,6 +402,11 @@ private fun FeedRideCard(
             )
         }
 
+        if (s.zoneSeconds.any { it > 0.0 }) {
+            Spacer(Modifier.height(spacing.s2))
+            ZoneBar(s.zoneSeconds, Modifier.fillMaxWidth().height(6.dp))
+        }
+
         Spacer(Modifier.height(spacing.s2))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -422,6 +436,123 @@ private fun FeedRideCard(
                     color = colors.danger,
                     modifier = Modifier.clickable(onClick = onDelete).padding(4.dp),
                 )
+            }
+        }
+    }
+}
+
+/** Time in power zones as one stacked bar, like Capacitor's df-zone-bar on activity rows. */
+@Composable
+internal fun ZoneBar(seconds: List<Double>, modifier: Modifier = Modifier) {
+    val c = DaftThemeTokens.colors
+    val zones = DaftThemeTokens.zones
+    val total = seconds.sumOf { if (it > 0.0) it else 0.0 }
+    if (total <= 0.0) return
+    Row(modifier.clip(RoundedCornerShape(3.dp)).background(c.surface2)) {
+        seconds.forEachIndexed { i, v ->
+            if (v > 0.0) {
+                Box(Modifier.weight((v / total).toFloat()).fillMaxHeight().background(zones.fillColor((i + 1).coerceAtMost(7))))
+            }
+        }
+    }
+}
+
+private fun fmtHours(hours: Double): String =
+    if (hours >= 10) hours.roundToInt().toString() else TrainingConverters.formatOneDec(hours)
+
+/** Capacitor week-card: this week so far vs the same days of last week, plus the weekly notes. */
+@Composable
+internal fun WeekCard(week: Progress.WeekCompare, notes: List<String>) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val c = week.current
+    val p = week.previous
+    val same = daftString("progress.sameAsLastWeek")
+    val vsTemplate = daftString("progress.vsLastWeek", mapOf("delta" to "\u0000"))
+    fun delta(now: Double, before: Double, fmt: (Double) -> String = { it.roundToInt().toString() }): Pair<String, Int> {
+        val d = now - before
+        if (kotlin.math.abs(d) < 0.05) return same to 0
+        val diff = (if (d > 0) "+" else "\u2212") + fmt(kotlin.math.abs(d))
+        return vsTemplate.replace("\u0000", diff) to (if (d > 0) 1 else -1)
+    }
+    val stats = listOf(
+        Triple(daftString("progress.activities"), c.rides.toString(), delta(c.rides.toDouble(), p.rides.toDouble())),
+        Triple(daftString("progress.hours"), fmtHours(c.hours), delta(c.hours, p.hours, ::fmtHours)),
+        Triple(daftString("progress.tss"), c.tss.roundToInt().toString(), delta(c.tss, p.tss)),
+        Triple(daftString("progress.kj"), c.kj.roundToInt().toString(), delta(c.kj, p.kj)),
+    )
+    val cyclingNote = daftString("progress.cycling")
+    DaftCard {
+        Text(daftString("progress.thisWeek"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+        Spacer(Modifier.height(spacing.s2))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            stats.forEachIndexed { i, (label, value, d) ->
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                    Text(
+                        d.first,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (d.second) { 1 -> colors.good; -1 -> colors.warn; else -> colors.muted },
+                    )
+                    if (i == 3) Text(cyclingNote, style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                }
+            }
+        }
+        if (notes.isNotEmpty()) {
+            Spacer(Modifier.height(spacing.s2))
+            notes.forEach { n -> Text("\u2022 $n", style = MaterialTheme.typography.bodySmall, color = colors.ink) }
+        }
+    }
+}
+
+/** Capacitor next-up: the next planned workouts and the next goal event. */
+@Composable
+internal fun NextUpCard(rows: List<FeedNextUp>, today: String, onOpenDay: ((String) -> Unit)? = null) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val todayLabel = daftString("feed.today")
+    val workoutLabel = daftString("feed.workout")
+    val goalLabel = daftString("feed.goalEvent")
+    val dayNames = (1..7).map { daftString("kmp.wd.$it") }
+    fun whenLabel(day: String): String {
+        if (day == today) return todayLabel
+        val date = runCatching { kotlinx.datetime.LocalDate.parse(day) }.getOrNull() ?: return day
+        return "${dayNames[date.dayOfWeek.ordinal]} ${date.dayOfMonth}/${date.monthNumber}"
+    }
+    DaftCard {
+        Text(daftString("feed.nextUp"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+        Spacer(Modifier.height(spacing.s2))
+        if (rows.isEmpty()) {
+            Text(daftString("feed.nothingPlanned"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        } else {
+            Column {
+                rows.forEach { r ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .then(if (onOpenDay != null) Modifier.clickable { onOpenDay(r.day) } else Modifier),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            whenLabel(r.day),
+                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            color = colors.muted,
+                            modifier = Modifier.width(84.dp),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                (r.goalPriority?.let { "$it  " } ?: "") + (r.title ?: workoutLabel),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val meta = if (r.goalPriority != null) goalLabel else r.tss?.let { "$it TSS" }
+                            meta?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.muted) }
+                        }
+                    }
+                }
             }
         }
     }

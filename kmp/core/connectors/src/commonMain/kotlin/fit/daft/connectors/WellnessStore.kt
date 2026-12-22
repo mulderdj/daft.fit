@@ -2,6 +2,7 @@ package fit.daft.connectors
 
 import fit.daft.storage.db.DaftStore
 import fit.daft.training.history.Wellness
+import fit.daft.training.model.StoredRows
 import fit.daft.training.model.WellnessDay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -89,12 +90,12 @@ class WellnessStore(
     suspend fun getDay(rider: String = "default", day: String): WellnessDay? {
         val id = Wellness.wellnessRecordId(rider, day)
         val raw = store.get(DaftStore.STORE_WELLNESS, id) ?: return null
-        return json.decodeFromJsonElement(WellnessDay.serializer(), raw)
+        return StoredRows.wellness(raw)
     }
 
     suspend fun getAllDays(rider: String? = null): List<WellnessDay> {
         val all = store.read(DaftStore.STORE_WELLNESS)
-            .map { json.decodeFromJsonElement(WellnessDay.serializer(), it) }
+            .mapNotNull(StoredRows::wellness)
         return if (rider == null) all else all.filter { it.rider == rider.ifBlank { "default" } }
     }
 
@@ -109,9 +110,7 @@ class WellnessStore(
         val id = Wellness.wellnessRecordId(r, day)
         var result: WellnessDay? = null
         store.change(DaftStore.STORE_WELLNESS, id) { existingObj ->
-            val existing = existingObj?.let {
-                runCatching { json.decodeFromJsonElement(WellnessDay.serializer(), it) }.getOrNull()
-            }
+            val existing = existingObj?.let(StoredRows::wellness)
             val merged = Wellness.mergeWellnessRecord(
                 existing = existing,
                 rider = r,

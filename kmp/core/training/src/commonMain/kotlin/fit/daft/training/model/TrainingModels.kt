@@ -126,6 +126,14 @@ data class RideSummary(
     val dynamics: RunningDynamics? = null,
     val bikeId: String? = null,
     val shoeId: String? = null,
+    /** The service a merged load came from, when the kept copy had none ("garmin" / "intervals"). */
+    val loadFrom: String? = null,
+    /** With which running maths the file was read (RunAnalysis.RUN_VERSION). */
+    val runVersion: Int? = null,
+    /** How the row was read from its file (FileSummary.FILE_VERSION). */
+    val fileVersion: Int? = null,
+    /** "none": the service has no readable .fit for it, so it is not asked for again by itself. */
+    val fitStatus: String? = null,
 )
 
 @Serializable
@@ -249,6 +257,9 @@ data class WellnessDay(
     val rider: String = "default",
     val day: String,
     val hrv: Double? = null,
+    /** Garmin's own balanced range for that night. */
+    val hrvBaselineLow: Double? = null,
+    val hrvBaselineHigh: Double? = null,
     val rhr: Double? = null,
     val restingHR: Double? = null,
     val sleepSeconds: Double? = null,

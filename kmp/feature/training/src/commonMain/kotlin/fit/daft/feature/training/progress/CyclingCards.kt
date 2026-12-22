@@ -78,8 +78,8 @@ data class CyclingCardsData(
                 today = today,
                 ftp = ftp,
                 volume = Progress.weeklyVolume(all, today, WEEKS),
-                profileMen = RiderModel.powerProfile(all, today, weightKg, "men"),
-                profileWomen = RiderModel.powerProfile(all, today, weightKg, "women"),
+                profileMen = RiderModel.powerProfile(all, today, weightKg, "men", ftp = ftp),
+                profileWomen = RiderModel.powerProfile(all, today, weightKg, "women", ftp = ftp),
                 weightKg = weightKg,
                 cpTrend = cpTrend,
                 zonesWeek = Progress.zoneTotals(all, today, "week", 12),
@@ -89,7 +89,7 @@ data class CyclingCardsData(
                 ftpRows = Progress.ftpEstimates(all, today, WEEKS),
                 efficiency = Insights.efficiency(rides),
                 decoupling = Insights.decouplingTrend(rides),
-                durability = durability(rides, weeks, today),
+                durability = durability(rides, today),
                 readinessHrv = readiness(rides, wellness, sleep = false),
                 readinessSleep = readiness(rides, wellness, sleep = true),
                 compliance = compliance(plan, all, today, weeks.takeLast(24), ftp),
@@ -102,49 +102,22 @@ data class CyclingCardsData(
             return (0 until weeks).map { LocalDates.addDays(current, -7 * (weeks - 1 - it)) }
         }
 
-        private fun durability(rides: List<RideSummary>, weeks: List<String>, today: String): Map<String, List<DurabilityWeek>> {
+        private fun durability(rides: List<RideSummary>, today: String): Map<String, List<DurabilityWeek>> {
             val out = LinkedHashMap<String, List<DurabilityWeek>>()
             for (kj in DURABILITY_KJ) for (sec in listOf(300, 1200)) {
-                val key = "$kj:$sec"
-                out[key] = weeks.map { week ->
-                    val end = minOf(LocalDates.addDays(week, 6), today)
-                    val inWeek = rides.filter { it.day in week..end && it.durability.containsKey(key) }
-                    val watts = inWeek.maxOfOrNull { it.durability.getValue(key) }
-                    val from90 = LocalDates.addDays(end, -89)
-                    val fresh = rides.filter { it.day in from90..end }.mapNotNull { it.best[sec] }.maxOrNull()
-                    val pct = if (watts != null && fresh != null && fresh > 0) minOf(100.0, watts / fresh * 100.0) else null
-                    DurabilityWeek(week, pct, watts, fresh)
-                }
+                out["$kj:$sec"] = Insights.durabilityTrend(rides, today, kj, sec, WEEKS)
+                    .map { DurabilityWeek(it.week, it.pct, it.watts, it.fresh) }
             }
             return out
         }
 
-        /** Steady rides (IF 0.60-0.80 when known) paired with that morning's HRV (% of the 28 days before) or sleep (h). */
-        private fun readiness(rides: List<RideSummary>, wellness: List<WellnessDay>, sleep: Boolean): List<ReadinessPoint> {
-            val byDay = wellness.associateBy { it.day }
-            val steady = rides.filter { (it.ef ?: 0.0) > 0.0 && (it.intensity?.let { f -> f in 0.6..0.8 } ?: true) }.sortedBy { it.day }
-            val out = ArrayList<ReadinessPoint>()
-            for ((i, s) in steady.withIndex()) {
-                val w = byDay[s.day] ?: continue
-                val x = if (sleep) {
-                    val secs = w.sleepSeconds ?: w.sleep?.let { if (it > 24) it else it * 3600 } ?: continue
-                    secs / 3600.0
-                } else {
-                    val hrv = w.hrv ?: continue
-                    val from = LocalDates.addDays(s.day, -28)
-                    val base = wellness.filter { it.day >= from && it.day < s.day }.mapNotNull { it.hrv }
-                    if (base.size < 5) continue
-                    (hrv / base.average() - 1.0) * 100.0
-                }
-                val prior = steady.subList(maxOf(0, i - 10), i).mapNotNull { it.ef }
-                if (prior.size < 3) continue
-                out.add(ReadinessPoint(s.day, x, (s.ef!! / prior.average() - 1.0) * 100.0))
-            }
-            return out
-        }
+        private fun readiness(rides: List<RideSummary>, wellness: List<WellnessDay>, sleep: Boolean): List<ReadinessPoint> =
+            Insights.readinessPairs(rides, wellness, if (sleep) "sleep" else "hrv").map { ReadinessPoint(it.day, it.x, it.y) }
 
         private fun compliance(plan: List<PlanEntry>, all: List<RideSummary>, today: String, weeks: List<String>, ftp: Double): List<ComplianceWeek> {
-            val byId = all.associateBy { it.id }
+            // a plan entry may be linked to a copy that was merged into another
+            val byId = HashMap<String, RideSummary>()
+            for (s in all) { for (id in s.mergedIds) byId[id] = s; byId[s.id] = s }
             return weeks.map { week ->
                 val end = minOf(LocalDates.addDays(week, 6), today)
                 val due = plan.filter { !it.deleted && it.workout != null && it.day in week..end }
@@ -156,10 +129,10 @@ data class CyclingCardsData(
                     if (status[e] != "done" && status[e] != "missed") continue
                     plannedTss += Plan.plannedTss(e.workout, ftp) ?: 0.0
                     plannedSec += Insights.plannedDuration(e.workout)
-                    val ride = e.rideId?.let { byId[it] } ?: all.firstOrNull { it.day == e.day && !it.hidden }
+                    val ride = e.rideId?.let { byId[it] }
                     if (status[e] == "done" && ride != null) {
                         actualTss += ride.tss ?: 0.0
-                        actualSec += ride.movingTime ?: ride.duration
+                        actualSec += ride.duration
                     }
                 }
                 ComplianceWeek(
@@ -183,7 +156,8 @@ data class CyclingCardsData(
                 val end = minOf(LocalDates.addDays(week, 6), today)
                 val weighIns = wellness.filter { it.day in week..end }.mapNotNull { it.weight?.takeIf { w -> w > 0 } }
                 val kg = weighIns.takeIf { it.isNotEmpty() }?.average()
-                    ?: rides.filter { it.day in week..end }.mapNotNull { it.weight?.takeIf { w -> w > 0 } }.takeIf { it.isNotEmpty() }?.average()
+                    ?: rides.filter { it.day in week..end }.mapNotNull { it.weight?.takeIf { w -> w > 0 } }.sorted()
+                        .takeIf { it.isNotEmpty() }?.let { w -> (w[(w.size - 1) / 2] + w[w.size / 2]) / 2.0 }
                 val cp = cpByWeek[week]
                 val power = cp ?: ftp.takeIf { it > 0 }?.roundToInt()
                 WeightWeek(week, kg, if (kg != null && power != null) power / kg else null, if (cp != null) "CP" else "FTP", power)

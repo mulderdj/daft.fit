@@ -21,8 +21,11 @@ import fit.daft.protocol.BlockSpec
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import fit.daft.connectors.ActivityFiles
 import fit.daft.connectors.GarminConnector
+import fit.daft.connectors.GarminSyncResult
 import fit.daft.connectors.IntervalsConnector
+import fit.daft.connectors.IntervalsSyncResult
 import fit.daft.connectors.WellnessStore
 import fit.daft.feature.analysis.AnalysisController
 import fit.daft.feature.devices.DevicesController
@@ -84,7 +87,9 @@ import fit.daft.sync.social.FollowsManager
 import fit.daft.sync.social.ShareCirclesManager
 import fit.daft.sync.social.SharePosts
 import fit.daft.sync.social.WitnessEngine
+import fit.daft.training.fit.FileSummary
 import fit.daft.training.fit.FitRecords
+import fit.daft.training.history.RiderThresholds
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
 import fit.daft.ui.designsystem.i18n.LocalizedPhraseProvider
@@ -94,6 +99,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
@@ -212,6 +219,11 @@ class RiderScope internal constructor(
     val wellness: WellnessStore = WellnessStore(store)
     val garmin: GarminConnector = GarminConnector(http, connectorVault, store, wellness, now = nowMs)
     val intervals: IntervalsConnector = IntervalsConnector(http, connectorVault, store, wellness, now = nowMs)
+    private val activityFiles = ActivityFiles(store)
+    private val thresholds = RiderThresholds(kvStore, ::todayIso)
+    // A first Sync now can take minutes: the background sync leaves a service alone that is syncing already.
+    private val garminLock = Mutex()
+    private val intervalsLock = Mutex()
 
     // --- Background work ---
     /**
@@ -322,10 +334,13 @@ class RiderScope internal constructor(
         // Opening a Garmin activity imported without its .fit gets the file then (Capacitor: ensureRideFile).
         // Called with the ride's Garmin copy first, then its intervals.icu copy (Capacitor: ensureRideFile).
         a.fileFetcher = { id ->
+            val profile = profileByDay()
+            garmin.profileOn = profile
+            intervals.profileOn = profile
             val (stored, problem) = if (id.startsWith("icu-")) {
-                intervals.fetchActivityFile(id, ftp = ftp, weight = weightKg)
+                intervals.fetchActivityFile(id)
             } else {
-                garmin.fetchActivityFile(id, ftp = ftp, weight = weightKg)
+                garmin.fetchActivityFile(id)
             }
             if (stored) refreshAfterSync()
             fit.daft.feature.analysis.RideFileResult(stored, problem)
@@ -402,6 +417,7 @@ class RiderScope internal constructor(
      */
     suspend fun open() {
         runCatching { identity.unlockIdentity(sealers) }
+        scope.launch { runCatching { recalcFiles() } }
     }
 
     /** Stages a privacy-redacted share preview of [rideId] for the selected circle; the rider still confirms. */
@@ -460,18 +476,35 @@ class RiderScope internal constructor(
     private fun dayOffsetIso(days: Int): String =
         Instant.fromEpochMilliseconds(nowMs() + days * 86_400_000L).toLocalDateTime(timeZone).date.toString()
 
-    private suspend fun garminSync(manual: Boolean = true): fit.daft.connectors.GarminSyncResult {
-        val from = dayOffsetIso(-SYNC_WINDOW_DAYS)
-        val files = if (manual) Int.MAX_VALUE else fit.daft.connectors.GarminConnector.FILES_BACKGROUND
-        val recent = garmin.sync(rider = riderId, fromDay = from, toDay = todayIso(), ftp = ftp, weight = weightKg, maxFitFiles = files)
-        garmin.noteSyncedFrom(from)
+    /** The rider's FTP and weight on a day, which activity files are read with. */
+    private suspend fun profileByDay(): (String) -> FileSummary.Profile {
+        thresholds.update(repo.ownSummaries(), ftp)
+        val on = thresholds.byDay(ftp)
+        val weight = weightKg
+        return { day -> FileSummary.Profile(on(day).ftp, weight) }
+    }
+
+    /** Activity files that are here but were read with older maths, or without a run's figures, are read again. */
+    private suspend fun recalcFiles() {
+        activityFiles.recalc(profileByDay(), onBatch = ::refreshAfterSync)
+    }
+
+    private suspend fun garminSync(manual: Boolean = true): GarminSyncResult = garminLock.withLock {
+        val from = garmin.syncFrom(todayIso())
+        val recent = garmin.sync(riderId, fromDay = from.activities, toDay = todayIso(), fetchFitFiles = false, healthFromDay = from.health)
+        garmin.noteSyncedFrom(from.activities, from.health)
         // Older history the rider asked for (Settings > Connectors > Get history) continues a step per sync.
-        val older = garmin.backfillHistory(riderId, defaultOldest = from, manual = manual, ftp = ftp, weight = weightKg, maxFitFiles = (files - recent.fitFilesImported - recent.fitFilesMissing).coerceAtLeast(0))
-        return recent.copy(
+        val older = garmin.backfillHistory(riderId, defaultOldest = from.activities, manual = manual)
+        // What came in shows at once; the files can take a while the first time.
+        refreshAfterSync()
+        garmin.profileOn = profileByDay()
+        val files = garmin.downloadMissingFiles(if (manual) Int.MAX_VALUE else GarminConnector.FILES_BACKGROUND, onBatch = ::refreshAfterSync)
+        recent.copy(
             activitiesImported = recent.activitiesImported + older.activitiesImported,
             wellnessDaysSaved = recent.wellnessDaysSaved + older.wellnessDaysSaved,
-            fitFilesMissing = recent.fitFilesMissing + older.fitFilesMissing,
-            fitProblem = recent.fitProblem ?: older.fitProblem,
+            fitFilesImported = files.stored,
+            fitFilesMissing = files.missing,
+            fitProblem = files.problem,
         )
     }
 
@@ -481,25 +514,32 @@ class RiderScope internal constructor(
         return syncGarmin()
     }
 
-    private suspend fun intervalsSync(manual: Boolean = true) = intervals.sync(
-        rider = riderId,
-        oldestDay = dayOffsetIso(-SYNC_WINDOW_DAYS),
-        newestDay = todayIso(),
-        syncPlan = store.kvGet(SettingsController.INTERVALS_TWO_WAY_KV_KEY)?.toBooleanStrictOrNull() ?: true,
-        ftp = ftp,
-        weight = weightKg,
-        maxFitFiles = if (manual) Int.MAX_VALUE else fit.daft.connectors.GarminConnector.FILES_BACKGROUND,
-    )
+    private suspend fun intervalsSync(manual: Boolean = true): IntervalsSyncResult = intervalsLock.withLock {
+        val from = intervals.syncFrom(todayIso())
+        val recent = intervals.sync(
+            rider = riderId,
+            oldestDay = from.activities,
+            newestDay = todayIso(),
+            syncPlan = store.kvGet(SettingsController.INTERVALS_TWO_WAY_KV_KEY)?.toBooleanStrictOrNull() ?: true,
+            fetchFitFiles = false,
+            wellnessOldestDay = from.health,
+        )
+        intervals.noteBackfilled()
+        refreshAfterSync()
+        intervals.profileOn = profileByDay()
+        val files = intervals.downloadMissingFiles(if (manual) Int.MAX_VALUE else GarminConnector.FILES_BACKGROUND, onBatch = ::refreshAfterSync)
+        recent.copy(fitFilesImported = files.stored, fitFilesMissing = files.missing, fitProblem = files.problem)
+    }
 
     private suspend fun syncGarmin(): String = garminSync().let { r ->
         refreshAfterSync()
-        "Garmin: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days" +
+        "Garmin: ${r.activitiesImported} imported, ${r.fitFilesImported} files, ${r.wellnessDaysSaved} wellness days" +
             if (r.fitFilesMissing > 0) ". ${r.fitFilesMissing} without a .fit file (no map or charts): ${r.fitProblem}" else ""
     }
 
     private suspend fun syncIntervals(): String = intervalsSync().let { r ->
         refreshAfterSync()
-        "intervals.icu: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days" +
+        "intervals.icu: ${r.activitiesImported} imported, ${r.fitFilesImported} files, ${r.wellnessDaysSaved} wellness days" +
             if (r.fitFilesMissing > 0) ". ${r.fitFilesMissing} without a .fit file (no map or charts): ${r.fitProblem}" else ""
     }
 
@@ -514,8 +554,8 @@ class RiderScope internal constructor(
     suspend fun syncConnectors(): Int {
         var firstError: Throwable? = null
         var imported = 0
-        if (garmin.status().connected) runCatching { imported += garminSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
-        if (intervals.status().connected) runCatching { imported += intervalsSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
+        if (garmin.status().connected && !garminLock.isLocked) runCatching { imported += garminSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
+        if (intervals.status().connected && !intervalsLock.isLocked) runCatching { imported += intervalsSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
         if (imported > 0) refreshAfterSync()
         firstError?.let { throw it }
         return imported
@@ -651,7 +691,6 @@ class RiderScope internal constructor(
     }
 
     companion object {
-        const val SYNC_WINDOW_DAYS: Int = 14
         /** Challenge grading looks at the own rides of these last days, newest first, at most [GRADE_MAX_RIDES]. */
         const val GRADE_WINDOW_DAYS: Int = 60
         const val GRADE_MAX_RIDES: Int = 30
