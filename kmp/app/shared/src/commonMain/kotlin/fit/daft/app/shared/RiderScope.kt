@@ -22,12 +22,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import fit.daft.connectors.GarminConnector
-import fit.daft.domain.model.ActivityKind
-import fit.daft.domain.model.SportsChoice
 import fit.daft.connectors.IntervalsConnector
 import fit.daft.connectors.WellnessStore
 import fit.daft.feature.analysis.AnalysisController
 import fit.daft.feature.devices.DevicesController
+import fit.daft.domain.model.ActivityKind
+import fit.daft.domain.model.SportsChoice
 import fit.daft.feature.ride.RideController
 import fit.daft.feature.ride.RideIntent
 import fit.daft.feature.ride.layout.RideLayoutStore
@@ -664,12 +664,12 @@ class RiderScope internal constructor(
     }
 
     companion object {
-        /** RideController's key for the last chosen activity. */
-        const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
         const val SYNC_WINDOW_DAYS: Int = 14
         /** Challenge grading looks at the own rides of these last days, newest first, at most [GRADE_MAX_RIDES]. */
         const val GRADE_WINDOW_DAYS: Int = 60
         const val GRADE_MAX_RIDES: Int = 30
+        /** RideController's key for the last chosen activity. */
+        const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
         private val MEDAL_ORDER: List<String?> = listOf(null, "bronze", "silver", "gold", "signature")
     }
 }
