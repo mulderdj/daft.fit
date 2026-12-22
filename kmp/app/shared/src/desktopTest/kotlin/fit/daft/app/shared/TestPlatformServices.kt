@@ -54,7 +54,20 @@ class TestPlatformServices(
     val dir: File,
     override val vaultStorage: VaultKeyValue = InMemoryVaultKeyValue(),
     var clock: Long = 1_766_300_000_000L,
+    /** True: a device nobody used yet, so the welcome screen and the setup show first. */
+    newDevice: Boolean = false,
 ) : PlatformAppServices {
+    init {
+        if (!newDevice) {
+            vaultStorage.setItem(AppContainer.WELCOMED_KEY, "1")
+            vaultStorage.setItem(AppContainer.SETUP_DONE_KEY, "1")
+        }
+    }
+
+    /** What the photo picker returns. */
+    var photo: Result<String>? = null
+    override suspend fun pickRiderPhoto(): Result<String>? = photo
+    var backupFile: PickedFile? = null
     val opened = ArrayList<String>()
     override suspend fun pickImportFile(): PickedFile? = null
     override suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean = false
@@ -65,7 +78,7 @@ class TestPlatformServices(
         exportedBackup = bytes
         return true
     }
-    override suspend fun importBackupFile(): PickedFile? = null
+    override suspend fun importBackupFile(): PickedFile? = backupFile
     override suspend fun scanQrCode(): String? = null
     override fun openExternalUri(uri: String) { opened += uri }
     override val storageContext: PlatformStorageContext = PlatformStorageContext(File(dir, "db"))

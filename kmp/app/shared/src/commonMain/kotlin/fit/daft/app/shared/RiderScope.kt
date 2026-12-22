@@ -115,6 +115,7 @@ class RiderScope internal constructor(
     localeController: DaftLocaleController,
     val pendingDeepLinks: PendingDeepLinkStore,
     availableRiders: List<String>,
+    riderName: () -> String = { "Rider" },
     onThemeChanged: (DaftThemeMode, Long) -> Unit,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
@@ -230,6 +231,7 @@ class RiderScope internal constructor(
         folder = services.backupFolder(),
         getSecretKey = getSecretKey,
         getPassphrase = { backupPassphrase },
+        getRiderName = riderName,
         riderId = riderId,
         connectorVault = connectorVault,
         nowMs = nowMs,
@@ -361,6 +363,7 @@ class RiderScope internal constructor(
         onThemeChanged = onThemeChanged,
         onPowerMatchChanged = { enabled -> ride.dispatch(RideIntent.SetPowerMatchEnabled(enabled)) },
         onRideBehaviourChanged = { applyRideBehaviour(it) },
+        onProfileChanged = { ride.applyAthlete(ftp = it.ftp, weightKg = it.weightKg) },
     )
 
     /** Who sees what (You > Privacy): reads and writes the rider's persisted share settings. */

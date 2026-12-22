@@ -1,6 +1,7 @@
 package fit.daft.app.shared
 
 import fit.daft.sync.background.Notifier
+import fit.daft.domain.model.TimerStatus
 import fit.daft.feature.ride.RideIntent
 import fit.daft.feature.settings.SettingsController
 import fit.daft.hardware.audio.SoundController
@@ -25,6 +26,7 @@ import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -34,6 +36,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** App-wide hardware, shared by every rider (sensors are not rider data). */
 class AppHardware(
@@ -47,6 +52,9 @@ class AppHardware(
 
 /** Where an incoming file goes after routing by extension. */
 enum class ImportTarget { ACTIVITY, WORKOUT, UNSUPPORTED }
+
+/** What a new device or athlete sees before the app: the welcome screen, then the setup. */
+enum class FirstStart { NONE, WELCOME, SETUP }
 
 data class ThemeState(val mode: DaftThemeMode = DaftThemeMode.DARK, val seedColorArgb: Long? = null)
 
@@ -76,17 +84,80 @@ class AppContainer(
     private val _rider = MutableStateFlow<RiderScope?>(null)
     val rider: StateFlow<RiderScope?> = _rider.asStateFlow()
 
+    private val _firstStart = MutableStateFlow(FirstStart.NONE)
+    val firstStart: StateFlow<FirstStart> = _firstStart.asStateFlow()
+
     /** Opens the current rider (or [riderId]) and restores locale, theme and any unfinished ride. */
     suspend fun boot(riderId: String = riders.current()): RiderScope = switchLock.withLock { openRider(riderId) }
 
     /** Closes the active rider graph and opens [riderId]; data of the previous rider is never reachable afterwards. */
     suspend fun switchRider(riderId: String): RiderScope = switchLock.withLock {
         if (_rider.value?.riderId == riderId) return@withLock _rider.value!!
+        replaceRider(riderId)
+    }
+
+    /** Opens the active rider again, so every controller starts from what is stored now. */
+    suspend fun reopenRider(): RiderScope = switchLock.withLock { replaceRider(_rider.value?.riderId ?: riders.current()) }
+
+    /**
+     * Not cancellable: closing the old graph takes the screen that asked for the switch (and its
+     * coroutine scope) away, and the next rider must still open.
+     */
+    private suspend fun replaceRider(riderId: String): RiderScope = withContext(NonCancellable) {
         _rider.value?.let { old ->
             _rider.value = null
             withContext(Dispatchers.Default) { old.close() }
         }
         openRider(riderId)
+    }
+
+    /** Removes an athlete (never the active or the first one) and everything stored for them on this device. */
+    suspend fun removeRider(riderId: String) = switchLock.withLock {
+        withContext(NonCancellable + Dispatchers.Default) {
+            riders.remove(riderId)
+            services.aiGrantStore?.takeIf { it.isAvailable }?.let { grants ->
+                runCatching { grants.list(riderId).forEach { grants.revoke(it.id, riderId) } }
+            }
+            val vault = RiderScopedVaultKeyValue(services.vaultStorage, riderId)
+            vault.keys().forEach(vault::removeItem)
+            dbManager.deleteRider(riderId)
+            Unit
+        }
+    }
+
+    // --- First start (the web app's welcome.js and rider-setup.js, same storage keys) ---
+
+    private fun updateFirstStart(scope: RiderScope) {
+        _firstStart.value = when {
+            scope.ride.state.value.watchStatus != TimerStatus.STOPPED -> FirstStart.NONE // riding comes first
+            services.vaultStorage.getItem(WELCOMED_KEY) != "1" -> FirstStart.WELCOME
+            scope.vault.getItem(SETUP_DONE_KEY) != "1" -> FirstStart.SETUP
+            else -> FirstStart.NONE
+        }
+    }
+
+    /** Welcome > Start (or an account recovered there): on to the setup, unless this athlete had it. */
+    fun leaveWelcome() {
+        services.vaultStorage.setItem(WELCOMED_KEY, "1")
+        _rider.value?.let(::updateFirstStart)
+    }
+
+    /** Setup done or put off. The rider opens again so the ride, zones and cards use the new numbers. */
+    suspend fun finishSetup() {
+        _rider.value?.vault?.setItem(SETUP_DONE_KEY, "1")
+        reopenRider()
+    }
+
+    /** Settings > About. */
+    fun showWelcome() { _firstStart.value = FirstStart.WELCOME }
+
+    /** Settings > About. */
+    fun setUpAgain() { _firstStart.value = FirstStart.SETUP }
+
+    /** Whether a restore would replace rides, plans or other records of the active rider. */
+    suspend fun riderHasRecords(): Boolean {
+        val store = (_rider.value ?: boot()).store
+        return DaftStore.DEFAULT_STORES.any { store.getAll(it).isNotEmpty() }
     }
 
     private suspend fun openRider(riderId: String): RiderScope = withContext(Dispatchers.Default) {
@@ -103,6 +174,7 @@ class AppContainer(
             localeController = localeController,
             pendingDeepLinks = pendingDeepLinks,
             availableRiders = riders.ids(),
+            riderName = { riders.read().find(riderId)?.name ?: "Rider" },
             onThemeChanged = { mode, seed -> _theme.value = ThemeState(mode, seed) },
         )
         scope.open()
@@ -118,6 +190,7 @@ class AppContainer(
         if (scope.store.read(DaftStore.STORE_SESSION).isNotEmpty()) {
             runCatching { scope.ride.recoverActiveSession() }
         }
+        updateFirstStart(scope)
         _rider.value = scope
         scope
     }
@@ -184,11 +257,14 @@ class AppContainer(
         }
         val scope = _rider.value ?: boot()
         if (useForAutoBackup) scope.setAutoBackupPassphrase(passphrase)
+        val athlete = riders.currentEntry()
         val payload = RiderBackupData.collectRider(
             local = services.vaultStorage,
             store = scope.store,
             connectorVault = scope.connectorVault,
             riderId = scope.riderId,
+            riderName = athlete.name,
+            riderAvatar = athlete.avatar,
         )
         val sk = scope.identity.ensureIdentity().secretKey
         val pubkey: String
@@ -199,33 +275,59 @@ class AppContainer(
                 pubkey = pubkey,
                 ncryptsec = BackupFileCodec.makeNcryptsec(sk, passphrase),
                 payload = payload,
+                riderName = athlete.name,
             )
         } finally {
             sk.fill(0)
         }
-        val name = BackupFileCodec.backupFileName(riderName = "Rider", pubkey = pubkey, epochMs = services.nowMs())
+        val name = BackupFileCodec.backupFileName(riderName = athlete.name, pubkey = pubkey, epochMs = services.nowMs())
         if (!services.exportBackupFile(name, written.bytes)) error("Backup export cancelled")
         name
     }
 
-    /** Restores a backup file into the active rider with the passphrase the rider just typed. */
+    /**
+     * Restores a backup file into the active rider with the passphrase the rider just typed: records,
+     * settings, sign-ins, account key, name and photo. The rider opens again on the restored data.
+     */
     suspend fun importBackup(bytes: ByteArray, passphrase: String): Result<String> = runCatching {
         require(passphrase.isNotEmpty()) { "Enter the backup passphrase." }
         val scope = _rider.value ?: boot()
         val opened = BackupFileCodec.openBackupFile(bytes, passphrase)
-        try {
-            RiderBackupData.applyRider(
-                payload = opened.payload,
-                local = services.vaultStorage,
-                store = scope.store,
-                connectorVault = scope.connectorVault,
-                riderId = scope.riderId,
-            )
+        val previousKey = runCatching { scope.identity.ensureIdentity().secretKey.copyOf() }.getOrNull()
+        val result = try {
+            // The key first, as the web app: if it can't be kept safely here, nothing else changes.
+            scope.identity.setSecretKey(opened.secretKey)
+            try {
+                RiderBackupData.applyRider(
+                    payload = opened.payload,
+                    local = services.vaultStorage,
+                    store = scope.store,
+                    connectorVault = scope.connectorVault,
+                    riderId = scope.riderId,
+                )
+            } catch (err: Throwable) {
+                previousKey?.let { runCatching { scope.identity.setSecretKey(it) } }
+                throw err
+            }
         } finally {
             opened.secretKey.fill(0)
+            previousKey?.fill(0)
         }
-        scope.feed.refresh()
-        "Backup restored"
+        val profile = opened.payload["rider"] as? JsonObject
+        riders.rename(scope.riderId, (profile?.get("name") as? JsonPrimitive)?.contentOrNull ?: opened.header.riderName)
+        if (profile != null) {
+            riders.setAvatar(scope.riderId, (profile["avatar"] as? JsonPrimitive)?.contentOrNull?.takeIf(RiderPhoto::isValid))
+        }
+        // The restore replaced the rider's settings, these marks with them. FTP and weight aren't in the
+        // file: an athlete without them here still gets the setup.
+        services.vaultStorage.setItem(WELCOMED_KEY, "1")
+        if (scope.store.kvGet(SettingsController.FTP_KV_KEY) != null) {
+            scope.vault.setItem(SETUP_DONE_KEY, "1")
+        } else {
+            scope.vault.removeItem(SETUP_DONE_KEY)
+        }
+        reopenRider()
+        if (result.connectorsFailed.isEmpty()) "Backup restored" else "Backup restored. Sign in to Garmin and intervals.icu again."
     }
 
     /** Background entry point (WorkManager worker / Desktop timer): runs the current rider's due jobs. */
@@ -253,6 +355,11 @@ class AppContainer(
     }
 
     companion object {
+        /** On this device, for every athlete: the welcome screen was left. */
+        const val WELCOMED_KEY: String = "daft:welcome-skipped"
+        /** Per athlete: the setup was finished or put off. */
+        const val SETUP_DONE_KEY: String = "setup:done"
+
         private val ACTIVITY_EXT = setOf("fit", "gpx", "tcx")
 
         fun importTargetOf(name: String): ImportTarget {

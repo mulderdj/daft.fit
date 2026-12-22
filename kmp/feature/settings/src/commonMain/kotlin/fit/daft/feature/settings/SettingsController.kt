@@ -86,6 +86,7 @@ class SettingsController(
     private val onThemeChanged: ((DaftThemeMode, Long) -> Unit)? = null,
     private val onPowerMatchChanged: ((Boolean) -> Unit)? = null,
     private val onRideBehaviourChanged: ((RideBehaviourState) -> Unit)? = null,
+    private val onProfileChanged: ((RiderProfileState) -> Unit)? = null,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -141,9 +142,10 @@ class SettingsController(
             ftp = store.kvGet(FTP_KV_KEY)?.toDoubleOrNull() ?: 250.0,
             wprime = store.kvGet(WPRIME_KV_KEY)?.toDoubleOrNull() ?: 20_000.0,
             weightKg = store.kvGet(WEIGHT_KV_KEY)?.toDoubleOrNull() ?: 75.0,
-            lthr = store.kvGet(LTHR_KV_KEY)?.toIntOrNull() ?: 165,
+            lthr = store.kvGet(LTHR_KV_KEY)?.toIntOrNull(),
+            lthrRunning = store.kvGet(LTHR_RUNNING_KV_KEY)?.toIntOrNull(),
             maxHr = store.kvGet(MAX_HR_KV_KEY)?.toIntOrNull() ?: 185,
-            runningThresholdPaceSec = store.kvGet(RUN_PACE_KV_KEY)?.toIntOrNull() ?: 270,
+            runningThresholdPaceSec = store.kvGet(RUN_PACE_KV_KEY)?.toIntOrNull(),
         )
         val rideBehaviour = RideBehaviourState(
             powerMatchEnabled = store.kvGet(POWER_MATCH_KV_KEY)?.toBooleanStrictOrNull() ?: PowerMatchPrefs.DEFAULT_ENABLED,
@@ -599,10 +601,16 @@ class SettingsController(
         store.kvPut(FTP_KV_KEY, profile.ftp.coerceAtLeast(1.0).toString())
         store.kvPut(WPRIME_KV_KEY, profile.wprime.coerceAtLeast(1000.0).toString())
         store.kvPut(WEIGHT_KV_KEY, profile.weightKg.coerceAtLeast(20.0).toString())
-        store.kvPut(LTHR_KV_KEY, profile.lthr.coerceIn(60, 230).toString())
+        kvPutOrDelete(LTHR_KV_KEY, profile.lthr?.coerceIn(60, 230))
+        kvPutOrDelete(LTHR_RUNNING_KV_KEY, profile.lthrRunning?.coerceIn(60, 230))
         store.kvPut(MAX_HR_KV_KEY, profile.maxHr.coerceIn(80, 250).toString())
-        store.kvPut(RUN_PACE_KV_KEY, profile.runningThresholdPaceSec.coerceIn(120, 900).toString())
+        kvPutOrDelete(RUN_PACE_KV_KEY, profile.runningThresholdPaceSec?.coerceIn(120, 900))
         _state.update { it.copy(profile = profile, statusMessage = "Rider profile saved") }
+        onProfileChanged?.invoke(profile)
+    }
+
+    private suspend fun kvPutOrDelete(key: String, value: Int?) {
+        if (value != null) store.kvPut(key, value.toString()) else store.kvDelete(key)
     }
 
     private fun openGearEditor(isBike: Boolean, editingId: String?) {
@@ -751,6 +759,7 @@ class SettingsController(
         const val WPRIME_KV_KEY = "daft.rider.wprime"
         const val WEIGHT_KV_KEY = "daft.rider.weight"
         const val LTHR_KV_KEY = "daft.rider.lthr"
+        const val LTHR_RUNNING_KV_KEY = "daft.rider.lthrRunning"
         const val MAX_HR_KV_KEY = "daft.rider.maxHr"
         const val RUN_PACE_KV_KEY = "daft.rider.runningPace"
         const val POWER_MATCH_KV_KEY = PowerMatchPrefs.KV_KEY

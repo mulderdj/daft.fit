@@ -25,7 +25,7 @@ enum class SettingsSection(val label: String, val labelKey: String, val hintKey:
 }
 
 /** Rider views that live under You (not Settings) in the Capacitor app; their content comes from Settings state. */
-enum class YouSettingsView { PROFILE, EQUIPMENT, ATHLETES }
+enum class YouSettingsView { PROFILE, EQUIPMENT }
 
 data class SignRequestItem(
     val request: SignRequest,
@@ -86,9 +86,11 @@ data class RiderProfileState(
     val ftp: Double = 250.0,
     val wprime: Double = 20_000.0,
     val weightKg: Double = 75.0,
-    val lthr: Int = 165,
+    /** Own threshold heart rates (cycling, running) and running threshold pace (s/km); null = not set. */
+    val lthr: Int? = null,
+    val lthrRunning: Int? = null,
     val maxHr: Int = 185,
-    val runningThresholdPaceSec: Int = 270,
+    val runningThresholdPaceSec: Int? = null,
 )
 
 data class RideBehaviourState(

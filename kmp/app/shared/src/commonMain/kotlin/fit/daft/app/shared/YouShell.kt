@@ -54,7 +54,9 @@ internal fun YouPane(
     onOpenSettings: () -> Unit,
     onOpenRide: (String) -> Unit,
     onScanQr: () -> Unit,
-    onSwitchRider: (String) -> Unit,
+    riders: RiderRegistryDoc,
+    riderMessage: String?,
+    riderActions: RiderActions,
     onOpenExternalUri: (String) -> Unit,
 ) {
     val settings by rider.settings.state.collectAsState()
@@ -63,17 +65,17 @@ internal fun YouPane(
     when (view) {
         null -> {
             val p = settings.profile
-            val me = daftString("rider.me")
             val hints = mapOf(
                 YouView.PROFILE to daftString("kmp.you.profileHint", mapOf("ftp" to p.ftp.roundToInt().toString(), "kg" to p.weightKg.roundToInt().toString())),
                 YouView.EQUIPMENT to daftString("you.equipmentHint"),
                 YouView.CHALLENGES to daftString("you.challengesHint"),
                 YouView.FOLLOWING to daftString("follow.hint"),
                 YouView.CIRCLES to daftString("you.circlesHint"),
-                YouView.ATHLETES to p.availableRiders.joinToString(" · ") { if (it == "default") me else it },
+                YouView.ATHLETES to riders.riders.joinToString(" · ") { it.name },
             )
             YouHub(
                 name = riderName,
+                photo = rememberRiderPhoto(riders.find(rider.riderId)?.avatar),
                 npub = social.myNpub,
                 hints = hints,
                 windowSizeClass = sizeClass,
@@ -81,16 +83,19 @@ internal fun YouPane(
                 onOpen = onView,
             )
         }
-        YouView.PROFILE, YouView.EQUIPMENT, YouView.ATHLETES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        YouView.ATHLETES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             YouViewHeader(view, onBack = back)
+            AthletesPanel(riders, riderMessage, riderActions)
+        }
+        YouView.PROFILE, YouView.EQUIPMENT -> Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
+        ) {
+            YouViewHeader(view, onBack = back)
+            if (view == YouView.PROFILE) riders.find(rider.riderId)?.let { RiderCard(it, riderMessage, riderActions) }
             SettingsYouView(
                 controller = rider.settings,
-                view = when (view) {
-                    YouView.PROFILE -> YouSettingsView.PROFILE
-                    YouView.EQUIPMENT -> YouSettingsView.EQUIPMENT
-                    else -> YouSettingsView.ATHLETES
-                },
-                onSwitchRider = onSwitchRider,
+                view = if (view == YouView.PROFILE) YouSettingsView.PROFILE else YouSettingsView.EQUIPMENT,
             )
         }
         else -> {

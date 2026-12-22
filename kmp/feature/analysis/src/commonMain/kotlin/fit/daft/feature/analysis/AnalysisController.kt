@@ -239,7 +239,13 @@ class AnalysisController(
                     ?.get(if (RunAnalysis.isRunSport(summary.sport)) "running" else "cycling")
                     ?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
             }
-            val lthr = summary.lthr?.takeIf { it > 0 }?.toDouble() ?: kvLthr ?: garminLthr
+            // A run uses the rider's own running threshold first.
+            val kvLthrRun = if (RunAnalysis.isRunSport(summary.sport)) {
+                kv.getString(LTHR_RUNNING_KV_KEY)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+            } else {
+                null
+            }
+            val lthr = summary.lthr?.takeIf { it > 0 }?.toDouble() ?: kvLthrRun ?: kvLthr ?: garminLthr
             val thresholdPaceSec = summary.runningPace?.takeIf { it > 0 }?.toDouble() ?: kvRunPace
             val thresholdSpeed = thresholdPaceSec?.takeIf { it > 0.0 }?.let { 1000.0 / it }
             cachedLthr = lthr
@@ -1018,6 +1024,7 @@ class AnalysisController(
         const val WPRIME_KV_KEY: String = "daft.rider.wprime"
         const val WEIGHT_KV_KEY: String = "daft.rider.weight"
         const val LTHR_KV_KEY: String = "daft.rider.lthr"
+        const val LTHR_RUNNING_KV_KEY: String = "daft.rider.lthrRunning"
         /** Written by Garmin sync (GarminConnector.GARMIN_LTHR_KV_KEY): {"cycling":bpm,"running":bpm}. */
         const val GARMIN_LTHR_KV_KEY: String = "daft.rider.garminLthr"
         const val RUNNING_PACE_KV_KEY: String = "daft.rider.runningPace"

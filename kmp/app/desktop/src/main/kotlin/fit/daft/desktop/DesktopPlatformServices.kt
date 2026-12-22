@@ -6,6 +6,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import fit.daft.ai.bridge.AiGrants
 import fit.daft.app.shared.PickedFile
 import fit.daft.app.shared.PlatformAppServices
+import fit.daft.app.shared.RiderPhoto
 import fit.daft.feature.settings.AiAccessGrantStore
 import fit.daft.feature.settings.DesktopAiAccessGrantStore
 import fit.daft.hardware.audio.AudioOutput
@@ -32,6 +33,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Color
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Surface
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
@@ -95,6 +102,30 @@ class DesktopPlatformServices(
         exportFile(suggestedName, "application/octet-stream", bytes)
 
     override suspend fun importBackupFile(): PickedFile? = readPicked(chooseFile("Restore backup", save = false))
+
+    override suspend fun pickRiderPhoto(): Result<String>? {
+        val file = chooseFile("Choose a photo", save = false) ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                require(file.length() <= MAX_IMPORT_BYTES)
+                val img = Image.makeFromEncoded(file.readBytes())
+                val side = minOf(img.width, img.height).toFloat()
+                val px = RiderPhoto.SIZE_PX
+                val surface = Surface.makeRasterN32Premul(px, px)
+                surface.canvas.clear(Color.WHITE)
+                surface.canvas.drawImageRect(
+                    img,
+                    Rect.makeXYWH((img.width - side) / 2f, (img.height - side) / 2f, side, side),
+                    Rect.makeWH(px.toFloat(), px.toFloat()),
+                    SamplingMode.MITCHELL,
+                    null,
+                    true,
+                )
+                val square = surface.makeImageSnapshot()
+                checkNotNull(RiderPhoto.toDataUrl { q -> square.encodeToData(EncodedImageFormat.JPEG, q)?.bytes })
+            }
+        }
+    }
 
     override suspend fun scanQrCode(): String? {
         val file = chooseFile("Open a QR code image", save = false) ?: return null

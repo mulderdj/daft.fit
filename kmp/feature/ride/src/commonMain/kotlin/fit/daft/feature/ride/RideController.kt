@@ -126,6 +126,14 @@ class RideController(
         watch.configure(autoPauseEnabled = autoPause != "off", autoPauseMode = mode)
     }
 
+    /** The rider's FTP and weight after a change in their profile. A running activity keeps the ones it started with. */
+    fun applyAthlete(ftp: Double, weightKg: Double) {
+        if (!watch.isStopped()) return
+        watch.configure(ftp = ftp)
+        stats = SessionStats(ftp = ftp, weight = weightKg)
+        _state.update { it.copy(ftp = ftp, weightKg = weightKg) }
+    }
+
     private val _state = MutableStateFlow(
         RideUiState(
             ftp = ftp,

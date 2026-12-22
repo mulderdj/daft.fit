@@ -5,13 +5,21 @@ import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.sync.background.NotificationSink
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import fit.daft.app.shared.PickedFile
 import fit.daft.app.shared.PlatformAppServices
+import fit.daft.app.shared.RiderPhoto
 import fit.daft.feature.settings.AiAccessGrantStore
 import fit.daft.hardware.audio.AudioOutput
 import fit.daft.hardware.audio.PlatformAudioOutputs
@@ -117,6 +125,46 @@ class AndroidPlatformServices(
         exportFile(suggestedName, "application/octet-stream", bytes)
 
     override suspend fun importBackupFile(): PickedFile? = pickImportFile()
+
+    override suspend fun pickRiderPhoto(): Result<String>? {
+        val uri = bridge?.pickImage() ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val photo = checkNotNull(decodePhoto(uri))
+                val side = minOf(photo.width, photo.height)
+                val px = RiderPhoto.SIZE_PX
+                val square = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(square)
+                canvas.drawColor(Color.WHITE)
+                val left = (photo.width - side) / 2
+                val top = (photo.height - side) / 2
+                canvas.drawBitmap(photo, Rect(left, top, left + side, top + side), Rect(0, 0, px, px), Paint(Paint.FILTER_BITMAP_FLAG))
+                checkNotNull(
+                    RiderPhoto.toDataUrl { q ->
+                        java.io.ByteArrayOutputStream().use { out ->
+                            square.compress(Bitmap.CompressFormat.JPEG, q, out)
+                            out.toByteArray()
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    /** A camera photo scaled down while it is read (its short side stays above the avatar's), turned upright from API 28. */
+    private fun decodePhoto(uri: Uri): Bitmap? {
+        fun sample(w: Int, h: Int) = maxOf(1, minOf(w, h) / (RiderPhoto.SIZE_PX * 2))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSampleSize(sample(info.size.width, info.size.height))
+            }
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, bounds.outHeight) }
+        return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+    }
 
     override suspend fun scanQrCode(): String? {
         val uri = bridge?.pickImage() ?: return null

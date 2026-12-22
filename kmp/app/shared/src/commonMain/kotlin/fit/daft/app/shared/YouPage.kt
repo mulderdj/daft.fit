@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -27,16 +25,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fit.daft.ui.designsystem.DaftNumericStyles
+import fit.daft.ui.designsystem.DaftPhoto
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.daftFocusRing
@@ -60,6 +58,7 @@ enum class YouView(val titleKey: String, val target: String) {
 @Composable
 internal fun YouHub(
     name: String,
+    photo: ImageBitmap?,
     npub: String,
     hints: Map<YouView, String>,
     windowSizeClass: DaftWindowSizeClass,
@@ -89,12 +88,7 @@ internal fun YouHub(
             horizontalArrangement = Arrangement.spacedBy(spacing.s3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)).background(colors.surface2),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?", color = colors.ink, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-            }
+            DaftPhoto(name, photo, size = 56.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(daftString("rider.thisDeviceOnly"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
