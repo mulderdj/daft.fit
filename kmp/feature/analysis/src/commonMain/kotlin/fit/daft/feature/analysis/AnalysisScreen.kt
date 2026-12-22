@@ -1069,6 +1069,9 @@ private fun IntervalAccordionCard(
     val colors = DaftThemeTokens.colors
     val intervals = state.rideAnalysis?.intervals.orEmpty()
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
+    val hasPower = state.rideAnalysis?.hasPower == true
+    val planned = state.rideAnalysis?.intervalSource == "workout"
+    val repsByNumber = state.rideAnalysis?.reps.orEmpty().filter { it.rep != null }.associateBy { it.rep }
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
@@ -1108,6 +1111,7 @@ private fun IntervalAccordionCard(
                     val iv = ai.interval
                     val st = ai.stats
                     val expanded = state.expandedIntervalIndex == idx
+                    val rep = if (iv.kind == "work") repsByNumber[iv.rep] else null
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1134,22 +1138,32 @@ private fun IntervalAccordionCard(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 val label = when {
-                                    iv.rep != null -> "${iv.kind.replaceFirstChar { it.uppercase() }} ${iv.rep}"
-                                    iv.lap != null -> "Lap ${iv.lap}"
+                                    iv.kind == "work" && iv.rep != null -> daftString("it.rep", mapOf("n" to "${iv.rep}"))
+                                    iv.lap != null -> daftString("it.lap", mapOf("n" to "${iv.lap}"))
+                                    iv.kind == "rest" -> daftString("analysis.recovery")
                                     else -> iv.kind.replaceFirstChar { it.uppercase() }
                                 }
                                 Text(label, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                            }
+                            if (rep != null && rep.status != "done") {
+                                Text(
+                                    daftString(if (rep.status == "skipped") "analysis.statusSkipped" else "analysis.statusCutShort").uppercase(),
+                                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.warn,
+                                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.recessed).padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
                             }
                             Text(
                                 text = st?.duration?.let { AnalysisFormatters.formatDuration(it) } ?: "--",
                                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                                 color = colors.muted,
                             )
+                            // The headline: a run's pace, else watts (against the target), else heart rate.
+                            val target = iv.target?.takeIf { it > 0.0 && planned }
                             Text(
-                                text = if (state.isRun) {
-                                    "${AnalysisFormatters.formatPaceFromSpeed(st?.avgSpeed)} /km"
-                                } else {
-                                    st?.avgPower?.let { "$it W" } ?: "--"
+                                text = when {
+                                    state.isRun && st?.avgSpeed != null -> "${AnalysisFormatters.formatPaceFromSpeed(st.avgSpeed)} /km"
+                                    hasPower -> (st?.avgPower?.toString() ?: "–") + (target?.let { " / ${it.roundToInt()}" } ?: "") + " W"
+                                    else -> "${st?.avgHr ?: "–"} bpm"
                                 },
                                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                                 color = colors.ink,
@@ -1157,23 +1171,7 @@ private fun IntervalAccordionCard(
                         }
 
                         if (expanded && st != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s4),
-                            ) {
-                                st.np?.let {
-                                    Text("NP $it W", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
-                                }
-                                st.avgHr?.let {
-                                    Text("HR $it bpm", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
-                                }
-                                st.avgCadence?.let {
-                                    Text("Cad $it", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
-                                }
-                                st.adherence?.let {
-                                    Text(daftString("kmp.analysis.targetPct", mapOf("pct" to "$it")), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.accent)
-                                }
-                            }
+                            IntervalDetails(intervalDetailItems(st, rep, isWork = iv.kind == "work", isRun = state.isRun, hasPower = hasPower, planned = planned))
                         }
                     }
                 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -365,6 +366,60 @@ internal fun TimeInZonesCard(power: List<RideAnalysis.ZoneBucket>?, hr: List<Rid
             CardTitle(daftString("analysis.timeInZones"))
             if (!power.isNullOrEmpty()) block(daftString("analysis.power"), power, hrScale = false)
             if (!hr.isNullOrEmpty()) block(daftString("analysis.heartRate"), hr, hrScale = true)
+        }
+    }
+}
+
+/** One interval's details, as the web app's interval table: label to value, "–" when the ride didn't record it. */
+@Composable
+internal fun intervalDetailItems(
+    st: RideAnalysis.IntervalMetrics,
+    rep: RideAnalysis.PlannedRepComparison?,
+    isWork: Boolean,
+    isRun: Boolean,
+    hasPower: Boolean,
+    planned: Boolean,
+): List<Pair<String, String>> {
+    fun signed(v: Double, digits: Int = 0): String {
+        val text = if (digits == 0) "${kotlin.math.round(v).toInt()}" else fit.daft.domain.math.jsRoundDecimals(v, digits).toString()
+        return if (v > 0) "+$text" else text
+    }
+    val items = mutableListOf<Pair<String, String>>()
+    val speed = st.avgSpeed
+    if (isRun && speed != null && speed > 0.0) {
+        items += daftString("analysis.pace") to "${AnalysisFormatters.formatPaceFromSpeed(speed)} /km"
+    }
+    if (hasPower) {
+        items += daftString("analysis.np") to (st.np?.let { "$it W" } ?: "–")
+        // A run's power (a watch's or a pod's) isn't measured against the bike's FTP.
+        if (!isRun) items += "% FTP" to (st.pctFtp?.let { "${kotlin.math.round(it).toInt()} %" } ?: "–")
+    }
+    if (planned && hasPower && isWork) {
+        items += "± target" to (rep?.delta?.let { signed(it.toDouble()) + " W" } ?: "–")
+        items += daftString("analysis.onTarget") to (st.adherence?.let { "$it %" } ?: "–")
+    }
+    if (hasPower) items += daftString("analysis.fade") to (st.fade?.let { signed(it * 100.0, 1) + " %" } ?: "–")
+    items += daftString("analysis.hr") to (st.avgHr?.let { hr -> "$hr" + (st.maxHr?.let { " / $it" } ?: "") + " bpm" } ?: "–")
+    items += daftString("analysis.hrDrift") to (st.hrDrift?.let { signed(it, 1) + " bpm" } ?: "–")
+    // A run's cadence in steps a minute (the file keeps strides).
+    items += daftString("analysis.cadence") to (st.avgCadence?.let { if (isRun) "${it * 2} spm" else "$it rpm" } ?: "–")
+    return items
+}
+
+@Composable
+internal fun IntervalDetails(items: List<Pair<String, String>>) {
+    val colors = DaftThemeTokens.colors
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
+                pair.forEach { (label, value) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, maxLines = 1)
+                        Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink, maxLines = 1)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }

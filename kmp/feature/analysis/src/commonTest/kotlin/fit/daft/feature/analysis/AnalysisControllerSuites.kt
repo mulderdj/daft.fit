@@ -451,6 +451,16 @@ object AnalysisControllerSuites {
         controller.load("garmin-9")
         assertEquals(2, tried.size)
         assertTrue(controller.state.value.hasSamples)
+
+        // No threshold of the rider's own: Garmin's threshold for the sport gives the heart rate zones.
+        assertNull(controller.state.value.rideAnalysis?.hrZones)
+        val withGarmin = AnalysisController(
+            store,
+            FakeKvStore(mapOf(AnalysisController.GARMIN_LTHR_KV_KEY to """{"cycling":165,"running":175}""")),
+            tz,
+        )
+        withGarmin.load("garmin-1")
+        assertEquals(5, withGarmin.state.value.rideAnalysis?.hrZones?.size)
     }
 
     suspend fun runSummaryOnlyRideTest(store: DaftStore) {

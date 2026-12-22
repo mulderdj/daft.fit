@@ -163,13 +163,16 @@ class AnalysisController(
         _state.update { it.copy(statusMessage = problem?.let { p -> "No activity file: $p" }) }
     }
 
-    /** The ride's own id first, then the ids of the service copies merged into it (Merge.mergeRides). */
-    private suspend fun relatedIds(rideId: String, own: List<RideSummary>): List<String> {
+    /**
+     * The ride's own id first, then the ids of the service copies merged into it (Merge.mergeRides),
+     * and every other ride of the merged history (own rides and Garmin / intervals.icu copies), for records and curves.
+     */
+    private suspend fun relatedAndHistory(rideId: String, own: List<RideSummary>): Pair<List<String>, List<RideSummary>> {
         val external = store.getAll(DaftStore.STORE_EXTERNAL_RIDES).mapNotNull { runCatching { decodeSummary(it) }.getOrNull() }
-        val merged = runCatching { Merge.mergeRides(own, external) }.getOrDefault(emptyList())
-            .firstOrNull { it.id == rideId || rideId in it.mergedIds }
-            ?: return listOf(rideId)
-        return (listOf(rideId, merged.id) + merged.mergedIds).distinct()
+        val all = runCatching { Merge.mergeRides(own, external) }.getOrDefault(own)
+        val merged = all.firstOrNull { it.id == rideId || rideId in it.mergedIds }
+        val related = if (merged == null) listOf(rideId) else (listOf(rideId, merged.id) + merged.mergedIds).distinct()
+        return related to all.filter { it.id !in related && it.mergedIds.none { m -> m in related } }
     }
 
     suspend fun load(rideId: String) {
@@ -205,7 +208,9 @@ class AnalysisController(
             }
 
             val summary = decodeSummary(summaryObj)
-            val allSummaries = store.getAll(DaftStore.STORE_RIDE_SUMMARIES).mapNotNull { runCatching { decodeSummary(it) }.getOrNull() }
+            val ownSummaries = store.getAll(DaftStore.STORE_RIDE_SUMMARIES).mapNotNull { runCatching { decodeSummary(it) }.getOrNull() }
+            // Garmin and intervals.icu keep their .fit under their own id: this ride's, or a copy merged into it.
+            val (related, allSummaries) = relatedAndHistory(rideId, ownSummaries)
             cachedAllSummaries = allSummaries
 
             val bikes = store.getAll(DaftStore.STORE_BIKES).mapNotNull { runCatching { json.decodeFromJsonElement(Bike.serializer(), it) }.getOrNull() }
@@ -227,14 +232,18 @@ class AnalysisController(
             val ftp = summary.ftp?.takeIf { it > 0.0 } ?: kvFtp ?: DEFAULT_FTP_W
             val weightKg = summary.weight?.takeIf { it > 0.0 } ?: kvWeight ?: DEFAULT_WEIGHT_KG
             val wprime = kvWprime ?: DEFAULT_WPRIME_J
-            val lthr = summary.lthr?.takeIf { it > 0 }?.toDouble() ?: kvLthr
+            // Garmin's threshold for the sport when the rider set none, as the web app (heart rate zones need one).
+            val garminLthr = kv.getString(GARMIN_LTHR_KV_KEY)?.let { raw ->
+                runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
+                    ?.get(if (RunAnalysis.isRunSport(summary.sport)) "running" else "cycling")
+                    ?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+            }
+            val lthr = summary.lthr?.takeIf { it > 0 }?.toDouble() ?: kvLthr ?: garminLthr
             val thresholdPaceSec = summary.runningPace?.takeIf { it > 0 }?.toDouble() ?: kvRunPace
             val thresholdSpeed = thresholdPaceSec?.takeIf { it > 0.0 }?.let { 1000.0 / it }
             cachedLthr = lthr
             cachedWprime = wprime
 
-            // Garmin and intervals.icu keep their .fit under their own id: this ride's, or a copy merged into it.
-            val related = relatedIds(rideId, allSummaries)
             rawFitBytes = related.firstNotNullOfOrNull { id -> store.getActivityFitBlob(id)?.takeIf { it.isNotEmpty() } }
             val fileSources = related.filter { it.startsWith("garmin-") } + related.filter { it.startsWith("icu-") }
 
@@ -986,6 +995,8 @@ class AnalysisController(
         const val WPRIME_KV_KEY: String = "daft.rider.wprime"
         const val WEIGHT_KV_KEY: String = "daft.rider.weight"
         const val LTHR_KV_KEY: String = "daft.rider.lthr"
+        /** Written by Garmin sync (GarminConnector.GARMIN_LTHR_KV_KEY): {"cycling":bpm,"running":bpm}. */
+        const val GARMIN_LTHR_KV_KEY: String = "daft.rider.garminLthr"
         const val RUNNING_PACE_KV_KEY: String = "daft.rider.runningPace"
 
         // Matches dark zone palette hues from DaftTokens for non-Composable route coloring.
