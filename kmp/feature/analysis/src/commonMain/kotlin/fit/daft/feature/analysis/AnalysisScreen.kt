@@ -95,6 +95,9 @@ import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.DaftZoneBadge
 import fit.daft.ui.designsystem.icons.DaftIcons
+import fit.daft.ui.charts.ChartXMode
+import fit.daft.ui.charts.hasDistanceAxis
+import fit.daft.ui.designsystem.DaftSlimSwitch
 import fit.daft.ui.maps.RouteMapPanel
 import fit.daft.ui.maps.RouteMapStyle
 import kotlinx.coroutines.launch
@@ -663,6 +666,9 @@ private fun TelemetrySection(
                         intervalBands = state.intervalBands,
                         viewportState = viewportState,
                         cursorState = cursorState,
+                        climbBands = state.climbBands,
+                        xMode = state.chartX,
+                        combined = state.chartCombined,
                     )
                 }
             }
@@ -672,6 +678,7 @@ private fun TelemetrySection(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(state.summary?.name.orEmpty(), style = MaterialTheme.typography.titleMedium, color = colors.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             SeriesMenu(series, toggles, onIntent)
+                            ChartAxisControls(state, onIntent)
                             IconButton(onClick = { fullScreen = false }) {
                                 Icon(DaftIcons.Close, contentDescription = daftString("common.close"), tint = colors.ink)
                             }
@@ -713,6 +720,7 @@ private fun TelemetrySection(
             DaftSectionHeader(daftString(if (state.isRun) "kmp.analysis.paceTelemetry" else "kmp.analysis.powerTelemetry"))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
                 SeriesMenu(series, toggles, onIntent)
+                ChartAxisControls(state, onIntent)
                 Spacer(Modifier.weight(1f))
                 if (viewportState.zoom > 1.01f || state.selectedRange != null) {
                     AnalysisTextAction(daftString("kmp.analysis.resetZoom"), DaftIcons.ZoomOut) { onIntent(AnalysisIntent.ClearRangeSelection) }
@@ -1385,5 +1393,31 @@ private fun AnalysisTextAction(label: String, icon: ImageVector, onClick: () -> 
         Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
         Text(label, color = colors.accent, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+/** Time | Dist (when the file has distance) and Combine / Split, as in the Capacitor chart's controls. */
+@Composable
+private fun ChartAxisControls(state: AnalysisUiState, onIntent: (AnalysisIntent) -> Unit) {
+    val colors = DaftThemeTokens.colors
+    if (hasDistanceAxis(state.chartSamples)) {
+        val time = daftString("rc.time")
+        val dist = daftString("rc.dist")
+        DaftSlimSwitch(
+            options = ChartXMode.entries,
+            selected = state.chartX,
+            onSelect = { onIntent(AnalysisIntent.SetChartX(it)) },
+            labelOf = { if (it == ChartXMode.TIME) time else dist },
+            contentDescription = daftString("rc.along"),
+        )
+    }
+    val t = state.seriesToggles
+    val hasTop = t.power && state.chartSamples.any { it.power != null }
+    val hasOther = (t.heartRate && state.chartSamples.any { (it.heartRate ?: 0.0) > 0 }) || t.cadence || t.speed || t.elevation || t.wbal
+    if (hasTop && hasOther) {
+        val label = daftString(if (state.chartCombined) "rc.split" else "rc.combineOne")
+        IconButton(onClick = { onIntent(AnalysisIntent.ToggleChartCombine) }) {
+            Icon(DaftIcons.Splitscreen, contentDescription = label, tint = if (state.chartCombined) colors.muted else colors.ink)
+        }
     }
 }

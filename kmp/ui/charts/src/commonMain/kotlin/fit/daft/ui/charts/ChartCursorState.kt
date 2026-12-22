@@ -115,6 +115,15 @@ class ChartViewportState(
         panOffset = startFrac.coerceIn(0f, (1f - targetSpan).coerceAtLeast(0f))
     }
 
+    /** Zooms to show the data fractions [start, end] (a dragged selection, or an x range on a non-uniform axis). */
+    fun focusFractions(start: Float, end: Float) {
+        val s = start.coerceIn(0f, 1f); val e = end.coerceIn(0f, 1f)
+        if (e - s >= 0.999f) { reset(); return }
+        val targetZoom = (1f / (e - s).coerceAtLeast(1f / maxZoom)).coerceIn(minZoom, maxZoom)
+        zoom = targetZoom
+        panOffset = s.coerceIn(0f, (1f - 1f / targetZoom).coerceAtLeast(0f))
+    }
+
     /** Returns half-open sample index range `[start, end)` visible inside this viewport. */
     fun visibleRange(sampleCount: Int): IntRange {
         if (sampleCount <= 0) return 0 until 0

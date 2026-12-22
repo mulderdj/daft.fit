@@ -85,6 +85,10 @@ data class AnalysisUiState(
     val samples: List<RideSample> = emptyList(),
     val chartSamples: List<RideAnalysisSample> = emptyList(),
     val intervalBands: List<IntervalHighlightBand> = emptyList(),
+    /** Climbs shaded on the chart (a light band with a line on top). */
+    val climbBands: List<IntervalHighlightBand> = emptyList(),
+    val chartX: fit.daft.ui.charts.ChartXMode = fit.daft.ui.charts.ChartXMode.TIME,
+    val chartCombined: Boolean = false,
     val routePoints: List<RouteMapPoint> = emptyList(),
     /** The GPS track with its measurements (Route map colouring, legend and full-screen profile). */
     val routeTrack: fit.daft.ui.maps.RouteTrack? = null,
