@@ -288,11 +288,8 @@ fun AnalysisContent(
             // Sport-specific analytical cards
             if (state.isRun) {
                 RunAnalysisSections(
-                    runAnalysis = state.runAnalysis,
-                    runRepSets = state.runRepSets,
-                    paceCurve = state.runPaceCurve,
-                    dynamicsByGrade = state.runDynamicsByGrade,
-                    thirds = state.runThirds,
+                    state = state,
+                    onFocusRange = { a, b -> onIntent(AnalysisIntent.FocusRange(a, b)) },
                 )
             } else {
                 CyclingAnalysisSections(
@@ -526,6 +523,7 @@ private fun RunKpiGrid(
     windowSizeClass: DaftWindowSizeClass,
 ) {
     val avgPace = run?.pace ?: summary.avgSpeed?.takeIf { it > 0.5 }?.let { 1000.0 / it }
+        ?: summary.distance?.takeIf { it > 0.0 && summary.duration > 0.0 }?.let { summary.duration / it * 1000.0 }
     val gapPace = run?.gapPace ?: summary.gapSpeed?.takeIf { it > 0.5 }?.let { 1000.0 / it }
     val ngp = run?.ngpPace ?: summary.ngp?.takeIf { it > 0.5 }?.let { 1000.0 / it }
     val avgHr = run?.avgHr?.toDouble() ?: summary.avgHr
@@ -768,6 +766,7 @@ private fun CyclingAnalysisSections(
 
     EnduranceCard(ride?.ef ?: state.summary?.ef, ride?.decoupling ?: state.summary?.decoupling)
     WbalCard(ride?.wbal, state.ftp, onFocusRange)
+    DurabilityCard(ride?.durability.orEmpty())
     BestEffortsCard(ride?.bests.orEmpty())
     TimeInZonesCard(ride?.powerZones, ride?.hrZones)
 
@@ -790,7 +789,7 @@ private fun PowerDurationCard(
     DaftCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
-                title = daftString("analysis.rideCurveTitle"),
+                title = daftString(if (state.isRun) "analysis.runPowerCurveTitle" else "analysis.rideCurveTitle"),
                 trailing = {
                     if (state.cpModel != null) {
                         Text(
@@ -805,7 +804,9 @@ private fun PowerDurationCard(
                 PowerDurationChart(
                     rideCurve = state.rideCurve,
                     curve90Day = state.curve90Day,
+                    allTimeCurve = state.curveAllTime,
                     cpModel = state.cpModel,
+                    primaryLabel = if (state.isRun) daftString("analysis.thisRun") else null,
                 )
             }
         }
@@ -965,55 +966,20 @@ private fun CyclingInsightsCard(
 
 @Composable
 private fun RunAnalysisSections(
-    runAnalysis: RunAnalysis.RunAnalysisResult?,
-    runRepSets: List<RunIntervals.RepSet>,
-    paceCurve: List<RunInsights.PaceCurvePoint>,
-    dynamicsByGrade: List<RunInsights.GradeDynamicsBucket>,
-    thirds: List<RunInsights.ThirdSummary>,
+    state: AnalysisUiState,
+    onFocusRange: (Int, Int) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
-    if (runAnalysis != null && runAnalysis.splits.isNotEmpty()) {
-        DaftCard {
-            Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                DaftSectionHeader(daftString("kmp.analysis.kilometreSplits"))
-                runAnalysis.splits.forEachIndexed { idx, sp ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "KM ${sp.index}",
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                            color = colors.ink,
-                            modifier = Modifier.width(56.dp),
-                        )
-                        Text(
-                            text = AnalysisFormatters.formatPaceFromSeconds(sp.pace),
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                            color = colors.ink,
-                        )
-                        Text(
-                            text = "GAP ${AnalysisFormatters.formatPaceFromSeconds(sp.gapPace)}",
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                            color = colors.accent,
-                        )
-                        Text(
-                            text = sp.avgHr?.let { "$it bpm" } ?: "--",
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                            color = colors.muted,
-                        )
-                    }
-                    if (idx < runAnalysis.splits.lastIndex) HorizontalDivider(color = colors.line)
-                }
-            }
-        }
-    }
-
-    if (runRepSets.isNotEmpty()) {
+    val ride = state.rideAnalysis
+    val run = state.runAnalysis
+    // Capacitor order for a run: the ride insights (rep by rep, heart-rate recovery, power curve,
+    // power and heart rate), the run insights (pace curve, form by gradient, thirds), the run cards
+    // (pace, running dynamics, splits) and the ride cards (endurance, W′, durability, bests, zones).
+    if (state.runRepSets.isNotEmpty()) {
         DaftCard {
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
                 DaftSectionHeader(daftString("kmp.analysis.detectedRunSets"))
-                runRepSets.forEach { rs ->
+                state.runRepSets.forEach { rs ->
                     Text(
                         text = "${rs.reps} x ${rs.distanceM?.let { "${it}m" } ?: AnalysisFormatters.formatDurationShort(rs.durationS)}" +
                             " @ ${AnalysisFormatters.formatPaceFromSpeed(rs.avgSpeed)} /km" +
@@ -1026,37 +992,22 @@ private fun RunAnalysisSections(
         }
     }
 
-    if (paceCurve.isNotEmpty() || dynamicsByGrade.any { it.seconds > 0 } || thirds.isNotEmpty()) {
-        DaftCard {
-            Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                DaftSectionHeader(daftString("kmp.analysis.runInsights"))
-                val records = paceCurve.count { it.isRecord }
-                if (records > 0) {
-                    Text(
-                        text = "$records new GAP best effort${if (records == 1) "" else "s"} in this run.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.accent,
-                    )
-                }
-                if (thirds.size == 3) {
-                    Text(
-                        text = daftString("kmp.analysis.thirdsGap") + ": " + "${thirds.joinToString("  |  ") { AnalysisFormatters.formatPaceFromSpeed(it.gapSpeed) }}",
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                        color = colors.ink,
-                    )
-                }
-                dynamicsByGrade.filter { it.seconds > 0 }.forEach { b ->
-                    Text(
-                        text = "${b.key.uppercase()}: ${AnalysisFormatters.formatDurationShort(b.seconds)}" +
-                            (b.gapSpeed?.let { "  GAP ${AnalysisFormatters.formatPaceFromSpeed(it)}" }.orEmpty()) +
-                            (b.cadence?.let { "  ${it.roundToInt()} spm" }.orEmpty()),
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                        color = colors.muted,
-                    )
-                }
-            }
-        }
+    HrRecoveryCard(state.cyclingHrRecovery)
+    if (state.rideCurve.isNotEmpty()) PowerDurationCard(state)
+    PowerHrCard(state.powerHr)
+    RunCurveCard(state.runCurve)
+    RunGradeCard(state.runGrade)
+    RunThirdsCard(state.runThirdsRows)
+    if (run != null) {
+        RunPaceCard(run)
+        RunDynamicsCard(run.dynamics)
+        RunSplitsCard(run, onFocusRange)
     }
+    EnduranceCard(ride?.ef, ride?.decoupling)
+    WbalCard(ride?.wbal, state.ftp, onFocusRange)
+    DurabilityCard(ride?.durability.orEmpty())
+    BestEffortsCard(ride?.bests.orEmpty())
+    TimeInZonesCard(ride?.powerZones, ride?.hrZones)
 }
 
 @Composable
@@ -1107,9 +1058,19 @@ private fun IntervalAccordionCard(
                     icon = DaftIcons.Timer,
                 )
             } else {
+                // As the web app: recoveries fold away behind "Show recoveries (n)".
+                val rests = intervals.count { it.interval.kind == "rest" }
+                var showRests by remember { mutableStateOf(false) }
+                if (rests > 0) {
+                    AnalysisTextAction(
+                        daftString(if (showRests) "analysis.hideRecoveries" else "analysis.showRecoveries", mapOf("count" to "$rests")),
+                        DaftIcons.KeyboardArrowDown,
+                    ) { showRests = !showRests }
+                }
                 intervals.forEachIndexed { idx, ai ->
                     val iv = ai.interval
                     val st = ai.stats
+                    if (iv.kind == "rest" && !showRests && state.expandedIntervalIndex != idx) return@forEachIndexed
                     val expanded = state.expandedIntervalIndex == idx
                     val rep = if (iv.kind == "work") repsByNumber[iv.rep] else null
                     Column(
@@ -1161,6 +1122,7 @@ private fun IntervalAccordionCard(
                             val target = iv.target?.takeIf { it > 0.0 && planned }
                             Text(
                                 text = when {
+                                    state.isRun && st?.pace != null -> "${AnalysisFormatters.formatPaceFromSeconds(st?.pace)} /km"
                                     state.isRun && st?.avgSpeed != null -> "${AnalysisFormatters.formatPaceFromSpeed(st.avgSpeed)} /km"
                                     hasPower -> (st?.avgPower?.toString() ?: "–") + (target?.let { " / ${it.roundToInt()}" } ?: "") + " W"
                                     else -> "${st?.avgHr ?: "–"} bpm"

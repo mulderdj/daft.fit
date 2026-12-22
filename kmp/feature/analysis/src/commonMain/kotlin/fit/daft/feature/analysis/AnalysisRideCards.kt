@@ -22,6 +22,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +45,7 @@ import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.i18n.daftString
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /*
@@ -386,7 +391,10 @@ internal fun intervalDetailItems(
     }
     val items = mutableListOf<Pair<String, String>>()
     val speed = st.avgSpeed
-    if (isRun && speed != null && speed > 0.0) {
+    val pace = st.pace
+    if (isRun && pace != null) {
+        items += daftString("analysis.pace") to "${AnalysisFormatters.formatPaceFromSeconds(pace)} /km"
+    } else if (isRun && speed != null && speed > 0.0) {
         items += daftString("analysis.pace") to "${AnalysisFormatters.formatPaceFromSpeed(speed)} /km"
     }
     if (hasPower) {
@@ -420,6 +428,293 @@ internal fun IntervalDetails(items: List<Pair<String, String>>) {
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
+        }
+    }
+}
+
+private fun signedPct(now: Int?, fresh: Int?): String {
+    if (now == null || fresh == null || fresh <= 0) return ""
+    val c = ((now.toDouble() / fresh - 1.0) * 100.0).roundToInt()
+    return when {
+        c > 0 -> "+$c %"
+        c < 0 -> "−${-c} %"
+        else -> "±0 %"
+    }
+}
+
+/** Durability: best 5 and 20 min after each kJ mark, against the same fresh in this ride. */
+@Composable
+internal fun DurabilityCard(durability: List<RideAnalysis.DurabilityEntry>) {
+    if (durability.isEmpty()) return
+    val colors = DaftThemeTokens.colors
+    val mono = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont)
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            CardTitle(daftString("analysis.durability"))
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.weight(1.2f))
+                Text(daftString("analysis.best5min"), style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.weight(1f))
+                Text(daftString("analysis.best20min"), style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.weight(1f))
+            }
+            durability.forEach { d ->
+                HorizontalDivider(color = colors.line)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(daftString("chart.afterKj", mapOf("kj" to "${d.kj}")), style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1.2f))
+                    listOf(d.best5 to d.fresh5, d.best20 to d.fresh20).forEach { (now, fresh) ->
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(now?.let { "$it W" } ?: "–", style = mono, color = colors.ink)
+                            Text(signedPct(now, fresh), style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                        }
+                    }
+                }
+            }
+            CardNote(daftString("rcd.durNote"))
+        }
+    }
+}
+
+@Composable
+private fun FactGrid(items: List<Triple<String, Pair<String, String?>, String?>>) {
+    items.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            row.forEach { (label, value, note) -> Fact(label, value.first, value.second, note, Modifier.weight(1f)) }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** A run's pace card: pace, GAP, NGP, rTSS (with a threshold pace), elevation, decoupling, run power. */
+@Composable
+internal fun RunPaceCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisResult) {
+    val items = buildList<Triple<String, Pair<String, String?>, String?>> {
+        add(Triple(daftString("analysis.pace"), AnalysisFormatters.formatPaceFromSeconds(r.pace) to "/km",
+            daftString("rcr.kmIn", mapOf("km" to AnalysisFormatters.formatTwoDec(r.distance / 1000.0), "time" to AnalysisFormatters.clock(r.movingSeconds)))))
+        add(Triple(daftString("analysis.gap"), AnalysisFormatters.formatPaceFromSeconds(r.gapPace) to "/km", daftString("rcr.flat")))
+        add(Triple(daftString("analysis.ngp"), AnalysisFormatters.formatPaceFromSeconds(r.ngpPace) to "/km", daftString("rcr.ngp")))
+        r.rtss?.let { add(Triple(daftString("analysis.rtss"), AnalysisFormatters.formatOneDec(it) to null, daftString("rcr.intensity", mapOf("n" to AnalysisFormatters.formatTwoDec(r.intensity ?: 0.0))))) }
+        if (r.gain > 0 || r.loss > 0) add(Triple(daftString("analysis.elevation"), "+${r.gain} −${r.loss}" to "m", null))
+        r.decoupling?.let { add(Triple(daftString("analysis.decoupling"), AnalysisFormatters.formatOneDec(it) to "%", daftString(if (it < 5) "rcr.steadyPace" else "rcr.driftPace"))) }
+        r.avgPower?.let { add(Triple(daftString("analysis.power"), "$it" to "W", daftString("rcr.runPower"))) }
+    }
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            CardTitle(daftString("analysis.pace"))
+            FactGrid(items)
+            if (r.rtss == null) CardNote(daftString("place.thresholdPace", mapOf("link" to daftString("settings.profileThresholds"))))
+        }
+    }
+}
+
+/** Running dynamics, where the watch or strap recorded them. */
+@Composable
+internal fun RunDynamicsCard(d: fit.daft.training.model.RunningDynamics) {
+    fun ok(v: Double?) = v != null && v.isFinite()
+    val items = buildList<Triple<String, Pair<String, String?>, String?>> {
+        if (ok(d.cadence)) add(Triple(daftString("analysis.cadence"), "${d.cadence!!.roundToInt()}" to "spm", daftString("rcr.spm")))
+        if (ok(d.stepLength)) add(Triple(daftString("analysis.stepLength"), AnalysisFormatters.formatTwoDec(d.stepLength!!) to "m", null))
+        if (ok(d.stanceTime)) add(Triple(daftString("analysis.groundContact"), "${d.stanceTime!!.roundToInt()}" to "ms", null))
+        if (ok(d.stanceTimeBalance)) add(Triple(daftString("analysis.gctBalance"), AnalysisFormatters.formatOneDec(d.stanceTimeBalance!!) to "% L", null))
+        if (ok(d.verticalOscillation)) add(Triple(daftString("analysis.verticalOscillation"), AnalysisFormatters.formatOneDec(d.verticalOscillation!!) to "cm", null))
+        if (ok(d.verticalRatio)) add(Triple(daftString("analysis.verticalRatio"), AnalysisFormatters.formatOneDec(d.verticalRatio!!) to "%", null))
+    }
+    if (items.isEmpty()) return
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            CardTitle(daftString("analysis.runningDynamics"))
+            FactGrid(items)
+            if (items.size == 1) CardNote(daftString("rcr.needDynamics"))
+        }
+    }
+}
+
+/** Splits per km or mile: pace, GAP, heart rate, cadence, gradient and climb; tap one to zoom the chart to it. */
+@Composable
+internal fun RunSplitsCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisResult, onFocus: (Int, Int) -> Unit) {
+    var mile by rememberSaveable { mutableStateOf(false) }
+    val splits = if (mile) r.mileSplits else r.splits
+    if (r.splits.isEmpty()) return
+    val colors = DaftThemeTokens.colors
+    val mono = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont)
+    val f = if (mile) fit.daft.training.analysis.RunAnalysis.MILE / 1000.0 else 1.0
+    val full = if (mile) 1609.0 else 1000.0
+    val u = if (mile) "mi" else "km"
+    val hr = splits.any { it.avgHr != null }
+    val cad = splits.any { it.cadence != null }
+    val elev = splits.any { (it.gain ?: 0) != 0 || (it.loss ?: 0) != 0 }
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { CardTitle(daftString("analysis.splits")) }
+                fit.daft.ui.designsystem.DaftSlimSwitch(
+                    options = listOf(false, true), selected = mile, onSelect = { mile = it },
+                    labelOf = { if (it) "mi" else "km" }, contentDescription = daftString("analysis.splitUnit"),
+                )
+            }
+            @Composable
+            fun RowScope(cells: List<String>, header: Boolean, modifier: Modifier = Modifier) {
+                Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    cells.forEachIndexed { i, c ->
+                        Text(
+                            c, maxLines = 1,
+                            style = if (header) MaterialTheme.typography.labelSmall else mono,
+                            color = if (header || i == 0) colors.muted else colors.ink,
+                            modifier = Modifier.weight(if (i == 0) 0.7f else 1f),
+                        )
+                    }
+                }
+            }
+            RowScope(
+                buildList {
+                    add(u); add("${daftString("analysis.pace")} /$u"); add("${daftString("analysis.gap")} /$u")
+                    if (hr) add(daftString("analysis.hr")); if (cad) add("spm")
+                    if (elev) { add(daftString("analysis.gradePct")); add("m") }
+                },
+                header = true,
+            )
+            splits.forEach { s ->
+                HorizontalDivider(color = colors.line)
+                RowScope(
+                    buildList {
+                        add(if (s.distance >= full) "${s.index}" else AnalysisFormatters.formatTwoDec(s.distance / full))
+                        add(AnalysisFormatters.formatPaceFromSeconds(s.pace?.let { it * f }))
+                        add(AnalysisFormatters.formatPaceFromSeconds(s.gapPace?.let { it * f }))
+                        if (hr) add(s.avgHr?.toString() ?: "–")
+                        if (cad) add(s.cadence?.let { "${it * 2}" } ?: "–")
+                        if (elev) {
+                            add(s.grade?.let { (if (it > 0) "+" else "") + AnalysisFormatters.formatOneDec(it) } ?: "–")
+                            add("+${s.gain ?: 0} −${s.loss ?: 0}")
+                        }
+                    },
+                    header = false,
+                    modifier = if (s.end > s.start) Modifier.clickable { onFocus(s.start, s.end) } else Modifier,
+                )
+            }
+            CardNote(daftString(if (mile) "analysis.splitsTapMile" else "analysis.splitsTapKm"))
+        }
+    }
+}
+
+private fun runDurationLabel(sec: Int): String = when {
+    sec < 60 -> "${sec}s"
+    sec < 3600 -> "${sec / 60}m"
+    else -> "${sec / 3600}h"
+}
+
+private fun paceText(speed: Double?): String =
+    if (speed == null || !(speed > 0.0)) "–" else AnalysisFormatters.formatPaceFromSeconds(1000.0 / speed)
+
+/** Pace curve: this run's best grade-adjusted pace for each duration against the 90 days before it. */
+@Composable
+internal fun RunCurveCard(curve: fit.daft.training.analysis.RunCards.PaceCurve?) {
+    if (curve == null) return
+    val keep = curve.durations.indices.filter { curve.run[it] != null }
+    if (keep.isEmpty()) return
+    val colors = DaftThemeTokens.colors
+    val xs = keep.map { kotlin.math.log10(curve.durations[it].toDouble()) }
+    val before = keep.map { curve.before[it]?.speed }
+    val series = buildList {
+        add(fit.daft.ui.charts.TrendSeries(daftString("analysis.thisRun"), keep.map { curve.run[it]?.let { s -> 1000.0 / s } }, colors.accent, unit = "/km", spanGaps = true))
+        if (before.any { it != null }) {
+            add(fit.daft.ui.charts.TrendSeries(daftString("analysis.days90Before"), before.map { it?.let { s -> 1000.0 / s } }, colors.muted, unit = "/km", dashed = true, spanGaps = true))
+        }
+    }
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            CardTitle(daftString("analysis.runPaceCurveTitle"))
+            fit.daft.ui.charts.TrendChart(
+                keep.map { runDurationLabel(curve.durations[it]) }, series,
+                xs = xs,
+                xTicks = listOf(15, 30, 60, 300, 1200, 3600, 7200).filter { it >= curve.durations[keep.first()] && it <= curve.durations[keep.last()] }
+                    .map { kotlin.math.log10(it.toDouble()) },
+                xFormat = { runDurationLabel(kotlin.math.round(10.0.pow(it)).toInt()) },
+                yFormat = { AnalysisFormatters.formatPaceFromSeconds(it) },
+                invert = true,
+            )
+            CardNote(daftString("analysis.runPaceCurveNote"))
+        }
+    }
+}
+
+private val GRADE_METRIC_KEY = mapOf(
+    "cadence" to "analysis.cadence", "stepLength" to "analysis.stepLength",
+    "stanceTime" to "analysis.groundContact", "verticalRatio" to "analysis.verticalRatio",
+)
+
+/** Form by gradient: a dynamics metric per gradient band, first half against second. */
+@Composable
+internal fun RunGradeCard(grade: fit.daft.training.analysis.RunCards.GradeResult?) {
+    if (grade == null) return
+    val metrics = fit.daft.training.analysis.RunCards.METRICS
+    val options = metrics.keys.filter { k -> grade.has[k] == true && grade.bands.count { b -> b.values[k]?.let { it.first != null || it.second != null } == true } >= 2 }
+    if (options.isEmpty()) return
+    var metric by rememberSaveable { mutableStateOf(options.first()) }
+    if (metric !in options) metric = options.first()
+    val m = metrics.getValue(metric)
+    val colors = DaftThemeTokens.colors
+    val bands = grade.bands.filter { b -> b.values[metric]?.let { it.first != null || it.second != null } == true }
+    val metricLabels = options.associateWith { daftString(GRADE_METRIC_KEY.getValue(it)) }
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            CardTitle(daftString("analysis.formByGradient"))
+            if (options.size > 1) {
+                fit.daft.ui.designsystem.DaftSegmentedControl(options, metric, { metric = it }, { metricLabels.getValue(it) }, Modifier.fillMaxWidth())
+            }
+            fit.daft.ui.charts.TrendChart(
+                bands.map { daftString("ri.band.${it.key}") },
+                listOf(
+                    fit.daft.ui.charts.TrendSeries(daftString("analysis.firstHalf"), bands.map { it.values[metric]?.first }, colors.accent, unit = m.unit, digits = m.digits + 1, spanGaps = true),
+                    fit.daft.ui.charts.TrendSeries(daftString("analysis.secondHalf"), bands.map { it.values[metric]?.second }, colors.warn, unit = m.unit, digits = m.digits + 1, dashed = true, spanGaps = true),
+                ),
+            )
+            CardNote(daftString("analysis.runGradeNote"))
+        }
+    }
+}
+
+/** The first third of the moving time against the last: pace per beat, heart rate and form. */
+@Composable
+internal fun RunThirdsCard(rows: List<fit.daft.training.analysis.RunCards.ThirdsRow>) {
+    if (rows.size < 2) return
+    val colors = DaftThemeTokens.colors
+    val mono = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont)
+    val labels = rows.associate { r ->
+        r.key to when (r.key) {
+            "gap", "hr", "ef" -> daftString("ri.row.${r.key}")
+            else -> daftString(GRADE_METRIC_KEY[r.key] ?: r.key)
+        }
+    }
+    fun show(r: fit.daft.training.analysis.RunCards.ThirdsRow, v: Double) = when (r.key) {
+        "gap" -> paceText(v)
+        "ef" -> AnalysisFormatters.formatTwoDec(v)
+        else -> fit.daft.domain.math.jsRoundDecimals(v, fit.daft.training.analysis.RunCards.METRICS[r.key]?.digits ?: 0).let {
+            if ((fit.daft.training.analysis.RunCards.METRICS[r.key]?.digits ?: 0) == 0) "${it.roundToInt()}" else "$it"
+        }
+    }
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            CardTitle(daftString("ri.thirds"))
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.weight(1.4f))
+                listOf("ri.first", "ri.last", "ri.change").forEach {
+                    Text(daftString(it), style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.weight(1f))
+                }
+            }
+            rows.forEach { r ->
+                HorizontalDivider(color = colors.line)
+                val worse = if (r.better == "up") r.change < 0 else r.change > 0
+                val tone = when {
+                    kotlin.math.abs(r.change) < 2 -> colors.ink
+                    worse -> colors.warn
+                    else -> colors.good
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(labels.getValue(r.key), style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1.4f))
+                    Text(show(r, r.first), style = mono, color = colors.ink, modifier = Modifier.weight(1f))
+                    Text(show(r, r.last), style = mono, color = colors.ink, modifier = Modifier.weight(1f))
+                    Text((if (r.change > 0) "+" else "") + AnalysisFormatters.formatOneDec(r.change) + " %", style = mono, color = tone, modifier = Modifier.weight(1f))
+                }
+            }
+            CardNote(daftString("ri.thirdsNote"))
         }
     }
 }

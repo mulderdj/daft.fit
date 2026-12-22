@@ -77,6 +77,10 @@ data class AnalysisUiState(
     val runPaceCurve: List<RunInsights.PaceCurvePoint> = emptyList(),
     val runDynamicsByGrade: List<RunInsights.GradeDynamicsBucket> = emptyList(),
     val runThirds: List<RunInsights.ThirdSummary> = emptyList(),
+    /** The web app's run cards: best GAP against the 90 days before, form by gradient, first third against last. */
+    val runCurve: fit.daft.training.analysis.RunCards.PaceCurve? = null,
+    val runGrade: fit.daft.training.analysis.RunCards.GradeResult? = null,
+    val runThirdsRows: List<fit.daft.training.analysis.RunCards.ThirdsRow> = emptyList(),
     val cyclingEfforts: List<Insights.EffortSummary> = emptyList(),
     val cyclingReps: List<Insights.RepSummary> = emptyList(),
     val cyclingHrRecovery: List<Insights.HrRecoveryItem> = emptyList(),
@@ -96,6 +100,7 @@ data class AnalysisUiState(
     val mapCollapsed: Boolean = false,
     val rideCurve: List<PowerDurationPoint> = emptyList(),
     val curve90Day: List<PowerDurationPoint> = emptyList(),
+    val curveAllTime: List<PowerDurationPoint> = emptyList(),
     val cpModel: CpModelOverlay? = null,
     val seriesToggles: RideSeriesToggles = RideSeriesToggles(),
     val hasSmo2: Boolean = false,

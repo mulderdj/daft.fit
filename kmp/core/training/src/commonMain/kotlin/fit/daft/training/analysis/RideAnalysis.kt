@@ -4,6 +4,7 @@ import fit.daft.domain.analytics.AnalyticsConstants
 import fit.daft.domain.analytics.SessionStats
 import fit.daft.domain.analytics.TelemetrySample
 import fit.daft.domain.date.LocalDates
+import fit.daft.training.history.Summary
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
 import fit.daft.training.model.LapRange
@@ -23,7 +24,7 @@ import kotlin.math.pow
  */
 object RideAnalysis {
     val HR_ZONES: DoubleArray = doubleArrayOf(0.81, 0.90, 0.94, 1.00, Double.POSITIVE_INFINITY)
-    val DURABILITY_KJ: IntArray = intArrayOf(1000, 1500, 2000, 2500)
+    val DURABILITY_KJ: IntArray = Summary.DURABILITY_KJ
     private const val SHORT: Int = 20
     private const val RECENT_DAYS: Int = 42
     private const val ON_TARGET: Double = 0.05
@@ -52,6 +53,8 @@ object RideAnalysis {
         val hrDrift: Double? = null,
         /** Average target watts over the seconds that had one. */
         val avgTarget: Int? = null,
+        /** A run's pace, s/km, from the distance covered (RunCards.withPace). */
+        val pace: Double? = null,
     )
 
     data class AnalysedInterval(
@@ -94,8 +97,12 @@ object RideAnalysis {
 
     data class DurabilityEntry(
         val kj: Int,
-        val seconds: Int,
-        val watts: Int,
+        /** Sample index where the mark was reached. */
+        val at: Int,
+        val best5: Int?,
+        val best20: Int?,
+        val fresh5: Int?,
+        val fresh20: Int?,
     )
 
     data class AnalysedClimb(
@@ -310,39 +317,37 @@ object RideAnalysis {
         return jsRoundDecimals((1.0 - e2 / e1) * 100.0, 1)
     }
 
+    /** Best 5 and 20 min after each kJ mark against the same before it ("fresh"), as the web app. */
     private fun durabilityOf(active: List<RideSample>): List<DurabilityEntry> {
-        val out = ArrayList<DurabilityEntry>()
-        val durations = intArrayOf(60, 300, 1200)
-        var cumJ = 0.0
-        val startIdx = HashMap<Int, Int>()
-        for (i in active.indices) {
-            val p = active[i].power
-            if (p != null && p.isFinite() && p > 0.0) cumJ += p
-            val kj = cumJ / 1000.0
-            for (mark in DURABILITY_KJ) {
-                if (!startIdx.containsKey(mark) && kj >= mark) {
-                    startIdx[mark] = i
-                }
+        val powers = active.map { it.power?.takeIf { p -> p.isFinite() } ?: 0.0 }
+        fun bestAvg(list: List<Double>, seconds: Int): Int? {
+            if (list.size < seconds) return null
+            var sum = 0.0
+            var best = Double.NEGATIVE_INFINITY
+            for (i in list.indices) {
+                sum += list[i]
+                if (i >= seconds) sum -= list[i - seconds]
+                if (i >= seconds - 1 && sum > best) best = sum
             }
+            return jsRoundInt(best / seconds)
         }
-        for (mark in DURABILITY_KJ) {
-            val s = startIdx[mark] ?: continue
-            val tail = active.subList(s, active.size)
-            for (dur in durations) {
-                if (tail.size < dur) continue
-                var sum = 0.0
-                var best = 0.0
-                for (i in tail.indices) {
-                    sum += tail[i].power?.takeIf { it.isFinite() } ?: 0.0
-                    if (i >= dur) sum -= tail[i - dur].power?.takeIf { it.isFinite() } ?: 0.0
-                    if (i + 1 >= dur) {
-                        val avg = sum / dur
-                        if (avg > best) best = avg
-                    }
-                }
-                if (best > 0.0) {
-                    out.add(DurabilityEntry(kj = mark, seconds = dur, watts = jsRoundInt(best)))
-                }
+        val out = ArrayList<DurabilityEntry>()
+        var kj = 0.0
+        var next = 0
+        for (i in powers.indices) {
+            if (next >= DURABILITY_KJ.size) break
+            kj += powers[i] / 1000.0
+            if (kj >= DURABILITY_KJ[next]) {
+                val before = powers.subList(0, i + 1)
+                val after = powers.subList(i + 1, powers.size)
+                out.add(
+                    DurabilityEntry(
+                        kj = DURABILITY_KJ[next], at = i,
+                        best5 = bestAvg(after, 300), best20 = bestAvg(after, 1200),
+                        fresh5 = bestAvg(before, 300), fresh20 = bestAvg(before, 1200),
+                    ),
+                )
+                next++
             }
         }
         return out

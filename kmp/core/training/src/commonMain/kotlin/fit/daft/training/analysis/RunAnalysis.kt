@@ -42,6 +42,12 @@ object RunAnalysis {
         val avgHr: Int?,
         val gain: Int?,
         val cadence: Int?,
+        val loss: Int? = null,
+        /** Net gradient in %, up positive. */
+        val grade: Double? = null,
+        /** Sample range, for zooming the chart. */
+        val start: Int = 0,
+        val end: Int = 0,
     )
 
     data class RunSeries(
@@ -293,7 +299,7 @@ object RunAnalysis {
             var hrSum = 0.0; var hrN = 0
             var cadSum = 0.0; var cadN = 0
             var gapSum = 0.0; var gapN = 0
-            var gain = 0.0; var prevAlt: Double? = null
+            var gain = 0.0; var loss = 0.0; var prevAlt: Double? = null
             for (k in from until to) {
                 if (isPaused(k, pauses)) { prevAlt = null; continue }
                 sec++
@@ -303,6 +309,7 @@ object RunAnalysis {
                 val a = alts[k]
                 if (a != null) {
                     if (prevAlt != null && a > prevAlt) gain += (a - prevAlt)
+                    if (prevAlt != null && a < prevAlt) loss += (prevAlt - a)
                     prevAlt = a
                 }
             }
@@ -319,6 +326,10 @@ object RunAnalysis {
                     avgHr = if (hrN > 0) jsRoundInt(hrSum / hrN) else null,
                     gain = jsRoundInt(gain),
                     cadence = if (cadN > 0) jsRoundInt(cadSum / cadN) else null,
+                    loss = jsRoundInt(loss),
+                    grade = jsRoundDecimals((gain - loss) / d * 100.0, 1),
+                    start = from,
+                    end = to,
                 ),
             )
         }
@@ -431,10 +442,11 @@ object RunAnalysis {
             .takeIf { it.isNotEmpty() }?.let { jsRoundInt(it.average()) }
 
         val dynamics = RunningDynamics(
-            cadence = meanPositive(samples.map { it.cadence }, pauses)?.let { jsRoundDecimals(it, 1) },
-            stanceTime = meanPositive(samples.map { it.stanceTime }, pauses)?.let { jsRoundDecimals(it, 1) },
-            verticalOscillation = meanPositive(samples.map { it.verticalOscillation }, pauses)?.let { jsRoundDecimals(it, 1) },
-            stepLength = meanPositive(samples.map { it.stepLength }, pauses)?.let { jsRoundDecimals(it, 2) },
+            // In the units runners read, as the web app: steps a minute (the file keeps strides), m, ms, cm.
+            cadence = meanPositive(samples.map { it.cadence }, pauses)?.let { jsRoundInt(it * 2.0).toDouble() },
+            stanceTime = meanPositive(samples.map { it.stanceTime }, pauses)?.let { jsRoundInt(it).toDouble() },
+            verticalOscillation = meanPositive(samples.map { it.verticalOscillation }, pauses)?.let { jsRoundDecimals(it / 10.0, 1) },
+            stepLength = meanPositive(samples.map { it.stepLength }, pauses)?.let { jsRoundDecimals(it / 1000.0, 2) },
             verticalRatio = meanPositive(samples.map { it.verticalRatio }, pauses)?.let { jsRoundDecimals(it, 1) },
             stanceTimeBalance = meanPositive(samples.map { it.stanceTimeBalance }, pauses)?.let { jsRoundDecimals(it, 1) },
         )

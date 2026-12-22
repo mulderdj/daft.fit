@@ -5,6 +5,7 @@ import fit.daft.training.analysis.Insights
 import fit.daft.training.analysis.Intervals
 import fit.daft.training.analysis.RideAnalysis
 import fit.daft.training.analysis.RunAnalysis
+import fit.daft.training.analysis.RunCards
 import fit.daft.training.analysis.RunInsights
 import fit.daft.training.analysis.RunIntervals
 import fit.daft.training.fit.CropRide
@@ -259,6 +260,7 @@ class AnalysisController(
 
             // 90-day cycling MMP curve & optional CP model
             val curve90Day = if (!isRun) build90DayCurve(allSummaries, summary.day) else emptyList()
+            val curveAllTime = if (!isRun) build90DayCurve(allSummaries, summary.day, days = 1_000_000) else emptyList()
             val cpModel = if (!isRun) {
                 val fitted = RiderModel.fitCp(RiderModel.meanMaximal(allSummaries, summary.day, days = 90))
                 if (fitted.ok && fitted.cp != null && fitted.wprime != null) {
@@ -293,6 +295,7 @@ class AnalysisController(
                     weightKg = weightKg,
                     rideCurve = rideCurve,
                     curve90Day = curve90Day,
+                curveAllTime = curveAllTime,
                     cpModel = cpModel,
                     intervalChoice = savedChoice,
                     rpe = savedRpe,
@@ -305,7 +308,10 @@ class AnalysisController(
                     assignedShoeId = summary.shoeId,
                     exportFileName = exportFileName,
                     statusMessage = when {
-                        fileSources.isEmpty() || rawFitBytes != null || fileFetcher == null -> null
+                        rawFitBytes != null -> null
+                        // Nothing to ask (a Strava copy on intervals.icu, or an import without its file): say so.
+                        fileSources.isEmpty() -> "No activity file: no connected service has one for this activity. Import its .fit from the Feed to see the analysis."
+                        fileFetcher == null -> null
                         rideId !in fetchTried -> "Getting the activity file…"
                         else -> fetchProblems[rideId]?.let { "No activity file: $it" }
                     },
@@ -340,7 +346,7 @@ class AnalysisController(
                 id = rideId,
                 gap = runAnalysis?.series?.gap,
                 choice = choiceArg,
-            )
+            ).let { if (isRun) RunCards.withPace(it, samples) else it }
 
             val availableModes = computeAvailableModes(decoded, ftp, runAnalysis?.series?.gap)
             val routePoints = buildRoutePoints(samples, ftp, isRun)
@@ -378,8 +384,12 @@ class AnalysisController(
                     .sortedBy { it.seconds }
                     .map { PowerDurationPoint(it.seconds, it.watts.toDouble()) }
             } else {
-                emptyList()
-            }
+                // A run's power curve (a watch's or a pod's power), on its own: no 90-day line, as the web app.
+                val pts = runAnalysis?.bestRunPower.orEmpty().entries
+                    .filter { it.key in 5..3600 && it.value.isFinite() && it.value > 0.0 }
+                    .sortedBy { it.key }
+                if (pts.size >= 3) pts.map { PowerDurationPoint(it.key, it.value) } else emptyList()
+            }.let(::carryLongerBests)
 
             val defaultToggles = if (isRun) {
                 RideSeriesToggles(
@@ -431,10 +441,14 @@ class AnalysisController(
                 runPaceCurve = if (runAnalysis != null) RunInsights.runPaceCurve(runAnalysis, allSummaries, summary.day, rideId) else emptyList(),
                 runDynamicsByGrade = if (runAnalysis != null) RunInsights.dynamicsByGrade(samples, runAnalysis, decoded.pauses) else emptyList(),
                 runThirds = if (runAnalysis != null) RunInsights.thirds(samples, runAnalysis, decoded.pauses) else emptyList(),
+                runCurve = runAnalysis?.let { RunCards.paceCurve(samples, it, allSummaries, summary.day, rideId, decoded.pauses) },
+                runGrade = runAnalysis?.let { RunCards.dynamicsByGrade(samples, it, decoded.pauses) },
+                runThirdsRows = runAnalysis?.let { RunCards.thirds(samples, it, decoded.pauses) }.orEmpty(),
                 cyclingEfforts = if (!isRun) Insights.efforts(rideAnalysis, ftp) else emptyList(),
                 cyclingReps = if (!isRun) Insights.reps(rideAnalysis, ftp) else emptyList(),
-                cyclingHrRecovery = if (!isRun && hasHr) Insights.hrRecovery(samples, rideAnalysis, ftp, decoded.pauses) else emptyList(),
-                powerHr = if (!isRun && hasHr) Insights.powerHr(samples, decoded.pauses) else emptyList(),
+                // As the web app, runs get these too: heart rate recovery between reps, and power against heart rate (run power).
+                cyclingHrRecovery = if (hasHr) Insights.hrRecovery(samples, rideAnalysis, ftp, decoded.pauses) else emptyList(),
+                powerHr = if (hasHr) Insights.powerHr(samples, decoded.pauses) else emptyList(),
                 samples = samples,
                 chartSamples = chartSamples,
                 intervalBands = intervalBands,
@@ -445,6 +459,7 @@ class AnalysisController(
                 elevations = elevations,
                 rideCurve = rideCurve,
                 curve90Day = curve90Day,
+                curveAllTime = curveAllTime,
                 cpModel = cpModel,
                 seriesToggles = defaultToggles,
                 hasSmo2 = hasSmo2,
@@ -505,7 +520,7 @@ class AnalysisController(
             id = rideId,
             gap = cur.runAnalysis?.series?.gap,
             choice = choiceArg,
-        )
+        ).let { if (cur.isRun) RunCards.withPace(it, decoded.samples) else it }
 
         _state.update {
             it.copy(
@@ -957,8 +972,16 @@ class AnalysisController(
         }
     }
 
-    private fun build90DayCurve(summaries: List<RideSummary>, today: String): List<PowerDurationPoint> {
-        val mmp = RiderModel.meanMaximal(summaries, today, days = 90)
+    /** A best over a longer time counts for every shorter time too (stops between reps), as the web app. */
+    private fun carryLongerBests(points: List<PowerDurationPoint>): List<PowerDurationPoint> {
+        var carry = Double.NEGATIVE_INFINITY
+        return points.asReversed().map { p ->
+            if (p.watts >= carry) { carry = p.watts; p } else p.copy(watts = carry)
+        }.asReversed()
+    }
+
+    private fun build90DayCurve(summaries: List<RideSummary>, today: String, days: Int = 90): List<PowerDurationPoint> {
+        val mmp = RiderModel.meanMaximal(summaries, today, days = days)
         return mmp.entries
             .filter { it.key in 5..3600 && it.value != null && it.value!!.watts > 0.0 }
             .sortedBy { it.key }
