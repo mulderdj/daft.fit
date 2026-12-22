@@ -28,6 +28,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import fit.daft.domain.model.SportsChoice
+import fit.daft.ui.designsystem.labelKey
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -224,7 +226,7 @@ internal fun SetupScreen(container: AppContainer, rider: RiderScope) {
     val step = SetupStep.entries[stepIndex]
     var name by remember(rider) { mutableStateOf(entry.name) }
     var photoNote by remember { mutableStateOf<String?>(null) }
-    var sports by remember(rider) { mutableStateOf(setup.sports) }
+    var sports by remember(rider) { mutableStateOf(rider.sports.value) }
     var stored by remember { mutableStateOf<SetupNumbers?>(null) }
     var numbers by remember { mutableStateOf(SetupNumbers()) }
     var audience by remember(rider) { mutableStateOf(share.defaultAudience) }
@@ -239,7 +241,7 @@ internal fun SetupScreen(container: AppContainer, rider: RiderScope) {
     suspend fun save() {
         when (step) {
             SetupStep.YOU -> container.riders.rename(rider.riderId, name)
-            SetupStep.SPORT -> setup.saveSports(sports)
+            SetupStep.SPORT -> rider.saveSports(sports)
             SetupStep.NUMBERS -> stored?.let { setup.saveNumbers(it, numbers, imperial) }
             SetupStep.PRIVACY -> setup.savePrivacy(audience, trimM, suggested)
             SetupStep.LOOK -> Unit // theme and map colours apply as they are tapped

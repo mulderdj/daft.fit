@@ -11,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import fit.daft.feature.settings.SettingsIntent
+import fit.daft.ui.designsystem.LocalSportsChoice
+import fit.daft.ui.designsystem.LocalSportsChoiceChange
 import fit.daft.ui.maps.LocalMapBasemap
 import fit.daft.ui.maps.LocalMapBasemapChange
 import fit.daft.ui.maps.MapBasemapSettings
@@ -117,7 +119,10 @@ fun DaftApp(
                 val saveBasemap = remember(scope) {
                     { m: MapBasemapSettings -> scope.settings.dispatch(SettingsIntent.UpdateMapBasemap(m), uiScope) }
                 }
+                val sports by scope.sports.collectAsState()
                 CompositionLocalProvider(
+                    LocalSportsChoice provides sports,
+                    LocalSportsChoiceChange provides scope::saveSports,
                     LocalMapBasemap provides settingsState.mapBasemap,
                     LocalMapBasemapChange provides saveBasemap,
                 ) {

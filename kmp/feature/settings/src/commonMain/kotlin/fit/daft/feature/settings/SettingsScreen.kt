@@ -80,6 +80,10 @@ import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftPillToggle
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftSegmentedControl
+import fit.daft.domain.model.SportsChoice
+import fit.daft.ui.designsystem.LocalSportsChoice
+import fit.daft.ui.designsystem.LocalSportsChoiceChange
+import fit.daft.ui.designsystem.labelKey
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
@@ -1340,6 +1344,18 @@ private fun AppearanceSection(
     }
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            val sports = LocalSportsChoice.current
+            val saveSports = LocalSportsChoiceChange.current
+            val sportLabels = SportsChoice.entries.associateWith { daftString(it.labelKey) }
+            SettingRow(daftString("settings.sports")) {
+                DaftChipSelect(
+                    options = SportsChoice.entries,
+                    selected = sports,
+                    onSelect = saveSports,
+                    labelOf = { sportLabels.getValue(it) },
+                    contentDescription = daftString("settings.sports"),
+                )
+            }
             SettingRow(daftString("settings.units")) {
                 DaftSegmentedControl(
                     options = listOf("metric", "imperial"),

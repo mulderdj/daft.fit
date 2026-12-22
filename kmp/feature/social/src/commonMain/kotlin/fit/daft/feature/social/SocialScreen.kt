@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftCard
+import fit.daft.ui.designsystem.LocalSportsChoice
 import fit.daft.ui.designsystem.DaftDialog
 import fit.daft.ui.designsystem.DaftEmptyState
 import fit.daft.ui.designsystem.DaftErrorState
@@ -700,6 +702,8 @@ private fun StudioTab(
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val d = state.studioDraft
+    val sport = if (LocalSportsChoice.current.cycling) "cycling" else "running"
+    LaunchedEffect(sport) { if (sport != d.sport) onIntent(SocialIntent.UpdateStudioDraft { it.copy(sport = sport) }) }
 
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {

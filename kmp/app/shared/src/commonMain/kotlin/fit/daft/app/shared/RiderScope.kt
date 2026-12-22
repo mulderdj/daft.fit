@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import fit.daft.connectors.GarminConnector
+import fit.daft.domain.model.ActivityKind
+import fit.daft.domain.model.SportsChoice
 import fit.daft.connectors.IntervalsConnector
 import fit.daft.connectors.WellnessStore
 import fit.daft.feature.analysis.AnalysisController
@@ -128,6 +130,8 @@ class RiderScope internal constructor(
     val kvStore: RoomKeyValueStore = RoomKeyValueStore(store, nowMs)
     val repo: RoomTrainingHistoryRepository = RoomTrainingHistoryRepository(store)
     val vault: RiderScopedVaultKeyValue = RiderScopedVaultKeyValue(services.vaultStorage, riderId)
+    private val _sports = MutableStateFlow(SportsChoice.of(vault.getItem(SportsChoice.KEY)))
+    val sports: StateFlow<SportsChoice> = _sports.asStateFlow()
     val keyVault: KeyVault = KeyVault(
         base = vault,
         isSecret = { k -> k == DaftIdentityManager.STORAGE_KEY_IDENTITY || k == DeviceKeyStore.DEVICE_KEY },
@@ -139,6 +143,16 @@ class RiderScope internal constructor(
 
     private val getSecretKey: () -> ByteArray = { identity.ensureIdentity().secretKey }
     private val getPubkey: () -> String = { identity.publicKey().orEmpty() }
+
+    /** With one sport, the Ride page also starts with that sport; a rider who does both keeps the one used last. */
+    fun saveSports(v: SportsChoice) {
+        vault.setItem(SportsChoice.KEY, v.id)
+        _sports.value = v
+        val kind = ActivityKind.fromWire(kvStore.getString(ACTIVITY_KIND_KV_KEY))
+        if (v != SportsChoice.BOTH && (kind == null || kind.isRun != v.running)) {
+            kvStore.putString(ACTIVITY_KIND_KV_KEY, ActivityKind.defaultForSportsChoice(v.id).wireName)
+        }
+    }
 
     // --- Relays / sharing ---
     val outbox: ShareOutbox = ShareOutbox(database.syncOutboxDao(), clockMs = nowMs)
@@ -650,6 +664,8 @@ class RiderScope internal constructor(
     }
 
     companion object {
+        /** RideController's key for the last chosen activity. */
+        const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
         const val SYNC_WINDOW_DAYS: Int = 14
         /** Challenge grading looks at the own rides of these last days, newest first, at most [GRADE_MAX_RIDES]. */
         const val GRADE_WINDOW_DAYS: Int = 60
