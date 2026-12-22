@@ -1,0 +1,7 @@
+// CI only: resolve from Google's copy of Maven Central before repo.maven.apache.org, which
+// answers 429 Too Many Requests to busy GitHub runners. The usual repositories stay as fallback.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+beforeSettings { s ->
+    s.pluginManagement.repositories { maven { url mirror } }
+    s.dependencyResolutionManagement.repositories { maven { url mirror } }
+}
