@@ -4,6 +4,7 @@ import fit.daft.training.analysis.Insights
 import fit.daft.training.fit.FileSummary
 import fit.daft.training.history.CountedRides
 import fit.daft.training.history.Merge
+import fit.daft.training.history.Readiness
 import fit.daft.training.history.RiderModel
 import fit.daft.training.history.Wellness
 import fit.daft.training.model.StoredRows
@@ -151,6 +152,19 @@ class ProgressParityTest {
             same((e as? JsonObject)?.num("high"), range?.high, "high $day")
         }
         assertEquals(listOf(1, 7, 7, 14, 14), listOf(28, 42, 180, 365, 900).map(Wellness::smoothDays))
+    }
+
+    @Test
+    fun readinessVerdictsMatchTheWebApp() {
+        val cases = root.rows("readiness")
+        for (e in cases) {
+            val day = e.str("day")!!
+            val a = Readiness.readiness(day, wellness, rides.filter { it.day <= day })
+            assertEquals(e.str("state"), a.state, day)
+            assertEquals(e.str("basis"), a.basis, day)
+            assertEquals(e.getValue("reasons").jsonArray.map { it.jsonPrimitive.content }, a.reasons.map { it.text }, day)
+        }
+        assertEquals(setOf("ready", "take-care", "rest"), cases.map { it.str("state") }.toSet())
     }
 
     @OptIn(ExperimentalEncodingApi::class)

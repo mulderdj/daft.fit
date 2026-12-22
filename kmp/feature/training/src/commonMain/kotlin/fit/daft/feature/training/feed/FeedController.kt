@@ -9,8 +9,8 @@ import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.training.fit.FitImport
 import fit.daft.training.fit.FitRecords
 import fit.daft.training.fit.TrackActivity
+import fit.daft.training.history.CountedRides
 import fit.daft.training.history.KeyValueStore
-import fit.daft.training.history.LoadSources
 import fit.daft.training.history.Merge
 import fit.daft.training.history.Plan
 import fit.daft.training.history.Progress
@@ -18,13 +18,12 @@ import fit.daft.training.history.Season
 import fit.daft.training.analysis.Insights
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
+import fit.daft.training.history.RiderThresholds
 import fit.daft.training.history.Summary
-import fit.daft.training.history.ThresholdHistory
 import fit.daft.training.history.Wellness
 import fit.daft.training.model.Bike
 import fit.daft.training.model.RideSummary
 import fit.daft.training.model.Shoe
-import fit.daft.training.model.ThresholdValues
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +56,7 @@ class FeedController(
     private val clockMs: () -> Long = { 0L },
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false },
 ) {
-    private val thresholdHistory = ThresholdHistory(store = kvStore, todayProvider = todayProvider)
+    private val thresholds = RiderThresholds(kvStore, todayProvider)
     private val previewCache = HashMap<String, RidePreview.RidePreviewData>()
 
     private val _state = MutableStateFlow(FeedUiState(today = todayProvider()))
@@ -132,8 +131,10 @@ class FeedController(
                 .sortedWith(compareByDescending<RideSummary> { it.day }.thenByDescending { it.start })
 
             val wellnessByDay = wellness.associateBy { it.day }
-            val visibleForReadiness = merged.filterNot { it.id in hiddenIds || it.hidden }
-            val verdict = Readiness.readiness(today = today, days = wellness, summaries = visibleForReadiness, ftp = ftp)
+            // Every ride by its effective load, as Progress counts it (Capacitor: history.summaries)
+            val counted = CountedRides.withLoad(merged, repo.rideRatings(), thresholds.byDay(ftp), wellnessByDay)
+            val visibleForReadiness = counted.filterNot { it.id in hiddenIds || it.hidden }
+            val verdict = Readiness.readiness(today = today, days = wellness, summaries = visibleForReadiness)
             val todayPlanned = plan.firstOrNull { !it.deleted && it.day == today && it.workout != null }
             val week = Progress.weekCompare(visibleForReadiness, today)
             val weekNotes = runCatching {
@@ -141,21 +142,15 @@ class FeedController(
             }.getOrDefault(emptyList())
             val nextUp = nextUpRows(plan, today, ftp)
 
-            val items = merged.map { s ->
+            val items = merged.zip(counted) { s, load ->
                 val isHidden = s.id in hiddenIds || s.hidden
                 val isExternal = s.id !in ownIds && !s.source.isNullOrEmpty() && s.source != "fit"
-                val thr = LoadSources.mergeThresholds(
-                    thresholdHistory.on(s.day),
-                    ThresholdValues(ftp = ftp),
-                )
-                val rhr = LoadSources.restingHrOn(s.day, wellnessByDay)
-                val eff = LoadSources.effectiveLoad(s, rating = s.rating, thresholds = thr, restingHr = rhr)
                 val preview = previewCache[s.id] ?: loadPreviewIfAvailable(s.id)?.also { previewCache[s.id] = it }
                 val gear = gearLabelFor(s, bikes, shoes)
                 FeedRideItem(
                     summary = s.copy(hidden = isHidden),
-                    effectiveTss = eff.tss,
-                    loadSource = eff.loadSource,
+                    effectiveTss = load.tss ?: 0.0,
+                    loadSource = load.loadSource.orEmpty(),
                     isExternal = isExternal,
                     isHidden = isHidden,
                     preview = preview,

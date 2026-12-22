@@ -58471,6 +58471,7 @@
         "day": "2026-03-01",
         "hrv": 60,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58478,6 +58479,7 @@
         "day": "2026-03-02",
         "hrv": 68,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58485,6 +58487,7 @@
         "day": "2026-03-03",
         "hrv": 66,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58492,6 +58495,7 @@
         "day": "2026-03-04",
         "hrv": 64,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58499,6 +58503,7 @@
         "day": "2026-03-05",
         "hrv": 62,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58506,6 +58511,7 @@
         "day": "2026-03-06",
         "hrv": 60,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58513,6 +58519,7 @@
         "day": "2026-03-07",
         "hrv": 68,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58520,6 +58527,7 @@
         "day": "2026-03-08",
         "hrv": 66,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58527,6 +58535,7 @@
         "day": "2026-03-09",
         "hrv": 64,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58534,6 +58543,7 @@
         "day": "2026-03-10",
         "hrv": 62,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58541,6 +58551,7 @@
         "day": "2026-03-11",
         "hrv": 60,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58548,6 +58559,7 @@
         "day": "2026-03-12",
         "hrv": 68,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58555,6 +58567,7 @@
         "day": "2026-03-13",
         "hrv": 66,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58562,6 +58575,7 @@
         "day": "2026-03-14",
         "hrv": 64,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58569,6 +58583,7 @@
         "day": "2026-03-15",
         "hrv": 62,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58576,6 +58591,7 @@
         "day": "2026-03-16",
         "hrv": 60,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58583,6 +58599,7 @@
         "day": "2026-03-17",
         "hrv": 68,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58590,6 +58607,7 @@
         "day": "2026-03-18",
         "hrv": 66,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58597,6 +58615,7 @@
         "day": "2026-03-19",
         "hrv": 64,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58604,6 +58623,7 @@
         "day": "2026-03-20",
         "hrv": 62,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58611,6 +58631,7 @@
         "day": "2026-03-21",
         "hrv": 60,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58618,6 +58639,7 @@
         "day": "2026-03-22",
         "hrv": 68,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58625,6 +58647,7 @@
         "day": "2026-03-23",
         "hrv": 66,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58632,6 +58655,7 @@
         "day": "2026-03-24",
         "hrv": 64,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58639,6 +58663,7 @@
         "day": "2026-03-25",
         "hrv": 62,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58646,6 +58671,7 @@
         "day": "2026-03-26",
         "hrv": 60,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58653,6 +58679,7 @@
         "day": "2026-03-27",
         "hrv": 68,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58660,6 +58687,7 @@
         "day": "2026-03-28",
         "hrv": 66,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58667,6 +58695,7 @@
         "day": "2026-03-29",
         "hrv": 64,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58674,6 +58703,7 @@
         "day": "2026-03-30",
         "hrv": 62,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58681,6 +58711,7 @@
         "day": "2026-03-31",
         "hrv": 60,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58688,6 +58719,7 @@
         "day": "2026-04-01",
         "hrv": 68,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58695,6 +58727,7 @@
         "day": "2026-04-02",
         "hrv": 66,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58702,6 +58735,7 @@
         "day": "2026-04-03",
         "hrv": 64,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58709,6 +58743,7 @@
         "day": "2026-04-04",
         "hrv": 62,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58716,6 +58751,7 @@
         "day": "2026-04-04",
         "hrv": 44,
         "rhr": 56,
+        "restingHr": 56,
         "sleepSeconds": 19800,
         "bodyBattery": 32
       },
@@ -58723,15 +58759,17 @@
         "day": "2026-04-05",
         "hrv": 42,
         "rhr": 58,
+        "restingHr": 58,
         "sleepSeconds": 18720,
         "bodyBattery": 28
       }
     ],
     "today": "2026-04-05",
     "readiness": {
-      "state": "take-care",
+      "state": "rest",
       "reasons": [
         "HRV 42 ms, below your range (59–68)",
+        "Resting heart rate +7 bpm against your 30-day average",
         "Short night: slept 5:12",
         "Body Battery 28 this morning",
         "Form −19"
@@ -58746,15 +58784,17 @@
           "source": "own"
         },
         "nightsBelow": 1,
+        "restingDiff": 7,
         "sleep": 18720,
         "bodyBattery": 28
       },
       "basis": "health"
     },
     "readinessNoNight": {
-      "state": "take-care",
+      "state": "rest",
       "reasons": [
         "HRV 42 ms, below your range (59–68)",
+        "Resting heart rate +7 bpm against your 30-day average",
         "Short night: slept 5:12",
         "Body Battery 28 this morning",
         "Form −24"
@@ -58769,6 +58809,7 @@
           "source": "own"
         },
         "nightsBelow": 1,
+        "restingDiff": 7,
         "sleep": 18720,
         "bodyBattery": 28
       },
@@ -58784,10 +58825,15 @@
       "day": "2026-04-05",
       "hrv": 42,
       "rhr": 58,
+      "restingHr": 58,
       "sleepSeconds": 18720,
       "bodyBattery": 28
     },
-    "restingTrend": null,
+    "restingTrend": {
+      "value": 58,
+      "average": 51,
+      "day": "2026-04-05"
+    },
     "nextFreeDay": "2026-04-07",
     "isHardCheck": true,
     "easierCheck": {

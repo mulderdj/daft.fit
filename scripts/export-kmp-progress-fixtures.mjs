@@ -21,6 +21,7 @@ const { mergeRides } = await import('../src/training/merge.js');
 const { effectiveLoad, restingHrOn } = await import('../src/training/load-sources.js');
 const { meanMaximal, powerProfile, cpTrend } = await import('../src/training/rider-model.js');
 const { hrvRangeOn } = await import('../src/training/wellness.js');
+const { readiness } = await import('../src/training/readiness.js');
 const { efficiency, decouplingTrend, durabilityTrend, readinessPairs, polarised, classifyIntensity } = await import('../src/analysis/insights.js');
 const { summaryWithFit } = await import('../src/connectors/garmin-files.js');
 const { localActivity } = await import('../src/fit/local-activity.js');
@@ -71,7 +72,8 @@ for (let back = 200; back >= 0; back -= 2) {
 const wellness = [];
 for (let back = 210; back >= 0; back--) {
     if (back % 9 === 4) continue;
-    const w = { day: dayAt(back), hrv: between(45, 75), restingHr: between(46, 54), sleepSeconds: between(21000, 30000) };
+    const w = { day: dayAt(back), hrv: between(45, 75), restingHr: between(44, 56), sleepSeconds: between(15500, 30000) };
+    if (back % 3) w.bodyBattery = between(20, 95);
     if (back < 20) w.hrvBaseline = { low: 52, high: 66 };
     wellness.push(w);
 }
@@ -130,6 +132,11 @@ const fixture = {
     hrvRanges: wellness.map((d) => hrvRangeOn(d.day, wellness)).map((r) => (r ? { low: r.low, high: r.high } : null)),
     hrv7: rolling('hrv', 7),
     resting14: rolling('restingHr', 14),
+    readiness: Array.from({ length: 200 }, (_, back) => {
+        const day = dayAt(back);
+        const { state, basis, reasons } = readiness({ today: day, days: wellness, summaries: counted.filter((s) => s.day <= day), ftp: 250 });
+        return { day, state, basis, reasons };
+    }),
     files,
 };
 fs.writeFileSync(outPath, `${JSON.stringify(fixture)}\n`, 'utf8');

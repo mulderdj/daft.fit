@@ -639,13 +639,14 @@ for (let i = 35; i >= 1; i--) {
         day: d,
         hrv: 60 + (i % 5) * 2,
         rhr: 50 + (i % 3),
+        restingHr: 50 + (i % 3),
         sleepSeconds: 7.5 * 3600,
         bodyBattery: 75,
     });
 }
 // Today: low HRV, elevated RHR, short sleep, low body battery
-wellnessDays.push({ day: '2026-04-04', hrv: 44, rhr: 56, sleepSeconds: 5.5 * 3600, bodyBattery: 32 });
-wellnessDays.push({ day: '2026-04-05', hrv: 42, rhr: 58, sleepSeconds: 5.2 * 3600, bodyBattery: 28 });
+wellnessDays.push({ day: '2026-04-04', hrv: 44, rhr: 56, restingHr: 56, sleepSeconds: 5.5 * 3600, bodyBattery: 32 });
+wellnessDays.push({ day: '2026-04-05', hrv: 42, rhr: 58, restingHr: 58, sleepSeconds: 5.2 * 3600, bodyBattery: 28 });
 
 const rdOut = readiness({ today: '2026-04-05', days: wellnessDays, summaries: pmcSummaries, ftp: 250, locale: 'en' });
 const rdNoNight = readiness({ today: '2026-04-06', days: wellnessDays, summaries: pmcSummaries, ftp: 250, locale: 'en' });

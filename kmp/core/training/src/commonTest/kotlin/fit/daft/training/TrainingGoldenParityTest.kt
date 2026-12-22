@@ -669,12 +669,12 @@ class TrainingGoldenParityTest {
         val pmcSummaries = root["trainingLoad"]!!.jsonObject["pmcSummaries"]!!.jsonArray.map { parseSummary(it.jsonObject) }
         val pmcPlan = parsePlan(root["trainingLoad"]!!.jsonObject["pmcPlan"]!!.jsonArray)
 
-        val rd = Readiness.readiness("2026-04-05", days, pmcSummaries, 250.0)
+        val rd = Readiness.readiness("2026-04-05", days, pmcSummaries)
         val expRd = sec["readiness"]!!.jsonObject
         assertEquals(expRd["state"]!!.jsonPrimitive.content, rd.state)
         assertEquals(expRd["basis"]!!.jsonPrimitive.content, rd.basis)
 
-        val rdNoNight = Readiness.readiness("2026-04-06", days, pmcSummaries, 250.0)
+        val rdNoNight = Readiness.readiness("2026-04-06", days, pmcSummaries)
         assertEquals(sec["readinessNoNight"]!!.jsonObject["basis"]!!.jsonPrimitive.content, rdNoNight.basis)
 
         val phase = Season.phaseForWeekFromPlan(pmcPlan, "2026-04-07")
