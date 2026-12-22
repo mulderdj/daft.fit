@@ -9,4 +9,6 @@ sealed interface ProgressIntent {
     data object CloseWellnessDialog : ProgressIntent
     data class SaveManualWellness(val input: ManualWellnessInput) : ProgressIntent
     data object DismissMessage : ProgressIntent
+    /** The FTP card's "Use N W": set FTP to the estimate from recent rides. */
+    data class UseFtp(val watts: Int) : ProgressIntent
 }

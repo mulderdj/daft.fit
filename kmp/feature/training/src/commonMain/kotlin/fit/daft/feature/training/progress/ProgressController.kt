@@ -73,6 +73,10 @@ class ProgressController(
             ProgressIntent.CloseWellnessDialog -> _state.update { it.copy(showWellnessDialog = false) }
             is ProgressIntent.SaveManualWellness -> saveManualWellness(intent.input)
             ProgressIntent.DismissMessage -> _state.update { it.copy(statusMessage = null, errorMessage = null) }
+            is ProgressIntent.UseFtp -> {
+                kvStore.putString(ACCEPTED_FTP_KV_KEY, intent.watts.toString())
+                refresh()
+            }
         }
     }
 
@@ -197,6 +201,9 @@ class ProgressController(
             val runPbs = PersonalBests.pbOverview(merged, sport = "run", today = today)
             val weeklyRun = RunningProgress.weeklyRunning(merged, today = today, weeks = 12)
 
+            // 4. Cycling Progress cards (volume, profile, trends, zones, compliance, weight)
+            val cycling = CyclingCardsData.build(merged, wellness, plan, today, ftp)
+
             _state.update {
                 it.copy(
                     loading = false,
@@ -218,6 +225,7 @@ class ProgressController(
                     runningVdot = currentVdot,
                     runningPbs = runPbs,
                     weeklyRunning = weeklyRun,
+                    cycling = cycling,
                     errorMessage = null,
                 )
             }

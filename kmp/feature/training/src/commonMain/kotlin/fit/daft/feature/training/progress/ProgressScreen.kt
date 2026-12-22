@@ -227,30 +227,6 @@ fun ProgressScreen(
                         modifier = Modifier.fillMaxWidth().height(190.dp),
                     )
 
-                    Spacer(Modifier.height(spacing.s3))
-                    DaftSectionHeader(title = daftString("kmp.training.timeInZone"))
-                    val totalZoneSec = state.zoneSeconds.sum().coerceAtLeast(1.0)
-                    for (z in 0 until 7) {
-                        val sec = state.zoneSeconds.getOrElse(z) { 0.0 }
-                        val frac = (sec / totalZoneSec).toFloat().coerceIn(0f, 1f)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                        ) {
-                            DaftZoneBadge(zone = z + 1)
-                            Box(modifier = Modifier.weight(1f).height(8.dp).background(colors.surface2, RoundedCornerShape(2.dp))) {
-                                Box(modifier = Modifier.fillMaxWidth(frac).height(8.dp).background(zones.fillColor(z + 1), RoundedCornerShape(2.dp)))
-                            }
-                            Text(
-                                text = TrainingConverters.formatDuration(sec.roundToInt()),
-                                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                                color = colors.muted,
-                                modifier = Modifier.width(64.dp),
-                            )
-                        }
-                    }
-
                     if (state.thresholdEntries.isNotEmpty()) {
                         Spacer(Modifier.height(spacing.s3))
                         DaftSectionHeader(title = daftString("kmp.training.thresholdHistory"))
@@ -272,6 +248,12 @@ fun ProgressScreen(
                         }
                     }
                 }
+            }
+
+            // Capacitor training cards: weekly volume on every topic, the cycling cards under Cycling.
+            item("volume") { VolumeCard(state.cycling) }
+            if (showCycling) item("cycling-cards") {
+                CyclingProgressCards(state.cycling, onIntent, showVolume = false)
             }
 
             // 3. Running Progress & Personal Bests

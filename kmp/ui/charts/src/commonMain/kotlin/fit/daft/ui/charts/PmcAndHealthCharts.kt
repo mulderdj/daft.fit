@@ -319,7 +319,7 @@ fun HealthTrendChart(
 private val AXIS_L = 30.dp
 
 /** "2026-12-21" as "21/12" for a narrow axis. */
-internal fun shortDay(day: String): String = if (day.length >= 10) "${day.substring(8, 10).trimStart('0')}/${day.substring(5, 7)}" else day
+fun shortDay(day: String): String = if (day.length >= 10) "${day.substring(8, 10).trimStart('0')}/${day.substring(5, 7)}" else day
 
 /** About five day labels along the foot of a day chart. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDayAxis(
