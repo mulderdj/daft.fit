@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import org.maplibre.compose.expressions.dsl.convertToColor
 import androidx.compose.ui.graphics.Color
@@ -90,7 +91,7 @@ actual fun NativeMapLibreRouteMap(
         if (bounds != null) {
             CameraPosition(
                 target = Position(latitude = bounds.centerLat, longitude = bounds.centerLon),
-                zoom = MapProjection.estimateZoomLevel(bounds, 800f, 600f),
+                zoom = MapProjection.mapLibreFitZoom(bounds, 360f, 240f),
             )
         } else {
             CameraPosition(target = Position(latitude = 0.0, longitude = 0.0), zoom = 1.0)
@@ -98,10 +99,11 @@ actual fun NativeMapLibreRouteMap(
     }
     val cameraState = rememberCameraState(firstPosition = initialCamera)
     var mapSize by remember { mutableStateOf(IntSize(800, 600)) }
+    val density = LocalDensity.current
     val fitCamera = { b: RouteBounds? ->
         if (b == null) initialCamera else CameraPosition(
             target = Position(latitude = b.centerLat, longitude = b.centerLon),
-            zoom = MapProjection.estimateZoomLevel(b, mapSize.width.toFloat(), mapSize.height.toFloat()),
+            zoom = MapProjection.mapLibreFitZoom(b, mapSize.width / density.density, mapSize.height / density.density),
         )
     }
     LaunchedEffect(bounds, mapSize) { if (bounds != null && mapSize.width > 0) cameraState.position = fitCamera(bounds) }
