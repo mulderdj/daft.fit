@@ -30,6 +30,7 @@ import fit.daft.ui.charts.PmcAndHealthCharts
 import fit.daft.ui.charts.PowerDurationChart
 import fit.daft.ui.charts.rememberChartCursorState
 import fit.daft.ui.designsystem.DaftCard
+import fit.daft.ui.designsystem.LocalSportsChoice
 import fit.daft.ui.designsystem.DaftMetricTile
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftSectionHeader
@@ -95,17 +96,21 @@ fun ProgressScreen(
 
         // Capacitor layout: a topic switch under the header picks which cards show.
         var topic by rememberSaveable { mutableStateOf(ProgressTopic.ALL) }
+        // With one sport chosen, the other's topic and cards are left out.
+        val sports = LocalSportsChoice.current
+        val topics = ProgressTopic.entries.filter { (it != ProgressTopic.CYCLING || sports.cycling) && (it != ProgressTopic.RUNNING || sports.running) }
+        if (topic !in topics) topic = ProgressTopic.ALL
         val topicLabels = ProgressTopic.entries.associateWith { daftString(it.key) }
         DaftSegmentedControl(
-            options = ProgressTopic.entries,
+            options = topics,
             selected = topic,
             onSelect = { topic = it },
             labelOf = { topicLabels.getValue(it) },
             modifier = Modifier.fillMaxWidth(),
         )
         val showLoad = topic == ProgressTopic.ALL || topic == ProgressTopic.LOAD || topic == ProgressTopic.HEALTH
-        val showCycling = topic == ProgressTopic.ALL || topic == ProgressTopic.CYCLING
-        val showRunning = topic == ProgressTopic.ALL || topic == ProgressTopic.RUNNING
+        val showCycling = sports.cycling && (topic == ProgressTopic.ALL || topic == ProgressTopic.CYCLING)
+        val showRunning = sports.running && (topic == ProgressTopic.ALL || topic == ProgressTopic.RUNNING)
 
         val banner = state.statusMessage ?: state.errorMessage
         if (banner != null) {
@@ -256,6 +261,9 @@ fun ProgressScreen(
             if (showCycling) item("cycling-cards") {
                 CyclingProgressCards(state.cycling, onIntent, showVolume = false)
             }
+
+            // Plan compliance covers every sport, but sits with the cycling cards.
+            if (!sports.cycling && (topic == ProgressTopic.ALL || topic == ProgressTopic.LOAD)) item("compliance") { ComplianceCard(state.cycling) }
 
             if (showRunning) item("running-cards") { RunningProgressCards(state.running) }
         }

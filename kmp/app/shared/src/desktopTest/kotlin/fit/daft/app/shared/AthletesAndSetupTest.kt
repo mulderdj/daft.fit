@@ -1,11 +1,15 @@
 package fit.daft.app.shared
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -13,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.graphics.asSkiaBitmap
+import fit.daft.domain.model.SportsChoice
 import fit.daft.feature.settings.SettingsController
 import fit.daft.storage.vault.InMemoryVaultKeyValue
 import fit.daft.ui.designsystem.DaftWindowSizeClass
@@ -61,7 +66,7 @@ class AthletesAndSetupTest {
         waitForIdle()
     }
 
-    private fun ComposeUiTest.has(text: String) = onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun ComposeUiTest.has(text: String) = onAllNodes(hasText(text, substring = true, ignoreCase = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun ComposeUiTest.awaitText(text: String) = waitUntil("shows \"$text\"", 10_000) { has(text) }
 
     private fun ComposeUiTest.shot(name: String) {
@@ -118,6 +123,58 @@ class AthletesAndSetupTest {
         // The next start goes straight to the app.
         c.close(); open.remove(c)
         assertEquals(FirstStart.NONE, container(s).firstStart.value)
+    }
+
+    @Test
+    fun oneSportHidesTheOthersCardsAndSettings() = runDesktopComposeUiTest(width = 390, height = 2400) {
+        val s = services()
+        val c = container(s)
+        val rider = assertNotNull(c.rider.value)
+        show(c)
+        onNodeWithText("Progress").performClick()
+        awaitText("Power & Rider Model")
+        fun topic(name: String) = hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        onNode(topic("Cycling")).assertExists()
+        onNode(topic("Running")).performClick()
+        waitForIdle()
+
+        // Settings > Appearance > Sports
+        onNode(hasContentDescription("profile, equipment and athletes", substring = true)).performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Settings").performClick()
+        waitForIdle()
+        onNodeWithText("Appearance").performClick()
+        waitForIdle()
+        onNodeWithText("Cycling and running").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Cycling only").performClick()
+        waitForIdle()
+        assertEquals(SportsChoice.CYCLING, rider.sports.value)
+        shot("sports-setting")
+
+        onNodeWithText("Progress").performClick()
+        awaitText("Power & Rider Model")
+        onNode(topic("Running")).assertDoesNotExist()
+        assertFalse(has("Personal bests"))
+        shot("sports-cycling-progress")
+        rider.saveSports(SportsChoice.RUNNING)
+        waitUntil("the running cards replace the cycling ones", 10_000) { !has("Power & Rider Model") && has("Personal bests") }
+        onNode(topic("Cycling")).assertDoesNotExist()
+        assertEquals("run-outdoor", rider.kvStore.getString(RiderScope.ACTIVITY_KIND_KV_KEY))
+        shot("sports-running-progress")
+
+        onNode(hasContentDescription("profile, equipment and athletes", substring = true)).performClick()
+        waitForIdle()
+        onNodeWithText("Profile & thresholds", ignoreCase = true).performClick()
+        awaitText("Save thresholds")
+        assertTrue(has("Threshold pace"))
+        assertTrue(has("Threshold HR, running"))
+        assertFalse(has("Threshold HR, cycling"))
+        shot("sports-running-profile")
+
+        // The choice belongs to the athlete and outlives a restart.
+        c.close(); open.remove(c)
+        assertEquals(SportsChoice.RUNNING, container(s).rider.value?.sports?.value)
     }
 
     @Test

@@ -1,23 +1,9 @@
 package fit.daft.app.shared
 
-import fit.daft.domain.model.ActivityKind
 import fit.daft.feature.settings.SettingsController
 import fit.daft.feature.settings.ThresholdInput
 import fit.daft.protocol.ShareEndpointRules
 import kotlin.math.roundToInt
-
-/** What the athlete trains for; kept under the web app's `sports` key. */
-enum class SportsChoice(val id: String, val labelKey: String) {
-    CYCLING("cycling", "settings.sports.cycling"),
-    RUNNING("running", "settings.sports.running"),
-    BOTH("both", "settings.sports.both"),
-    ;
-
-    companion object {
-        const val KEY: String = "sports"
-        fun of(id: String?): SportsChoice = entries.firstOrNull { it.id == id } ?: BOTH
-    }
-}
 
 /** The setup's number fields as typed; blank = not known. */
 data class SetupNumbers(
@@ -43,16 +29,6 @@ data class SetupNumbers(
 
 /** Reads and writes the setup's answers in the settings the app already has; nothing is kept twice. */
 internal class RiderSetup(private val rider: RiderScope) {
-    var sports: SportsChoice
-        get() = SportsChoice.of(rider.vault.getItem(SportsChoice.KEY))
-        set(v) = rider.vault.setItem(SportsChoice.KEY, v.id)
-
-    /** The activity the Ride page starts with; a rider who does both keeps the one they used last. */
-    fun saveSports(v: SportsChoice) {
-        sports = v
-        if (v != SportsChoice.BOTH) rider.kvStore.putString(ACTIVITY_KIND_KV_KEY, ActivityKind.defaultForSportsChoice(v.id).wireName)
-    }
-
     /** Only numbers the athlete gave themselves: the app's defaults stay out of the form. */
     suspend fun numbers(imperial: Boolean): SetupNumbers {
         val kv = rider.store
@@ -96,10 +72,5 @@ internal class RiderSetup(private val rider: RiderScope) {
 
     fun hasSuggestedServers(): Boolean = rider.sharing.getEndpoints().let {
         it.relays.containsAll(ShareEndpointRules.SUGGESTED_RELAYS) && it.blossom.containsAll(ShareEndpointRules.SUGGESTED_BLOSSOM)
-    }
-
-    companion object {
-        /** RideController's key for the last chosen activity. */
-        const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.LocalSportsChoice
 import fit.daft.ui.designsystem.i18n.daftString
 
 /** What a rider types for heart rate and pace, and what is accepted (the web app's thresholds.js). */
@@ -44,6 +45,7 @@ object ThresholdInput {
 @Composable
 internal fun ThresholdsCard(profile: RiderProfileState, onSave: (RiderProfileState) -> Unit) {
     val colors = DaftThemeTokens.colors
+    val sports = LocalSportsChoice.current
     var cycling by remember(profile.lthr) { mutableStateOf(profile.lthr?.toString().orEmpty()) }
     var running by remember(profile.lthrRunning) { mutableStateOf(profile.lthrRunning?.toString().orEmpty()) }
     var pace by remember(profile.runningThresholdPaceSec) { mutableStateOf(ThresholdInput.formatPace(profile.runningThresholdPaceSec)) }
@@ -54,21 +56,25 @@ internal fun ThresholdsCard(profile: RiderProfileState, onSave: (RiderProfileSta
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(daftString("rider.hrRunThresholds"))
             Text(daftString("settings.thresholdsHint"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-            OutlinedTextField(
-                value = cycling, onValueChange = { cycling = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text(daftString("settings.lthrCycling")) }, suffix = { Text("bpm") }, isError = !cyclingOk,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            OutlinedTextField(
-                value = running, onValueChange = { running = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text(daftString("settings.lthrRunning")) }, suffix = { Text("bpm") }, isError = !runningOk,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            OutlinedTextField(
-                value = pace, onValueChange = { pace = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text(daftString("settings.ltPaceRunning")) }, suffix = { Text("/km") }, placeholder = { Text("m:ss") }, isError = !paceOk,
-                supportingText = if (paceOk) null else { { Text(daftString("settings.ltPaceError")) } },
-            )
+            if (sports.cycling) {
+                OutlinedTextField(
+                    value = cycling, onValueChange = { cycling = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(daftString("settings.lthrCycling")) }, suffix = { Text("bpm") }, isError = !cyclingOk,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+            if (sports.running) {
+                OutlinedTextField(
+                    value = running, onValueChange = { running = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(daftString("settings.lthrRunning")) }, suffix = { Text("bpm") }, isError = !runningOk,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    value = pace, onValueChange = { pace = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(daftString("settings.ltPaceRunning")) }, suffix = { Text("/km") }, placeholder = { Text("m:ss") }, isError = !paceOk,
+                    supportingText = if (paceOk) null else { { Text(daftString("settings.ltPaceError")) } },
+                )
+            }
             Button(
                 onClick = {
                     onSave(
