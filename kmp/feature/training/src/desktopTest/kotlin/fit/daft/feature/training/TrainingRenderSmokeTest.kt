@@ -66,7 +66,7 @@ class TrainingRenderSmokeTest {
         today = "2026-12-20",
         readiness = Readiness.ReadinessVerdict(
             state = "ready",
-            reasons = listOf("Form is balanced; HRV within baseline."),
+            reasons = listOf(Readiness.Reason("rd.form", mapOf("form" to "+2"))),
             signals = Readiness.ReadinessSignals(tsb = 2.0, hrvState = "normal", hrvStreak = 0, rhrDiff = 0.0, sleepSeconds = 27000.0, bodyBattery = 80.0),
             basis = "health",
         ),

@@ -53,6 +53,8 @@ import fit.daft.training.history.RidePreview
 import fit.daft.ui.designsystem.DaftFilterChips
 import fit.daft.ui.designsystem.DaftMenuItem
 import fit.daft.ui.designsystem.DaftOverflowMenu
+import fit.daft.ui.designsystem.i18n.DaftLocale
+import fit.daft.ui.designsystem.i18n.LocalDaftLocale
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftEmptyState
@@ -245,11 +247,10 @@ private fun ReadinessBanner(
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
     val shape = RoundedCornerShape(DaftThemeTokens.radii.pill)
-    val accent = when (verdict.state.lowercase()) {
-        "hard", "ready", "fresh", "go" -> colors.good
-        "easy", "rest", "recover" -> colors.warn
-        "tired", "fatigued" -> colors.danger
-        else -> colors.accent
+    val accent = when (verdict.state) {
+        "ready" -> colors.good
+        "rest" -> colors.danger
+        else -> colors.warn
     }
     DaftCard(accentStripeColor = accent) {
         Row(
@@ -267,10 +268,9 @@ private fun ReadinessBanner(
                             "kmp.feed.readiness",
                             mapOf(
                                 "state" to when (verdict.state) {
-                                    "ready" -> daftString("kmp.feed.ready")
-                                    "easy" -> daftString("kmp.feed.easy")
-                                    "take-care" -> daftString("kmp.feed.takeCare")
-                                    else -> verdict.state.replaceFirstChar { it.uppercase() }
+                                    "ready" -> daftString("training.ready")
+                                    "rest" -> daftString("training.rest")
+                                    else -> daftString("training.takeCare")
                                 },
                             ),
                         ),
@@ -290,7 +290,11 @@ private fun ReadinessBanner(
                         )
                     }
                 }
-                val advice = verdict.reasons.firstOrNull().orEmpty()
+                val advice = verdict.reasons.firstOrNull()?.let { r ->
+                    // French and Dutch write "2e", English "2nd"
+                    val nth = if (r.key == "rd.hrvNights" && LocalDaftLocale.current != DaftLocale.EN) mapOf("nth" to "${verdict.signals.hrvStreak}e") else emptyMap()
+                    daftString(r.key, r.params + nth)
+                }.orEmpty()
                 if (advice.isNotBlank()) {
                     Text(
                         text = advice,
