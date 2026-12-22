@@ -333,6 +333,57 @@ object ConnectorsHttpAndRoomSuites {
         }
     }
 
+    /** intervals.icu activity files: the original upload first, else its .fit; none asked for Strava copies. */
+    fun runIntervalsActivityFiles(openDb: () -> DaftDatabase) = runTest {
+        val db = openDb()
+        val store = DaftStore(db)
+        try {
+            val vault = ConnectorVault(InMemoryVaultKeyValue(), listOf(FakeSealer()))
+            val nowMs = 1_750_000_000_000L
+            val fit = sampleFitBytes(nowMs - 3600_000L)
+            val asked = mutableListOf<String>()
+            val engine = StubHttpEngine { req, _ ->
+                val path = req.url.encodedPath
+                when {
+                    path.endsWith("/activities") -> StubReply(
+                        body = """[
+                          {"id":"a1","type":"Ride","name":"Upload","start_date_local":"2025-06-14T08:00:00","moving_time":60,"icu_average_watts":220},
+                          {"id":"a2","type":"Ride","name":"Made","start_date_local":"2025-06-14T10:00:00","moving_time":60,"icu_average_watts":220},
+                          {"id":"a3","type":"Ride","name":"Strava","source":"STRAVA","start_date_local":"2025-06-14T12:00:00","moving_time":60,"icu_average_watts":220}
+                        ]""".encodeToByteArray(),
+                    )
+                    path.contains("/activity/") && (path.endsWith("/file") || path.endsWith("/fit-file")) -> {
+                        asked += path.substringAfter("/activity/")
+                        when (path.substringAfter("/activity/")) {
+                            "a1/file" -> StubReply(body = fit)
+                            "a2/fit-file" -> StubReply(body = fit)
+                            else -> StubReply(status = HttpStatusCode.NotFound)
+                        }
+                    }
+                    else -> StubReply(body = "[]".encodeToByteArray())
+                }
+            }
+            val connector = IntervalsConnector(HttpClient(engine), vault, store, WellnessStore(store), now = { nowMs }, sleep = { })
+            connector.connect("icu_secret_key_for_testing_123456", athleteId = "i1")
+            val res = connector.sync(oldestDay = "2025-06-10", newestDay = "2025-06-15", syncPlan = false, ftp = 250.0)
+            assertEquals(3, res.activitiesImported)
+            assertEquals(2, res.fitFilesImported)
+            assertEquals(0, res.fitFilesMissing)
+            assertEquals(listOf("a1/file", "a2/file", "a2/fit-file"), asked)
+            assertTrue(store.getActivityFitBlob("icu-a1")?.isNotEmpty() == true)
+            assertTrue(store.getActivityFitBlob("icu-a2")?.isNotEmpty() == true)
+            assertNull(store.getActivityFitBlob("icu-a3"))
+            assertEquals("true", store.get(DaftStore.STORE_EXTERNAL_RIDES, "icu-a1")?.get("hasFit")?.jsonPrimitive?.contentOrNull)
+
+            // Opened later with no file anywhere: one answer with the reason.
+            val (stored, problem) = connector.fetchActivityFile("icu-a3", ftp = 250.0)
+            assertFalse(stored)
+            assertEquals("intervals.icu has no .fit for this activity", problem)
+        } finally {
+            store.close()
+        }
+    }
+
     fun runIntervalsTwoWayPlanAndRetryAfterHttpDate(openDb: () -> DaftDatabase) = runTest {
         val db = openDb()
         val store = DaftStore(db)

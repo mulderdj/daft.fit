@@ -10,6 +10,7 @@ import fit.daft.training.analysis.RunIntervals
 import fit.daft.training.fit.CropRide
 import fit.daft.training.fit.FitRecords
 import fit.daft.training.history.KeyValueStore
+import fit.daft.training.history.Merge
 import fit.daft.training.history.RiderModel
 import fit.daft.training.history.Summary
 import fit.daft.training.model.Bike
@@ -141,17 +142,34 @@ class AnalysisController(
         }
     }
 
-    private suspend fun fetchMissingFile(rideId: String) {
+    /**
+     * Gets the activity file from the services that hold a copy (Capacitor: ensureRideFile):
+     * Garmin's first, else intervals.icu's. [sources] are the ride's own id and the ids merged into it.
+     */
+    private suspend fun fetchMissingFile(rideId: String, sources: List<String>) {
         val fetch = fileFetcher ?: return
         if (!fetchTried.add(rideId)) return
-        val result = runCatching { fetch(rideId) }.getOrElse { RideFileResult(stored = false, problem = it.message) }
-        if (_state.value.rideId != rideId) return
-        if (result.stored) {
-            load(rideId)
-        } else {
-            result.problem?.let { fetchProblems[rideId] = it }
-            _state.update { it.copy(statusMessage = result.problem?.let { p -> "No activity file: $p" }) }
+        var problem: String? = null
+        for (id in sources) {
+            val result = runCatching { fetch(id) }.getOrElse { RideFileResult(stored = false, problem = it.message) }
+            if (_state.value.rideId != rideId) return
+            if (result.stored) {
+                load(rideId)
+                return
+            }
+            problem = result.problem ?: problem
         }
+        problem?.let { fetchProblems[rideId] = it }
+        _state.update { it.copy(statusMessage = problem?.let { p -> "No activity file: $p" }) }
+    }
+
+    /** The ride's own id first, then the ids of the service copies merged into it (Merge.mergeRides). */
+    private suspend fun relatedIds(rideId: String, own: List<RideSummary>): List<String> {
+        val external = store.getAll(DaftStore.STORE_EXTERNAL_RIDES).mapNotNull { runCatching { decodeSummary(it) }.getOrNull() }
+        val merged = runCatching { Merge.mergeRides(own, external) }.getOrDefault(emptyList())
+            .firstOrNull { it.id == rideId || rideId in it.mergedIds }
+            ?: return listOf(rideId)
+        return (listOf(rideId, merged.id) + merged.mergedIds).distinct()
     }
 
     suspend fun load(rideId: String) {
@@ -215,9 +233,10 @@ class AnalysisController(
             cachedLthr = lthr
             cachedWprime = wprime
 
-            // Garmin and intervals.icu keep their .fit under the same id as the summary.
-            val fitBlob = store.getActivityFitBlob(rideId)
-            rawFitBytes = fitBlob?.takeIf { it.isNotEmpty() }
+            // Garmin and intervals.icu keep their .fit under their own id: this ride's, or a copy merged into it.
+            val related = relatedIds(rideId, allSummaries)
+            rawFitBytes = related.firstNotNullOfOrNull { id -> store.getActivityFitBlob(id)?.takeIf { it.isNotEmpty() } }
+            val fileSources = related.filter { it.startsWith("garmin-") } + related.filter { it.startsWith("icu-") }
 
             val exportFileName = "${summary.day}-${safeFileSlug(summary.name ?: rideId)}.fit"
 
@@ -277,12 +296,12 @@ class AnalysisController(
                     assignedShoeId = summary.shoeId,
                     exportFileName = exportFileName,
                     statusMessage = when {
-                        !isExternal || rawFitBytes != null || fileFetcher == null -> null
+                        fileSources.isEmpty() || rawFitBytes != null || fileFetcher == null -> null
                         rideId !in fetchTried -> "Getting the activity file…"
                         else -> fetchProblems[rideId]?.let { "No activity file: $it" }
                     },
                 )
-                if (isExternal && rawFitBytes == null) fetchMissingFile(rideId)
+                if (fileSources.isNotEmpty() && rawFitBytes == null) fetchMissingFile(rideId, fileSources)
                 return
             }
 

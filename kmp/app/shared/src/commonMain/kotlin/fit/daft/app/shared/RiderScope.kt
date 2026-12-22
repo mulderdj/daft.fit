@@ -320,8 +320,13 @@ class RiderScope internal constructor(
     )
     val analysis: AnalysisController = AnalysisController(store, kvStore, timeZone).also { a ->
         // Opening a Garmin activity imported without its .fit gets the file then (Capacitor: ensureRideFile).
+        // Called with the ride's Garmin copy first, then its intervals.icu copy (Capacitor: ensureRideFile).
         a.fileFetcher = { id ->
-            val (stored, problem) = garmin.fetchActivityFile(id, ftp = ftp, weight = weightKg)
+            val (stored, problem) = if (id.startsWith("icu-")) {
+                intervals.fetchActivityFile(id, ftp = ftp, weight = weightKg)
+            } else {
+                garmin.fetchActivityFile(id, ftp = ftp, weight = weightKg)
+            }
             if (stored) refreshAfterSync()
             fit.daft.feature.analysis.RideFileResult(stored, problem)
         }
@@ -476,11 +481,14 @@ class RiderScope internal constructor(
         return syncGarmin()
     }
 
-    private suspend fun intervalsSync() = intervals.sync(
+    private suspend fun intervalsSync(manual: Boolean = true) = intervals.sync(
         rider = riderId,
         oldestDay = dayOffsetIso(-SYNC_WINDOW_DAYS),
         newestDay = todayIso(),
         syncPlan = store.kvGet(SettingsController.INTERVALS_TWO_WAY_KV_KEY)?.toBooleanStrictOrNull() ?: true,
+        ftp = ftp,
+        weight = weightKg,
+        maxFitFiles = if (manual) Int.MAX_VALUE else fit.daft.connectors.GarminConnector.FILES_BACKGROUND,
     )
 
     private suspend fun syncGarmin(): String = garminSync().let { r ->
@@ -491,7 +499,8 @@ class RiderScope internal constructor(
 
     private suspend fun syncIntervals(): String = intervalsSync().let { r ->
         refreshAfterSync()
-        "intervals.icu: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days"
+        "intervals.icu: ${r.activitiesImported} imported, ${r.wellnessDaysSaved} wellness days" +
+            if (r.fitFilesMissing > 0) ". ${r.fitFilesMissing} without a .fit file (no map or charts): ${r.fitProblem}" else ""
     }
 
     /** Synced rides, wellness and plan entries only reach Feed, Plan and Progress once they reload. */
@@ -506,7 +515,7 @@ class RiderScope internal constructor(
         var firstError: Throwable? = null
         var imported = 0
         if (garmin.status().connected) runCatching { imported += garminSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
-        if (intervals.status().connected) runCatching { imported += intervalsSync().activitiesImported }.onFailure { firstError = firstError ?: it }
+        if (intervals.status().connected) runCatching { imported += intervalsSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
         if (imported > 0) refreshAfterSync()
         firstError?.let { throw it }
         return imported
