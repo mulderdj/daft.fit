@@ -6,24 +6,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import fit.daft.ui.designsystem.i18n.daftString
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import fit.daft.domain.model.ActivityKind
-import fit.daft.ui.designsystem.DaftConfirm
 import fit.daft.ui.designsystem.DaftMenuItem
 import fit.daft.ui.designsystem.DaftOverflowMenu
-import fit.daft.ui.designsystem.DaftTargetStepper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,8 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import fit.daft.ui.designsystem.daftFocusRing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fit.daft.domain.model.ControlMode
-import fit.daft.domain.model.TimerStatus
 import fit.daft.feature.ride.layout.RideScreenConfig
 import fit.daft.feature.ride.layout.RideTileCatalog
 import fit.daft.feature.ride.layout.RideTilePlacement
@@ -100,6 +90,7 @@ fun RideScreen(
     modifier: Modifier = Modifier,
     sensorHeaderSlot: @Composable () -> Unit = {},
     preferNativeMap: Boolean = true,
+    onOpenPrivacy: (() -> Unit)? = null,
     onAddTile: ((screenId: String, tileId: String) -> Unit)? = null,
     onRemoveTile: ((screenId: String, tileId: String) -> Unit)? = null,
     onMoveTile: ((screenId: String, fromIndex: Int, toIndex: Int) -> Unit)? = null,
@@ -139,6 +130,8 @@ fun RideScreen(
                             RideTileView(
                                 placement = placement,
                                 state = state,
+                                onIntent = onIntent,
+                                rows = RideTileCatalog.effectiveRows(placement, windowSizeClass),
                                 preferNativeMap = preferNativeMap,
                                 modifier = Modifier
                                     .weight(cols.toFloat())
@@ -147,12 +140,17 @@ fun RideScreen(
                         }
                     }
                 }
+                // The controls float over the tiles: the last one can be scrolled clear of them.
+                Spacer(Modifier.height(CONTROLS_CLEARANCE))
             }
 
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(colors.bg)) {
-    // Phone landscape (e.g. 844x390): the dock becomes a right-hand (thumb side) column.
+    val waker = remember { RideControlsWaker() }
+    LaunchedEffect(state.watchStatus) { onIntent(RideIntent.RefreshBeaconChoices) }
+
+    BoxWithConstraints(modifier.fillMaxSize().background(colors.bg).wakesRideControls(waker)) {
+    // Phone landscape (e.g. 844x390): the header collapses to one line.
     val landscape = maxHeight < 480.dp && maxWidth > maxHeight
     Column(
         modifier = Modifier
@@ -235,28 +233,15 @@ fun RideScreen(
             }
         }
 
-        if (landscape) {
-            Row(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-            ) {
-                tileGrid(Modifier.weight(1f).fillMaxHeight())
-                RideControlDock(
-                    state = state,
-                    onIntent = onIntent,
-                    vertical = true,
-                    modifier = Modifier.width(248.dp).fillMaxHeight(),
-                )
-            }
-        } else {
-            tileGrid(Modifier.weight(1f).fillMaxWidth())
-            RideControlDock(
-                state = state,
-                onIntent = onIntent,
-                wide = windowSizeClass == DaftWindowSizeClass.EXPANDED,
-            )
-        }
+        tileGrid(Modifier.weight(1f).fillMaxWidth())
     }
+        RideFloatingControls(
+            state = state,
+            onIntent = onIntent,
+            waker = waker,
+            onOpenPrivacy = onOpenPrivacy,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 
     if (state.showFinishDialog) {
@@ -390,7 +375,6 @@ private fun RideHeaderBar(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RideActivityMenu(state, onIntent)
                 RideWorkoutButton(state, onIntent, Modifier.widthIn(max = 140.dp))
                 screenSwitcher(Modifier.weight(1f))
                 Box(modifier = Modifier.widthIn(max = 200.dp)) { sensorHeaderSlot() }
@@ -410,7 +394,6 @@ private fun RideHeaderBar(
                     horizontalArrangement = Arrangement.spacedBy(spacing.s1),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RideActivityMenu(state, onIntent)
                     RideWorkoutButton(state, onIntent, Modifier.weight(1f))
                 }
                 screenSwitcher(Modifier.fillMaxWidth())
@@ -430,7 +413,6 @@ private fun RideHeaderBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     screenSwitcher(Modifier.width(320.dp))
-                    RideActivityMenu(state, onIntent)
                     RideWorkoutButton(state, onIntent, Modifier.weight(1f))
                 }
             }
@@ -449,58 +431,12 @@ private fun RideHeaderBar(
                     .background(colors.danger, CircleShape),
             )
             Text(
-                text = daftString("kmp.ride.liveBeaconOnRedacted"),
+                text = beaconPill(state),
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = colors.danger,
             )
         }
     }
-}
-
-@Composable
-private fun activityLabel(kind: ActivityKind): String = when (kind) {
-    ActivityKind.RIDE_INDOOR -> daftString("kmp.ride.indoorRide")
-    ActivityKind.RIDE_OUTDOOR -> daftString("kmp.ride.outdoorRide")
-    ActivityKind.RUN_INDOOR -> daftString("kmp.ride.indoorRun")
-    ActivityKind.RUN_OUTDOOR -> daftString("kmp.ride.outdoorRun")
-}
-
-/** The activity menu: what is being recorded, and the Live Beacon (asks before it broadcasts). */
-@Composable
-private fun RideActivityMenu(state: RideUiState, onIntent: (RideIntent) -> Unit) {
-    val colors = DaftThemeTokens.colors
-    val beaconItem = if (state.liveBeaconActive) {
-        DaftMenuItem(label = daftString("kmp.ride.stopLiveBeacon"), icon = DaftIcons.Share, onClick = { onIntent(RideIntent.SetLiveBeacon(false)) })
-    } else {
-        DaftMenuItem(
-            label = daftString("kmp.ride.startLiveBeaconMenu"),
-            icon = DaftIcons.Share,
-            confirm = DaftConfirm(
-                title = daftString("kmp.ride.startLiveBeacon"),
-                message = daftString("kmp.ride.yourLivePositionAnd") +
-                    "Privacy zones and your redaction settings still apply. You can stop it from this menu at any time.",
-                confirmLabel = daftString("kmp.ride.startBroadcasting"),
-            ),
-            onClick = { onIntent(RideIntent.SetLiveBeacon(true)) },
-        )
-    }
-    DaftOverflowMenu(
-        items = listOf(beaconItem),
-        contentDescription = daftString("kmp.ride.activityMenu"),
-        anchor = { open ->
-            TextButton(onClick = open, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(
-                    imageVector = if (state.activityKind.isRun) DaftIcons.DirectionsRun else DaftIcons.DirectionsBike,
-                    contentDescription = null,
-                    tint = if (state.liveBeaconActive) colors.danger else colors.ink,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(activityLabel(state.activityKind), color = colors.ink, maxLines = 1)
-                Icon(DaftIcons.KeyboardArrowDown, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
-            }
-        },
-    )
 }
 
 /** The workout name; tap to pick another workout or free ride. */
@@ -550,6 +486,8 @@ private fun RideOverflow(state: RideUiState, onIntent: (RideIntent) -> Unit, inl
 private fun RideTileView(
     placement: RideTilePlacement,
     state: RideUiState,
+    onIntent: (RideIntent) -> Unit,
+    rows: Int,
     preferNativeMap: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -741,6 +679,7 @@ private fun RideTileView(
             unit = "g/h",
             modifier = modifier,
         )
+        "trainer" -> RideTrainerTile(state = state, onIntent = onIntent, tall = rows >= 2, modifier = modifier)
         "partner" -> DaftMetricTile(
             label = daftString("tile.partner-gap.name"),
             value = state.partnerUpdate?.gap?.let { signedInt(it.roundToInt()) } ?: "--",
@@ -771,219 +710,6 @@ private fun StatColumn(label: String, value: String, unit: String) {
             }
         }
     }
-}
-
-@Composable
-private fun RideControlDock(
-    state: RideUiState,
-    onIntent: (RideIntent) -> Unit,
-    vertical: Boolean = false,
-    wide: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val colors = DaftThemeTokens.colors
-    val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    val haptics = LocalHapticFeedback.current
-    // Mode lock (Capacitor `mode-lock-toggle`): a UI guard against changing mode by accident.
-    var modeLocked by rememberSaveable { mutableStateOf(false) }
-    val send: (RideIntent) -> Unit = { intent ->
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        onIntent(intent)
-    }
-
-    val modeRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s1),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val modeLabels = ControlMode.entries.associateWith { modeLabel(it, short = vertical) }
-            DaftSegmentedControl(
-                options = listOf(ControlMode.ERG, ControlMode.RESISTANCE, ControlMode.SIM),
-                selected = state.controlMode,
-                onSelect = { onIntent(RideIntent.SetControlMode(it)) },
-                labelOf = { modeLabels.getValue(it) },
-                enabled = !modeLocked,
-                modifier = Modifier.weight(1f),
-            )
-            IconToggleButton(checked = modeLocked, onCheckedChange = { modeLocked = it }) {
-                Icon(
-                    imageVector = if (modeLocked) DaftIcons.Lock else DaftIcons.LockOpen,
-                    contentDescription = if (modeLocked) daftString("kmp.ride.unlockTrainerMode") else daftString("kmp.ride.lockTrainerMode"),
-                    tint = if (modeLocked) colors.accent else colors.muted,
-                )
-            }
-        }
-    }
-    val stepper: @Composable () -> Unit = {
-        when (state.controlMode) {
-            ControlMode.ERG -> DaftTargetStepper(
-                value = state.powerTarget,
-                unit = "W",
-                stepLabel = "5 W",
-                label = daftString("kmp.ride.powerTarget"),
-                onStep = { dir -> onIntent(RideIntent.AdjustPowerTarget(5 * dir)) },
-                onSet = { onIntent(RideIntent.SetPowerTarget(it.coerceAtLeast(0.0))) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            ControlMode.RESISTANCE -> DaftTargetStepper(
-                value = state.resistanceTarget,
-                unit = "%",
-                stepLabel = "5 %",
-                label = daftString("ride.resistance"),
-                onStep = { dir -> onIntent(RideIntent.SetResistanceTarget(state.resistanceTarget + 5.0 * dir)) },
-                onSet = { onIntent(RideIntent.SetResistanceTarget(it)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            ControlMode.SIM -> DaftTargetStepper(
-                value = state.slopeTarget,
-                unit = "%",
-                stepLabel = "0.5 %",
-                label = daftString("ride.slope"),
-                decimals = 1,
-                onStep = { dir -> onIntent(RideIntent.SetSlopeTarget(state.slopeTarget + 0.5 * dir)) },
-                onSet = { onIntent(RideIntent.SetSlopeTarget(it)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-    val started = state.watchStatus == TimerStatus.STARTED
-    val running = state.watchStatus != TimerStatus.STOPPED
-    val primary: @Composable (Modifier) -> Unit = { m ->
-        val (label, icon, fill) = when (state.watchStatus) {
-            TimerStatus.STARTED -> Triple(daftString("kmp.ride.pause"), DaftIcons.Pause, colors.warn)
-            TimerStatus.PAUSED -> Triple(daftString("kmp.ride.resume"), DaftIcons.PlayArrow, colors.good)
-            else -> Triple(daftString("kmp.common.start"), DaftIcons.PlayArrow, colors.accentFill)
-        }
-        val intent = when (state.watchStatus) {
-            TimerStatus.STARTED -> RideIntent.Pause
-            TimerStatus.PAUSED -> RideIntent.Resume
-            else -> RideIntent.Start
-        }
-        Button(
-            onClick = { send(intent) },
-            shape = shape,
-            colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = colors.bg),
-            modifier = m.heightIn(min = 56.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label)
-        }
-    }
-    val lap: @Composable (Modifier) -> Unit = { m ->
-        OutlinedButton(
-            onClick = { send(RideIntent.Lap) },
-            shape = shape,
-            border = BorderStroke(1.dp, colors.borderControl),
-            modifier = m.heightIn(min = 48.dp),
-        ) {
-            Icon(DaftIcons.Timer, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(daftString("rideSvc.lap"), color = colors.ink)
-        }
-    }
-    val intervalNav: @Composable () -> Unit = {
-        IconButton(onClick = { onIntent(RideIntent.PreviousInterval) }) {
-            Icon(DaftIcons.SkipPrevious, contentDescription = daftString("ride.prevInterval"), tint = colors.ink)
-        }
-        IconButton(onClick = { onIntent(RideIntent.SkipInterval) }) {
-            Icon(DaftIcons.ChevronRight, contentDescription = daftString("kmp.ride.nextInterval"), tint = colors.ink)
-        }
-    }
-    val stop: @Composable (Modifier) -> Unit = { m ->
-        // Stop only asks to finish (the Finish dialog guards saving and discarding).
-        OutlinedButton(
-            onClick = { onIntent(RideIntent.RequestFinish) },
-            shape = shape,
-            border = BorderStroke(1.dp, colors.danger),
-            modifier = m.heightIn(min = 48.dp),
-        ) {
-            Icon(DaftIcons.Stop, contentDescription = null, tint = colors.danger, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(daftString("kmp.devices.stop"), color = colors.danger)
-        }
-    }
-    val hasWorkout = state.workout != null && running
-
-    if (vertical) {
-        // Landscape: a thumb-side column. Primary on top, Stop alone at the bottom.
-        Column(
-            modifier = modifier
-                .background(colors.surface, shape)
-                .border(1.dp, colors.line, shape)
-                .padding(spacing.s2),
-            verticalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            modeRow()
-            stepper()
-            primary(Modifier.fillMaxWidth())
-            if (started || hasWorkout) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (started) lap(Modifier.weight(1f))
-                    if (hasWorkout) intervalNav()
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (running) stop(Modifier.fillMaxWidth())
-        }
-    } else if (wide) {
-        // Desktop: one row; controls keep their natural width instead of stretching.
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .background(colors.surface, shape)
-                .border(1.dp, colors.line, shape)
-                .padding(spacing.s2),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.width(360.dp)) { modeRow() }
-            Box(Modifier.width(240.dp)) { stepper() }
-            Spacer(Modifier.weight(1f))
-            if (running) {
-                stop(Modifier)
-                Box(Modifier.padding(horizontal = spacing.s1).width(1.dp).height(32.dp).background(colors.line))
-            }
-            if (started) lap(Modifier)
-            if (hasWorkout) intervalNav()
-            primary(Modifier.width(240.dp))
-        }
-    } else {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .background(colors.surface, shape)
-                .border(1.dp, colors.line, shape)
-                .padding(spacing.s2),
-            verticalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            modeRow()
-            stepper()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Stop sits on the far left, out of the thumb zone and fenced off from Lap.
-                if (running) {
-                    stop(Modifier)
-                    Box(Modifier.padding(horizontal = spacing.s1).width(1.dp).height(32.dp).background(colors.line))
-                }
-                if (started) lap(Modifier)
-                if (hasWorkout) intervalNav()
-                primary(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun modeLabel(mode: ControlMode, short: Boolean): String = when (mode) {
-    ControlMode.ERG -> "ERG"
-    ControlMode.RESISTANCE -> daftString(if (short) "kmp.ride.modeRes" else "kmp.ride.modeResistance")
-    ControlMode.SIM -> daftString("kmp.ride.modeSlope")
 }
 
 private fun packIntoRows(

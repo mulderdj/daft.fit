@@ -12,22 +12,33 @@ data class RideBeaconSample(
     val cadence: Double? = null,
     val speedMps: Double? = null,
     val distanceM: Double = 0.0,
+    val sport: String? = null,
     val lat: Double? = null,
     val lon: Double? = null,
+)
+
+data class RideBeaconCircle(val id: String, val name: String)
+
+/** What the Start button's hold menu offers for the Live Beacon. */
+data class RideBeaconChoices(
+    val circles: List<RideBeaconCircle> = emptyList(),
+    val hasPrivateArea: Boolean = true,
 )
 
 /**
  * Decouples `:feature:ride` from `:core:sync` so the app layer wires the real
  * Nostr/Blossom `LiveBeaconController` (which enforces `redactForShare()`).
  *
- * Contract: live beacon is strictly OFF by default every ride and must be
- * stopped automatically when the ride ends or is discarded.
+ * Contract: only the rider starts the beacon, before the ride or during it, and it must be
+ * stopped automatically when the ride ends or is discarded, so every ride begins with it off.
  */
 interface RideBeaconBridge {
     val active: StateFlow<Boolean>
-    suspend fun start(): Boolean
+    /** Shares with [circleId], or with the first active circle when null. */
+    suspend fun start(circleId: String? = null): Boolean
     suspend fun stop()
     suspend fun publishTick(sample: RideBeaconSample)
+    fun choices(): RideBeaconChoices = RideBeaconChoices()
 }
 
 /** Default standalone bridge used when sync is not wired (e.g. local-only rides and tests). */
@@ -39,7 +50,7 @@ class NoOpRideBeaconBridge : RideBeaconBridge {
     var stopCount: Int = 0
         private set
 
-    override suspend fun start(): Boolean {
+    override suspend fun start(circleId: String?): Boolean {
         _active.value = true
         return true
     }

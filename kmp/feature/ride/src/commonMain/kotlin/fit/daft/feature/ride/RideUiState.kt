@@ -73,6 +73,12 @@ data class RideUiState(
     // UI controls & status
     val outdoorHighContrast: Boolean = false,
     val liveBeaconActive: Boolean = false,
+    /** The circle the beacon shares with, while it is on. */
+    val beaconCircleName: String? = null,
+    val beaconCircles: List<RideBeaconCircle> = emptyList(),
+    /** False when the rider has no private area yet: the beacon menu then shows a tip. */
+    val hasPrivateArea: Boolean = true,
+    val trainerModeLocked: Boolean = false,
     val dropoutSensors: List<String> = emptyList(),
     val selectedScreenIndex: Int = 0,
     val showFinishDialog: Boolean = false,

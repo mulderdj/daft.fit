@@ -1,6 +1,8 @@
 package fit.daft.app.shared
 
 import fit.daft.feature.ride.RideBeaconBridge
+import fit.daft.feature.ride.RideBeaconChoices
+import fit.daft.feature.ride.RideBeaconCircle
 import fit.daft.feature.ride.RideBeaconSample
 import fit.daft.protocol.LiveCircleInfo
 import fit.daft.sync.beacon.LiveBeaconController
@@ -14,20 +16,27 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Bridges `:feature:ride` to the real [LiveBeaconController].
  *
- * The beacon starts OFF every ride: nothing here starts it on its own; only the rider's explicit
- * toggle (RideController → [start]) does. [RideController] stops it at ride end/discard, and
+ * Nothing here starts the beacon on its own; only the rider's explicit
+ * choice (RideController → [start]) does. [RideController] stops it at ride end/discard, and
  * [onRideEnded] is a second guard used by the app shell.
  */
 class AppRideBeaconBridge(
     private val controller: LiveBeaconController,
     private val circles: ShareCirclesManager,
-    private val pickCircle: (List<CircleRecord>) -> CircleRecord? = { list -> list.firstOrNull { it.status == "active" } },
+    private val hasPrivateArea: () -> Boolean = { true },
 ) : RideBeaconBridge {
     private val _active = MutableStateFlow(false)
     override val active: StateFlow<Boolean> = _active.asStateFlow()
 
-    override suspend fun start(): Boolean {
-        val circle = pickCircle(circles.list()) ?: return false
+    private fun activeCircles(): List<CircleRecord> = circles.list().filter { it.status == "active" }
+
+    override fun choices(): RideBeaconChoices = RideBeaconChoices(
+        circles = activeCircles().map { RideBeaconCircle(it.id, it.name) },
+        hasPrivateArea = hasPrivateArea(),
+    )
+
+    override suspend fun start(circleId: String?): Boolean {
+        val circle = activeCircles().firstOrNull { circleId == null || it.id == circleId } ?: return false
         return runCatching {
             controller.start(
                 LiveCircleInfo(
@@ -62,6 +71,7 @@ class AppRideBeaconBridge(
                 hr = sample.heartRate,
                 cadence = sample.cadence,
                 dist = sample.distanceM,
+                sport = sample.sport,
                 elapsed = sample.elapsedSec.toDouble(),
             ),
         )

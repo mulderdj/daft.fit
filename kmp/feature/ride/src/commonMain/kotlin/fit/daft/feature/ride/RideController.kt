@@ -83,7 +83,8 @@ import fit.daft.hardware.ble.ControlMode as BleControlMode
  *
  * Key invariants:
  * - Power Match NEVER mutates `powerTarget` (only sends an offset to the trainer).
- * - Live Beacon is strictly OFF by default every ride and auto-stops on ride stop/finish/discard.
+ * - Live Beacon only starts when the rider turns it on (before or during a ride) and auto-stops on
+ *   ride stop/finish/discard, so it is OFF for every next ride.
  * - Missing sensor readings remain `null` (never coerced to `0` for absent HR/cadence averages).
  */
 class RideController(
@@ -104,7 +105,8 @@ class RideController(
     private val clockMs: () -> Long = { 0L },
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false },
 ) {
-    private val watch = SessionWatch(ftp = ftp, activityKind = ActivityKind.RIDE_INDOOR)
+    private val initialKind = ActivityKind.fromWire(kvStore.getString(ACTIVITY_KIND_KV_KEY)) ?: ActivityKind.RIDE_INDOOR
+    private val watch = SessionWatch(ftp = ftp, activityKind = initialKind)
     private var stats = SessionStats(ftp = ftp, weight = weightKg)
     private val physics = PhysicsModel(PhysicsOptions(mass = riderBikeMassKg))
     private val powerMatcher = PowerMatcher()
@@ -130,6 +132,7 @@ class RideController(
         RideUiState(
             ftp = ftp,
             weightKg = weightKg,
+            activityKind = initialKind,
             powerMatchEnabled = kvStore.getString(POWER_MATCH_KV_KEY) == "true",
             availableWorkouts = BuiltInWorkouts.all(),
             liveBeaconActive = false,
@@ -220,7 +223,10 @@ class RideController(
             RideIntent.PreviousInterval -> applyWatchEffects(watch.back())
             is RideIntent.ToggleWorkoutPicker -> _state.update { it.copy(showWorkoutPicker = intent.open) }
             RideIntent.ToggleOutdoorTheme -> _state.update { it.copy(outdoorHighContrast = !it.outdoorHighContrast) }
-            is RideIntent.SetLiveBeacon -> setLiveBeacon(intent.enabled)
+            is RideIntent.SetLiveBeacon -> setLiveBeacon(intent.enabled, intent.circleId)
+            RideIntent.RefreshBeaconChoices -> refreshBeaconChoices()
+            is RideIntent.SetActivityKind -> setActivityKind(intent.kind)
+            is RideIntent.SetTrainerModeLock -> _state.update { it.copy(trainerModeLocked = intent.locked) }
             is RideIntent.SetPowerMatchEnabled -> setPowerMatchEnabled(intent.enabled)
             is RideIntent.SelectScreen -> _state.update { it.copy(selectedScreenIndex = intent.index.coerceAtLeast(0)) }
             is RideIntent.ToggleLayoutEditor -> _state.update { it.copy(showLayoutEditor = intent.open) }
@@ -232,11 +238,8 @@ class RideController(
         val now = clockMs()
         if (watch.isStopped()) {
             resetRideBuffers(now)
-            // Live Beacon is strictly OFF by default every ride.
-            if (beaconBridge.active.value || _state.value.liveBeaconActive) {
-                beaconBridge.stop()
-            }
-            _state.update { it.copy(liveBeaconActive = false, lastSavedActivityId = null) }
+            // A beacon that is on here was started by the rider for this ride (the last one's stopped with it).
+            _state.update { it.copy(lastSavedActivityId = null) }
         }
         val effects = watch.start()
         fitEvents.add(FitEventInput(timestamp = now, event = "timer", eventType = "start", startTime = now))
@@ -354,7 +357,18 @@ class RideController(
         _state.update { it.copy(slopeTarget = clamped, gradePct = clamped) }
     }
 
+    /** Kept for the next visit; ignored while an activity runs. */
+    private fun setActivityKind(kind: ActivityKind) {
+        if (!watch.isStopped() || _state.value.watchStatus != TimerStatus.STOPPED) return
+        kvStore.putString(ACTIVITY_KIND_KV_KEY, kind.wireName)
+        watch.configure(activityKind = kind)
+        _state.update { it.copy(activityKind = kind) }
+    }
+
     private suspend fun selectWorkout(workout: Workout?) {
+        // A run's workout asks for a run; a ride's changes nothing.
+        val kind = ActivityKind.kindForWorkout(workout, _state.value.activityKind)
+        if (kind != _state.value.activityKind) setActivityKind(kind)
         val effects = watch.loadWorkout(workout)
         courseFollower.loadWorkout(workout).forEach { applyCourseEffect(it) }
         partnerTracker.loadWorkout(workout)
@@ -376,14 +390,27 @@ class RideController(
         syncStateFromWatch()
     }
 
-    private suspend fun setLiveBeacon(enabled: Boolean) {
+    private suspend fun setLiveBeacon(enabled: Boolean, circleId: String?) {
         if (enabled) {
-            val ok = beaconBridge.start()
-            _state.update { it.copy(liveBeaconActive = ok) }
+            refreshBeaconChoices()
+            val ok = beaconBridge.start(circleId)
+            _state.update { s ->
+                val circle = s.beaconCircles.firstOrNull { circleId == null || it.id == circleId }
+                s.copy(
+                    liveBeaconActive = ok,
+                    beaconCircleName = if (ok) circle?.name else null,
+                    errorMessage = if (ok) s.errorMessage else "Live Beacon couldn't start",
+                )
+            }
         } else {
             beaconBridge.stop()
-            _state.update { it.copy(liveBeaconActive = false) }
+            _state.update { it.copy(liveBeaconActive = false, beaconCircleName = null) }
         }
+    }
+
+    private fun refreshBeaconChoices() {
+        val choices = beaconBridge.choices()
+        _state.update { it.copy(beaconCircles = choices.circles, hasPrivateArea = choices.hasPrivateArea) }
     }
 
     private fun setPowerMatchEnabled(enabled: Boolean) {
@@ -478,6 +505,12 @@ class RideController(
             virtualAscentM = res.ascent
             distanceM = res.distance
             altitudeM = res.altitude
+        } else if (_state.value.activityKind.isRun) {
+            // A run's distance is the speed measured (treadmill, foot pod, GPS), never one from power.
+            virtualSpeedMps = 0.0
+            speedMps = 0.0
+            distanceM = virtualDistanceM
+            altitudeM = virtualAltitudeM
         } else {
             val res = physics.virtualSpeedCF(
                 power = power ?: 0.0,
@@ -674,6 +707,7 @@ class RideController(
                     cadence = cad,
                     speedMps = speedMps,
                     distanceM = distanceM,
+                    sport = if (_state.value.activityKind.isRun) "running" else "cycling",
                     lat = lat,
                     lon = lon,
                 ),
@@ -802,6 +836,7 @@ class RideController(
                 routePoints = routeBuffer.toList(),
                 livePosition = routeBuffer.lastOrNull(),
                 liveBeaconActive = false,
+                beaconCircleName = null,
             )
         }
         return true
@@ -829,14 +864,17 @@ class RideController(
                     workoutStatus = TimerStatus.STOPPED,
                     showFinishDialog = false,
                     liveBeaconActive = false,
+                    beaconCircleName = null,
                 )
             }
             return null
         }
 
+        val kind = _state.value.activityKind
+        val (kindSport, kindSubSport) = ActivityKind.fitSportOf(kind)
         val activityId = "ride_${rideStartMs.takeIf { it > 0L } ?: now}"
         val startMs = rideStartMs.takeIf { it > 0L } ?: now
-        val finalName = rideName?.takeIf { it.isNotBlank() } ?: activeWorkout?.meta?.name?.takeIf { it.isNotBlank() } ?: "Ride"
+        val finalName = rideName?.takeIf { it.isNotBlank() } ?: activeWorkout?.meta?.name?.takeIf { it.isNotBlank() } ?: if (kind.isRun) "Run" else "Ride"
 
         val fitWorkout = if (workoutRan && activeWorkout != null) toFitWorkoutInput(activeWorkout) else null
         val lapsToWrite = if (fitLaps.isNotEmpty()) {
@@ -852,7 +890,8 @@ class RideController(
                 ftp = _state.value.ftp,
                 workout = fitWorkout,
                 workoutRan = workoutRan,
-                sport = "cycling",
+                sport = kindSport ?: "cycling",
+                subSport = kindSubSport,
                 fallbackNowMs = now,
             ),
         )
@@ -866,7 +905,8 @@ class RideController(
             ftp = _state.value.ftp,
             weight = _state.value.weightKg,
             distance = virtualDistanceM.takeIf { it > 0.0 },
-            sport = "cycling",
+            sport = kindSport ?: "cycling",
+            subSport = kindSubSport,
             timeZone = timeZone,
         )
 
@@ -891,6 +931,7 @@ class RideController(
                     workoutStatus = TimerStatus.STOPPED,
                     showFinishDialog = false,
                     liveBeaconActive = false,
+                    beaconCircleName = null,
                     powerMatchActive = false,
                     powerMatchOffset = 0,
                     effectiveErgSetpoint = jsRoundInt(it.powerTarget),
@@ -924,6 +965,7 @@ class RideController(
                 workoutStatus = TimerStatus.STOPPED,
                 showFinishDialog = false,
                 liveBeaconActive = false,
+                beaconCircleName = null,
                 powerMatchActive = false,
                 powerMatchOffset = 0,
                 effectiveErgSetpoint = jsRoundInt(it.powerTarget),
@@ -1175,6 +1217,8 @@ class RideController(
 
     companion object {
         const val POWER_MATCH_KV_KEY: String = PowerMatchPrefs.KV_KEY
+        /** Same key as the web app (`src/activity-kind.js`). */
+        const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
         const val MAX_LIVE_CHART_POINTS: Int = 600
 
         fun buildWorkoutBlocks(workout: Workout?, ftp: Double = 250.0): List<WorkoutProfileBlock> {

@@ -6,7 +6,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import fit.daft.hardware.ble.ConnectionStatus
 import fit.daft.hardware.ble.SensorRole
@@ -32,7 +35,7 @@ import fit.daft.ui.designsystem.icons.DaftIcons
 @Composable
 fun SensorStatusPillBar(
     state: DevicesUiState,
-    onOpenDevices: () -> Unit,
+    onOpenSensor: (SensorRole) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -59,8 +62,7 @@ fun SensorStatusPillBar(
 
     Row(
         modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .clickable(onClick = onOpenDevices),
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -81,6 +83,13 @@ fun SensorStatusPillBar(
                 append(roleShortLabel(roleState.role))
                 roleState.batteryPercent?.let { append(" $it%") }
             }
+            // Each pill opens its sensor's own panel; the 48dp touch target reaches past the slim pill.
+            Box(
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(role = Role.Button) { onOpenSensor(roleState.role) },
+                contentAlignment = Alignment.Center,
+            ) {
             Row(
                 modifier = Modifier
                     .clip(shape)
@@ -92,7 +101,7 @@ fun SensorStatusPillBar(
             ) {
                 Icon(
                     imageVector = roleIcon(roleState.role),
-                    contentDescription = roleState.role.key,
+                    contentDescription = roleDisplayName(roleState.role),
                     tint = iconTint,
                     modifier = Modifier.size(14.dp),
                 )
@@ -102,6 +111,7 @@ fun SensorStatusPillBar(
                     color = if (roleState.isDroppedOut) colors.danger else colors.ink,
                     maxLines = 1,
                 )
+            }
             }
         }
     }

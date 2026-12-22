@@ -24,9 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import fit.daft.feature.analysis.AnalysisScreen
+import fit.daft.feature.devices.SensorPanelDialog
 import fit.daft.feature.devices.SensorStatusPillBar
 import fit.daft.feature.devices.SensorTraySheet
 import fit.daft.feature.ride.RideScreen
+import fit.daft.feature.ride.RideTrainerControls
+import fit.daft.hardware.ble.SensorRole
 import fit.daft.feature.settings.SettingsController
 import fit.daft.feature.settings.SettingsScreen
 import fit.daft.feature.social.DeepLinkPreviewDialog
@@ -131,6 +134,7 @@ private fun DaftAppContent(
     }
     var openRideId by remember(rider) { mutableStateOf<String?>(null) }
     var devicesOpen by remember(rider) { mutableStateOf(false) }
+    var sensorOpen by remember(rider) { mutableStateOf<SensorRole?>(null) }
 
     val rideState by rider.ride.state.collectAsState()
     val devicesState by rider.devices.state.collectAsState()
@@ -204,10 +208,14 @@ private fun DaftAppContent(
                         sensorHeaderSlot = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 photoPill()
-                                SensorStatusPillBar(state = devicesState, onOpenDevices = { devicesOpen = true })
+                                SensorStatusPillBar(state = devicesState, onOpenSensor = { sensorOpen = it })
                             }
                         },
                         preferNativeMap = preferNativeMap,
+                        onOpenPrivacy = {
+                            rider.refreshShareSettings()
+                            privacyOpen = true
+                        },
                         onAddTile = { s, t -> rider.layoutStore.addTile(sizeClass, s, t) },
                         onRemoveTile = { s, t -> rider.layoutStore.removeTile(sizeClass, s, t) },
                         onMoveTile = { s, from, to -> rider.layoutStore.moveTile(sizeClass, s, from, to) },
@@ -358,6 +366,20 @@ private fun DaftAppContent(
                     onBack = { privacyOpen = false },
                 )
             }
+        }
+
+        sensorOpen?.let { role ->
+            SensorPanelDialog(
+                role = role,
+                state = devicesState,
+                onIntent = rider.devices::dispatch,
+                onAllSensors = {
+                    sensorOpen = null
+                    devicesOpen = true
+                },
+                onDismiss = { sensorOpen = null },
+                trainerControls = { RideTrainerControls(state = rideState, onIntent = rider.ride::dispatch) },
+            )
         }
 
         if (devicesOpen) {

@@ -99,6 +99,8 @@ object RideTileCatalog {
         RideTileDef("smo2", "metric.smo2", "SmO2", "%", ALL_SIZES, RideTileSize.SMALL, minW = 3),
         RideTileDef("core-temp", "metric.coreTemp", "Core Temp", "°C", ALL_SIZES, RideTileSize.SMALL, minW = 3),
         RideTileDef("fuelling", "metric.fuelling", "Fuelling", "g/h", ALL_SIZES, RideTileSize.SMALL, minW = 4),
+        // Optional: in no default layout; the rider adds it in Edit layout.
+        RideTileDef("trainer", "sensor.trainer", "Trainer", "", VISUAL_SIZES, RideTileSize.WIDE, minW = 6, minH = 1, maxH = 2),
         RideTileDef("partner", "metric.partner", "Partner", "s", ALL_SIZES, RideTileSize.SMALL, minW = 4),
         RideTileDef("stats", "metric.stats", "Session Stats", "", VISUAL_SIZES, RideTileSize.LARGE, minW = 6, minH = 1, maxH = 3),
         RideTileDef("chart", "metric.chart", "Live Chart", "", VISUAL_SIZES, RideTileSize.LARGE, minW = 6, minH = 2, maxH = 4, minWLarge = 5, isVisual = true),

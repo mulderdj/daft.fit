@@ -172,7 +172,11 @@ class RiderScope internal constructor(
         getSettings = { sharePosts.getSettings() },
         nowMs = nowMs,
     )
-    val beaconBridge: AppRideBeaconBridge = AppRideBeaconBridge(liveBeacon, circles)
+    val beaconBridge: AppRideBeaconBridge = AppRideBeaconBridge(
+        controller = liveBeacon,
+        circles = circles,
+        hasPrivateArea = { sharePosts.getSettings().zones.isNotEmpty() },
+    )
 
     // --- Phone link (both sides) ---
     val phoneGrants: PhoneGrantStore = PhoneGrantStore(vault, nowMs)

@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import kotlinx.serialization.json.jsonPrimitive
+import fit.daft.training.fit.FitRecords
+import fit.daft.domain.model.ActivityKind
 import fit.daft.training.model.SimpleWorkoutMeta
 import fit.daft.training.model.SimpleWorkoutInterval
 import fit.daft.training.model.SimpleWorkout
@@ -155,6 +158,45 @@ class AppContainerTest {
         rider.ride.handleIntent(RideIntent.Start)
         assertFalse(rider.beaconBridge.active.value)
         rider.ride.handleIntent(RideIntent.DiscardRide)
+    }
+
+    @Test
+    fun beaconStartedBeforeTheRideStaysOnWithTheCircleChosen() = runBlocking {
+        val rider = container.boot()
+        rider.circles.createCircle("Crew")
+        rider.circles.createCircle("Family")
+        rider.ride.handleIntent(RideIntent.RefreshBeaconChoices)
+        val state = { rider.ride.state.value }
+        assertEquals(setOf("Crew", "Family"), state().beaconCircles.map { it.name }.toSet())
+        assertFalse(state().hasPrivateArea)
+
+        val family = state().beaconCircles.first { it.name == "Family" }
+        rider.ride.handleIntent(RideIntent.SetLiveBeacon(true, family.id))
+        assertEquals("Family", state().beaconCircleName)
+        rider.ride.handleIntent(RideIntent.Start)
+        assertTrue(rider.liveBeacon.isActive, "the rider chose to share this ride before starting it")
+        assertTrue(state().liveBeaconActive)
+
+        rider.ride.handleIntent(RideIntent.DiscardRide)
+        assertFalse(rider.liveBeacon.isActive)
+        assertEquals(null, state().beaconCircleName)
+    }
+
+    @Test
+    fun activityTypeIsKeptLockedWhileRidingAndSaved() = runBlocking {
+        val rider = container.boot()
+        rider.ride.handleIntent(RideIntent.SetActivityKind(ActivityKind.RUN_INDOOR))
+        assertEquals("run-indoor", rider.kvStore.getString("activityKind"))
+        rider.ride.handleIntent(RideIntent.Start)
+        rider.ride.handleIntent(RideIntent.SetActivityKind(ActivityKind.RIDE_OUTDOOR))
+        assertEquals(ActivityKind.RUN_INDOOR, rider.ride.state.value.activityKind, "fixed while it runs")
+        repeat(3) { rider.ride.tickOneSecond() }
+
+        val id = assertNotNull(rider.ride.finishAndSave())
+        val summary = rider.store.getAll(DaftStore.STORE_RIDE_SUMMARIES).first { it["id"]?.jsonPrimitive?.content == id }
+        assertEquals("running", summary["sport"]?.jsonPrimitive?.content)
+        val fit = FitRecords.readRide(assertNotNull(rider.store.getActivityFitBlob(id)))
+        assertEquals("running", fit.sport)
     }
 
     @Test
