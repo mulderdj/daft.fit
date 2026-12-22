@@ -1365,6 +1365,7 @@ private fun AppearanceSection(
             }
         }
     }
+    MapSettingsCard(state, onIntent)
 }
 
 @Composable

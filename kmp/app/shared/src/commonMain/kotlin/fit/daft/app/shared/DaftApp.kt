@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import fit.daft.ui.maps.LocalMapBasemap
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -101,7 +103,11 @@ fun DaftApp(
                     Text("DAFT.fit", color = DaftThemeTokens.colors.ink)
                 }
             } else {
-                DaftAppContent(container, scope, Modifier, initialTab, forcedSizeClass, preferNativeMap, onStatus)
+                // Every map draws the basemap the rider chose in Settings > Appearance.
+                val settingsState by scope.settings.state.collectAsState()
+                CompositionLocalProvider(LocalMapBasemap provides settingsState.mapBasemap) {
+                    DaftAppContent(container, scope, Modifier, initialTab, forcedSizeClass, preferNativeMap, onStatus)
+                }
             }
         }
     }

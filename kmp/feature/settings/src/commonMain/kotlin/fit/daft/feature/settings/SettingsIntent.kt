@@ -74,4 +74,5 @@ sealed interface SettingsIntent {
     data class SelectLocale(val locale: DaftLocale) : SettingsIntent
     data class SelectThemeMode(val mode: DaftThemeMode) : SettingsIntent
     data class SelectSeedColor(val argb: Long) : SettingsIntent
+    data class UpdateMapBasemap(val basemap: fit.daft.ui.maps.MapBasemapSettings) : SettingsIntent
 }

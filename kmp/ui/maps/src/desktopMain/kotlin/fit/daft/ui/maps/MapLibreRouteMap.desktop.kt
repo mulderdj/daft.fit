@@ -42,7 +42,7 @@ actual fun NativeMapLibreRouteMap(
     cursorState: ChartCursorState?,
     liveBeaconPosition: RouteMapPoint?,
     segmentHandles: SegmentHandleState?,
-    styleUri: String?,
+    basemap: BasemapSource?,
 ) {
     if (!desktopMapLibreAvailable) {
         CanvasRouteMapFallback(
@@ -83,9 +83,12 @@ actual fun NativeMapLibreRouteMap(
         }
     }
     val cameraState = rememberCameraState(firstPosition = initialCamera)
-    val baseStyle = remember(styleUri, style) {
-        if (!styleUri.isNullOrBlank()) BaseStyle.Uri(styleUri)
-        else BaseStyle.Json(RouteGeoJson.minimalOfflineStyleJson(style))
+    val baseStyle = remember(basemap, style) {
+        when (basemap) {
+            is BasemapSource.StyleUrl -> BaseStyle.Uri(basemap.url)
+            is BasemapSource.StyleJson -> BaseStyle.Json(basemap.json)
+            null -> BaseStyle.Json(RouteGeoJson.minimalOfflineStyleJson(style))
+        }
     }
 
     val cursorPoint = cursorState?.activeIndex?.let { points.getOrNull(it) }

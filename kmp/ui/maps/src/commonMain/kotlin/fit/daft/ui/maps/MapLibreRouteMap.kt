@@ -19,7 +19,7 @@ expect fun NativeMapLibreRouteMap(
     cursorState: ChartCursorState?,
     liveBeaconPosition: RouteMapPoint?,
     segmentHandles: SegmentHandleState?,
-    styleUri: String?,
+    basemap: BasemapSource?,
 )
 
 expect fun isNativeMapLibreSupported(): Boolean

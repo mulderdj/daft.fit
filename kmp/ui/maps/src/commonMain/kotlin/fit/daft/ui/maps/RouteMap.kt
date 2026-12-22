@@ -2,6 +2,7 @@ package fit.daft.ui.maps
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import fit.daft.ui.charts.ChartCursorState
@@ -36,6 +37,10 @@ fun RouteMap(
     preferNativeMap: Boolean = true,
     styleUri: String? = null,
 ) {
+    val basemapSettings = LocalMapBasemap.current
+    val basemap = remember(styleUri, basemapSettings, style) {
+        if (!styleUri.isNullOrBlank()) BasemapSource.StyleUrl(styleUri) else MapBasemap.source(basemapSettings, style)
+    }
     if (preferNativeMap && isNativeMapLibreSupported()) {
         NativeMapLibreRouteMap(
             points = points,
@@ -45,7 +50,7 @@ fun RouteMap(
             cursorState = cursorState,
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
-            styleUri = styleUri,
+            basemap = basemap,
         )
     } else {
         CanvasRouteMapFallback(

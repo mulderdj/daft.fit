@@ -168,6 +168,7 @@ class SettingsController(
         } ?: _state.value.themeMode
         val savedSeed = store.kvGet(SEED_COLOR_KV_KEY)?.toLongOrNull() ?: _state.value.seedColorArgb
         val notifications = store.kvGet(NOTIFICATIONS_KV_KEY)?.toBooleanStrictOrNull() ?: true
+        val mapBasemap = loadMapBasemap(store)
 
         val aiAvailable = aiGrantStore?.isAvailable == true
         val aiGrants = if (aiGrantStore != null && aiGrantStore.isAvailable) aiGrantStore.list(riderId) else emptyList()
@@ -206,6 +207,7 @@ class SettingsController(
                 locale = savedLocale,
                 themeMode = savedTheme,
                 seedColorArgb = savedSeed,
+                mapBasemap = mapBasemap,
             )
         }
     }
@@ -336,6 +338,14 @@ class SettingsController(
                 store.kvPut(SEED_COLOR_KV_KEY, intent.argb.toString())
                 _state.update { it.copy(seedColorArgb = intent.argb) }
                 onThemeChanged?.invoke(_state.value.themeMode, intent.argb)
+            }
+            is SettingsIntent.UpdateMapBasemap -> {
+                val m = intent.basemap
+                store.kvPut(MAP_STYLE_KV_KEY, m.style.id)
+                store.kvPut(MAP_TONE_KV_KEY, m.tone.id)
+                store.kvPut(MAP_KEYS_KV_KEY, m.keys)
+                store.kvPut(MAP_CUSTOM_URL_KV_KEY, m.customUrl.trim())
+                _state.update { it.copy(mapBasemap = m) }
             }
         }
     }
@@ -756,6 +766,19 @@ class SettingsController(
         const val LOCALE_KV_KEY = "daft.ui.locale"
         const val THEME_MODE_KV_KEY = "daft.ui.themeMode"
         const val SEED_COLOR_KV_KEY = "daft.ui.seedColor"
+        const val MAP_STYLE_KV_KEY = "daft.ui.mapStyle"
+        const val MAP_TONE_KV_KEY = "daft.ui.mapTone"
+        /** One JSON setting with a key per map provider, like the Capacitor app's mapApiKey. Never logged. */
+        const val MAP_KEYS_KV_KEY = "daft.ui.mapApiKey"
+        const val MAP_CUSTOM_URL_KV_KEY = "daft.ui.mapCustomUrl"
+
+        /** The rider's map settings as stored (also read by the app before Settings opens). */
+        suspend fun loadMapBasemap(store: DaftStore): fit.daft.ui.maps.MapBasemapSettings = fit.daft.ui.maps.MapBasemapSettings(
+            style = fit.daft.ui.maps.MapStyleId.of(store.kvGet(MAP_STYLE_KV_KEY)),
+            tone = fit.daft.ui.maps.MapTone.of(store.kvGet(MAP_TONE_KV_KEY)),
+            keys = store.kvGet(MAP_KEYS_KV_KEY).orEmpty(),
+            customUrl = store.kvGet(MAP_CUSTOM_URL_KV_KEY).orEmpty(),
+        )
         const val BACKUP_ON_KV_KEY = "daft.backup.enabled"
         const val BACKUP_INTERVAL_KV_KEY = "daft.backup.intervalH"
         const val BACKUP_FOLDER_KV_KEY = "daft.backup.folderLabel"
