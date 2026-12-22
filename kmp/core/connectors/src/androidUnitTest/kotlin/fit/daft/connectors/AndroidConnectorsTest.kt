@@ -97,6 +97,9 @@ class AndroidConnectorsTest {
     fun garminHistoryBackfill() = ConnectorsHttpAndRoomSuites.runGarminHistoryBackfill(::openTempDb)
 
     @Test
+    fun intervalsActivityFiles() = ConnectorsHttpAndRoomSuites.runIntervalsActivityFiles(::openTempDb)
+
+    @Test
     fun garminFilePacing() = ConnectorsHttpAndRoomSuites.runGarminFilePacing(::openTempDb)
 
     @Test

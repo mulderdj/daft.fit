@@ -4,6 +4,8 @@ import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.vault.ConnectorVault
+import fit.daft.fit.FitCrc
+import fit.daft.training.fit.FitRecords
 import fit.daft.training.history.Summary
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
@@ -78,6 +80,9 @@ data class IntervalsSyncResult(
     val stubsSkipped: Int,
     val wellnessDaysSaved: Int,
     val plan: IntervalsPlanSyncResult,
+    val fitFilesImported: Int = 0,
+    val fitFilesMissing: Int = 0,
+    val fitProblem: String? = null,
 )
 
 /**
@@ -965,11 +970,79 @@ class IntervalsConnector(
         return IntervalsPlanSyncResult(pulled, pushed, deleted, skipped, conflicts)
     }
 
+    /** Why the last file download gave nothing, for the sync result and the activity page. */
+    var lastFitProblem: String? = null
+        private set
+
+    /**
+     * Downloads one activity's file and keeps it with a summary worked out from it: the original
+     * upload when it is a .fit (gzipped or not), else the .fit intervals.icu makes of it
+     * (Capacitor: downloadIntervalsFile). Null when there is none.
+     */
+    private suspend fun downloadAndStoreFit(rawId: String, base: RideSummary, ftp: Double, weight: Double): RideSummary? {
+        lastFitProblem = null
+        var fitBytes: ByteArray? = null
+        for (path in listOf("/activity/$rawId/file", "/activity/$rawId/fit-file")) {
+            val payload = requestBytes(path, optional = true) ?: continue
+            val unpacked = runCatching { ZipExtractor.extractFitPayload(ZipExtractor.gunzipIfNeeded(payload)) }.getOrNull() ?: continue
+            if (FitCrc.checkIntegrity(unpacked)) { fitBytes = unpacked; break }
+        }
+        if (fitBytes == null) return null.also { lastFitProblem = "intervals.icu has no .fit for this activity" }
+        val decoded = runCatching { FitRecords.fitToSamples(fitBytes) }
+            .getOrElse { e -> return null.also { lastFitProblem = "could not read the .fit (${e.message})" } }
+        if (decoded.samples.isEmpty()) return null.also { lastFitProblem = "the .fit has no data points" }
+        val enriched = Summary.rideSummary(
+            samples = decoded.samples,
+            id = base.id,
+            start = decoded.start ?: base.start,
+            name = base.name,
+            workoutId = base.workoutId,
+            ftp = ftp.takeIf { it > 0.0 } ?: decoded.ftp ?: base.ftp ?: 200.0,
+            weight = weight.takeIf { it > 0.0 } ?: base.weight ?: 75.0,
+            distance = decoded.distance ?: base.distance,
+            sport = base.sport,
+            subSport = base.subSport,
+        ).copy(source = "intervals", hasFit = true, day = base.day, notes = base.notes, rpe = base.rpe)
+        store.put(
+            DaftStore.STORE_ACTIVITY,
+            buildJsonObject {
+                put("id", enriched.id)
+                put("start", enriched.start)
+                put("day", enriched.day)
+                put("source", "intervals")
+            },
+            fitBlob = fitBytes,
+        )
+        return enriched
+    }
+
+    /**
+     * The file of one intervals.icu activity the rider opened, when it was imported without it
+     * (Capacitor: ensureIntervalsFile). First: stored or not; second: why not.
+     */
+    suspend fun fetchActivityFile(rideId: String, ftp: Double = 200.0, weight: Double = 75.0): Pair<Boolean, String?> {
+        if (!rideId.startsWith("icu-")) return false to null
+        if (!status().connected) return false to "intervals.icu is not connected"
+        val existing = store.get(DaftStore.STORE_EXTERNAL_RIDES, rideId)
+            ?.let { runCatching { json.decodeFromJsonElement(RideSummary.serializer(), it) }.getOrNull() }
+            ?: return false to null
+        val enriched = try {
+            downloadAndStoreFit(rideId.removePrefix("icu-"), existing, ftp, weight)
+        } catch (e: IntervalsConnectorError) {
+            return false to (if (e.rateLimited) "intervals.icu asks to wait a while (rate limit)" else e.message)
+        } ?: return false to lastFitProblem
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(RideSummary.serializer(), enriched).jsonObject)
+        return true to null
+    }
+
     suspend fun sync(
         rider: String = "default",
         oldestDay: String,
         newestDay: String,
         syncPlan: Boolean = true,
+        ftp: Double = 200.0,
+        weight: Double = 75.0,
+        maxFitFiles: Int = Int.MAX_VALUE,
     ): IntervalsSyncResult {
         val (_, athletePath) = authContext()
         val ignored = store.read(DaftStore.STORE_IGNORED_EXTERNAL_IDS)
@@ -980,6 +1053,11 @@ class IntervalsConnector(
         var activitiesIgnored = 0
         var stubsSkipped = 0
         var wellnessSaved = 0
+        var fitAsked = 0
+        var fitImported = 0
+        var fitMissing = 0
+        var fitFailures = 0
+        var fitProblem: String? = null
 
         try {
             // 1. Activities
@@ -1010,7 +1088,7 @@ class IntervalsConnector(
                     powerCurve = requestJson("GET", "/activity/$rawId/power-curve", optional = true)
                 }
                 val summary = IntervalsMappers.activityToSummary(raw, powerCurve = powerCurve) ?: continue
-                val merged = if (existing?.hasFit == true) {
+                var merged = if (existing?.hasFit == true) {
                     existing.copy(name = summary.name, notes = existing.notes ?: summary.notes)
                 } else {
                     summary.copy(
@@ -1018,6 +1096,25 @@ class IntervalsConnector(
                         notes = existing?.notes ?: summary.notes,
                         workoutId = existing?.workoutId ?: summary.workoutId,
                     )
+                }
+                // The activity's file, paced like Garmin's (Capacitor: downloadMissingFits): intervals.icu
+                // gives none for activities it got from Strava.
+                val fromStrava = IntervalsMappers.str(raw["source"])?.uppercase() == "STRAVA"
+                val fileWanted = !fromStrava && merged.hasFit != true &&
+                    store.getActivityFitBlob(candidateId).let { it == null || it.isEmpty() }
+                if (fileWanted && fitAsked < maxFitFiles && fitFailures < FILE_FAILURES) {
+                    if (fitAsked > 0) (sleep ?: { ms -> delay(ms) })(FILE_PAUSE_MS)
+                    fitAsked += 1
+                    val enriched = downloadAndStoreFit(rawId, merged, ftp, weight)
+                    if (enriched != null) {
+                        merged = enriched
+                        fitImported += 1
+                        fitFailures = 0
+                    } else {
+                        fitMissing += 1
+                        fitFailures += 1
+                        fitProblem = fitProblem ?: lastFitProblem
+                    }
                 }
                 store.put(
                     DaftStore.STORE_EXTERNAL_RIDES,
@@ -1048,7 +1145,7 @@ class IntervalsConnector(
                     put("revoked", false)
                 },
             )
-            return IntervalsSyncResult(activitiesImported, activitiesIgnored, stubsSkipped, wellnessSaved, planResult)
+            return IntervalsSyncResult(activitiesImported, activitiesIgnored, stubsSkipped, wellnessSaved, planResult, fitImported, fitMissing, fitProblem)
         } catch (e: IntervalsConnectorError) {
             vault.updateMeta(
                 SERVICE,
@@ -1124,5 +1221,8 @@ class IntervalsConnector(
 
     companion object {
         const val SERVICE: String = "intervals"
+        /** Pause between two file downloads, and misses in a row before a sync stops asking (as for Garmin). */
+        private const val FILE_PAUSE_MS = 250L
+        private const val FILE_FAILURES = 3
     }
 }

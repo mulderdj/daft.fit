@@ -410,7 +410,7 @@ object AnalysisControllerSuites {
         assertTrue(controller.state.value.hasGps)
 
         // Imported without its file: opening it asks for the file once, then shows it.
-        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-2", source = "garmin", hasFit = false)).jsonObject)
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-2", start = own.start + 86_400_000L, source = "garmin", hasFit = false)).jsonObject)
         var asked = 0
         controller.fileFetcher = { id ->
             asked += 1
@@ -422,13 +422,35 @@ object AnalysisControllerSuites {
         assertTrue(controller.state.value.hasSamples)
 
         // A file Garmin doesn't have: one ask, then the reason on the page.
-        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-3", source = "garmin", hasFit = false)).jsonObject)
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-3", start = own.start + 2 * 86_400_000L, source = "garmin", hasFit = false)).jsonObject)
         controller.fileFetcher = { asked += 1; RideFileResult(stored = false, problem = "Garmin sent no file (HTTP 404)") }
         controller.load("garmin-3")
         controller.load("garmin-3")
         assertEquals(2, asked)
         assertFalse(controller.state.value.hasSamples)
         assertEquals("No activity file: Garmin sent no file (HTTP 404)", controller.state.value.statusMessage)
+
+        // An intervals.icu copy merged with a Garmin copy: Garmin's file first, then intervals.icu's.
+        val day5 = own.start + 5 * 86_400_000L
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "icu-9", start = day5, source = "intervals", hasFit = false)).jsonObject)
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-9", start = day5, source = "garmin", hasFit = false)).jsonObject)
+        val tried = mutableListOf<String>()
+        controller.fileFetcher = { id ->
+            tried += id
+            if (id.startsWith("icu-")) {
+                store.put(DaftStore.STORE_ACTIVITY, JsonObject(mapOf("id" to JsonPrimitive(id))), fitBlob = bytes)
+                RideFileResult(stored = true)
+            } else {
+                RideFileResult(stored = false, problem = "Garmin sent no file (HTTP 404)")
+            }
+        }
+        controller.load("icu-9")
+        assertEquals(listOf("garmin-9", "icu-9"), tried)
+        assertTrue(controller.state.value.hasSamples, "The file of a merged copy shows on the ride")
+        // Opened by the other copy's id: the stored file is found, nothing is asked again.
+        controller.load("garmin-9")
+        assertEquals(2, tried.size)
+        assertTrue(controller.state.value.hasSamples)
     }
 
     suspend fun runSummaryOnlyRideTest(store: DaftStore) {
