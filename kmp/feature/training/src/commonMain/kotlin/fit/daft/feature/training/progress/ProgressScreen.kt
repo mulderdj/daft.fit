@@ -227,30 +227,6 @@ fun ProgressScreen(
                         modifier = Modifier.fillMaxWidth().height(190.dp),
                     )
 
-                    Spacer(Modifier.height(spacing.s3))
-                    DaftSectionHeader(title = daftString("kmp.training.timeInZone"))
-                    val totalZoneSec = state.zoneSeconds.sum().coerceAtLeast(1.0)
-                    for (z in 0 until 7) {
-                        val sec = state.zoneSeconds.getOrElse(z) { 0.0 }
-                        val frac = (sec / totalZoneSec).toFloat().coerceIn(0f, 1f)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                        ) {
-                            DaftZoneBadge(zone = z + 1)
-                            Box(modifier = Modifier.weight(1f).height(8.dp).background(colors.surface2, RoundedCornerShape(2.dp))) {
-                                Box(modifier = Modifier.fillMaxWidth(frac).height(8.dp).background(zones.fillColor(z + 1), RoundedCornerShape(2.dp)))
-                            }
-                            Text(
-                                text = TrainingConverters.formatDuration(sec.roundToInt()),
-                                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                                color = colors.muted,
-                                modifier = Modifier.width(64.dp),
-                            )
-                        }
-                    }
-
                     if (state.thresholdEntries.isNotEmpty()) {
                         Spacer(Modifier.height(spacing.s3))
                         DaftSectionHeader(title = daftString("kmp.training.thresholdHistory"))
@@ -274,46 +250,13 @@ fun ProgressScreen(
                 }
             }
 
-            // 3. Running Progress & Personal Bests
-            if (showRunning) item("running-progress") {
-                DaftCard {
-                    DaftSectionHeader(title = daftString("kmp.training.runningProgress"))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                    ) {
-                        DaftMetricTile(
-                            label = daftString("term.thresholdPace.title"),
-                            value = TrainingConverters.formatPace(state.runningThresholdPaceSec),
-                            modifier = Modifier.weight(1f),
-                        )
-                        DaftMetricTile(
-                            label = daftString("term.vdot.title"),
-                            value = state.runningVdot?.let { TrainingConverters.formatOneDec(it) } ?: "--",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    val pbs = state.runningPbs
-                    if (pbs != null && pbs.any) {
-                        Spacer(Modifier.height(spacing.s2))
-                        DaftSectionHeader(title = daftString("pb.title"))
-                        for (k in pbs.keys) {
-                            val ever = k.ever ?: continue
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(distanceLabel(k.key), style = MaterialTheme.typography.bodySmall, color = colors.ink)
-                                Text(
-                                    text = "${TrainingConverters.formatDuration(ever.value.roundToInt())} · ${ever.day}",
-                                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                                    color = colors.muted,
-                                )
-                            }
-                        }
-                    }
-                }
+            // Capacitor training cards: weekly volume on every topic, the cycling cards under Cycling.
+            item("volume") { VolumeCard(state.cycling) }
+            if (showCycling) item("cycling-cards") {
+                CyclingProgressCards(state.cycling, onIntent, showVolume = false)
             }
+
+            if (showRunning) item("running-cards") { RunningProgressCards(state.running) }
         }
     }
 
@@ -324,16 +267,6 @@ fun ProgressScreen(
             onDismiss = { onIntent(ProgressIntent.CloseWellnessDialog) },
         )
     }
-}
-
-private fun distanceLabel(meters: Int): String = when (meters) {
-    1000 -> "1 km"
-    1609 -> "1 mi"
-    5000 -> "5 km"
-    10_000 -> "10 km"
-    21_097 -> "Half Marathon"
-    42_195 -> "Marathon"
-    else -> "${meters} m"
 }
 
 /** Progress topics, in the Capacitor order. */

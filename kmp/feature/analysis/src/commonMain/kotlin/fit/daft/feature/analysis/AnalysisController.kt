@@ -26,7 +26,10 @@ import fit.daft.ui.charts.PowerDurationPoint
 import fit.daft.ui.charts.RideAnalysisSample
 import fit.daft.ui.charts.RideSeriesToggles
 import fit.daft.ui.maps.MapProjection
+import fit.daft.ui.charts.ChartXMode
 import fit.daft.ui.maps.RouteMapPoint
+import fit.daft.ui.maps.RouteTrack
+import fit.daft.ui.maps.RouteTrackPoint
 import fit.daft.ui.maps.SegmentHandleState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -106,6 +109,11 @@ class AnalysisController(
             is AnalysisIntent.Load -> load(intent.rideId)
             is AnalysisIntent.ToggleSeries -> _state.update { it.copy(seriesToggles = intent.transform(it.seriesToggles)) }
             AnalysisIntent.ToggleMapCollapsed -> _state.update { it.copy(mapCollapsed = !it.mapCollapsed) }
+            is AnalysisIntent.SetChartX -> {
+                kv.putString(CHART_X_KV_KEY, intent.mode.name)
+                _state.update { it.copy(chartX = intent.mode) }
+            }
+            AnalysisIntent.ToggleChartCombine -> _state.update { it.copy(chartCombined = !it.chartCombined) }
             is AnalysisIntent.SelectIntervalMode -> selectIntervalMode(intent.mode)
             is AnalysisIntent.ToggleIntervalExpanded -> toggleIntervalExpanded(intent.index)
             is AnalysisIntent.SelectClimb -> selectClimb(intent.index)
@@ -309,6 +317,7 @@ class AnalysisController(
             val availableModes = computeAvailableModes(decoded, ftp, runAnalysis?.series?.gap)
             val routePoints = buildRoutePoints(samples, ftp, isRun)
             val hasGps = routePoints.size >= 2
+            val routeTrack = if (hasGps) buildRouteTrack(samples, ftp, isRun) else null
             val elevations = samples.map { it.altitude }
             val hasSmo2 = samples.any { it.smo2 != null }
             val hasCoreTemp = samples.any { it.coreTemperature != null }
@@ -328,10 +337,13 @@ class AnalysisController(
                     smo2Pct = s.smo2,
                     coreTempC = s.coreTemperature,
                     gapSpeedMps = runAnalysis?.series?.gap?.getOrNull(idx),
+                    distanceM = s.distance,
                 )
             }
 
             val intervalBands = buildIntervalBands(rideAnalysis.intervals, samples.size)
+            val climbBands = rideAnalysis.climbs.map { IntervalHighlightBand(it.climb.start, it.climb.end) }
+            val chartX = kv.getString(CHART_X_KV_KEY)?.let { n -> ChartXMode.entries.firstOrNull { it.name == n } } ?: ChartXMode.TIME
             val rideCurve = if (!isRun) {
                 rideAnalysis.bests
                     .filter { it.seconds in 5..3600 && it.watts > 0 }
@@ -398,7 +410,10 @@ class AnalysisController(
                 samples = samples,
                 chartSamples = chartSamples,
                 intervalBands = intervalBands,
+                climbBands = climbBands,
+                chartX = chartX,
                 routePoints = routePoints,
+                routeTrack = routeTrack,
                 elevations = elevations,
                 rideCurve = rideCurve,
                 curve90Day = curve90Day,
@@ -866,6 +881,18 @@ class AnalysisController(
         return modes
     }
 
+    /** The GPS track with what was measured at each point, for the Route map's colouring and zoom view. */
+    private fun buildRouteTrack(samples: List<RideSample>, ftp: Double, isRun: Boolean): RouteTrack {
+        val pts = ArrayList<RouteTrackPoint>()
+        samples.forEachIndexed { i, s ->
+            val lat = s.lat ?: return@forEachIndexed
+            val lon = s.lon ?: return@forEachIndexed
+            if (!lat.isFinite() || !lon.isFinite()) return@forEachIndexed
+            pts.add(RouteTrackPoint(lat, lon, s.distance, s.altitude, if (isRun) null else s.power, s.heartRate, s.speed, s.cadence, sampleIndex = i))
+        }
+        return RouteTrack(pts, ftp.takeIf { it > 0 && !isRun })
+    }
+
     private fun buildRoutePoints(samples: List<RideSample>, ftp: Double, isRun: Boolean): List<RouteMapPoint> {
         val out = ArrayList<RouteMapPoint>()
         for (s in samples) {
@@ -943,6 +970,9 @@ class AnalysisController(
         const val RUNNING_PACE_KV_KEY: String = "daft.rider.runningPace"
 
         // Matches dark zone palette hues from DaftTokens for non-Composable route coloring.
+        /** The activity chart's Time | Dist choice, as Capacitor's 'ride-chart:x'. */
+        const val CHART_X_KV_KEY = "daft.analysis.chartX"
+
         private val ZONE_COLORS_ARGB = longArrayOf(
             0xFF94A3B8L, // Z1
             0xFF38BDF8L, // Z2

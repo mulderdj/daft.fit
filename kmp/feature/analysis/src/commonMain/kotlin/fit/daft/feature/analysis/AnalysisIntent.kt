@@ -9,6 +9,10 @@ sealed interface AnalysisIntent {
     data class Load(val rideId: String) : AnalysisIntent
     data class ToggleSeries(val transform: (RideSeriesToggles) -> RideSeriesToggles) : AnalysisIntent
     data object ToggleMapCollapsed : AnalysisIntent
+    /** Time | Dist along the chart's x axis (remembered on this device). */
+    data class SetChartX(val mode: fit.daft.ui.charts.ChartXMode) : AnalysisIntent
+    /** Power and heart rate in one pane, or split. */
+    data object ToggleChartCombine : AnalysisIntent
     data class SelectIntervalMode(val mode: IntervalMode) : AnalysisIntent
     data class ToggleIntervalExpanded(val index: Int) : AnalysisIntent
     data class SelectClimb(val index: Int) : AnalysisIntent

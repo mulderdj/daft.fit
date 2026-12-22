@@ -48,6 +48,8 @@ data class ProgressUiState(
     val runningVdot: Double? = null,
     val runningPbs: PersonalBests.PbOverviewResult? = null,
     val weeklyRunning: List<RunningProgress.WeeklyRunningRow> = emptyList(),
+    val cycling: CyclingCardsData = CyclingCardsData(),
+    val running: RunningCardsData = RunningCardsData(),
     val showWellnessDialog: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,

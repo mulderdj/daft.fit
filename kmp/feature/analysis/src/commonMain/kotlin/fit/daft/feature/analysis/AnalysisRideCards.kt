@@ -1,5 +1,8 @@
 package fit.daft.feature.analysis
 
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.text.rememberTextMeasurer
+import fit.daft.ui.charts.ChartFrame
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -99,6 +102,7 @@ internal fun RepByRepCard(efforts: List<Insights.EffortSummary>, reps: List<Insi
     val hrs = bars.map { it.avgHr }
     val hrMin = (hrs.filterNotNull().minOrNull() ?: 0) - 10
     val hrMax = (hrs.filterNotNull().maxOrNull() ?: 1) + 5
+    val measurer = rememberTextMeasurer()
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             CardTitle(daftString("analysis.repsTitle"))
@@ -107,6 +111,19 @@ internal fun RepByRepCard(efforts: List<Insights.EffortSummary>, reps: List<Insi
                     contentDescription = bars.mapIndexed { i, b -> "${i + 1}: ${b.avgPower} W" + (b.avgHr?.let { ", $it bpm" } ?: "") }.joinToString("; ")
                 },
             ) {
+                val l = 30.dp.toPx(); val r = 26.dp.toPx(); val bt = 14.dp.toPx(); val tp = 4.dp.toPx()
+                val ih = size.height - bt - tp; val iw = size.width - l - r
+                for (t in ChartFrame.ticks(0.0, maxP, 4)) {
+                    val yy = tp + ih * (1f - (t / maxP).toFloat())
+                    drawLine(colors.line.copy(alpha = 0.5f), Offset(l, yy), Offset(l + iw, yy), 1f)
+                    with(ChartFrame) { label(measurer, ChartFrame.format(t), l - 4.dp.toPx(), yy, colors.muted, 10f, align = 1) }
+                }
+                if (hrMax > hrMin) for (t in ChartFrame.ticks(hrMin.toDouble(), hrMax.toDouble(), 3)) {
+                    val yy = tp + ih * (1f - ((t - hrMin) / (hrMax - hrMin)).toFloat())
+                    with(ChartFrame) { label(measurer, ChartFrame.format(t), l + iw + 4.dp.toPx(), yy, colors.chartHr, 10f, align = -1) }
+                }
+                bars.indices.forEach { i -> with(ChartFrame) { label(measurer, "${i + 1}", l + iw / bars.size * (i + 0.5f), size.height - bt / 2f, colors.muted, 10f, align = 0) } }
+                inset(l, tp, r, bt) {
                 val slot = size.width / bars.size
                 val bw = slot * 0.6f
                 fun y(p: Double) = size.height * (1f - (p / maxP).toFloat())
@@ -131,6 +148,7 @@ internal fun RepByRepCard(efforts: List<Insights.EffortSummary>, reps: List<Insi
                     }
                     drawPath(path, colors.chartHr, style = Stroke(2.dp.toPx()))
                 }
+                }
             }
             Legend(listOf(colors.accent to daftString("analysis.power"), colors.ink to daftString("ride.target"), colors.chartHr to daftString("analysis.avgHr")))
             CardNote(daftString("analysis.repsRideNote"))
@@ -144,6 +162,7 @@ internal fun HrRecoveryCard(items: List<Insights.HrRecoveryItem>) {
     if (items.none { it.drop60s != null }) return
     val colors = DaftThemeTokens.colors
     val maxDrop = (items.mapNotNull { it.drop60s }.maxOrNull() ?: 1).coerceAtLeast(1)
+    val measurer = rememberTextMeasurer()
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             CardTitle(daftString("analysis.recoveryTitle"))
@@ -152,12 +171,20 @@ internal fun HrRecoveryCard(items: List<Insights.HrRecoveryItem>) {
                     contentDescription = items.mapIndexed { i, r -> "${i + 1}: ${r.drop60s ?: "-"} bpm" }.joinToString("; ")
                 },
             ) {
-                val slot = size.width / items.size
+                val l = 30.dp.toPx(); val bt = 14.dp.toPx(); val tp = 4.dp.toPx()
+                val ih = size.height - bt - tp; val iw = size.width - l - 4.dp.toPx()
+                for (t in ChartFrame.ticks(0.0, maxDrop.toDouble(), 3)) {
+                    val yy = tp + ih * (1f - (t / maxDrop).toFloat())
+                    drawLine(colors.line.copy(alpha = 0.5f), Offset(l, yy), Offset(l + iw, yy), 1f)
+                    with(ChartFrame) { label(measurer, ChartFrame.format(t), l - 4.dp.toPx(), yy, colors.muted, 10f, align = 1) }
+                }
+                val slot = iw / items.size
                 val bw = slot * 0.6f
                 items.forEachIndexed { i, r ->
+                    with(ChartFrame) { label(measurer, "${i + 1}", l + slot * (i + 0.5f), size.height - bt / 2f, colors.muted, 10f, align = 0) }
                     val d = r.drop60s ?: return@forEachIndexed
-                    val h = size.height * d.toFloat() / maxDrop
-                    drawRect(colors.good, topLeft = Offset(slot * i + (slot - bw) / 2, size.height - h), size = Size(bw, h))
+                    val h = ih * d.toFloat() / maxDrop
+                    drawRect(colors.good, topLeft = Offset(l + slot * i + (slot - bw) / 2, tp + ih - h), size = Size(bw, h))
                 }
             }
             Legend(listOf(colors.good to daftString("analysis.recoveryKey")))
@@ -178,14 +205,25 @@ internal fun PowerHrCard(points: List<Insights.PowerHrPoint>) {
     val hMax = points.maxOf { it.hr }.coerceAtLeast(hMin + 1)
     val first = colors.link
     val second = colors.chartHr
+    val measurer = rememberTextMeasurer()
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             CardTitle(daftString("analysis.powerHrTitle"))
-            Canvas(Modifier.fillMaxWidth().height(160.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+                val l = 30.dp.toPx(); val bt = 16.dp.toPx(); val tp = 6.dp.toPx(); val rr = 8.dp.toPx()
+                val iw = size.width - l - rr; val ih = size.height - bt - tp
+                fun px(w: Double) = l + iw * ((w - pMin) / (pMax - pMin)).toFloat()
+                fun py(h: Double) = tp + ih * (1f - ((h - hMin) / (hMax - hMin)).toFloat())
+                for (t in ChartFrame.ticks(hMin.toDouble(), hMax.toDouble(), 3)) {
+                    drawLine(colors.line.copy(alpha = 0.5f), Offset(l, py(t)), Offset(l + iw, py(t)), 1f)
+                    with(ChartFrame) { label(measurer, ChartFrame.format(t), l - 4.dp.toPx(), py(t), colors.muted, 10f, align = 1) }
+                }
+                for (t in ChartFrame.ticks(pMin.toDouble(), pMax.toDouble(), 4)) {
+                    with(ChartFrame) { label(measurer, "${ChartFrame.format(t)} W", px(t), size.height - bt / 2f, colors.muted, 10f, align = 0) }
+                }
+                with(ChartFrame) { label(measurer, "bpm", l - 4.dp.toPx(), tp, colors.muted, 9f, align = 1) }
                 points.forEachIndexed { i, p ->
-                    val x = size.width * ((p.power - pMin) / (pMax - pMin)).toFloat()
-                    val y = size.height * (1f - ((p.hr - hMin) / (hMax - hMin)).toFloat())
-                    drawCircle(if (i < half) first else second, 2.5.dp.toPx(), Offset(x, y), alpha = 0.8f)
+                    drawCircle(if (i < half) first else second, 2.5.dp.toPx(), Offset(px(p.power.toDouble()), py(p.hr.toDouble())), alpha = 0.8f)
                 }
             }
             Legend(listOf(first to daftString("analysis.firstHalf"), second to daftString("analysis.secondHalf")))

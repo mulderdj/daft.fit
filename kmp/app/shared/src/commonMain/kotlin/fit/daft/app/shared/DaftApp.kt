@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import fit.daft.feature.settings.SettingsIntent
 import fit.daft.ui.maps.LocalMapBasemap
+import fit.daft.ui.maps.LocalMapBasemapChange
+import fit.daft.ui.maps.MapBasemapSettings
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -105,7 +108,14 @@ fun DaftApp(
             } else {
                 // Every map draws the basemap the rider chose in Settings > Appearance.
                 val settingsState by scope.settings.state.collectAsState()
-                CompositionLocalProvider(LocalMapBasemap provides settingsState.mapBasemap) {
+                val uiScope = rememberCoroutineScope()
+                val saveBasemap = remember(scope) {
+                    { m: MapBasemapSettings -> scope.settings.dispatch(SettingsIntent.UpdateMapBasemap(m), uiScope) }
+                }
+                CompositionLocalProvider(
+                    LocalMapBasemap provides settingsState.mapBasemap,
+                    LocalMapBasemapChange provides saveBasemap,
+                ) {
                     DaftAppContent(container, scope, Modifier, initialTab, forcedSizeClass, preferNativeMap, onStatus)
                 }
             }

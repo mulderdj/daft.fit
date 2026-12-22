@@ -517,3 +517,59 @@ private fun DaftFilterChip(label: String, on: Boolean, multiSelect: Boolean, onT
         )
     }
 }
+
+/**
+ * The slim joined switch from DJ's Penpot edits (Time | Dist): 22dp high, 1px border, the active
+ * side filled, 12sp text; each side keeps a 48dp touch box and the boxes never overlap.
+ */
+@Composable
+fun <T> DaftSlimSwitch(
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    labelOf: (T) -> String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = DaftThemeTokens.colors
+    val shape = RoundedCornerShape(11.dp)
+    Row(
+        modifier.selectableGroup().semantics { this.contentDescription = contentDescription },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEachIndexed { i, option ->
+            val isSelected = option == selected
+            val sideShape = when (i) {
+                0 -> RoundedCornerShape(topStart = 11.dp, bottomStart = 11.dp)
+                options.lastIndex -> RoundedCornerShape(topEnd = 11.dp, bottomEnd = 11.dp)
+                else -> RoundedCornerShape(0.dp)
+            }
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .daftFocusRing(shape)
+                    .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(option) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .height(22.dp)
+                        .clip(sideShape)
+                        .background(if (isSelected) colors.surface2 else Color.Transparent, sideShape)
+                        .border(1.dp, colors.borderControl, sideShape)
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        labelOf(option),
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isSelected) colors.ink else colors.muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}

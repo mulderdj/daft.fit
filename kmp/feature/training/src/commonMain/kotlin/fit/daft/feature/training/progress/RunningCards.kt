@@ -1,0 +1,61 @@
+package fit.daft.feature.training.progress
+
+import fit.daft.training.history.PersonalBests
+import fit.daft.training.history.RunningProgress
+import fit.daft.training.model.RideSummary
+
+/**
+ * Everything the running Progress cards and the Personal bests card draw (Capacitor's
+ * running-card, run-progress-cards and personal-bests-card), worked out once per refresh.
+ */
+data class RunningCardsData(
+    val today: String = "2026-01-01",
+    val weekly: List<RunningProgress.WeeklyRunningRow> = emptyList(),
+    val bestRuns: List<RunningProgress.BestRunRow> = emptyList(),
+    val vdot: RunningProgress.VdotTrendResult? = null,
+    val csTrend: List<RunningProgress.CsTrendRow> = emptyList(),
+    val paceCurve: RunningProgress.PaceCurveResult? = null,
+    val criticalSpeed: RunningProgress.CriticalSpeedResult? = null,
+    val runningCp: RunningProgress.RunningCpResult? = null,
+    val efficiency: List<RunningProgress.EfficiencyRow> = emptyList(),
+    val decoupling: List<RunningProgress.DecouplingRow> = emptyList(),
+    val load: List<RunningProgress.RunLoadRow> = emptyList(),
+    val spikes: RunningProgress.SpikesResult? = null,
+    val consistency: RunningProgress.ConsistencyResult? = null,
+    /** Running form per metric (cadence, stanceTime, verticalRatio, stepLength). */
+    val form: Map<String, RunningProgress.FormTrendResult> = emptyMap(),
+    /** Personal bests by sport ("run" / "ride") and period ("90d" / "1y" / "all"). */
+    val pbs: Map<String, PersonalBests.PbOverviewResult> = emptyMap(),
+) {
+    companion object {
+        val PB_PERIODS = mapOf("90d" to 90, "1y" to 365, "all" to null)
+
+        fun build(all: List<RideSummary>, today: String): RunningCardsData {
+            val curve = RunningProgress.paceCurve(all, today)
+            val points = curve.durations.indices.mapNotNull { i ->
+                curve.recent.getOrNull(i)?.let { RunningProgress.SpeedPoint(curve.durations[i], it.speed) }
+            }
+            val pbs = LinkedHashMap<String, PersonalBests.PbOverviewResult>()
+            for (sport in listOf("run", "ride")) for ((key, days) in PB_PERIODS) {
+                pbs["$sport:$key"] = PersonalBests.pbOverview(all, sport = sport, today = today, days = days)
+            }
+            return RunningCardsData(
+                today = today,
+                weekly = RunningProgress.weeklyRunning(all, today, 52),
+                bestRuns = RunningProgress.bestRuns(all, today),
+                vdot = RunningProgress.vdotTrend(all, today, weeks = 52),
+                csTrend = RunningProgress.csTrend(all, today, weeks = 52),
+                paceCurve = curve,
+                criticalSpeed = RunningProgress.criticalSpeed(points),
+                runningCp = RunningProgress.runningCp(all, today),
+                efficiency = RunningProgress.efficiencyTrend(all),
+                decoupling = RunningProgress.decouplingTrend(all),
+                load = RunningProgress.runLoad(all, today),
+                spikes = RunningProgress.spikes(all, today),
+                consistency = RunningProgress.consistency(all, today),
+                form = RunningProgress.FORM_METRICS.keys.associateWith { RunningProgress.formTrend(all, it, today) },
+                pbs = pbs,
+            )
+        }
+    }
+}
