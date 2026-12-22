@@ -274,6 +274,15 @@ object GarminMappers {
         )
     }
 
+    /** Threshold heart rate per sport from heartRateZones/v2 (the sport's own, else DEFAULT), as the web app. */
+    fun thresholdsFrom(zones: JsonElement?): Pair<Int?, Int?> {
+        val list = listOf(zones, "data")
+        fun of(sport: String) = firstNum(list.firstOrNull { str(it["sport"])?.uppercase() == sport }?.get("lactateThresholdHeartRateUsed"))
+            ?.takeIf { it in 80.0..230.0 }?.let { kotlin.math.round(it).toInt() }
+        val def = of("DEFAULT")
+        return (of("CYCLING") ?: def) to (of("RUNNING") ?: def)
+    }
+
     private fun listOf(res: JsonElement?, vararg keys: String): List<JsonObject> {
         if (res is JsonArray) return res.mapNotNull { it as? JsonObject }
         val obj = res as? JsonObject ?: return emptyList()
@@ -681,6 +690,18 @@ class GarminConnector(
         var fitFailures = 0
 
         try {
+            // 0. Threshold heart rate per sport: heart rate zones on rides without a threshold of the rider's own.
+            val (lthrCycling, lthrRunning) = GarminMappers.thresholdsFrom(getJson("/biometric-service/heartRateZones/v2", optional = true))
+            if (lthrCycling != null || lthrRunning != null) {
+                store.kvPut(
+                    GARMIN_LTHR_KV_KEY,
+                    buildJsonObject {
+                        lthrCycling?.let { put("cycling", it) }
+                        lthrRunning?.let { put("running", it) }
+                    }.toString(),
+                )
+            }
+
             // 1. Activities
             var start = 0
             for (page in 0 until 50) {
@@ -914,6 +935,8 @@ class GarminConnector(
 
     companion object {
         const val SERVICE: String = "garmin"
+        /** Garmin's threshold heart rate, JSON {"cycling":bpm,"running":bpm}; the rider's own setting wins. */
+        const val GARMIN_LTHR_KV_KEY: String = "daft.rider.garminLthr"
         /** Days back per history range (null = everything since [HISTORY_ALL_FROM]); same as the Capacitor app. */
         val HISTORY_RANGES: Map<String, Int?> = linkedMapOf("3m" to 91, "6m" to 182, "1y" to 365, "2y" to 730, "all" to null)
         const val HISTORY_ALL_FROM: String = "2000-01-01"

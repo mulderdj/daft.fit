@@ -149,6 +149,45 @@ class TrainingEdgeCasesTest {
     }
 
     @Test
+    fun intervalStatsCarryFadeDriftAndPctFtp() {
+        // 60 s: 300 W then 270 W, heart rate 150 then 160.
+        val samples = (0 until 60).map { i ->
+            RideSample(power = if (i < 30) 300.0 else 270.0, heartRate = if (i < 30) 150.0 else 160.0, cadence = 90.0)
+        }
+        val st = assertNotNull(RideAnalysis.intervalStats(samples, 0, 60, ftp = 300.0, target = 290.0))
+        assertEquals(95.0, st.pctFtp)
+        assertEquals(-0.1, st.fade)
+        assertEquals(10.0, st.hrDrift)
+        assertEquals(290, st.avgTarget)
+        // Under 20 s: averages only.
+        val short = assertNotNull(RideAnalysis.intervalStats(samples, 0, 10, ftp = 300.0))
+        assertEquals(null, short.fade)
+        assertEquals(null, short.hrDrift)
+    }
+
+    @Test
+    fun bestEffortsBadgeBestEverAndBestInSixWeeks() {
+        val samples = (0 until 400).map { RideSample(power = 300.0) }
+        fun other(id: String, day: String, w: Double) = RideSummary(id = id, day = day, best = mapOf(5 to w, 30 to w, 60 to w, 300 to w))
+        val ever = RideAnalysis.analyseRide(
+            samples = samples, ftp = 250.0, weight = 70.0, day = "2025-06-10", id = "me",
+            summaries = listOf(other("a", "2025-01-01", 290.0), other("b", "2025-06-01", 280.0)),
+        )
+        assertTrue(ever.bests.isNotEmpty())
+        assertTrue(ever.bests.all { it.record == "all" }, "${ever.bests}")
+        val recent = RideAnalysis.analyseRide(
+            samples = samples, ftp = 250.0, weight = 70.0, day = "2025-06-10", id = "me",
+            summaries = listOf(other("a", "2025-01-01", 350.0), other("b", "2025-06-01", 280.0), other("me", "2025-06-10", 999.0)),
+        )
+        assertTrue(recent.bests.all { it.record == "recent" }, "${recent.bests}")
+        val none = RideAnalysis.analyseRide(
+            samples = samples, ftp = 250.0, weight = 70.0, day = "2025-06-10", id = "me",
+            summaries = listOf(other("b", "2025-06-01", 350.0)),
+        )
+        assertTrue(none.bests.all { it.record == null })
+    }
+
+    @Test
     fun liveSessionStatsMatchesPostRideSummaryAndAnalysis() {
         val samples = (0 until 600).map { i ->
             RideSample(
