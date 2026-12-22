@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,6 +81,8 @@ fun FeedScreen(
     headerLeading: (@Composable () -> Unit)? = null,
     /** Cards the shell puts first in My feed (Live Now). */
     topContent: (@Composable () -> Unit)? = null,
+    /** A Next up row opens its day (in Plan), as Capacitor's day-open event. */
+    onOpenDay: ((day: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -174,7 +177,7 @@ fun FeedScreen(
             }
 
             // Next up, then this week (Capacitor Feed order)
-            item("next-up") { NextUpCard(state.nextUp, state.today) }
+            item("next-up") { NextUpCard(state.nextUp, state.today, onOpenDay) }
             state.week?.let { week -> item("week") { WeekCard(week, state.weekNotes) } }
 
             // Filter & search bar
@@ -505,7 +508,7 @@ internal fun WeekCard(week: Progress.WeekCompare, notes: List<String>) {
 
 /** Capacitor next-up: the next planned workouts and the next goal event. */
 @Composable
-internal fun NextUpCard(rows: List<FeedNextUp>, today: String) {
+internal fun NextUpCard(rows: List<FeedNextUp>, today: String, onOpenDay: ((String) -> Unit)? = null) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
     val todayLabel = daftString("feed.today")
@@ -523,9 +526,14 @@ internal fun NextUpCard(rows: List<FeedNextUp>, today: String) {
         if (rows.isEmpty()) {
             Text(daftString("feed.nothingPlanned"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            Column {
                 rows.forEach { r ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(spacing.s3), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .then(if (onOpenDay != null) Modifier.clickable { onOpenDay(r.day) } else Modifier),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             whenLabel(r.day),
                             style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),

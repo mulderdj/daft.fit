@@ -44,7 +44,9 @@ import fit.daft.feature.settings.SettingsYouView
 import fit.daft.feature.settings.YouSettingsView
 import fit.daft.ui.designsystem.DaftPhotoPill
 import fit.daft.feature.training.feed.FeedScreen
+import fit.daft.feature.training.plan.PlanIntent
 import fit.daft.feature.training.plan.PlanScreen
+import fit.daft.feature.training.plan.PlanTab
 import fit.daft.feature.training.progress.ProgressScreen
 import fit.daft.ui.designsystem.DaftNavDestination
 import fit.daft.ui.designsystem.DaftNavigationShell
@@ -256,6 +258,12 @@ private fun DaftAppContent(
                     onStartWorkout = startWorkout,
                     onImportFileRequest = importActivity,
                     headerLeading = photoPill,
+                    onOpenDay = { day ->
+                        rider.plan.dispatch(PlanIntent.SelectTab(PlanTab.CALENDAR))
+                        rider.plan.dispatch(PlanIntent.JumpToMonth(day.take(8) + "01"))
+                        rider.plan.dispatch(PlanIntent.SelectDay(day))
+                        tab = DaftTabs.PLAN
+                    },
                     topContent = {
                         Column {
                             if (feedSwitchVisible) FeedSwitch(feedView, onSelect = { feedView = it })
