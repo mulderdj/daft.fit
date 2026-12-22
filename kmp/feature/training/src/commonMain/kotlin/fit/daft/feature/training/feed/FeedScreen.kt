@@ -33,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -378,7 +380,7 @@ private fun FeedRideCard(
             if (!compact && item.preview != null) {
                 RidePreviewThumbnail(
                     preview = item.preview,
-                    modifier = Modifier.width(120.dp).height(44.dp),
+                    modifier = Modifier.width(180.dp).height(if (item.preview.track.size >= 2) 90.dp else 44.dp),
                 )
             }
         }
@@ -387,7 +389,7 @@ private fun FeedRideCard(
             Spacer(Modifier.height(spacing.s2))
             RidePreviewThumbnail(
                 preview = item.preview,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().height(if (item.preview.track.size >= 2) 90.dp else 44.dp),
             )
         }
 
@@ -442,6 +444,11 @@ private fun MetricChip(label: String, value: String) {
     }
 }
 
+/**
+ * A feed card's figure as in the Capacitor app (ride-thumb.js): the route on a true-to-shape map,
+ * fitted above its foot, with the power line (else height, else heart rate) laid over the bottom
+ * 38 %; without GPS the line alone.
+ */
 @Composable
 private fun RidePreviewThumbnail(
     preview: RidePreview.RidePreviewData,
@@ -449,54 +456,72 @@ private fun RidePreviewThumbnail(
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
+    val plot: Pair<List<Double?>, Color>? = remember(preview) {
+        when {
+            preview.power.count { it != null } >= 2 -> preview.power.map { it?.toDouble() } to colors.accent
+            preview.altitude.count { it != null } >= 2 -> preview.altitude to colors.good
+            preview.heartRate.count { it != null } >= 2 -> preview.heartRate.map { it?.toDouble() } to colors.chartHr
+            else -> null
+        }
+    }
+    val isAltitude = plot != null && plot.first === preview.altitude
     Canvas(
         modifier = modifier
             .clip(shape)
-            .background(colors.recessed)
+            .background(colors.surface2)
             .border(1.dp, colors.line, shape),
     ) {
-        val pad = 4f
-        val drawW = (size.width - pad * 2f).coerceAtLeast(1f)
-        val drawH = (size.height - pad * 2f).coerceAtLeast(1f)
-        if (preview.track.size >= 2) {
-            val minLat = preview.track.minOf { it.first }
-            val maxLat = preview.track.maxOf { it.first }
-            val minLon = preview.track.minOf { it.second }
-            val maxLon = preview.track.maxOf { it.second }
-            val spanLat = (maxLat - minLat).coerceAtLeast(1e-6)
-            val spanLon = (maxLon - minLon).coerceAtLeast(1e-6)
+        val hasMap = preview.track.size >= 2
+        val footH = if (hasMap) size.height * 0.38f else size.height
+        if (hasMap) {
+            // Web Mercator, so the route keeps its shape; fitted in the space above the line
+            fun mx(lon: Double) = (lon + 180.0) / 360.0
+            fun my(lat: Double): Double {
+                val r = kotlin.math.sin(lat.coerceIn(-85.0, 85.0) * kotlin.math.PI / 180.0)
+                return 0.5 - kotlin.math.ln((1 + r) / (1 - r)) / (4 * kotlin.math.PI)
+            }
+            val xs = preview.track.map { mx(it.second) }
+            val ys = preview.track.map { my(it.first) }
+            val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
+            val pad = 6.dp.toPx()
+            val availW = (size.width - 2 * pad).coerceAtLeast(1f)
+            val availH = (size.height - (if (plot != null) footH else 0f) - 2 * pad).coerceAtLeast(1f)
+            val scale = minOf(availW / (maxX - minX).coerceAtLeast(1e-9), availH / (maxY - minY).coerceAtLeast(1e-9))
+            val ox = pad + (availW - ((maxX - minX) * scale).toFloat()) / 2f
+            val oy = pad + (availH - ((maxY - minY) * scale).toFloat()) / 2f
             val path = Path()
-            preview.track.forEachIndexed { idx, (lat, lon) ->
-                val x = pad + ((lon - minLon) / spanLon).toFloat() * drawW
-                val y = pad + (1f - ((lat - minLat) / spanLat).toFloat()) * drawH
-                if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            xs.indices.forEach { i ->
+                val x = ox + ((xs[i] - minX) * scale).toFloat()
+                val y = oy + ((ys[i] - minY) * scale).toFloat()
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
-            drawPath(path, color = colors.accent, style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        } else {
-            val pts = preview.power.filterNotNull()
-            if (pts.size >= 2) {
-                val maxP = (pts.maxOrNull() ?: 1).coerceAtLeast(1).toFloat()
-                val step = drawW / (preview.power.size - 1).coerceAtLeast(1).toFloat()
-                val path = Path()
-                var started = false
-                preview.power.forEachIndexed { idx, w ->
-                    if (w != null) {
-                        val x = pad + idx * step
-                        val y = pad + (1f - (w / maxP).coerceIn(0f, 1f)) * drawH
-                        if (!started) {
-                            path.moveTo(x, y)
-                            started = true
-                        } else {
-                            path.lineTo(x, y)
-                        }
-                    }
-                }
-                if (started) {
-                    drawPath(path, color = colors.accent, style = Stroke(width = 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                }
-            } else {
-                drawLine(colors.line, Offset(pad, size.height / 2f), Offset(size.width - pad, size.height / 2f), 1f)
+            drawPath(path, color = colors.accent, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        if (plot != null) {
+            val (values, color) = plot
+            val nums = values.filterNotNull()
+            val lo = if (isAltitude) nums.min() else 0.0
+            val span = (nums.max() - lo).coerceAtLeast(1.0)
+            val top = size.height - footH
+            val step = size.width / (values.size - 1).coerceAtLeast(1).toFloat()
+            val line = Path()
+            val area = Path()
+            var started = false
+            var lastX = 0f
+            values.forEachIndexed { i, v ->
+                if (v == null) return@forEachIndexed
+                val x = i * step
+                val y = top + (1f - ((v - lo) / span).toFloat().coerceIn(0f, 1f)) * (footH - 2f) + 1f
+                if (!started) { line.moveTo(x, y); area.moveTo(x, size.height); area.lineTo(x, y); started = true } else { line.lineTo(x, y); area.lineTo(x, y) }
+                lastX = x
             }
+            if (started) {
+                area.lineTo(lastX, size.height); area.close()
+                drawPath(area, color.copy(alpha = 0.18f))
+                drawPath(line, color, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        } else if (!hasMap) {
+            drawLine(colors.line, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
         }
     }
 }

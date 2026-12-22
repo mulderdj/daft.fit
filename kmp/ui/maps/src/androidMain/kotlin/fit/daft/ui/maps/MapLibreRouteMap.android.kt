@@ -39,6 +39,8 @@ actual fun NativeMapLibreRouteMap(
     segmentHandles: SegmentHandleState?,
     basemap: BasemapSource?,
     controls: RouteMapControls?,
+    coursePoints: List<RouteMapPoint>,
+    partnerPosition: RouteMapPoint?,
 ) {
     if (LocalInspectionMode.current) {
         CanvasRouteMapFallback(
@@ -50,6 +52,8 @@ actual fun NativeMapLibreRouteMap(
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
             controls = controls,
+            coursePoints = coursePoints,
+            partnerPosition = partnerPosition,
         )
         return
     }
@@ -65,11 +69,13 @@ actual fun NativeMapLibreRouteMap(
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
             controls = controls,
+            coursePoints = coursePoints,
+            partnerPosition = partnerPosition,
         )
         return
     }
 
-    val bounds = remember(points) { RouteBounds.fromPoints(points) }
+    val bounds = remember(points, coursePoints) { RouteBounds.fromPoints(points + coursePoints) }
     val initialCamera = remember(bounds) {
         if (bounds != null) {
             CameraPosition(
@@ -112,8 +118,8 @@ actual fun NativeMapLibreRouteMap(
     val lineData = remember(points, strokeColor) {
         GeoJsonData.JsonString(RouteGeoJson.routeLinesJson(points, strokeColor))
     }
-    val markerData = remember(points, cursorPoint, liveBeaconPosition, segmentHandles) {
-        GeoJsonData.JsonString(RouteGeoJson.markersJson(points, cursorPoint, liveBeaconPosition, segmentHandles))
+    val markerData = remember(points, cursorPoint, liveBeaconPosition, segmentHandles, partnerPosition) {
+        GeoJsonData.JsonString(RouteGeoJson.markersJson(points, cursorPoint, liveBeaconPosition, segmentHandles, partnerPosition))
     }
 
     MaplibreMap(
@@ -122,6 +128,10 @@ actual fun NativeMapLibreRouteMap(
         cameraState = cameraState,
         onMapLoadFailed = { failed = true },
     ) {
+        if (coursePoints.size >= 2) {
+            val courseSource = rememberGeoJsonSource(data = GeoJsonData.JsonString(RouteGeoJson.routeLinesJson(coursePoints, Color(0xFF8C98A8))))
+            LineLayer(id = "daft-course-line", source = courseSource, color = const(Color(0xFF8C98A8)), width = const(3.dp), opacity = const(0.7f))
+        }
         val lineSource = rememberGeoJsonSource(data = lineData)
         LineLayer(
             id = "daft-route-line",

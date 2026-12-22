@@ -60,6 +60,7 @@ object RouteGeoJson {
         cursorPoint: RouteMapPoint? = null,
         liveBeaconPosition: RouteMapPoint? = null,
         segmentHandles: SegmentHandleState? = null,
+        partnerPosition: RouteMapPoint? = null,
     ): String {
         val sb = StringBuilder(512)
         sb.append("""{"type":"FeatureCollection","features":[""")
@@ -84,6 +85,9 @@ object RouteGeoJson {
         }
         if (liveBeaconPosition != null) {
             addPoint("beacon", "#33B5E5", 8.0, liveBeaconPosition)
+        }
+        if (partnerPosition != null) {
+            addPoint("partner", "#F5A623", 7.0, partnerPosition)
         }
         if (cursorPoint != null) {
             addPoint("cursor", "#FFFFFF", 6.5, cursorPoint)

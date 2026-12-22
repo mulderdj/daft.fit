@@ -21,6 +21,8 @@ expect fun NativeMapLibreRouteMap(
     segmentHandles: SegmentHandleState?,
     basemap: BasemapSource?,
     controls: RouteMapControls?,
+    coursePoints: List<RouteMapPoint>,
+    partnerPosition: RouteMapPoint?,
 )
 
 expect fun isNativeMapLibreSupported(): Boolean

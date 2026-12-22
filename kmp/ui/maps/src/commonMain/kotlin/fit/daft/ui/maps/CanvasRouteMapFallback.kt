@@ -43,6 +43,8 @@ fun CanvasRouteMapFallback(
     liveBeaconPosition: RouteMapPoint? = null,
     segmentHandles: SegmentHandleState? = null,
     controls: RouteMapControls? = null,
+    coursePoints: List<RouteMapPoint> = emptyList(),
+    partnerPosition: RouteMapPoint? = null,
 ) {
     val bgColor = when (style) {
         RouteMapStyle.DARK -> Color(0xFF101318)
@@ -60,7 +62,7 @@ fun CanvasRouteMapFallback(
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
-    val bounds = remember(points) { RouteBounds.fromPoints(points) }
+    val bounds = remember(points, coursePoints) { RouteBounds.fromPoints(points + coursePoints) }
     LaunchedEffect(controls) {
         controls?.commands?.collect { c ->
             when (c) {
@@ -120,7 +122,7 @@ fun CanvasRouteMapFallback(
                 gy += step
             }
 
-            if (points.isEmpty() || bounds == null) return@Canvas
+            if ((points.isEmpty() && coursePoints.isEmpty()) || bounds == null) return@Canvas
 
             val transform = MapCameraTransform.fit(
                 bounds = bounds,
@@ -136,6 +138,16 @@ fun CanvasRouteMapFallback(
             val mpp = transform.metersPerPixel(bounds.centerLat)
             val (barMeters, barPx) = MapProjection.niceScaleBarMeters(mpp, maxWidthPx = 110f)
             scaleLabel = barMeters.toFloat()
+
+            // the planned course, thin and muted, under the ride
+            if (coursePoints.size >= 2) {
+                val course = androidx.compose.ui.graphics.Path()
+                coursePoints.forEachIndexed { i, p ->
+                    val (x, y) = transform.project(p.latitude, p.longitude)
+                    if (i == 0) course.moveTo(x, y) else course.lineTo(x, y)
+                }
+                drawPath(course, Color(0xFF8C98A8).copy(alpha = 0.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+            }
 
             // Base route polyline (power-colored per segment)
             val clampedSeg = segmentHandles?.let { MapProjection.clampSegmentHandles(it.startIndex, it.endIndex, points.size) }
@@ -158,9 +170,11 @@ fun CanvasRouteMapFallback(
             }
 
             // Start & Finish markers
-            val (sx, sy) = transform.project(points.first().latitude, points.first().longitude)
-            drawCircle(Color(0xFF00CC99), radius = 7f, center = Offset(sx, sy))
-            drawCircle(bgColor, radius = 3f, center = Offset(sx, sy))
+            if (points.isNotEmpty()) {
+                val (sx, sy) = transform.project(points.first().latitude, points.first().longitude)
+                drawCircle(Color(0xFF00CC99), radius = 7f, center = Offset(sx, sy))
+                drawCircle(bgColor, radius = 3f, center = Offset(sx, sy))
+            }
             if (points.size >= 2) {
                 val (ex, ey) = transform.project(points.last().latitude, points.last().longitude)
                 drawCircle(Color(0xFFFF4D4D), radius = 7f, center = Offset(ex, ey))
@@ -176,6 +190,11 @@ fun CanvasRouteMapFallback(
             }
 
             // Live beacon marker
+            if (partnerPosition != null) {
+                val (px, py) = transform.project(partnerPosition.latitude, partnerPosition.longitude)
+                drawCircle(Color(0xFFF5A623).copy(alpha = 0.3f), radius = 14f, center = Offset(px, py))
+                drawCircle(Color(0xFFF5A623), radius = 6f, center = Offset(px, py))
+            }
             if (liveBeaconPosition != null) {
                 val (bx, by) = transform.project(liveBeaconPosition.latitude, liveBeaconPosition.longitude)
                 drawCircle(Color(0xFF33B5E5).copy(alpha = 0.28f), radius = 16f, center = Offset(bx, by))
@@ -183,7 +202,7 @@ fun CanvasRouteMapFallback(
             }
 
             // Synchronized cursor marker
-            val cIdx = cursorState?.activeIndex?.coerceIn(0, points.lastIndex)
+            val cIdx = cursorState?.activeIndex?.takeIf { points.isNotEmpty() }?.coerceIn(0, points.lastIndex)
             if (cIdx != null) {
                 val cp = points[cIdx]
                 val (cx, cy) = transform.project(cp.latitude, cp.longitude)

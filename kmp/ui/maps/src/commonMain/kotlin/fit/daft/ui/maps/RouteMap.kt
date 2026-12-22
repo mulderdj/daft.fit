@@ -38,6 +38,10 @@ fun RouteMap(
     styleUri: String? = null,
     /** +, − and Fit from outside the map (full-screen view). */
     controls: RouteMapControls? = null,
+    /** A planned course drawn thin and muted under the ride (Ride map). */
+    coursePoints: List<RouteMapPoint> = emptyList(),
+    /** The virtual partner's dot on the route. */
+    partnerPosition: RouteMapPoint? = null,
 ) {
     val basemapSettings = LocalMapBasemap.current
     val basemap = remember(styleUri, basemapSettings, style) {
@@ -54,6 +58,8 @@ fun RouteMap(
             segmentHandles = segmentHandles,
             basemap = basemap,
             controls = controls,
+            coursePoints = coursePoints,
+            partnerPosition = partnerPosition,
         )
     } else {
         CanvasRouteMapFallback(
@@ -65,6 +71,8 @@ fun RouteMap(
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
             controls = controls,
+            coursePoints = coursePoints,
+            partnerPosition = partnerPosition,
         )
     }
 }

@@ -576,6 +576,11 @@ private fun RideTileView(
             liveBeaconPosition = state.livePosition,
             preferNativeMap = preferNativeMap,
             modifier = modifier,
+            // the virtual partner's dot, as on the Capacitor ride map
+            partnerPosition = state.partnerUpdate?.let { p ->
+                val lat = p.lat; val lon = p.lon
+                if (lat != null && lon != null) fit.daft.ui.maps.RouteMapPoint(lat, lon) else null
+            },
         )
         "stats" -> {
             val s = state.summary
