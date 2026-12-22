@@ -71,4 +71,9 @@ class AndroidSettingsTest {
     fun gearCrudAndLocaleSwitch() = withTempStorage { rm, rep ->
         SettingsControllerSuites.runGearCrudAndLocaleSwitchTest(rm.store("default"), rep)
     }
+
+    @Test
+    fun mapSettingsPersist() = withTempStorage { rm, rep ->
+        SettingsControllerSuites.runMapSettingsPersistTest(rm.store("default"), rep)
+    }
 }

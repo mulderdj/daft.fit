@@ -61,6 +61,11 @@ class DesktopSettingsTest {
     }
 
     @Test
+    fun mapSettingsPersist() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runMapSettingsPersistTest(rm.store("default"), rep)
+    }
+
+    @Test
     fun syncOutlivesScreenScope() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runSyncOutlivesScreenScopeTest(rm.store("default"), rep)
     }

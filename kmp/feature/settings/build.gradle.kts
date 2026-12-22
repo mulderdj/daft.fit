@@ -37,6 +37,7 @@ kotlin {
             implementation(project(":core:connectors"))
             implementation(project(":core:ai"))
             implementation(project(":ui:designsystem"))
+            implementation(project(":ui:maps"))
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

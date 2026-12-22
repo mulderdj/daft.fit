@@ -498,6 +498,29 @@ object SettingsControllerSuites {
         assertFalse(noAi.state.value.aiAccessAvailable)
     }
 
+    /** Map style, colours, keys and custom URL survive a reload, one key per provider. */
+    suspend fun runMapSettingsPersistTest(
+        store: DaftStore,
+        replicaManager: ReplicaDatabaseManager,
+    ) {
+        val h = Harness(store, replicaManager)
+        val ctrl = h.createController()
+        ctrl.load()
+        assertEquals(fit.daft.ui.maps.MapBasemapSettings(), ctrl.state.value.mapBasemap)
+        var m = ctrl.state.value.mapBasemap.copy(style = fit.daft.ui.maps.MapStyleId.THUNDERFOREST, tone = fit.daft.ui.maps.MapTone.LIGHT)
+        m = m.copy(keys = fit.daft.ui.maps.MapKeys.withKey(m.keys, fit.daft.ui.maps.MapStyleId.THUNDERFOREST, "tf-key"))
+        m = m.copy(keys = fit.daft.ui.maps.MapKeys.withKey(m.keys, fit.daft.ui.maps.MapStyleId.MAPY, "mapy-key"), customUrl = "https://t.example/{z}/{x}/{y}.png")
+        ctrl.handle(SettingsIntent.UpdateMapBasemap(m))
+
+        val reloaded = h.createController()
+        reloaded.load()
+        val r = reloaded.state.value.mapBasemap
+        assertEquals(m, r)
+        assertEquals("tf-key", fit.daft.ui.maps.MapKeys.keyFor(r.keys, fit.daft.ui.maps.MapStyleId.THUNDERFOREST))
+        assertEquals("mapy-key", fit.daft.ui.maps.MapKeys.keyFor(r.keys, fit.daft.ui.maps.MapStyleId.MAPY))
+        assertEquals(r, SettingsController.loadMapBasemap(store))
+    }
+
     suspend fun runGearCrudAndLocaleSwitchTest(
         store: DaftStore,
         replicaManager: ReplicaDatabaseManager,

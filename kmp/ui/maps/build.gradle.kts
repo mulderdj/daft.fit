@@ -27,6 +27,7 @@ kotlin {
             implementation(compose.ui)
             implementation(project(":ui:designsystem"))
             implementation(project(":ui:charts"))
+            implementation(libs.kotlinx.serialization.json)
         }
         androidMain.dependencies {
             implementation(libs.maplibre.compose)

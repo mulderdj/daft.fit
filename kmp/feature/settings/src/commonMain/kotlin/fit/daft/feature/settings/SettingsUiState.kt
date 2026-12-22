@@ -161,4 +161,6 @@ data class SettingsUiState(
     val locale: DaftLocale = DaftLocale.EN,
     val themeMode: DaftThemeMode = DaftThemeMode.DARK,
     val seedColorArgb: Long = 0xFF006874L,
+    /** Map style, colours and provider keys (Settings > Appearance), as every map draws them. */
+    val mapBasemap: fit.daft.ui.maps.MapBasemapSettings = fit.daft.ui.maps.MapBasemapSettings(),
 )
