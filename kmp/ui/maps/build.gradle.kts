@@ -30,7 +30,12 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         androidMain.dependencies {
-            implementation(libs.maplibre.compose)
+            // MapLibre's default Android renderer (Vulkan) can crash natively when the app comes back from
+            // the background with a map open (maplibre-native #5018), so use the OpenGL ES build of the same version.
+            implementation(libs.maplibre.compose.get().toString()) {
+                exclude(group = "org.maplibre.gl", module = "android-sdk")
+            }
+            implementation(libs.maplibre.android.opengl)
         }
         getByName("desktopMain").dependencies {
             implementation(libs.maplibre.compose.get().toString()) {

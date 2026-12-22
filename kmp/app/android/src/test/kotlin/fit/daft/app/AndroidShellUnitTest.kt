@@ -166,4 +166,12 @@ class AndroidShellUnitTest {
         sink.show(notice.copy(body = "again"))
         assertEquals(1, shadowOf(nm).allNotifications.size)
     }
+
+    /** The Vulkan renderer crashes natively on return from the background (maplibre-native #5018); only the OpenGL one may ship. */
+    @Test
+    fun mapUsesTheOpenGlRenderer() {
+        val pkg = "org.maplibre.android.maps.renderer.surfaceview"
+        assertTrue(runCatching { Class.forName("$pkg.MapLibreGLSurfaceView", false, javaClass.classLoader) }.isSuccess)
+        assertTrue(runCatching { Class.forName("$pkg.MapLibreVulkanSurfaceView", false, javaClass.classLoader) }.isFailure)
+    }
 }
