@@ -283,6 +283,9 @@ object TrainingControllerSuites {
         )
         repo.saveSummary(cycling1)
         repo.saveSummary(running1)
+        // Only heart rate, no power and no TSS: its load comes from the threshold heart rate
+        repo.saveSummary(RideSummary(id = "hr_1", day = today, start = 1_797_740_000_000L, sport = "cycling", duration = 3600.0, avgHr = 150.0))
+        kv.putString("daft.rider.lthr", "165")
 
         // Seed existing Garmin wellness day using canonical Wellness.wellnessRecordId
         repo.upsertWellnessDay(
@@ -314,6 +317,8 @@ object TrainingControllerSuites {
         val st = controller.state.value
         // PMC includes BOTH cycling (90 TSS) and running (80 TSS)
         assertTrue(st.currentCtl > 3.0, "Expected all-sport CTL > 3.0, got ${st.currentCtl}")
+        assertTrue((st.cycling.volume.last().totals.sports["cycling"]?.tss ?: 0.0) > 50.0, "A heart-rate-only ride must count in the weekly load")
+        assertEquals(7, st.healthSmoothDays, "90 days of health data show a 7-day average")
         assertTrue(st.pmcPoints.any { it.isForecast }, "PMC should include 28-day forecast")
 
         // Cycling-only power curve MUST ignore the 999 W running entry

@@ -55,7 +55,7 @@ object Summary {
             for (s in slice) {
                 val p = s.power ?: continue
                 val h = s.heartRate ?: continue
-                if (p.isFinite() && h.isFinite() && h > 0.0) {
+                if (p.isFinite() && p > 0.0 && h.isFinite() && h > 0.0) {
                     pSum += p; hSum += h; n++
                 }
             }
@@ -75,7 +75,7 @@ object Summary {
             if (powers[i] > 0.0) cumJ += powers[i]
             val kj = cumJ / 1000.0
             for (mark in DURABILITY_KJ) {
-                if (!startAt.containsKey(mark) && kj >= mark) startAt[mark] = i
+                if (!startAt.containsKey(mark) && kj >= mark) startAt[mark] = i + 1
             }
         }
         for (mark in DURABILITY_KJ) {
@@ -159,7 +159,7 @@ object Summary {
             intensity = if (hasPower && sum.intensity > 0.0) jsRoundDecimals(sum.intensity, 3) else null,
             vi = if (hasPower && sum.vi > 0.0) jsRoundDecimals(sum.vi, 2) else null,
             tss = if (hasPower && sum.tss > 0.0) jsRoundDecimals(sum.tss, 1) else null,
-            kj = if (hasPower && sum.kj > 0.0) jsRoundDecimals(sum.kj, 1) else null,
+            kj = if (hasPower && sum.kj > 0.0) jsRoundDecimals(sum.kj, 0) else null,
             avgHr = if (sum.avgHR > 0.0) jsRoundInt(sum.avgHR).toDouble() else null,
             maxHr = if (sum.maxHR > 0.0) jsRoundInt(sum.maxHR).toDouble() else null,
             avgCadence = if (sum.avgCadence > 0.0) jsRoundInt(sum.avgCadence).toDouble() else null,

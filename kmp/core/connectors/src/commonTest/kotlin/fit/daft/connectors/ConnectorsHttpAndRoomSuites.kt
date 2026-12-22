@@ -10,7 +10,9 @@ import fit.daft.storage.db.DaftStore
 import fit.daft.storage.vault.ConnectorVault
 import fit.daft.storage.vault.InMemoryVaultKeyValue
 import fit.daft.storage.vault.PlatformSealer
+import fit.daft.training.fit.FileSummary
 import fit.daft.training.model.PlanEntry
+import fit.daft.training.model.RideSummary
 import fit.daft.training.model.SimpleWorkout
 import fit.daft.training.model.SimpleWorkoutInterval
 import fit.daft.training.model.SimpleWorkoutMeta
@@ -252,7 +254,7 @@ object ConnectorsHttpAndRoomSuites {
                     path.startsWith("/activitylist-service/") -> StubReply(body = list.encodeToByteArray())
                     path.startsWith("/download-service/files/activity/") -> {
                         downloads += path.substringAfterLast('/')
-                        if (serve) StubReply(body = payload, contentType = "application/octet-stream") else StubReply(status = HttpStatusCode.NotFound)
+                        if (serve) StubReply(body = payload, contentType = "application/octet-stream") else StubReply(status = HttpStatusCode.InternalServerError)
                     }
                     else -> StubReply(body = "[]".encodeToByteArray())
                 }
@@ -265,7 +267,7 @@ object ConnectorsHttpAndRoomSuites {
             assertEquals(3, downloads.size, "3 misses in a row stop the .fit downloads")
             assertEquals(listOf(250L, 250L), sleeps)
             assertEquals(3, missed.fitFilesMissing)
-            assertEquals("Garmin sent no file (HTTP 404)", missed.fitProblem)
+            assertEquals("Garmin sent no file (HTTP 500)", missed.fitProblem)
 
             downloads.clear()
             serve = true
@@ -279,6 +281,51 @@ object ConnectorsHttpAndRoomSuites {
             assertTrue(stored, problem.toString())
             assertNotNull(store.getActivityFitBlob(left))
             assertTrue(store.get(DaftStore.STORE_EXTERNAL_RIDES, left).toString().contains("\"hasFit\":true"))
+        } finally {
+            store.close()
+        }
+    }
+
+    /** Files come for every activity that misses one, however old; one Garmin has no file for is asked for once. */
+    fun runGarminFilesForOldActivities(openDb: () -> DaftDatabase) = runTest {
+        val store = DaftStore(openDb())
+        try {
+            val vault = ConnectorVault(InMemoryVaultKeyValue(), listOf(FakeSealer()))
+            val nowMs = 1_750_000_000_000L
+            val jwt = makeJwt(nowMs / 1000L + 7200L)
+            val start = nowMs - 400L * 86_400_000L
+            val payload = sampleFitBytes(start)
+            val downloads = mutableListOf<String>()
+            val engine = StubHttpEngine { req, _ ->
+                val path = req.url.encodedPath
+                when {
+                    path.endsWith(GarminMappers.TOKEN_PATH) -> StubReply(body = """{"access_token":"$jwt"}""".encodeToByteArray())
+                    path.startsWith("/download-service/files/activity/") -> {
+                        downloads += path.substringAfterLast('/')
+                        if (path.endsWith("/71")) StubReply(body = payload, contentType = "application/octet-stream") else StubReply(status = HttpStatusCode.NotFound)
+                    }
+                    else -> StubReply(body = "[]".encodeToByteArray())
+                }
+            }
+            val files = ActivityFiles(store)
+            files.save(RideSummary(id = "garmin-71", day = "2024-05-11", start = start, source = "garmin", sport = "cycling", duration = 60.0))
+            files.save(RideSummary(id = "garmin-72", day = "2024-05-09", start = start - 2 * 86_400_000L, source = "garmin", sport = "cycling", duration = 60.0))
+            val connector = GarminConnector(HttpClient(engine), vault, store, WellnessStore(store), now = { nowMs }, sleep = { })
+            connector.connect("garmin_personal_api_key_123", expiresOn = null)
+
+            val got = connector.downloadMissingFiles(max = Int.MAX_VALUE, ftp = 250.0, weight = 72.0)
+            assertEquals(listOf("71", "72"), downloads)
+            assertEquals(1, got.stored)
+            val row = assertNotNull(files.row("garmin-71"))
+            assertTrue(row.best.isNotEmpty() && row.zoneSeconds.sum() > 0.0 && row.hasFit == true)
+            assertEquals("none", files.row("garmin-72")?.fitStatus)
+
+            connector.downloadMissingFiles(max = Int.MAX_VALUE, ftp = 250.0, weight = 72.0)
+            assertEquals(2, downloads.size, "nothing is asked for twice")
+
+            // another FTP: read again from the file already here
+            assertEquals(1, files.recalc({ FileSummary.Profile(ftp = 300.0, weight = 72.0) }, pauseMs = 0L))
+            assertEquals(300.0, files.row("garmin-71")?.ftp)
         } finally {
             store.close()
         }
@@ -369,7 +416,7 @@ object ConnectorsHttpAndRoomSuites {
             assertEquals(3, res.activitiesImported)
             assertEquals(2, res.fitFilesImported)
             assertEquals(0, res.fitFilesMissing)
-            assertEquals(listOf("a1/file", "a2/file", "a2/fit-file"), asked)
+            assertEquals(listOf("a2/file", "a2/fit-file", "a1/file"), asked)
             assertTrue(store.getActivityFitBlob("icu-a1")?.isNotEmpty() == true)
             assertTrue(store.getActivityFitBlob("icu-a2")?.isNotEmpty() == true)
             assertNull(store.getActivityFitBlob("icu-a3"))

@@ -2,17 +2,16 @@ package fit.daft.feature.training.progress
 
 import fit.daft.domain.date.LocalDates
 import fit.daft.storage.db.RoomTrainingHistoryRepository
+import fit.daft.training.history.CountedRides
 import fit.daft.training.history.KeyValueStore
 import fit.daft.training.history.Load
-import fit.daft.training.history.LoadSources
 import fit.daft.training.history.Merge
 import fit.daft.training.history.PersonalBests
 import fit.daft.training.history.Plan
 import fit.daft.training.history.RiderModel
+import fit.daft.training.history.RiderThresholds
 import fit.daft.training.history.RunningProgress
-import fit.daft.training.history.ThresholdHistory
 import fit.daft.training.history.Wellness
-import fit.daft.training.model.RideSummary
 import fit.daft.training.model.ThresholdValues
 import fit.daft.training.model.WellnessDay
 import fit.daft.ui.charts.CpModelOverlay
@@ -45,12 +44,12 @@ class ProgressController(
     private val clockMs: () -> Long = { 0L },
     private val onThresholdsAccepted: (cpWatts: Int, wprimeJoules: Int) -> Unit = { _, _ -> },
 ) {
-    private val thresholdHistory = ThresholdHistory(store = kvStore, todayProvider = todayProvider)
+    private val thresholds = RiderThresholds(kvStore, todayProvider)
+    private val thresholdHistory = thresholds.history
 
     private val _state = MutableStateFlow(ProgressUiState(today = todayProvider()))
     val state: StateFlow<ProgressUiState> = _state.asStateFlow()
 
-    private var cachedMerged: List<RideSummary> = emptyList()
     private var offerDismissedForCp: Int? = null
 
     fun dispatch(intent: ProgressIntent) {
@@ -98,27 +97,22 @@ class ProgressController(
             val ignored = repo.ignoredExternalIds()
             val hiddenIds = repo.hiddenRideIds()
             val ext = repo.externalRides().filterNot { it.id in ignored }
-            val merged = Merge.mergeRides(own, ext).filterNot { it.id in hiddenIds || it.hidden }
-            cachedMerged = merged
+            val visible = Merge.mergeRides(own, ext)
+                .filterNot { it.hidden || it.id in hiddenIds || it.mergedIds.any { id -> id in hiddenIds } }
 
             val plan = repo.planEntries().filterNot { it.deleted }
             val wellness = repo.wellnessDays(riderId)
             val wellnessByDay = wellness.associateBy { it.day }
 
-            // Seed ThresholdHistory once so subsequent record() calls persist cleanly.
-            if (!thresholdHistory.seeded()) {
-                thresholdHistory.seed(merged, ThresholdValues(ftp = ftp))
-            }
+            thresholds.update(own, ftp)
+            // Every chart counts a ride by its effective load, not only those with power (Capacitor: history.summaries).
+            val merged = CountedRides.withLoad(visible, repo.rideRatings(), thresholds.byDay(ftp), wellnessByDay)
 
             // 1. All-sport PMC + 28-day forecast
             val dailyTss = LinkedHashMap<String, Double>()
             for (s in merged) {
-                val thr = LoadSources.mergeThresholds(thresholdHistory.on(s.day), ThresholdValues(ftp = ftp))
-                val rhr = LoadSources.restingHrOn(s.day, wellnessByDay)
-                val eff = LoadSources.effectiveLoad(s, rating = s.rating, thresholds = thr, restingHr = rhr)
-                if (eff.tss > 0.0) {
-                    dailyTss[s.day] = (dailyTss[s.day] ?: 0.0) + eff.tss
-                }
+                val tss = s.tss ?: 0.0
+                if (tss > 0.0) dailyTss[s.day] = (dailyTss[s.day] ?: 0.0) + tss
             }
 
             val earliestRide = merged.minOfOrNull { it.day }
@@ -149,7 +143,11 @@ class ProgressController(
                 PmcPoint(day = it.day, ctl = it.ctl, atl = it.atl, tsb = it.tsb, isForecast = true)
             }
 
-            val healthPoints = pmcPoints.map { p ->
+            val healthDays = pmcPoints.map { it.day }
+            val smoothDays = Wellness.smoothDays(range.days ?: visiblePmc.size)
+            val hrvSmooth = Wellness.rolling(wellnessByDay, healthDays, smoothDays) { it.hrv }
+            val rhrSmooth = Wellness.rolling(wellnessByDay, healthDays, smoothDays) { it.rhr ?: it.restingHR }
+            val healthPoints = pmcPoints.mapIndexed { i, p ->
                 val w = wellnessByDay[p.day]
                 val hrvRange = if (!p.isForecast) Wellness.hrvRangeOn(wellness, p.day) else null
                 HealthTrendPoint(
@@ -160,6 +158,8 @@ class ProgressController(
                     restingHr = w?.rhr ?: w?.restingHR,
                     sleepHours = (w?.sleepSeconds ?: w?.sleep)?.let { it / 3600.0 },
                     readiness = w?.readiness,
+                    hrvSmooth = if (p.isForecast) null else hrvSmooth[i],
+                    restingHrSmooth = if (p.isForecast) null else rhrSmooth[i],
                 )
             }
 
@@ -194,7 +194,7 @@ class ProgressController(
             }
 
             // 3. Running progress & PBs
-            val lthr = thresholdHistory.on(today).running
+            val lthr = thresholds.byDay(ftp)(today).running
             val thrPace = RunningProgress.estimateThresholdPace(merged, lthr = lthr, today = today)?.pace
             val vdotTrend = RunningProgress.vdotTrend(merged, today = today, weeks = 12)
             val currentVdot = vdotTrend.points.lastOrNull { it.vdot != null }?.vdot
@@ -210,6 +210,7 @@ class ProgressController(
                     loading = false,
                     pmcPoints = pmcPoints,
                     healthPoints = healthPoints,
+                    healthSmoothDays = smoothDays,
                     currentCtl = lastRow.ctl,
                     currentAtl = lastRow.atl,
                     currentTsb = lastRow.tsb,
@@ -243,9 +244,7 @@ class ProgressController(
         if (!fitted.ok) return false
 
         val today = todayProvider()
-        if (!thresholdHistory.seeded()) {
-            thresholdHistory.seed(cachedMerged, ThresholdValues(ftp = currentFtp()))
-        }
+        thresholds.update(repo.ownSummaries(), currentFtp())
         kvStore.putString(ACCEPTED_FTP_KV_KEY, cp.toString())
         kvStore.putString(ACCEPTED_WPRIME_KV_KEY, wp.toString())
         kvStore.putString(ACCEPTED_CP_MODEL_KV_KEY, "accepted")

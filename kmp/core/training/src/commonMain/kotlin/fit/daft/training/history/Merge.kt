@@ -67,20 +67,64 @@ object Merge {
 
     private fun bucket(startMs: Long): Long = floor(startMs.toDouble() / DAY_MS).toLong()
 
+    private fun finite(v: Double?): Double? = v?.takeIf { it.isFinite() }
+
+    /**
+     * A copy with a file has all its numbers from that file; one without takes what it lacks from
+     * the dropped copy (Garmin's list without a power curve, intervals.icu's with one), a load
+     * staying that service's ([RideSummary.loadFrom]).
+     */
+    private fun lendNumbers(kept: RideSummary, x: RideSummary): RideSummary {
+        var out = kept
+        if (finite(out.tss) == null && finite(x.tss) != null) {
+            out = out.copy(
+                tss = x.tss,
+                loadFrom = x.loadFrom ?: (if (hasFile(x)) null else x.source) ?: out.loadFrom,
+                np = finite(out.np) ?: finite(x.np),
+                intensity = finite(out.intensity) ?: finite(x.intensity),
+            )
+        }
+        return out.copy(
+            kj = finite(out.kj) ?: finite(x.kj),
+            avgHr = finite(out.avgHr) ?: finite(x.avgHr),
+            maxHr = finite(out.maxHr) ?: finite(x.maxHr),
+            zoneSeconds = if (out.zoneSeconds.none { it > 0.0 } && x.zoneSeconds.any { it > 0.0 }) x.zoneSeconds else out.zoneSeconds,
+            best = x.best.filterValues { it.isFinite() && it > 0.0 } + out.best,
+        )
+    }
+
+    /** A run's own fields from its file, when the kept copy has none (a run recorded here, Garmin's file dropped). */
+    private fun lendRun(kept: RideSummary, x: RideSummary): RideSummary {
+        if (kept.bestGap.isNotEmpty() || x.bestGap.isEmpty()) return kept
+        return kept.copy(
+            gapSpeed = kept.gapSpeed ?: x.gapSpeed,
+            ngp = kept.ngp ?: x.ngp,
+            bestGap = x.bestGap,
+            bestPace = kept.bestPace.ifEmpty { x.bestPace },
+            bestRunPower = kept.bestRunPower.ifEmpty { x.bestRunPower },
+            runPowerDevice = kept.runPowerDevice ?: x.runPowerDevice,
+            bestEfforts = kept.bestEfforts.ifEmpty { x.bestEfforts },
+            runDecoupling = kept.runDecoupling ?: x.runDecoupling,
+            movingSeconds = kept.movingSeconds ?: x.movingSeconds,
+            dynamics = kept.dynamics ?: x.dynamics,
+            runVersion = kept.runVersion ?: x.runVersion,
+        )
+    }
+
     private fun absorb(winner: RideSummary, loser: RideSummary): RideSummary {
         val mergedIds = (winner.mergedIds + loser.id + loser.mergedIds).distinct().filter { it != winner.id }
-        return winner.copy(
+        val numbers = if (hasFile(winner)) winner else lendNumbers(winner, loser)
+        return lendRun(numbers, loser).copy(
             mergedIds = mergedIds,
             name = winner.name ?: loser.name,
             distance = winner.distance ?: loser.distance,
             elevationGain = winner.elevationGain ?: loser.elevationGain,
-            avgHr = winner.avgHr ?: loser.avgHr,
-            maxHr = winner.maxHr ?: loser.maxHr,
             avgCadence = winner.avgCadence ?: loser.avgCadence,
-            tss = if ((winner.tss ?: 0.0) > 0.0) winner.tss else loser.tss,
             subSport = winner.subSport ?: loser.subSport,
-            notes = winner.notes ?: loser.notes,
+            notes = winner.notes?.takeIf { it.isNotBlank() } ?: loser.notes,
             rating = winner.rating ?: loser.rating,
+            rpe = winner.rpe ?: loser.rpe,
+            workoutId = winner.workoutId ?: loser.workoutId,
         )
     }
 

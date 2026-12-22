@@ -89,19 +89,22 @@ object RiderModel {
         "untrained", "fair", "moderate", "good", "veryGood", "excellent", "exceptional", "worldClass",
     )
 
-    // Coggan W/kg reference thresholds: [5s, 60s, 300s, 1200s]
+    /** The profile's last row is the FTP, not a best over a duration. */
+    const val PROFILE_FTP: Int = 0
+
+    // Lower bounds of each category, W/kg: the CTS classification chart, based on Allen & Coggan's power profile.
     val TABLES: Map<String, Map<Int, DoubleArray>> = mapOf(
         "men" to mapOf(
-            5 to doubleArrayOf(10.0, 12.1, 14.3, 16.4, 18.6, 20.7, 22.9, 25.0),
-            60 to doubleArrayOf(5.8, 6.7, 7.6, 8.5, 9.4, 10.3, 11.2, 12.1),
-            300 to doubleArrayOf(2.5, 3.2, 3.9, 4.6, 5.3, 6.0, 6.7, 7.6),
-            1200 to doubleArrayOf(2.1, 2.7, 3.3, 3.9, 4.5, 5.1, 5.7, 6.4),
+            5 to doubleArrayOf(0.0, 11.0, 12.5, 14.5, 16.5, 18.3, 20.5, 22.0),
+            60 to doubleArrayOf(0.0, 5.3, 6.0, 7.0, 8.1, 9.0, 10.0, 10.9),
+            300 to doubleArrayOf(0.0, 3.0, 3.5, 4.1, 4.7, 5.4, 6.3, 7.1),
+            PROFILE_FTP to doubleArrayOf(0.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.3, 6.0),
         ),
         "women" to mapOf(
-            5 to doubleArrayOf(8.0, 9.7, 11.4, 13.1, 14.8, 16.5, 18.2, 19.9),
-            60 to doubleArrayOf(4.6, 5.3, 6.1, 6.8, 7.5, 8.2, 9.0, 9.7),
-            300 to doubleArrayOf(2.0, 2.6, 3.2, 3.8, 4.4, 5.0, 5.6, 6.4),
-            1200 to doubleArrayOf(1.7, 2.2, 2.7, 3.2, 3.7, 4.2, 4.7, 5.4),
+            5 to doubleArrayOf(0.0, 8.6, 10.1, 11.7, 13.1, 14.9, 16.6, 18.5),
+            60 to doubleArrayOf(0.0, 4.0, 4.6, 5.4, 6.1, 6.9, 7.9, 8.8),
+            300 to doubleArrayOf(0.0, 2.5, 2.9, 3.4, 3.9, 4.5, 5.1, 5.7),
+            PROFILE_FTP to doubleArrayOf(0.0, 2.3, 2.6, 3.1, 3.5, 3.9, 4.7, 5.3),
         ),
     )
 
@@ -184,7 +187,7 @@ object RiderModel {
         } else {
             pts
         }
-        val use = if (filtered.size >= 3) filtered else pts
+        val use = if (filtered.size >= 2) filtered else pts
 
         val xs = use.map { 1.0 / it.seconds }
         val ys = use.map { it.watts }
@@ -264,24 +267,36 @@ object RiderModel {
         return cpDiff > OFFER_CP || wpDiff > OFFER_WPRIME
     }
 
+    /** Where a value sits on a table: the category's index plus how far into it (0-1). */
+    private fun place(wkg: Double, bounds: DoubleArray): Pair<Int, Double> {
+        var i = bounds.lastIndex
+        while (i > 0 && wkg < bounds[i]) i--
+        val frac = if (i < bounds.lastIndex) (wkg - bounds[i]) / (bounds[i + 1] - bounds[i]) else 0.5
+        return i to i + frac.coerceIn(0.0, 1.0)
+    }
+
     fun powerProfile(
         summaries: List<RideSummary>,
         today: String,
         weight: Double? = null,
         table: String = "men",
         days: Int = 90,
+        ftp: Double? = null,
     ): PowerProfileResult {
         val ref = TABLES[table] ?: TABLES.getValue("men")
         val mmp = meanMaximal(summaries, today, days)
-        val labels = mapOf(5 to "5 s", 60 to "1 min", 300 to "5 min", 1200 to "20 min")
-        val bars = listOf(5, 60, 300, 1200).map { sec ->
-            val watts = mmp[sec]?.watts
-            val wkg = if (watts != null && weight != null && weight > 0.0) jsRoundDecimals(watts / weight, 2) else null
-            val thresholds = ref.getValue(sec)
-            val catIdx = if (wkg != null) thresholds.indexOfLast { wkg >= it }.coerceAtLeast(0) else null
-            val cat = catIdx?.let { CATEGORIES[it] }
-            val pct = if (wkg != null) jsRoundDecimals((wkg / thresholds.last()) * 100.0, 1) else null
-            ProfileBar(sec, labels.getValue(sec), watts, wkg, cat, pct)
+        val bars = listOf(5 to "5 s", 60 to "1 min", 300 to "5 min", PROFILE_FTP to "FTP").map { (sec, label) ->
+            val watts = if (sec == PROFILE_FTP) ftp?.takeIf { it.isFinite() && it > 0.0 } else mmp[sec]?.watts
+            val wkg = if (watts != null && weight != null && weight > 0.0) watts / weight else null
+            val at = wkg?.let { place(it, ref.getValue(sec)) }
+            ProfileBar(
+                seconds = sec,
+                label = label,
+                watts = watts,
+                wkg = wkg?.let { jsRoundDecimals(it, 2) },
+                category = at?.let { CATEGORIES[it.first] },
+                pct = at?.let { jsRoundDecimals(it.second / CATEGORIES.size * 100.0, 1) },
+            )
         }
         return PowerProfileResult(if (table == "women") "women" else "men", bars, null)
     }

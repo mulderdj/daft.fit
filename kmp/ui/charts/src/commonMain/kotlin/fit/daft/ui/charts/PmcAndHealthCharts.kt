@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -23,7 +24,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import fit.daft.ui.designsystem.DaftThemeTokens
+import kotlin.math.roundToInt
 
 /** One day of Performance Management Chart data (CTL, ATL, TSB). */
 data class PmcPoint(
@@ -43,6 +46,9 @@ data class HealthTrendPoint(
     val restingHr: Double? = null,
     val sleepHours: Double? = null,
     val readiness: Double? = null,
+    /** Trailing average up to this day, which the lines follow when `smoothDays` is over 1; the read-out keeps the night. */
+    val hrvSmooth: Double? = null,
+    val restingHrSmooth: Double? = null,
 )
 
 /**
@@ -55,6 +61,7 @@ fun PmcAndHealthCharts(
     healthPoints: List<HealthTrendPoint>,
     modifier: Modifier = Modifier,
     cursorState: ChartCursorState = rememberChartCursorState(),
+    healthSmoothDays: Int = 1,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -68,8 +75,21 @@ fun PmcAndHealthCharts(
         HealthTrendChart(
             points = healthPoints,
             cursorState = cursorState,
+            smoothDays = healthSmoothDays,
             modifier = Modifier.fillMaxWidth().height(150.dp),
         )
+        if (healthPoints.any { it.hrv != null || it.restingHr != null }) {
+            val colors = DaftThemeTokens.colors
+            val smooth = if (healthSmoothDays > 1) daftString("hc.avgDays", mapOf("n" to healthSmoothDays)) else daftString("hc.daily")
+            ChartLegend(
+                listOf(
+                    colors.goodFill to "${daftString("training.hrv")} (ms)",
+                    colors.chartHr to daftString("hc.restingBpm"),
+                    colors.goodFill.copy(alpha = 0.3f) to daftString("hc.normalRange"),
+                ),
+            )
+            Text(smooth, fontSize = 11.sp, color = colors.muted)
+        }
     }
 }
 
@@ -198,12 +218,21 @@ fun HealthTrendChart(
     points: List<HealthTrendPoint>,
     modifier: Modifier = Modifier,
     cursorState: ChartCursorState = rememberChartCursorState(),
+    smoothDays: Int = 1,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val measurer = rememberTextMeasurer()
     val hrvL = daftString("training.hrv")
     val rhrL = daftString("training.restingHr")
+    fun hrvLine(p: HealthTrendPoint) = if (smoothDays > 1) p.hrvSmooth else p.hrv
+    fun rhrLine(p: HealthTrendPoint) = if (smoothDays > 1) p.restingHrSmooth else p.restingHr
+    val average = cursorState.activeIndex?.let(points::getOrNull)?.takeIf { smoothDays > 1 }?.let { p ->
+        listOfNotNull(
+            p.hrvSmooth?.let { "$hrvL ${it.roundToInt()} ms" },
+            p.restingHrSmooth?.let { "$rhrL ${it.roundToInt()} bpm" },
+        ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }?.let { daftString("chart.avgLine", mapOf("n" to smoothDays, "what" to it)) }
 
     Canvas(
         modifier = modifier
@@ -229,7 +258,7 @@ fun HealthTrendChart(
         drawDayAxis(measurer, points.map { it.day }, ::xOf, padT + drawH + padB / 2f, colors.muted)
 
         // HRV normal range band + line
-        val hrvVals = points.flatMap { listOfNotNull(it.hrv, it.hrvNormalLow, it.hrvNormalHigh) }
+        val hrvVals = points.flatMap { listOfNotNull(hrvLine(it), it.hrvNormalLow, it.hrvNormalHigh) }
         if (hrvVals.isNotEmpty()) {
             val minH = (hrvVals.minOrNull() ?: 20.0) - 5.0
             val maxH = (hrvVals.maxOrNull() ?: 100.0) + 5.0
@@ -265,22 +294,22 @@ fun HealthTrendChart(
             var started = false
             var count = 0
             points.forEachIndexed { idx, p ->
-                val v = p.hrv ?: return@forEachIndexed
+                val v = hrvLine(p) ?: return@forEachIndexed
                 val x = xOf(idx)
                 val y = yH(v)
                 if (!started) { hrvPath.moveTo(x, y); started = true } else hrvPath.lineTo(x, y)
                 count += 1
             }
             if (count == 1) {
-                val idx = points.indexOfFirst { it.hrv != null }
-                drawCircle(colors.goodFill, radius = 4f, center = Offset(xOf(idx), yH(points[idx].hrv!!)))
+                val idx = points.indexOfFirst { hrvLine(it) != null }
+                drawCircle(colors.goodFill, radius = 4f, center = Offset(xOf(idx), yH(hrvLine(points[idx])!!)))
             } else if (count >= 2) {
                 drawPath(hrvPath, colors.goodFill, style = Stroke(2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
 
         // Resting HR secondary trend
-        val rhrVals = points.mapNotNull { it.restingHr }
+        val rhrVals = points.mapNotNull(::rhrLine)
         if (rhrVals.isNotEmpty()) {
             val minR = rhrVals.minOrNull()!! - 2.0
             val maxR = rhrVals.maxOrNull()!! + 2.0
@@ -293,7 +322,7 @@ fun HealthTrendChart(
             var started = false
             var count = 0
             points.forEachIndexed { idx, pt ->
-                val v = pt.restingHr ?: return@forEachIndexed
+                val v = rhrLine(pt) ?: return@forEachIndexed
                 if (!started) { p.moveTo(xOf(idx), yR(v)); started = true } else p.lineTo(xOf(idx), yR(v))
                 count += 1
             }
@@ -312,6 +341,7 @@ fun HealthTrendChart(
                 p.restingHr?.let { add("$rhrL ${ChartFrame.format(it)} bpm") }
             }
             with(ChartFrame) { label(measurer, parts.joinToString(" · "), padL, padT / 2f, colors.ink, 11f, align = -1) }
+            if (average != null) with(ChartFrame) { label(measurer, average, padL + 2.dp.toPx(), padT + 7.dp.toPx(), colors.muted, 10f, align = -1) }
         }
     }
 }

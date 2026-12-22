@@ -175,6 +175,7 @@ fun ProgressScreen(
                         pmcPoints = state.pmcPoints,
                         healthPoints = state.healthPoints,
                         cursorState = sharedCursor,
+                        healthSmoothDays = state.healthSmoothDays,
                     )
                 }
             }

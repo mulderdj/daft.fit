@@ -66,6 +66,7 @@ object LoadSources {
         )
 
     fun tssOrigin(summary: RideSummary): String {
+        summary.loadFrom?.let { return it }
         if ((summary.source == "garmin" || summary.source == "intervals") && summary.hasFit != true) {
             return summary.source
         }

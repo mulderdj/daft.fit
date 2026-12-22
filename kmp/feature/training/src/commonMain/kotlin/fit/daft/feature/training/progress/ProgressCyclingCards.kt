@@ -204,7 +204,7 @@ internal fun ZonesCard(data: CyclingCardsData) {
             )
             if (data.intensity != "none") {
                 Text(
-                    "${daftString("pc.patternLead")} ${daftString("kmp.intensity.${data.intensity}")}",
+                    "${daftString("pc.patternLead")} ${daftString("int.${data.intensity}")}",
                     fontSize = 12.sp, color = colors.muted, modifier = Modifier.padding(top = 4.dp),
                 )
             }
