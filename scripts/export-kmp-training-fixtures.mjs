@@ -566,6 +566,21 @@ const lastPmc = loadSeries[loadSeries.length - 1];
 const forecastOut = forecast(lastPmc, plannedByDay, '2026-04-05', 28);
 const raceForecastOut = raceForecast({ today: '2026-04-05', now: lastPmc, plannedByDay, plan: pmcPlan, locale: 'en' });
 const rate = rampRate(loadSeries);
+// race-day form over fitness, plan coverage, priority and distance to the goal
+const raceForecastCases = [];
+for (const now of [{ ctl: 60, atl: 85, tsb: -25 }, { ctl: 45, atl: 20, tsb: 25 }, { ctl: 3, atl: 2, tsb: 1 }]) {
+    for (const goals of [[['A', 1]], [['B', 2]], [['B', 10]], [['A', 21]], [['A', 60], ['B', 30], ['C', 12]], [['A', 0]], [['A', 120]], [['C', 5]]]) {
+        for (const covered of [false, true]) {
+            const today = '2026-04-05';
+            const dayIn = (n) => new Date(Date.parse(`${today}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+            const planned = covered ? { [dayIn(1)]: 70, [dayIn(3)]: 110, [dayIn(6)]: 150, [dayIn(9)]: 60 } : {};
+            const plan = goals.map(([priority, n]) => ({ id: `g${priority}${n}`, day: dayIn(n), kind: 'event', event: { name: `Goal ${priority}`, priority, targetDurationS: 7200 } }));
+            const rf = raceForecast({ today, now, plannedByDay: new Map(Object.entries(planned)), plan, locale: 'en' });
+            const flat = (g) => (g ? { ...g, forecastByDay: Object.fromEntries(g.forecastByDay) } : null);
+            raceForecastCases.push({ now, planned, plan, result: rf ? { ...flat(rf), tuneUp: flat(rf.tuneUp) } : null });
+        }
+    }
+}
 const summaryOut = rideSummary(rideSamples, {
     id: 'sum-1',
     start: baseMs,
@@ -589,6 +604,7 @@ const trainingLoadSection = {
     pmc: loadSeries,
     forecast: forecastOut,
     raceForecast: raceForecastOut,
+    raceForecastCases,
     rampRate: rate,
     rampStatus: rampStatus(rate, 'en'),
     formLabels: [-35, -15, -5, 5, 20].map((tsb) => ({ tsb, label: formLabel(tsb, 'en') })),

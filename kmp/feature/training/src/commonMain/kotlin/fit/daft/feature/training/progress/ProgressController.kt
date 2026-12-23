@@ -112,7 +112,7 @@ class ProgressController(
             // Every chart counts a ride by its effective load, not only those with power (Capacitor: history.summaries).
             val merged = CountedRides.withLoad(visible, repo.rideRatings(), thresholds.byDay(ftp), wellnessByDay)
 
-            // 1. All-sport PMC + 28-day forecast
+            // 1. All-sport PMC + forecast of 28 days, or up to a goal within 6 weeks
             val dailyTss = LinkedHashMap<String, Double>()
             for (s in merged) {
                 val tss = s.tss ?: 0.0
@@ -139,7 +139,12 @@ class ProgressController(
                     }
                 }
             }
-            val forecastRows = Load.forecast(lastRow, plannedByDay, today, days = 28)
+            val race = Load.raceForecast(today, lastRow, plannedByDay, plan)
+            val goal = race?.primary?.takeIf { it.daysToGoal in 1..MAX_GOAL_CHART_DAYS }
+            val forecastRows = Load.forecast(
+                lastRow, goal?.forecastByDay.orEmpty() + plannedByDay, today,
+                days = maxOf(AHEAD_DAYS, goal?.daysToGoal ?: 0),
+            )
 
             val pmcPoints = visiblePmc.map {
                 PmcPoint(day = it.day, ctl = it.ctl, atl = it.atl, tsb = it.tsb, isForecast = false)
@@ -224,7 +229,9 @@ class ProgressController(
                     currentAtl = lastRow.atl,
                     currentTsb = lastRow.tsb,
                     formLabel = Load.formLabel(lastRow.tsb),
-                    rampRate = Load.rampRate(fullPmc),
+                    rampRate = Load.rampRate(fullPmc.filter { r -> earliestRide != null && r.day >= earliestRide }),
+                    raceForecast = race,
+                    planEnd = pmcPoints.lastOrNull()?.takeIf { plannedByDay.isNotEmpty() },
                     curve90Day = curve90,
                     allTimeCurve = curveAll,
                     cpModelOverlay = cpOverlay,
@@ -291,6 +298,8 @@ class ProgressController(
     }
 
     companion object {
+        const val AHEAD_DAYS: Int = 28
+        const val MAX_GOAL_CHART_DAYS: Int = 42
         const val ACCEPTED_FTP_KV_KEY: String = "daft.rider.ftp"
         const val ACCEPTED_WPRIME_KV_KEY: String = "daft.rider.wprime"
         const val ACCEPTED_CP_MODEL_KV_KEY: String = "daft.rider.cpModel.status"

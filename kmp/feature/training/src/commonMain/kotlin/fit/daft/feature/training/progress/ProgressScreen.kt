@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import fit.daft.feature.training.TrainingConverters
+import fit.daft.training.history.Load
 import fit.daft.ui.charts.ChartCursorState
 import fit.daft.ui.charts.HealthTrendPanel
 import fit.daft.ui.charts.PmcChart
@@ -61,6 +62,8 @@ fun ProgressScreen(
     onIntent: (ProgressIntent) -> Unit,
     /** Slot before the page title: the app shell puts the photo pill (opens You) here. */
     headerLeading: (@Composable () -> Unit)? = null,
+    /** Opens a goal's day in Plan. */
+    onOpenDay: ((day: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -166,7 +169,7 @@ fun ProgressScreen(
                         DaftMetricTile(
                             "TSB",
                             TrainingConverters.formatOneDec(state.currentTsb),
-                            subtext = state.formLabel.ifBlank { null },
+                            subtext = if (state.formLabel.isBlank()) null else daftString(Load.formLabelKey(state.currentTsb)),
                             modifier = Modifier.weight(1f),
                             accentColor = if (state.currentTsb >= 0) colors.good else colors.warn,
                         )
@@ -177,6 +180,7 @@ fun ProgressScreen(
                         cursorState = formCursor,
                         modifier = Modifier.fillMaxWidth().height(180.dp),
                     )
+                    FormOutlook(state, onOpenDay)
                 }
             }
             if (showLoad && topic != ProgressTopic.LOAD) item("health") {
