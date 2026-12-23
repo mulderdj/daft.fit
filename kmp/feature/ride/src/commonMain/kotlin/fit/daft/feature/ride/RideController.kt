@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -124,6 +125,9 @@ class RideController(
     private val clockMs: () -> Long = { 0L },
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false },
 ) {
+    /** The messages in the rider's language. */
+    var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
+
     private val initialKind = ActivityKind.fromWire(kvStore.getString(ACTIVITY_KIND_KV_KEY)) ?: ActivityKind.RIDE_INDOOR
     private val watch = SessionWatch(ftp = ftp, activityKind = initialKind)
     private var wprime: Double = wprime
@@ -1072,7 +1076,7 @@ class RideController(
             scope.launch { onRideSaved(activityId) }
             activityId
         } catch (t: Throwable) {
-            _state.update { it.copy(errorMessage = "Failed to save ride: ${t.message}", showFinishDialog = false) }
+            _state.update { it.copy(errorMessage = text("kmp.ride.saveFailed", mapOf("why" to t.message)), showFinishDialog = false) }
             null
         }
     }

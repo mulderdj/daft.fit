@@ -1,5 +1,6 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.training.model.Sports
 import fit.daft.training.analysis.RunAnalysis
 import fit.daft.training.history.Gear
@@ -57,6 +58,9 @@ class FeedController(
     private val clockMs: () -> Long = { 0L },
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false },
 ) {
+    /** The messages in the rider's language. */
+    var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
+
     private val thresholds = RiderThresholds(kvStore, todayProvider)
     private val previewCache = HashMap<String, RidePreview.RidePreviewData>()
 
@@ -182,7 +186,7 @@ class FeedController(
             }
             applyFilters()
         } catch (t: Throwable) {
-            _state.update { it.copy(loading = false, errorMessage = "Failed to load feed: ${t.message}") }
+            _state.update { it.copy(loading = false, errorMessage = text("kmp.load.failed", mapOf("why" to t.message))) }
         }
     }
 

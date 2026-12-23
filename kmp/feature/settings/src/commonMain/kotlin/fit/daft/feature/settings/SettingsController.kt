@@ -268,7 +268,7 @@ class SettingsController(
             SettingsIntent.OpenCreateAiGrantDialog -> _state.update { it.copy(showCreateAiGrantDialog = true) }
             SettingsIntent.DismissCreateAiGrantDialog -> _state.update { it.copy(showCreateAiGrantDialog = false) }
             is SettingsIntent.CreateAiGrant -> createAiGrant(intent.name, intent.scopes)
-            SettingsIntent.DismissOneTimeAiToken -> _state.update { it.copy(oneTimeAiToken = null, showCreateAiGrantDialog = false) }
+            SettingsIntent.DismissOneTimeAiToken -> _state.update { it.copy(oneTimeAiToken = null, aiConnectCommand = null, showCreateAiGrantDialog = false) }
             is SettingsIntent.RevokeAiGrant -> revokeAiGrant(intent.id)
 
             is SettingsIntent.UpdateBackgroundSettings -> {
@@ -470,6 +470,7 @@ class SettingsController(
                     it.copy(
                         aiGrants = store.list(riderId),
                         oneTimeAiToken = created.oneTimeToken,
+                        aiConnectCommand = store.connectCommand(created.oneTimeToken),
                         showCreateAiGrantDialog = true,
                         errorMessage = null,
                         statusMessage = tr("kmp.settings.aiCreated"),
@@ -488,6 +489,7 @@ class SettingsController(
             it.copy(
                 aiGrants = store.list(riderId),
                 oneTimeAiToken = null,
+                aiConnectCommand = null,
                 statusMessage = tr("kmp.settings.aiRevoked"),
             )
         }

@@ -1,5 +1,6 @@
 package fit.daft.desktop
 
+import fit.daft.ai.bridge.AiEndpoint
 import fit.daft.ai.bridge.AiGate
 import fit.daft.ai.bridge.AiSocketBridge
 import fit.daft.ai.coach.CoachContract
@@ -11,7 +12,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
 
 /**
  * In-process coroutine timer for background sync and backups while the desktop app runs
@@ -60,14 +60,11 @@ class DesktopBackgroundTimer(
 }
 
 /**
- * Local AI coach socket (Linux Unix domain socket, Java 21). Each tool call is checked against
+ * Local AI coach door (a Unix socket on Linux and macOS, a named pipe on Windows). Each tool call is checked against
  * the grant's scopes by [AiGate] and answered from the active rider's own database only.
  */
 object DesktopAiBridge {
-    fun isSupportedOs(): Boolean = System.getProperty("os.name").orEmpty().lowercase().contains("linux")
-
-    fun create(container: AppContainer, services: DesktopPlatformServices): AiSocketBridge? {
-        if (!isSupportedOs()) return null
+    fun create(container: AppContainer, services: DesktopPlatformServices): AiSocketBridge {
         val gate = AiGate(
             grants = services.aiGrants,
             ask = { tool, args, scopes, rider ->
@@ -80,6 +77,8 @@ object DesktopAiBridge {
                 }
             },
         )
-        return AiSocketBridge(dataDir = File(services.dataDir, "ai").toPath(), gate = gate)
+        val dataDir = services.dataDir.toPath()
+        runCatching { DesktopAiBridge::class.java.getResourceAsStream("/daft-mcp.mjs")?.use { AiEndpoint.installMcp(dataDir, it.readBytes()) } }
+        return AiSocketBridge(dataDir = dataDir, gate = gate)
     }
 }

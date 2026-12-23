@@ -1,5 +1,6 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.training.model.RideSummary
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RiderModelStore
@@ -46,6 +47,9 @@ class ProgressController(
     /** The FTP, or the CP and W′ that W′bal uses, changed here. */
     private val onAthleteChanged: () -> Unit = {},
 ) {
+    /** The messages in the rider's language. */
+    var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
+
     private val thresholds = RiderThresholds(kvStore, todayProvider)
     private val thresholdHistory = thresholds.history
 
@@ -235,7 +239,7 @@ class ProgressController(
                 )
             }
         } catch (t: Throwable) {
-            _state.update { it.copy(loading = false, errorMessage = "Failed to load progress: ${t.message}") }
+            _state.update { it.copy(loading = false, errorMessage = text("kmp.load.failed", mapOf("why" to t.message))) }
         }
     }
 
@@ -280,7 +284,7 @@ class ProgressController(
             now = clockMs(),
         )
         repo.upsertWellnessDay(merged)
-        _state.update { it.copy(showWellnessDialog = false, statusMessage = "Saved wellness for ${input.day}") }
+        _state.update { it.copy(showWellnessDialog = false, statusMessage = text("kmp.progress.wellnessSaved", mapOf("day" to input.day.split("-").reversed().joinToString("/") { p -> p.trimStart('0') }))) }
         refresh()
     }
 

@@ -1,5 +1,6 @@
 package fit.daft.feature.training.plan
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.ui.charts.CourseProfilePoint
 import fit.daft.training.model.ThresholdValues
 import fit.daft.training.history.RiderThresholds
@@ -51,6 +52,9 @@ class PlanController(
     /** The rider's own workouts and routes with the built-in ones, for Ride's picker. */
     private val onLibraryChanged: (List<Workout>) -> Unit = {},
 ) {
+    /** The messages in the rider's language. */
+    var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
+
     private val builtIns: List<Workout> = BuiltInWorkouts.all()
     private val _state = MutableStateFlow(
         PlanUiState(
@@ -203,7 +207,7 @@ class PlanController(
             }
             applyLibraryFilters()
         } catch (t: Throwable) {
-            _state.update { it.copy(loading = false, errorMessage = "Failed to load plan: ${t.message}") }
+            _state.update { it.copy(loading = false, errorMessage = text("kmp.load.failed", mapOf("why" to t.message))) }
         }
     }
 
@@ -325,7 +329,7 @@ class PlanController(
         }.getOrNull()
 
         if (parsed == null) {
-            _state.update { it.copy(errorMessage = "Could not parse workout file: $fileName") }
+            _state.update { it.copy(errorMessage = text("kmp.file.unreadable", mapOf("file" to fileName))) }
             return null
         }
         // The file's own id may be taken by another workout: an imported one is always new.

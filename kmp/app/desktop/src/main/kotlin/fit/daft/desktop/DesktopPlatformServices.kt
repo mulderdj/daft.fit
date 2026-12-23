@@ -204,7 +204,7 @@ class DesktopPlatformServices(
     override fun wakeLock(): PlatformWakeLock? = PlatformWakeLocks.create()
 
     override fun httpClient(): HttpClient = HttpClient(OkHttp) { followRedirects = false }
-    override val aiGrantStore: AiAccessGrantStore = DesktopAiAccessGrantStore(aiGrants)
+    override val aiGrantStore: AiAccessGrantStore = DesktopAiAccessGrantStore(aiGrants, dataDir.toPath())
     override val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport) = { pin -> PinnedWssClient().connect(pin) }
     override fun freeSpace(): Long? = dataDir.usableSpace.takeIf { it > 0 }
     override val deviceName: String = "DAFT.fit on ${System.getProperty("os.name") ?: "desktop"}"

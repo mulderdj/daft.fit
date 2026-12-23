@@ -96,7 +96,7 @@ class SettingsRenderSmokeTest {
         val dialogs: List<@Composable () -> Unit> = listOf(
             { RecoverAccountDialogContent(onDismiss = {}, onConfirm = { _, _ -> }) },
             { AiGrantRevealDialogContent(oneTimeToken = null, onCreate = { _, _ -> }, onDismiss = {}) },
-            { AiGrantRevealDialogContent(oneTimeToken = "dft_preview_one_time_token_1234567890", onCreate = { _, _ -> }, onDismiss = {}) },
+            { AiGrantRevealDialogContent(oneTimeToken = "dft_preview_one_time_token_1234567890", onCreate = { _, _ -> }, onDismiss = {}, connectCommand = "claude mcp add daft-fit -e DAFT_MCP_TOKEN=dft_preview_one_time_token_1234567890 -- node \"/home/me/daft-mcp.mjs\"") },
             { EquipmentContent(gear, {}) },
             { EquipmentContent(gear, {}, editing = "bike") },
             { EquipmentContent(gear, {}, editing = "s1") },

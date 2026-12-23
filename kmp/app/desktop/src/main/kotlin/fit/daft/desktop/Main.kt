@@ -129,12 +129,12 @@ fun main(args: Array<String>) {
             for (link in launch.deepLinks) container.handleDeepLink(link)
             for (file in launch.files) container.openFile(file.name, file.readBytes())
             timer.start(container.appScope)
-            runCatching { aiBridge?.start() }
+            runCatching { aiBridge.start() }
         }
         Window(
             onCloseRequest = {
                 timer.stop()
-                runCatching { aiBridge?.stop() }
+                runCatching { aiBridge.stop() }
                 services.notifications.close()
                 container.close()
                 exitApplication()

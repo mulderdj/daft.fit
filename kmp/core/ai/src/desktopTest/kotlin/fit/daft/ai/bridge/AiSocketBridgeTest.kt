@@ -101,11 +101,11 @@ class AiSocketBridgeTest {
 
         val bridge = AiSocketBridge(dataDir = dataDir, gate = gate, maxRequestBytes = 4096)
         bridge.start()
-        val sockPath = assertNotNull(bridge.address)
+        val sockPath = Path.of(assertNotNull(bridge.address))
         try {
             assertTrue(bridge.isListening())
             assertTrue(Files.exists(AiEndpoint.endpointFile(dataDir)))
-            assertEquals(sockPath, AiEndpoint.readEndpoint(dataDir))
+            assertEquals(bridge.address, AiEndpoint.readEndpoint(dataDir))
 
             // Verify POSIX 0600 permissions on endpoint.json, ai-access.json, and bridge.sock
             val epPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(AiEndpoint.endpointFile(dataDir)))
@@ -191,5 +191,26 @@ class AiSocketBridgeTest {
         assertFalse(bridge.isListening())
         assertFalse(Files.exists(AiEndpoint.endpointFile(dataDir)), "endpoint.json should be removed on stop()")
         assertFalse(Files.exists(sockPath), "bridge.sock should be removed on stop()")
+    }
+
+    @Test
+    fun aSilentAiAppIsHungUpOnAndTheMcpServerIsPutInTheDataFolder() {
+        val dataDir = Files.createTempDirectory("daft-ai-quiet-")
+        val gate = AiGate(grants = AiGrants(dataDir.resolve("ai").resolve("ai-access.json")), ask = { _, _, _, _ -> buildJsonObject {} })
+        val bridge = AiSocketBridge(dataDir = dataDir, gate = gate, askTimeoutMs = 200)
+        bridge.start()
+        try {
+            SocketChannel.open(StandardProtocolFamily.UNIX).use { ch ->
+                ch.connect(UnixDomainSocketAddress.of(assertNotNull(bridge.address)))
+                assertEquals(-1, ch.read(ByteBuffer.allocate(16)), "closed without an answer")
+            }
+        } finally {
+            bridge.stop()
+        }
+
+        val file = AiEndpoint.installMcp(dataDir, "one".encodeToByteArray())
+        AiEndpoint.installMcp(dataDir, "two".encodeToByteArray())
+        assertEquals("two", Files.readString(file))
+        assertEquals(dataDir.resolve("ai/daft-mcp.mjs"), file)
     }
 }

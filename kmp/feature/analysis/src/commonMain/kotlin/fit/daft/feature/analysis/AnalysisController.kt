@@ -69,6 +69,9 @@ class AnalysisController(
     private val kv: KeyValueStore,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
+    /** The messages in the rider's language. */
+    var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = false
@@ -179,7 +182,7 @@ class AnalysisController(
             problem = result.problem ?: problem
         }
         problem?.let { fetchProblems[rideId] = it }
-        _state.update { it.copy(statusMessage = problem?.let { p -> "No activity file: $p" }) }
+        _state.update { it.copy(statusMessage = problem?.let { p -> text("kmp.file.problem", mapOf("why" to p)) }) }
     }
 
     /**
@@ -341,10 +344,10 @@ class AnalysisController(
                     statusMessage = when {
                         rawFitBytes != null -> null
                         // Nothing to ask (a Strava copy on intervals.icu, or an import without its file): say so.
-                        fileSources.isEmpty() -> "No activity file: no connected service has one for this activity. Import its .fit from the Feed to see the analysis."
+                        fileSources.isEmpty() -> text("kmp.file.none", emptyMap())
                         fileFetcher == null -> null
-                        rideId !in fetchTried -> "Getting the activity file…"
-                        else -> fetchProblems[rideId]?.let { "No activity file: $it" }
+                        rideId !in fetchTried -> text("kmp.file.getting", emptyMap())
+                        else -> fetchProblems[rideId]?.let { text("kmp.file.problem", mapOf("why" to it)) }
                     },
                 )
                 if (fileSources.isNotEmpty() && rawFitBytes == null) fetchMissingFile(rideId, fileSources)
@@ -381,7 +384,7 @@ class AnalysisController(
             _state.update {
                 it.copy(
                     isLoading = false,
-                    errorMessage = t.message ?: "Failed to load ride analysis",
+                    errorMessage = t.message ?: text("views.analysisFailed", emptyMap()),
                 )
             }
         }
@@ -765,7 +768,7 @@ class AnalysisController(
                 rpe = clampedRpe,
                 feelRating = clampedFeel,
                 summary = updatedSummary ?: it.summary?.copy(rpe = clampedRpe, rating = clampedFeel),
-                statusMessage = "Rating saved",
+                statusMessage = text("kmp.analysis.ratingSaved", emptyMap()),
             )
         }
     }
@@ -790,7 +793,7 @@ class AnalysisController(
                 riderNotes = normalized.orEmpty(),
                 summary = updatedSummary ?: it.summary?.copy(notes = normalized),
                 aiNotes = updatedSummary?.aiNotes ?: it.aiNotes,
-                statusMessage = "Notes saved",
+                statusMessage = text("rnotes.saved", emptyMap()),
             )
         }
     }
@@ -940,14 +943,14 @@ class AnalysisController(
             )
 
             load(prevSummary.id)
-            _state.update { it.copy(statusMessage = "Activity cropped") }
+            _state.update { it.copy(statusMessage = text("rcrop.saved", emptyMap())) }
         } catch (t: Throwable) {
             _state.update {
                 it.copy(
                     crop = it.crop.copy(
                         isApplying = false,
                         confirmingOverwrite = false,
-                        validationError = t.message ?: "Failed to crop activity",
+                        validationError = t.message ?: text("views.analysisFailed", emptyMap()),
                     ),
                 )
             }
@@ -1056,7 +1059,7 @@ class AnalysisController(
         cachedDecoded = null
         analyse = null
         cachedTimeline = null
-        _state.update { it.copy(deleted = true, statusMessage = "Ride deleted") }
+        _state.update { it.copy(deleted = true, statusMessage = text("rpg.deleted", mapOf("kind" to text(if (it.isRun) "rpg.noun.run" else "rpg.noun.ride", emptyMap()).replaceFirstChar { c -> c.uppercase() }))) }
     }
 
     /** The GPS track with what was measured at each point, for the Route map's colouring and zoom view. */

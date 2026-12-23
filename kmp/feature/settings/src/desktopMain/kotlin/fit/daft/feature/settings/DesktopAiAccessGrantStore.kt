@@ -1,12 +1,15 @@
 package fit.daft.feature.settings
 
+import fit.daft.ai.bridge.AiEndpoint
+import java.nio.file.Path
 import fit.daft.ai.bridge.AiGrants
 
 /**
- * Desktop JVM adapter over `:core:ai`'s Unix-socket [AiGrants] SHA-256 grant store.
+ * Desktop JVM adapter over `:core:ai`'s [AiGrants] SHA-256 grant store.
  */
 class DesktopAiAccessGrantStore(
     private val grants: AiGrants,
+    private val dataDir: Path? = null,
 ) : AiAccessGrantStore {
     override val isAvailable: Boolean = true
 
@@ -39,4 +42,9 @@ class DesktopAiAccessGrantStore(
     }
 
     override fun revoke(id: String, rider: String): Boolean = grants.revoke(id, rider)
+
+    override fun connectCommand(token: String): String? = dataDir?.let {
+        val dir = it.toAbsolutePath().normalize()
+        "claude mcp add daft-fit -e DAFT_MCP_TOKEN=$token -e \"DAFT_DATA_DIR=$dir\" -- node \"${AiEndpoint.mcpFile(dir)}\""
+    }
 }

@@ -122,6 +122,8 @@ data class SettingsUiState(
     val aiGrants: List<AiAccessGrant> = emptyList(),
     val showCreateAiGrantDialog: Boolean = false,
     val oneTimeAiToken: String? = null,
+    /** Gives Claude Code the access of [oneTimeAiToken]. */
+    val aiConnectCommand: String? = null,
     // Background
     val bgSettings: BgSettings = BgSettings(),
     val notify: NotifySettings = NotifySettings(),

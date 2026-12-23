@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.ui.designsystem.DaftDialog
 import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.ui.designsystem.DaftFold
 import fit.daft.ui.designsystem.DaftQrMatrix
@@ -168,6 +169,7 @@ fun SettingsContent(
     if (state.showCreateAiGrantDialog || state.oneTimeAiToken != null) {
         AiGrantRevealDialog(
             oneTimeToken = state.oneTimeAiToken,
+            connectCommand = state.aiConnectCommand,
             onCreate = { name, scopes -> onIntent(SettingsIntent.CreateAiGrant(name, scopes)) },
             onDismiss = {
                 if (state.oneTimeAiToken != null) {
@@ -475,18 +477,33 @@ private fun ConnectorsAndAiSection(
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    var removing by remember { mutableStateOf<AiAccessGrant?>(null) }
+    removing?.let { grant ->
+        DaftDialog(
+            title = daftString("aiAccess.removeTitle"),
+            onDismissRequest = { removing = null },
+            confirmLabel = daftString("aiAccess.remove"),
+            onConfirm = {
+                removing = null
+                onIntent(SettingsIntent.RevokeAiGrant(grant.id))
+            },
+            dismissLabel = daftString("common.cancel"),
+            confirmDestructive = true,
+        ) { Text(daftString("aiAccess.removeMessage", mapOf("name" to grant.name)), color = colors.ink) }
+    }
     GarminCard(state.garmin, onIntent)
     IntervalsCard(state.intervals, onIntent)
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
-                title = daftString("kmp.settings.localAiAccessMcp"),
+                title = daftString("aiAccess.title"),
                 trailing = {
                     if (state.aiAccessAvailable) {
-                        DaftPillToggle(daftString("kmp.settings.newGrant"), false, { onIntent(SettingsIntent.OpenCreateAiGrantDialog) }, icon = DaftIcons.Add)
+                        DaftPillToggle(daftString("aiAccess.newKey"), false, { onIntent(SettingsIntent.OpenCreateAiGrantDialog) }, icon = DaftIcons.Add)
                     }
                 },
             )
+            if (state.aiAccessAvailable) Text(daftString("aiAccess.note"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
             if (!state.aiAccessAvailable) {
                 Text(
                     text = daftString("kmp.settings.localUnixSocketAi"),
@@ -494,7 +511,7 @@ private fun ConnectorsAndAiSection(
                     color = colors.muted,
                 )
             } else if (state.aiGrants.isEmpty()) {
-                Text(daftString("kmp.settings.noActiveAiGrants"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                Text(daftString("aiAccess.none"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
             } else {
                 state.aiGrants.forEachIndexed { idx, grant ->
                     Row(
@@ -511,11 +528,11 @@ private fun ConnectorsAndAiSection(
                             )
                         }
                         OutlinedButton(
-                            onClick = { onIntent(SettingsIntent.RevokeAiGrant(grant.id)) },
+                            onClick = { removing = grant },
                             shape = shape,
                             border = BorderStroke(1.dp, colors.danger),
                         ) {
-                            Text(daftString("computers.revoke"), color = colors.danger)
+                            Text(daftString("aiAccess.remove"), color = colors.danger)
                         }
                     }
                     if (idx < state.aiGrants.lastIndex) HorizontalDivider(color = colors.line)

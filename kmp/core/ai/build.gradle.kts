@@ -33,6 +33,10 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
 
+        getByName("desktopMain").dependencies {
+            implementation(libs.jna.platform)
+        }
+
         getByName("desktopTest").dependencies {
             implementation(libs.junit)
             implementation(libs.kotlinx.coroutines.test)

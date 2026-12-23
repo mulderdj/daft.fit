@@ -932,6 +932,12 @@ class RiderScope internal constructor(
     }
 
     init {
+        val words = { key: String, params: Map<String, Any?> -> DaftStrings.t(key, params, localeController.locale) }
+        ride.text = words
+        feed.text = words
+        plan.text = words
+        progress.text = words
+        analysis.text = words
         rideDay.start()
         circlesUi.onMentions = { found -> circleNews.mentioned(found, inView) { circlesUi.titleOf(it.post) } }
         scope.launch {

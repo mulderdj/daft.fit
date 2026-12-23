@@ -1,5 +1,9 @@
 package fit.daft.feature.settings
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -135,6 +139,7 @@ fun RecoverAccountDialogContent(
 @Composable
 fun AiGrantRevealDialog(
     oneTimeToken: String?,
+    connectCommand: String?,
     onCreate: (name: String, scopes: List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -143,6 +148,7 @@ fun AiGrantRevealDialog(
             oneTimeToken = oneTimeToken,
             onCreate = onCreate,
             onDismiss = onDismiss,
+            connectCommand = connectCommand,
         )
     }
 }
@@ -154,6 +160,7 @@ fun AiGrantRevealDialogContent(
     onCreate: (name: String, scopes: List<String>) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    connectCommand: String? = null,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
@@ -171,24 +178,17 @@ fun AiGrantRevealDialogContent(
             verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
         ) {
             if (oneTimeToken != null) {
-                Text(daftString("kmp.settings.oneTimeAiToken"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(daftString("aiAccess.newKey"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 Text(
-                    text = daftString("kmp.settings.copyThisBearerToken"),
+                    text = daftString("aiAccess.copyNow"),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.warnFill,
                 )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors.recessed, shape)
-                        .border(1.dp, colors.accent, shape)
-                        .padding(DaftThemeTokens.spacing.s3),
-                ) {
-                    Text(
-                        text = oneTimeToken,
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                        color = colors.ink,
-                    )
+                CopyBox(oneTimeToken)
+                Text(daftString("aiAccess.useAs"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                if (connectCommand != null) {
+                    Text(daftString("kmp.ai.claudeCode"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    CopyBox(connectCommand)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Button(
@@ -196,18 +196,18 @@ fun AiGrantRevealDialogContent(
                         shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
-                        Text(daftString("kmp.settings.doneClearToken"))
+                        Text(daftString("aiAccess.done"))
                     }
                 }
             } else {
-                Text(daftString("kmp.settings.createAiAccessGrant"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(daftString("aiAccess.newKey"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text(daftString("kmp.settings.clientName")) },
-                    placeholder = { Text("e.g. Local Coach MCP", color = colors.muted) },
+                    label = { Text(daftString("aiAccess.name")) },
+                    placeholder = { Text(daftString("aiAccess.namePlaceholder"), color = colors.muted) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.ink,
                         unfocusedTextColor = colors.ink,
@@ -239,10 +239,31 @@ fun AiGrantRevealDialogContent(
                         shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
-                        Text(daftString("kmp.settings.createGrant"))
+                        Text(daftString("aiAccess.create"))
                     }
                 }
             }
+        }
+    }
+}
+
+/** A text to take along, with its Copy button. */
+@Composable
+private fun CopyBox(text: String) {
+    val colors = DaftThemeTokens.colors
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(text) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.recessed, shape)
+            .border(1.dp, colors.accent, shape)
+            .padding(DaftThemeTokens.spacing.s3),
+    ) {
+        Text(text = text, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+        TextButton(onClick = { clipboard.setText(AnnotatedString(text)); copied = true }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
+            Text(daftString(if (copied) "aiAccess.copied" else "aiAccess.copy"), color = colors.accent)
         }
     }
 }
