@@ -167,7 +167,7 @@ internal fun ModelCard(state: ProgressUiState, onIntent: (ProgressIntent) -> Uni
         val m = state.riderModel ?: run { Empty(daftString("mc.working")); return@ProgressCard }
         val fit = m.fitted
         if (fit.ok) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Fact("CP", "${fit.cp} W")
                 Fact("W′", kj(fit.wprime!!.toDouble()))
                 Fact(daftString("training.fit"), "R² ${fmt(fit.r2 ?: 0.0, 3)}", daftString("mc.fitTitle"))

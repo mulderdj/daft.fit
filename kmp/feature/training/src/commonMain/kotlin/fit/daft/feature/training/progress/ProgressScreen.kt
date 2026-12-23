@@ -248,7 +248,7 @@ private fun FormCard(state: ProgressUiState, cursor: ChartCursorState, onIntent:
     val colors = DaftThemeTokens.colors
     DaftCard {
         CardHead(daftString("training.form"), state.range) { onIntent(ProgressIntent.SetRange(it)) }
-        FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Fact(daftString("training.fitness"), "${state.currentCtl.roundToInt()}")
             Fact(daftString("training.fatigue"), "${state.currentAtl.roundToInt()}")
             Fact(daftString("training.form"), Load.signed(state.currentTsb), if (state.formLabel.isBlank()) null else daftString(Load.formLabelKey(state.currentTsb)))

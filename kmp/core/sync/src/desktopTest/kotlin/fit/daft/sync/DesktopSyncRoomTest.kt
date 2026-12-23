@@ -1,5 +1,7 @@
 package fit.daft.sync
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
@@ -16,7 +18,8 @@ class DesktopSyncRoomTest {
 
     @Test
     fun liveBeaconDefaultsOffPublishesDirectlyAndStopsOnRideEnd() = runTest {
-        SyncRoomSuites.liveBeaconDefaultsOffPublishesDirectlyAndStopsOnRideEnd()
+        // the relay client reads on its own threads: real time, or its answer always comes "too late"
+        withContext(Dispatchers.Default) { SyncRoomSuites.liveBeaconDefaultsOffPublishesDirectlyAndStopsOnRideEnd() }
     }
 
     @Test
