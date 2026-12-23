@@ -8,6 +8,13 @@ package fit.daft.ui.designsystem.i18n
 internal object LocaleKmp {
     val en: Map<String, String> by lazy {
         mapOf(
+            "kmp.ch.phoneOld" to "Update the app on your phone to publish this from here.",
+            "kmp.social.circle" to "Circle",
+            "kmp.social.reason" to "Reason",
+            "kmp.social.access" to "Access",
+            "kmp.social.owner" to "Owner",
+            "kmp.social.servers" to "Servers",
+            "kmp.social.previewOnly" to "Nothing is joined or paired until you confirm.",
             "kmp.social.leaveCircle" to "Leave {name}?",
             "kmp.social.leaveCircleNote" to "You no longer see its posts, and members no longer see new ones from you.",
             "kmp.social.removeMember" to "Remove {name}?",
@@ -424,6 +431,13 @@ internal object LocaleKmp {
 
     val fr: Map<String, String> by lazy {
         mapOf(
+            "kmp.ch.phoneOld" to "Mettez l’app à jour sur votre téléphone pour publier ceci d’ici.",
+            "kmp.social.circle" to "Cercle",
+            "kmp.social.reason" to "Raison",
+            "kmp.social.access" to "Accès",
+            "kmp.social.owner" to "Propriétaire",
+            "kmp.social.servers" to "Serveurs",
+            "kmp.social.previewOnly" to "Rien n’est rejoint ni associé avant votre confirmation.",
             "kmp.social.leaveCircle" to "Quitter {name} ?",
             "kmp.social.leaveCircleNote" to "Tu ne vois plus ses publications, et ses membres ne voient plus tes nouvelles.",
             "kmp.social.removeMember" to "Retirer {name} ?",
@@ -840,6 +854,13 @@ internal object LocaleKmp {
 
     val nl: Map<String, String> by lazy {
         mapOf(
+            "kmp.ch.phoneOld" to "Werk de app op je telefoon bij om dit vanaf hier te publiceren.",
+            "kmp.social.circle" to "Cirkel",
+            "kmp.social.reason" to "Reden",
+            "kmp.social.access" to "Toegang",
+            "kmp.social.owner" to "Eigenaar",
+            "kmp.social.servers" to "Servers",
+            "kmp.social.previewOnly" to "Er wordt niets toegevoegd of gekoppeld tot je bevestigt.",
             "kmp.social.leaveCircle" to "{name} verlaten?",
             "kmp.social.leaveCircleNote" to "Je ziet de berichten niet meer, en leden zien geen nieuwe meer van jou.",
             "kmp.social.removeMember" to "{name} verwijderen?",

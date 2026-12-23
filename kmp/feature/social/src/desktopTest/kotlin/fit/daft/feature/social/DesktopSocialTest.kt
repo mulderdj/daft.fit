@@ -8,14 +8,4 @@ class DesktopSocialTest {
     fun deepLinkPreviewZeroSideEffectsUntilConfirm() = runTest {
         SocialControllerSuites.runDeepLinkPreviewZeroSideEffectsUntilConfirmTest()
     }
-
-    @Test
-    fun challengeGradingAndWitnessLocal() = runTest {
-        SocialControllerSuites.runChallengeGradingAndWitnessLocalTest()
-    }
-
-    @Test
-    fun studioValidation() = runTest {
-        SocialControllerSuites.runStudioValidationTest()
-    }
 }

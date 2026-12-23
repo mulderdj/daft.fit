@@ -1,5 +1,6 @@
 package fit.daft.ui.maps
 
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +46,7 @@ fun CanvasRouteMapFallback(
     controls: RouteMapControls? = null,
     coursePoints: List<RouteMapPoint> = emptyList(),
     partnerPosition: RouteMapPoint? = null,
+    corridorM: Double? = null,
 ) {
     val bgColor = when (style) {
         RouteMapStyle.DARK -> Color(0xFF101318)
@@ -146,7 +148,16 @@ fun CanvasRouteMapFallback(
                     val (x, y) = transform.project(p.latitude, p.longitude)
                     if (i == 0) course.moveTo(x, y) else course.lineTo(x, y)
                 }
-                drawPath(course, Color(0xFF8C98A8).copy(alpha = 0.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+                val band = corridorM?.let { (2 * it / mpp).toFloat() }
+                if (band != null) {
+                    drawPath(
+                        course,
+                        Color(CORRIDOR_ARGB).copy(alpha = CORRIDOR_ALPHA),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(band, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                } else {
+                    drawPath(course, Color(0xFF8C98A8).copy(alpha = 0.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+                }
             }
 
             // Base route polyline (power-colored per segment)

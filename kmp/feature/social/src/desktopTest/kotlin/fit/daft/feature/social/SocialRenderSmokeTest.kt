@@ -2,17 +2,12 @@ package fit.daft.feature.social
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
-import fit.daft.protocol.Challenge
-import fit.daft.protocol.ChallengeRules
 import fit.daft.protocol.Challenges
 import fit.daft.protocol.CircleInvite
 import fit.daft.protocol.ClubCard
 import fit.daft.protocol.ClubCardFields
-import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.crypto.Nip01
 import fit.daft.sync.deeplink.DeepLinkPreview
-import fit.daft.sync.social.ClubEntry
-import fit.daft.sync.social.ClubTrust
 import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.DaftWindowSizeClass
@@ -39,36 +34,6 @@ class SocialRenderSmokeTest {
         Triple(1280, 800, DaftWindowSizeClass.EXPANDED),
     )
     private val themes = listOf(DaftThemeMode.DARK, DaftThemeMode.LIGHT)
-
-    private fun baseState(): SocialUiState {
-        val id = Nip01.generateIdentity()
-        val rules = ChallengeRules(id = "0123456789abcdef", title = "Col Century", tier = "silver", sport = "cycling", minDistanceM = 100_000)
-        val chEv = Nip01.finalizeEvent(Challenges.buildChallengeTemplate(rules, CryptoPrimitives.currentEpochSeconds()), id.secretKey)
-        val ch = Challenge(id.pubkey, rules.id, "${Challenges.CHALLENGE_KIND}:${id.pubkey}:${rules.id}", rules, chEv)
-        return SocialUiState(
-            isLoading = false,
-            myPubkey = id.pubkey,
-            myNpub = "npub1example00000000000000000000000000000000000000000000000",
-            challenges = listOf(ChallengeItem(ch, ClubTrust.CURATED, effortSummary = "Passed locally (silver)", witnessStatus = "witnessed")),
-            studioDraft = StudioDraftState(title = "Spring Gran Fondo", targetValue = "120", durationSec = "14400", noteText = "Steady day", bundleValid = true, previewJson = "{\"bundleId\":\"0000\"}"),
-            clubs = listOf(ClubEntry(id.pubkey, "Alps Club", 1000L, curated = true)),
-        )
-    }
-
-    @Test
-    fun renderAllSocialTabsAcrossSizesAndThemes() {
-        val base = baseState()
-        for (tab in SocialTab.entries) {
-            val st = base.copy(activeTab = tab)
-            for ((w, h, cls) in sizes) {
-                for (mode in themes) {
-                    render(w, h, mode) {
-                        SocialContent(state = st, windowSizeClass = cls)
-                    }
-                }
-            }
-        }
-    }
 
     @Test
     fun renderDeepLinkPreviewDialogsAcrossTypesSizesAndThemes() {

@@ -167,6 +167,10 @@ object MapProjection {
     fun mapLibreFitZoom(bounds: RouteBounds, widthDp: Float, heightDp: Float): Double =
         estimateZoomLevel(bounds, widthDp, heightDp, paddingPx = 24f, tileSize = 512.0)
 
+    /** How many dp [meters] take on a MapLibre map at [zoom] (512 dp tiles). */
+    fun metersToDp(meters: Double, latitude: Double, zoom: Double): Double =
+        meters * 512.0 * 2.0.pow(zoom) / (40_075_016.686 * cos(latitude.coerceIn(-85.0, 85.0) * PI / 180.0))
+
     /** Picks a crisp metric scale bar length (`1`, `2`, `5` × `10^n`) fitting inside [maxWidthPx]. */
     fun niceScaleBarMeters(metersPerPixel: Double, maxWidthPx: Float = 120f): Pair<Double, Float> {
         if (!metersPerPixel.isFinite() || metersPerPixel <= 0.0 || maxWidthPx <= 0f) {
@@ -200,3 +204,6 @@ object MapProjection {
         return SegmentHandleState(s, e)
     }
 }
+
+internal const val CORRIDOR_ARGB = 0xFF4FA3FF
+internal const val CORRIDOR_ALPHA = 0.35f

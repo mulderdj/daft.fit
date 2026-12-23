@@ -7,19 +7,10 @@ import kotlinx.serialization.json.Json
 import fit.daft.training.model.RideSummary
 import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.sync.background.NotifyStore
-import fit.daft.protocol.Challenge
-import fit.daft.protocol.ChallengeRules
-import fit.daft.protocol.Challenges
-import fit.daft.protocol.Proof
-import fit.daft.protocol.crypto.ByteEncoding
-import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.crypto.Nip01
 import fit.daft.protocol.crypto.Nip49
-import fit.daft.protocol.grading.GradeRideInput
-import fit.daft.protocol.grading.GradeSample
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.db.ReplicaDatabaseManager
-import fit.daft.storage.db.ReplicaRecordEntity
 import fit.daft.storage.db.SyncOutboxDao
 import fit.daft.storage.db.SyncOutboxEntity
 import fit.daft.storage.vault.ConnectorVault
@@ -28,14 +19,11 @@ import fit.daft.storage.vault.KeyVault
 import fit.daft.storage.vault.PlatformSealer
 import fit.daft.sync.background.BackgroundSettingsStore
 import fit.daft.sync.identity.DaftIdentityManager
-import fit.daft.sync.phonelink.SignRequest
-import fit.daft.sync.phonelink.SignRequestProcessor
 import fit.daft.sync.relay.ShareOutbox
 import fit.daft.sync.relay.SharingController
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
 import fit.daft.ui.designsystem.i18n.DaftStrings
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.io.encoding.Base64
@@ -88,8 +76,6 @@ object SettingsControllerSuites {
         val sealer: FakeSealer = FakeSealer(),
         val localeController: DaftLocaleController = DaftLocaleController(),
         val aiGrantStore: AiAccessGrantStore? = null,
-        val signRequestProcessorFactory: ((() -> Boolean) -> SignRequestProcessor)? = null,
-        val regradeSignRequest: (suspend (SignRequest) -> Result<Proof>)? = null,
     ) {
         val keyVault = KeyVault(
             base = kvStorage,
@@ -125,8 +111,6 @@ object SettingsControllerSuites {
             sharingController = sharing,
             backgroundSettingsStore = bgStore,
             localeController = localeController,
-            signRequestProcessorFactory = signRequestProcessorFactory,
-            regradeSignRequest = regradeSignRequest,
             aiGrantStore = aiGrantStore,
             exportLogN = Nip49.MIN_LOG_N,
             garminSyncAction = garminSyncAction,
@@ -304,94 +288,6 @@ object SettingsControllerSuites {
         assertTrue(replacedKeys.isNotEmpty(), "Previous identity must be archived to .replaced.<ts>")
         assertEquals(replacedKeys.size, ctrl.state.value.replacedArchiveCount)
         second.secretKey.fill(0)
-    }
-
-    suspend fun runSignRequestRejectsTamperedClaimTest(
-        store: DaftStore,
-        replicaManager: ReplicaDatabaseManager,
-    ) {
-        val issuer = Nip01.generateIdentity()
-        val rules = ChallengeRules(
-            id = "fedcba9876543210",
-            title = "60s Ride",
-            tier = "bronze",
-            sport = "cycling",
-            minDurationS = 60,
-        )
-        val ev = Nip01.finalizeEvent(Challenges.buildChallengeTemplate(rules, CryptoPrimitives.currentEpochSeconds()), issuer.secretKey)
-        val challenge = Challenge(issuer.pubkey, rules.id, "${Challenges.CHALLENGE_KIND}:${issuer.pubkey}:${rules.id}", rules, ev)
-        val fitBytes = ByteArray(100) { 0x1A }
-        val shaPrefix = ByteEncoding.bytesToHex(CryptoPrimitives.sha256(fitBytes)).take(12)
-
-        val shortRide = GradeRideInput(startMs = 1000L, sport = "cycling", samples = List(15) { GradeSample(power = 180.0) })
-        val goodRide = GradeRideInput(startMs = 1000L, sport = "cycling", samples = List(120) { GradeSample(power = 220.0) })
-
-        val signedAwards = mutableListOf<Pair<String, Proof>>()
-
-        val h = Harness(
-            store = store,
-            replicaManager = replicaManager,
-            regradeSignRequest = { req ->
-                if (req.rideId == "bad_ride") {
-                    Result.failure(IllegalStateException("did-not-pass"))
-                } else {
-                    Result.success(
-                        Proof(
-                            medal = "bronze",
-                            fitSha256Prefix = shaPrefix,
-                            completedAt = "2026-12-20T12:00:00Z",
-                            durationS = 120,
-                            compliancePct = 95,
-                            cardiacDriftPct = 2.0,
-                            minWbalPct = 85,
-                        ),
-                    )
-                }
-            },
-            signRequestProcessorFactory = { decide ->
-                SignRequestProcessor(
-                    loadLocalRide = { rideId ->
-                        when (rideId) {
-                            "bad_ride" -> fitBytes to shortRide
-                            "good_ride" -> fitBytes to goodRide
-                            else -> null
-                        }
-                    },
-                    challengeLookup = { coord -> if (coord == challenge.coordinate) challenge else null },
-                    confirmWithUser = { decide() },
-                    signAward = { coord, proof -> signedAwards.add(coord to proof) },
-                )
-            },
-        )
-        val ctrl = h.createController()
-        ctrl.load()
-
-        // 1) Tampered failing claim -> flagged as mismatch AND rejected on approve
-        val tamperedReq = SignRequest(
-            id = "req_bad",
-            type = "claim",
-            rideId = "bad_ride",
-            coordinate = challenge.coordinate,
-            claimedProof = Proof(medal = "gold", fitSha256Prefix = shaPrefix, completedAt = "2026-12-20T12:00:00Z", durationS = 120, compliancePct = 100, cardiacDriftPct = 1.0, minWbalPct = 90),
-        )
-        ctrl.handle(SettingsIntent.EnqueueSignRequest(tamperedReq))
-        val badItem = ctrl.state.value.pendingSignRequests.single()
-        assertTrue(badItem.claimMismatch, "Tampered claim must flag claimMismatch")
-        ctrl.handle(SettingsIntent.ApproveSignRequest("req_bad"))
-        assertTrue(signedAwards.isEmpty(), "Tampered non-passing claim must NEVER be signed")
-
-        // 2) Valid ride with explicit reject -> NOT signed
-        val goodReq = SignRequest(id = "req_good_reject", type = "claim", rideId = "good_ride", coordinate = challenge.coordinate)
-        ctrl.handle(SettingsIntent.EnqueueSignRequest(goodReq))
-        ctrl.handle(SettingsIntent.RejectSignRequest("req_good_reject"))
-        assertTrue(signedAwards.isEmpty())
-
-        // 3) Valid ride with explicit approve -> signed with locally re-graded proof
-        val goodApprove = SignRequest(id = "req_good_ok", type = "claim", rideId = "good_ride", coordinate = challenge.coordinate)
-        ctrl.handle(SettingsIntent.EnqueueSignRequest(goodApprove))
-        ctrl.handle(SettingsIntent.ApproveSignRequest("req_good_ok"))
-        assertEquals(1, signedAwards.size)
-        assertEquals(challenge.coordinate, signedAwards.single().first)
     }
 
     suspend fun runConnectorCredentialsNoPlaintextLeakTest(

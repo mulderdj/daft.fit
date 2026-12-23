@@ -117,6 +117,8 @@ fun AnalysisScreen(
     onDeleteRide: (String) -> Unit = {},
     preferNativeMap: Boolean = true,
     headerLeading: (@Composable () -> Unit)? = null,
+    /** Under the notes: the challenges this ride completes. */
+    challengesSlot: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
@@ -151,6 +153,7 @@ fun AnalysisScreen(
         },
         preferNativeMap = preferNativeMap,
         headerLeading = headerLeading,
+        challengesSlot = challengesSlot,
         modifier = modifier,
     )
 }
@@ -174,6 +177,8 @@ fun AnalysisContent(
     onDeleteRide: () -> Unit = {},
     preferNativeMap: Boolean = true,
     headerLeading: (@Composable () -> Unit)? = null,
+    /** Under the notes: the challenges this ride completes. */
+    challengesSlot: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -259,6 +264,8 @@ fun AnalysisContent(
 
         // Notes right under the tiles, as in the Capacitor app.
         NotesCard(state.rideId, state.riderNotes, state.aiNotes, { onIntent(AnalysisIntent.SaveRiderNotes(it)) })
+
+        challengesSlot()
 
         ActivitySections(state, cursorState, viewportState, isExpanded, preferNativeMap, onIntent)
     }

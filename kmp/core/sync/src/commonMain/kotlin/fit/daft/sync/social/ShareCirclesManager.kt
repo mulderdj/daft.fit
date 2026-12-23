@@ -626,7 +626,7 @@ class ShareCirclesManager(
         ride: RideToShare,
         samples: List<SampleToShare> = emptyList(),
         withFile: Boolean = false,
-        claim: ChallengeClaim? = null,
+        claim: CircleClaim? = null,
         workout: FitWorkoutInput? = null,
         ftp: Double? = null,
         categories: Map<String, Boolean>? = null,
@@ -651,13 +651,7 @@ class ShareCirclesManager(
             put("summary", socialJson.encodeToJsonElement(SharedSummary.serializer(), redacted.summary))
             put("file", file?.let(::fileJson) ?: JsonNull)
             claim?.let {
-                put(
-                    "claim",
-                    buildJsonObject {
-                        put("coordinate", it.coordinate)
-                        put("proof", it.proofJson)
-                    },
-                )
+                put("claim", socialJson.encodeToJsonElement(CircleClaim.serializer(), it))
             }
             if (by.isNotEmpty()) put("by", by)
             if (pics.isNotEmpty()) put("photos", buildJsonArray { pics.forEach { add(it) } })
@@ -667,7 +661,7 @@ class ShareCirclesManager(
         val kept = Circles.readCirclePhotos(payload["photos"])
         saveRides(
             allRides().filter { !(it.post == post && it.author == me()) } +
-                CircleRide(circle, post, me(), by, result.event.id, result.event.createdAt, redacted.summary, file?.let { ParsedCircleFile(it.sha256, it.key) }, kept),
+                CircleRide(circle, post, me(), by, result.event.id, result.event.createdAt, redacted.summary, file?.let { ParsedCircleFile(it.sha256, it.key) }, kept, claim),
         )
         changed()
         if (before?.fileSha256 != null && before.fileSha256 != file?.sha256) sharing.removeBlobQuietly(before.fileSha256)
@@ -1203,7 +1197,7 @@ class ShareCirclesManager(
                 if (summary != null) {
                     rides += CircleRide(
                         p.circle, p.post, p.author, by, id, p.createdAt, summary,
-                        Circles.readCirclePostFile(p.payload["file"]), Circles.readCirclePhotos(p.payload["photos"]),
+                        Circles.readCirclePostFile(p.payload["file"]), Circles.readCirclePhotos(p.payload["photos"]), readClaim(p.payload["claim"]),
                     )
                 } else {
                     Circles.readCircleNote(p.payload["note"])?.let { notes += CircleNote.of(p.circle, p.post, p.author, by, id, p.createdAt, it) }
@@ -1251,6 +1245,10 @@ class ShareCirclesManager(
         noteMentions(after.filter { it.eventId !in knew && !isMine(it) && me() in it.mentions }.map { CircleMention(it, it.by, comment = false) })
         return allRides() != ridesBefore || after != notesBefore
     }
+
+    private fun readClaim(raw: JsonElement?): CircleClaim? =
+        (raw as? JsonObject)?.let { runCatching { socialJson.decodeFromJsonElement(CircleClaim.serializer(), it) }.getOrNull() }
+            ?.takeIf { Challenges.readCoordinate(it.coordinate) != null && Challenges.parseProof(it.proof) != null }
 
     private suspend fun refreshComments(): Boolean {
         val on: Map<String, CircleItem> = (allRides() + allNotes()).associateBy { it.coordinate }

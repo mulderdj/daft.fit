@@ -268,7 +268,7 @@ internal fun HrRecoveryCard(items: List<Insights.HrRecoveryItem>) {
                 items.forEachIndexed { i, r ->
                     with(ChartFrame) { label(measurer, "${i + 1}", l + slot * (i + 0.5f), size.height - bt / 2f, colors.muted, 10f, align = 0) }
                     val d = r.drop60s ?: return@forEachIndexed
-                    val h = ih * d.toFloat() / maxDrop
+                    val h = ih * d.coerceAtLeast(0).toFloat() / maxDrop
                     drawRect(colors.good, topLeft = Offset(l + slot * i + (slot - bw) / 2, tp + ih - h), size = Size(bw, h))
                 }
             }

@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.social.ChallengesController
+import fit.daft.sync.social.SignRequest
+import fit.daft.sync.social.Witnessing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import fit.daft.training.model.ThresholdValues
@@ -21,13 +24,11 @@ import fit.daft.feature.settings.GearController
 import fit.daft.domain.analytics.AnalyticsConstants
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.training.model.RideSummary
 import fit.daft.training.model.PlanEntry
-import fit.daft.sync.social.ChallengeGraderAdapters
 import fit.daft.sync.background.NotifyingJobsData
 import fit.daft.sync.background.NotifyingJobs
 import fit.daft.sync.background.NotifyStore
@@ -36,7 +37,6 @@ import fit.daft.sync.background.EarnedMedal
 import fit.daft.sync.background.ChallengeInfo
 import fit.daft.sync.background.ChallengeGrading
 import fit.daft.sync.background.BgJobContext
-import fit.daft.protocol.grading.GradeAthlete
 import fit.daft.protocol.DateWindow
 import fit.daft.protocol.BlockSpec
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,16 +63,9 @@ import fit.daft.hardware.tts.TtsEngine
 import fit.daft.hardware.tts.TtsPriority
 import fit.daft.hardware.tts.TtsSpeakOptions
 import fit.daft.feature.social.SocialController
-import fit.daft.protocol.CertificatePin
-import fit.daft.protocol.PairingV2
-import fit.daft.sync.deeplink.DeepLinkPreview
 import fit.daft.feature.training.feed.FeedController
 import fit.daft.feature.training.plan.PlanController
 import fit.daft.feature.training.progress.ProgressController
-import fit.daft.protocol.crypto.CryptoPrimitives
-import fit.daft.protocol.grading.GradePause
-import fit.daft.protocol.grading.GradeRideInput
-import fit.daft.protocol.grading.GradeSample
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.db.ReplicaDatabaseManager
 import fit.daft.storage.db.RiderDatabaseManager
@@ -94,7 +87,6 @@ import fit.daft.sync.phonelink.PhoneGrantStore
 import fit.daft.sync.phonelink.PhoneHost
 import fit.daft.sync.phonelink.PhoneQueue
 import fit.daft.sync.phonelink.PhoneReplicaStore
-import fit.daft.sync.phonelink.SignRequestProcessor
 import fit.daft.sync.relay.BlossomClient
 import fit.daft.sync.relay.PeerRelays
 import fit.daft.sync.relay.RelayClient
@@ -105,9 +97,7 @@ import fit.daft.sync.social.ClubsManager
 import fit.daft.sync.social.FollowsManager
 import fit.daft.sync.social.ShareCirclesManager
 import fit.daft.sync.social.SharePosts
-import fit.daft.sync.social.WitnessEngine
 import fit.daft.training.fit.FileSummary
-import fit.daft.training.fit.FitRecords
 import fit.daft.training.history.RiderThresholds
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
@@ -215,21 +205,29 @@ class RiderScope internal constructor(
         getName = riderName,
         getFollows = { FollowsManager.readFollows(vault).map { it.pubkey } },
         nowMs = nowMs,
+        onWitness = { challenges.takeWitness(it) },
     )
     val follows: FollowsManager = FollowsManager(vault, sharing, getSecretKey, getPubkey, circles, peerRelays, nowMs)
     val clubs: ClubsManager = ClubsManager(
         storage = vault,
         sharing = sharing,
         getSecretKey = getSecretKey,
-        getCircleLeaders = { circles.list().associate { it.id to it.owner } },
-    )
-    val challenges: ChallengesManager = ChallengesManager(sharing)
-    val witness: WitnessEngine = WitnessEngine(
         getPubkey = getPubkey,
-        getSecretKey = getSecretKey,
-        challengeLookup = { challenges.getChallenge(it) },
-        loadFitAndRide = { sha -> loadRideBySha(sha) },
+        getCircleLeaders = { circles.list().filter { it.isActive }.flatMap { c -> (c.admins.orEmpty() + c.owner).map { it to c.name } }.toMap() },
+        nowMs = nowMs,
     )
+    val challenges: ChallengesManager = ChallengesManager(
+        storage = vault,
+        sharing = sharing,
+        clubs = clubs,
+        getPubkey = getPubkey,
+        getKnownPeers = { circles.peers() },
+        assets = KvChallengeAssets(store, nowMs),
+        nowMs = nowMs,
+    )
+    private val witnessing = Witnessing(circles, challenges, getPubkey, getSecretKey) { id, bytes ->
+        runCatching { RiderChallengesHost.readRideFile(id, bytes) }.getOrNull()
+    }
     val liveBeacon: LiveBeaconController = LiveBeaconController(
         sharing = sharing,
         getSecretKey = getSecretKey,
@@ -263,7 +261,7 @@ class RiderScope internal constructor(
     private val riderRecords: RiderRecords = RiderRecords(store, riderId, nowMs)
     private val thresholds = RiderThresholds(kvStore, ::todayIso)
     val phoneDataSource: StorePhoneDataSource =
-        StorePhoneDataSource(store, vault, { riderId }, riderRecords, { thresholds.current(ftp) }, nowMs)
+        StorePhoneDataSource(store, vault, { riderId }, riderRecords, { thresholds.current(ftp) }, nowMs, ::socialRecords)
 
     /** What paired computers change or ask on this phone. */
     val phoneWrites: PhoneWrites = PhoneWrites(
@@ -274,6 +272,7 @@ class RiderScope internal constructor(
         onChange = { _, _ ->
             scope.launch {
                 loadShareRequests()
+                loadSignRequests()
                 refreshAfterSync()
             }
         },
@@ -523,18 +522,19 @@ class RiderScope internal constructor(
         // Opening a Garmin activity imported without its .fit gets the file then (Capacitor: ensureRideFile).
         // Called with the ride's Garmin copy first, then its intervals.icu copy (Capacitor: ensureRideFile).
         a.fileFetcher = { id ->
-            val profile = profileByDay()
-            garmin.profileOn = profile
-            intervals.profileOn = profile
-            val (stored, problem) = if (id.startsWith("icu-")) {
-                intervals.fetchActivityFile(id)
-            } else {
-                garmin.fetchActivityFile(id)
-            }
+            val (stored, problem) = fetchActivityFile(id)
             if (stored) refreshAfterSync()
             fit.daft.feature.analysis.RideFileResult(stored, problem)
         }
     }
+    /** Gets one activity's file from the service it came from: whether it is here now, else why not. */
+    internal suspend fun fetchActivityFile(id: String): Pair<Boolean, String?> {
+        val profile = profileByDay()
+        garmin.profileOn = profile
+        intervals.profileOn = profile
+        return if (id.startsWith("icu-")) intervals.fetchActivityFile(id) else garmin.fetchActivityFile(id)
+    }
+
     /** Circles, following and sharing: what the Feed, You and the Share window work with. */
     val circlesUi: CirclesController = CirclesController(
         scope = scope,
@@ -552,6 +552,29 @@ class RiderScope internal constructor(
         dates = SocialDates({ timeZone }) { DaftStrings.t(it, emptyMap(), localeController.locale) },
         t = { key, params -> DaftStrings.t(key, params, localeController.locale) },
     )
+    /** Challenges, medals and organisers: what You, the circles and the activity page work with. */
+    val challengesUi: ChallengesController = ChallengesController(
+        scope = scope,
+        challenges = challenges,
+        clubs = clubs,
+        ui = circlesUi,
+        witnessing = witnessing,
+        host = RiderChallengesHost(this),
+        kv = vault,
+        getPubkey = getPubkey,
+        nowMs = nowMs,
+    )
+
+    /** What a paired computer gets to see of them. */
+    private fun socialRecords(collection: String): List<Pair<String, JsonObject>> = when (collection) {
+        "challenges" -> challenges.replicaRecords()
+        "clubs" -> clubs.list().map { it.pubkey to JsonObject(mapOf("name" to JsonPrimitive(it.name))) }
+        "circle-directory" -> circles.list().filter { it.isActive }.map { c ->
+            c.id to JsonObject(mapOf("name" to JsonPrimitive(c.name), "canPostChallenges" to JsonPrimitive(circles.mayI(c.id, "challenges"))))
+        }
+        else -> emptyList()
+    }
+
     private val circleNews = CircleNews(circles, notifyStore, notifier, getPubkey, nowMs)
     private val circlePhoto = CirclePhoto(circles, vault, riderPhoto)
     val sharesPhoto: Boolean get() = circlePhoto.on
@@ -609,18 +632,37 @@ class RiderScope internal constructor(
         }
     }
 
+    private val _signRequests = MutableStateFlow<List<SignRequest>>(emptyList())
+
+    /** What a paired computer asked this phone to sign; the rider answers each once. */
+    val signRequests: StateFlow<List<SignRequest>> = _signRequests.asStateFlow()
+
+    suspend fun loadSignRequests() {
+        _signRequests.value = if (phoneHost == null) emptyList() else runCatching { phoneWrites.signRequests() }.getOrDefault(emptyList())
+    }
+
+    /** Answered once: the phone grades again from its own rides before it signs, and the computer can ask again. */
+    fun answerSignRequest(r: SignRequest, yes: Boolean) {
+        scope.launch {
+            try {
+                if (yes) challengesUi.sign(r)
+            } finally {
+                phoneWrites.dropSignRequest(r.id)
+                loadSignRequests()
+            }
+        }
+    }
+
     val social: SocialController = SocialController(
-        clubsManager = clubs,
         pendingDeepLinks = pendingDeepLinks,
         getPubkey = getPubkey,
-        witnessEngine = witness,
         onCircleInvite = { invite, relays ->
             peerRelays.learn(invite.owner, relays)
             circlesUi.accept(invite)
         },
         // The pairing screen shows its own preview; the rider connects from there.
         onDeepLinkPairConfirmed = services.phoneLinkClient?.let { { preview -> phoneLink.showLink(preview.uri) } },
-        initialChallenges = challenges.listChallenges(),
+        onChallengeLink = challengesUi::openLink,
     )
     val settings: SettingsController = SettingsController(
         store = store,
@@ -783,6 +825,7 @@ class RiderScope internal constructor(
         runCatching { feed.refresh() }
         runCatching { plan.refresh() }
         runCatching { progress.refresh() }
+        challengesUi.gradeSoon()
     }
 
     /** Background "sync" job: each connected service syncs on its own; one failing never blocks the other. */
@@ -805,114 +848,28 @@ class RiderScope internal constructor(
             repo.savePlanEntry(entry.copy(rideId = rideId, updatedAt = nowMs(), dirty = true))
         }
 
-        override fun challenges(): List<ChallengeInfo> = challenges.listChallenges().map { c ->
-            val block = c.spec?.block
+        override fun challenges(): List<ChallengeInfo> = challenges.definitions().map { c ->
+            val spec = c.spec
             ChallengeInfo(
                 coordinate = c.coordinate,
                 title = c.rules.title,
-                hasBests = c.version == 2 && (block is BlockSpec.Segment || block is BlockSpec.BestEffort),
-                lowerIsBetter = block is BlockSpec.Segment || (block is BlockSpec.BestEffort && block.metric == "run_distance_s"),
-                endsOn = (c.spec?.window as? DateWindow.Dates)?.to,
+                hasBests = spec?.block is BlockSpec.Segment || spec?.block is BlockSpec.BestEffort,
+                lowerIsBetter = spec != null && ChallengesManager.lowerIsBetter(spec),
+                // only what the rider joined is worth a reminder
+                endsOn = (spec?.window as? DateWindow.Dates)?.to?.takeIf { challenges.isJoined(c.coordinate) },
             )
         }
 
         override fun ftp(): Double = ftp
 
-        /** Grades the held per-ride challenges over the recent rides that have their .fit here. */
         override suspend fun gradeChallenges(): ChallengeGrading {
-            val held = challenges.listChallenges().filter { c ->
-                val kind = c.spec?.block?.kind
-                c.spec == null || kind == "segment" || kind == "best_effort" || kind == "workout"
-            }
-            if (held.isEmpty()) return ChallengeGrading()
-            val since = dayOffsetIso(-GRADE_WINDOW_DAYS)
-            val rides = repo.ownSummaries().filter { !it.hidden && it.day >= since }
-                .sortedByDescending { it.start }
-                .take(GRADE_MAX_RIDES)
-                .mapNotNull { s -> store.getActivityFitBlob(s.id)?.let { s.id to it } }
-            val athlete = GradeAthlete(ftp = ftp, weight = weightKg)
-            val best = HashMap<String, Double?>()
-            val medals = HashMap<String, String>()
-            for ((id, bytes) in rides) {
-                val input = runCatching { gradeInputOf(bytes, id) }.getOrNull() ?: continue
-                for (c in held) {
-                    val (medal, value) = runCatching {
-                        val spec = c.spec
-                        if (spec != null) {
-                            ChallengeGraderAdapters.gradeRideV2(input, bytes, c.rules.sport, spec, athlete).let { it.medal to it.value }
-                        } else {
-                            ChallengeGraderAdapters.gradeRideV1(input, bytes, c.rules, athlete).let { g ->
-                                (if (g.pass) g.proof.medal else null) to null
-                            }
-                        }
-                    }.getOrNull() ?: continue
-                    val lower = c.spec?.block.let { it is BlockSpec.Segment || (it is BlockSpec.BestEffort && it.metric == "run_distance_s") }
-                    if (value != null && value.isFinite()) {
-                        val cur = best[c.coordinate]
-                        if (cur == null || (if (lower) value < cur else value > cur)) best[c.coordinate] = value
-                    }
-                    if (medal != null && MEDAL_ORDER.indexOf(medal) > MEDAL_ORDER.indexOf(medals[c.coordinate])) medals[c.coordinate] = medal
-                }
-            }
-            val ledger = notifyStore.state().let { st ->
-                (st["challengeMedals"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
-            }
-            val newly = medals.map { (coord, medal) -> EarnedMedal(coord, medal) }.filter { "${it.coordinate}:${it.medal}" !in ledger }
-            if (newly.isNotEmpty()) {
-                notifyStore.setState(
-                    mapOf("challengeMedals" to JsonArray((ledger + newly.map { "${it.coordinate}:${it.medal}" }).map(::JsonPrimitive))),
-                )
-            }
-            return ChallengeGrading(newlyEarned = newly, progress = best)
+            val progress = challengesUi.refreshProgress().mapValues { it.value.value }
+            return ChallengeGrading(challengesUi.takeNewMedals().map { EarnedMedal(it.coordinate, it.medal) }, progress)
         }
     }
 
     /** Runs the rider's background jobs (WorkManager on Android, coroutine timer on Desktop). */
     suspend fun runBackground(reason: String): BgRunResult = backgroundJobs.run(reason)
-
-    private suspend fun loadRideById(rideId: String): Pair<ByteArray, GradeRideInput>? {
-        val bytes = store.getActivityFitBlob(rideId) ?: return null
-        return bytes to gradeInputOf(bytes, rideId)
-    }
-
-    private suspend fun loadRideBySha(sha256: String): Pair<ByteArray, GradeRideInput>? {
-        val want = sha256.lowercase()
-        for (rec in store.getAll(DaftStore.STORE_ACTIVITY)) {
-            val id = (rec["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: continue
-            val bytes = store.getActivityFitBlob(id) ?: continue
-            if (fit.daft.protocol.crypto.ByteEncoding.bytesToHex(CryptoPrimitives.sha256(bytes)) == want) {
-                return bytes to gradeInputOf(bytes, id)
-            }
-        }
-        return null
-    }
-
-    private fun gradeInputOf(bytes: ByteArray, id: String): GradeRideInput {
-        val ride = FitRecords.readRide(bytes)
-        return GradeRideInput(
-            startMs = ride.start ?: 0L,
-            sport = ride.sport,
-            subSport = ride.subSport,
-            ftp = ride.ftp,
-            samples = ride.samples.mapIndexed { t, s ->
-                GradeSample(
-                    t = t.toDouble(),
-                    power = s.power,
-                    heartRate = s.heartRate,
-                    cadence = s.cadence,
-                    speed = s.speed,
-                    distance = s.distance,
-                    altitude = s.altitude,
-                    lat = s.lat,
-                    lon = s.lon,
-                )
-            },
-            pauses = ride.pauses.map { GradePause(it.start.toDouble(), it.end.toDouble()) },
-            workoutIntervalDurations = ride.workout?.intervals?.map { (it.duration ?: 0.0).toInt() },
-            source = "daft",
-            id = id,
-        )
-    }
 
     /** Ends this rider graph: stops the beacon, cancels jobs, and closes the rider database. */
     fun close() {
@@ -927,25 +884,25 @@ class RiderScope internal constructor(
     init {
         rideDay.start()
         circlesUi.onMentions = { found -> circleNews.mentioned(found, inView) { circlesUi.titleOf(it.post) } }
-        scope.launch { loadShareRequests() }
+        scope.launch {
+            loadShareRequests()
+            loadSignRequests()
+        }
+        challengesUi.gradeSoon()
     }
 
     companion object {
         /** The power W′bal drains above, when a 3 + 12 min test set it apart from the FTP. */
         const val WBAL_CP_KV_KEY: String = "daft.rider.wbalCp"
-        /** Challenge grading looks at the own rides of these last days, newest first, at most [GRADE_MAX_RIDES]. */
-        const val GRADE_WINDOW_DAYS: Int = 60
-        const val GRADE_MAX_RIDES: Int = 30
         /** The web app's key for the same record; device-only, so it is never inside a backup. */
         const val BACKUP_NCRYPTSEC_KEY: String = "daftfit:backup:ncryptsec.v1"
         /** The web app's key for the port computers found this phone on. */
         const val PHONE_PORT_KEY: String = "daftfit:phone-port.v1"
         /** What this app syncs with a computer beyond rides, workouts, plan and ratings. */
-        val PHONE_FEATURES: List<String> = listOf("shoes", "bikes", "notes", "share")
+        val PHONE_FEATURES: List<String> = listOf("shoes", "bikes", "notes", "share", "sign", "challenges", "studio-sign")
         /** The web app asks the circles for news this often while it is open. */
         private const val CIRCLES_EVERY_MS: Long = 5 * 60_000L
         /** RideController's key for the last chosen activity. */
         const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
-        private val MEDAL_ORDER: List<String?> = listOf(null, "bronze", "silver", "gold", "signature")
     }
 }

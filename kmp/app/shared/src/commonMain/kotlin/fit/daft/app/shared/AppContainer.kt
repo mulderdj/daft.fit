@@ -239,6 +239,8 @@ class AppContainer(
             return
         }
         scope.social.handle(SocialIntent.StageDeepLink(raw))
+        // a challenge or organiser: its page shows it, with its own Join
+        if (scope.social.state.value.pendingDeepLink == null) openTarget("challenges")
     }
 
     /**

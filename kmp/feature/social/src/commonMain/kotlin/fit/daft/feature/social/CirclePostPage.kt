@@ -210,6 +210,7 @@ private fun NoteBody(controller: CirclesController, n: CircleNote, preferNativeM
         }
     }
     if (viewing) PhotoViewer(controller, n.pictures, 0) { viewing = false }
+    if (n.challenge != null) ChallengeBody(n)
     if (n.ride?.route == null) return
     var attempt by remember(n.eventId) { mutableIntStateOf(0) }
     val track by produceState<Pair<Boolean, List<TrackCoord>?>>(false to null, n.eventId, attempt) {

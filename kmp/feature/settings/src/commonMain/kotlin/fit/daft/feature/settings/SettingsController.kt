@@ -6,7 +6,6 @@ import fit.daft.sync.background.NotifyStore
 import fit.daft.ui.designsystem.DaftUnits
 import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.ai.coach.CoachContract
-import fit.daft.protocol.Proof
 import fit.daft.protocol.ProtocolValidation
 import fit.daft.protocol.ShareEndpoints
 import fit.daft.protocol.SharePrivacy
@@ -19,9 +18,6 @@ import fit.daft.storage.vault.ConnectorVault
 import fit.daft.storage.vault.VaultKeyValue
 import fit.daft.sync.background.BackgroundSettingsStore
 import fit.daft.sync.identity.DaftIdentityManager
-import fit.daft.sync.phonelink.SignRequest
-import fit.daft.sync.phonelink.SignRequestOutcome
-import fit.daft.sync.phonelink.SignRequestProcessor
 import fit.daft.sync.relay.SharingController
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
@@ -63,8 +59,6 @@ class SettingsController(
     private val localeController: DaftLocaleController,
     private val riderId: String = "default",
     private val availableRiders: List<String> = listOf("default"),
-    private val signRequestProcessorFactory: ((approveDecision: () -> Boolean) -> SignRequestProcessor)? = null,
-    private val regradeSignRequest: (suspend (SignRequest) -> Result<Proof>)? = null,
     private val garminSyncAction: (suspend () -> Result<String>)? = null,
     private val garminHistoryAction: (suspend (String) -> Result<String>)? = null,
     private val intervalsSyncAction: (suspend () -> Result<String>)? = null,
@@ -86,7 +80,6 @@ class SettingsController(
     private val _state = MutableStateFlow(SettingsUiState(isLoading = true))
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
-    private val signRequestQueue = LinkedHashMap<String, SignRequestItem>()
     private var shareSettingsCache: ShareSettings = SharePrivacy.defaultShareSettings()
 
     /** Distances in the gear editor are typed in the rider's units. */
@@ -193,7 +186,6 @@ class SettingsController(
                 replacedArchiveCount = replacedCount,
                 exportedNcryptsec = null,
                 backup = backup,
-                pendingSignRequests = signRequestQueue.values.toList(),
                 garmin = garminStatus,
                 intervals = intervalsStatus,
                 aiAccessAvailable = aiAvailable,
@@ -244,9 +236,6 @@ class SettingsController(
                 }
             }
 
-            is SettingsIntent.EnqueueSignRequest -> enqueueSignRequest(intent.request)
-            is SettingsIntent.ApproveSignRequest -> decideSignRequest(intent.requestId, approve = true)
-            is SettingsIntent.RejectSignRequest -> decideSignRequest(intent.requestId, approve = false)
 
             is SettingsIntent.SaveGarminCredentials -> {
                 saveGarminCredentials(intent.apiKey, intent.expiresOn)
@@ -370,71 +359,6 @@ class SettingsController(
             load()
         }.onFailure { t ->
             _state.update { it.copy(errorMessage = t.message ?: "Failed to recover account") }
-        }
-    }
-
-    private suspend fun enqueueSignRequest(request: SignRequest) {
-        var regraded: Proof? = null
-        var err: String? = null
-        var mismatch = false
-        var detail: String? = null
-
-        val regrader = regradeSignRequest
-        if (regrader != null && request.type in setOf("claim", "block-claim", "quest-claim")) {
-            val result = regrader(request)
-            if (result.isSuccess) {
-                regraded = result.getOrNull()
-                val claimed = request.claimedProof
-                if (claimed != null && regraded != null && claimed.medal != regraded.medal) {
-                    mismatch = true
-                    detail = "Claimed medal \"${claimed.medal ?: "none"}\" differs from locally verified \"${regraded.medal ?: "none"}\""
-                }
-            } else {
-                err = result.exceptionOrNull()?.message ?: "Local re-grade failed"
-                if (request.claimedProof != null) {
-                    mismatch = true
-                    detail = "Claimed \"${request.claimedProof?.medal ?: "pass"}\" failed local re-grade: $err"
-                }
-            }
-        }
-
-        signRequestQueue[request.id] = SignRequestItem(
-            request = request,
-            regradedProof = regraded,
-            regradeError = err,
-            claimMismatch = mismatch,
-            mismatchDetail = detail,
-        )
-        _state.update { it.copy(pendingSignRequests = signRequestQueue.values.toList()) }
-    }
-
-    private suspend fun decideSignRequest(requestId: String, approve: Boolean) {
-        val item = signRequestQueue[requestId] ?: return
-        val factory = signRequestProcessorFactory
-        if (factory == null) {
-            signRequestQueue.remove(requestId)
-            _state.update {
-                it.copy(
-                    pendingSignRequests = signRequestQueue.values.toList(),
-                    statusMessage = if (approve) "Approved request $requestId" else "Rejected request $requestId",
-                )
-            }
-            return
-        }
-        val processor = factory { approve }
-        val outcome = processor.process(item.request)
-        signRequestQueue.remove(requestId)
-        val msg = when (outcome) {
-            is SignRequestOutcome.Signed -> "Signed locally verified ${item.request.type}"
-            is SignRequestOutcome.Declined -> "Declined request"
-            is SignRequestOutcome.Rejected -> "Rejected: ${outcome.reason}"
-        }
-        _state.update {
-            it.copy(
-                pendingSignRequests = signRequestQueue.values.toList(),
-                statusMessage = msg,
-                errorMessage = if (outcome is SignRequestOutcome.Rejected) msg else null,
-            )
         }
     }
 

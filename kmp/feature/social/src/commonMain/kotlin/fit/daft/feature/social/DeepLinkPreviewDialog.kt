@@ -68,7 +68,7 @@ fun DeepLinkPreviewDialogContent(
                 daftString("kmp.social.phoneId") to preview.phoneShortId,
                 daftString("kmp.social.hosts") to preview.hosts.joinToString(", ").ifBlank { "--" },
                 daftString("kmp.social.port") to preview.port.toString(),
-                "Access" to preview.access,
+                daftString("kmp.social.access") to preview.access,
                 daftString("kmp.social.expiresIn") to "${preview.secondsLeft.coerceAtLeast(0L)} s",
             ),
         )
@@ -76,47 +76,19 @@ fun DeepLinkPreviewDialogContent(
             daftString("kmp.social.joinCircleInvite"),
             daftString("kmp.social.joinCircle"),
             listOf(
-                "Circle" to preview.invite.name,
-                "Owner" to preview.invite.owner.take(16) + "...",
+                daftString("kmp.social.circle") to preview.invite.name,
+                daftString("kmp.social.owner") to preview.invite.owner.take(16) + "...",
                 daftString("kmp.social.mutualFollow") to if (preview.invite.mutual) daftString("kmp.social.yes") else daftString("kmp.social.no"),
-                "Relays" to preview.invite.relays.size.toString(),
-            ),
-        )
-        is DeepLinkPreview.ChallengePreview -> Triple(
-            daftString("kmp.social.addChallenge"),
-            daftString("kmp.social.addChallenge"),
-            listOf(
-                "Title" to preview.challenge.rules.title,
-                "Sport" to preview.challenge.rules.sport,
-                "Tier" to preview.challenge.rules.tier,
-                "Issuer" to preview.challenge.issuer.take(16) + "...",
-            ),
-        )
-        is DeepLinkPreview.ChallengePointerPreview -> Triple(
-            daftString("kmp.social.challengeLink"),
-            daftString("kmp.social.openChallenge"),
-            listOf(
-                "Title" to preview.pointer.title,
-                "Sport" to preview.pointer.sport,
-                "Issuer" to preview.pointer.issuer.take(16) + "...",
-            ),
-        )
-        is DeepLinkPreview.Club -> Triple(
-            daftString("kmp.social.addClub"),
-            daftString("kmp.social.followClub"),
-            listOf(
-                "Club" to preview.club.card.name,
-                "Issuer" to preview.club.issuer.take(16) + "...",
+                daftString("kmp.social.servers") to preview.invite.relays.size.toString(),
             ),
         )
         is DeepLinkPreview.Invalid -> Triple(
             daftString("kmp.social.invalidLink"),
-            "Confirm",
-            listOf(
-                "Code" to preview.code,
-                "Reason" to preview.message,
-            ),
+            "",
+            listOf(daftString("kmp.social.reason") to preview.message),
         )
+        // You > Challenges shows these, with their own Join
+        is DeepLinkPreview.ChallengePreview, is DeepLinkPreview.ChallengePointerPreview, is DeepLinkPreview.Club -> return
     }
 
     Surface(
@@ -150,7 +122,7 @@ fun DeepLinkPreviewDialogContent(
                 text = if (isInvalid) {
                     daftString("kmp.social.thisLinkCouldNot")
                 } else {
-                    "Preview only. Nothing is joined, followed, or paired until you confirm."
+                    daftString("kmp.social.previewOnly")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,

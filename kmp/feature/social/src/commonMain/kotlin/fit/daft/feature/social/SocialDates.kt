@@ -38,6 +38,12 @@ class SocialDates(private val zone: () -> TimeZone, private val t: (String) -> S
     /** "Thu 24 Dec 09:00" */
     fun dayTime(ms: Long): String = "${day(ms)} ${time(ms)}"
 
+    /** "24 Dec 2026" */
+    fun date(ms: Long): String = at(ms).date.let { "${it.day} ${monthShort(it.month.ordinal + 1)} ${it.year}" }
+
+    /** Midnight of a "2026-12-24"; null when it is no day. */
+    fun startOf(isoDay: String): Long? = runCatching { LocalDate.parse(isoDay) }.getOrNull()?.let { moment(it.toEpochDays(), "0:00") }
+
     fun epochDay(ms: Long): Long = at(ms).date.toEpochDays()
 
     /** The moment of a day and a "9:00"; null when the time is none. */

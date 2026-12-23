@@ -123,6 +123,7 @@ fun CircleFeed(
     val comments = controller.reading { circles.comments() }
     var shown by remember(chosen) { mutableIntStateOf(PAGE) }
     var writing by remember { mutableStateOf<Compose?>(null) }
+    val kit = LocalChallenges.current
     LaunchedEffect(controller) { controller.refresh() }
     val count = maxOf(shown, feed.pinned + PAGE)
     val pad = DaftThemeTokens.spacing.s3
@@ -139,7 +140,13 @@ fun CircleFeed(
                         SecondaryAction(daftString("cpost.new")) { writing = Compose.Post }
                         val here = controller.reading(chosen) { active().filter { chosen == CirclesController.ALL || it.id == chosen } }
                         if (controller.reading(here) { mayIn("rides", here) }.isNotEmpty()) SecondaryAction(daftString("cgroup.new")) { writing = Compose.Ride }
+                        if (kit != null && controller.reading(here) { mayIn("challenges", here) }.isNotEmpty()) SecondaryAction(daftString("ccha.new")) { writing = Compose.NewChallenge }
                     }
+                    Compose.NewChallenge -> kit?.let { k -> ChallengePostBox(k, onStudio = { writing = Compose.Studio(null) }) { writing = null } }
+                    is Compose.Studio -> kit?.let { k ->
+                        ChallengeStudio(k.controller, k.actions, w.edit, onClassic = { writing = Compose.Classic }, onClose = { writing = null }, circle = chosen)
+                    }
+                    Compose.Classic -> kit?.let { k -> ChallengeBuilder(k.controller, k.actions) { writing = Compose.NewChallenge } }
                     else -> ComposeBox(controller, w, pickers) { writing = null }
                 }
             }
@@ -149,6 +156,7 @@ fun CircleFeed(
             CircleTile(
                 controller, x, comments[x.coordinate].orEmpty(), ownPhoto, Modifier.feedWidth(), onOpen = { open(x) },
                 onEdit = (x as? CircleNote)?.takeIf { controller.circles.isMine(it) }?.let { n -> { writing = Compose.Edit(n) } },
+                onEditChallenge = { writing = Compose.Studio(it) },
             )
         }
         val left = feed.items.size - count
@@ -170,6 +178,7 @@ private fun CircleTile(
     modifier: Modifier,
     onOpen: () -> Unit,
     onEdit: (() -> Unit)?,
+    onEditChallenge: (String) -> Unit = {},
 ) {
     val colors = DaftThemeTokens.colors
     val note = x as? CircleNote
@@ -179,13 +188,18 @@ private fun CircleTile(
         accentStripeColor = if (note?.type == "announce" || note?.type == "ride") colors.accent else null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileHead(controller, x, ownPhoto, onEdit)
+            TileHead(controller, x, ownPhoto, onEdit, onEditChallenge)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (x.pictures.isNotEmpty() || controller.hasTrack(x)) MediaSquare(controller, x, onOpen, Modifier.size(120.dp))
+                if (x.pictures.isNotEmpty() || controller.hasTrack(x)) {
+                    MediaSquare(controller, x, onOpen, Modifier.size(120.dp))
+                } else if (note?.challenge != null) {
+                    ChallengeArt(note, Modifier.size(120.dp))
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (x is CircleRide) RideWords(controller, x) else if (note != null) NoteWords(controller, note, short = true)
                 }
             }
+            if (note?.challenge != null) ChallengeTop(note)
             comments.lastOrNull()?.let { c ->
                 Text(
                     buildAnnotatedString {
@@ -203,7 +217,7 @@ private fun CircleTile(
 /** Who, what kind of post, which circle, and for the rider's own: edit, pin or unpin. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TileHead(controller: CirclesController, x: CircleItem, ownPhoto: ImageBitmap?, onEdit: (() -> Unit)?) {
+internal fun TileHead(controller: CirclesController, x: CircleItem, ownPhoto: ImageBitmap?, onEdit: (() -> Unit)?, onEditChallenge: (String) -> Unit = {}) {
     val colors = DaftThemeTokens.colors
     val note = x as? CircleNote
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,9 +243,11 @@ internal fun TileHead(controller: CirclesController, x: CircleItem, ownPhoto: Im
         if (note != null && onEdit != null) {
             val pinned = note.type == "announce"
             val canPin = (pinned || note.type == "post") && controller.circles.mayI(note.circle, "announce")
+            val challenge = ownChallenge(note)
             DaftOverflowMenu(
                 items = buildList {
                     add(DaftMenuItem(daftString("cpost.edit"), icon = DaftIcons.Edit, onClick = onEdit))
+                    if (challenge != null) add(DaftMenuItem(daftString("ch.edit.title"), icon = DaftIcons.Edit) { onEditChallenge(challenge) })
                     if (canPin) add(DaftMenuItem(daftString(if (pinned) "cpost.unpin" else "cpost.pinIt"), icon = if (pinned) DaftIcons.KeepOff else DaftIcons.Keep) { controller.pin(note, !pinned) })
                 },
                 contentDescription = daftString("cpost.options"),
@@ -260,7 +276,7 @@ private fun RideWords(controller: CirclesController, r: CircleRide) {
 internal fun NoteWords(controller: CirclesController, n: CircleNote, short: Boolean) {
     val colors = DaftThemeTokens.colors
     if (n.ride != null) GroupRideWords(controller, n, short)
-    challengeTitle(n)?.let { Text(it, color = colors.ink, fontWeight = FontWeight.Bold) }
+    if (n.challenge != null) ChallengeWords(n, short)
     val (title, body) = splitTitle(n)
     if (title.isNotEmpty()) Text(title, color = colors.ink, fontWeight = FontWeight.Bold)
     if (n.ride == null) Note(controller.dates.dayTime(n.writtenAtMs))
@@ -281,8 +297,6 @@ internal fun NoteWords(controller: CirclesController, n: CircleNote, short: Bool
         style = MaterialTheme.typography.bodyMedium, color = colors.ink,
     )
 }
-
-internal fun challengeTitle(n: CircleNote): String? = n.challenge?.let { fit.daft.protocol.Challenges.parseChallenge(it)?.rules?.title }
 
 /** When, where, the route's figures and who comes. */
 @Composable
@@ -327,6 +341,7 @@ internal fun ReactionBar(controller: CirclesController, x: CircleItem, comments:
                 if (comments > 0) Text("$comments", color = colors.ink, style = MaterialTheme.typography.bodySmall)
             }
         }
+        if (x is CircleNote && x.challenge != null) ChallengeJoin(x)
         val ride = (x as? CircleNote)?.ride
         if (ride != null && ride.startAt > controller.now()) {
             val answer = controller.reading(x) { goingTo(x) }.mine

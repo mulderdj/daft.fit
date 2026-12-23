@@ -36,6 +36,8 @@ class StorePhoneDataSource(
     /** The rider's FTP and heart-rate thresholds now. */
     private val thresholds: () -> ThresholdValues,
     private val nowMs: () -> Long,
+    /** The rider's challenges, organisers and circles, for a computer; the store holds none of them. */
+    private val social: (String) -> List<Pair<String, JsonObject>> = { emptyList() },
     private val run: String = "run-${CryptoPrimitives.currentEpochSeconds()}",
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : PhoneDataSource {
@@ -46,6 +48,7 @@ class StorePhoneDataSource(
     private val emptySerializer = MapSerializer(String.serializer(), String.serializer())
 
     private suspend fun entries(name: String): List<Pair<String, JsonObject?>> {
+        if (name in SOCIAL) return social(name)
         if (name != "profile") return records.all(name)
         val values = thresholds()
         fun whole(v: Double?) = v?.takeIf { it.isFinite() && it in 80.0..230.0 }?.let { JsonPrimitive(it.roundToInt()) }
@@ -138,6 +141,7 @@ class StorePhoneDataSource(
         const val STAMPS_KEY: String = "daftfit:phone-sync:stamps.v1"
         const val EMPTY_KEY: String = "daftfit:phone-sync:empty.v1"
         const val EPOCH_KEY: String = "daftfit:phone-sync:epoch.v1"
+        private val SOCIAL = setOf("challenges", "clubs", "circle-directory")
         private const val DELETED = "deleted"
         private val EPOCH = Regex("^[0-9a-f]{32}$")
 

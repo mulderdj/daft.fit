@@ -3,7 +3,6 @@ package fit.daft.feature.settings
 import fit.daft.protocol.PrivacyZone
 import fit.daft.protocol.ShareSettings
 import fit.daft.sync.background.BgSettings
-import fit.daft.sync.phonelink.SignRequest
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 
@@ -21,11 +20,6 @@ sealed interface SettingsIntent {
     data object DismissRecoverDialog : SettingsIntent
     data class ConfirmRecoverAccount(val ncryptsec: String, val passphrase: String) : SettingsIntent
     data class UpdateBackupSchedule(val enabled: Boolean, val intervalHours: Int) : SettingsIntent
-
-    // PhoneLink & Sign Requests
-    data class EnqueueSignRequest(val request: SignRequest) : SettingsIntent
-    data class ApproveSignRequest(val requestId: String) : SettingsIntent
-    data class RejectSignRequest(val requestId: String) : SettingsIntent
 
     // Connectors & AI
     /** [thenSync]: Sync now was pressed with a key still typed in, so seal it first, then sync. */

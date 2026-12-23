@@ -359,13 +359,19 @@ class PlanController(
             refresh()
             return id
         }
-        val simple = TrainingConverters.toSimpleWorkout(workout.copy(id = id))
-        val obj = json.encodeToJsonElement(SimpleWorkout.serializer(), simple).jsonObject
-        val withId = JsonObject(obj + ("id" to JsonPrimitive(id)) + ("updatedAt" to JsonPrimitive(now)))
-        store.put(DaftStore.STORE_WORKOUTS, withId)
+        saveSimpleWorkout(TrainingConverters.toSimpleWorkout(workout.copy(id = id)))
         _state.update { it.copy(editingWorkout = null) }
-        refresh()
         return id
+    }
+
+    fun builtInWorkouts(): List<SimpleWorkout> = builtIns.map(TrainingConverters::toSimpleWorkout)
+
+    /** Puts a workout with an id in the library as it is. */
+    suspend fun saveSimpleWorkout(simple: SimpleWorkout) {
+        val obj = json.encodeToJsonElement(SimpleWorkout.serializer(), simple).jsonObject
+        val withId = JsonObject(obj + ("updatedAt" to JsonPrimitive(clockMs())))
+        store.put(DaftStore.STORE_WORKOUTS, withId)
+        refresh()
     }
 
     suspend fun deleteCustomWorkout(workoutId: String) {

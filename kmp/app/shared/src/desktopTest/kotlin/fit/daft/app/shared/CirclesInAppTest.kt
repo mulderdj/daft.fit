@@ -1,5 +1,18 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.social.WitnessCheck
+import fit.daft.sync.social.DryRun
+import fit.daft.sync.social.CircleNote
+import fit.daft.sync.social.ChallengesManager
+import fit.daft.protocol.grading.SegmentMatcher
+import fit.daft.protocol.grading.GradeAssetsV2
+import fit.daft.protocol.MedalThresholds
+import fit.daft.protocol.LatLon
+import fit.daft.protocol.Challenges
+import fit.daft.protocol.ChallengeV2Input
+import fit.daft.protocol.ChallengeSpecV2
+import fit.daft.protocol.BlockSpec
+import fit.daft.feature.social.Made
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -79,20 +92,25 @@ class CirclesInAppTest {
         append("</trkseg></trk></gpx>")
     }.encodeToByteArray()
 
+    /** Anna makes a circle; Bram follows the link and Anna says yes. */
+    private suspend fun club(anna: Device, bram: Device): String {
+        anna.ui.create("Sunday club", mutual = true)
+        until("the circle") { anna.ui.active().any { it.epoch != null } }
+        val circle = anna.ui.active().single().id
+        bram.app.handleDeepLink(assertNotNull(anna.ui.inviteUrl(circle)))
+        bram.rider.social.handle(fit.daft.feature.social.SocialIntent.ConfirmPendingDeepLink)
+        until("Bram's request") { anna.ui.refresh(force = true); anna.ui.circles.get(circle)!!.pendingKeys.isNotEmpty() }
+        anna.ui.approve(circle, bram.ui.myKey())
+        until("the yes") { bram.services.clock += 1000; bram.ui.refresh(force = true); bram.ui.active().isNotEmpty() }
+        return circle
+    }
+
     @Test
     fun aRideGoesFromOneRiderToTheOther() {
         val anna = device("Anna")
         val bram = device("Bram")
         runBlocking {
-            // Anna makes a circle; Bram follows the link and Anna says yes.
-            anna.ui.create("Sunday club", mutual = true)
-            until("the circle") { anna.ui.active().any { it.epoch != null } }
-            val circle = anna.ui.active().single().id
-            bram.app.handleDeepLink(assertNotNull(anna.ui.inviteUrl(circle)))
-            bram.rider.social.handle(fit.daft.feature.social.SocialIntent.ConfirmPendingDeepLink)
-            until("Bram's request") { anna.ui.refresh(force = true); anna.ui.circles.get(circle)!!.pendingKeys.isNotEmpty() }
-            anna.ui.approve(circle, bram.ui.myKey())
-            until("the yes") { bram.services.clock += 1000; bram.ui.refresh(force = true); bram.ui.active().isNotEmpty() }
+            val circle = club(anna, bram)
 
             anna.rider.feed.importActivityFile("dunes.gpx", gpx(anna.services.clock - 7_200_000))
             anna.rider.feed.refresh()
@@ -149,5 +167,100 @@ class CirclesInAppTest {
             waitUntil("the Share window", 10_000) { onAllNodesWithText("Public").fetchSemanticsNodes().isNotEmpty() || onAllNodesWithText("Sunday club").fetchSemanticsNodes().size > 0 }
             shot("share")
         }
+    }
+
+    @Test
+    fun aChallengeIsMadeJoinedRiddenAndVerified() {
+        val anna = device("Anna")
+        val bram = device("Bram")
+        val tick = { ms: Long -> bram.services.clock = maxOf(anna.services.clock, bram.services.clock) + ms; anna.services.clock = bram.services.clock }
+        lateinit var coordinate: String
+        lateinit var bramsRide: String
+        runBlocking {
+            val circle = club(anna, bram)
+            tick(5_000)
+            // Anna cuts a segment out of a ride of hers and posts it to the circle.
+            anna.rider.feed.importActivityFile("dunes.gpx", gpx(anna.services.clock - 90_000_000))
+            val annas = anna.rider.challengesUi
+            val source = annas.cropCandidates().single()
+            val line = annas.trackOf(source.id).filter { it.d in 1000.0..6000.0 }
+            val seg = SegmentMatcher.segmentFromTrack(line.map { LatLon(it.lat, it.lon) })
+            val spec = ChallengeSpecV2(
+                block = BlockSpec.Segment(
+                    polyline = seg.polyline, lengthM = seg.lengthM, startBearingDeg = seg.startBearingDeg, finishBearingDeg = seg.finishBearingDeg,
+                    gateM = 20, corridorM = 20, minCoveragePct = seg.minCoveragePct, medals = MedalThresholds(bronze = 1200.0, gold = 60.0),
+                ),
+            )
+            assertTrue((annas.dryRun("cycling", spec, GradeAssetsV2(segmentPolyline = seg.polyline)) as DryRun.PerRide).hits.isNotEmpty(), "her own ride has it")
+            val made = annas.publishStudio(ChallengeV2Input(ChallengesManager.newId(), "Dune sprint", sport = "cycling", spec = spec), null, listOf(circle), "Who is first?").getOrThrow()
+            coordinate = (made as Made.Published).challenge.coordinate
+
+            // Bram sees it in the circle and joins there; the next ride along it earns the medal by itself.
+            tick(60_000)
+            bram.ui.refresh(force = true)
+            val post = bram.ui.feed().items.single() as CircleNote
+            assertEquals("Who is first?", post.text)
+            bram.rider.challengesUi.joinFrom(post)
+            until("Bram in the challenge") { bram.rider.challenges.isJoined(coordinate) }
+            tick(3_600_000)
+            bram.rider.feed.importActivityFile("dunes.gpx", gpx(bram.services.clock - 1_500_000))
+            bram.rider.feed.refresh()
+            bramsRide = bram.rider.feed.state.value.rides.first().summary.id
+            bram.rider.runBackground("test")
+            assertEquals("bronze", bram.rider.challenges.earnedFor(coordinate)?.medal)
+            assertTrue(bram.services.shownNotifications.any { it.body == "Dune sprint" }, "${bram.services.shownNotifications}")
+            assertTrue(bram.rider.challenges.awards().isEmpty(), "nothing goes out by itself")
+
+            // He publishes it and shares the ride; Anna's device rides it again and signs what it found.
+            bram.rider.challengesUi.publishAward(coordinate)
+            until("the medal published") { bram.rider.challenges.awards(bram.ui.myKey()).isNotEmpty() }
+            tick(5_000)
+            val draft = assertNotNull(bram.ui.shareDraft(bramsRide))
+            bram.ui.share(draft, listOf("circle:$circle"), mapOf("file" to true, "gps" to true, "power" to true, "hr" to true), emptyList())
+            tick(60_000)
+            annas.checkCircles()
+            until("the check") { annas.verifiable.value != null }
+            val claim = annas.verifiable.value!!.single()
+            assertEquals(WitnessCheck.OK, claim.result)
+            annas.verify(claim)
+            until("the mark sent") { annas.verifiable.value!!.single().done }
+            tick(60_000)
+            until("the mark received") { bram.ui.refresh(force = true); bram.rider.challenges.awards(bram.ui.myKey()).any { it.award.witnesses.isNotEmpty() } }
+            until("the standings") { annas.standings(circle, anna.rider.challenges.definition(coordinate)!!).any { it.athlete == bram.ui.myKey() && it.medal == "bronze" } }
+            bram.ui.setFeedView("circles")
+        }
+
+        runDesktopComposeUiTest(width = 412, height = 1800) {
+            setContent { DaftApp(bram.app, initialTab = DaftTabs.FEED, preferNativeMap = false) }
+            waitUntil("the challenge's tile", 10_000) { onAllNodesWithText("Dune sprint").fetchSemanticsNodes().isNotEmpty() }
+            assertTouchTargets("challenge feed", 5)
+            shot("challenge-feed")
+            onAllNodesWithText("Dune sprint").onFirst().performClick()
+            waitForIdle()
+            shot("challenge-post")
+        }
+        runDesktopComposeUiTest(width = 412, height = 2600) {
+            setContent { DaftApp(bram.app, initialTab = DaftTabs.YOU, preferNativeMap = false) }
+            waitForIdle()
+            onNodeWithText("Challenges & Trophy Case").performClick()
+            waitUntil("the joined challenge", 10_000) { onAllNodesWithText("Dune sprint").fetchSemanticsNodes().isNotEmpty() }
+            assertTouchTargets("challenges", 5)
+            shot("challenges")
+            onNodeWithText("Challenge Studio", substring = true).performClick()
+            waitForIdle()
+            assertTouchTargets("studio", 5)
+            shot("studio")
+        }
+        runDesktopComposeUiTest(width = 412, height = 2600) {
+            setContent { DaftApp(bram.app, initialTab = DaftTabs.FEED, preferNativeMap = false) }
+            runBlocking { bram.ui.setFeedView("mine") }
+            waitUntil("the ride", 10_000) { onAllNodesWithText("dunes").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("dunes").onFirst().performClick()
+            waitUntil("its medal", 20_000) { onAllNodesWithText("Dune sprint", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            shot("ride-medal")
+        }
+        // A link only shows the challenge, on its own page.
+        runBlocking { anna.app.handleDeepLink(Challenges.inviteLink(bram.rider.challenges.definition(coordinate)!!.event)) }
+        assertEquals("challenges", anna.app.openRequest.value)
     }
 }

@@ -1,5 +1,10 @@
 package fit.daft.ui.maps
 
+import org.maplibre.compose.expressions.value.LineJoin
+import org.maplibre.compose.expressions.value.LineCap
+import org.maplibre.compose.expressions.dsl.zoom
+import org.maplibre.compose.expressions.dsl.exponential
+import org.maplibre.compose.expressions.dsl.interpolate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +47,7 @@ actual fun NativeMapLibreRouteMap(
     controls: RouteMapControls?,
     coursePoints: List<RouteMapPoint>,
     partnerPosition: RouteMapPoint?,
+    corridorM: Double?,
 ) {
     if (LocalInspectionMode.current) {
         CanvasRouteMapFallback(
@@ -55,6 +61,7 @@ actual fun NativeMapLibreRouteMap(
             controls = controls,
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
+            corridorM = corridorM,
         )
         return
     }
@@ -72,6 +79,7 @@ actual fun NativeMapLibreRouteMap(
             controls = controls,
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
+            corridorM = corridorM,
         )
         return
     }
@@ -132,7 +140,26 @@ actual fun NativeMapLibreRouteMap(
     ) {
         if (coursePoints.size >= 2) {
             val courseSource = rememberGeoJsonSource(data = GeoJsonData.JsonString(RouteGeoJson.routeLinesJson(coursePoints, Color(0xFF8C98A8))))
-            LineLayer(id = "daft-course-line", source = courseSource, color = const(Color(0xFF8C98A8)), width = const(3.dp), opacity = const(0.7f))
+            if (corridorM != null) {
+                val lat = coursePoints.first().latitude
+                LineLayer(
+                    id = "daft-course-line",
+                    source = courseSource,
+                    color = const(Color(CORRIDOR_ARGB)),
+                    opacity = const(CORRIDOR_ALPHA),
+                    // a line's width is in dp, so it doubles with every zoom step to stay the same in metres
+                    width = interpolate(
+                        exponential(2f),
+                        zoom(),
+                        0 to const(MapProjection.metersToDp(2 * corridorM, lat, 0.0).dp),
+                        22 to const(MapProjection.metersToDp(2 * corridorM, lat, 22.0).dp),
+                    ),
+                    cap = const(LineCap.Round),
+                    join = const(LineJoin.Round),
+                )
+            } else {
+                LineLayer(id = "daft-course-line", source = courseSource, color = const(Color(0xFF8C98A8)), width = const(3.dp), opacity = const(0.7f))
+            }
         }
         val lineSource = rememberGeoJsonSource(data = lineData)
         LineLayer(

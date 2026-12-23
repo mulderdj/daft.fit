@@ -32,11 +32,6 @@ class DesktopSettingsTest {
     }
 
     @Test
-    fun signRequestRejectsTamperedClaim() = withTempStorage { rm, rep, _ ->
-        SettingsControllerSuites.runSignRequestRejectsTamperedClaimTest(rm.store("default"), rep)
-    }
-
-    @Test
     fun connectorCredentialsNoPlaintextLeak() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runConnectorCredentialsNoPlaintextLeakTest(rm.store("default"), rep)
     }

@@ -204,7 +204,6 @@ fun SettingsContent(
             SettingsSection.DEVICES -> {
                 SensorsCard(onOpenDevices)
                 phoneContent()
-                SignRequestsCard(state, onIntent)
             }
             SettingsSection.RIDE -> RideAndVoiceSection(state, onIntent, coachVoices, onPreviewVoice, onOpenDevices)
             SettingsSection.NOTIFICATIONS -> NotificationsSection(state, onIntent)
@@ -562,83 +561,6 @@ private fun AccountAndBackupsSection(
                 OutlinedButton(onClick = { passphraseMode = BackupPassphraseMode.IMPORT }, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
                     Text(daftString("backup.restoreBtn"), color = colors.ink, maxLines = 1)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SignRequestsCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit) {
-    if (state.pendingSignRequests.isEmpty()) return
-    val colors = DaftThemeTokens.colors
-    DaftCard(borderColor = if (state.pendingSignRequests.any { it.claimMismatch }) colors.danger else colors.line) {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("kmp.settings.pendingSignN", mapOf("n" to "${state.pendingSignRequests.size}")))
-            state.pendingSignRequests.forEach { item ->
-                SignRequestCard(
-                    item = item,
-                    onApprove = { onIntent(SettingsIntent.ApproveSignRequest(item.request.id)) },
-                    onReject = { onIntent(SettingsIntent.RejectSignRequest(item.request.id)) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun SignRequestCard(
-    item: SignRequestItem,
-    onApprove: () -> Unit,
-    onReject: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.recessed, shape)
-            .border(1.dp, if (item.claimMismatch) colors.danger else colors.line, shape)
-            .padding(DaftThemeTokens.spacing.s3),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = "${item.request.type.uppercase()}  |  ${item.request.coordinate ?: item.request.id}",
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.ink,
-            )
-            if (item.claimMismatch) {
-                Text(
-                    text = daftString("kmp.settings.claimMismatch"),
-                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                    color = colors.danger,
-                )
-            }
-        }
-        if (item.mismatchDetail != null) {
-            Text(item.mismatchDetail, style = MaterialTheme.typography.bodySmall, color = colors.danger)
-        }
-        if (item.regradedProof != null) {
-            Text(
-                text = "Locally verified medal: ${item.regradedProof.medal ?: "pass"}",
-                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                color = colors.goodFill,
-            )
-        } else if (item.regradeError != null) {
-            Text("Local re-grade: ${item.regradeError}", style = MaterialTheme.typography.bodySmall, color = colors.danger)
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            OutlinedButton(onClick = onReject, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-                Text(daftString("kmp.settings.reject"), color = colors.ink)
-            }
-            Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
-            Button(
-                onClick = onApprove,
-                shape = shape,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
-            ) {
-                Text(daftString("kmp.settings.approveSign"))
             }
         }
     }

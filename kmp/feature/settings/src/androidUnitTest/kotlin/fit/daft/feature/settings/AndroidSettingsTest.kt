@@ -48,11 +48,6 @@ class AndroidSettingsTest {
     }
 
     @Test
-    fun signRequestRejectsTamperedClaim() = withTempStorage { rm, rep ->
-        SettingsControllerSuites.runSignRequestRejectsTamperedClaimTest(rm.store("default"), rep)
-    }
-
-    @Test
     fun connectorCredentialsNoPlaintextLeak() = withTempStorage { rm, rep ->
         SettingsControllerSuites.runConnectorCredentialsNoPlaintextLeakTest(rm.store("default"), rep)
     }

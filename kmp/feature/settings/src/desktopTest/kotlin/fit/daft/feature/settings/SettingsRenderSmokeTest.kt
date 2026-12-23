@@ -4,10 +4,8 @@ import fit.daft.training.history.Gear
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import fit.daft.protocol.PrivacyZone
-import fit.daft.protocol.Proof
 import fit.daft.protocol.SharePrivacy
 import fit.daft.sync.identity.VaultStatus
-import fit.daft.sync.phonelink.SignRequest
 import fit.daft.training.model.Bike
 import fit.daft.training.model.Shoe
 import fit.daft.ui.designsystem.DaftTheme
@@ -60,14 +58,6 @@ class SettingsRenderSmokeTest {
         quarantinedKeys = listOf("daftfit:nostr:identity.v1.unopened.1000"),
         replacedArchiveCount = 1,
         backup = BackupScheduleState(enabled = true, intervalHours = 24, folderLabel = "Backups", lastBackupAt = 1000L),
-        pendingSignRequests = listOf(
-            SignRequestItem(
-                request = SignRequest("sr1", "claim", "ride_1", "30078:abc:climb"),
-                regradedProof = Proof(medal = "silver", fitSha256Prefix = "0123456789abcdef", completedAt = "2026-12-20", durationS = 600, compliancePct = 92, cardiacDriftPct = 3.0, minWbalPct = 60),
-                claimMismatch = true,
-                mismatchDetail = "Claimed medal \"gold\" differs from locally verified \"silver\"",
-            ),
-        ),
         garmin = ConnectorUiStatus(connected = true, stateLabel = "Connected"),
         intervals = ConnectorUiStatus(connected = true, stateLabel = "Connected", athleteId = "i12345", twoWayPlanSync = true),
         aiAccessAvailable = true,

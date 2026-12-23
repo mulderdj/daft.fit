@@ -1,5 +1,9 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.social.ChallengeActions
+import fit.daft.feature.social.ChallengeKit
+import fit.daft.feature.social.LocalChallenges
+import fit.daft.feature.social.RideChallengesCard
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.unit.dp
@@ -74,7 +78,6 @@ import fit.daft.feature.settings.SettingsScreen
 import fit.daft.feature.social.DeepLinkPreviewDialog
 import fit.daft.feature.social.SocialIntent
 import fit.daft.feature.social.PrivacyMatrixEditor
-import fit.daft.feature.settings.SettingsYouView
 import fit.daft.ui.designsystem.DaftPhotoPill
 import fit.daft.feature.training.feed.FeedScreen
 import fit.daft.feature.training.plan.PlanIntent
@@ -188,17 +191,18 @@ private fun DaftAppContent(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(rider, lifecycle) { lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { if (it) rider.whileInView() } }
     val openSettings: () -> Unit = { tab = DaftTabs.SETTINGS }
+    var openRideId by remember(rider) { mutableStateOf<String?>(null) }
     val openRequest by container.openRequest.collectAsState()
     LaunchedEffect(openRequest) {
         val open = container.consumeOpenRequest() ?: return@LaunchedEffect
         tabForTarget(open)?.let {
             tab = it
+            openRideId = null
             youView = if (it == DaftTabs.YOU) youViewForTarget(open) else null
             if (open == "circles" && circles.active().isNotEmpty()) circles.setFeedView("circles")
             if (open == "settings/devices") rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.DEVICES))
         }
     }
-    var openRideId by remember(rider) { mutableStateOf<String?>(null) }
     // Full screen belongs to the Ride page: leaving it brings the bars back.
     var wantsFullScreen by rememberSaveable { mutableStateOf(false) }
     val fullScreen = wantsFullScreen && tab == DaftTabs.RIDE && openRideId == null
@@ -290,6 +294,17 @@ private fun DaftAppContent(
         }
     }
 
+    val challenges = rider.challengesUi
+    val challengeActions = remember(rider, preferNativeMap) {
+        ChallengeActions(
+            scan = scanQr,
+            openRide = { openRideId = it },
+            saveFile = { name, mime, bytes -> ui.launch { services.exportFile(name, mime, bytes) } },
+            pickFile = { services.pickImportFile()?.let { it.name to it.bytes } },
+            preferNativeMap = preferNativeMap,
+        )
+    }
+    CompositionLocalProvider(LocalChallenges provides remember(rider, challengeActions) { ChallengeKit(challenges, challengeActions) }) {
     Box(modifier.fillMaxSize()) {
         DaftNavigationShell(
             destinations = destinations,
@@ -475,6 +490,7 @@ private fun DaftAppContent(
                     riders = riders,
                     riderMessage = riderMessage,
                     riderActions = riderActions,
+                    challengeActions = challengeActions,
                 )
             }
         }
@@ -499,6 +515,13 @@ private fun DaftAppContent(
                     windowSizeClass = forcedSizeClass ?: DaftWindowSizeClass.fromWidth(maxWidth),
                     onBack = { openRideId = null },
                     onShareRide = { id -> ui.launch { sharing = circles.shareDraft(id) } },
+                    onCreateSegment = { id, from, to ->
+                        challenges.startSegment(id, from, to)
+                        openRideId = null
+                        tab = DaftTabs.YOU
+                        youView = YouView.CHALLENGES
+                    },
+                    challengesSlot = { RideChallengesCard(challenges, rideId) },
                     onExportFit = { _, fileName, bytes ->
                         ui.launch { services.exportFile(fileName, "application/vnd.ant.fit", bytes) }
                     },
@@ -550,10 +573,8 @@ private fun DaftAppContent(
             )
         }
 
-        // Global deep-link preview: SocialScreen shows its own copy while a social You view is open.
         val pending = socialState.pendingDeepLink
-        val socialOpen = tab == DaftTabs.YOU && youView == YouView.CHALLENGES
-        if (pending != null && !socialOpen) {
+        if (pending != null) {
             DeepLinkPreviewDialog(
                 preview = pending,
                 onCancel = { ui.launch { rider.social.handle(SocialIntent.CancelPendingDeepLink) } },
@@ -561,6 +582,7 @@ private fun DaftAppContent(
             )
         }
         SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp))
+    }
     }
 }
 

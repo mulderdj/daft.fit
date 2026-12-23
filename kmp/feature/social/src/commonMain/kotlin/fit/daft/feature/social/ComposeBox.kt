@@ -43,6 +43,11 @@ internal sealed interface Compose {
     data object Post : Compose
     data object Ride : Compose
     data class Edit(val note: CircleNote) : Compose
+    data object NewChallenge : Compose
+
+    /** The Challenge Studio, for a new challenge or one of the rider's own. */
+    data class Studio(val edit: String?) : Compose
+    data object Classic : Compose
 }
 
 private const val DAY_MS = 86_400_000L

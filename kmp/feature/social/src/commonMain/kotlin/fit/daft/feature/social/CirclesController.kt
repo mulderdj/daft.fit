@@ -1,5 +1,8 @@
 package fit.daft.feature.social
 
+import fit.daft.protocol.BlockSpec
+import fit.daft.protocol.Challenges
+import fit.daft.protocol.Challenge
 import androidx.compose.ui.graphics.ImageBitmap
 import fit.daft.fit.FitWorkoutInput
 import fit.daft.protocol.CircleRules
@@ -142,6 +145,8 @@ class CirclesController(
         _messages.tryEmit(text)
     }
 
+    fun text(key: String, params: Map<String, String> = emptyMap()): String = t(key, params)
+
     /** Runs [block]; what goes wrong is told. [done] is told after it went well. */
     fun act(done: String? = null, block: suspend () -> Unit) {
         scope.launch {
@@ -194,6 +199,7 @@ class CirclesController(
     private suspend fun followUpdates() {
         val notes = circles.takeUpdates()
         if (notes.isEmpty()) return
+        attempt { onEdited(notes) }
         for (n in notes) if (n.ride != null) attempt { replan(n) }
         val one = notes.singleOrNull()
         val ride = one?.ride
@@ -215,7 +221,7 @@ class CirclesController(
 
     fun titleOf(x: CircleItem): String = when (x) {
         is CircleRide -> x.summary.name.ifBlank { t("feed.activity", emptyMap()) }
-        is CircleNote -> x.ride?.title ?: x.text.lineSequence().first().take(40).ifBlank { t("cpost.post", emptyMap()) }
+        is CircleNote -> x.ride?.title ?: challengeIn(x)?.rules?.title ?: x.text.lineSequence().first().take(40).ifBlank { t("cpost.post", emptyMap()) }
     }
 
     // --- circles ---------------------------------------------------------------------------------
@@ -455,7 +461,7 @@ class CirclesController(
 
     fun hasTrack(x: CircleItem): Boolean = when (x) {
         is CircleRide -> x.file != null
-        is CircleNote -> x.ride?.route != null
+        is CircleNote -> x.ride?.route != null || segmentOf(x) != null
     }
 
     /** The route a tile can draw: a shared ride's file, or a group ride's route. */
@@ -469,8 +475,19 @@ class CirclesController(
                 }.let { pts -> pts.filterIndexed { i, _ -> i % (pts.size / TRACK_POINTS + 1) == 0 || i == pts.lastIndex } }
             }
         }
-        is CircleNote -> x.ride?.route?.let { r -> kept(tracks, TRACKS_MAX, r.sha256) { routeOf(x)?.let(EventRouteCodec::eventRoutePoints) } }
+        is CircleNote -> x.ride?.route?.let { r -> kept(tracks, TRACKS_MAX, r.sha256) { routeOf(x)?.let(EventRouteCodec::eventRoutePoints) } } ?: segmentOf(x)?.let { s ->
+            // the heights lie spread along the line
+            val line = Challenges.decodePolyline(s.polyline!!)
+            line.mapIndexed { i, p -> TrackCoord(p.lat, p.lon, s.elevation?.let { e -> e[i * (e.size - 1) / maxOf(1, line.lastIndex)].toDouble() }) }
+        }
     }
+
+    private val parsed = HashMap<String, Challenge?>()
+
+    /** The challenge a post carries, checked. */
+    private fun challengeIn(n: CircleNote): Challenge? = n.challenge?.let { e -> parsed.getOrPut(e.id) { Challenges.parseChallenge(e) } }
+
+    private fun segmentOf(n: CircleNote): BlockSpec.Segment? = (challengeIn(n)?.spec?.block as? BlockSpec.Segment)?.takeIf { it.polyline != null }
 
     suspend fun rideFile(x: CircleRide): Result<ByteArray?> = attempt { x.file?.let { circles.fetchFile(it.sha256, it.key) } }
 
@@ -625,8 +642,11 @@ class CirclesController(
     /** Someone named the rider: the app may also show it as a system notification. */
     var onMentions: suspend (List<CircleMention>) -> Unit = {}
 
+    /** Posts others edited: a challenge's new version is kept. */
+    var onEdited: suspend (List<CircleNote>) -> Unit = {}
+
     /** A challenge claimed for a ride goes with it, so members can witness it. */
-    var claimFor: (String) -> fit.daft.sync.social.ChallengeClaim? = { null }
+    var claimFor: (String) -> fit.daft.sync.social.CircleClaim? = { null }
 
     /** What the Share dialog of a ride starts with; null when there is nothing to open. */
     suspend fun shareDraft(rideId: String): ShareDraft? {

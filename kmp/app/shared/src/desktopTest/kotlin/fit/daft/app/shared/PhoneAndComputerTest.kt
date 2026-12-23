@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.protocol.ShareEndpoints
+import fit.daft.protocol.ChallengeRules
+import fit.daft.feature.social.Made
 import kotlin.test.assertFalse
 import fit.daft.protocol.PairingErrorCode
 import fit.daft.protocol.PairingException
@@ -250,6 +253,40 @@ class PhoneAndComputerTest {
         assertNull(computer.store.get(DaftStore.STORE_RIDE_SUMMARIES, "ride-1"))
         assertNotNull(computer.store.get(DaftStore.STORE_RIDE_SUMMARIES, "ride-2"))
         assertNotNull(phone.store.get(DaftStore.STORE_RIDE_SUMMARIES, "ride-1"))
+        Unit
+    }
+
+    @Test
+    fun aChallengeMadeOnTheComputerIsSignedOnThePhone() = runBlocking {
+        val phone = phoneApp.boot()
+        val computer = computerApp.boot()
+        phone.sharing.setEndpoints(ShareEndpoints(relays = listOf("wss://relay.example")))
+        connect(phone, computer)
+        val rules = ChallengeRules(id = "0123456789abcdef", title = "One hour", tier = "silver", sport = "cycling", minDurationS = 3600)
+        val grant = phone.phoneLink.state.value.computers.single()
+        phone.phoneLink.setScope(grant.id, "share", true)
+        until("the switch") { "share" in phone.phoneLink.state.value.computers.single().scopes }
+        computer.phoneConnection!!.sync()
+        assertTrue(computer.challengesUi.phoneSigns())
+
+        // no: nothing is signed
+        assertEquals(Made.AskedPhone, computer.challengesUi.create(rules).getOrThrow())
+        until("the request") { phone.signRequests.value.isNotEmpty() }
+        assertTrue("One hour" in phone.challengesUi.lineOf(phone.signRequests.value.single()))
+        phone.answerSignRequest(phone.signRequests.value.single(), yes = false)
+        until("the no") { phone.signRequests.value.isEmpty() }
+        assertTrue(phone.challenges.definitions().isEmpty())
+
+        // yes: made with the phone's key, and the computer has it after the next sync
+        computer.challengesUi.create(rules).getOrThrow()
+        until("the request again") { phone.signRequests.value.isNotEmpty() }
+        phone.answerSignRequest(phone.signRequests.value.single(), yes = true)
+        until("the yes") { phone.signRequests.value.isEmpty() && phone.challenges.definitions().isNotEmpty() }
+        computer.phoneConnection!!.sync()
+        until("it on the computer") { computer.challengesUi.refreshProgress(); computer.challenges.definitions().isNotEmpty() }
+        val c = computer.challenges.definitions().single()
+        assertEquals(phone.identity.publicKey(), c.issuer)
+        assertTrue(computer.challenges.isJoined(c.coordinate))
         Unit
     }
 

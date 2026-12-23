@@ -1,11 +1,9 @@
 package fit.daft.feature.settings
 
-import fit.daft.protocol.Proof
 import fit.daft.protocol.SharePrivacy
 import fit.daft.protocol.ShareSettings
 import fit.daft.sync.background.BgSettings
 import fit.daft.sync.identity.VaultStatus
-import fit.daft.sync.phonelink.SignRequest
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 
@@ -21,14 +19,6 @@ enum class SettingsSection(val label: String, val labelKey: String, val hintKey:
     STORAGE("Storage", "settings.storage", "settings.hint.storage"),
     ABOUT("About", "settings.about", "settings.hint.about"),
 }
-
-data class SignRequestItem(
-    val request: SignRequest,
-    val regradedProof: Proof? = null,
-    val regradeError: String? = null,
-    val claimMismatch: Boolean = false,
-    val mismatchDetail: String? = null,
-)
 
 data class ConnectorUiStatus(
     val connected: Boolean = false,
@@ -110,7 +100,6 @@ data class SettingsUiState(
     val showRecoverDialog: Boolean = false,
     val backup: BackupScheduleState = BackupScheduleState(),
     // Sync, PhoneLink & Sign Requests
-    val pendingSignRequests: List<SignRequestItem> = emptyList(),
     // Connectors & AI
     val garmin: ConnectorUiStatus = ConnectorUiStatus(),
     val intervals: ConnectorUiStatus = ConnectorUiStatus(),

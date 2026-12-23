@@ -42,6 +42,8 @@ fun RouteMap(
     coursePoints: List<RouteMapPoint> = emptyList(),
     /** The virtual partner's dot on the route. */
     partnerPosition: RouteMapPoint? = null,
+    /** Metres either side of [coursePoints] that still count: the course is drawn as a band that wide. */
+    corridorM: Double? = null,
 ) {
     val basemapSettings = LocalMapBasemap.current
     val basemap = remember(styleUri, basemapSettings, style) {
@@ -60,6 +62,7 @@ fun RouteMap(
             controls = controls,
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
+            corridorM = corridorM,
         )
     } else {
         CanvasRouteMapFallback(
@@ -73,6 +76,7 @@ fun RouteMap(
             controls = controls,
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
+            corridorM = corridorM,
         )
     }
 }

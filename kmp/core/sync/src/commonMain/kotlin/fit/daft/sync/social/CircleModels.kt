@@ -97,9 +97,15 @@ data class CircleRide(
     val summary: SharedSummary,
     val file: ParsedCircleFile? = null,
     val photos: List<ParsedCirclePhoto> = emptyList(),
+    /** the award its rider claims for it, for members to witness */
+    val claim: CircleClaim? = null,
 ) : CircleItem {
     override val pictures: List<ParsedCirclePhoto> get() = photos
 }
+
+/** A claim to a challenge that goes with a ride, so members can witness it. */
+@Serializable
+data class CircleClaim(val coordinate: String, val proof: String)
 
 /** A post that isn't a ride: a post, an announcement, a group ride or a challenge. */
 @Serializable
@@ -177,9 +183,6 @@ class PhotoUpload(val bytes: ByteArray, val w: Int, val h: Int)
 class RouteUpload(val bytes: ByteArray, val format: String, val name: String, val distanceM: Double, val climbM: Double?)
 
 class GroupRideDraft(val title: String, val startAt: Long, val place: String = "", val route: RouteUpload? = null)
-
-/** A claim to a challenge that goes with a ride, so members can witness it. */
-class ChallengeClaim(val coordinate: String, val proofJson: String)
 
 class WitnessMark(val circle: String, val from: String, val coordinate: String, val proof: String, val sig: String)
 

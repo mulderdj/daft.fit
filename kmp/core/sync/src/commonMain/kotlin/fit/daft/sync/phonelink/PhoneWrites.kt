@@ -1,5 +1,7 @@
 package fit.daft.sync.phonelink
 
+import fit.daft.sync.social.SignRequest
+import fit.daft.sync.social.SignAsk
 import fit.daft.protocol.BlobErrorCode
 import fit.daft.protocol.BlobException
 import fit.daft.protocol.DeviceGrant
@@ -363,6 +365,32 @@ class PhoneWrites(
         store.kvPut(SHARE_REQUESTS, json.encodeToString(shareList().filter { it.id != id }), nowMs())
     }
 
+    /**
+     * A computer asks the phone to sign a challenge, an award or a witness mark. Nothing is signed here: the request
+     * waits until the rider says yes on the phone.
+     */
+    private suspend fun signRequest(w: DeviceWrite, allowed: () -> Boolean): GateApplyResult {
+        val entry = SignRequest(w.id, w.device, w.data ?: JsonObject(emptyMap()), nowMs())
+        val ask = entry.ask
+        if (w.op != "put" || !ProtocolValidation.isHex32(w.id) || ask == null) return no(WriteCode.INVALID, "not a sign request")
+        if (ask is SignAsk.Claim && rideState(ask.rideId) != "here") return no(WriteCode.DELETED, "no such ride on the phone")
+        if (!allowed()) return gone
+        store.kvPut(SIGN_REQUESTS, json.encodeToString((signList().filter { it.ask?.key != ask.key } + entry).takeLast(MAX_REQUESTS)), nowMs())
+        onChange("sign-requests", w.id)
+        return ok
+    }
+
+    private suspend fun signList(): List<SignRequest> =
+        store.kvGet(SIGN_REQUESTS)?.let { runCatching { json.decodeFromString<List<SignRequest>>(it) }.getOrNull() }.orEmpty()
+
+    /** What computers asked the phone to sign, waiting for the rider. */
+    suspend fun signRequests(): List<SignRequest> = turn.withLock { signList() }
+
+    /** Answered: signed or declined. */
+    suspend fun dropSignRequest(id: String) = turn.withLock {
+        store.kvPut(SIGN_REQUESTS, json.encodeToString(signList().filter { it.id != id }), nowMs())
+    }
+
     private class Decision(val answer: GateApplyResult? = null, val write: JsonObject? = null)
 
     /** One record of a store, checked and written in one go. */
@@ -409,6 +437,7 @@ class PhoneWrites(
             "wellness" -> wellness(write, allowed)
             "shoes", "bikes" -> equipment(write.collection, write, allowed)
             "share-requests" -> shareRequest(write, allowed)
+            "sign-requests" -> signRequest(write, allowed)
             else -> no(WriteCode.INVALID, "not supported")
         }
         val code = (answer as? GateApplyResult.Rejected)?.code
@@ -449,6 +478,7 @@ class PhoneWrites(
         /** Ids of rides a computer sent: gone from the store means deleted here. */
         private const val RECEIVED = "phone-writes:received"
         private const val DAY_FILES = "phone-writes:day"
+        private const val SIGN_REQUESTS = "phone-writes:sign-requests"
         private const val SHARE_REQUESTS = "phone-writes:share-requests"
         private const val MAX_RECEIPTS = 2000
         private const val MAX_REQUESTS = 50
