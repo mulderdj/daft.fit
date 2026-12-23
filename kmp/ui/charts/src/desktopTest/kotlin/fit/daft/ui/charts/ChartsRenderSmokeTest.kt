@@ -81,7 +81,8 @@ class ChartsRenderSmokeTest {
             }
             val cursor = ChartCursorState().apply { if (n > 0) setFromFraction(0.4f, n) }
             render(height = 420) {
-                PmcAndHealthCharts(pmcPoints = pmc, healthPoints = health, cursorState = cursor)
+                PmcChart(points = pmc, cursorState = cursor)
+                HealthTrendPanel(points = health, cursorState = cursor)
             }
         }
 

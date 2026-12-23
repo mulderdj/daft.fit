@@ -30,6 +30,7 @@ data class ProgressUiState(
     val loading: Boolean = false,
     val today: String = "2026-01-01",
     val range: ProgressRange = ProgressRange.D90,
+    val healthRange: ProgressRange = ProgressRange.D90,
     val pmcPoints: List<PmcPoint> = emptyList(),
     val healthPoints: List<HealthTrendPoint> = emptyList(),
     /** Over how many days the health lines average (1 = the nights as they are). */

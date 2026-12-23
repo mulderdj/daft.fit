@@ -11,6 +11,7 @@ import fit.daft.feature.training.plan.PlanIntent
 import fit.daft.feature.training.progress.ManualWellnessInput
 import fit.daft.feature.training.progress.ProgressController
 import fit.daft.feature.training.progress.ProgressIntent
+import fit.daft.feature.training.progress.ProgressRange
 import fit.daft.fit.FitActivityInput
 import fit.daft.fit.FitActivityItem
 import fit.daft.fit.FitLapInput
@@ -319,6 +320,11 @@ object TrainingControllerSuites {
         assertTrue(st.currentCtl > 3.0, "Expected all-sport CTL > 3.0, got ${st.currentCtl}")
         assertTrue((st.cycling.volume.last().totals.sports["cycling"]?.tss ?: 0.0) > 50.0, "A heart-rate-only ride must count in the weekly load")
         assertEquals(7, st.healthSmoothDays, "90 days of health data show a 7-day average")
+        assertEquals(today, st.healthPoints.last().day, "Health ends today, without the form forecast")
+        controller.handleIntent(ProgressIntent.SetHealthRange(ProgressRange.Y1))
+        assertEquals(365, controller.state.value.healthPoints.size)
+        assertEquals(14, controller.state.value.healthSmoothDays)
+        assertEquals(st.pmcPoints.size, controller.state.value.pmcPoints.size, "The form graph keeps its own range")
         assertTrue(st.pmcPoints.any { it.isForecast }, "PMC should include 28-day forecast")
 
         // Cycling-only power curve MUST ignore the 999 W running entry
