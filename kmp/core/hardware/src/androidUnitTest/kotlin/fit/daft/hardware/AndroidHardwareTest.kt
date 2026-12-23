@@ -76,4 +76,10 @@ class AndroidHardwareTest {
         val gps = AndroidGpsProvider(ctx)
         assertFalse(gps.isAvailable())
     }
+
+    @Test
+    fun liveUpdateClockOnlyMovesWhenItDrifts() {
+        assertEquals(10_000L, RideService.stopwatchZero(previous = 10_000L, now = 70_900L, elapsedSec = 60L))
+        assertEquals(80_000L, RideService.stopwatchZero(previous = 10_000L, now = 140_000L, elapsedSec = 60L))
+    }
 }

@@ -49,7 +49,7 @@ class AnalysisRideCardsTest {
                 }
             }
         }
-        listOf("Rep by rep", "Heart-rate recovery", "Power and heart rate", "Endurance", "W′ balance and hard efforts", "Best efforts", "BEST EVER", "Time in zones", "Z2 Endurance", "32:48")
+        listOf("Rep by rep", "Heart-rate recovery", "Power and heart rate", "Endurance", "W′ balance and hard efforts", "Best efforts", "Best ever", "Time in zones", "Z2 Endurance", "32:48")
             .forEach { onNodeWithText(it).assertExists() }
         onNodeWithText("Match 2").performScrollTo().performClick()
         waitForIdle()
