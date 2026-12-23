@@ -22,11 +22,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import fit.daft.feature.training.TrainingConverters
-import fit.daft.ui.charts.PmcAndHealthCharts
+import fit.daft.ui.charts.ChartCursorState
+import fit.daft.ui.charts.HealthTrendPanel
+import fit.daft.ui.charts.PmcChart
 import fit.daft.ui.charts.PowerDurationChart
 import fit.daft.ui.charts.rememberChartCursorState
 import fit.daft.ui.designsystem.DaftCard
@@ -39,6 +42,7 @@ import fit.daft.ui.designsystem.DaftSegmentedControl
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
@@ -63,7 +67,12 @@ fun ProgressScreen(
     val zones = DaftThemeTokens.zones
     val spacing = DaftThemeTokens.spacing
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    val sharedCursor = rememberChartCursorState()
+    val formCursor = rememberChartCursorState()
+    val healthCursor = rememberChartCursorState()
+    val formDays = remember(state.pmcPoints) { state.pmcPoints.map { it.day } }
+    val healthDays = remember(state.healthPoints) { state.healthPoints.map { it.day } }
+    FollowDay(formCursor, formDays, healthCursor, healthDays)
+    FollowDay(healthCursor, healthDays, formCursor, formDays)
 
     Column(
         modifier = modifier
@@ -136,29 +145,16 @@ fun ProgressScreen(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing.s3),
         ) {
-            // 1. Form & Health (Synchronized)
-            if (showLoad) item("form-health") {
+            // 1. Form, then Health; a day picked in one graph is marked in the other
+            if (showLoad && topic != ProgressTopic.HEALTH) item("form") {
                 DaftCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(daftString("kmp.training.formHealth"), style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        val rangeLabels = mapOf(
-                            ProgressRange.D42 to daftString("kmp.range.d42"),
-                            ProgressRange.D90 to daftString("kmp.range.d90"),
-                            ProgressRange.D180 to daftString("kmp.range.d180"),
-                            ProgressRange.Y1 to daftString("kmp.range.y1"),
-                            ProgressRange.ALL to daftString("common.all"),
-                        )
-                        DaftChipSelect(
-                            options = ProgressRange.entries,
-                            selected = state.range,
-                            onSelect = { onIntent(ProgressIntent.SetRange(it)) },
-                            labelOf = { rangeLabels.getValue(it) },
-                            contentDescription = daftString("kmp.training.range"),
-                        )
+                        Text(daftString("training.form"), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                        RangeSelect(state.range) { onIntent(ProgressIntent.SetRange(it)) }
                     }
                     Spacer(Modifier.height(spacing.s2))
                     Row(
@@ -176,11 +172,28 @@ fun ProgressScreen(
                         )
                     }
                     Spacer(Modifier.height(spacing.s3))
-                    PmcAndHealthCharts(
-                        pmcPoints = state.pmcPoints,
-                        healthPoints = state.healthPoints,
-                        cursorState = sharedCursor,
-                        healthSmoothDays = state.healthSmoothDays,
+                    PmcChart(
+                        points = state.pmcPoints,
+                        cursorState = formCursor,
+                        modifier = Modifier.fillMaxWidth().height(180.dp),
+                    )
+                }
+            }
+            if (showLoad && topic != ProgressTopic.LOAD) item("health") {
+                DaftCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(daftString("training.health"), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                        RangeSelect(state.healthRange) { onIntent(ProgressIntent.SetHealthRange(it)) }
+                    }
+                    Spacer(Modifier.height(spacing.s2))
+                    HealthTrendPanel(
+                        points = state.healthPoints,
+                        cursorState = healthCursor,
+                        smoothDays = state.healthSmoothDays,
                     )
                 }
             }
@@ -276,6 +289,34 @@ fun ProgressScreen(
             onDismiss = { onIntent(ProgressIntent.CloseWellnessDialog) },
         )
     }
+}
+
+/** Moves [to] to the day picked in [from]; a day outside its range leaves it without a mark. */
+@Composable
+private fun FollowDay(from: ChartCursorState, fromDays: List<String>, to: ChartCursorState, toDays: List<String>) {
+    LaunchedEffect(from.activeIndex) {
+        val day = from.activeIndex?.let(fromDays::getOrNull) ?: return@LaunchedEffect
+        val i = toDays.indexOf(day)
+        if (i < 0) to.clear() else if (i != to.activeIndex) to.setFromIndex(i, toDays.size)
+    }
+}
+
+@Composable
+private fun RangeSelect(selected: ProgressRange, onSelect: (ProgressRange) -> Unit) {
+    val labels = mapOf(
+        ProgressRange.D42 to daftString("kmp.range.d42"),
+        ProgressRange.D90 to daftString("kmp.range.d90"),
+        ProgressRange.D180 to daftString("kmp.range.d180"),
+        ProgressRange.Y1 to daftString("kmp.range.y1"),
+        ProgressRange.ALL to daftString("common.all"),
+    )
+    DaftChipSelect(
+        options = ProgressRange.entries,
+        selected = selected,
+        onSelect = onSelect,
+        labelOf = { labels.getValue(it) },
+        contentDescription = daftString("kmp.training.range"),
+    )
 }
 
 /** Progress topics, in the Capacitor order. */

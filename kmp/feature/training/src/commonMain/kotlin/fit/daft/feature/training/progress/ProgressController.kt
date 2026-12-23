@@ -63,6 +63,10 @@ class ProgressController(
                 _state.update { it.copy(range = intent.range) }
                 refresh()
             }
+            is ProgressIntent.SetHealthRange -> {
+                _state.update { it.copy(healthRange = intent.range) }
+                refresh()
+            }
             ProgressIntent.AcceptCpOffer -> acceptCpOffer()
             ProgressIntent.DismissCpOffer -> {
                 offerDismissedForCp = _state.value.riderModel?.fitted?.cp
@@ -143,23 +147,28 @@ class ProgressController(
                 PmcPoint(day = it.day, ctl = it.ctl, atl = it.atl, tsb = it.tsb, isForecast = true)
             }
 
-            val healthDays = pmcPoints.map { it.day }
-            val smoothDays = Wellness.smoothDays(range.days ?: visiblePmc.size)
+            // Health has its own range, up to today: there is no forecast to leave room for.
+            val healthRange = _state.value.healthRange
+            val healthFrom = healthRange.days?.let { LocalDates.addDays(today, -(it - 1)) }
+                ?: wellness.minOfOrNull { it.day }?.takeIf { it <= today }
+                ?: today
+            val healthDays = generateSequence(healthFrom) { LocalDates.addDays(it, 1) }.takeWhile { it <= today }.toList()
+            val smoothDays = Wellness.smoothDays(healthDays.size)
             val hrvSmooth = Wellness.rolling(wellnessByDay, healthDays, smoothDays) { it.hrv }
             val rhrSmooth = Wellness.rolling(wellnessByDay, healthDays, smoothDays) { it.rhr ?: it.restingHR }
-            val healthPoints = pmcPoints.mapIndexed { i, p ->
-                val w = wellnessByDay[p.day]
-                val hrvRange = if (!p.isForecast) Wellness.hrvRangeOn(wellness, p.day) else null
+            val healthPoints = healthDays.mapIndexed { i, day ->
+                val w = wellnessByDay[day]
+                val hrvRange = Wellness.hrvRangeOn(wellness, day)
                 HealthTrendPoint(
-                    day = p.day,
+                    day = day,
                     hrv = w?.hrv,
                     hrvNormalLow = hrvRange?.low,
                     hrvNormalHigh = hrvRange?.high,
                     restingHr = w?.rhr ?: w?.restingHR,
                     sleepHours = (w?.sleepSeconds ?: w?.sleep)?.let { it / 3600.0 },
                     readiness = w?.readiness,
-                    hrvSmooth = if (p.isForecast) null else hrvSmooth[i],
-                    restingHrSmooth = if (p.isForecast) null else rhrSmooth[i],
+                    hrvSmooth = hrvSmooth[i],
+                    restingHrSmooth = rhrSmooth[i],
                 )
             }
 
