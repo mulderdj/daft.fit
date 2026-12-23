@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import fit.daft.ui.designsystem.DaftChipSelect
 import fit.daft.training.model.RideSummary
+import fit.daft.training.analysis.RunAnalysis
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -470,7 +471,8 @@ private fun FeedRideCard(
             )
         }
 
-        if (s.zoneSeconds.any { it > 0.0 }) {
+        // Counted against the bike's FTP, so they say nothing about a run.
+        if (s.zoneSeconds.any { it > 0.0 } && !RunAnalysis.isRunSport(s.sport)) {
             Spacer(Modifier.height(spacing.s2))
             ZoneBar(s.zoneSeconds, Modifier.fillMaxWidth().height(8.dp))
         }
