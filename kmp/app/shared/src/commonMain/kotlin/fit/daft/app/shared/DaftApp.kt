@@ -649,7 +649,12 @@ private fun DaftAppContent(
                 onConfirm = { ui.launch { rider.social.handle(SocialIntent.ConfirmPendingDeepLink) } },
             )
         }
-        SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp))
+        // Not over Pause, Lap and End while riding.
+        val onRidePage = tab == DaftTabs.RIDE && openRideId == null
+        SnackbarHost(
+            messages,
+            if (onRidePage) Modifier.align(Alignment.TopCenter).padding(top = 72.dp) else Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp),
+        )
     }
     }
 }

@@ -4,11 +4,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import fit.daft.ui.designsystem.DaftBackActions
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.LocalDaftBack
@@ -77,5 +79,16 @@ class BackButtonTest {
         goBack()
         assertFalse(shows("Challenges & Trophy Case"), "You goes back to Feed")
         assertEquals(false, back.canGoBack)
+    }
+
+    @Test
+    fun aMessageOnTheRidePageStaysClearOfTheRideButtons() = runDesktopComposeUiTest(width = 390, height = 800) {
+        setContent {
+            DaftApp(container = container, initialTab = DaftTabs.RIDE, forcedSizeClass = DaftWindowSizeClass.COMPACT, preferNativeMap = false)
+        }
+        waitForIdle()
+        container.say("Lap 1")
+        waitUntil("the message shows", 5_000) { shows("Lap 1") }
+        assertTrue(onNodeWithText("Lap 1").getUnclippedBoundsInRoot().bottom < 400.dp)
     }
 }
