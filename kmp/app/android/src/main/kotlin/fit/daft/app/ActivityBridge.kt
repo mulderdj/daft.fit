@@ -1,5 +1,8 @@
 package fit.daft.app
 
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
@@ -12,7 +15,7 @@ import kotlinx.coroutines.sync.withLock
  * Suspend wrappers over Activity Result APIs, registered once per [ComponentActivity] in onCreate.
  * One picker runs at a time; a call with no attached activity returns null (e.g. from a worker).
  */
-class ActivityBridge(activity: ComponentActivity) {
+class ActivityBridge(private val activity: ComponentActivity) {
     private val mutex = Mutex()
     private var pendingUri: CompletableDeferred<Uri?>? = null
     private var pendingGranted: CompletableDeferred<Boolean>? = null
@@ -56,6 +59,13 @@ class ActivityBridge(activity: ComponentActivity) {
         pendingGranted = d
         runCatching { requestPermission.launch(permission) }.onFailure { d.complete(false) }
         d.await()
+    }
+
+    /** Without the status and navigation bars; a swipe from the edge shows them for a moment. */
+    fun setFullScreen(on: Boolean) {
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (on) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
     }
 
     fun cancelPending() {

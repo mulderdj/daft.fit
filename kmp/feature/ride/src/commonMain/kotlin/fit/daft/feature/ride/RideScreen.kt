@@ -1,5 +1,13 @@
 package fit.daft.feature.ride
 
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.domain.model.TimerStatus
+import kotlin.math.max
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import fit.daft.ui.designsystem.DaftUnits
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.material3.Surface
@@ -58,7 +66,6 @@ import fit.daft.domain.model.ControlMode
 import fit.daft.feature.ride.layout.RideScreenConfig
 import fit.daft.feature.ride.layout.RideTileCatalog
 import fit.daft.feature.ride.layout.RideTilePlacement
-import fit.daft.feature.ride.layout.RideTileSize
 import fit.daft.ui.charts.ChartMath
 import fit.daft.ui.charts.LiveTelemetryChart
 import fit.daft.ui.charts.WorkoutProfileGraph
@@ -93,26 +100,38 @@ fun RideScreen(
     sensorHeaderSlot: @Composable () -> Unit = {},
     preferNativeMap: Boolean = true,
     onOpenPrivacy: (() -> Unit)? = null,
-    onAddTile: ((screenId: String, tileId: String) -> Unit)? = null,
-    onRemoveTile: ((screenId: String, tileId: String) -> Unit)? = null,
-    onMoveTile: ((screenId: String, fromIndex: Int, toIndex: Int) -> Unit)? = null,
-    onResizeTile: ((screenId: String, tileId: String, size: RideTileSize) -> Unit)? = null,
-    onResetLayout: (() -> Unit)? = null,
+    /** Edit layout; null hides it. */
+    layoutActions: RideLayoutActions? = null,
+    fullScreen: Boolean = false,
+    /** Toggles full screen; null where the app can't. */
+    onFullScreen: (() -> Unit)? = null,
+    /** Shown above the tiles (the readiness note). */
+    noteSlot: @Composable () -> Unit = {},
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
     val screens = layoutScreens.ifEmpty { RideTileCatalog.defaultScreensFor(windowSizeClass) }
     val safeIndex = state.selectedScreenIndex.coerceIn(0, screens.lastIndex)
     val activeScreen = screens[safeIndex]
+    val pager = rememberPagerState(initialPage = safeIndex) { screens.size }
+    LaunchedEffect(safeIndex, screens.size) {
+        if (pager.currentPage != safeIndex) pager.animateScrollToPage(safeIndex)
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.drop(1).collect { onIntent(RideIntent.SelectScreen(it)) }
+    }
 
     // 12-column packed tile grid
-    val tileGrid: @Composable (Modifier) -> Unit = { gridModifier ->
+    val tileGrid: @Composable (RideScreenConfig, Modifier) -> Unit = { shownScreen, gridModifier ->
             Column(
                 modifier = gridModifier
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(spacing.s2),
             ) {
-                val rows = packIntoRows(activeScreen.tiles, windowSizeClass)
+                if (shownScreen.tiles.isEmpty()) {
+                    Text(daftString("ride.emptyScreen"), style = MaterialTheme.typography.bodyMedium, color = colors.muted, modifier = Modifier.padding(spacing.s4))
+                }
+                val rows = packIntoRows(shownScreen.tiles, windowSizeClass)
                 for (rowTiles in rows) {
                     val maxRows = rowTiles.maxOf { RideTileCatalog.effectiveRows(it, windowSizeClass) }
                     val baseUnit: Dp = when (windowSizeClass) {
@@ -169,6 +188,9 @@ fun RideScreen(
             onIntent = onIntent,
             sensorHeaderSlot = sensorHeaderSlot,
             collapsed = landscape,
+            canEdit = layoutActions != null && state.watchStatus !in RIDING,
+            fullScreen = fullScreen,
+            onFullScreen = onFullScreen,
         )
 
         // Dropout alert banner
@@ -235,7 +257,12 @@ fun RideScreen(
             }
         }
 
-        tileGrid(Modifier.weight(1f).fillMaxWidth())
+        noteSlot()
+
+        // Side by side: swipe, or pick one above.
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { screens.getOrNull(it)?.id ?: it }, pageSpacing = spacing.s2) { page ->
+            screens.getOrNull(page)?.let { tileGrid(it, Modifier.fillMaxSize()) }
+        }
     }
         RideFloatingControls(
             state = state,
@@ -334,19 +361,35 @@ fun RideScreen(
         }
     }
 
-    if (state.showLayoutEditor) {
+    if (state.showLayoutEditor && layoutActions != null) {
         LayoutEditorDialog(
-            screen = activeScreen,
+            screens = screens,
+            index = safeIndex,
             sizeClass = windowSizeClass,
-            onAddTile = { tileId -> onAddTile?.invoke(activeScreen.id, tileId) },
-            onRemoveTile = { tileId -> onRemoveTile?.invoke(activeScreen.id, tileId) },
-            onMoveTile = { from, to -> onMoveTile?.invoke(activeScreen.id, from, to) },
-            onCycleTileSize = { tileId, next -> onResizeTile?.invoke(activeScreen.id, tileId, next) },
-            onResetDefault = { onResetLayout?.invoke() },
+            actions = layoutActions,
+            onSelectScreen = { onIntent(RideIntent.SelectScreen(it)) },
             onDismiss = { onIntent(RideIntent.ToggleLayoutEditor(false)) },
         )
     }
+
+    state.testOutcome?.let { TestResultDialog(it, onIntent) }
 }
+
+private val RIDING = setOf(TimerStatus.STARTED, TimerStatus.PAUSED)
+
+/** The screen's name in the rider's language, unless the rider named it (`screenLabel` in tiles.js). */
+@Composable
+internal fun screenLabel(screen: RideScreenConfig, index: Int): String {
+    val name = screen.name.trim()
+    val number = Regex("^Screen (\\d+)$").find(name)?.groupValues?.get(1)
+    return when {
+        name.isEmpty() || number != null -> daftString("ride.screenN", mapOf("n" to (number ?: "${index + 1}")))
+        BUILT_IN_NAMES[screen.id] == name -> daftString("ride.screenName.${screen.id}")
+        else -> name
+    }
+}
+
+private val BUILT_IN_NAMES = mapOf("ride" to "Ride", "run" to "Run", "big" to "Big numbers", "chart" to "Chart")
 
 @Composable
 private fun RideHeaderBar(
@@ -357,17 +400,21 @@ private fun RideHeaderBar(
     onIntent: (RideIntent) -> Unit,
     sensorHeaderSlot: @Composable () -> Unit,
     collapsed: Boolean = false,
+    canEdit: Boolean = true,
+    fullScreen: Boolean = false,
+    onFullScreen: (() -> Unit)? = null,
 ) {
     val spacing = DaftThemeTokens.spacing
+    val names = screens.mapIndexed { i, s -> screenLabel(s, i) }
     val isCompact = windowSizeClass == DaftWindowSizeClass.COMPACT
     val screenSwitcher: @Composable (Modifier) -> Unit = { m ->
-        DaftSegmentedControl(
-            options = screens.indices.toList(),
-            selected = selectedIndex,
-            onSelect = { onIntent(RideIntent.SelectScreen(it)) },
-            labelOf = { screens[it].name },
-            modifier = m,
-        )
+        val pick: (Int) -> Unit = { onIntent(RideIntent.SelectScreen(it)) }
+        if (screens.size <= MAX_SEGMENTS) {
+            DaftSegmentedControl(options = screens.indices.toList(), selected = selectedIndex, onSelect = pick, labelOf = { names[it] }, modifier = m)
+        } else {
+            // Too many names for one row of segments.
+            DaftChipSelect(options = screens.indices.toList(), selected = selectedIndex, onSelect = pick, labelOf = { names[it] }, contentDescription = daftString("ride.screens"), modifier = m)
+        }
     }
     when {
         collapsed -> {
@@ -380,7 +427,7 @@ private fun RideHeaderBar(
                 RideWorkoutButton(state, onIntent, Modifier.widthIn(max = 140.dp))
                 screenSwitcher(Modifier.weight(1f))
                 Box(modifier = Modifier.widthIn(max = 200.dp)) { sensorHeaderSlot() }
-                RideOverflow(state, onIntent, inline = false)
+                RideOverflow(state, onIntent, canEdit, fullScreen, onFullScreen, inline = false)
             }
         }
         isCompact -> {
@@ -389,7 +436,7 @@ private fun RideHeaderBar(
                 // Capacitor order: photo pill and sensors on the left, Edit layout and the look menu on the right.
                 Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
-                    RideOverflow(state, onIntent)
+                    RideOverflow(state, onIntent, canEdit, fullScreen, onFullScreen)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -407,7 +454,7 @@ private fun RideHeaderBar(
                 // Capacitor order: photo pill and sensors on the left, Edit layout and the look menu on the right.
                 Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
-                    RideOverflow(state, onIntent)
+                    RideOverflow(state, onIntent, canEdit, fullScreen, onFullScreen)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -462,21 +509,34 @@ private fun RideWorkoutButton(state: RideUiState, onIntent: (RideIntent) -> Unit
     }
 }
 
-/** Right side of the ride header (Capacitor order): Edit layout, then the outdoor high-contrast look. */
+/** Right side of the ride header (Capacitor order): Edit layout, Full screen, then the outdoor high-contrast look. */
 @Composable
-private fun RideOverflow(state: RideUiState, onIntent: (RideIntent) -> Unit, inline: Boolean = true) {
+private fun RideOverflow(
+    state: RideUiState,
+    onIntent: (RideIntent) -> Unit,
+    canEdit: Boolean,
+    fullScreen: Boolean,
+    onFullScreen: (() -> Unit)?,
+    inline: Boolean = true,
+) {
+    val fullLabel = daftString(if (fullScreen) "layout.exitFullScreen" else "layout.fullScreen")
+    val fullIcon = if (fullScreen) DaftIcons.FullscreenExit else DaftIcons.Fullscreen
     Row(verticalAlignment = Alignment.CenterVertically) {
-    if (inline) IconButton(onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }, modifier = Modifier.daftFocusRing(CircleShape)) {
+    if (inline && canEdit) IconButton(onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }, modifier = Modifier.daftFocusRing(CircleShape)) {
         Icon(DaftIcons.Dashboard, contentDescription = daftString("layout.editLayout"), tint = DaftThemeTokens.colors.ink)
+    }
+    if (inline && onFullScreen != null) IconButton(onClick = onFullScreen, modifier = Modifier.daftFocusRing(CircleShape)) {
+        Icon(fullIcon, contentDescription = fullLabel, tint = DaftThemeTokens.colors.ink)
     }
     DaftOverflowMenu(
         contentDescription = daftString("kmp.ride.moreRideOptions"),
         items = listOfNotNull(
             // Phone landscape has no room for the icon, so Edit layout stays in the menu there.
-            if (inline) null else DaftMenuItem(label = daftString("layout.editLayout"), icon = DaftIcons.Dashboard, onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }),
+            if (inline || onFullScreen == null) null else DaftMenuItem(label = fullLabel, icon = fullIcon, onClick = onFullScreen),
+            if (inline || !canEdit) null else DaftMenuItem(label = daftString("layout.editLayout"), icon = DaftIcons.Dashboard, onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }),
             DaftMenuItem(
                 label = if (state.outdoorHighContrast) daftString("kmp.ride.indoorLook") else daftString("kmp.ride.outdoorLookHighContrast"),
-                icon = if (state.outdoorHighContrast) DaftIcons.FullscreenExit else DaftIcons.Fullscreen,
+                icon = if (state.outdoorHighContrast) DaftIcons.Home else DaftIcons.ZoomOut,
                 onClick = { onIntent(RideIntent.ToggleOutdoorTheme) },
             ),
         ),
@@ -522,111 +582,26 @@ private fun RideTileView(
                 if (lat != null && lon != null) fit.daft.ui.maps.RouteMapPoint(lat, lon) else null
             },
         )
-        "stats" -> {
-            val s = state.summary
-            DaftCard(modifier = modifier) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    StatColumn("NP", s?.np?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--", "W")
-                    StatColumn("IF", s?.intensity?.takeIf { it > 0 }?.let { formatTwoDecimals(it) } ?: "--", "")
-                    StatColumn("TSS", s?.tss?.takeIf { it > 0 }?.let { formatOneDecimal(it) } ?: "--", "")
-                    StatColumn("kJ", s?.kj?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--", "kJ")
-                    StatColumn("AVG HR", s?.avgHR?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--", "bpm")
-                }
-            }
-        }
+        "stats" -> RideStatsTile(state = state, modifier = modifier)
         "power" -> Box(modifier = modifier) {
-            DaftMetricTile(
-                label = daftString("analysis.power"),
-                value = state.power?.roundToInt()?.toString() ?: "--",
-                unit = "W",
-                accentColor = powerAccent,
-                subtext = if (state.powerMatchActive) "Match ${signedInt(state.powerMatchOffset)} W" else null,
+            FacesTile(
+                placement.id,
+                listOf(
+                    Face(daftString("ride.power"), whole(state.power), "W", powerAccent, if (state.powerMatchActive) "Match ${signedInt(state.powerMatchOffset)} W" else null),
+                    Face(daftString("ride.power3s"), whole(state.power3s), "W", state.power3s?.let { zones.textColor(ChartMath.powerZoneFor(it, state.ftp)) }),
+                ),
+                Modifier.fillMaxSize(),
                 hero = isHero,
-                modifier = Modifier.fillMaxSize(),
             )
             if (powerZone != null) {
-                DaftZoneBadge(
-                    zone = powerZone,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                )
+                DaftZoneBadge(zone = powerZone, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
         }
-        "power-3s" -> DaftMetricTile(
-            label = daftString("ride.power3s"),
-            value = state.power3s?.roundToInt()?.toString() ?: "--",
-            unit = "W",
-            accentColor = state.power3s?.let { zones.textColor(ChartMath.powerZoneFor(it, state.ftp)) },
-            modifier = modifier,
-        )
-        "power-10s" -> DaftMetricTile(
-            label = daftString("kmp.ride.power10s"),
-            value = state.power10s?.roundToInt()?.toString() ?: "--",
-            unit = "W",
-            modifier = modifier,
-        )
-        "power-30s" -> DaftMetricTile(
-            label = daftString("kmp.ride.power30s"),
-            value = state.power30s?.roundToInt()?.toString() ?: "--",
-            unit = "W",
-            modifier = modifier,
-        )
-        "np" -> DaftMetricTile(
-            label = daftString("analysis.np"),
-            value = state.summary?.np?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "--",
-            unit = "W",
-            modifier = modifier,
-        )
-        "heart-rate" -> DaftMetricTile(
-            label = daftString("analysis.heartRate"),
-            value = state.heartRate?.roundToInt()?.toString() ?: "--",
-            unit = "bpm",
-            accentColor = colors.hr,
-            modifier = modifier,
-        )
-        "cadence" -> DaftMetricTile(
-            label = daftString("analysis.cadence"),
-            value = state.cadence?.roundToInt()?.toString() ?: "--",
-            unit = "rpm",
-            accentColor = colors.cadence,
-            modifier = modifier,
-        )
-        "speed" -> DaftMetricTile(
-            label = daftString("ride.speed"),
-            value = state.speedMps?.let { formatOneDecimal(LocalDaftUnits.current.ofMps(it)) } ?: "--",
-            unit = LocalDaftUnits.current.speed,
-            modifier = modifier,
-        )
-        "distance" -> DaftMetricTile(
-            label = daftString("analysis.distance"),
-            value = formatDistance(state.distanceM, LocalDaftUnits.current),
-            unit = LocalDaftUnits.current.distance,
-            modifier = modifier,
-        )
-        "elapsed-time" -> DaftMetricTile(
-            label = daftString("kmp.ride.elapsed"),
-            value = formatDuration(state.elapsedSec),
-            modifier = modifier,
-        )
-        "lap-time" -> DaftMetricTile(
-            label = daftString("rideSvc.lap"),
-            value = formatDuration(state.lapTimeSec),
-            modifier = modifier,
-        )
-        "interval-time" -> DaftMetricTile(
-            label = daftString("kmp.ride.interval"),
-            value = formatDuration(state.stepTimeSec),
-            modifier = modifier,
-        )
         "target" -> DaftMetricTile(
             label = when (state.controlMode) {
                 ControlMode.ERG -> daftString("tile.target.name")
                 ControlMode.RESISTANCE -> daftString("kmp.ride.resist")
-                ControlMode.SIM -> daftString("ride.grade")
+                ControlMode.SIM -> daftString("ride.slope")
             },
             value = when (state.controlMode) {
                 ControlMode.ERG -> if (state.powerTarget > 0.0) state.powerTarget.roundToInt().toString() else "--"
@@ -645,78 +620,142 @@ private fun RideTileView(
             accentColor = colors.accent,
             modifier = modifier,
         )
-        "wbal" -> DaftMetricTile(
-            label = daftString("kmp.ride.wBal"),
-            value = state.summary?.wbal?.let { formatOneDecimal(it / 1000.0) } ?: "--",
-            unit = "kJ",
-            accentColor = colors.wbal,
-            modifier = modifier,
-        )
-        "tss" -> DaftMetricTile(
-            label = daftString("analysis.tss"),
-            value = state.summary?.tss?.let { formatOneDecimal(it) } ?: "--",
-            modifier = modifier,
-        )
-        "if" -> DaftMetricTile(
-            label = daftString("analysis.if"),
-            value = state.summary?.intensity?.let { formatTwoDecimals(it) } ?: "--",
-            modifier = modifier,
-        )
-        "grade" -> DaftMetricTile(
-            label = daftString("ride.grade"),
-            value = state.gradePct?.let { formatOneDecimal(it) } ?: "--",
-            unit = "%",
-            modifier = modifier,
-        )
-        "smo2" -> DaftMetricTile(
-            label = daftString("tile.smo2.name"),
-            value = state.smo2?.let { formatOneDecimal(it) } ?: "--",
-            unit = "%",
-            modifier = modifier,
-        )
-        "core-temp" -> DaftMetricTile(
-            label = daftString("kmp.ride.coreTemp"),
-            value = state.coreTempC?.let { formatOneDecimal(it) } ?: "--",
-            unit = "°C",
-            modifier = modifier,
-        )
-        "fuelling" -> DaftMetricTile(
-            label = daftString("kmp.ride.fuelling"),
-            value = state.fuelling?.intake?.targetGh?.toString() ?: "--",
-            unit = "g/h",
-            modifier = modifier,
-        )
         "trainer" -> RideTrainerTile(state = state, onIntent = onIntent, tall = rows >= 2, modifier = modifier)
-        "partner" -> DaftMetricTile(
-            label = daftString("tile.partner-gap.name"),
-            value = state.partnerUpdate?.gap?.let { signedInt(it.roundToInt()) } ?: "--",
-            unit = "s",
-            modifier = modifier,
-        )
-        else -> DaftMetricTile(label = placement.id, value = "--", modifier = modifier)
-    }
-}
-
-@Composable
-private fun StatColumn(label: String, value: String, unit: String) {
-    val colors = DaftThemeTokens.colors
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = label,
-            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-            color = colors.muted,
-        )
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = value,
-                style = DaftNumericStyles.tile(DaftThemeTokens.displayFont),
-                color = colors.ink,
-            )
-            if (unit.isNotEmpty()) {
-                Text(text = unit, style = MaterialTheme.typography.labelSmall, color = colors.muted)
+        else -> {
+            val gauge = IndicatorKind.ofTile(placement.id)
+            if (gauge != null) {
+                RideIndicatorTile(gauge, state, onIntent, modifier)
+            } else {
+                FacesTile(placement.id, metricFaces(placement.id, state), modifier, hero = placement.id == "pace" && rows >= 2)
             }
         }
     }
+}
+
+/** One face of a metric tile. A tile with more than one shows the next at a tap, as in the web app. */
+private class Face(
+    val label: String,
+    val value: String,
+    val unit: String = "",
+    val accent: Color? = null,
+    val subtext: String? = null,
+)
+
+@Composable
+private fun FacesTile(id: String, faces: List<Face>, modifier: Modifier, hero: Boolean = false) {
+    var shown by rememberSaveable(id) { mutableStateOf(0) }
+    val face = faces[shown.coerceIn(faces.indices)]
+    DaftMetricTile(
+        label = face.label,
+        value = face.value,
+        unit = face.unit,
+        accentColor = face.accent,
+        subtext = face.subtext,
+        hero = hero,
+        modifier = if (faces.size > 1) {
+            modifier.clip(RoundedCornerShape(DaftThemeTokens.radii.medium)).clickable { shown = (shown + 1) % faces.size }
+        } else {
+            modifier
+        },
+    )
+}
+
+/** What each number tile shows (`src/views/ride-metric.js` and the tiles in `index.html`). */
+@Composable
+private fun metricFaces(id: String, state: RideUiState): List<Face> {
+    val colors = DaftThemeTokens.colors
+    val units = LocalDaftUnits.current
+    val s = state.summary
+    val f = state.figures
+    val steps = if (state.activityKind.isRun) "spm" else "rpm"
+    val name = daftString(RideTileCatalog.find(id)?.labelKey ?: id)
+    fun pace(mps: Double?): String = mps?.takeIf { it > MIN_PACE_MPS }?.let { formatPace(units.ofSecPerKm(1000.0 / it)) } ?: "--"
+    fun speed(mps: Double?): String = mps?.let { formatOneDecimal(units.ofMps(it)) } ?: "--"
+    fun metres(m: Double?): String = m?.let { units.ofHeight(max(0.0, it)).roundToInt().toString() } ?: "--"
+    val course = state.courseProgress
+    return when (id) {
+        "power-3s" -> listOf(Face(name, whole(state.power3s), "W", state.power3s?.let { DaftThemeTokens.zones.textColor(ChartMath.powerZoneFor(it, state.ftp)) }))
+        "power-10s" -> listOf(Face(name, whole(state.power10s), "W"))
+        "power-30s" -> listOf(Face(name, whole(state.power30s), "W"))
+        "power-lap" -> listOf(Face(name, whole(f.lapPower), "W"))
+        "power-avg" -> listOf(
+            Face(daftString("ride.powerLap"), whole(f.lapPower), "W"),
+            Face(daftString("ride.powerAvg"), whole(s?.avgPower), "W"),
+            Face(daftString("ride.kcal"), whole(s?.kj), "kcal"),
+        )
+        "power-np" -> listOf(Face(name, whole(s?.np), "W"))
+        "power-max" -> listOf(Face(name, whole(s?.maxPower), "W"))
+        "power-wkg" -> listOf(Face(name, state.power?.takeIf { it > 0 && state.weightKg > 0 }?.let { formatTwoDecimals(it / state.weightKg) } ?: "--", "W/kg"))
+        "heart-rate" -> listOf(
+            Face(name, whole(state.heartRate), "bpm", colors.hr),
+            Face(daftString("tile.hr-avg.name"), whole(s?.avgHR), "bpm", colors.hr),
+            Face(daftString("tile.hr-max.name"), whole(s?.maxHR), "bpm", colors.hr),
+        )
+        "hr-avg" -> listOf(Face(name, whole(s?.avgHR), "bpm"))
+        "hr-lap" -> listOf(Face(name, whole(f.lapHr), "bpm"))
+        "hr-max" -> listOf(Face(name, whole(s?.maxHR), "bpm"))
+        "cadence" -> listOf(
+            Face(name, whole(state.cadence), steps, colors.cadence, state.cadenceTarget?.let { "→ ${it.roundToInt()}" }),
+            Face(daftString("ride.cadenceLap"), whole(f.lapCadence), steps, colors.cadence),
+            Face(daftString("ride.cadenceAvg"), whole(s?.avgCadence), steps, colors.cadence),
+            Face(daftString("ride.cadenceTarget"), whole(state.cadenceTarget), steps, colors.cadence),
+        )
+        "cadence-avg" -> listOf(Face(name, whole(s?.avgCadence), steps))
+        "cadence-lap" -> listOf(Face(name, whole(f.lapCadence), steps))
+        "speed" -> listOf(Face(name, speed(state.speedMps), units.speed))
+        "speed-avg" -> listOf(Face(name, speed(f.avgSpeedMps), units.speed))
+        "pace" -> listOf(Face(name, pace(state.speedMps), units.pace, colors.accent))
+        "pace-avg" -> listOf(Face(name, pace(f.avgSpeedMps), units.pace))
+        "pace-lap" -> listOf(Face(name, pace(f.lapSpeedMps), units.pace))
+        "pace-gap" -> listOf(Face(name, pace(f.gapSpeedMps), units.pace))
+        "distance" -> listOf(Face(name, formatDistance(state.distanceM, units), units.distance))
+        "partner-gap" -> {
+            val gap = state.partnerUpdate?.gap?.takeIf { it.isFinite() }
+            val sec = gap?.let { abs(it).roundToInt() }
+            val unit = when {
+                sec == null -> ""
+                sec == 0 -> daftString("kmp.ride.level")
+                gap > 0 -> daftString("kmp.ride.behind")
+                else -> daftString("kmp.ride.ahead")
+            }
+            listOf(Face(name, sec?.let { if (it >= 60) formatPace(it.toDouble()) else "$it s" } ?: "--", unit, if (sec == null || sec == 0 || gap > 0) null else colors.good))
+        }
+        "route-left" -> listOf(Face(name, course?.left?.let { v -> units.ofMeters(v).let { if (it < 10) formatTwoDecimals(it) else formatOneDecimal(it) } } ?: "--", units.distance))
+        "slope" -> listOf(Face(name, state.gradePct?.let(::formatOneDecimal) ?: "--", "%"))
+        "ascent" -> listOf(Face(name, metres(state.ascentM), units.height))
+        "route-climb" -> listOf(Face(name, course?.let { "${metres(it.climb)} / ${metres(it.climbTotal)}" } ?: "--", units.height))
+        "climb-left" -> listOf(Face(name, metres(course?.climbLeft), units.height))
+        "vam" -> listOf(Face(name, f.vam30?.roundToInt()?.toString() ?: "--", "m/h"))
+        "vam-3s" -> listOf(Face(name, f.vam3?.roundToInt()?.toString() ?: "--", "m/h"))
+        "interval-time" -> listOf(Face(name, formatDuration(state.intervalTimeSec)))
+        "elapsed-time" -> listOf(Face(name, formatDuration(state.elapsedSec)))
+        "lap-time" -> listOf(Face(name, formatDuration(state.lapTimeSec)))
+        "tss" -> listOf(Face(name, whole(s?.tss)))
+        "if" -> listOf(Face(name, s?.intensity?.takeIf { it > 0 }?.let(::formatTwoDecimals) ?: "--"))
+        "kj" -> listOf(Face(daftString("tile.kj.label"), whole(s?.kj), "kJ"))
+        "fuelling" -> listOf(
+            Face(name, state.fuelling?.burnedGrams?.toString() ?: "--", "g"),
+            Face(daftString("kmp.ride.fuelling"), state.fuelling?.intake?.targetGh?.toString() ?: "--", "g/h"),
+        )
+        "smo2" -> listOf(Face(name, state.smo2?.let(::formatOneDecimal) ?: "--", "%"))
+        "thb" -> listOf(Face(name, state.thb?.let(::formatOneDecimal) ?: "--", "g/dL"))
+        "core-body-temperature" -> listOf(Face(name, state.coreTempC?.let(::formatOneDecimal) ?: "--", "°C"))
+        "skin-temperature" -> listOf(Face(name, state.skinTempC?.let(::formatOneDecimal) ?: "--", "°C"))
+        "wbal" -> listOf(Face(name, s?.wbal?.let { formatOneDecimal(it / 1000.0) } ?: "--", "kJ", colors.wbal))
+        else -> listOf(Face(name, "--"))
+    }
+}
+
+private const val MAX_SEGMENTS = 4
+/** Slower than this is standing still, not a pace. */
+private const val MIN_PACE_MPS = 0.3
+
+private fun whole(v: Double?): String = v?.takeIf { it.isFinite() && it > 0 }?.roundToInt()?.toString() ?: "--"
+
+/** Seconds as m:ss. */
+private fun formatPace(sec: Double): String {
+    val n = sec.roundToInt()
+    return "${n / 60}:${(n % 60).toString().padStart(2, '0')}"
 }
 
 private fun packIntoRows(
@@ -750,13 +789,6 @@ private fun formatDuration(totalSec: Int): String {
     } else {
         "${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}"
     }
-}
-
-private fun formatOneDecimal(v: Double): String {
-    val scaled = (v * 10.0).roundToInt()
-    val sign = if (scaled < 0) "-" else ""
-    val a = abs(scaled)
-    return "$sign${a / 10}.${a % 10}"
 }
 
 private fun formatTwoDecimals(v: Double): String {

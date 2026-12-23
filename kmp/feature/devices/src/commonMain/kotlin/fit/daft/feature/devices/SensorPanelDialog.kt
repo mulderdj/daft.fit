@@ -1,5 +1,10 @@
 package fit.daft.feature.devices
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import fit.daft.hardware.ble.BleLog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,10 +38,14 @@ fun SensorPanelDialog(
     onAllSensors: () -> Unit,
     onDismiss: () -> Unit,
     trainerControls: @Composable () -> Unit = {},
+    /** The connection log; null hides Log. */
+    log: BleLog? = null,
+    onSaveFile: (name: String, json: String) -> Unit = { _, _ -> },
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
     val sensor = state.roles[role] ?: SensorRoleUiState(role = role)
+    var showLog by remember(role) { mutableStateOf(false) }
     val connected = sensor.status == ConnectionStatus.CONNECTED
     val connecting = sensor.status == ConnectionStatus.CONNECTING
     DaftDialog(
@@ -46,6 +55,7 @@ fun SensorPanelDialog(
         onConfirm = onDismiss,
         leadingAction = {
             TextButton(onClick = onAllSensors) { Text(daftString("ride.allSensors"), color = colors.ink) }
+            if (log != null) TextButton(onClick = { showLog = !showLog }) { Text(daftString("ride.log"), color = if (showLog) colors.accent else colors.ink) }
         },
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
@@ -103,6 +113,7 @@ fun SensorPanelDialog(
                 Spacer(Modifier.size(spacing.s1))
                 trainerControls()
             }
+            if (showLog && log != null) SensorLogView(log, role, onSaveFile)
         }
     }
 }

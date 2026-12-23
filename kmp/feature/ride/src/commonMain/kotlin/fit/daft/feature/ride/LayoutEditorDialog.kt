@@ -1,5 +1,16 @@
 package fit.daft.feature.ride
 
+import fit.daft.ui.designsystem.DaftMenuItem
+import fit.daft.ui.designsystem.DaftOverflowMenu
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.feature.ride.layout.RideLayoutStore
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,14 +19,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,118 +41,163 @@ import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.daftFocusRing
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftDialog
-import fit.daft.ui.designsystem.DaftNumericStyles
-import fit.daft.ui.designsystem.DaftPillToggle
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.icons.DaftIcons
 
+/** What Edit layout does to the screens of one window size, for a ride or a run. */
+class RideLayoutActions(private val store: RideLayoutStore, private val sizeClass: DaftWindowSizeClass, private val run: Boolean) {
+    fun addTile(screenId: String, tileId: String) { store.addTile(sizeClass, screenId, tileId, run) }
+    fun removeTile(screenId: String, tileId: String) { store.removeTile(sizeClass, screenId, tileId, run) }
+    fun moveTile(screenId: String, from: Int, to: Int) { store.moveTile(sizeClass, screenId, from, to, run) }
+    fun resizeTile(screenId: String, tileId: String, size: RideTileSize) { store.resizeTile(sizeClass, screenId, tileId, size, run = run) }
+    fun moveTileTo(screenId: String, tileId: String, target: String): Boolean = store.moveTileToScreen(sizeClass, screenId, tileId, target, run)
+    fun addScreen(): Boolean = store.addScreen(sizeClass, run = run) != null
+    fun removeScreen(screenId: String) { store.removeScreen(sizeClass, screenId, run) }
+    fun renameScreen(screenId: String, name: String) { store.renameScreen(sizeClass, screenId, name, run) }
+    fun moveScreen(screenId: String, by: Int): Boolean = store.moveScreen(sizeClass, screenId, by, run)
+    fun reset() { store.reset(sizeClass, run) }
+}
+
 /**
- * Interactive flat-shade layout editor allowing riders to add, remove, reorder,
- * resize, and reset tiles independently for `COMPACT`, `MEDIUM`, and `EXPANDED`.
+ * Edit layout: the screens (add, rename, move, remove) and the tiles of the screen in view (add,
+ * remove, reorder, resize, move to another screen). Every change shows on the page at once.
  */
 @Composable
-fun LayoutEditorDialog(
-    screen: RideScreenConfig,
+internal fun LayoutEditorDialog(
+    screens: List<RideScreenConfig>,
+    index: Int,
     sizeClass: DaftWindowSizeClass,
-    onAddTile: (tileId: String) -> Unit,
-    onRemoveTile: (tileId: String) -> Unit,
-    onMoveTile: (fromIndex: Int, toIndex: Int) -> Unit,
-    onCycleTileSize: (tileId: String, nextSize: RideTileSize) -> Unit,
-    onResetDefault: () -> Unit,
+    actions: RideLayoutActions,
+    onSelectScreen: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
+    val screen = screens[index]
+    val names = screens.mapIndexed { i, s -> screenLabel(s, i) }
     val activeIds = screen.tiles.map { it.id }.toSet()
-    val available = RideTileCatalog.TILES.filterNot { it.id in activeIds }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val sizeName = daftString(
+        when (sizeClass) {
+            DaftWindowSizeClass.COMPACT -> "training.classPhone"
+            DaftWindowSizeClass.MEDIUM -> "training.classLandscape"
+            DaftWindowSizeClass.EXPANDED -> "training.classLarge"
+        },
+    )
 
     DaftDialog(
-        title = daftString("kmp.layout.title", mapOf("name" to screen.name, "size" to sizeClass.name.lowercase())),
+        title = daftString("kmp.layout.title", mapOf("name" to names[index], "size" to sizeName)),
         onDismissRequest = onDismiss,
         confirmLabel = daftString("ride.done"),
         onConfirm = onDismiss,
-        dismissLabel = daftString("ride.reset"),
+        leadingAction = {
+            TextButton(onClick = actions::reset) { Text(daftString("kmp.ride.resetDefault"), color = colors.ink) }
+        },
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DaftSectionHeader(
-                    title = daftString("kmp.layout.activeTiles", mapOf("n" to "${screen.tiles.size}")),
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DaftChipSelect(
+                    options = screens.indices.toList(),
+                    selected = index,
+                    onSelect = onSelectScreen,
+                    labelOf = { names[it] },
+                    contentDescription = daftString("ride.screens"),
                     modifier = Modifier.weight(1f),
                 )
-                DaftPillToggle(
-                    label = daftString("kmp.ride.resetDefault"),
-                    selected = false,
-                    onClick = onResetDefault,
-                )
+                SmallIconButton(DaftIcons.ChevronLeft, daftString("ride.screenLeft"), index > 0) {
+                    if (actions.moveScreen(screen.id, -1)) onSelectScreen(index - 1)
+                }
+                SmallIconButton(DaftIcons.ChevronRight, daftString("ride.screenRight"), index < screens.lastIndex) {
+                    if (actions.moveScreen(screen.id, 1)) onSelectScreen(index + 1)
+                }
+                SmallIconButton(DaftIcons.Add, daftString("ride.addScreen"), screens.size < RideTileCatalog.MAX_SCREENS) {
+                    if (actions.addScreen()) onSelectScreen(screens.size)
+                }
+                SmallIconButton(DaftIcons.Delete, daftString("ride.removeScreen"), screens.size > 1, tintDanger = true) { confirmRemove = true }
             }
+            // Its own text while typing: the saved name is trimmed.
+            var name by remember(screen.id) { mutableStateOf(names[index]) }
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    name = it.take(24)
+                    actions.renameScreen(screen.id, name)
+                },
+                label = { Text(daftString("ride.screen")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 260.dp),
-                verticalArrangement = Arrangement.spacedBy(spacing.s1),
-            ) {
-                itemsIndexed(screen.tiles, key = { _, item -> item.id }) { index, placement ->
+            DaftSectionHeader(title = daftString("kmp.layout.activeTiles", mapOf("n" to "${screen.tiles.size}")))
+            if (screen.tiles.isEmpty()) {
+                Text(daftString("ride.emptyEditing"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            }
+            screen.tiles.forEachIndexed { i, placement ->
+                key(placement.id) {
                     EditorTileRow(
                         placement = placement,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < screen.tiles.lastIndex,
-                        onMoveUp = { onMoveTile(index, index - 1) },
-                        onMoveDown = { onMoveTile(index, index + 1) },
-                        onSetSize = { size -> onCycleTileSize(placement.id, size) },
-                        onRemove = { onRemoveTile(placement.id) },
+                        canMoveUp = i > 0,
+                        canMoveDown = i < screen.tiles.lastIndex,
+                        onMoveUp = { actions.moveTile(screen.id, i, i - 1) },
+                        onMoveDown = { actions.moveTile(screen.id, i, i + 1) },
+                        onSetSize = { size -> actions.resizeTile(screen.id, placement.id, size) },
+                        onRemove = { actions.removeTile(screen.id, placement.id) },
+                        otherScreens = screens.mapIndexedNotNull { k, s ->
+                            if (k == index || s.tiles.any { it.id == placement.id }) null else names[k] to { actions.moveTileTo(screen.id, placement.id, s.id); Unit }
+                        },
                     )
                 }
             }
 
-            if (available.isNotEmpty()) {
-                Spacer(Modifier.height(spacing.s1))
-                DaftSectionHeader(title = daftString("kmp.ride.addTile"))
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 160.dp),
-                    verticalArrangement = Arrangement.spacedBy(spacing.s1),
+            for (category in RideTileCatalog.CATEGORIES) {
+                val available = RideTileCatalog.TILES.filter { it.category == category && it.id !in activeIds }
+                if (available.isEmpty()) continue
+                var open by remember(category) { mutableStateOf(false) }
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { open = !open },
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    itemsIndexed(available, key = { _, item -> item.id }) { _, def ->
-                        val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(shape)
-                                .background(colors.surface2, shape)
-                                .border(1.dp, colors.line, shape)
-                                .clickable { onAddTile(def.id) }
-                                .padding(horizontal = spacing.s3, vertical = spacing.s2),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = def.fallbackLabel,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(
-                                imageVector = DaftIcons.Add,
-                                contentDescription = daftString("kmp.layout.addTile", mapOf("name" to def.fallbackLabel)),
-                                tint = colors.accent,
-                                modifier = Modifier.size(18.dp),
-                            )
+                    DaftSectionHeader(title = "${daftString("ride.addTile")} · ${daftString("tile.cat.$category")}", modifier = Modifier.weight(1f))
+                    Icon(if (open) DaftIcons.KeyboardArrowDown else DaftIcons.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
+                }
+                if (open) for (def in available) {
+                    val label = daftString(def.labelKey)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { actions.addTile(screen.id, def.id) }
+                            .padding(horizontal = spacing.s2),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (def.labelKey == "tile.${def.id}.name") {
+                                Text(daftString("tile.${def.id}.desc"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                            }
                         }
+                        Icon(DaftIcons.Add, contentDescription = daftString("kmp.layout.addTile", mapOf("name" to label)), tint = colors.accent, modifier = Modifier.size(18.dp))
                     }
                 }
             }
+        }
+    }
+    if (confirmRemove) {
+        DaftDialog(
+            title = daftString("ride.removeScreenTitle", mapOf("name" to names[index])),
+            onDismissRequest = { confirmRemove = false },
+            confirmLabel = daftString("ride.removeScreen"),
+            onConfirm = {
+                confirmRemove = false
+                actions.removeScreen(screen.id)
+                if (index > 0) onSelectScreen(index - 1)
+            },
+            dismissLabel = daftString("common.cancel"),
+            confirmDestructive = true,
+        ) {
+            Text(daftString("ride.removeScreenMsg", mapOf("name" to names[index])), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
         }
     }
 }
@@ -159,6 +211,8 @@ private fun EditorTileRow(
     onMoveDown: () -> Unit,
     onSetSize: (RideTileSize) -> Unit,
     onRemove: () -> Unit,
+    /** Screens without this tile, by name, and the move there. */
+    otherScreens: List<Pair<String, () -> Unit>>,
 ) {
     val colors = DaftThemeTokens.colors
     val def = RideTileCatalog.find(placement.id)
@@ -175,7 +229,7 @@ private fun EditorTileRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = def?.fallbackLabel ?: placement.id,
+                text = def?.let { daftString(it.labelKey) } ?: placement.id,
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.ink,
                 maxLines = 1,
@@ -184,6 +238,12 @@ private fun EditorTileRow(
             )
             SmallIconButton(DaftIcons.SkipPrevious, daftString("kmp.layout.moveUp"), canMoveUp, onClick = onMoveUp)
             SmallIconButton(DaftIcons.ChevronRight, daftString("kmp.layout.moveDown"), canMoveDown, onClick = onMoveDown)
+            if (otherScreens.isNotEmpty()) {
+                DaftOverflowMenu(
+                    contentDescription = daftString("layout.moveToScreen"),
+                    items = otherScreens.map { (name, move) -> DaftMenuItem(label = "→ $name", onClick = move) },
+                )
+            }
             SmallIconButton(DaftIcons.Delete, daftString("kmp.layout.remove"), true, tintDanger = true, onClick = onRemove)
         }
         // S / M / L instead of a cycle button: every size the tile allows, one tap each.

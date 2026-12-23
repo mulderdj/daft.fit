@@ -44,6 +44,8 @@ interface PlatformAppServices {
     /** Lets the rider choose a photo and returns it as a [RiderPhoto] data URL: null if cancelled, a failure if unreadable. */
     suspend fun pickRiderPhoto(): Result<String>? = null
     fun openExternalUri(uri: String)
+    /** Hides or shows the system bars (Android), or makes the window fill the screen (desktop). */
+    fun setFullScreen(on: Boolean) {}
 
     // --- Storage ---
     val storageContext: PlatformStorageContext

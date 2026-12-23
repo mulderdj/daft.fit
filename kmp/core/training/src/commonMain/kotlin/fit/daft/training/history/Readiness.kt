@@ -183,53 +183,64 @@ object Readiness {
         )
     }
 
+    // --- hard workouts and easier versions ---
+
+    /** 10 and up is watts, below is relative to FTP. */
+    private const val WATTS_FROM: Double = 10.0
+    private const val EASIER_CAP: Double = 0.85
+
+    private fun has(v: Double?): Boolean = v != null && v.isFinite() && v > 0.0
+
+    /** 10 minutes at 88 % of FTP or more, or 3 minutes above 105 %. */
     fun isHard(workout: SimpleWorkout?, ftp: Double): Boolean {
-        if (workout == null) return false
-        val tss = Plan.plannedTss(workout, ftp) ?: 0.0
-        if (tss >= 80.0) return true
-        val steps = Plan.workoutSteps(workout)
-        return steps.any { (it.power ?: 0.0) >= 0.9 }
+        var at = 0.0
+        var above = 0.0
+        for (iv in workout?.intervals.orEmpty()) {
+            val steps = iv.steps.ifEmpty { listOf(SimpleWorkoutStep(duration = iv.duration ?: 0.0, power = iv.power)) }
+            for (s in steps) {
+                val p = s.power?.takeIf { has(it) } ?: continue
+                val f = if (p >= WATTS_FROM) (if (ftp > 0.0) p / ftp else 0.0) else p
+                val sec = s.duration ?: iv.duration ?: 0.0
+                if (f >= 0.88) at += sec
+                if (f > 1.05) above += sec
+            }
+        }
+        return at >= 600.0 || above >= 180.0
     }
 
-    fun easier(workout: SimpleWorkout, factor: Double = 0.85): SimpleWorkout {
+    /** The same workout, every step above 85 % of FTP brought down to 85 % (units kept). */
+    fun easier(workout: SimpleWorkout, ftp: Double): SimpleWorkout {
+        fun cap(p: Double?): Double? = when {
+            p == null || !has(p) -> p
+            p >= WATTS_FROM -> if (ftp > 0.0 && p / ftp > EASIER_CAP) jsRoundInt(EASIER_CAP * ftp).toDouble() else p
+            else -> minOf(p, EASIER_CAP)
+        }
         return workout.copy(
-            meta = workout.meta.copy(name = "${workout.meta.name} (Easier)"),
+            id = "${workout.id ?: "workout"}-easier",
+            meta = workout.meta.copy(name = "${workout.meta.name} (easier)"),
             intervals = workout.intervals.map { iv ->
                 iv.copy(
-                    power = iv.power?.let { it * factor },
-                    powerStart = iv.powerStart?.let { it * factor },
-                    powerEnd = iv.powerEnd?.let { it * factor },
-                    steps = iv.steps.map { st ->
-                        st.copy(
-                            power = st.power?.let { it * factor },
-                            powerStart = st.powerStart?.let { it * factor },
-                            powerEnd = st.powerEnd?.let { it * factor },
-                        )
-                    },
+                    power = cap(iv.power),
+                    powerStart = cap(iv.powerStart),
+                    powerEnd = cap(iv.powerEnd),
+                    steps = iv.steps.map { it.copy(power = cap(it.power), powerStart = cap(it.powerStart), powerEnd = cap(it.powerEnd)) },
                 )
             },
         )
     }
 
-    fun recoverySpin(minutes: Int = 30): SimpleWorkout {
-        val dur = max(600, minutes * 60).toDouble()
+    fun recoverySpin(): SimpleWorkout {
+        fun iv(sec: Double, power: Double) = SimpleWorkoutInterval(duration = sec, steps = listOf(SimpleWorkoutStep(duration = sec, power = power)))
         return SimpleWorkout(
-            meta = SimpleWorkoutMeta(name = "Recovery Spin"),
-            intervals = listOf(
-                SimpleWorkoutInterval(
-                    duration = dur,
-                    steps = listOf(SimpleWorkoutStep(duration = dur, power = 0.55)),
-                ),
-            ),
+            id = "readiness-recovery-spin",
+            meta = SimpleWorkoutMeta(name = "Recovery spin"),
+            intervals = listOf(iv(300.0, 0.45), iv(1200.0, 0.52), iv(300.0, 0.45)),
         )
     }
 
-    fun nextFreeDay(plan: List<PlanEntry>, fromDay: String, maxDays: Int = 14): String {
-        val busy = plan.filter { !it.deleted && (it.workout != null || Season.isGoalEvent(it)) }.map { it.day }.toSet()
-        for (i in 1..maxDays) {
-            val d = LocalDates.addDays(fromDay, i)
-            if (!busy.contains(d)) return d
-        }
-        return LocalDates.addDays(fromDay, 1)
+    /** The first day in the next week with nothing planned, or null. */
+    fun nextFreeDay(plan: List<PlanEntry>, today: String): String? {
+        val taken = plan.filterNot { it.deleted }.map { it.day }.toSet()
+        return (1..7).map { LocalDates.addDays(today, it) }.firstOrNull { it !in taken }
     }
 }

@@ -1,5 +1,9 @@
 package fit.daft.desktop
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import fit.daft.sync.background.NotificationSink
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -136,6 +140,17 @@ class DesktopPlatformServices(
                 QrDecoder.decodeArgb(img.width, img.height, px)
             }.getOrNull()
         }
+    }
+
+    /** The app window, so that Ride can fill the screen. */
+    val windowState: WindowState = WindowState(size = DpSize(1280.dp, 800.dp))
+    private var placementBefore = WindowPlacement.Floating
+
+    override fun setFullScreen(on: Boolean) {
+        val full = windowState.placement == WindowPlacement.Fullscreen
+        if (on == full) return
+        if (on) placementBefore = windowState.placement
+        windowState.placement = if (on) WindowPlacement.Fullscreen else placementBefore
     }
 
     override fun openExternalUri(uri: String) {

@@ -1,5 +1,8 @@
 package fit.daft.feature.devices
 
+import fit.daft.hardware.ble.BleLog
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.builtins.MapSerializer
 import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.domain.model.ControlMode as DomainControlMode
 import fit.daft.domain.powermatch.PowerMatchActivationState
@@ -122,6 +125,7 @@ class DevicesController(
             DevicesIntent.CancelSpinDown -> cancelSpinDown()
             DevicesIntent.CycleSpinDownReminder -> cycleSpinDownReminder()
             is DevicesIntent.SetSpinDownReminder -> setSpinDownReminder(intent.every)
+            is DevicesIntent.ChooseSource -> chooseSource(intent.metric, intent.identifier)
             DevicesIntent.DismissError -> _state.update { it.copy(errorMessage = null) }
         }
     }
@@ -169,9 +173,6 @@ class DevicesController(
             val resolvedName = bleManager.session(role).connectedDeviceName ?: name ?: deviceId
             savedSensors[role] = SavedSensorRecord(roleKey = role.key, deviceId = deviceId, name = resolvedName)
             persistSavedSensors()
-            if (role == SensorRole.POWER_METER) {
-                bleManager.sources.assign("power", SensorRole.POWER_METER.identifier)
-            }
             if (role == SensorRole.CONTROLLABLE) {
                 val entry = SpinDown.resolveEntry(loadSpinDownEntry(), resolvedName)
                 persistSpinDownEntry(entry)
@@ -221,9 +222,6 @@ class DevicesController(
         disconnectRole(role)
         savedSensors.remove(role)
         persistSavedSensors()
-        if (role == SensorRole.POWER_METER) {
-            bleManager.sources.assign("power", SensorRole.CONTROLLABLE.identifier)
-        }
         updateRole(role) {
             it.copy(
                 savedDeviceId = null,
@@ -324,6 +322,8 @@ class DevicesController(
                         supportsSpinDown = role == SensorRole.CONTROLLABLE && bleManager.controllable.supportsFtmsControl,
                     )
                 }
+                if (event.status != ConnectionStatus.CONNECTED) dropProvider(event.identifier)
+                resolveSources()
                 refreshPowerMatchAndDropouts()
             }
             is SensorEvent.Lost -> {
@@ -338,15 +338,19 @@ class DevicesController(
             }
             is SensorEvent.Power -> {
                 updateRole(role) { it.copy(liveValueText = "${event.watts} W") }
+                provide("power", event.identifier, event.watts.toDouble())
             }
             is SensorEvent.HeartRate -> {
                 updateRole(role) { it.copy(liveValueText = "${event.bpm} bpm") }
+                provide("heartRate", event.identifier, event.bpm.toDouble())
             }
             is SensorEvent.Cadence -> {
                 updateRole(role) { it.copy(liveValueText = "${event.rpm} rpm") }
+                provide("cadence", event.identifier, event.rpm.toDouble())
             }
             is SensorEvent.Speed -> {
                 val kmh = event.mps * 3.6
+                provide("speed", event.identifier, event.mps)
                 updateRole(role) { it.copy(liveValueText = "${formatOneDecimal(kmh)} km/h") }
                 if (role == SensorRole.CONTROLLABLE) {
                     _state.update { it.copy(spinDown = it.spinDown.copy(currentSpeedKmh = kmh)) }
@@ -449,6 +453,48 @@ class DevicesController(
         }
     }
 
+    // --- which sensor counts for a measurement ---
+
+    private val chosenSources: MutableMap<String, String> = loadChosenSources()
+
+    private fun loadChosenSources(): MutableMap<String, String> =
+        kvStore.getString(SOURCES_KV_KEY)?.let { raw -> runCatching { json.decodeFromString(SOURCES_SERIALIZER, raw) }.getOrNull() }.orEmpty().toMutableMap()
+
+    private fun chooseSource(metric: String, identifier: String) {
+        chosenSources[metric] = identifier
+        kvStore.putString(SOURCES_KV_KEY, json.encodeToString(SOURCES_SERIALIZER, chosenSources.toMap()))
+        resolveSources()
+        refreshPowerMatchAndDropouts()
+    }
+
+    private fun provide(metric: String, identifier: String, value: Double) {
+        val known = _state.value.provided[metric]?.containsKey(identifier) == true
+        _state.update { s -> s.copy(provided = s.provided + (metric to (s.provided[metric].orEmpty() + (identifier to value)))) }
+        if (!known) resolveSources()
+    }
+
+    private fun dropProvider(identifier: String) {
+        _state.update { s -> s.copy(provided = s.provided.mapValues { (_, by) -> by - identifier }) }
+    }
+
+    /**
+     * The rider's choice counts while that sensor is connected. Else the first connected sensor that
+     * gives the measurement does, so a cadence sensor or foot pod without a trainer is not left unused.
+     */
+    private fun resolveSources() {
+        for ((metric, preferred) in SOURCE_ORDER) {
+            val giving = _state.value.provided[metric].orEmpty().keys.toMutableSet()
+            // A power meter counts from the moment it connects, before its first reading.
+            if (metric == "power" && bleManager.powerMeter.status.value == ConnectionStatus.CONNECTED) giving += SensorRole.POWER_METER.identifier
+            val next = chosenSources[metric]?.takeIf { it in giving } ?: preferred.firstOrNull { it in giving } ?: continue
+            if (bleManager.sources.sourceOf(metric) != next) bleManager.sources.assign(metric, next)
+        }
+        _state.update { it.copy(sources = bleManager.sources.state.value) }
+    }
+
+    /** The connection log of every sensor, and its packet recorder. */
+    val log: BleLog get() = bleManager.log
+
     private fun updateRole(role: SensorRole, transform: (SensorRoleUiState) -> SensorRoleUiState) {
         _state.update { cur ->
             val existing = cur.roles[role] ?: SensorRoleUiState(role = role)
@@ -494,6 +540,14 @@ class DevicesController(
     }
 
     companion object {
+        const val SOURCES_KV_KEY: String = "daft.devices.sources.v1"
+        private val SOURCES_SERIALIZER = MapSerializer(String.serializer(), String.serializer())
+        private val SOURCE_ORDER: Map<String, List<String>> = mapOf(
+            "power" to listOf(SensorRole.POWER_METER, SensorRole.CONTROLLABLE),
+            "cadence" to listOf(SensorRole.CONTROLLABLE, SensorRole.SPEED_CADENCE_SENSOR, SensorRole.POWER_METER, SensorRole.FOOT_POD),
+            "speed" to listOf(SensorRole.CONTROLLABLE, SensorRole.SPEED_CADENCE_SENSOR, SensorRole.FOOT_POD),
+            "heartRate" to listOf(SensorRole.HEART_RATE_MONITOR),
+        ).mapValues { (_, roles) -> roles.map { it.identifier } }
         const val SAVED_SENSORS_KV_KEY: String = "daft.devices.saved.v1"
         const val AUTO_RECONNECT_KV_KEY: String = "daft.devices.autoReconnect"
         const val POWER_MATCH_KV_KEY: String = PowerMatchPrefs.KV_KEY

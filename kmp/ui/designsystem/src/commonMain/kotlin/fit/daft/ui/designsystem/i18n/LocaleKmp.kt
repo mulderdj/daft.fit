@@ -8,6 +8,9 @@ package fit.daft.ui.designsystem.i18n
 internal object LocaleKmp {
     val en: Map<String, String> by lazy {
         mapOf(
+            "kmp.ride.behind" to "behind",
+            "kmp.ride.ahead" to "ahead",
+            "kmp.ride.level" to "level",
             "kmp.settings.twoWayPlanSync" to "Two-way plan sync",
             "kmp.settings.saveSealed" to "Save key",
             "kmp.settings.connectorMore" to "More {service} actions",
@@ -431,6 +434,9 @@ internal object LocaleKmp {
 
     val fr: Map<String, String> by lazy {
         mapOf(
+            "kmp.ride.behind" to "derrière",
+            "kmp.ride.ahead" to "devant",
+            "kmp.ride.level" to "à égalité",
             "kmp.settings.twoWayPlanSync" to "Synchronisation du plan dans les deux sens",
             "kmp.settings.saveSealed" to "Enregistrer la clé",
             "kmp.settings.connectorMore" to "Autres actions {service}",
@@ -854,6 +860,9 @@ internal object LocaleKmp {
 
     val nl: Map<String, String> by lazy {
         mapOf(
+            "kmp.ride.behind" to "achter",
+            "kmp.ride.ahead" to "voor",
+            "kmp.ride.level" to "gelijk",
             "kmp.settings.twoWayPlanSync" to "Plan in twee richtingen synchroniseren",
             "kmp.settings.saveSealed" to "Sleutel opslaan",
             "kmp.settings.connectorMore" to "Meer acties voor {service}",

@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.ride.RideIntent
+import fit.daft.domain.model.TimerStatus
+import fit.daft.feature.ride.RideLayoutActions
 import fit.daft.ui.designsystem.DaftUnits
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.background
@@ -165,6 +168,11 @@ private fun DaftAppContent(
         }
     }
     var openRideId by remember(rider) { mutableStateOf<String?>(null) }
+    // Full screen belongs to the Ride page: leaving it brings the bars back.
+    var wantsFullScreen by rememberSaveable { mutableStateOf(false) }
+    val fullScreen = wantsFullScreen && tab == DaftTabs.RIDE && openRideId == null
+    LaunchedEffect(tab) { if (tab != DaftTabs.RIDE) wantsFullScreen = false }
+    LaunchedEffect(fullScreen) { services.setFullScreen(fullScreen) }
     var devicesOpen by remember(rider) { mutableStateOf(false) }
     var sensorOpen by remember(rider) { mutableStateOf<SensorRole?>(null) }
 
@@ -245,6 +253,7 @@ private fun DaftAppContent(
         tab = DaftTabs.PLAN
     }
     val startWorkout: (fit.daft.domain.model.Workout) -> Unit = { workout ->
+        rider.rideDay.pickedByHand()
         container.startWorkout(workout)
         tab = DaftTabs.RIDE
     }
@@ -262,16 +271,25 @@ private fun DaftAppContent(
             onSelect = { tab = it; youView = null; openRideId = null },
             forcedSizeClass = forcedSizeClass,
             pinnedBottom = pinned,
+            hideNavigation = fullScreen,
+            belowContent = {
+                val riding = rideState.watchStatus == TimerStatus.STARTED || rideState.watchStatus == TimerStatus.PAUSED
+                if (riding && tab != DaftTabs.RIDE) RideLiveBar(rideState, onOpenRide = { tab = DaftTabs.RIDE; youView = null; openRideId = null })
+            },
         ) { sizeClass ->
             when (tab) {
                 DaftTabs.RIDE -> {
-                    @Suppress("UNUSED_VARIABLE")
-                    val doc = layoutDoc
+                    val run = rideState.activityKind.isRun
+                    // Read here, so that a change of the layout draws the page again.
+                    val screens = remember(layoutDoc, sizeClass, run) { rider.layoutStore.screensFor(sizeClass, run) }
                     RideScreen(
                         state = rideState,
-                        layoutScreens = rider.layoutStore.screensFor(sizeClass),
+                        layoutScreens = screens,
                         windowSizeClass = sizeClass,
-                        onIntent = rider.ride::dispatch,
+                        onIntent = {
+                            if (it is RideIntent.SelectWorkout) rider.rideDay.pickedByHand()
+                            rider.ride.dispatch(it)
+                        },
                         sensorHeaderSlot = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 photoPill()
@@ -283,11 +301,10 @@ private fun DaftAppContent(
                             rider.refreshShareSettings()
                             privacyOpen = true
                         },
-                        onAddTile = { s, t -> rider.layoutStore.addTile(sizeClass, s, t) },
-                        onRemoveTile = { s, t -> rider.layoutStore.removeTile(sizeClass, s, t) },
-                        onMoveTile = { s, from, to -> rider.layoutStore.moveTile(sizeClass, s, from, to) },
-                        onResizeTile = { s, t, size -> rider.layoutStore.resizeTile(sizeClass, s, t, size) },
-                        onResetLayout = { rider.layoutStore.reset(sizeClass) },
+                        layoutActions = remember(rider, sizeClass, run) { RideLayoutActions(rider.layoutStore, sizeClass, run) },
+                        fullScreen = fullScreen,
+                        onFullScreen = { wantsFullScreen = !fullScreen },
+                        noteSlot = { ReadinessNote(rider.rideDay) },
                     )
                 }
                 DaftTabs.FEED -> if (feedSwitchVisible && feedView != FeedView.MINE) {
@@ -452,6 +469,8 @@ private fun DaftAppContent(
                 },
                 onDismiss = { sensorOpen = null },
                 trainerControls = { RideTrainerControls(state = rideState, onIntent = rider.ride::dispatch) },
+                log = rider.devices.log,
+                onSaveFile = { name, json -> ui.launch { services.exportFile(name, "application/json", json.encodeToByteArray()) } },
             )
         }
 

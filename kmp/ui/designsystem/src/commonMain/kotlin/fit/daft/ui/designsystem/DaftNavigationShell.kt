@@ -69,6 +69,10 @@ fun DaftNavigationShell(
     forcedSizeClass: DaftWindowSizeClass? = null,
     headerContent: (@Composable () -> Unit)? = null,
     pinnedBottom: List<DaftNavDestination> = emptyList(),
+    /** Full screen: the page alone, without the bar or rail. */
+    hideNavigation: Boolean = false,
+    /** Between the page and the bottom edge or bar. */
+    belowContent: @Composable () -> Unit = {},
     content: @Composable (DaftWindowSizeClass) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
@@ -80,7 +84,8 @@ fun DaftNavigationShell(
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         content(sizeClass)
                     }
-                    CompactBottomBar(
+                    belowContent()
+                    if (!hideNavigation) CompactBottomBar(
                         destinations = destinations,
                         selectedId = selectedId,
                         onSelect = onSelect,
@@ -90,7 +95,7 @@ fun DaftNavigationShell(
 
             DaftWindowSizeClass.MEDIUM -> {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    NavigationRail(
+                    if (!hideNavigation) NavigationRail(
                         destinations = destinations,
                         selectedId = selectedId,
                         onSelect = onSelect,
@@ -98,15 +103,16 @@ fun DaftNavigationShell(
                         headerContent = headerContent,
                         pinnedBottom = pinnedBottom,
                     )
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        content(sizeClass)
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) { content(sizeClass) }
+                        belowContent()
                     }
                 }
             }
 
             DaftWindowSizeClass.EXPANDED -> {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    NavigationRail(
+                    if (!hideNavigation) NavigationRail(
                         destinations = destinations,
                         selectedId = selectedId,
                         onSelect = onSelect,
@@ -114,8 +120,9 @@ fun DaftNavigationShell(
                         headerContent = headerContent,
                         pinnedBottom = pinnedBottom,
                     )
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        content(sizeClass)
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) { content(sizeClass) }
+                        belowContent()
                     }
                 }
             }

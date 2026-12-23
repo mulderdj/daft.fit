@@ -178,6 +178,10 @@ class AndroidPlatformServices(
         }
     }
 
+    override fun setFullScreen(on: Boolean) {
+        bridge?.setFullScreen(on)
+    }
+
     override fun openExternalUri(uri: String) {
         val parsed = Uri.parse(uri)
         if (parsed.scheme != "https") return

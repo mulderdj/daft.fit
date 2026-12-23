@@ -39,4 +39,9 @@ sealed interface RideIntent {
     data class SelectScreen(val index: Int) : RideIntent
     data class ToggleLayoutEditor(val open: Boolean) : RideIntent
     data object DismissError : RideIntent
+    /** The next look of a gauge tile: bar, dial, meter. */
+    data class CycleIndicator(val kind: IndicatorKind) : RideIntent
+    /** Uses the result of the test just ridden: its FTP, or its CP and W′ for W′bal. */
+    data object ApplyTestResult : RideIntent
+    data object DismissTestResult : RideIntent
 }

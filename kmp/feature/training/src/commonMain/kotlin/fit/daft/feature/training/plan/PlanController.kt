@@ -255,6 +255,16 @@ class PlanController(
         return true
     }
 
+    suspend fun planEntries(): List<PlanEntry> = repo.planEntries()
+
+    /** Puts another workout in the place of the entry's own: an easier version, or the first one back. */
+    suspend fun replaceWorkout(entryId: String, workout: SimpleWorkout): Boolean {
+        val existing = repo.planEntries().firstOrNull { it.id == entryId && !it.deleted } ?: return false
+        repo.savePlanEntry(existing.copy(workout = workout, updatedAt = clockMs(), dirty = true))
+        refresh()
+        return true
+    }
+
     suspend fun markEntryDone(entryId: String, rideId: String?): Boolean {
         val existing = cachedPlan.firstOrNull { it.id == entryId }
             ?: repo.planEntries().firstOrNull { it.id == entryId && !it.deleted }

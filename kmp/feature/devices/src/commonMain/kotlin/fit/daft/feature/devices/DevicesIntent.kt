@@ -18,5 +18,7 @@ sealed interface DevicesIntent {
     data object CycleSpinDownReminder : DevicesIntent
     /** Spin-down reminder every [every] rides (one of `SpinDown.STEPS`; 0 = off). */
     data class SetSpinDownReminder(val every: Int) : DevicesIntent
+    /** Lets [identifier] count for [metric] (power, cadence, speed or heartRate). */
+    data class ChooseSource(val metric: String, val identifier: String) : DevicesIntent
     data object DismissError : DevicesIntent
 }

@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.hardware.ble.BleLog
 import fit.daft.sync.background.Notifier
 import fit.daft.domain.model.TimerStatus
 import fit.daft.feature.ride.RideIntent
@@ -379,7 +380,7 @@ class AppContainer(
             val transport = services.bleTransport()
             return AppHardware(
                 transport = transport,
-                bleManager = BleDeviceManager(transport, scope, nowMs = { services.nowMs() }),
+                bleManager = BleDeviceManager(transport, scope, log = BleLog(nowMs = { services.nowMs() }), nowMs = { services.nowMs() }),
                 gpsTracker = services.gpsProvider()?.let { GpsTracker(it, scope) },
                 sound = services.audioOutput()?.let { SoundController(it) },
                 tts = services.ttsEngine(),

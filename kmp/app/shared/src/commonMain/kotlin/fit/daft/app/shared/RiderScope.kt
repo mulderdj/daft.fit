@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.domain.analytics.AnalyticsConstants
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonArray
@@ -333,6 +334,14 @@ class RiderScope internal constructor(
         phraseProvider = LocalizedPhraseProvider { localeController.locale },
         ftp = ftp,
         weightKg = weightKg,
+        wprime = kvStore.getString(SettingsController.WPRIME_KV_KEY)?.toDoubleOrNull() ?: AnalyticsConstants.DEFAULT_WPRIME,
+        cp = kvStore.getString(WBAL_CP_KV_KEY)?.toDoubleOrNull(),
+        onTestResult = { newFtp, cp, wprime ->
+            newFtp?.let { kvStore.putString(SettingsController.FTP_KV_KEY, it.toString()) }
+            cp?.let { kvStore.putString(WBAL_CP_KV_KEY, it.toString()) }
+            wprime?.let { kvStore.putString(SettingsController.WPRIME_KV_KEY, it.toString()) }
+            scope.launch { settings.load() }
+        },
         timeZone = timeZone,
         clockMs = nowMs,
     )
@@ -356,6 +365,8 @@ class RiderScope internal constructor(
         clockMs = nowMs,
     )
     val plan: PlanController = PlanController(scope, store, repo, ::todayIso, { ftp }, nowMs)
+    /** Today's planned workout on Ride, and the note before a hard one. */
+    val rideDay: RideDay = RideDay(scope, kvStore, ride, feed, plan, ::todayIso) { ftp }
     val progress: ProgressController = ProgressController(
         scope = scope,
         repo = repo,
@@ -367,6 +378,7 @@ class RiderScope internal constructor(
         onThresholdsAccepted = { cp, wprime ->
             kvStore.putString(SettingsController.FTP_KV_KEY, cp.toDouble().toString())
             kvStore.putString(SettingsController.WPRIME_KV_KEY, wprime.toDouble().toString())
+            ride.applyAthlete(ftp = cp.toDouble(), weightKg = weightKg, wprime = wprime.toDouble())
         },
     )
     val analysis: AnalysisController = AnalysisController(store, kvStore, timeZone).also { a ->
@@ -419,7 +431,7 @@ class RiderScope internal constructor(
         onThemeChanged = onThemeChanged,
         onPowerMatchChanged = { enabled -> ride.dispatch(RideIntent.SetPowerMatchEnabled(enabled)) },
         onRideBehaviourChanged = { applyRideBehaviour(it) },
-        onProfileChanged = { ride.applyAthlete(ftp = it.ftp, weightKg = it.weightKg) },
+        onProfileChanged = { ride.applyAthlete(ftp = it.ftp, weightKg = it.weightKg, wprime = it.wprime) },
     )
 
     /** Who sees what (You > Privacy): reads and writes the rider's persisted share settings. */
@@ -729,7 +741,13 @@ class RiderScope internal constructor(
         dbManager.close(riderId)
     }
 
+    init {
+        rideDay.start()
+    }
+
     companion object {
+        /** The power W′bal drains above, when a 3 + 12 min test set it apart from the FTP. */
+        const val WBAL_CP_KV_KEY: String = "daft.rider.wbalCp"
         /** Challenge grading looks at the own rides of these last days, newest first, at most [GRADE_MAX_RIDES]. */
         const val GRADE_WINDOW_DAYS: Int = 60
         const val GRADE_MAX_RIDES: Int = 30

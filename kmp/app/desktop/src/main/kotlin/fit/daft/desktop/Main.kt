@@ -1,10 +1,8 @@
 package fit.daft.desktop
 
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import androidx.room.Room
 import fit.daft.app.shared.AppContainer
 import fit.daft.app.shared.DaftApp
@@ -140,7 +138,7 @@ fun main(args: Array<String>) {
                 exitApplication()
             },
             title = "DAFT.fit",
-            state = rememberWindowState(width = 1280.dp, height = 800.dp),
+            state = services.windowState,
         ) {
             DaftApp(container = container, initialTab = if (launch.deepLinks.isEmpty()) DaftTabs.FEED else DaftTabs.YOU)
         }

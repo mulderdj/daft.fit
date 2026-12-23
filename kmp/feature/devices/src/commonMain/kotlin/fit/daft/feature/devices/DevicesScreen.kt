@@ -244,6 +244,8 @@ fun DevicesScreen(
             )
         }
 
+        DataSourcesCard(state, onIntent)
+
         // Power Match settings card
         DaftSectionHeader(title = daftString("kmp.devices.trainerCalibrationPowerMatch"))
         // The one Power Match switch in the app (Settings links here).
