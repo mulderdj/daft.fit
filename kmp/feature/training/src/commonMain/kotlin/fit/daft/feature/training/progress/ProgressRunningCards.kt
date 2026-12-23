@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,8 +20,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fit.daft.domain.date.LocalDates
@@ -119,7 +123,7 @@ internal fun RunFitnessCard(data: RunningCardsData) {
             Picker(daftString("training.runningFitness"), listOf("vdot" to "VDOT", "cs" to daftString("rp.csLabel")), metric) { metric = it },
             Picker(daftString("kmp.training.range"), rangesYear(), range) { range = it },
         ),
-        if (metric == "cs") listOf(daftString("rp.csWeekly")) else emptyList(),
+        if (metric == "cs") listOf(daftString("rp.csWeekly")) else vdotNotes(data),
     ) {
         if (metric == "cs") {
             val rows = data.csTrend.since(data.today, range) { it.week }
@@ -131,15 +135,69 @@ internal fun RunFitnessCard(data: RunningCardsData) {
             )
         } else {
             val rows = data.vdot?.points.orEmpty().since(data.today, range) { it.week }
-            if (rows.none { it.vdot != null }) { Empty(daftString("rp.fitEmpty")); return@ProgressCard }
-            TrendChart(
-                rows.map { shortDay(it.week) },
-                listOf(
-                    TrendSeries("VDOT", rows.map { it.vdot }, colors.accent, digits = 1, spanGaps = true),
-                    TrendSeries(daftString("rp.bestEffort"), rows.map { it.effort?.vdot }, colors.muted, digits = 1, dots = true),
-                ),
-            )
+            if (rows.none { it.vdot != null }) {
+                Empty(daftString("rp.fitEmpty"))
+            } else {
+                TrendChart(
+                    rows.map { shortDay(it.week) },
+                    listOf(
+                        TrendSeries("VDOT", rows.map { it.vdot }, colors.accent, digits = 1, spanGaps = true),
+                        TrendSeries(daftString("rp.bestEffort"), rows.map { it.effort?.vdot }, colors.muted, digits = 1, dots = true),
+                    ),
+                )
+            }
+            if (data.predictions.isNotEmpty()) RacePredictions(data.predictions)
         }
+    }
+}
+
+/** Predicted time and pace per race distance, and how far the training covers it. */
+@Composable
+private fun RacePredictions(rows: List<RunningProgress.PredictionRow>) {
+    val colors = DaftThemeTokens.colors
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("", modifier = Modifier.weight(1f))
+            Text(daftString("rp.prediction"), fontSize = 11.sp, color = colors.muted, modifier = Modifier.weight(1.4f))
+            Text(daftString("rp.trained"), fontSize = 11.sp, color = colors.muted, textAlign = TextAlign.End, modifier = Modifier.weight(0.9f))
+        }
+        for (r in rows) {
+            HorizontalDivider(color = colors.line)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val label = when (r.metres) { 21_097 -> daftString("rp.half"); 42_195 -> daftString("rp.marathon"); else -> r.label }
+                Text(label, fontSize = 13.sp, color = colors.ink, modifier = Modifier.weight(1f))
+                FlowRow(Modifier.weight(1.4f), horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(r.seconds?.let { ChartFrame.exactClock(it.toDouble()) } ?: "–", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.ink)
+                    r.seconds?.let { Text("${pace(it * 1000.0 / r.metres)} /km", fontSize = 11.sp, color = colors.muted) }
+                }
+                Text(
+                    r.ready?.let { "${(it * 100).roundToInt()} %" } ?: "–",
+                    fontSize = 13.sp, color = colors.ink, textAlign = TextAlign.End, modifier = Modifier.weight(0.9f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun vdotNotes(data: RunningCardsData): List<String> = buildList {
+    val vdot = data.latestVdot
+    val shape = data.marathonShape
+    if (vdot != null && shape != null) {
+        add(daftString("rp.shape", mapOf(
+            "term" to daftString("term.marathonShape.title"), "pct" to (shape.shape * 100).roundToInt(),
+            "km" to ChartFrame.format(shape.weeklyKm, 1), "vdot" to vdot.roundToInt(), "target" to shape.weeklyTarget,
+            "long" to (shape.long * 100).roundToInt(), "longTarget" to ChartFrame.format(shape.longTarget, 1),
+        )))
+    }
+    val trend = data.vdot
+    trend?.hrMax?.let { hr ->
+        val corr = if (trend.factor != 1.0) daftString("rp.corrected", mapOf("pct" to ((trend.factor - 1) * 100).roundToInt())) else ""
+        add(daftString("rp.vdotHow", mapOf("term" to "VDOT", "hr" to hr.roundToInt(), "corr" to corr)))
     }
 }
 

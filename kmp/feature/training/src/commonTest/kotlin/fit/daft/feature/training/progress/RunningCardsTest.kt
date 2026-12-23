@@ -1,6 +1,7 @@
 package fit.daft.feature.training.progress
 
 import fit.daft.domain.date.LocalDates
+import fit.daft.training.history.RunningProgress
 import fit.daft.training.model.RideSummary
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,5 +36,26 @@ class RunningCardsTest {
         val recent = data.pbs.getValue("run:90d").keys.first { it.key == 5000 }
         assertEquals(1450.0 - 59, all.ever!!.value, 1e-6)
         assertEquals(all.ever!!.value, recent.ever!!.value, 1e-6)
+    }
+
+    /** The expected numbers are what the web app's run-progress.js gives for the same runs. */
+    @Test
+    fun predictsRaceTimesAsTheWebApp() {
+        val runs = (0 until 30).map { i -> run(i).copy(maxHr = 185.0, distance = if (i % 5 == 0) 21_000.0 else 10_000.0) }
+        val data = RunningCardsData.build(runs, today)
+        assertEquals(40.9, data.latestVdot!!, 1e-6)
+        assertEquals(RunningProgress.MarathonShapeResult(0.472, 14.1, 68, 22.9, 1.0), data.marathonShape)
+        assertEquals(
+            listOf(5000 to 1419, 10_000 to 2944, 21_097 to 6528, 42_195 to 13_527),
+            data.predictions.map { it.metres to it.seconds },
+        )
+        assertEquals(listOf<Double?>(1.0, 1.0, 1.0, 0.47), data.predictions.map { it.ready })
+    }
+
+    @Test
+    fun noPredictionsWithoutHeartRate() {
+        val data = RunningCardsData.build((0 until 10).map { run(it).copy(avgHr = null) }, today)
+        assertTrue(data.predictions.isEmpty())
+        assertEquals(null, data.marathonShape)
     }
 }

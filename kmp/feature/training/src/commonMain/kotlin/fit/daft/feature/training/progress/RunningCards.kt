@@ -13,6 +13,10 @@ data class RunningCardsData(
     val weekly: List<RunningProgress.WeeklyRunningRow> = emptyList(),
     val bestRuns: List<RunningProgress.BestRunRow> = emptyList(),
     val vdot: RunningProgress.VdotTrendResult? = null,
+    /** The last week's VDOT there is: what the race predictions start from. */
+    val latestVdot: Double? = null,
+    val marathonShape: RunningProgress.MarathonShapeResult? = null,
+    val predictions: List<RunningProgress.PredictionRow> = emptyList(),
     val csTrend: List<RunningProgress.CsTrendRow> = emptyList(),
     val paceCurve: RunningProgress.PaceCurveResult? = null,
     val criticalSpeed: RunningProgress.CriticalSpeedResult? = null,
@@ -35,6 +39,9 @@ data class RunningCardsData(
             val points = curve.durations.indices.mapNotNull { i ->
                 curve.recent.getOrNull(i)?.let { RunningProgress.SpeedPoint(curve.durations[i], it.speed) }
             }
+            val vdot = RunningProgress.vdotTrend(all, today, weeks = 52)
+            val latestVdot = vdot.points.lastOrNull { it.vdot != null }?.vdot
+            val shape = latestVdot?.let { RunningProgress.marathonShape(all, today, it) }
             val pbs = LinkedHashMap<String, PersonalBests.PbOverviewResult>()
             for (sport in listOf("run", "ride")) for ((key, days) in PB_PERIODS) {
                 pbs["$sport:$key"] = PersonalBests.pbOverview(all, sport = sport, today = today, days = days)
@@ -43,7 +50,10 @@ data class RunningCardsData(
                 today = today,
                 weekly = RunningProgress.weeklyRunning(all, today, 52),
                 bestRuns = RunningProgress.bestRuns(all, today),
-                vdot = RunningProgress.vdotTrend(all, today, weeks = 52),
+                vdot = vdot,
+                latestVdot = latestVdot,
+                marathonShape = shape,
+                predictions = latestVdot?.let { RunningProgress.predictions(it, shape?.shape) }.orEmpty(),
                 csTrend = RunningProgress.csTrend(all, today, weeks = 52),
                 paceCurve = curve,
                 criticalSpeed = RunningProgress.criticalSpeed(points),
