@@ -1,5 +1,8 @@
 package fit.daft.ui.maps
 
+import org.maplibre.compose.map.OrnamentOptions
+import org.maplibre.compose.map.MapOptions
+import androidx.compose.ui.BiasAlignment
 import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.expressions.value.LineCap
 import org.maplibre.compose.expressions.dsl.zoom
@@ -138,6 +141,8 @@ actual fun NativeMapLibreRouteMap(
         baseStyle = baseStyle,
         cameraState = cameraState,
         onMapLoadFailed = { failed = true },
+        // At the bottom between the logo and the info button: the colour and map-style pickers sit at the top.
+        options = MapOptions(ornamentOptions = OrnamentOptions(scaleBarAlignment = BiasAlignment(0.5f, 1f))),
     ) {
         if (coursePoints.size >= 2) {
             val courseSource = rememberGeoJsonSource(data = GeoJsonData.JsonString(RouteGeoJson.routeLinesJson(coursePoints, Color(0xFF8C98A8))))
