@@ -13,6 +13,13 @@ interface PhoneTransport {
     fun onClose(listener: (Throwable?) -> Unit)
 }
 
+/** Why the phone's server could not start, as a plain code for the screens. */
+class PhoneLinkStartException(
+    val code: String, // "no-network" | "local-network-denied" | "local-network-undeclared" | "unavailable"
+    message: String,
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
+
 data class StartedPhoneLink(
     val hosts: List<String>,
     val port: Int,

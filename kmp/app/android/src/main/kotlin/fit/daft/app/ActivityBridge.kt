@@ -1,5 +1,6 @@
 package fit.daft.app
 
+import android.content.Intent
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowCompat
@@ -19,6 +20,7 @@ class ActivityBridge(private val activity: ComponentActivity) {
     private val mutex = Mutex()
     private var pendingUri: CompletableDeferred<Uri?>? = null
     private var pendingGranted: CompletableDeferred<Boolean>? = null
+    private var pendingScan: CompletableDeferred<QrScan>? = null
 
     private val openDocument: ActivityResultLauncher<Array<String>> =
         activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { complete(it) }
@@ -33,6 +35,22 @@ class ActivityBridge(private val activity: ComponentActivity) {
             pendingGranted?.complete(granted)
             pendingGranted = null
         }
+
+    private val scanQr: ActivityResultLauncher<Intent> =
+        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { completeScan(QrScanActivity.resultOf(it.resultCode, it.data)) }
+
+    private fun completeScan(scan: QrScan) {
+        pendingScan?.complete(scan)
+        pendingScan = null
+    }
+
+    /** The camera, looking for a QR code. */
+    suspend fun scanQr(help: String, pictureLabel: String): QrScan = mutex.withLock {
+        val d = CompletableDeferred<QrScan>()
+        pendingScan = d
+        runCatching { scanQr.launch(QrScanActivity.intent(activity, help, pictureLabel)) }.onFailure { completeScan(QrScan.Picture) }
+        d.await()
+    }
 
     private fun complete(uri: Uri?) {
         pendingUri?.complete(uri)
@@ -70,6 +88,7 @@ class ActivityBridge(private val activity: ComponentActivity) {
 
     fun cancelPending() {
         complete(null)
+        completeScan(QrScan.Cancelled)
         pendingGranted?.complete(false)
         pendingGranted = null
     }

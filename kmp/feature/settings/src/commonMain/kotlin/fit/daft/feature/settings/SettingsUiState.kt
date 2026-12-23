@@ -53,21 +53,6 @@ data class ConnectorHistoryUi(
     val healthOldest: String? = null,
 )
 
-data class PhonePairingInfo(
-    val uri: String,
-    val verificationCode: String,
-    val hosts: List<String>,
-    val port: Int,
-    val accessLocalNetworkNotice: String = "On Android 17+, grant Local Network Access so desktop devices can reach this phone on LAN or Tailscale.",
-)
-
-data class PairedPhoneItem(
-    val phoneId: String,
-    val name: String,
-    val lastSyncAt: Long? = null,
-    val scopes: List<String> = listOf("read"),
-)
-
 data class BackupScheduleState(
     val enabled: Boolean = true,
     val intervalHours: Int = 24,
@@ -125,9 +110,6 @@ data class SettingsUiState(
     val showRecoverDialog: Boolean = false,
     val backup: BackupScheduleState = BackupScheduleState(),
     // Sync, PhoneLink & Sign Requests
-    val pairingInfo: PhonePairingInfo? = null,
-    val pairedPhones: List<PairedPhoneItem> = emptyList(),
-    val confirmForgetPhoneId: String? = null,
     val pendingSignRequests: List<SignRequestItem> = emptyList(),
     // Connectors & AI
     val garmin: ConnectorUiStatus = ConnectorUiStatus(),

@@ -32,11 +32,6 @@ class DesktopSettingsTest {
     }
 
     @Test
-    fun forgetPhoneDeletesReplicaOnly() = withTempStorage { rm, rep, _ ->
-        SettingsControllerSuites.runForgetPhoneDeletesReplicaOnlyTest(rm.store("default"), rep)
-    }
-
-    @Test
     fun signRequestRejectsTamperedClaim() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runSignRequestRejectsTamperedClaimTest(rm.store("default"), rep)
     }

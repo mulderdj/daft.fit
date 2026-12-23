@@ -1,5 +1,6 @@
 package fit.daft.app
 
+import android.Manifest
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.sync.background.NotificationSink
@@ -167,7 +168,16 @@ class AndroidPlatformServices(
     }
 
     override suspend fun scanQrCode(): String? {
-        val uri = bridge?.pickImage() ?: return null
+        val b = bridge ?: return null
+        if (b.requestPermission(Manifest.permission.CAMERA)) {
+            val locale = notifyLocale()
+            when (val scan = b.scanQr(DaftStrings.t("kmp.phone.scanHelp", locale = locale), DaftStrings.t("kmp.phone.openPicture", locale = locale))) {
+                is QrScan.Code -> return scan.text
+                QrScan.Cancelled -> return null
+                QrScan.Picture -> Unit
+            }
+        }
+        val uri = b.pickImage() ?: return null
         return withContext(Dispatchers.Default) {
             runCatching {
                 val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return@runCatching null

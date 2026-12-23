@@ -1,5 +1,13 @@
 package fit.daft.app.shared
 
+import fit.daft.domain.model.TimerStatus
+import kotlinx.serialization.json.doubleOrNull
+import fit.daft.feature.settings.PhoneLinkController
+import fit.daft.sync.phonelink.PhoneMirror
+import fit.daft.sync.phonelink.PhoneConnection
+import fit.daft.sync.phonelink.PhonePort
+import fit.daft.sync.phonelink.PhoneWrites
+import fit.daft.sync.phonelink.RiderRecords
 import fit.daft.training.history.Plan
 import fit.daft.training.analysis.RunAnalysis
 import fit.daft.feature.settings.GearController
@@ -80,7 +88,6 @@ import fit.daft.sync.phonelink.DeviceKeyStore
 import fit.daft.sync.phonelink.PairedPhoneStore
 import fit.daft.sync.phonelink.PhoneGrantStore
 import fit.daft.sync.phonelink.PhoneHost
-import fit.daft.sync.phonelink.PhoneLayer
 import fit.daft.sync.phonelink.PhoneQueue
 import fit.daft.sync.phonelink.PhoneReplicaStore
 import fit.daft.sync.phonelink.SignRequestProcessor
@@ -215,27 +222,89 @@ class RiderScope internal constructor(
     val deviceKeys: DeviceKeyStore = DeviceKeyStore(keyVault)
     val replicaStore: PhoneReplicaStore = PhoneReplicaStore(replicaManager, nowMs)
     val phoneQueue: PhoneQueue = PhoneQueue(vault, replicaStore, nowMs = nowMs)
-    val phoneLayer: PhoneLayer = PhoneLayer(
-        phoneId = { pairedPhones.list().firstOrNull()?.rider },
-        replica = replicaStore,
-        queue = phoneQueue,
-        scopes = { pairedPhones.list().firstOrNull()?.scopes ?: listOf("read") },
+    private val riderRecords: RiderRecords = RiderRecords(store, riderId, nowMs)
+    private val thresholds = RiderThresholds(kvStore, ::todayIso)
+    val phoneDataSource: StorePhoneDataSource =
+        StorePhoneDataSource(store, vault, { riderId }, riderRecords, { thresholds.current(ftp) }, nowMs)
+
+    /** What paired computers change or ask on this phone. */
+    val phoneWrites: PhoneWrites = PhoneWrites(
+        store = store,
+        records = riderRecords,
+        riderId = riderId,
+        isDeleted = phoneDataSource::isDeleted,
+        onChange = { _, _ -> scope.launch { refreshAfterSync() } },
+        nowMs = nowMs,
+        timeZone = timeZone,
     )
-    val phoneDataSource: StorePhoneDataSource = StorePhoneDataSource(store, vault, { riderId }, nowMs)
     val phoneHost: PhoneHost? = services.phoneLinkServerFactory?.let { factory ->
         PhoneHost(
             link = factory(),
             riderPubkey = { identity.publicKey() },
             source = phoneDataSource,
             grants = phoneGrants,
+            writes = phoneWrites,
+            port = object : PhonePort {
+                override fun get(): Int = vault.getItem(PHONE_PORT_KEY)?.toIntOrNull()?.takeIf { it in 1024..65535 } ?: 0
+                override fun set(port: Int) = vault.setItem(PHONE_PORT_KEY, port.toString())
+            },
+            features = PHONE_FEATURES,
+            nowMs = nowMs,
+            onStatus = { phoneLink.onHostStatus(it) },
         )
     }
-    val signRequestProcessorFactory: (approveDecision: () -> Boolean) -> SignRequestProcessor = { approve ->
-        SignRequestProcessor(
-            loadLocalRide = { rideId -> loadRideById(rideId) },
-            challengeLookup = { challenges.getChallenge(it) },
-            confirmWithUser = { approve() },
+
+    /** The computer's side: keeps this computer in step with the paired phone. */
+    val phoneConnection: PhoneConnection? = services.phoneLinkClient?.let { connect ->
+        PhoneConnection(
+            scope = scope,
+            phones = pairedPhones,
+            replica = replicaStore,
+            queue = phoneQueue,
+            mirror = PhoneMirror(
+                store = store,
+                records = riderRecords,
+                replica = replicaStore,
+                notice = { collection, id, reason, data ->
+                    pairedPhones.list().firstOrNull()?.let { phoneQueue.addNotice(it.rider, PhoneConnection.noticeOf(collection, id, reason, data, nowMs())) }
+                },
+                onProfile = ::takeProfile,
+                nowMs = nowMs,
+            ),
+            deviceKeys = deviceKeys,
+            connect = connect,
+            writes = store::writes,
+            resting = { ride.state.value.watchStatus != TimerStatus.STOPPED },
+            onData = {
+                gear.load()
+                refreshAfterSync()
+            },
+            nowMs = nowMs,
         )
+    }
+    val phoneLink: PhoneLinkController = PhoneLinkController(
+        scope = scope,
+        host = phoneHost,
+        grants = phoneGrants,
+        riderPubkey = { identity.publicKey() },
+        connection = phoneConnection,
+        connect = services.phoneLinkClient,
+        deviceName = services.deviceName,
+        profile = riderId,
+        nowMs = nowMs,
+    )
+
+    /** The rider's numbers as the phone has them: they count on this computer too. */
+    private suspend fun takeProfile(p: JsonObject) {
+        fun number(el: Any?) = (el as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0 }
+        number(p["ftp"])?.let { store.kvPut(SettingsController.FTP_KV_KEY, it.toString(), nowMs()) }
+        number(p["weight"])?.let { store.kvPut(SettingsController.WEIGHT_KV_KEY, it.toString(), nowMs()) }
+        (p["lthr"] as? JsonObject)?.let { l ->
+            number(l["cycling"])?.let { store.kvPut(SettingsController.LTHR_KV_KEY, it.toInt().toString(), nowMs()) }
+            number(l["running"])?.let { store.kvPut(SettingsController.LTHR_RUNNING_KV_KEY, it.toInt().toString(), nowMs()) }
+        }
+        settings.load()
+        ride.applyAthlete(ftp = ftp, weightKg = weightKg, wprime = kvStore.getString(SettingsController.WPRIME_KV_KEY)?.toDoubleOrNull() ?: AnalyticsConstants.DEFAULT_WPRIME)
     }
 
     // --- Connectors ---
@@ -244,7 +313,6 @@ class RiderScope internal constructor(
     val garmin: GarminConnector = GarminConnector(http, connectorVault, store, wellness, now = nowMs)
     val intervals: IntervalsConnector = IntervalsConnector(http, connectorVault, store, wellness, now = nowMs)
     private val activityFiles = ActivityFiles(store)
-    private val thresholds = RiderThresholds(kvStore, ::todayIso)
     // A first Sync now can take minutes: the background sync leaves a service alone that is syncing already.
     private val garminLock = Mutex()
     private val intervalsLock = Mutex()
@@ -424,8 +492,8 @@ class RiderScope internal constructor(
         getPubkey = getPubkey,
         witnessEngine = witness,
         peerRelayLookup = { pk -> peerRelays.relaysFor(pk) },
-        // Pairing runs only after the rider confirms the preview, and only where a pinned client exists.
-        onDeepLinkPairConfirmed = services.phoneLinkClient?.let { { preview -> pairWithPhone(preview) } },
+        // The pairing screen shows its own preview; the rider connects from there.
+        onDeepLinkPairConfirmed = services.phoneLinkClient?.let { { preview -> phoneLink.showLink(preview.uri) } },
         initialChallenges = challenges.listChallenges(),
     )
     val settings: SettingsController = SettingsController(
@@ -435,12 +503,9 @@ class RiderScope internal constructor(
         connectorVault = connectorVault,
         sharingController = sharing,
         backgroundSettingsStore = backgroundSettings,
-        replicaManager = replicaManager,
         localeController = localeController,
         riderId = riderId,
         availableRiders = availableRiders,
-        phoneGrantStore = phoneGrants,
-        signRequestProcessorFactory = signRequestProcessorFactory,
         garminSyncAction = { runCatching { syncGarmin() } },
         garminHistoryAction = { range -> runCatching { getGarminHistory(range) } },
         intervalsSyncAction = { runCatching { syncIntervals() } },
@@ -489,6 +554,9 @@ class RiderScope internal constructor(
     suspend fun open() {
         runCatching { identity.unlockIdentity(sealers) }
         scope.launch { runCatching { recalcFiles() } }
+        phoneLink.reload()
+        phoneLink.wake()
+        phoneConnection?.start()
     }
 
     /** Stages a privacy-redacted share preview of [rideId] for the selected circle; the rider still confirms. */
@@ -522,22 +590,6 @@ class RiderScope internal constructor(
         )
         social.handle(SocialIntent.PrepareCircleSharePreview(circleId, ride, samples))
         return true
-    }
-
-    /** Computer side of `pairing-v2`: pinned WSS to the phone, then the code-confirmed handshake. */
-    suspend fun pairWithPhone(preview: DeepLinkPreview.Pair) {
-        val connect = services.phoneLinkClient ?: return
-        val link = PairingV2.parsePairingLinkV2(preview.uri, nowMs() / 1000L)
-        val transport = connect(CertificatePin(link.hosts, link.port, link.fingerprint))
-        fit.daft.sync.phonelink.pairWithPhone(
-            uri = preview.uri,
-            deviceKeys = deviceKeys,
-            deviceName = services.deviceName,
-            transport = transport,
-            phones = pairedPhones,
-            replica = replicaStore,
-            nowS = nowMs() / 1000L,
-        )
     }
 
     @OptIn(ExperimentalTime::class)
@@ -782,6 +834,10 @@ class RiderScope internal constructor(
         const val GRADE_MAX_RIDES: Int = 30
         /** The web app's key for the same record; device-only, so it is never inside a backup. */
         const val BACKUP_NCRYPTSEC_KEY: String = "daftfit:backup:ncryptsec.v1"
+        /** The web app's key for the port computers found this phone on. */
+        const val PHONE_PORT_KEY: String = "daftfit:phone-port.v1"
+        /** What this app syncs with a computer beyond rides, workouts, plan and ratings. */
+        val PHONE_FEATURES: List<String> = listOf("shoes", "bikes", "notes")
         /** RideController's key for the last chosen activity. */
         const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
         private val MEDAL_ORDER: List<String?> = listOf(null, "bronze", "silver", "gold", "signature")

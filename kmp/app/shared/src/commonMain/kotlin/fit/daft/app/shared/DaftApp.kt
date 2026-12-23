@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.settings.SettingsSection
+import fit.daft.feature.settings.ConnectScreen
+import fit.daft.feature.settings.PhoneLinkSection
 import fit.daft.feature.settings.RideBikePicker
 import fit.daft.feature.ride.RideIntent
 import fit.daft.domain.model.TimerStatus
@@ -165,6 +168,7 @@ private fun DaftAppContent(
         tabForTarget(open)?.let {
             tab = it
             youView = if (it == DaftTabs.YOU) youViewForTarget(open) else null
+            if (open == "settings/devices") rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.DEVICES))
         }
     }
     var openRideId by remember(rider) { mutableStateOf<String?>(null) }
@@ -398,6 +402,18 @@ private fun DaftAppContent(
                     onOpenPrivacy = {
                         rider.refreshShareSettings()
                         privacyOpen = true
+                    },
+                    phoneContent = {
+                        PhoneLinkSection(
+                            controller = rider.phoneLink,
+                            nowMs = services::nowMs,
+                            onOpenPicture = {
+                                ui.launch {
+                                    val raw = services.scanQrCode()
+                                    if (raw != null) rider.phoneLink.showLink(raw) else rider.phoneLink.go(ConnectScreen.Paste(noCode = true))
+                                }
+                            },
+                        )
                     },
                     storageContent = {
                         StorageSection(

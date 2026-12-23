@@ -11,12 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CopyOnWriteArrayList
 
-class PhoneLinkStartException(
-    val code: String, // "no-network" | "local-network-denied" | "local-network-undeclared" | "unavailable"
-    message: String,
-    cause: Throwable? = null,
-) : RuntimeException(message, cause)
-
 /**
  * Android implementation of [NativePhoneLink] backed by [KeystoreIdentity],
  * [PrivateNetwork], [LocalNetworkAccess], and [PhoneLinkServer].

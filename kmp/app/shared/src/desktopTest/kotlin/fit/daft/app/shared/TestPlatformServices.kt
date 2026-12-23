@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.phonelink.PhoneTransport
+import fit.daft.sync.phonelink.NativePhoneLink
+import fit.daft.protocol.CertificatePin
 import fit.daft.sync.background.NotificationSink
 import fit.daft.sync.background.NotifyPermission
 import fit.daft.sync.background.SystemNotification
@@ -56,6 +59,8 @@ class TestPlatformServices(
     var clock: Long = 1_766_300_000_000L,
     /** True: a device nobody used yet, so the welcome screen and the setup show first. */
     newDevice: Boolean = false,
+    override val phoneLinkServerFactory: (() -> NativePhoneLink)? = null,
+    override val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport)? = null,
 ) : PlatformAppServices {
     init {
         if (!newDevice) {

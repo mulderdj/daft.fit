@@ -15,12 +15,10 @@ import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.crypto.Nip19
 import fit.daft.protocol.crypto.Nip49
 import fit.daft.storage.db.DaftStore
-import fit.daft.storage.db.ReplicaDatabaseManager
 import fit.daft.storage.vault.ConnectorVault
 import fit.daft.storage.vault.VaultKeyValue
 import fit.daft.sync.background.BackgroundSettingsStore
 import fit.daft.sync.identity.DaftIdentityManager
-import fit.daft.sync.phonelink.PhoneGrantStore
 import fit.daft.sync.phonelink.SignRequest
 import fit.daft.sync.phonelink.SignRequestOutcome
 import fit.daft.sync.phonelink.SignRequestProcessor
@@ -52,8 +50,6 @@ import kotlinx.serialization.json.put
  *   are cleared on dismiss and on reload (never persisted into Room `kv_store`).
  * - Garmin and intervals.icu credentials route strictly through [ConnectorVault]
  *   (fail-closed; never written to Room `kv_store`).
- * - Forgetting a paired phone calls [ReplicaDatabaseManager.forget] cleanly without
- *   touching rider `ride_summaries` or `kv_store`.
  * - Sign requests always re-grade locally and flag any mismatch against untrusted claims;
  *   signing executes only on explicit user approval.
  */
@@ -64,11 +60,9 @@ class SettingsController(
     private val connectorVault: ConnectorVault,
     private val sharingController: SharingController,
     private val backgroundSettingsStore: BackgroundSettingsStore,
-    private val replicaManager: ReplicaDatabaseManager,
     private val localeController: DaftLocaleController,
     private val riderId: String = "default",
     private val availableRiders: List<String> = listOf("default"),
-    private val phoneGrantStore: PhoneGrantStore? = null,
     private val signRequestProcessorFactory: ((approveDecision: () -> Boolean) -> SignRequestProcessor)? = null,
     private val regradeSignRequest: (suspend (SignRequest) -> Result<Proof>)? = null,
     private val garminSyncAction: (suspend () -> Result<String>)? = null,
@@ -77,8 +71,6 @@ class SettingsController(
     /** Long-lived scope for intents (connector syncs outlive the Settings screen); null = caller's scope. */
     private val actionScope: CoroutineScope? = null,
     private val aiGrantStore: AiAccessGrantStore? = null,
-    private val initialPairingInfo: PhonePairingInfo? = null,
-    private val initialPairedPhones: List<PairedPhoneItem> = emptyList(),
     private val exportLogN: Int = Nip49.DEFAULT_LOG_N,
     private val onThemeChanged: ((DaftThemeMode, Long) -> Unit)? = null,
     private val onPowerMatchChanged: ((Boolean) -> Unit)? = null,
@@ -94,7 +86,6 @@ class SettingsController(
     private val _state = MutableStateFlow(SettingsUiState(isLoading = true))
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
-    private val pairedPhonesList = initialPairedPhones.toMutableList()
     private val signRequestQueue = LinkedHashMap<String, SignRequestItem>()
     private var shareSettingsCache: ShareSettings = SharePrivacy.defaultShareSettings()
 
@@ -202,8 +193,6 @@ class SettingsController(
                 replacedArchiveCount = replacedCount,
                 exportedNcryptsec = null,
                 backup = backup,
-                pairingInfo = initialPairingInfo,
-                pairedPhones = pairedPhonesList.toList(),
                 pendingSignRequests = signRequestQueue.values.toList(),
                 garmin = garminStatus,
                 intervals = intervalsStatus,
@@ -255,9 +244,6 @@ class SettingsController(
                 }
             }
 
-            is SettingsIntent.RequestForgetPhone -> _state.update { it.copy(confirmForgetPhoneId = intent.phoneId) }
-            SettingsIntent.CancelForgetPhone -> _state.update { it.copy(confirmForgetPhoneId = null) }
-            is SettingsIntent.ConfirmForgetPhone -> forgetPhone(intent.phoneId)
             is SettingsIntent.EnqueueSignRequest -> enqueueSignRequest(intent.request)
             is SettingsIntent.ApproveSignRequest -> decideSignRequest(intent.requestId, approve = true)
             is SettingsIntent.RejectSignRequest -> decideSignRequest(intent.requestId, approve = false)
@@ -384,21 +370,6 @@ class SettingsController(
             load()
         }.onFailure { t ->
             _state.update { it.copy(errorMessage = t.message ?: "Failed to recover account") }
-        }
-    }
-
-    private fun forgetPhone(phoneId: String) {
-        replicaManager.forget(phoneId)
-        phoneGrantStore?.let { gs ->
-            gs.list(_state.value.pubkey).filter { it.device == phoneId || it.id == phoneId }.forEach { gs.revoke(it.id) }
-        }
-        pairedPhonesList.removeAll { it.phoneId == phoneId }
-        _state.update {
-            it.copy(
-                confirmForgetPhoneId = null,
-                pairedPhones = pairedPhonesList.toList(),
-                statusMessage = "Forgot phone and removed local replica",
-            )
         }
     }
 

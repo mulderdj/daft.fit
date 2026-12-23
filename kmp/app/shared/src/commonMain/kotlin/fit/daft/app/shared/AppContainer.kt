@@ -225,6 +225,12 @@ class AppContainer(
      */
     suspend fun handleDeepLink(raw: String) {
         val scope = _rider.value ?: boot()
+        if (scope.phoneConnection != null && raw.trim().startsWith("daftfit://pair", ignoreCase = true)) {
+            // the computer's pairing screen has its own preview
+            scope.phoneLink.showLink(raw)
+            openTarget("settings/devices")
+            return
+        }
         scope.social.handle(SocialIntent.StageDeepLink(raw))
     }
 

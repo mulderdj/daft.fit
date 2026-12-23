@@ -1,5 +1,12 @@
 package fit.daft.sync.phonelink
 
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import fit.daft.protocol.MergeResult
+import fit.daft.protocol.ComputerSignIn
+import fit.daft.protocol.BlobPut
 import fit.daft.protocol.BlobErrorCode
 import fit.daft.protocol.BlobException
 import fit.daft.protocol.BlobSync
@@ -203,10 +210,18 @@ class DeviceSyncSession(
     private val rider: String,
     private val phones: PairedPhoneStore,
     private val replica: PhoneReplicaStore,
+    private val fileIdleMs: Long = 30_000L,
+    private val onChanged: (Map<String, MergeResult>) -> Unit = {},
     private val onStatus: (String) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var stopped = false
+    @Volatile
+    var stopped: Boolean = false
+        private set
+
+    /** Counts what the phone sent, so waiting for it only gives up when nothing comes any more. */
+    @Volatile
+    private var heard = 0
     private val pulls = ArrayDeque<CompletableDeferred<Unit>>()
     private val changes = LinkedHashMap<String, CompletableDeferred<Pair<Boolean, WriteCode?>>>()
     private var activeFetch: FetchJob? = null
@@ -241,6 +256,7 @@ class DeviceSyncSession(
             }
         }
         transport.onMessage { frame ->
+            heard += 1
             if (!stopped) incomingFrames.trySend(frame)
         }
         transport.onClose { reason ->
@@ -291,8 +307,7 @@ class DeviceSyncSession(
 
         if (obj != null && type == "welcome") {
             val welcome = Nip01.json.decodeFromJsonElement(fit.daft.protocol.Welcome.serializer(), obj)
-            val scopes = PairingV2.normalizeScopes(welcome.grant.scopes)
-            phones.update(rider) { it.copy(scopes = scopes, features = welcome.features) }
+            phones.useScopes(replica, rider, PairingV2.normalizeScopes(welcome.grant.scopes), PairingV2.featuresOf(welcome.features))
             onStatus("access")
             return
         }
@@ -302,7 +317,7 @@ class DeviceSyncSession(
             throw PairingException(msg.code, "The phone stopped the sync")
         }
         val dataMsg = (msg as PhoneMessage.Data).message
-        replica.apply(rider, rider, opened)
+        val changed = replica.apply(rider, rider, opened)
         phones.update(rider) {
             it.copy(
                 cursor = dataMsg.cursor,
@@ -310,6 +325,7 @@ class DeviceSyncSession(
                 lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L,
             )
         }
+        onChanged(changed)
         onStatus("synced")
         if (dataMsg.more != true && pulls.isNotEmpty()) {
             pulls.removeFirst().complete(Unit)
@@ -333,6 +349,7 @@ class DeviceSyncSession(
                 }
                 "blob-ready" -> if (!up.sending) {
                     up.sending = true
+                    heard += 1
                     for (part in BlobSync.blobMessages(up.ride, up.bytes)) {
                         if (stopped) return
                         val el = when (part) {
@@ -387,11 +404,38 @@ class DeviceSyncSession(
         onStatus("syncing")
     }
 
+    /** Waits for the phone's answer as long as it keeps sending; a phone that went quiet ends the connection. */
+    private suspend fun <T> answer(deferred: CompletableDeferred<T>, idleMs: Long): T {
+        while (true) {
+            val before = heard
+            withTimeoutOrNull(idleMs) { deferred.join() }
+            if (deferred.isCompleted) return deferred.await()
+            if (heard == before) {
+                val gone = PairingException(PairingErrorCode.CLOSED, "The phone stopped answering")
+                fail(gone)
+                throw gone
+            }
+        }
+    }
+
+    /** Asks for everything new, and waits until all of it is in the copy. */
     suspend fun pull(timeoutMs: Long = 15_000L) {
         val deferred = CompletableDeferred<Unit>()
         pulls.addLast(deferred)
         request()
-        withTimeout(timeoutMs) { deferred.await() }
+        answer(deferred, timeoutMs)
+    }
+
+    /** A ride's file, one at a time. Returns once the phone has it; throws a [BlobException] when it doesn't take it. */
+    suspend fun sendFile(put: BlobPut, bytes: ByteArray) {
+        if (activeUpload != null || activeFetch != null) throw BlobException(BlobErrorCode.BAD_MESSAGE, "Another file is on its way")
+        if (put.size != bytes.size.toLong() || put.sha256 != BlobSync.sha256Hex(bytes)) {
+            throw BlobException(BlobErrorCode.HASH_MISMATCH, "The file isn't the one that was signed")
+        }
+        val deferred = CompletableDeferred<Unit>()
+        activeUpload = UploadJob(put.ride, put.sha256, bytes, sending = false, deferred = deferred)
+        sealAndSend(Nip01.json.encodeToJsonElement(BlobPut.serializer(), put))
+        answer(deferred, fileIdleMs)
     }
 
     suspend fun sendChange(event: NostrEvent, timeoutMs: Long = 15_000L): Pair<Boolean, WriteCode?> {
@@ -403,7 +447,7 @@ class DeviceSyncSession(
             add(JsonPrimitive("EVENT"))
             add(evJson)
         })
-        return withTimeout(timeoutMs) { waiter.await() }
+        return answer(waiter, timeoutMs)
     }
 
     suspend fun fetchFile(rideId: String, sha256: String? = null, timeoutMs: Long = 30_000L): StoredRideFile {
@@ -416,25 +460,39 @@ class DeviceSyncSession(
             put("ride", rideId)
             if (sha256 != null) put("sha256", sha256)
         })
-        return withTimeout(timeoutMs) { deferred.await() }
+        return answer(deferred, timeoutMs)
     }
 
-    suspend fun fetchMissingFiles(limit: Int = 50): SyncFilesResult {
-        val missing = replica.list(rider, "rides")
-            .filter { replica.rideFileStatus(rider, it.id) == "missing" }
-            .take(limit)
-            .map { it.id }
+    /** The files of rides in the copy that aren't here yet, newest first, one at a time. Never throws for a file. */
+    suspend fun fetchMissingFiles(
+        limit: Int = 50,
+        skip: suspend (String) -> Boolean = { false },
+        onFile: suspend (StoredRideFile) -> Unit = {},
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): SyncFilesResult {
+        val missing = ArrayList<String>()
+        for (r in replica.list(rider, "rides")) {
+            if (missing.size >= limit) break
+            if (replica.rideFileStatus(rider, r.id) == "missing" && !skip(r.id)) missing += r.id
+        }
         val fetched = ArrayList<String>()
         val failed = ArrayList<Pair<String, BlobErrorCode>>()
+        onProgress(0, missing.size)
         for (rideId in missing) {
+            onProgress(fetched.size + failed.size, missing.size)
             try {
-                fetchFile(rideId)
+                onFile(fetchFile(rideId))
                 fetched.add(rideId)
             } catch (e: BlobException) {
                 failed.add(rideId to e.code)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Throwable) {
                 failed.add(rideId to BlobErrorCode.ERROR)
-                if (stopped) break
+                if (stopped) {
+                    failed += missing.drop(fetched.size + failed.size).map { it to BlobErrorCode.ERROR }
+                    break
+                }
             }
         }
         return SyncFilesResult(fetched, failed)
@@ -475,6 +533,7 @@ suspend fun pairWithPhone(
     replica: PhoneReplicaStore,
     profile: String? = null,
     onCode: (String) -> Unit = {},
+    onChanged: (Map<String, MergeResult>) -> Unit = {},
     onStatus: (String) -> Unit = {},
     nowS: Long = CryptoPrimitives.currentEpochSeconds(),
     approvalTimeoutMs: Long = 180_000L,
@@ -525,6 +584,11 @@ suspend fun pairWithPhone(
     val grant = accepted.grant
 
     val fpB64 = ByteEncoding.toBase64Url(pairing.pin.fingerprint)
+    // The same phone paired again for the same rider, with the copy still here: on from its position, under the
+    // phone's epoch, which the phone checks. Anything else starts from the beginning.
+    val before = phones.get(grant.rider)
+    val resume = before != null && before.revokedAt == null && before.pin.fingerprint == fpB64 && before.epoch != null &&
+        before.cursor > 0L && !widens(before, PairingV2.normalizeScopes(grant.scopes), accepted.features)
     phones.save(
         PairedPhoneRecord(
             rider = grant.rider,
@@ -535,11 +599,14 @@ suspend fun pairWithPhone(
             grantId = grant.id,
             pin = PairedPhonePin(pairing.pin.hosts, pairing.pin.port, fpB64),
             pairedAt = grant.issuedAt,
-            cursor = 0L,
+            cursor = if (resume) before!!.cursor else 0L,
+            epoch = if (resume) before!!.epoch else null,
             features = accepted.features,
             profile = profile,
         ),
     )
+    // a profile has one phone
+    if (profile != null) phones.list().filter { it.profile == profile && it.rider != grant.rider }.forEach { p -> phones.update(p.rider) { it.copy(profile = null) } }
 
     val relay = object : PhoneTransport {
         override fun send(message: JsonElement) = transport.send(message)
@@ -557,8 +624,118 @@ suspend fun pairWithPhone(
         rider = grant.rider,
         phones = phones,
         replica = replica,
+        onChanged = onChanged,
         onStatus = onStatus,
     )
     onStatus("paired")
     return PairWithPhoneResult(grant = grant, code = pairing.code, sync = session)
+}
+
+/**
+ * Where to look for the phone next time: where it is now, and the last address of the other kind (Wi-Fi or
+ * Tailscale), so a sync at home doesn't lose the way in from elsewhere. The certificate decides whether it is the phone.
+ */
+internal fun knownHosts(now: List<String>, before: List<String>): List<String> {
+    val other = before.firstOrNull { h -> now.none { PairingV2.isTailnet(it) == PairingV2.isTailnet(h) } }
+    return if (other != null) now.take(1) + other else now.take(2)
+}
+
+/**
+ * Whether the phone now shares what the copy can't have from before the last position: health data newly allowed, or a
+ * kind of record its app just learnt. Then everything again, so older records come too.
+ */
+internal fun widens(before: PairedPhoneRecord?, scopes: List<String>, features: List<String>): Boolean {
+    val health = "write:wellness"
+    return (health in scopes && health !in before?.scopes.orEmpty()) ||
+        listOf("shoes", "bikes", "notes", "challenges").any { it in features && it !in before?.features.orEmpty() }
+}
+
+/** What the phone allows from now on. Health data comes and goes with its permission. */
+internal suspend fun PairedPhoneStore.useScopes(replica: PhoneReplicaStore, rider: String, scopes: List<String>, features: List<String>) {
+    val before = get(rider)
+    val had = "write:wellness" in before?.scopes.orEmpty()
+    val again = widens(before, scopes, features)
+    update(rider) { it.copy(scopes = scopes, features = features, cursor = if (again) 0L else it.cursor) }
+    if (had && "write:wellness" !in scopes) replica.drop(rider, "wellness")
+}
+
+/** Signs in to a phone that allowed this computer before, without a code. */
+suspend fun signInToPhone(
+    rider: String,
+    deviceKeys: DeviceKeyStore,
+    transport: PhoneTransport,
+    phones: PairedPhoneStore,
+    replica: PhoneReplicaStore,
+    onChanged: (Map<String, MergeResult>) -> Unit = {},
+    onStatus: (String) -> Unit = {},
+    timeoutMs: Long = 15_000L,
+): DeviceSyncSession {
+    val early = Channel<JsonElement>(Channel.UNLIMITED)
+    var forward: ((JsonElement) -> Unit)? = null
+    var closed: ((Throwable?) -> Unit)? = null
+    transport.onMessage { msg -> forward?.invoke(msg) ?: early.trySend(msg) }
+    transport.onClose { err ->
+        closed?.invoke(err) ?: early.close(err ?: PairingException(PairingErrorCode.CLOSED, "The phone disconnected"))
+    }
+    var signIn: ComputerSignIn? = null
+
+    suspend fun next(): JsonElement {
+        val msg = early.receive()
+        DeviceRelay.closedError(msg)?.let { throw it }
+        if (((msg as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull == "error") {
+            throw PairingException(PairingErrorCode.NOT_ALLOWED, "The phone refused this computer")
+        }
+        return msg
+    }
+    try {
+        val record = phones.get(rider)
+        val grantId = record?.grantId
+        if (record == null || grantId == null || deviceKeys.pubkey() != record.device) {
+            throw PairingException(PairingErrorCode.NOT_ALLOWED, "This computer has to be paired again")
+        }
+        val result = withTimeoutOrNull(timeoutMs) {
+            transport.send(buildJsonArray { add(JsonPrimitive("AUTH")) })
+            val asked = (next() as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
+            if (asked.size != 3 || asked[0] != "AUTH") throw PairingException(PairingErrorCode.BAD_MESSAGE, "Not a sign-in challenge")
+            val keys = deviceKeys.ensureAsync()
+            val mine = try {
+                DeviceRelay.createComputerSignIn(
+                    challengeHex = asked[1],
+                    phoneKeyHex = asked[2],
+                    fingerprint = ByteEncoding.fromBase64Url(record.pin.fingerprint, 32),
+                    grantId = grantId,
+                    rider = rider,
+                    deviceSecretKey = keys.secretKey,
+                )
+            } finally {
+                keys.wipe()
+            }
+            signIn = mine
+            transport.send(buildJsonArray {
+                add(JsonPrimitive("AUTH"))
+                add(Nip01.json.encodeToJsonElement(NostrEvent.serializer(), mine.replyEvent))
+            })
+            mine.open(Nip01.json.decodeFromJsonElement(SealedFrame.serializer(), next()))
+        } ?: throw PairingException(PairingErrorCode.CLOSED, "The phone didn't answer")
+
+        val welcome = result.welcome
+        phones.update(rider) { it.copy(pin = it.pin.copy(hosts = knownHosts(welcome.hosts, it.pin.hosts), port = welcome.port)) }
+        phones.useScopes(replica, rider, PairingV2.normalizeScopes(welcome.grant.scopes), PairingV2.featuresOf(welcome.features))
+        val relay = object : PhoneTransport {
+            override fun send(message: JsonElement) = transport.send(message)
+            override fun close() = transport.close()
+            override fun onMessage(listener: (JsonElement) -> Unit) {
+                forward = listener
+                while (true) listener(early.tryReceive().getOrNull() ?: break)
+            }
+            override fun onClose(listener: (Throwable?) -> Unit) {
+                closed = listener
+            }
+        }
+        return DeviceSyncSession(result.channel, relay, rider, phones, replica, onChanged = onChanged, onStatus = onStatus)
+    } catch (t: Throwable) {
+        signIn?.cancel()
+        runCatching { transport.close() }
+        throw t
+    }
 }

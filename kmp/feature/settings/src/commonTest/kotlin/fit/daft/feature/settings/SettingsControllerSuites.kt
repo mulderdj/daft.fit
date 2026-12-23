@@ -28,7 +28,6 @@ import fit.daft.storage.vault.KeyVault
 import fit.daft.storage.vault.PlatformSealer
 import fit.daft.sync.background.BackgroundSettingsStore
 import fit.daft.sync.identity.DaftIdentityManager
-import fit.daft.sync.phonelink.PhoneGrantStore
 import fit.daft.sync.phonelink.SignRequest
 import fit.daft.sync.phonelink.SignRequestProcessor
 import fit.daft.sync.relay.ShareOutbox
@@ -89,7 +88,6 @@ object SettingsControllerSuites {
         val sealer: FakeSealer = FakeSealer(),
         val localeController: DaftLocaleController = DaftLocaleController(),
         val aiGrantStore: AiAccessGrantStore? = null,
-        val initialPairedPhones: List<PairedPhoneItem> = emptyList(),
         val signRequestProcessorFactory: ((() -> Boolean) -> SignRequestProcessor)? = null,
         val regradeSignRequest: (suspend (SignRequest) -> Result<Proof>)? = null,
     ) {
@@ -113,7 +111,6 @@ object SettingsControllerSuites {
             getSecretKey = { identityManager.ensureIdentity().secretKey },
         )
         val bgStore = BackgroundSettingsStore(kvStorage)
-        val phoneGrants = PhoneGrantStore(kvStorage)
 
         fun createController(
             garminSyncAction: (suspend () -> Result<String>)? = null,
@@ -127,13 +124,10 @@ object SettingsControllerSuites {
             connectorVault = connectorVault,
             sharingController = sharing,
             backgroundSettingsStore = bgStore,
-            replicaManager = replicaManager,
             localeController = localeController,
-            phoneGrantStore = phoneGrants,
             signRequestProcessorFactory = signRequestProcessorFactory,
             regradeSignRequest = regradeSignRequest,
             aiGrantStore = aiGrantStore,
-            initialPairedPhones = initialPairedPhones,
             exportLogN = Nip49.MIN_LOG_N,
             garminSyncAction = garminSyncAction,
             actionScope = actionScope,
@@ -310,52 +304,6 @@ object SettingsControllerSuites {
         assertTrue(replacedKeys.isNotEmpty(), "Previous identity must be archived to .replaced.<ts>")
         assertEquals(replacedKeys.size, ctrl.state.value.replacedArchiveCount)
         second.secretKey.fill(0)
-    }
-
-    suspend fun runForgetPhoneDeletesReplicaOnlyTest(
-        store: DaftStore,
-        replicaManager: ReplicaDatabaseManager,
-    ) {
-        val phoneId = "phoneabc123"
-        // Seed rider data in store.db
-        store.put(
-            DaftStore.STORE_RIDE_SUMMARIES,
-            JsonObject(
-                mapOf(
-                    "id" to JsonPrimitive("rider_ride_1"),
-                    "day" to JsonPrimitive("2026-12-20"),
-                    "name" to JsonPrimitive("Keep Me Safe"),
-                    "sport" to JsonPrimitive("cycling"),
-                    "duration" to JsonPrimitive(3600.0),
-                ),
-            ),
-        )
-        store.kvPut("rider.sentinel", "must-stay-intact")
-
-        // Populate replica_<phoneId>.db
-        val replicaDb = replicaManager.open(phoneId)
-        replicaDb.replicaDao().putRecord(
-            ReplicaRecordEntity(scope = "rides", recordId = "rep_1", seq = 1L, deleted = false, payloadJson = "{}"),
-        )
-        assertTrue(replicaManager.exists(phoneId))
-
-        val h = Harness(
-            store = store,
-            replicaManager = replicaManager,
-            initialPairedPhones = listOf(PairedPhoneItem(phoneId = phoneId, name = "My Pixel")),
-        )
-        val ctrl = h.createController()
-        ctrl.load()
-        assertEquals(1, ctrl.state.value.pairedPhones.size)
-
-        ctrl.handle(SettingsIntent.RequestForgetPhone(phoneId))
-        assertEquals(phoneId, ctrl.state.value.confirmForgetPhoneId)
-        ctrl.handle(SettingsIntent.ConfirmForgetPhone(phoneId))
-
-        assertFalse(replicaManager.exists(phoneId), "replica_$phoneId.db must be deleted cleanly")
-        assertTrue(ctrl.state.value.pairedPhones.isEmpty())
-        assertNotNull(store.get(DaftStore.STORE_RIDE_SUMMARIES, "rider_ride_1"), "Rider ride_summaries must stay intact")
-        assertEquals("must-stay-intact", store.kvGet("rider.sentinel"), "Rider kv_store must stay intact")
     }
 
     suspend fun runSignRequestRejectsTamperedClaimTest(

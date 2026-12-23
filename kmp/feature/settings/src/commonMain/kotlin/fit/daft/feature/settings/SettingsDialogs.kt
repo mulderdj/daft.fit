@@ -249,64 +249,6 @@ fun AiGrantRevealDialogContent(
     }
 }
 
-@Composable
-fun ForgetPhoneConfirmDialog(
-    phoneId: String,
-    onCancel: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    Dialog(onDismissRequest = onCancel) {
-        ForgetPhoneConfirmDialogContent(phoneId = phoneId, onCancel = onCancel, onConfirm = onConfirm)
-    }
-}
-
-@Composable
-fun ForgetPhoneConfirmDialogContent(
-    phoneId: String,
-    onCancel: () -> Unit,
-    onConfirm: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = colors.surface,
-        shape = shape,
-        border = BorderStroke(1.dp, colors.danger),
-    ) {
-        Column(
-            modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
-        ) {
-            Text(daftString("kmp.settings.forgetPairedPhone"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
-            Text(
-                text = "Deletes the local read-only replica database (replica_$phoneId.db) and revokes pairing. " +
-                    daftString("kmp.settings.yourOwnRiderData"),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                OutlinedButton(
-                    onClick = onCancel,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
-                ) {
-                    Text(daftString("common.cancel"), color = colors.ink)
-                }
-                Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
-                Button(
-                    onClick = onConfirm,
-                    shape = shape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.onAccentFill),
-                ) {
-                    Text(daftString("yourPhone.forget"))
-                }
-            }
-        }
-    }
-}
-
 /** What the backup passphrase prompt is for. */
 enum class BackupPassphraseMode { EXPORT, IMPORT }
 

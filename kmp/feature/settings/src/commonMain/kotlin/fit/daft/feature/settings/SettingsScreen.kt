@@ -1,5 +1,8 @@
 package fit.daft.feature.settings
 
+import fit.daft.ui.designsystem.DaftQrMatrix
+import fit.daft.ui.designsystem.qrModules
+import fit.daft.protocol.grading.QrCode
 import fit.daft.ui.designsystem.DaftTargetStepper
 import fit.daft.domain.fuelling.Fuelling
 import kotlin.math.roundToInt
@@ -8,9 +11,6 @@ import kotlinx.datetime.TimeZone
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
-import fit.daft.protocol.grading.QrCode
-import fit.daft.ui.designsystem.qrModules
-import fit.daft.ui.designsystem.DaftQrMatrix
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -78,7 +78,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import fit.daft.sync.background.BgSettings
 import fit.daft.ui.designsystem.DaftCard
-import fit.daft.ui.designsystem.DaftEmptyState
 import fit.daft.ui.designsystem.DaftErrorState
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftPillToggle
@@ -114,6 +113,7 @@ fun SettingsScreen(
     onPreviewVoice: (text: String, voiceId: String, tone: Int) -> Unit = { _, _, _ -> },
     onOpenDevices: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
+    phoneContent: @Composable () -> Unit = {},
     storageContent: @Composable () -> Unit = {},
     appVersion: String = "",
     onShowWelcome: () -> Unit = {},
@@ -139,6 +139,7 @@ fun SettingsScreen(
         onPreviewVoice = onPreviewVoice,
         onOpenDevices = onOpenDevices,
         onOpenPrivacy = onOpenPrivacy,
+        phoneContent = phoneContent,
         storageContent = storageContent,
         appVersion = appVersion,
         onShowWelcome = onShowWelcome,
@@ -164,6 +165,7 @@ fun SettingsContent(
     onPreviewVoice: (text: String, voiceId: String, tone: Int) -> Unit = { _, _, _ -> },
     onOpenDevices: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
+    phoneContent: @Composable () -> Unit = {},
     storageContent: @Composable () -> Unit = {},
     appVersion: String = "",
     onShowWelcome: () -> Unit = {},
@@ -193,13 +195,6 @@ fun SettingsContent(
             },
         )
     }
-    state.confirmForgetPhoneId?.let { phoneId ->
-        ForgetPhoneConfirmDialog(
-            phoneId = phoneId,
-            onCancel = { onIntent(SettingsIntent.CancelForgetPhone) },
-            onConfirm = { onIntent(SettingsIntent.ConfirmForgetPhone(phoneId)) },
-        )
-    }
 
     val pad = if (isCompact) DaftThemeTokens.spacing.s3 else DaftThemeTokens.spacing.s4
     val body: @Composable () -> Unit = {
@@ -208,7 +203,8 @@ fun SettingsContent(
             SettingsSection.CONNECTORS -> ConnectorsAndAiSection(state, onIntent)
             SettingsSection.DEVICES -> {
                 SensorsCard(onOpenDevices)
-                SyncAndPhoneLinkSection(state, onIntent)
+                phoneContent()
+                SignRequestsCard(state, onIntent)
             }
             SettingsSection.RIDE -> RideAndVoiceSection(state, onIntent, coachVoices, onPreviewVoice, onOpenDevices)
             SettingsSection.NOTIFICATIONS -> NotificationsSection(state, onIntent)
@@ -572,102 +568,18 @@ private fun AccountAndBackupsSection(
 }
 
 @Composable
-private fun SyncAndPhoneLinkSection(
-    state: SettingsUiState,
-    onIntent: (SettingsIntent) -> Unit,
-) {
+private fun SignRequestsCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit) {
+    if (state.pendingSignRequests.isEmpty()) return
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            // Scanning a phone's code uses the one Scan QR button in the You header.
-            DaftSectionHeader(title = daftString("kmp.settings.phoneLink"))
-            val pairing = state.pairingInfo
-            if (pairing != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    DaftQrMatrix(matrix = remember(pairing.uri) { runCatching { qrModules(QrCode.qrMatrix(pairing.uri)) }.getOrNull() }, contentDescription = daftString("kmp.settings.pairingQrCode"), size = 144.dp)
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(daftString("kmp.settings.verificationCode"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
-                        Text(
-                            text = pairing.verificationCode,
-                            style = DaftNumericStyles.tile(DaftThemeTokens.displayFont),
-                            color = colors.accent,
-                        )
-                        Text(
-                            text = "${pairing.hosts.joinToString(", ")}:${pairing.port}",
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                            color = colors.ink,
-                        )
-                        Text(pairing.accessLocalNetworkNotice, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                    }
-                }
-            } else {
-                DaftEmptyState(
-                    title = daftString("kmp.settings.pairingIdle"),
-                    message = daftString("kmp.settings.startThePhonelinkHost"),
-                    icon = DaftIcons.Sensors,
-                )
-            }
-        }
-    }
-
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("kmp.settings.pairedN", mapOf("n" to "${state.pairedPhones.size}")))
-            if (state.pairedPhones.isEmpty()) {
-                Text(daftString("kmp.settings.noPairedPhonesOr"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-            } else {
-                state.pairedPhones.forEachIndexed { idx, phone ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(phone.name, style = MaterialTheme.typography.titleSmall, color = colors.ink)
-                            Text(
-                                text = "ID: ${phone.phoneId}  |  Scopes: ${phone.scopes.joinToString(",")}",
-                                style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                                color = colors.muted,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { onIntent(SettingsIntent.RequestForgetPhone(phone.phoneId)) },
-                            shape = shape,
-                            border = BorderStroke(1.dp, colors.danger),
-                        ) {
-                            Text(daftString("devices.forget"), color = colors.danger)
-                        }
-                    }
-                    if (idx < state.pairedPhones.lastIndex) HorizontalDivider(color = colors.line)
-                }
-            }
-        }
-    }
-
-    // Pending Sign Requests Queue
     DaftCard(borderColor = if (state.pendingSignRequests.any { it.claimMismatch }) colors.danger else colors.line) {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(daftString("kmp.settings.pendingSignN", mapOf("n" to "${state.pendingSignRequests.size}")))
-            if (state.pendingSignRequests.isEmpty()) {
-                Text(
-                    text = daftString("kmp.settings.incomingSigningRequestsAre"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
+            state.pendingSignRequests.forEach { item ->
+                SignRequestCard(
+                    item = item,
+                    onApprove = { onIntent(SettingsIntent.ApproveSignRequest(item.request.id)) },
+                    onReject = { onIntent(SettingsIntent.RejectSignRequest(item.request.id)) },
                 )
-            } else {
-                state.pendingSignRequests.forEach { item ->
-                    SignRequestCard(
-                        item = item,
-                        onApprove = { onIntent(SettingsIntent.ApproveSignRequest(item.request.id)) },
-                        onReject = { onIntent(SettingsIntent.RejectSignRequest(item.request.id)) },
-                    )
-                }
             }
         }
     }

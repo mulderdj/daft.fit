@@ -1,5 +1,7 @@
 package fit.daft.app
 
+import android.net.Network
+import android.net.ConnectivityManager
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -42,6 +44,26 @@ class MainActivity : ComponentActivity() {
                 toast("Data from the previous DAFT.fit version was found. Restore it from a backup file in Settings.")
             }
         }
+    }
+
+    /** Paired computers can come in while the app is open; the network may have changed meanwhile. */
+    private val onNetwork = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = wakePhoneLink()
+    }
+
+    private fun wakePhoneLink() {
+        app.container.rider.value?.phoneLink?.wake()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        wakePhoneLink()
+        runCatching { getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(onNetwork) }
+    }
+
+    override fun onStop() {
+        runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(onNetwork) }
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

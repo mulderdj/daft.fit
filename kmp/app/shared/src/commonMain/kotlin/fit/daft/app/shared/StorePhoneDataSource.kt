@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import kotlin.math.roundToInt
+import fit.daft.training.model.ThresholdValues
+import fit.daft.sync.phonelink.RiderRecords
 import fit.daft.protocol.CollectedPhoneData
 import fit.daft.protocol.CollectionBatch
 import fit.daft.protocol.PhoneDataSource
@@ -17,8 +20,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Phone-side data source for paired computers, ported from `src/daft-backend/phone-data.js`.
@@ -31,6 +32,9 @@ class StorePhoneDataSource(
     private val store: DaftStore,
     private val kv: VaultKeyValue,
     private val riderId: () -> String?,
+    private val records: RiderRecords,
+    /** The rider's FTP and heart-rate thresholds now. */
+    private val thresholds: () -> ThresholdValues,
     private val nowMs: () -> Long,
     private val run: String = "run-${CryptoPrimitives.currentEpochSeconds()}",
     private val json: Json = Json { ignoreUnknownKeys = true },
@@ -42,32 +46,23 @@ class StorePhoneDataSource(
     private val emptySerializer = MapSerializer(String.serializer(), String.serializer())
 
     private suspend fun entries(name: String): List<Pair<String, JsonObject?>> {
-        fun idOf(o: JsonObject): String? = o["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        return when (name) {
-            "rides" -> store.getAll(DaftStore.STORE_RIDE_SUMMARIES).mapNotNull { r -> idOf(r)?.let { it to clean(r) } }
-            "workouts" -> store.getAll(DaftStore.STORE_WORKOUTS).mapNotNull { r -> idOf(r)?.let { it to clean(r) } }
-            "plan" -> store.getAll(DaftStore.STORE_PLAN).mapNotNull { r ->
-                val deleted = r["deleted"]?.jsonPrimitive?.contentOrNull == "true"
-                idOf(r)?.let { it to (if (deleted) null else clean(r)) }
-            }
-            "ratings" -> store.getAll(DaftStore.STORE_RIDE_RATINGS).mapNotNull { r ->
-                idOf(r)?.let { it to PhoneRecords.contentOf("ratings", r) }
-            }
-            "wellness" -> store.getAll(DaftStore.STORE_WELLNESS).mapNotNull { r ->
-                val day = r["day"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                if (!DAY.matches(day)) return@mapNotNull null
-                val values = PhoneRecords.contentOf("wellness", r)
-                if (values.isEmpty()) null else day to values
-            }
-            "profile" -> {
-                val data = buildJsonObject {
-                    store.kvGet("daft.rider.ftp")?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { put("ftp", JsonPrimitive(it)) }
-                    store.kvGet("daft.rider.weight")?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { put("weight", JsonPrimitive(it)) }
-                }
-                listOf("self" to data)
-            }
-            else -> emptyList()
+        if (name != "profile") return records.all(name)
+        val values = thresholds()
+        fun whole(v: Double?) = v?.takeIf { it.isFinite() && it in 80.0..230.0 }?.let { JsonPrimitive(it.roundToInt()) }
+        val lthr = listOfNotNull(whole(values.cycling)?.let { "cycling" to it }, whole(values.running)?.let { "running" to it }).toMap()
+        val data = buildJsonObject {
+            values.ftp?.takeIf { it.isFinite() }?.let { put("ftp", JsonPrimitive(it)) }
+            store.kvGet("daft.rider.weight")?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { put("weight", JsonPrimitive(it)) }
+            if (lthr.isNotEmpty()) put("lthr", JsonObject(lthr))
         }
+        return listOf("self" to data)
+    }
+
+    /** Whether computers were told that this record is gone. */
+    suspend fun isDeleted(name: String, id: String): Boolean {
+        val r = riderId() ?: return false
+        val stamps = kv.getItem("$STAMPS_KEY:$r")?.let { runCatching { json.decodeFromString(stampsSerializer, it) }.getOrNull() }
+        return stamps?.get(name)?.get(id)?.firstOrNull() == DELETED
     }
 
     override suspend fun collect(collections: List<String>): CollectedPhoneData {
@@ -135,8 +130,7 @@ class StorePhoneDataSource(
 
     override suspend fun rideFile(ride: String): ByteArray? {
         if (riderId() == null) return null
-        val current = entries("rides").any { it.first == ride }
-        if (!current) return null
+        if (!records.hasRide(ride)) return null // deleted here: its file stays here too
         return store.getActivityFitBlob(ride)
     }
 
@@ -145,11 +139,7 @@ class StorePhoneDataSource(
         const val EMPTY_KEY: String = "daftfit:phone-sync:empty.v1"
         const val EPOCH_KEY: String = "daftfit:phone-sync:epoch.v1"
         private const val DELETED = "deleted"
-        private val LOCAL_ONLY = setOf("dirty", "from")
-        private val DAY = Regex("""^\d{4}-\d{2}-\d{2}$""")
         private val EPOCH = Regex("^[0-9a-f]{32}$")
-
-        private fun clean(r: JsonObject): JsonObject = JsonObject(r.filterKeys { it !in LOCAL_ONLY })
 
         /** FNV-1a (52-bit mask) fingerprint in base36, same as the JS source. */
         fun fingerprint(text: String): String {

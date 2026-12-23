@@ -23,9 +23,6 @@ sealed interface SettingsIntent {
     data class UpdateBackupSchedule(val enabled: Boolean, val intervalHours: Int) : SettingsIntent
 
     // PhoneLink & Sign Requests
-    data class RequestForgetPhone(val phoneId: String) : SettingsIntent
-    data object CancelForgetPhone : SettingsIntent
-    data class ConfirmForgetPhone(val phoneId: String) : SettingsIntent
     data class EnqueueSignRequest(val request: SignRequest) : SettingsIntent
     data class ApproveSignRequest(val requestId: String) : SettingsIntent
     data class RejectSignRequest(val requestId: String) : SettingsIntent

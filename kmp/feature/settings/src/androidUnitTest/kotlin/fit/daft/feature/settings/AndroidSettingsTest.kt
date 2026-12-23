@@ -48,11 +48,6 @@ class AndroidSettingsTest {
     }
 
     @Test
-    fun forgetPhoneDeletesReplicaOnly() = withTempStorage { rm, rep ->
-        SettingsControllerSuites.runForgetPhoneDeletesReplicaOnlyTest(rm.store("default"), rep)
-    }
-
-    @Test
     fun signRequestRejectsTamperedClaim() = withTempStorage { rm, rep ->
         SettingsControllerSuites.runSignRequestRejectsTamperedClaimTest(rm.store("default"), rep)
     }

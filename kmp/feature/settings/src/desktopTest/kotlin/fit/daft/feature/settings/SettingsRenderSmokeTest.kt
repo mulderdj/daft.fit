@@ -60,13 +60,6 @@ class SettingsRenderSmokeTest {
         quarantinedKeys = listOf("daftfit:nostr:identity.v1.unopened.1000"),
         replacedArchiveCount = 1,
         backup = BackupScheduleState(enabled = true, intervalHours = 24, folderLabel = "Backups", lastBackupAt = 1000L),
-        pairingInfo = PhonePairingInfo(
-            uri = "daftfit://pair?v=2&h=192.168.1.42&p=8443",
-            verificationCode = "4829 1034",
-            hosts = listOf("192.168.1.42"),
-            port = 8443,
-        ),
-        pairedPhones = listOf(PairedPhoneItem("ph1", "Pixel 9", 1000L, listOf("read", "write"))),
         pendingSignRequests = listOf(
             SignRequestItem(
                 request = SignRequest("sr1", "claim", "ride_1", "30078:abc:climb"),
@@ -123,7 +116,6 @@ class SettingsRenderSmokeTest {
             { EquipmentContent(gear, {}, editing = "bike") },
             { EquipmentContent(gear, {}, editing = "s1") },
             { RideBikeContent(gear, indoor = false, onPick = {}, onOpenEquipment = {}) },
-            { ForgetPhoneConfirmDialogContent("ph1", {}, {}) },
         )
         for (dlg in dialogs) {
             for ((w, h, _) in sizes) {

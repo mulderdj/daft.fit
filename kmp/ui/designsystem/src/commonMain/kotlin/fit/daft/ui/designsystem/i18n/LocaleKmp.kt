@@ -8,6 +8,9 @@ package fit.daft.ui.designsystem.i18n
 internal object LocaleKmp {
     val en: Map<String, String> by lazy {
         mapOf(
+            "kmp.phone.scanHelp" to "Point your camera at the code.",
+            "kmp.phone.openPicture" to "Open a picture of the code",
+            "kmp.phone.noCode" to "No code found in that picture. Paste the link instead.",
             "kmp.common.ok" to "OK",
             "kmp.plan.scheduled" to "{name} planned on {day}",
             "kmp.plan.moved" to "Moved to {day}",
@@ -414,6 +417,9 @@ internal object LocaleKmp {
 
     val fr: Map<String, String> by lazy {
         mapOf(
+            "kmp.phone.scanHelp" to "Pointez l’appareil photo vers le code.",
+            "kmp.phone.openPicture" to "Ouvrir une image du code",
+            "kmp.phone.noCode" to "Aucun code trouvé dans cette image. Collez plutôt le lien.",
             "kmp.common.ok" to "OK",
             "kmp.plan.scheduled" to "{name} planifié le {day}",
             "kmp.plan.moved" to "Déplacé au {day}",
@@ -820,6 +826,9 @@ internal object LocaleKmp {
 
     val nl: Map<String, String> by lazy {
         mapOf(
+            "kmp.phone.scanHelp" to "Richt je camera op de code.",
+            "kmp.phone.openPicture" to "Een foto van de code openen",
+            "kmp.phone.noCode" to "Geen code gevonden in die foto. Plak in plaats daarvan de link.",
             "kmp.common.ok" to "OK",
             "kmp.plan.scheduled" to "{name} gepland op {day}",
             "kmp.plan.moved" to "Verplaatst naar {day}",
