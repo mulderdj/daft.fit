@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,11 +63,12 @@ internal fun YouPane(
     val settings by rider.settings.state.collectAsState()
     val social by rider.social.state.collectAsState()
     val back = { onView(null) }
+    val units = LocalDaftUnits.current
     when (view) {
         null -> {
             val p = settings.profile
             val hints = mapOf(
-                YouView.PROFILE to daftString("kmp.you.profileHint", mapOf("ftp" to p.ftp.roundToInt().toString(), "kg" to p.weightKg.roundToInt().toString())),
+                YouView.PROFILE to daftString("kmp.you.profileHint", mapOf("ftp" to p.ftp.roundToInt().toString(), "weight" to "${units.ofKg(p.weightKg).roundToInt()} ${units.weight}")),
                 YouView.EQUIPMENT to daftString("you.equipmentHint"),
                 YouView.CHALLENGES to daftString("you.challengesHint"),
                 YouView.FOLLOWING to daftString("follow.hint"),

@@ -1,5 +1,8 @@
 package fit.daft.feature.settings
 
+import kotlin.math.roundToInt
+import fit.daft.sync.background.NotifyStore
+import fit.daft.ui.designsystem.DaftUnits
 import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.ai.coach.CoachContract
 import fit.daft.protocol.PrivacyZone
@@ -101,6 +104,24 @@ class SettingsController(
     private val signRequestQueue = LinkedHashMap<String, SignRequestItem>()
     private var shareSettingsCache: ShareSettings = SharePrivacy.defaultShareSettings()
 
+    /** Distances in the gear editor are typed in the rider's units. */
+    private val units: DaftUnits get() = DaftUnits.of(_state.value.rideBehaviour.units)
+
+    private val notifyStore = NotifyStore(vaultStorage)
+
+    /**
+     * The notifications switch of the rider's background jobs. Earlier versions wrote it where no job
+     * read it: a rider who had turned it off there gets that choice now.
+     */
+    private suspend fun notificationsOn(): Boolean {
+        val old = store.kvGet(NOTIFICATIONS_KV_KEY)
+        if (old != null) {
+            if (old == "false") notifyStore.setSettings(notifyStore.settings().copy(on = false))
+            store.kvDelete(NOTIFICATIONS_KV_KEY)
+        }
+        return notifyStore.settings().on
+    }
+
     suspend fun load() {
         val pk = identityManager.publicKey().orEmpty().lowercase()
         val npub = if (ProtocolValidation.isPubkeyHex(pk)) {
@@ -169,7 +190,7 @@ class SettingsController(
             DaftThemeMode.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
         } ?: _state.value.themeMode
         val savedSeed = store.kvGet(SEED_COLOR_KV_KEY)?.toLongOrNull() ?: _state.value.seedColorArgb
-        val notifications = store.kvGet(NOTIFICATIONS_KV_KEY)?.toBooleanStrictOrNull() ?: true
+        val notifications = notificationsOn()
         val mapBasemap = loadMapBasemap(store)
 
         val aiAvailable = aiGrantStore?.isAvailable == true
@@ -316,7 +337,7 @@ class SettingsController(
                 _state.update { it.copy(bgSettings = saved, statusMessage = "Background settings saved") }
             }
             is SettingsIntent.SetNotificationsEnabled -> {
-                store.kvPut(NOTIFICATIONS_KV_KEY, intent.enabled.toString())
+                notifyStore.setSettings(notifyStore.settings().copy(on = intent.enabled))
                 _state.update { it.copy(notificationsEnabled = intent.enabled) }
             }
 
@@ -623,7 +644,7 @@ class SettingsController(
                 name = existing?.name.orEmpty(),
                 subtitle = existing?.type ?: "road",
                 isDefault = existing?.isDefault ?: _state.value.bikes.isEmpty(),
-                serviceIntervalKm = existing?.serviceKm?.toInt()?.toString() ?: "3000",
+                serviceIntervalKm = existing?.serviceKm?.let { units.ofKm(it).roundToInt().toString() } ?: if (units == DaftUnits.IMPERIAL) "2000" else "3000",
             )
         } else {
             val existing = editingId?.let { id -> _state.value.shoes.firstOrNull { it.id == id } }
@@ -634,7 +655,7 @@ class SettingsController(
                 name = existing?.name.orEmpty(),
                 subtitle = existing?.brand.orEmpty(),
                 isDefault = existing?.isDefault ?: _state.value.shoes.isEmpty(),
-                serviceIntervalKm = existing?.let { (it.retireMeters / 1000.0).toInt().toString() } ?: "700",
+                serviceIntervalKm = existing?.let { units.ofMeters(it.retireMeters).roundToInt().toString() } ?: if (units == DaftUnits.IMPERIAL) "450" else "700",
             )
         }
         _state.update { it.copy(gearEditor = editor) }
@@ -650,7 +671,7 @@ class SettingsController(
         val now = CryptoPrimitives.currentEpochSeconds() * 1000L
         if (ed.isBike) {
             val id = ed.editingId ?: "bike_${now}_${_state.value.bikes.size + 1}"
-            val km = ed.serviceIntervalKm.toDoubleOrNull()?.takeIf { it > 0.0 }
+            val km = ed.serviceIntervalKm.toDoubleOrNull()?.takeIf { it > 0.0 }?.let(units::toKm)
             val current = _state.value.bikes
             val nextBike = Bike(
                 id = id,
@@ -670,7 +691,7 @@ class SettingsController(
             _state.update { it.copy(bikes = refreshed, gearEditor = GearEditorState(), statusMessage = "Bike saved") }
         } else {
             val id = ed.editingId ?: "shoe_${now}_${_state.value.shoes.size + 1}"
-            val retireM = (ed.serviceIntervalKm.toDoubleOrNull()?.takeIf { it > 0.0 } ?: 700.0) * 1000.0
+            val retireM = (ed.serviceIntervalKm.toDoubleOrNull()?.takeIf { it > 0.0 }?.let(units::toKm) ?: 700.0) * 1000.0
             val current = _state.value.shoes
             val nextShoe = Shoe(
                 id = id,
@@ -768,7 +789,7 @@ class SettingsController(
         const val VOICE_CHAT_KV_KEY = "daft.voice.chattiness"
         const val VOICE_ENGINE_KV_KEY = "daft.voice.engine"
         const val VOICE_ID_KV_KEY = "daft.voice.voiceId"
-        val VOICE_ENGINES: List<String> = listOf("device", "gemini")
+        val VOICE_ENGINES: List<String> = listOf("device")
         /** `off` plus the [fit.daft.domain.watch.AutoPauseMode] wire names. */
         val AUTO_PAUSE_MODES: List<String> = listOf("off", "auto", "power", "cadence", "speed")
         const val UNITS_KV_KEY = "daft.ui.units"

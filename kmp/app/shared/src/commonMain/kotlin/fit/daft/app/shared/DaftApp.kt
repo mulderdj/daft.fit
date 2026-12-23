@@ -1,5 +1,7 @@
 package fit.daft.app.shared
 
+import fit.daft.ui.designsystem.DaftUnits
+import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -126,6 +128,7 @@ fun DaftApp(
                 CompositionLocalProvider(
                     LocalSportsChoice provides sports,
                     LocalSportsChoiceChange provides scope::saveSports,
+                    LocalDaftUnits provides DaftUnits.of(settingsState.rideBehaviour.units),
                     LocalMapBasemap provides settingsState.mapBasemap,
                     LocalMapBasemapChange provides saveBasemap,
                 ) {

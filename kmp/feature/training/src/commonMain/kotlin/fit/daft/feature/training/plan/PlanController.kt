@@ -283,7 +283,7 @@ class PlanController(
                 val simple = FitWorkout.workoutFromFit(bytes, ftp = ftpProvider(), fallbackName = fileName.substringBeforeLast('.'))
                 simple?.let { TrainingConverters.fromSimpleWorkout(it) }
             } else {
-                WorkoutFormats.parseToWorkout(bytes.decodeToString(), fileName)
+                wattsAsFtpShare(WorkoutFormats.parseToWorkout(bytes.decodeToString(), fileName))
             }
         }.getOrNull()
 
@@ -295,6 +295,21 @@ class PlanController(
         saveCustomWorkout(withId)
         _state.update { it.copy(statusMessage = "Imported workout: ${withId.meta.name}") }
         return withId
+    }
+
+    /**
+     * An .erg in watts without its own FTP reads as hundreds of times FTP: its watts are taken against
+     * the rider's FTP, so the trainer asks for the watts in the file.
+     */
+    private fun wattsAsFtpShare(w: Workout): Workout {
+        val top = w.intervals.flatMap { it.steps }.maxOfOrNull { maxOf(it.power ?: 0.0, it.powerStart ?: 0.0, it.powerEnd ?: 0.0) } ?: 0.0
+        if (top <= 10.0) return w
+        val ftp = ftpProvider().takeIf { it > 0.0 } ?: return w
+        return w.copy(
+            intervals = w.intervals.map { iv ->
+                iv.copy(power = iv.power?.div(ftp), steps = iv.steps.map { it.copy(power = it.power?.div(ftp), powerStart = it.powerStart?.div(ftp), powerEnd = it.powerEnd?.div(ftp)) })
+            },
+        )
     }
 
     suspend fun saveCustomWorkout(workout: Workout): String {

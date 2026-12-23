@@ -36,7 +36,7 @@ internal val VOICE_CHATTINESS: List<Int> = (0..3).toList()
 /**
  * Voice Coach settings, matching the Capacitor app's Settings > Ride voice block:
  * chattiness (4-way segmented), tone (dropdown of the 5 named tones + Preview),
- * engine (Device / Gemini), voice (dropdown + preview icon) and auto-pause (dropdown).
+ * voice (dropdown + preview icon) and auto-pause (dropdown).
  * Every change goes out as one [RideBehaviourState] through [onChange].
  */
 @Composable
@@ -56,7 +56,6 @@ fun VoiceCoachSettings(
     val voiceOptions = listOf(CoachVoiceOption("", daftString("kmp.voice.defaultVoice"))) + voices
     val toneLabelOf: (Int) -> String = { phrases.toneLabel(it) }
     val chatLabelOf: (Int) -> String = { phrases.chattinessLabel(it) }
-    val deviceEngine = daftString("kmp.voice.engineDevice")
     val autoPauseLabels = mapOf(
         "off" to daftString("common.off"),
         "auto" to daftString("settings.autoPauseBy.auto"),
@@ -89,18 +88,6 @@ fun VoiceCoachSettings(
                 OutlinedButton(onClick = preview) {
                     Text(daftString("settings.coachPreview"), color = colors.ink)
                 }
-            }
-
-            SettingLabel(daftString("settings.coachEngine"))
-            DaftSegmentedControl(
-                options = SettingsController.VOICE_ENGINES,
-                selected = behaviour.voiceEngine,
-                onSelect = { onChange(behaviour.copy(voiceEngine = it)) },
-                labelOf = { if (it == "gemini") "Gemini" else deviceEngine },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (behaviour.voiceEngine == "gemini") {
-                Text(daftString("kmp.voice.geminiUnavailable"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
             }
 
             SettingRow(daftString("settings.coachVoice")) {

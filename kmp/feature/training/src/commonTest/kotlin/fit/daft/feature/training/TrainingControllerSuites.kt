@@ -231,6 +231,11 @@ object TrainingControllerSuites {
         assertNotNull(controller.importWorkoutFile("zwo_import.zwo", zwo.encodeToByteArray()))
         assertNotNull(controller.importWorkoutFile("mrc_import.mrc", mrc.encodeToByteArray()))
         assertNotNull(controller.importWorkoutFile("icu_import.txt", txt.encodeToByteArray()))
+        // Watts without an FTP in the file: a share of the rider's FTP, not hundreds of times it.
+        val erg = "[COURSE HEADER]\nMINUTES WATTS\n[END COURSE HEADER]\n[COURSE DATA]\n0 200\n5 200\n[END COURSE DATA]"
+        val ergWorkout = assertNotNull(controller.importWorkoutFile("watts.erg", erg.encodeToByteArray()))
+        assertTrue(ergWorkout.intervals.flatMap { it.steps }.all { (it.power ?: 0.0) in 0.3..2.0 }, "$ergWorkout")
+        controller.deleteCustomWorkout(ergWorkout.id!!)
         assertEquals(initialCount + 3, controller.state.value.libraryWorkouts.size)
         assertEquals(3, store.read(DaftStore.STORE_WORKOUTS).size)
 

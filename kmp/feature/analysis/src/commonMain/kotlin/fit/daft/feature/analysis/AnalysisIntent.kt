@@ -30,6 +30,7 @@ sealed interface AnalysisIntent {
     data object RequestCropConfirm : AnalysisIntent
     data object CancelCropConfirm : AnalysisIntent
     data object ConfirmApplyCrop : AnalysisIntent
+    data object UndoCrop : AnalysisIntent
     data object DeleteCurrentRide : AnalysisIntent
     data object DismissStatus : AnalysisIntent
 }

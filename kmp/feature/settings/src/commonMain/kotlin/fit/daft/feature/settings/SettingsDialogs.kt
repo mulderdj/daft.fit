@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -321,7 +322,7 @@ fun GearEditorDialogContent(
                 onValueChange = { v -> onUpdate { it.copy(serviceIntervalKm = v) } },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(if (editor.isBike) daftString("kmp.settings.serviceIntervalKm") else daftString("kmp.settings.retireDistanceKm")) },
+                label = { Text(if (editor.isBike) daftString("kmp.settings.serviceIntervalKm", mapOf("unit" to LocalDaftUnits.current.distance)) else daftString("kmp.settings.retireDistanceKm", mapOf("unit" to LocalDaftUnits.current.distance))) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.ink,
                     unfocusedTextColor = colors.ink,
@@ -424,7 +425,7 @@ const val MIN_BACKUP_PASSPHRASE_LENGTH: Int = Nip49.MIN_BACKUP_PASSWORD_LENGTH
 /**
  * Asks for the .daftbackup passphrase right before a manual export or restore. The text lives only
  * in this dialog's state and is handed straight to the callback: it is never written to kv storage
- * or logged. On export the rider can opt in to keep it in memory for auto backups until the app closes.
+ * or logged. On export the rider can opt in to auto backups with it (the app keeps the key it locks, not the text).
  */
 @Composable
 fun BackupPassphraseDialog(
@@ -492,9 +493,9 @@ fun BackupPassphraseDialogContent(
             }
             Text(
                 text = if (export) {
-                    "This passphrase locks the backup file. You need it to restore, and DAFT.fit never saves it."
+                    daftString("kmp.settings.passphraseExportNote")
                 } else {
-                    "Enter the passphrase used when this backup was made. You pick the file next."
+                    daftString("kmp.settings.passphraseRestoreNote")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,

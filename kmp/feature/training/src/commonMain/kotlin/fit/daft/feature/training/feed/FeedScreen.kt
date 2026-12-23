@@ -1,5 +1,6 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.BorderStroke
@@ -421,7 +422,7 @@ private fun FeedRideCard(
                 MetricChip(daftString("kmp.feed.time"), TrainingConverters.formatDuration(s.duration.roundToInt()))
                 MetricChip("TSS", item.effectiveTss.roundToInt().toString())
                 s.distance?.takeIf { it > 0.0 }?.let { d ->
-                    MetricChip(daftString("kmp.feed.dist"), "${TrainingConverters.formatOneDec(d / 1000.0)} km")
+                    MetricChip(daftString("kmp.feed.dist"), "${TrainingConverters.formatOneDec(LocalDaftUnits.current.ofMeters(d))} ${LocalDaftUnits.current.distance}")
                 }
                 s.kj?.takeIf { it > 0.0 }?.let { kj ->
                     MetricChip(daftString("kmp.feed.work"), "${kj.roundToInt()} kJ")

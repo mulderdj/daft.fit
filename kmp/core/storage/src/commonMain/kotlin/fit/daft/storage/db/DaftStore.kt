@@ -457,6 +457,12 @@ class DaftStore(
     private suspend fun putRowInternal(storeName: String, record: JsonObject, fitBlobOverride: ByteArray?) {
         val id = record["id"]?.jsonPrimitive?.contentOrNull
             ?: throw DaftStorageException("Record in \"$storeName\" is missing string field \"id\"")
+        if (storeName == STORE_ACTIVITY && "blob" in record) {
+            // The web app's activity records and backups hold the .fit as `blob`: here it goes in its own column.
+            val file = fitBlobOverride ?: extractBinaryField(record["blob"])
+            putRowInternal(storeName, JsonObject(record - "blob"), file)
+            return
+        }
         val raw = json.encodeToString(JsonObject.serializer(), record)
         when (storeName) {
             STORE_SESSION -> db.sessionSampleDao().put(
@@ -547,6 +553,9 @@ class DaftStore(
         }
     }
 
+    /** The recording kept beside a cropped activity, or null when it wasn't cropped here. */
+    suspend fun getActivityOriginal(id: String): ByteArray? = extractBinaryField(get(STORE_ACTIVITY, id)?.get(FIELD_ORIGINAL))
+
     private fun JsonElement?.asEpochMsOrNull(): Long? {
         return when (this) {
             is JsonPrimitive -> longOrNull ?: doubleOrNull?.toLong()
@@ -568,6 +577,10 @@ class DaftStore(
     }
 
     companion object {
+        /** Fields of a cropped activity, named as in the web app: the first recording, and what was kept of it. */
+        const val FIELD_ORIGINAL = "original"
+        const val FIELD_CROPPED = "cropped"
+
         const val STORE_SESSION = "session"
         const val STORE_WORKOUTS = "workouts"
         const val STORE_ACTIVITY = "activity"

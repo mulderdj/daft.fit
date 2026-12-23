@@ -11,7 +11,7 @@ data class DesktopLaunch(
 )
 
 object DesktopCli {
-    private val FILE_EXT = setOf("fit", "gpx", "tcx", "zwo")
+    private val FILE_EXT = setOf("fit", "gpx", "tcx", "zwo", "erg", "mrc")
 
     fun parse(args: Array<String>): DesktopLaunch {
         var smoke = false

@@ -35,9 +35,11 @@
     <application
         android:name=".DaftApplication"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="DAFT.fit"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Daft">
 
         <activity
             android:name=".MainActivity"
@@ -85,6 +87,8 @@
                 <data android:pathPattern=".*\\.gpx" />
                 <data android:pathPattern=".*\\.tcx" />
                 <data android:pathPattern=".*\\.zwo" />
+                <data android:pathPattern=".*\\.erg" />
+                <data android:pathPattern=".*\\.mrc" />
             </intent-filter>
             <!-- Shared into the app (Share sheet) -->
             <intent-filter>

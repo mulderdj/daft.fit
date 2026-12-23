@@ -345,6 +345,21 @@ object AnalysisControllerSuites {
         assertEquals("bike_1", after.assignedBikeId)
         assertEquals(7, after.rpe)
         assertTrue(CropRide.CROP_MIN_S == 60)
+
+        // A second crop still goes back to the first recording, and the rider's own notes and gear stay.
+        assertTrue(after.canUndoCrop)
+        controller.handle(AnalysisIntent.OpenCropDialog)
+        controller.handle(AnalysisIntent.UpdateCropBounds(0, 90))
+        controller.handle(AnalysisIntent.RequestCropConfirm)
+        controller.handle(AnalysisIntent.ConfirmApplyCrop)
+        assertTrue(store.getActivityFitBlob("ride_crop_1")!!.size < croppedBlob.size)
+        controller.handle(AnalysisIntent.UndoCrop)
+        assertTrue(bytes.contentEquals(store.getActivityFitBlob("ride_crop_1")!!), "Undo brings the recording back")
+        val whole = controller.state.value
+        assertFalse(whole.canUndoCrop)
+        assertTrue(whole.summary!!.duration > newDur)
+        assertEquals("Pre-crop note", whole.riderNotes)
+        assertEquals("bike_1", whole.assignedBikeId)
     }
 
     suspend fun runRatingsNotesAndGearPreserveAiNotesTest(store: DaftStore) {

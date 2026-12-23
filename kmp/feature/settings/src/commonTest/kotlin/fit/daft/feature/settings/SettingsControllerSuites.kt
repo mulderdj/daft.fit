@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.sync.background.NotifyStore
 import fit.daft.protocol.Challenge
 import fit.daft.protocol.ChallengeRules
 import fit.daft.protocol.Challenges
@@ -158,16 +159,16 @@ object SettingsControllerSuites {
         // Devices turns Power Match off behind Settings' back.
         store.kvPut(SettingsController.POWER_MATCH_KV_KEY, "false")
 
-        ctrl.handle(SettingsIntent.UpdateRideBehaviour(start.copy(voiceCoachTone = 5, voiceCoachChattiness = 3, voiceEngine = "gemini", voiceId = "voice-nl-1", autoPauseMode = "cadence")))
+        ctrl.handle(SettingsIntent.UpdateRideBehaviour(start.copy(voiceCoachTone = 5, voiceCoachChattiness = 3, voiceId = "voice-nl-1", autoPauseMode = "cadence")))
         val saved = ctrl.state.value.rideBehaviour
         assertEquals(5, saved.voiceCoachTone)
         assertEquals(3, saved.voiceCoachChattiness)
-        assertEquals("gemini", saved.voiceEngine)
+        assertEquals("device", saved.voiceEngine)
         assertEquals("voice-nl-1", saved.voiceId)
         assertEquals("cadence", saved.autoPauseMode)
         assertEquals("5", store.kvGet(SettingsController.VOICE_TONE_KV_KEY))
         assertEquals("3", store.kvGet(SettingsController.VOICE_CHAT_KV_KEY))
-        assertEquals("gemini", store.kvGet(SettingsController.VOICE_ENGINE_KV_KEY))
+        assertEquals("device", store.kvGet(SettingsController.VOICE_ENGINE_KV_KEY))
         assertEquals("voice-nl-1", store.kvGet(SettingsController.VOICE_ID_KV_KEY))
         assertEquals("cadence", store.kvGet(SettingsController.AUTO_PAUSE_KV_KEY))
         assertEquals(saved, pushed.last())
@@ -188,10 +189,26 @@ object SettingsControllerSuites {
 
         // Off is a valid auto-pause choice; reload reads everything back.
         ctrl.handle(SettingsIntent.UpdateRideBehaviour(norm.copy(autoPauseMode = "off", units = "imperial")))
-        val fresh = Harness(store, replicaManager).createController()
+        val h = Harness(store, replicaManager)
+        val fresh = h.createController()
         fresh.load()
         assertEquals("off", fresh.state.value.rideBehaviour.autoPauseMode)
         assertEquals("imperial", fresh.state.value.rideBehaviour.units)
+        // The notifications switch is the one the background jobs read; an off from before this fix counts.
+        fresh.handle(SettingsIntent.SetNotificationsEnabled(false))
+        assertEquals(false, NotifyStore(h.kvStorage).settings().on)
+        fresh.handle(SettingsIntent.SetNotificationsEnabled(true))
+        assertEquals(true, NotifyStore(h.kvStorage).settings().on)
+        store.kvPut(SettingsController.NOTIFICATIONS_KV_KEY, "false")
+        fresh.load()
+        assertEquals(false, fresh.state.value.notificationsEnabled)
+        assertNull(store.kvGet(SettingsController.NOTIFICATIONS_KV_KEY))
+        // Gear distances are typed in miles then, and kept in metric.
+        fresh.handle(SettingsIntent.OpenGearEditor(true, null))
+        fresh.handle(SettingsIntent.UpdateGearEditor { it.copy(name = "Miles bike", serviceIntervalKm = "1000") })
+        fresh.handle(SettingsIntent.SaveGearItem)
+        assertEquals(1609.344, fresh.state.value.bikes.single { it.name == "Miles bike" }.serviceKm!!, 0.001)
+
         assertEquals("voice-nl-1", fresh.state.value.rideBehaviour.voiceId)
         assertEquals(false, fresh.state.value.rideBehaviour.powerMatchEnabled)
 

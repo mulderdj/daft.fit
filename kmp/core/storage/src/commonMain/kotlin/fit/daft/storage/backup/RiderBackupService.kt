@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 data class ApplyRiderResult(
     val keysRestored: Int,
@@ -47,6 +48,37 @@ object RiderBackupData {
     )
 
     fun isDeviceOnly(name: String): Boolean = DEVICE_ONLY.any { it.containsMatchIn(name) }
+
+    /** Room settings that belong to this device: the backup schedule and folder, and the paired sensors. */
+    private val DEVICE_ONLY_KV: List<String> = listOf("daft.backup.", "daft.devices.")
+
+    fun isDeviceOnlyKv(key: String): Boolean = DEVICE_ONLY_KV.any { key.startsWith(it) }
+
+    /** The web app's own keys for settings that live in Room here, for a backup made by that app. */
+    private val WEB_KV: Map<String, String> = mapOf(
+        "ftp" to "daft.rider.ftp",
+        "weight" to "daft.rider.weight",
+        "measurement" to "daft.ui.units",
+    )
+
+    /** Files of these activities come from Garmin or intervals.icu again, so a backup leaves them out. */
+    private fun isDownloaded(id: String): Boolean = id.startsWith("garmin-") || id.startsWith("icu-")
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private suspend fun activityRows(store: DaftStore): List<JsonObject> =
+        store.getAll(DaftStore.STORE_ACTIVITY).mapNotNull { row ->
+            val id = row["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            if (isDownloaded(id)) return@mapNotNull null
+            if ("file" in row || "data" in row) return@mapNotNull row
+            val file = store.getActivityFitBlob(id) ?: return@mapNotNull row
+            JsonObject(row + ("blob" to BackupTaggedJson.encodeTag(TaggedValue.BlobValue("application/octet-stream", file))))
+        }
+
+    /** An activity whose file isn't in the backup is asked for again by the next sync. */
+    private fun withoutMissingFiles(rows: List<JsonObject>, activityIds: Set<String>): List<JsonObject> = rows.map { row ->
+        val id = row["id"]?.jsonPrimitive?.contentOrNull
+        if (id != null && isDownloaded(id) && id !in activityIds && "hasFit" in row) JsonObject(row - "hasFit") else row
+    }
 
     fun riderKeys(local: VaultKeyValue, riderId: String): Map<String, String> {
         val prefix = if (riderId == "default") null else "rider:$riderId:"
@@ -81,7 +113,7 @@ object RiderBackupData {
         }
         val idbOut = buildJsonObject {
             for (storeName in stores) {
-                val rows = store.getAll(storeName)
+                val rows = if (storeName == DaftStore.STORE_ACTIVITY) activityRows(store) else store.getAll(storeName)
                 put(storeName, buildJsonArray { rows.forEach { add(it) } })
             }
         }
@@ -113,6 +145,8 @@ object RiderBackupData {
             put("local", localOut)
             put("idb", idbOut)
             put("connectors", connectorsOut)
+            // FTP, weight, theme and the other settings this app keeps in Room; the web app skips the field.
+            put("kv", buildJsonObject { store.kvAll().forEach { (k, v) -> if (!isDeviceOnlyKv(k)) put(k, v) } })
             if (riderName != null) {
                 put(
                     "rider",
@@ -170,6 +204,26 @@ object RiderBackupData {
             }.orEmpty()
             dataByStore[storeName] = list
         }
+        val activityIds = dataByStore[DaftStore.STORE_ACTIVITY].orEmpty()
+            .mapNotNullTo(HashSet()) { it["id"]?.jsonPrimitive?.contentOrNull }
+        dataByStore[DaftStore.STORE_EXTERNAL_RIDES]?.let {
+            dataByStore[DaftStore.STORE_EXTERNAL_RIDES] = withoutMissingFiles(it, activityIds)
+        }
+        val kvEl = payload["kv"]
+        if (kvEl != null && kvEl !is JsonObject) {
+            throw BackupError("bad-value", "Invalid settings in backup.")
+        }
+        val kvEntries = LinkedHashMap<String, String>()
+        if (kvEl != null) {
+            for ((k, v) in kvEl) {
+                val str = (v as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: continue
+                if (!isDeviceOnlyKv(k)) kvEntries[k] = str
+            }
+        } else {
+            for ((web, own) in WEB_KV) {
+                (localEl?.get(web) as? JsonPrimitive)?.contentOrNull?.trim('"')?.takeIf { it.isNotBlank() }?.let { kvEntries[own] = it }
+            }
+        }
 
         val prefix = if (riderId == "default") "" else "rider:$riderId:"
         val localEntries = ArrayList<Pair<String, String>>()
@@ -179,32 +233,31 @@ object RiderBackupData {
             localEntries.add((prefix + name) to str)
         }
 
-        // Snapshot previous state for rollback if KV writes fail after DB commit.
+        // The settings are written inside the database transaction: if one can't be written, the records
+        // (and the .fit files with them) stay as they were, and the settings are put back.
         val prevLocal = riderKeys(local, riderId).values.mapNotNull { k ->
             local.getItem(k)?.let { k to it }
         }
-        val prevIdb = LinkedHashMap<String, List<JsonObject>>()
-        for (storeName in stores) {
-            prevIdb[storeName] = store.getAll(storeName)
-        }
-
-        val records = store.replaceStoresAtomically(stores, dataByStore, onBeforeCommit)
-
         val writtenKeys = ArrayList<String>()
-        var keys = 0
-        try {
-            for ((k, _) in prevLocal) local.removeItem(k)
-            for ((k, v) in localEntries) {
-                local.setItem(k, v)
-                writtenKeys.add(k)
-                keys += 1
+        val records = try {
+            store.replaceStoresAtomically(stores, dataByStore) {
+                onBeforeCommit?.invoke()
+                if (kvEl != null) {
+                    for (k in store.kvAll().keys) if (!isDeviceOnlyKv(k)) store.kvDelete(k)
+                }
+                for ((k, v) in kvEntries) store.kvPut(k, v)
+                for ((k, _) in prevLocal) local.removeItem(k)
+                for ((k, v) in localEntries) {
+                    local.setItem(k, v)
+                    writtenKeys.add(k)
+                }
             }
         } catch (err: Throwable) {
             for (k in writtenKeys) runCatching { local.removeItem(k) }
             for ((k, v) in prevLocal) runCatching { local.setItem(k, v) }
-            runCatching { store.replaceStoresAtomically(stores, prevIdb) }
             throw err
         }
+        val keys = writtenKeys.size
 
         val restored = ArrayList<String>()
         val failed = ArrayList<String>()

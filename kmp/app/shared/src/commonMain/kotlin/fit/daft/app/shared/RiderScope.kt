@@ -3,6 +3,8 @@ package fit.daft.app.shared
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.training.model.RideSummary
 import fit.daft.training.model.PlanEntry
@@ -245,16 +247,29 @@ class RiderScope internal constructor(
 
     // --- Background work ---
     /**
-     * Session-only passphrase for scheduled backups. It lives in memory only, is never written to kv
-     * or logged, and is gone when the app closes; scheduled runs skip ("no passphrase") until it is set.
+     * Scheduled backups keep what the web app keeps: the account key locked with the backup passphrase
+     * (`ncryptsec`), never the passphrase itself. It counts only for the key it was made from.
      */
-    private var backupPassphrase: String? = null
+    private fun backupNcryptsec(): String? {
+        val rec = vault.getItem(BACKUP_NCRYPTSEC_KEY)
+            ?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return null
+        fun text(k: String) = (rec[k] as? JsonPrimitive)?.contentOrNull
+        return text("ncryptsec")?.takeIf { text("pubkey") == identity.publicKey() }
+    }
+
     private val _autoBackupPassphraseSet = MutableStateFlow(false)
     val autoBackupPassphraseSet: StateFlow<Boolean> = _autoBackupPassphraseSet.asStateFlow()
 
-    fun setAutoBackupPassphrase(passphrase: String?) {
-        backupPassphrase = passphrase?.takeIf { it.isNotEmpty() }
-        _autoBackupPassphraseSet.value = backupPassphrase != null
+    fun refreshAutoBackup() {
+        _autoBackupPassphraseSet.value = backupNcryptsec() != null
+    }
+
+    fun keepBackupNcryptsec(ncryptsec: String, pubkey: String) {
+        vault.setItem(
+            BACKUP_NCRYPTSEC_KEY,
+            JsonObject(mapOf("ncryptsec" to JsonPrimitive(ncryptsec), "pubkey" to JsonPrimitive(pubkey))).toString(),
+        )
+        refreshAutoBackup()
     }
     val backgroundSettings: BackgroundSettingsStore = BackgroundSettingsStore(vault)
     val scheduledBackup: ScheduledBackupCoordinator = ScheduledBackupCoordinator(
@@ -263,11 +278,16 @@ class RiderScope internal constructor(
         store = store,
         folder = services.backupFolder(),
         getSecretKey = getSecretKey,
-        getPassphrase = { backupPassphrase },
+        getNcryptsec = ::backupNcryptsec,
         getRiderName = riderName,
         riderId = riderId,
         connectorVault = connectorVault,
         nowMs = nowMs,
+        intervalMs = {
+            val on = store.kvGet(SettingsController.BACKUP_ON_KV_KEY)?.toBooleanStrictOrNull() ?: true
+            val hours = store.kvGet(SettingsController.BACKUP_INTERVAL_KV_KEY)?.toLongOrNull() ?: 24L
+            if (on) hours * 3_600_000L else null
+        },
     )
     /** Per-rider notification switches, seen ledger and job state (rider-scoped vault keys). */
     val notifyStore: NotifyStore = NotifyStore(vault)
@@ -701,7 +721,6 @@ class RiderScope internal constructor(
 
     /** Ends this rider graph: stops the beacon, cancels jobs, and closes the rider database. */
     fun close() {
-        setAutoBackupPassphrase(null)
         runCatching { runBlocking { beaconBridge.onRideEnded() } }
         runCatching { ride.dispose() }
         runCatching { devices.dispose() }
@@ -714,6 +733,8 @@ class RiderScope internal constructor(
         /** Challenge grading looks at the own rides of these last days, newest first, at most [GRADE_MAX_RIDES]. */
         const val GRADE_WINDOW_DAYS: Int = 60
         const val GRADE_MAX_RIDES: Int = 30
+        /** The web app's key for the same record; device-only, so it is never inside a backup. */
+        const val BACKUP_NCRYPTSEC_KEY: String = "daftfit:backup:ncryptsec.v1"
         /** RideController's key for the last chosen activity. */
         const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
         private val MEDAL_ORDER: List<String?> = listOf(null, "bronze", "silver", "gold", "signature")

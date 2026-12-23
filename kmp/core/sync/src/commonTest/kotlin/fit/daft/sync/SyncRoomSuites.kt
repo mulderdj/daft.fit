@@ -351,15 +351,18 @@ object SyncRoomSuites {
             }
 
             val id = Nip01.generateIdentity()
+            val ncryptsec = BackupFileCodec.makeNcryptsec(id.secretKey, "backup-passphrase-123", 16)
+            var now = 1_700_000_000_000L
+            var interval: Long? = 24L * 3_600_000L
             val coordinator = ScheduledBackupCoordinator(
                 localKv = kv,
                 store = store,
                 folder = folder,
                 getSecretKey = { id.secretKey.copyOf() },
-                getPassphrase = { "backup-passphrase-123" },
+                getNcryptsec = { ncryptsec },
                 getRiderName = { "Alice" },
-                nowMs = { 1_700_000_000_000L },
-                logN = 16,
+                nowMs = { now },
+                intervalMs = { interval },
             )
 
             val fileName = coordinator.runIfDue()
@@ -368,6 +371,23 @@ object SyncRoomSuites {
             val bytes = files[fileName]!!
             val opened = BackupFileCodec.openBackupFile(bytes, "backup-passphrase-123", maxLogN = 16)
             assertEquals(id.pubkey, opened.pubkey)
+
+            // Not due yet, also not after a restart (the time is kept in the store); off means off.
+            now += 3_600_000L
+            assertNull(coordinator.runIfDue())
+            now += 24L * 3_600_000L
+            interval = null
+            assertNull(coordinator.runIfDue())
+            interval = 24L * 3_600_000L
+            // The newest seven stay; another rider's file is never touched.
+            files["daft-bob-00000000-2020-01-01-000000.daftbackup"] = ByteArray(1)
+            repeat(8) {
+                assertNotNull(coordinator.runIfDue())
+                now += 25L * 3_600_000L
+            }
+            assertEquals(ScheduledBackupCoordinator.KEEP, files.keys.count { "-${id.pubkey.take(8)}-" in it })
+            assertTrue(fileName !in files.keys)
+            assertTrue("daft-bob-00000000-2020-01-01-000000.daftbackup" in files.keys)
             dbMgr.closeAll()
         } finally {
             env.cleanup()

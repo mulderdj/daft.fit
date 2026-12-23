@@ -9,7 +9,7 @@ sealed interface IncomingAction {
     /** A `daftfit://` link: shown as a preview only, never acted on by itself. */
     data class DeepLink(val raw: String) : IncomingAction
 
-    /** A `.fit/.gpx/.tcx/.zwo` file opened or shared into the app. */
+    /** A `.fit/.gpx/.tcx/.zwo/.erg/.mrc` file opened or shared into the app. */
     data class ImportFile(val uri: Uri, val nameHint: String?) : IncomingAction
 
     /** A tap on one of the app's notifications: opens an in-app page, nothing else. */
@@ -18,7 +18,7 @@ sealed interface IncomingAction {
 
 object IncomingIntentRouter {
     const val SCHEME: String = "daftfit"
-    private val FILE_EXT = setOf("fit", "gpx", "tcx", "zwo")
+    private val FILE_EXT = setOf("fit", "gpx", "tcx", "zwo", "erg", "mrc")
 
     fun route(intent: Intent?): IncomingAction? {
         if (intent == null) return null

@@ -1,5 +1,7 @@
 package fit.daft.app.shared
 
+import kotlinx.serialization.json.JsonObject
+import kotlin.test.assertContentEquals
 import kotlinx.serialization.json.jsonPrimitive
 import fit.daft.training.fit.FitRecords
 import fit.daft.domain.model.ActivityKind
@@ -205,7 +207,10 @@ class AppContainerTest {
         assertEquals(ImportTarget.ACTIVITY, AppContainer.importTargetOf("a.gpx"))
         assertEquals(ImportTarget.ACTIVITY, AppContainer.importTargetOf("a.tcx"))
         assertEquals(ImportTarget.WORKOUT, AppContainer.importTargetOf("w.zwo"))
-        assertEquals(ImportTarget.UNSUPPORTED, AppContainer.importTargetOf("notes.txt"))
+        assertEquals(ImportTarget.WORKOUT, AppContainer.importTargetOf("w.ERG"))
+        assertEquals(ImportTarget.WORKOUT, AppContainer.importTargetOf("w.mrc"))
+        assertEquals(ImportTarget.WORKOUT, AppContainer.importTargetOf("intervals.txt"))
+        assertEquals(ImportTarget.UNSUPPORTED, AppContainer.importTargetOf("notes.pdf"))
     }
 
     @Test
@@ -241,7 +246,7 @@ class AppContainerTest {
     }
 
     @Test
-    fun backupPassphraseIsPromptedPerUseAndOnlyKeptInMemoryWhenAsked() = runBlocking {
+    fun backupPassphraseIsNeverStoredAndAutoBackupSurvivesARestart() = runBlocking {
         val rider = container.boot()
         val secret = "correct horse battery"
         assertTrue(container.exportBackup("short").isFailure, "export refuses a passphrase under 8 characters")
@@ -250,16 +255,27 @@ class AppContainerTest {
         assertFalse(rider.autoBackupPassphraseSet.value, "a manual export does not keep the passphrase")
         val file = assertNotNull(services.exportedBackup)
         assertTrue(container.importBackup(file, "wrong passphrase").isFailure)
-        assertEquals("Backup restored", container.importBackup(file, secret).getOrThrow())
+        val fit = byteArrayOf(1, 2, 3, 4)
+        rider.store.put(DaftStore.STORE_ACTIVITY, JsonObject(mapOf("id" to JsonPrimitive("own-1"))), fitBlob = fit)
+        rider.store.kvPut(SettingsController.FTP_KV_KEY, "287")
+        assertTrue(container.exportBackup(secret).isSuccess)
+        val full = assertNotNull(services.exportedBackup)
+        rider.store.kvPut(SettingsController.FTP_KV_KEY, "111")
+        rider.store.remove(DaftStore.STORE_ACTIVITY, "own-1")
+        assertEquals("Backup restored", container.importBackup(full, secret).getOrThrow())
+        assertEquals("287", container.rider.value!!.store.kvGet(SettingsController.FTP_KV_KEY), "FTP is in the backup")
+        assertContentEquals(fit, container.rider.value!!.store.getActivityFitBlob("own-1"), "the .fit is in the backup")
 
         container.exportBackup(secret, useForAutoBackup = true).getOrThrow()
         // The restore opened the rider again.
         val reopened = assertNotNull(container.rider.value)
         assertTrue(reopened.autoBackupPassphraseSet.value)
+        val again = container.switchRider("default")
+        assertTrue(again.autoBackupPassphraseSet.value, "auto backup survives a new start of the rider")
         // Never persisted: no kv value, vault entry or Room kv row holds the passphrase.
         val vault = services.vaultStorage
         assertTrue(vault.keys().none { vault.getItem(it)?.contains(secret) == true })
-        assertNull(reopened.store.kvGet("backup.passphrase"))
+        assertNull(again.store.kvGet("backup.passphrase"))
         assertTrue(File(dir, "db").walk().filter { it.isFile }.none { String(it.readBytes(), Charsets.ISO_8859_1).contains(secret) })
 
         val next = container.switchRider("second")

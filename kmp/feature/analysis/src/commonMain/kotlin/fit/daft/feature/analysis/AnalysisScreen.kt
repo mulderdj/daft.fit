@@ -1,5 +1,6 @@
 package fit.daft.feature.analysis
 
+import fit.daft.ui.designsystem.LocalDaftUnits
 import fit.daft.ui.designsystem.DaftConfirm
 import fit.daft.ui.designsystem.DaftMenuItem
 import fit.daft.ui.designsystem.DaftDialog
@@ -211,6 +212,7 @@ fun AnalysisContent(
             onCreateSegment = onCreateSegment,
             onExportFit = onExportFit,
             onCrop = { onIntent(AnalysisIntent.OpenCropDialog) },
+            onUndoCrop = { onIntent(AnalysisIntent.UndoCrop) },
             onDelete = onDeleteRide,
         )
 
@@ -349,6 +351,7 @@ private fun HeaderBar(
     onCreateSegment: () -> Unit,
     onExportFit: () -> Unit,
     onCrop: () -> Unit,
+    onUndoCrop: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
@@ -404,7 +407,7 @@ private fun HeaderBar(
             IconButton(onClick = { confirmDelete = true }) {
                 Icon(DaftIcons.Delete, contentDescription = daftString("kmp.analysis.deleteRide"), tint = colors.ink)
             }
-            val more = analysisMenuItems(state, onCreateSegment, onExportFit, onCrop)
+            val more = analysisMenuItems(state, onCreateSegment, onExportFit, onCrop, onUndoCrop)
             if (more.isNotEmpty()) {
                 DaftOverflowMenu(
                     contentDescription = daftString("kmp.analysis.moreRideActions"),
@@ -437,10 +440,12 @@ internal fun analysisMenuItems(
     onCreateSegment: () -> Unit,
     onExportFit: () -> Unit,
     onCrop: () -> Unit,
+    onUndoCrop: () -> Unit = {},
 ): List<DaftMenuItem> = buildList {
     if (state.hasGps && state.hasSamples) add(DaftMenuItem(daftString("kmp.analysis.createSegment"), DaftIcons.LocationOn, onClick = onCreateSegment))
     if (state.hasRawFit) add(DaftMenuItem(daftString("kmp.analysis.exportFit"), DaftIcons.Download, onClick = onExportFit))
     if (state.canCrop) add(DaftMenuItem(daftString("rcrop.save"), DaftIcons.Edit, onClick = onCrop))
+    if (state.canUndoCrop) add(DaftMenuItem(daftString("rcrop.undo"), DaftIcons.SkipPrevious, onClick = onUndoCrop))
 }
 
 @Composable
@@ -496,13 +501,14 @@ private fun CyclingKpiGrid(
     ride: RideAnalysis.RideAnalysisResult?,
     windowSizeClass: DaftWindowSizeClass,
 ) {
+    val units = LocalDaftUnits.current
     val np = ride?.np?.toDouble() ?: summary.np
     val avgHr = ride?.avgHr?.toDouble() ?: summary.avgHr
     val ef = ride?.ef ?: summary.ef
     val dec = ride?.decoupling ?: summary.decoupling
     val items = listOf(
         Triple("Duration", AnalysisFormatters.hoursMinutes(summary.duration.roundToInt()), null),
-        Triple("Distance", summary.distance?.let { AnalysisFormatters.formatOneDec(it / 1000.0) } ?: "--", "km"),
+        Triple("Distance", summary.distance?.let { AnalysisFormatters.formatOneDec(units.ofMeters(it)) } ?: "--", units.distance),
         Triple("Work", summary.kj?.let { it.roundToInt().toString() } ?: "--", "kJ"),
         Triple(daftString("kmp.analysis.avgPower"), summary.avgPower?.let { it.roundToInt().toString() } ?: "--", "W"),
         Triple("NP", np?.let { it.roundToInt().toString() } ?: "--", "W"),
@@ -522,6 +528,7 @@ private fun RunKpiGrid(
     run: RunAnalysis.RunAnalysisResult?,
     windowSizeClass: DaftWindowSizeClass,
 ) {
+    val units = LocalDaftUnits.current
     val avgPace = run?.pace ?: summary.avgSpeed?.takeIf { it > 0.5 }?.let { 1000.0 / it }
         ?: summary.distance?.takeIf { it > 0.0 && summary.duration > 0.0 }?.let { summary.duration / it * 1000.0 }
     val gapPace = run?.gapPace ?: summary.gapSpeed?.takeIf { it > 0.5 }?.let { 1000.0 / it }
@@ -531,12 +538,12 @@ private fun RunKpiGrid(
     val dec = run?.decoupling ?: summary.runDecoupling
     val items = listOf(
         Triple("Duration", AnalysisFormatters.hoursMinutes(run?.movingSeconds ?: summary.duration.roundToInt()), null),
-        Triple("Distance", summary.distance?.let { AnalysisFormatters.formatOneDec(it / 1000.0) } ?: "--", "km"),
-        Triple(daftString("kmp.analysis.avgPace"), AnalysisFormatters.formatPaceFromSeconds(avgPace), "/km"),
-        Triple("GAP", AnalysisFormatters.formatPaceFromSeconds(gapPace), "/km"),
-        Triple("NGP", AnalysisFormatters.formatPaceFromSeconds(ngp), "/km"),
+        Triple("Distance", summary.distance?.let { AnalysisFormatters.formatOneDec(units.ofMeters(it)) } ?: "--", units.distance),
+        Triple(daftString("kmp.analysis.avgPace"), AnalysisFormatters.formatPaceFromSeconds(avgPace?.let(units::ofSecPerKm)), units.pace),
+        Triple("GAP", AnalysisFormatters.formatPaceFromSeconds(gapPace?.let(units::ofSecPerKm)), units.pace),
+        Triple("NGP", AnalysisFormatters.formatPaceFromSeconds(ngp?.let(units::ofSecPerKm)), units.pace),
         Triple(daftString("kmp.analysis.avgHr"), avgHr?.let { it.roundToInt().toString() } ?: "--", "bpm"),
-        Triple(daftString("kmp.analysis.elevGain"), gain?.let { it.roundToInt().toString() } ?: "--", "m"),
+        Triple(daftString("kmp.analysis.elevGain"), gain?.let { units.ofHeight(it).roundToInt().toString() } ?: "--", units.height),
         Triple("Decoupling", dec?.let { "${AnalysisFormatters.formatOneDec(it)}%" } ?: "--", null),
     )
     KpiGrid(items, windowSizeClass)

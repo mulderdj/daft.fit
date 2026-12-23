@@ -1,5 +1,7 @@
 package fit.daft.feature.analysis
 
+import fit.daft.ui.designsystem.DaftUnits
+import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.text.rememberTextMeasurer
 import fit.daft.ui.charts.ChartFrame
@@ -607,7 +609,8 @@ internal fun RunDynamicsCard(d: fit.daft.training.model.RunningDynamics) {
 /** Splits per km or mile: pace, GAP, heart rate, cadence, gradient and climb; tap one to zoom the chart to it. */
 @Composable
 internal fun RunSplitsCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisResult, onFocus: (Int, Int) -> Unit) {
-    var mile by rememberSaveable { mutableStateOf(false) }
+    val milesFirst = LocalDaftUnits.current == DaftUnits.IMPERIAL
+    var mile by rememberSaveable(milesFirst) { mutableStateOf(milesFirst) }
     val splits = if (mile) r.mileSplits else r.splits
     if (r.splits.isEmpty()) return
     val colors = DaftThemeTokens.colors

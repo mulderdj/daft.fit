@@ -69,6 +69,8 @@ data class AnalysisUiState(
     val hasRawFit: Boolean = false,
     val isRun: Boolean = false,
     val canCrop: Boolean = false,
+    /** Cropped here, with the whole recording kept: Undo crop brings it back. */
+    val canUndoCrop: Boolean = false,
     val ftp: Double = 250.0,
     val weightKg: Double = 75.0,
     val rideAnalysis: RideAnalysis.RideAnalysisResult? = null,

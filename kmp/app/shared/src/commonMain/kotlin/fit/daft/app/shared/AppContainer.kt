@@ -178,6 +178,7 @@ class AppContainer(
             onThemeChanged = { mode, seed -> _theme.value = ThemeState(mode, seed) },
         )
         scope.open()
+        scope.refreshAutoBackup()
         restoreUiPrefs(scope.store)
         runCatching { scope.settings.load() }
         runCatching { scope.refreshShareSettings() }
@@ -226,7 +227,7 @@ class AppContainer(
         scope.social.handle(SocialIntent.StageDeepLink(raw))
     }
 
-    /** Imports a `.fit/.gpx/.tcx` activity or a `.zwo` workout opened from outside the app. */
+    /** Imports a `.fit/.gpx/.tcx` activity or a `.zwo/.erg/.mrc/.txt` workout opened from outside the app. */
     suspend fun importFile(name: String, bytes: ByteArray): Result<String> {
         val scope = _rider.value ?: boot()
         return runCatching {
@@ -248,15 +249,14 @@ class AppContainer(
 
     /**
      * Writes an encrypted backup of the active rider and hands it to the platform's save dialog.
-     * [passphrase] comes from the Settings prompt and is used once; with [useForAutoBackup] it is also
-     * kept in memory (never in kv) for scheduled backups until the app closes.
+     * [passphrase] comes from the Settings prompt and is used once; with [useForAutoBackup] the account
+     * key locked with it is kept for scheduled backups (the passphrase itself never is).
      */
     suspend fun exportBackup(passphrase: String, useForAutoBackup: Boolean = false): Result<String> = runCatching {
         require(passphrase.length >= Nip49.MIN_BACKUP_PASSWORD_LENGTH) {
             "Use a backup passphrase of at least ${Nip49.MIN_BACKUP_PASSWORD_LENGTH} characters."
         }
         val scope = _rider.value ?: boot()
-        if (useForAutoBackup) scope.setAutoBackupPassphrase(passphrase)
         val athlete = riders.currentEntry()
         val payload = RiderBackupData.collectRider(
             local = services.vaultStorage,
@@ -270,10 +270,12 @@ class AppContainer(
         val pubkey: String
         val written = try {
             pubkey = Nip01.derivePublicKey(sk)
+            val ncryptsec = BackupFileCodec.makeNcryptsec(sk, passphrase)
+            if (useForAutoBackup) scope.keepBackupNcryptsec(ncryptsec, pubkey)
             BackupFileCodec.writeBackupFile(
                 secretKey = sk,
                 pubkey = pubkey,
-                ncryptsec = BackupFileCodec.makeNcryptsec(sk, passphrase),
+                ncryptsec = ncryptsec,
                 payload = payload,
                 riderName = athlete.name,
             )
@@ -313,13 +315,14 @@ class AppContainer(
             opened.secretKey.fill(0)
             previousKey?.fill(0)
         }
+        scope.keepBackupNcryptsec(opened.header.ncryptsec, opened.pubkey)
         val profile = opened.payload["rider"] as? JsonObject
         riders.rename(scope.riderId, (profile?.get("name") as? JsonPrimitive)?.contentOrNull ?: opened.header.riderName)
         if (profile != null) {
             riders.setAvatar(scope.riderId, (profile["avatar"] as? JsonPrimitive)?.contentOrNull?.takeIf(RiderPhoto::isValid))
         }
-        // The restore replaced the rider's settings, these marks with them. FTP and weight aren't in the
-        // file: an athlete without them here still gets the setup.
+        // The restore replaced the rider's settings, these marks with them. A file without
+        // an FTP (an older backup) still gets the setup.
         services.vaultStorage.setItem(WELCOMED_KEY, "1")
         if (scope.store.kvGet(SettingsController.FTP_KV_KEY) != null) {
             scope.vault.setItem(SETUP_DONE_KEY, "1")
@@ -361,12 +364,13 @@ class AppContainer(
         const val SETUP_DONE_KEY: String = "setup:done"
 
         private val ACTIVITY_EXT = setOf("fit", "gpx", "tcx")
+        private val WORKOUT_EXT = setOf("zwo", "erg", "mrc", "txt")
 
         fun importTargetOf(name: String): ImportTarget {
             val ext = name.substringAfterLast('.', "").lowercase()
             return when {
                 ext in ACTIVITY_EXT || name.lowercase().endsWith(".fit.gz") -> ImportTarget.ACTIVITY
-                ext == "zwo" -> ImportTarget.WORKOUT
+                ext in WORKOUT_EXT -> ImportTarget.WORKOUT
                 else -> ImportTarget.UNSUPPORTED
             }
         }

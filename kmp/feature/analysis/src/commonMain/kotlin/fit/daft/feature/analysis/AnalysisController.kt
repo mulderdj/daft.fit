@@ -1,5 +1,9 @@
 package fit.daft.feature.analysis
 
+import kotlinx.serialization.json.JsonElement
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.storage.backup.TaggedValue
+import fit.daft.storage.backup.BackupTaggedJson
 import fit.daft.fit.FitCrc
 import fit.daft.training.analysis.Insights
 import fit.daft.training.analysis.Intervals
@@ -138,6 +142,7 @@ class AnalysisController(
             AnalysisIntent.RequestCropConfirm -> requestCropConfirm()
             AnalysisIntent.CancelCropConfirm -> _state.update { it.copy(crop = it.crop.copy(confirmingOverwrite = false)) }
             AnalysisIntent.ConfirmApplyCrop -> applyCrop()
+            AnalysisIntent.UndoCrop -> undoCrop()
             AnalysisIntent.DeleteCurrentRide -> deleteCurrentRide()
             AnalysisIntent.DismissStatus -> _state.update { it.copy(statusMessage = null) }
         }
@@ -439,6 +444,7 @@ class AnalysisController(
                 hasRawFit = rawFitBytes != null,
                 isRun = isRun,
                 canCrop = canCrop,
+                canUndoCrop = !isExternal && store.get(DaftStore.STORE_ACTIVITY, rideId)?.get(DaftStore.FIELD_ORIGINAL) != null,
                 ftp = ftp,
                 weightKg = weightKg,
                 rideAnalysis = rideAnalysis,
@@ -802,67 +808,18 @@ class AnalysisController(
                 throw IllegalStateException("Cropped FIT file failed integrity check")
             }
 
-            val croppedDecoded = FitRecords.readRide(croppedBytes)
-            val baseRecomputed = Summary.rideSummary(
-                samples = croppedDecoded.samples,
-                id = prevSummary.id,
-                start = croppedDecoded.start ?: fromMs,
-                name = prevSummary.name,
-                workoutId = prevSummary.workoutId,
-                ftp = cur.ftp,
-                weight = cur.weightKg,
-                distance = croppedDecoded.distance,
-                sport = croppedDecoded.sport ?: prevSummary.sport,
-                subSport = croppedDecoded.subSport ?: prevSummary.subSport,
-                lthr = prevSummary.lthr ?: cachedLthr?.toInt(),
-                runningPace = prevSummary.runningPace,
-                timeZone = timeZone,
-            )
-
-            val runExtra = if (RunAnalysis.isRunSport(baseRecomputed.sport)) {
-                val thrSpd = prevSummary.runningPace?.takeIf { it > 0 }?.let { 1000.0 / it }
-                RunAnalysis.analyseRun(croppedDecoded.samples, croppedDecoded.pauses, thrSpd)
-            } else {
-                null
-            }
-
-            val nextSummary = baseRecomputed.copy(
-                source = prevSummary.source,
-                onPhone = prevSummary.onPhone,
-                hasFit = true,
-                auukiRideId = prevSummary.auukiRideId,
-                mergedIds = prevSummary.mergedIds,
-                hidden = prevSummary.hidden,
-                rating = prevSummary.rating,
-                rpe = prevSummary.rpe,
-                notes = prevSummary.notes,
-                aiNotes = prevSummary.aiNotes,
-                bikeId = prevSummary.bikeId,
-                shoeId = prevSummary.shoeId,
-                gapSpeed = runExtra?.gapSpeed ?: baseRecomputed.gapSpeed,
-                ngp = runExtra?.ngp ?: baseRecomputed.ngp,
-                runDecoupling = runExtra?.decoupling ?: baseRecomputed.runDecoupling,
-                bestGap = runExtra?.bestGap ?: baseRecomputed.bestGap,
-                bestPace = runExtra?.bestPace ?: baseRecomputed.bestPace,
-                bestRunPower = runExtra?.bestRunPower ?: baseRecomputed.bestRunPower,
-                dynamics = runExtra?.dynamics ?: baseRecomputed.dynamics,
-                elevationGain = runExtra?.gain?.toDouble() ?: baseRecomputed.elevationGain,
-                avgSpeed = runExtra?.avgSpeed ?: baseRecomputed.avgSpeed,
-            )
-
-            val activityRecord = JsonObject(
-                mapOf(
-                    "id" to JsonPrimitive(prevSummary.id),
-                    "name" to JsonPrimitive(prevSummary.name ?: cur.exportFileName),
-                    "createdAt" to JsonPrimitive(croppedDecoded.start ?: fromMs),
-                    "size" to JsonPrimitive(croppedBytes.size.toLong()),
+            // The recording stays with the activity, so the crop can be undone. A second crop keeps the first one's.
+            val kept0 = store.get(DaftStore.STORE_ACTIVITY, prevSummary.id)
+            val original = kept0?.get(DaftStore.FIELD_ORIGINAL)
+                ?: BackupTaggedJson.encodeTag(TaggedValue.BlobValue("application/octet-stream", fitBytes))
+            saveFile(
+                prevSummary,
+                croppedBytes,
+                fromMs,
+                kept0.orEmpty() + mapOf(
+                    DaftStore.FIELD_ORIGINAL to original,
+                    DaftStore.FIELD_CROPPED to JsonObject(mapOf("fromMs" to JsonPrimitive(fromMs), "toMs" to JsonPrimitive(toMs))),
                 ),
-            )
-            store.saveCroppedActivityAtomically(
-                activityRecord = activityRecord,
-                fitBlob = croppedBytes,
-                summaryRecord = encodeSummary(nextSummary),
-                clearIntervalsId = prevSummary.id,
             )
 
             load(prevSummary.id)
@@ -877,6 +834,86 @@ class AnalysisController(
                     ),
                 )
             }
+        }
+    }
+
+    /** Writes [bytes] as the activity's file, with a summary read from it and the rider's own notes and gear kept. */
+    private suspend fun saveFile(prevSummary: RideSummary, bytes: ByteArray, startMs: Long, record: Map<String, JsonElement>) {
+        val cur = _state.value
+        val decoded = FitRecords.readRide(bytes)
+        val baseRecomputed = Summary.rideSummary(
+            samples = decoded.samples,
+            id = prevSummary.id,
+            start = decoded.start ?: startMs,
+            name = prevSummary.name,
+            workoutId = prevSummary.workoutId,
+            ftp = cur.ftp,
+            weight = cur.weightKg,
+            distance = decoded.distance,
+            sport = decoded.sport ?: prevSummary.sport,
+            subSport = decoded.subSport ?: prevSummary.subSport,
+            lthr = prevSummary.lthr ?: cachedLthr?.toInt(),
+            runningPace = prevSummary.runningPace,
+            timeZone = timeZone,
+        )
+
+        val runExtra = if (RunAnalysis.isRunSport(baseRecomputed.sport)) {
+            val thrSpd = prevSummary.runningPace?.takeIf { it > 0 }?.let { 1000.0 / it }
+            RunAnalysis.analyseRun(decoded.samples, decoded.pauses, thrSpd)
+        } else {
+            null
+        }
+
+        val nextSummary = baseRecomputed.copy(
+            source = prevSummary.source,
+            onPhone = prevSummary.onPhone,
+            hasFit = true,
+            auukiRideId = prevSummary.auukiRideId,
+            mergedIds = prevSummary.mergedIds,
+            hidden = prevSummary.hidden,
+            rating = prevSummary.rating,
+            rpe = prevSummary.rpe,
+            notes = prevSummary.notes,
+            aiNotes = prevSummary.aiNotes,
+            bikeId = prevSummary.bikeId,
+            shoeId = prevSummary.shoeId,
+            gapSpeed = runExtra?.gapSpeed ?: baseRecomputed.gapSpeed,
+            ngp = runExtra?.ngp ?: baseRecomputed.ngp,
+            runDecoupling = runExtra?.decoupling ?: baseRecomputed.runDecoupling,
+            bestGap = runExtra?.bestGap ?: baseRecomputed.bestGap,
+            bestPace = runExtra?.bestPace ?: baseRecomputed.bestPace,
+            bestRunPower = runExtra?.bestRunPower ?: baseRecomputed.bestRunPower,
+            dynamics = runExtra?.dynamics ?: baseRecomputed.dynamics,
+            elevationGain = runExtra?.gain?.toDouble() ?: baseRecomputed.elevationGain,
+            avgSpeed = runExtra?.avgSpeed ?: baseRecomputed.avgSpeed,
+        )
+
+        store.saveCroppedActivityAtomically(
+            activityRecord = JsonObject(
+                record + mapOf(
+                    "id" to JsonPrimitive(prevSummary.id),
+                    "name" to JsonPrimitive(prevSummary.name ?: cur.exportFileName),
+                    "createdAt" to JsonPrimitive(decoded.start ?: startMs),
+                    "size" to JsonPrimitive(bytes.size.toLong()),
+                ),
+            ),
+            fitBlob = bytes,
+            summaryRecord = encodeSummary(nextSummary),
+            clearIntervalsId = prevSummary.id,
+        )
+    }
+
+    /** The activity as it was recorded, before any crop. */
+    private suspend fun undoCrop() {
+        val summary = _state.value.summary ?: return
+        try {
+            val original = store.getActivityOriginal(summary.id) ?: return
+            val record = store.get(DaftStore.STORE_ACTIVITY, summary.id).orEmpty() - DaftStore.FIELD_ORIGINAL - DaftStore.FIELD_CROPPED
+            saveFile(summary, original, summary.start, record)
+            load(summary.id)
+            _state.update { it.copy(statusMessage = DaftStrings.t("rcrop.undone")) }
+        } catch (t: Throwable) {
+            _state.update { it.copy(statusMessage = t.message ?: "Could not undo the crop") }
         }
     }
 

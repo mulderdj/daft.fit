@@ -1,5 +1,7 @@
 package fit.daft.feature.ride
 
+import fit.daft.ui.designsystem.DaftUnits
+import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.material3.Surface
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
@@ -262,7 +264,7 @@ fun RideScreen(
             Text(
                 text = daftString(
                     "kmp.ride.finishBody",
-                    mapOf("time" to formatDuration(state.elapsedSec), "km" to formatDistanceKm(state.distanceM)),
+                    mapOf("time" to formatDuration(state.elapsedSec), "distance" to "${formatDistance(state.distanceM, LocalDaftUnits.current)} ${LocalDaftUnits.current.distance}"),
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.ink,
@@ -595,14 +597,14 @@ private fun RideTileView(
         )
         "speed" -> DaftMetricTile(
             label = daftString("ride.speed"),
-            value = state.speedMps?.let { formatOneDecimal(it * 3.6) } ?: "--",
-            unit = "km/h",
+            value = state.speedMps?.let { formatOneDecimal(LocalDaftUnits.current.ofMps(it)) } ?: "--",
+            unit = LocalDaftUnits.current.speed,
             modifier = modifier,
         )
         "distance" -> DaftMetricTile(
             label = daftString("analysis.distance"),
-            value = formatDistanceKm(state.distanceM),
-            unit = "km",
+            value = formatDistance(state.distanceM, LocalDaftUnits.current),
+            unit = LocalDaftUnits.current.distance,
             modifier = modifier,
         )
         "elapsed-time" -> DaftMetricTile(
@@ -764,7 +766,7 @@ private fun formatTwoDecimals(v: Double): String {
     return "$sign${a / 100}.${(a % 100).toString().padStart(2, '0')}"
 }
 
-private fun formatDistanceKm(meters: Double): String = formatTwoDecimals(meters / 1000.0)
+private fun formatDistance(meters: Double, units: DaftUnits): String = formatTwoDecimals(units.ofMeters(meters))
 
 private fun signedInt(v: Int): String = if (v > 0) "+$v" else "$v"
 

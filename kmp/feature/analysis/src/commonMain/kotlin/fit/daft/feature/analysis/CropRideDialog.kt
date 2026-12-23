@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 
 /**
  * Interactive FIT cropper dialog with start/end trim sliders, live duration & distance
- * preview, explicit minimum-duration (`>= 60 s`) validation, and overwrite confirmation.
+ * preview, explicit minimum-duration (`>= 60 s`) validation, and a confirmation.
  */
 @Composable
 fun CropRideDialog(
@@ -105,10 +105,14 @@ fun CropRideDialogContent(
 
             if (crop.confirmingOverwrite) {
                 Text(
-                    text = daftString("kmp.analysis.overwriteTheOriginalFit") +
-                        "${AnalysisFormatters.formatDuration(crop.startSec)} to " +
-                        "${AnalysisFormatters.formatDuration(crop.endSec)}? " +
-                        daftString("kmp.analysis.theRideSummaryWill"),
+                    text = daftString(
+                        "rcrop.keeps",
+                        mapOf(
+                            "time" to AnalysisFormatters.formatDuration(crop.previewDurationSec),
+                            "from" to AnalysisFormatters.formatDuration(crop.startSec),
+                            "to" to AnalysisFormatters.formatDuration(crop.endSec),
+                        ),
+                    ) + ". " + daftString("kmp.analysis.cropUndoLater"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.ink,
                 )
@@ -142,11 +146,11 @@ fun CropRideDialogContent(
                         enabled = !crop.isApplying && crop.isValid,
                         shape = shape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.danger,
+                            containerColor = colors.accentFill,
                             contentColor = colors.onAccentFill,
                         ),
                     ) {
-                        Text(if (crop.isApplying) daftString("kmp.analysis.applying") else daftString("kmp.analysis.overwriteFit"))
+                        Text(if (crop.isApplying) daftString("kmp.analysis.applying") else daftString("rcrop.save"))
                     }
                 }
             } else {

@@ -1,5 +1,9 @@
 package fit.daft.feature.settings
 
+import kotlin.math.roundToInt
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.TimeZone
+import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import fit.daft.protocol.grading.QrCode
@@ -522,6 +526,14 @@ private fun AccountAndBackupsSection(
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = colors.muted,
             )
+            state.backup.lastBackupAt?.let { at ->
+                val local = kotlin.time.Instant.fromEpochMilliseconds(at).toLocalDateTime(TimeZone.currentSystemDefault()).toString()
+                Text(
+                    text = daftString("kmp.settings.lastBackup", mapOf("when" to local.replace('T', ' ').take(16))),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            }
             if (state.backup.enabled) {
                 Text(
                     text = daftString(if (autoBackupPassphraseSet) "kmp.settings.autoBackupOn" else "kmp.settings.autoBackupPaused"),
@@ -1161,7 +1173,9 @@ fun SettingsYouViewContent(
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     var ftpText by remember(state.profile.ftp) { mutableStateOf(state.profile.ftp.toInt().toString()) }
     var wprimeText by remember(state.profile.wprime) { mutableStateOf(state.profile.wprime.toInt().toString()) }
-    var weightText by remember(state.profile.weightKg) { mutableStateOf(state.profile.weightKg.toString()) }
+    val units = LocalDaftUnits.current
+    val shownWeight = ((units.ofKg(state.profile.weightKg) * 10).roundToInt() / 10.0).toString()
+    var weightText by remember(shownWeight) { mutableStateOf(shownWeight) }
 
 
     if (state.gearEditor.isOpen) {
@@ -1182,7 +1196,7 @@ fun SettingsYouViewContent(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(value = ftpText, onValueChange = { ftpText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.ftpW")) })
                 OutlinedTextField(value = wprimeText, onValueChange = { wprimeText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.wprimeJ")) })
-                OutlinedTextField(value = weightText, onValueChange = { weightText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.weightKg")) })
+                OutlinedTextField(value = weightText, onValueChange = { weightText = it }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(daftString("kmp.settings.weightKg", mapOf("unit" to units.weight))) })
             }
             Button(
                 onClick = {
@@ -1191,7 +1205,9 @@ fun SettingsYouViewContent(
                             state.profile.copy(
                                 ftp = ftpText.toDoubleOrNull() ?: state.profile.ftp,
                                 wprime = wprimeText.toDoubleOrNull() ?: state.profile.wprime,
-                                weightKg = weightText.toDoubleOrNull() ?: state.profile.weightKg,
+                                // Untouched, the stored weight stays exactly as it is, whatever unit it is shown in.
+                                weightKg = weightText.replace(',', '.').toDoubleOrNull()?.takeIf { weightText != shownWeight }?.let(units::toKg)
+                                    ?: state.profile.weightKg,
                             ),
                         ),
                     )
@@ -1238,7 +1254,7 @@ fun SettingsYouViewContent(
                             color = colors.ink,
                         )
                         Text(
-                            text = daftString("kmp.settings.bikeLine", mapOf("type" to bike.type, "km" to (bike.serviceKm?.toInt()?.toString() ?: "--"))),
+                            text = daftString("kmp.settings.bikeLine", mapOf("type" to bike.type, "distance" to (bike.serviceKm?.let { "${units.ofKm(it).roundToInt()} ${units.distance}" } ?: "--"))),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
@@ -1258,7 +1274,7 @@ fun SettingsYouViewContent(
                             color = colors.ink,
                         )
                         Text(
-                            text = daftString("kmp.settings.shoeLine", mapOf("brand" to (shoe.brand ?: daftString("kmp.settings.running")), "km" to "${(shoe.retireMeters / 1000.0).toInt()}")),
+                            text = daftString("kmp.settings.shoeLine", mapOf("brand" to (shoe.brand ?: daftString("kmp.settings.running")), "distance" to "${units.ofMeters(shoe.retireMeters).roundToInt()} ${units.distance}")),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
