@@ -1,7 +1,6 @@
 package fit.daft.training.history
 
 import fit.daft.domain.date.LocalDates
-import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
 import fit.daft.training.model.GoalEvent
 import fit.daft.training.model.PlanEntry
@@ -9,7 +8,6 @@ import fit.daft.training.model.RideSummary
 import fit.daft.training.model.TrainingStrings
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.round
 
 /**
  * Pure-Kotlin port of `src/training/load.js`.
@@ -37,20 +35,30 @@ object Load {
         val tsb: Double,
     )
 
+    /** A sentence as a string key with its values, so the screen can say it in the rider's language. */
+    data class Guidance(val key: String, val tsb: Double? = null, val windowKey: String? = null, val liftTsb: Double? = null)
+
+    data class TaperAdvice(val status: String, val level: String, val guidance: Guidance)
+
+    /** The form on a goal's day: as planned, without a taper and with an ideal one. */
     data class GoalProjection(
         val goal: GoalEvent,
         val daysToGoal: Int,
-        val projectedCtl: Double,
-        val projectedAtl: Double,
-        val projectedTsb: Double,
-        val taperTsb: Double?,
-        val guidance: String,
+        val projected: ForecastRow,
+        val withoutTaper: ForecastRow,
+        val withIdealTaper: ForecastRow,
+        val taperGain: Int,
+        val assumedUnplanned: Boolean,
+        val forecastByDay: Map<String, Double>,
+        val advice: TaperAdvice,
     )
 
     data class RaceForecastResult(
-        val primary: GoalProjection?,
+        val primary: GoalProjection,
         val tuneUp: GoalProjection?,
     )
+
+    data class RampStatus(val level: String, val key: String, val rate: String)
 
     fun dailyTss(summaries: List<RideSummary>): Map<String, Double> {
         val out = LinkedHashMap<String, Double>()
@@ -100,83 +108,80 @@ object Load {
         return out
     }
 
-    fun formLabel(tsb: Double): String = when {
-        tsb > 25.0 -> TrainingStrings.get("form.veryFresh")
-        tsb >= 5.0 -> TrainingStrings.get("form.fresh")
-        tsb >= -10.0 -> TrainingStrings.get("form.neutral")
-        tsb >= -30.0 -> TrainingStrings.get("form.building")
-        else -> TrainingStrings.get("form.overreaching")
+    fun formLabelKey(tsb: Double): String = when {
+        tsb > 25.0 -> "form.veryFresh"
+        tsb >= 5.0 -> "form.fresh"
+        tsb >= -10.0 -> "form.neutral"
+        tsb >= -30.0 -> "form.building"
+        else -> "form.overreaching"
     }
 
+    fun formLabel(tsb: Double): String = TrainingStrings.get(formLabelKey(tsb))
+
+    /** 7-day CTL change; null when fewer than 8 days exist. */
     fun rampRate(rows: List<PmcRow>): Double? {
-        if (rows.size < 2) return null
-        val last = rows.last()
-        val prev = rows.getOrNull(max(0, rows.size - 8)) ?: return null
-        val span = max(1, LocalDates.daysBetween(prev.day, last.day))
-        return jsRoundDecimals((last.ctl - prev.ctl) * (7.0 / span), 1)
+        if (rows.size < 8) return null
+        return rows.last().ctl - rows[rows.size - 8].ctl
     }
 
-    fun rampStatus(rate: Double?): String? {
+    fun rampStatus(rate: Double?): RampStatus? {
         if (rate == null || !rate.isFinite()) return null
-        val r = if (rate > 0.0) "+$rate" else "$rate"
+        val tenths = jsRoundInt(abs(rate) * 10.0)
+        val r = "${if (rate < 0.0) "-" else ""}${tenths / 10}.${tenths % 10}"
         return when {
-            rate > 8.0 -> TrainingStrings.get("form.rampRapid", mapOf("r" to rate))
-            rate > 5.0 -> TrainingStrings.get("form.rampFast", mapOf("r" to rate))
-            else -> TrainingStrings.get("form.ramp", mapOf("r" to r))
+            rate > 8.0 -> RampStatus("danger", "form.rampRapid", r)
+            rate > 5.0 -> RampStatus("warn", "form.rampFast", r)
+            rate < -5.0 -> RampStatus("muted", "form.ramp", r)
+            else -> RampStatus("ok", "form.ramp", if (rate >= 0.0) "+$r" else r)
         }
     }
 
-    fun taperFactor(daysBeforeGoal: Int, priority: String = "A"): Double {
-        if (daysBeforeGoal <= 0) return 1.0
-        return when (priority.uppercase()) {
-            "A" -> when {
-                daysBeforeGoal <= 3 -> 0.35
-                daysBeforeGoal <= 7 -> 0.55
-                daysBeforeGoal <= 14 -> 0.75
-                else -> 1.0
-            }
-            "B" -> when {
-                daysBeforeGoal <= 2 -> 0.5
-                daysBeforeGoal <= 5 -> 0.7
-                else -> 1.0
-            }
+    /** Daily load multiplier before a goal: 2 weeks' taper for an A goal, 5 days' for a B goal. */
+    fun taperFactor(daysBeforeGoal: Int, priority: String = "A"): Double = when {
+        daysBeforeGoal <= 0 -> 0.0
+        priority == "B" -> when {
+            daysBeforeGoal == 1 -> 0.35
+            daysBeforeGoal <= 5 -> 0.6
             else -> 1.0
         }
+        daysBeforeGoal == 1 -> 0.3
+        daysBeforeGoal <= 7 -> 0.45
+        daysBeforeGoal <= 14 -> 0.7
+        else -> 1.0
     }
 
-    fun taperGuidance(
-        tsb: Double,
-        priority: String = "A",
-        withIdealTaper: Double? = null,
-        daysToGoal: Int = 0,
-    ): String {
-        val rounded = jsRoundInt(tsb)
-        val tsbStr = if (rounded > 0) "+$rounded" else "$rounded"
-        if (daysToGoal <= 2 && tsb < -5.0) {
-            return TrainingStrings.get("form.residual", mapOf("tsb" to tsbStr))
-        }
-        if (tsb < -5.0) {
-            val window = TrainingStrings.get(if (priority == "B") "form.windowB" else "form.windowA")
-            val lift = if (withIdealTaper != null && withIdealTaper > tsb + 2.0) {
-                val lt = jsRoundInt(withIdealTaper)
-                TrainingStrings.get("form.lift", mapOf("tsb" to (if (lt > 0) "+$lt" else "$lt")))
-            } else {
-                ""
-            }
-            return TrainingStrings.get("form.fatigued", mapOf("tsb" to tsbStr, "window" to window, "lift" to lift))
-        }
-        if (tsb > 25.0) {
-            return TrainingStrings.get("form.flat", mapOf("tsb" to tsbStr))
-        }
-        if (tsb >= 5.0) {
-            return TrainingStrings.get("form.onTrack")
-        }
-        if (priority == "B") {
-            return TrainingStrings.get("form.balanced", mapOf("tsb" to tsbStr))
-        }
-        return TrainingStrings.get("form.close")
+    fun signed(x: Double): String = jsRoundInt(x).let { if (it > 0) "+$it" else "$it" }
+
+    fun taperGuidance(tsb: Double, priority: String = "A", withIdealTaper: Double? = null, daysToGoal: Int = 0): TaperAdvice = when {
+        tsb < -5.0 -> TaperAdvice(
+            "fatigued", "warn",
+            if (daysToGoal <= 1) Guidance("form.residual", tsb)
+            else Guidance(
+                "form.fatigued", tsb,
+                windowKey = if (priority == "A") "form.windowA" else "form.windowB",
+                liftTsb = withIdealTaper?.takeIf { it > tsb + 2.0 },
+            ),
+        )
+        tsb > 25.0 -> TaperAdvice("flat", "warn", Guidance("form.flat", tsb))
+        tsb >= 5.0 -> TaperAdvice("ready", "good", Guidance("form.onTrack"))
+        else -> TaperAdvice("ready", "ok", if (daysToGoal <= 2) Guidance("form.balanced", tsb) else Guidance("form.close"))
     }
 
+    /** [guidance] as a sentence, with [say] looking up a key. */
+    fun guidanceText(guidance: Guidance, say: (String, Map<String, Any?>) -> String): String {
+        val params = LinkedHashMap<String, Any?>()
+        guidance.tsb?.let { params["tsb"] = signed(it) }
+        guidance.windowKey?.let { params["window"] = say(it, emptyMap()) }
+        if (guidance.key == "form.fatigued") {
+            params["lift"] = guidance.liftTsb?.let { say("form.lift", mapOf("tsb" to signed(it))) } ?: ""
+        }
+        return say(guidance.key, params)
+    }
+
+    /**
+     * Form on an upcoming goal's day. Weeks with planned workouts count as planned;
+     * later weeks assume today's fitness as the daily load, easing into the goal.
+     */
     fun projectGoalForm(
         today: String,
         now: PmcRow,
@@ -184,50 +189,84 @@ object Load {
         eventLoads: Map<String, Double> = emptyMap(),
         goal: GoalEvent,
     ): GoalProjection {
-        val daysToGoal = max(0, LocalDates.daysBetween(today, goal.day))
-        var ctl = now.ctl
-        var atl = now.atl
-        var taperCtl = now.ctl
-        var taperAtl = now.atl
+        val daysToGoal = LocalDates.daysBetween(today, goal.day)
+        if (daysToGoal <= 0) {
+            val cur = ForecastRow(today, 0.0, now.ctl, now.atl, now.tsb)
+            return GoalProjection(goal, 0, cur, cur, cur, 0, false, emptyMap(), taperGuidance(cur.tsb, goal.priority))
+        }
+        val coveredThroughWeek = plannedByDay.filter { (d, v) -> d > today && v > 0.0 }.keys.maxOrNull()?.let(LocalDates::weekStart)
+        val baseline = if (now.ctl.isFinite() && now.ctl >= 5.0) now.ctl else 0.0
+
+        var assumedUnplanned = false
+        val loads = LinkedHashMap<String, Double>()
         for (i in 1..daysToGoal) {
             val d = LocalDates.addDays(today, i)
-            val baseTss = plannedByDay[d] ?: eventLoads[d] ?: 0.0
-            ctl += (baseTss - ctl) / CTL_DAYS
-            atl += (baseTss - atl) / ATL_DAYS
-            val remaining = daysToGoal - i + 1
-            val tf = taperFactor(remaining, goal.priority)
-            val tTss = baseTss * tf
-            taperCtl += (tTss - taperCtl) / CTL_DAYS
-            taperAtl += (tTss - taperAtl) / ATL_DAYS
+            val event = if (d < goal.day) eventLoads[d] ?: 0.0 else 0.0
+            loads[d] = when {
+                coveredThroughWeek != null && LocalDates.weekStart(d) <= coveredThroughWeek ->
+                    plannedByDay[d]?.takeIf { it > 0.0 } ?: event
+                baseline > 0.0 -> {
+                    assumedUnplanned = true
+                    if (event > 0.0) event else baseline * taperFactor(daysToGoal - i, goal.priority)
+                }
+                else -> event
+            }
         }
-        val tsb = ctl - atl
-        val taperTsb = taperCtl - taperAtl
+        val projected = forecast(now, loads, today, daysToGoal).last()
+
+        // The steady load before the taper starts, or today's fitness.
+        val taperWindow = if (goal.priority == "B") 5 else 14
+        val before = (1 until daysToGoal).filter { daysToGoal - it > taperWindow }.map { loads[LocalDates.addDays(today, it)] ?: 0.0 }
+        val holdLoad = max(baseline, if (before.isNotEmpty()) before.sum() / before.size else 0.0)
+
+        val noTaper = LinkedHashMap(loads)
+        val idealTaper = LinkedHashMap(loads)
+        for (i in 1 until daysToGoal) {
+            val daysBefore = daysToGoal - i
+            if (daysBefore > taperWindow) continue
+            val d = LocalDates.addDays(today, i)
+            if (holdLoad > 0.0) noTaper[d] = holdLoad
+            val load = loads[d] ?: 0.0
+            // Scaled once from the steady load, not on top of a plan that already eases; rest days stay rest.
+            idealTaper[d] = if (load > 0.0) (if (holdLoad > 0.0) holdLoad else load) * taperFactor(daysBefore, goal.priority) else 0.0
+        }
+        val withoutTaper = forecast(now, noTaper, today, daysToGoal).last()
+        val withIdealTaper = forecast(now, idealTaper, today, daysToGoal).last()
         return GoalProjection(
             goal = goal,
             daysToGoal = daysToGoal,
-            projectedCtl = jsRoundDecimals(ctl, 1),
-            projectedAtl = jsRoundDecimals(atl, 1),
-            projectedTsb = jsRoundDecimals(tsb, 1),
-            taperTsb = if (daysToGoal >= 3) jsRoundDecimals(taperTsb, 1) else null,
-            guidance = taperGuidance(tsb, goal.priority, if (daysToGoal >= 3) taperTsb else null, daysToGoal),
+            projected = projected,
+            withoutTaper = withoutTaper,
+            withIdealTaper = withIdealTaper,
+            taperGain = jsRoundInt(projected.tsb - withoutTaper.tsb),
+            assumedUnplanned = assumedUnplanned,
+            forecastByDay = loads,
+            advice = taperGuidance(projected.tsb, goal.priority, withIdealTaper.tsb, daysToGoal),
         )
     }
 
+    /** The next A goal (else B) within [horizonDays], and a B goal before that A goal as its tune-up. */
     fun raceForecast(
         today: String,
         now: PmcRow,
         plannedByDay: Map<String, Double>,
         plan: List<PlanEntry>,
         horizonDays: Int = GOAL_HORIZON_DAYS,
-    ): RaceForecastResult {
-        val limit = LocalDates.addDays(today, horizonDays)
-        val goals = Season.goalEventsFromPlan(plan).filter { it.day >= today && it.day <= limit }
-        val eventLoads = goals.associate { it.day to Season.eventLoadTss(it).toDouble() }
+    ): RaceForecastResult? {
+        val latest = LocalDates.addDays(today, horizonDays)
+        val all = Season.goalEventsFromPlan(plan)
+        val goals = all.filter { (it.priority == "A" || it.priority == "B") && it.day >= today && it.day <= latest }
+        if (goals.isEmpty()) return null
+        val eventLoads = LinkedHashMap<String, Double>()
+        for (g in all) {
+            val tss = Season.eventLoadTss(g).toDouble()
+            if (g.day > today && tss > 0.0) eventLoads[g.day] = max(eventLoads[g.day] ?: 0.0, tss)
+        }
         val nextA = goals.firstOrNull { it.priority == "A" }
-        val anchor = nextA ?: goals.firstOrNull { it.priority == "B" }
-        val primary = anchor?.let { projectGoalForm(today, now, plannedByDay, eventLoads, it) }
         val earlierB = nextA?.let { a -> goals.firstOrNull { it.priority == "B" && it.day < a.day } }
-        val tuneUp = earlierB?.let { projectGoalForm(today, now, plannedByDay, eventLoads, it) }
-        return RaceForecastResult(primary, tuneUp)
+        return RaceForecastResult(
+            primary = projectGoalForm(today, now, plannedByDay, eventLoads, nextA ?: goals.first()),
+            tuneUp = earlierB?.let { projectGoalForm(today, now, plannedByDay, eventLoads, it) },
+        )
     }
 }

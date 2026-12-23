@@ -28,6 +28,7 @@ import fit.daft.training.history.Season
 import fit.daft.training.history.Summary
 import fit.daft.training.history.ThresholdHistory
 import fit.daft.training.history.Wellness
+import fit.daft.training.model.TrainingStrings
 import fit.daft.training.model.Bike
 import fit.daft.training.model.GoalEventData
 import fit.daft.training.model.LapRange
@@ -623,6 +624,51 @@ class TrainingGoldenParityTest {
         val expForecast = sec["forecast"]!!.jsonArray
         assertEquals(expForecast.size, forecast.size)
         assertClose(expForecast.last().jsonObject["ctl"]!!.jsonPrimitive.double, forecast.last().ctl, tol = 1e-9, label = "forecast.last.ctl")
+
+        fun checkGoal(e: JsonObject, a: Load.GoalProjection, label: String) {
+            assertEquals(e["goal"]!!.jsonObject["id"]!!.jsonPrimitive.content, a.goal.id, label)
+            assertEquals(e["daysToGoal"]!!.jsonPrimitive.int, a.daysToGoal, label)
+            for ((key, row) in listOf("projected" to a.projected, "withoutTaper" to a.withoutTaper, "withIdealTaper" to a.withIdealTaper)) {
+                val r = e[key]!!.jsonObject
+                assertClose(r["ctl"]!!.jsonPrimitive.double, row.ctl, tol = 1e-9, label = "$label $key ctl")
+                assertClose(r["tsb"]!!.jsonPrimitive.double, row.tsb, tol = 1e-9, label = "$label $key tsb")
+            }
+            assertEquals(e["taperGain"]!!.jsonPrimitive.int, a.taperGain, label)
+            assertEquals(e["assumedUnplanned"]!!.jsonPrimitive.content.toBoolean(), a.assumedUnplanned, label)
+            assertEquals(e["status"]!!.jsonPrimitive.content, a.advice.status, label)
+            assertEquals(e["level"]!!.jsonPrimitive.content, a.advice.level, label)
+            assertEquals(e["guidance"]!!.jsonPrimitive.content, Load.guidanceText(a.advice.guidance, TrainingStrings::get), label)
+        }
+        val race = Load.raceForecast("2026-04-05", pmc.last(), plannedByDay, pmcPlan)!!
+        checkGoal(sec["raceForecast"]!!.jsonObject, race.primary, "race")
+        checkGoal(sec["raceForecast"]!!.jsonObject["tuneUp"]!!.jsonObject, race.tuneUp!!, "tune-up")
+        sec["raceForecastCases"]!!.jsonArray.forEachIndexed { i, el ->
+            val c = el.jsonObject
+            val now = c["now"]!!.jsonObject.let { n ->
+                Load.PmcRow("2026-04-05", 0.0, n["ctl"]!!.jsonPrimitive.double, n["atl"]!!.jsonPrimitive.double, n["tsb"]!!.jsonPrimitive.double)
+            }
+            val planned = c["planned"]!!.jsonObject.mapValues { it.value.jsonPrimitive.double }
+            val actual = Load.raceForecast("2026-04-05", now, planned, parsePlan(c["plan"]!!.jsonArray))
+            val expected = c["result"] as? JsonObject
+            assertEquals(expected == null, actual == null, "case $i")
+            if (expected == null) return@forEachIndexed
+            checkGoal(expected, actual!!.primary, "case $i")
+            assertEquals(expected["forecastByDay"]!!.jsonObject.keys, actual.primary.forecastByDay.keys, "case $i days")
+            for ((d, v) in expected["forecastByDay"]!!.jsonObject) assertClose(v.jsonPrimitive.double, actual.primary.forecastByDay[d]!!, tol = 1e-9, label = "case $i $d")
+            val tuneUp = expected["tuneUp"] as? JsonObject
+            assertEquals(tuneUp == null, actual.tuneUp == null, "case $i tune-up")
+            if (tuneUp != null) checkGoal(tuneUp, actual.tuneUp!!, "case $i tune-up")
+        }
+        for (el in sec["taperFactors"]!!.jsonArray) {
+            val o = el.jsonObject
+            for (p in listOf("A", "B", "C")) assertEquals(o[p]!!.jsonPrimitive.double, Load.taperFactor(o["days"]!!.jsonPrimitive.int, p))
+        }
+        val ramp = Load.rampRate(pmc)
+        assertClose(sec["rampRate"]!!.jsonPrimitive.double, ramp!!, tol = 1e-9, label = "rampRate")
+        val rampStatus = Load.rampStatus(ramp)!!
+        assertEquals(sec["rampStatus"]!!.jsonObject["level"]!!.jsonPrimitive.content, rampStatus.level)
+        assertEquals(sec["rampStatus"]!!.jsonObject["text"]!!.jsonPrimitive.content, TrainingStrings.get(rampStatus.key, mapOf("r" to rampStatus.rate)))
+
         assertClose(sec["plannedTssCheck"]!!.jsonPrimitive.double, Plan.plannedTss(pmcPlan[1].workout, 250.0)!!, tol = 1e-9, label = "plannedTssCheck")
 
         assertEquals(Summary.SUMMARY_VERSION, sec["summaryVersion"]!!.jsonPrimitive.int)

@@ -235,6 +235,12 @@ private fun DaftAppContent(
             report(container.importFile(picked.name, picked.bytes))
         }
     }
+    val openPlanDay: (String) -> Unit = { day ->
+        rider.plan.dispatch(PlanIntent.SelectTab(PlanTab.CALENDAR))
+        rider.plan.dispatch(PlanIntent.JumpToMonth(day.take(8) + "01"))
+        rider.plan.dispatch(PlanIntent.SelectDay(day))
+        tab = DaftTabs.PLAN
+    }
     val startWorkout: (fit.daft.domain.model.Workout) -> Unit = { workout ->
         container.startWorkout(workout)
         tab = DaftTabs.RIDE
@@ -306,12 +312,7 @@ private fun DaftAppContent(
                     onStartWorkout = startWorkout,
                     onImportFileRequest = importActivity,
                     headerLeading = photoPill,
-                    onOpenDay = { day ->
-                        rider.plan.dispatch(PlanIntent.SelectTab(PlanTab.CALENDAR))
-                        rider.plan.dispatch(PlanIntent.JumpToMonth(day.take(8) + "01"))
-                        rider.plan.dispatch(PlanIntent.SelectDay(day))
-                        tab = DaftTabs.PLAN
-                    },
+                    onOpenDay = openPlanDay,
                     topContent = {
                         Column {
                             if (feedSwitchVisible) FeedSwitch(feedView, onSelect = { feedView = it })
@@ -333,6 +334,7 @@ private fun DaftAppContent(
                     windowSizeClass = sizeClass,
                     onIntent = rider.progress::dispatch,
                     headerLeading = photoPill,
+                    onOpenDay = openPlanDay,
                 )
                 DaftTabs.SETTINGS -> SettingsScreen(
                     controller = rider.settings,

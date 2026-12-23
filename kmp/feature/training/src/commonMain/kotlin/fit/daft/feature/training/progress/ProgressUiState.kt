@@ -1,5 +1,6 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.training.history.Load
 import fit.daft.training.history.PersonalBests
 import fit.daft.training.history.RiderModel
 import fit.daft.training.history.RunningProgress
@@ -40,6 +41,10 @@ data class ProgressUiState(
     val currentTsb: Double = 0.0,
     val formLabel: String = "",
     val rampRate: Double? = null,
+    /** Form on the next A or B goal's day (Capacitor's form card). */
+    val raceForecast: Load.RaceForecastResult? = null,
+    /** Where the plan leaves form at the end of the graph; null with nothing planned. */
+    val planEnd: PmcPoint? = null,
     val curve90Day: List<PowerDurationPoint> = emptyList(),
     val allTimeCurve: List<PowerDurationPoint> = emptyList(),
     val cpModelOverlay: CpModelOverlay? = null,
