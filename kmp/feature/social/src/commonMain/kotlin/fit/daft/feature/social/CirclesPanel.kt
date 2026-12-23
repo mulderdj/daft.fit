@@ -1,5 +1,6 @@
 package fit.daft.feature.social
 
+import fit.daft.ui.designsystem.DaftFold
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -188,7 +189,7 @@ private fun MembersFold(controller: CirclesController, c: CircleRecord, admins: 
     val followed = controller.reading { followed().map { it.pubkey }.toSet() }
     val others = c.memberKeys.filter { it != me }
     if (others.isEmpty() && !c.isOwner) return
-    Fold(daftString("follow.members")) {
+    DaftFold(daftString("follow.members")) {
         others.forEach { pk ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MemberAvatar(controller, pk, who(pk), null)
@@ -231,7 +232,7 @@ private fun MembersFold(controller: CirclesController, c: CircleRecord, admins: 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeesFold(controller: CirclesController, c: CircleRecord) {
-    Fold(daftString("share.circleSees")) {
+    DaftFold(daftString("share.circleSees")) {
         val now = controller.reading(c.id) { circles.categoriesOf(c.id).toMap() }
         val own = controller.reading(c.id) { hasOwnCategories(c.id) }
         Note("${daftString(if (own) "share.circleOwn" else "share.circleDefault")} ${daftString("share.catsNote")}")
@@ -257,7 +258,7 @@ private fun SeesFold(controller: CirclesController, c: CircleRecord) {
 @Composable
 private fun RulesFold(controller: CirclesController, c: CircleRecord, admin: Boolean) {
     val rules = controller.reading(c.id) { circles.rulesOf(c.id) }
-    Fold(daftString("share.whoPosts")) {
+    DaftFold(daftString("share.whoPosts")) {
         Note(daftString(if (c.isOwner) "share.rulesNote" else "share.rulesByOwner") + if (!c.isOwner && admin) " ${daftString("share.youAdmin")}" else "")
         val who = mapOf("admins" to daftString("share.whoAdmins"), "all" to daftString("share.whoAll"))
         RuleRow(daftString("share.ruleAnnounce"), who, rules.announce, c.isOwner) { v -> controller.setRules(c.id) { it.copy(announce = v) } }

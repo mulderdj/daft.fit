@@ -1,5 +1,7 @@
 package fit.daft.app.shared
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.hardware.ble.BleLog
 import fit.daft.sync.background.Notifier
 import fit.daft.domain.model.TimerStatus
@@ -12,7 +14,6 @@ import fit.daft.hardware.gps.GpsTracker
 import fit.daft.hardware.tts.TtsEngine
 import fit.daft.hardware.wake.WakeLockController
 import fit.daft.protocol.crypto.Nip01
-import fit.daft.protocol.crypto.Nip49
 import fit.daft.storage.backup.BackupFileCodec
 import fit.daft.storage.backup.RiderBackupData
 import fit.daft.storage.db.DaftStore
@@ -57,7 +58,11 @@ enum class ImportTarget { ACTIVITY, WORKOUT, UNSUPPORTED }
 /** What a new device or athlete sees before the app: the welcome screen, then the setup. */
 enum class FirstStart { NONE, WELCOME, SETUP }
 
-data class ThemeState(val mode: DaftThemeMode = DaftThemeMode.DARK, val seedColorArgb: Long? = null)
+data class ThemeState(
+    val mode: DaftThemeMode = DaftThemeMode.DARK,
+    val palette: DaftPalette = DaftPalette.DEFAULT,
+    val seedColorArgb: Long? = null,
+)
 
 /**
  * Root of the dependency graph. Owns app-level services (hardware, locale, theme, pending deep
@@ -177,7 +182,7 @@ class AppContainer(
             availableRiders = riders.ids(),
             riderName = { riders.read().find(riderId)?.name ?: "Rider" },
             riderPhoto = { riders.read().find(riderId)?.avatar },
-            onThemeChanged = { mode, seed -> _theme.value = ThemeState(mode, seed) },
+            onThemeChanged = { mode, palette, seed -> _theme.value = ThemeState(mode, palette, seed) },
         )
         scope.open()
         scope.refreshAutoBackup()
@@ -205,7 +210,7 @@ class AppContainer(
             DaftThemeMode.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
         } ?: DaftThemeMode.DARK
         val seed = store.kvGet(SettingsController.SEED_COLOR_KV_KEY)?.toLongOrNull()
-        _theme.value = ThemeState(mode, seed)
+        _theme.value = ThemeState(mode, SettingsController.loadPalette(store), seed)
     }
 
     private val _openRequest = MutableStateFlow<String?>(null)
@@ -257,62 +262,52 @@ class AppContainer(
                     fit.daft.training.fit.FitImport.importMessage(result)
                 }
                 ImportTarget.WORKOUT -> {
-                    val w = scope.plan.importWorkoutFile(name, bytes) ?: error("Could not read workout $name")
-                    "Imported workout ${w.meta.name}"
+                    val w = scope.plan.importWorkoutFile(name, bytes) ?: error(tr("open.failed"))
+                    tr("open.workoutAdded", mapOf("name" to w.meta.name))
                 }
-                ImportTarget.UNSUPPORTED -> error("Unsupported file type: $name")
+                ImportTarget.UNSUPPORTED -> error(tr("kmp.import.unsupported", mapOf("name" to name)))
             }
         }
     }
 
-    /**
-     * Writes an encrypted backup of the active rider and hands it to the platform's save dialog.
-     * [passphrase] comes from the Settings prompt and is used once; with [useForAutoBackup] the account
-     * key locked with it is kept for scheduled backups (the passphrase itself never is).
-     */
-    suspend fun exportBackup(passphrase: String, useForAutoBackup: Boolean = false): Result<String> = runCatching {
-        require(passphrase.length >= Nip49.MIN_BACKUP_PASSWORD_LENGTH) {
-            "Use a backup passphrase of at least ${Nip49.MIN_BACKUP_PASSWORD_LENGTH} characters."
-        }
+    /** Keeps the account key locked with [passphrase]: every backup from now on opens with it. The text itself is never kept. */
+    suspend fun setBackupPassphrase(passphrase: String) = withContext(Dispatchers.Default) {
+        require(passphrase.length >= BackupFileCodec.MIN_PASSPHRASE_LENGTH) { "Passphrase too short" }
         val scope = _rider.value ?: boot()
-        val athlete = riders.currentEntry()
-        val payload = RiderBackupData.collectRider(
-            local = services.vaultStorage,
-            store = scope.store,
-            connectorVault = scope.connectorVault,
-            riderId = scope.riderId,
-            riderName = athlete.name,
-            riderAvatar = athlete.avatar,
-        )
         val sk = scope.identity.ensureIdentity().secretKey
-        val pubkey: String
-        val written = try {
-            pubkey = Nip01.derivePublicKey(sk)
-            val ncryptsec = BackupFileCodec.makeNcryptsec(sk, passphrase)
-            if (useForAutoBackup) scope.keepBackupNcryptsec(ncryptsec, pubkey)
-            BackupFileCodec.writeBackupFile(
-                secretKey = sk,
-                pubkey = pubkey,
-                ncryptsec = ncryptsec,
-                payload = payload,
-                riderName = athlete.name,
-            )
+        try {
+            scope.keepBackupNcryptsec(BackupFileCodec.makeNcryptsec(sk, passphrase), Nip01.derivePublicKey(sk))
         } finally {
             sk.fill(0)
         }
-        val name = BackupFileCodec.backupFileName(riderName = athlete.name, pubkey = pubkey, epochMs = services.nowMs())
-        if (!services.exportBackupFile(name, written.bytes)) error("Backup export cancelled")
-        name
+    }
+
+    /** Writes a backup to the folder, or without one to where the rider says; its name, or null when cancelled. */
+    suspend fun backupNow(): String? {
+        val scope = _rider.value ?: boot()
+        val backups = scope.scheduledBackup
+        val name = if (backups.ready()) {
+            backups.writeNow()
+        } else {
+            val (name, bytes) = backups.create()
+            if (!services.exportBackupFile(name, bytes)) return null
+            backups.noteWritten(bytes.size)
+            name
+        }
+        scope.settings.load()
+        return name
     }
 
     /**
      * Restores a backup file into the active rider with the passphrase the rider just typed: records,
-     * settings, sign-ins, account key, name and photo. The rider opens again on the restored data.
+     * settings, sign-ins, account key, name and photo. What was here is kept first where there is a folder
+     * for it. The rider opens again on the restored data.
      */
     suspend fun importBackup(bytes: ByteArray, passphrase: String): Result<String> = runCatching {
         require(passphrase.isNotEmpty()) { "Enter the backup passphrase." }
         val scope = _rider.value ?: boot()
         val opened = BackupFileCodec.openBackupFile(bytes, passphrase)
+        val kept = if (riderHasRecords()) scope.scheduledBackup.keepBeforeRestore() else null
         val previousKey = runCatching { scope.identity.ensureIdentity().secretKey.copyOf() }.getOrNull()
         val result = try {
             // The key first, as the web app: if it can't be kept safely here, nothing else changes.
@@ -348,8 +343,13 @@ class AppContainer(
             scope.vault.removeItem(SETUP_DONE_KEY)
         }
         reopenRider()
-        if (result.connectorsFailed.isEmpty()) "Backup restored" else "Backup restored. Sign in to Garmin and intervals.icu again."
+        listOfNotNull(
+            kept?.let { tr("backup.keptBefore", mapOf("file" to it)) },
+            tr(if (result.connectorsFailed.isEmpty()) "kmp.backup.restored" else "kmp.backup.restoredSignIn"),
+        ).joinToString(" ")
     }
+
+    private fun tr(key: String, params: Map<String, Any?> = emptyMap()): String = DaftStrings.t(key, params, localeController.locale)
 
     /** Background entry point (WorkManager worker / Desktop timer): runs the current rider's due jobs. */
     suspend fun runBackgroundJobs(reason: String = "timer"): BgRunResult {

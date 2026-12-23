@@ -52,8 +52,9 @@ class RoomTrainingHistoryRepository(
             id to value
         }.toMap()
 
+    /** The plan; an entry that can't be read is left out, so it never takes the whole plan with it. */
     override suspend fun planEntries(): List<PlanEntry> =
-        store.read(DaftStore.STORE_PLAN).map { json.decodeFromJsonElement(PlanEntry.serializer(), it) }
+        store.read(DaftStore.STORE_PLAN).mapNotNull { runCatching { json.decodeFromJsonElement(PlanEntry.serializer(), it) }.getOrNull() }
 
     override suspend fun wellnessDays(riderId: String): List<WellnessDay> =
         store.read(DaftStore.STORE_WELLNESS).mapNotNull(StoredRows::wellness)

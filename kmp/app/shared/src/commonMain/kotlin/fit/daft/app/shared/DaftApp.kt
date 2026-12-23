@@ -1,5 +1,9 @@
 package fit.daft.app.shared
 
+import fit.daft.storage.db.DaftStore
+import fit.daft.ui.designsystem.DaftDefaultMaterialSeed
+import fit.daft.ui.designsystem.DaftPalette
+import fit.daft.feature.social.SharingSettings
 import fit.daft.feature.social.ChallengeActions
 import fit.daft.feature.social.ChallengeKit
 import fit.daft.feature.social.LocalChallenges
@@ -73,7 +77,6 @@ import fit.daft.feature.devices.SensorTraySheet
 import fit.daft.feature.ride.RideScreen
 import fit.daft.feature.ride.RideTrainerControls
 import fit.daft.hardware.ble.SensorRole
-import fit.daft.feature.settings.SettingsController
 import fit.daft.feature.settings.SettingsScreen
 import fit.daft.feature.social.DeepLinkPreviewDialog
 import fit.daft.feature.social.SocialIntent
@@ -129,7 +132,8 @@ fun DaftApp(
     val firstStart by container.firstStart.collectAsState()
     DaftTheme(
         mode = theme.mode,
-        seedColor = theme.seedColorArgb?.let { Color(it.toInt()) },
+        palette = theme.palette,
+        seedColor = if (theme.palette == DaftPalette.MATERIAL) theme.seedColorArgb?.let { Color(it.toInt()) } ?: DaftDefaultMaterialSeed else null,
         locale = container.localeController.locale,
     ) {
         val scope = rider
@@ -214,6 +218,7 @@ private fun DaftAppContent(
     val rideState by rider.ride.state.collectAsState()
     val devicesState by rider.devices.state.collectAsState()
     val autoBackupPassphraseSet by rider.autoBackupPassphraseSet.collectAsState()
+    val backupActions = remember(rider, autoBackupPassphraseSet) { RiderBackupActions(container, rider, autoBackupPassphraseSet, onStatus) }
     val feedState by rider.feed.state.collectAsState()
     val planState by rider.plan.state.collectAsState()
     val progressState by rider.progress.state.collectAsState()
@@ -417,32 +422,17 @@ private fun DaftAppContent(
                 DaftTabs.SETTINGS -> SettingsScreen(
                     controller = rider.settings,
                     windowSizeClass = sizeClass,
-                    onPickBackupFolder = {
-                        ui.launch {
-                            val label = services.pickBackupFolder() ?: return@launch
-                            rider.store.kvPut(SettingsController.BACKUP_FOLDER_KV_KEY, label)
-                            rider.settings.load()
-                        }
-                    },
-                    onExportBackup = { passphrase, useForAutoBackup ->
-                        ui.launch { report(container.exportBackup(passphrase, useForAutoBackup)) }
-                    },
-                    onImportBackup = { passphrase ->
-                        ui.launch {
-                            val picked = services.importBackupFile() ?: return@launch
-                            report(container.importBackup(picked.bytes, passphrase))
-                        }
-                    },
-                    autoBackupPassphraseSet = autoBackupPassphraseSet,
+                    backupActions = backupActions,
+                    onColourFromPicture = { services.pickPhotos(1).firstOrNull()?.let { colourOf(it.bytes) } },
                     onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
                     onScanQrRequest = scanQr,
                     onOpenExternalUri = services::openExternalUri,
                     coachVoices = remember(rider) { rider.coachVoices() },
                     onPreviewVoice = rider::previewCoachVoice,
                     onOpenDevices = { devicesOpen = true },
-                    onOpenPrivacy = {
-                        rider.refreshShareSettings()
-                        privacyOpen = true
+                    sharingContent = {
+                        LaunchedEffect(rider) { rider.refreshShareSettings() }
+                        SharingSettings(rider.privacy)
                     },
                     phoneContent = {
                         ShareRequestsCard(rider)
@@ -458,9 +448,32 @@ private fun DaftAppContent(
                         )
                     },
                     storageContent = {
+                        var stored by remember(rider) { mutableStateOf<DaftStore.FileUsage?>(null) }
+                        var kept by remember(rider) { mutableStateOf(0) }
+                        LaunchedEffect(rider, feedState.rides) {
+                            kept = rider.ridesKept()
+                            stored = rider.store.fileUsage()
+                        }
                         StorageSection(
                             rides = feedState.rides,
+                            usage = stored,
+                            freeSpace = remember(stored) { services.freeSpace() },
+                            kept = kept,
+                            onKeep = { n ->
+                                ui.launch {
+                                    rider.keepRides(n)
+                                    kept = n
+                                    stored = rider.store.fileUsage()
+                                }
+                            },
                             onOpen = { openRideId = it },
+                            onSaveFile = { item ->
+                                ui.launch {
+                                    val file = rider.store.getActivityFitBlob(item.summary.id)
+                                    if (file == null) onStatus(DaftStrings.t("kmp.storage.noFile", locale = container.localeController.locale))
+                                    else services.exportFile("${item.summary.id}.fit", "application/vnd.ant.fit", file)
+                                }
+                            },
                             onDelete = { item -> ui.launch { rider.feed.deleteRide(item) } },
                         )
                     },

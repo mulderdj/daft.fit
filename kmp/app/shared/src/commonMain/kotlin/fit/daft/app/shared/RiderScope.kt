@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.feature.social.ChallengesController
 import fit.daft.sync.social.SignRequest
 import fit.daft.sync.social.Witnessing
@@ -127,13 +128,13 @@ class RiderScope internal constructor(
     private val dbManager: RiderDatabaseManager,
     val replicaManager: ReplicaDatabaseManager,
     private val sealers: List<PlatformSealer>,
-    hardware: AppHardware,
-    localeController: DaftLocaleController,
+    private val hardware: AppHardware,
+    private val localeController: DaftLocaleController,
     val pendingDeepLinks: PendingDeepLinkStore,
     availableRiders: List<String>,
     riderName: () -> String = { "Rider" },
     riderPhoto: () -> String? = { null },
-    onThemeChanged: (DaftThemeMode, Long) -> Unit,
+    onThemeChanged: (DaftThemeMode, DaftPalette, Long) -> Unit,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -394,20 +395,24 @@ class RiderScope internal constructor(
         getSecretKey = getSecretKey,
         getNcryptsec = ::backupNcryptsec,
         getRiderName = riderName,
+        getRiderAvatar = riderPhoto,
         riderId = riderId,
         connectorVault = connectorVault,
         nowMs = nowMs,
         intervalMs = {
-            val on = store.kvGet(SettingsController.BACKUP_ON_KV_KEY)?.toBooleanStrictOrNull() ?: true
-            val hours = store.kvGet(SettingsController.BACKUP_INTERVAL_KV_KEY)?.toLongOrNull() ?: 24L
-            if (on) hours * 3_600_000L else null
+            when (SettingsController.backupEvery(store)) {
+                "off" -> null
+                "daily" -> 24L * 3_600_000L
+                else -> 7 * 24L * 3_600_000L
+            }
         },
     )
     /** Per-rider notification switches, seen ledger and job state (rider-scoped vault keys). */
     val notifyStore: NotifyStore = NotifyStore(vault)
+    private val notifySink = services.notificationSink()
     val notifier: Notifier = Notifier(
         store = notifyStore,
-        sink = services.notificationSink(),
+        sink = notifySink,
         localize = { key, params -> DaftStrings.t(key, params, localeController.locale) },
     )
     val notifyingJobs: NotifyingJobs = NotifyingJobs(
@@ -669,7 +674,6 @@ class RiderScope internal constructor(
         vaultStorage = vault,
         identityManager = identity,
         connectorVault = connectorVault,
-        sharingController = sharing,
         backgroundSettingsStore = backgroundSettings,
         localeController = localeController,
         riderId = riderId,
@@ -682,12 +686,21 @@ class RiderScope internal constructor(
         onThemeChanged = onThemeChanged,
         onPowerMatchChanged = { enabled -> ride.dispatch(RideIntent.SetPowerMatchEnabled(enabled)) },
         onRideBehaviourChanged = { applyRideBehaviour(it) },
+        notifyPermission = { notifySink.permission() },
+        askNotifyPermission = services::requestNotifications,
+        onBackgroundChanged = services::backgroundSettingsChanged,
+        runsWhenClosed = services.runsWhenClosed,
+        nowMs = nowMs,
         onProfileChanged = { ride.applyAthlete(ftp = it.ftp, weightKg = it.weightKg, wprime = it.wprime) },
     )
 
     /** Who sees what (You > Privacy): reads and writes the rider's persisted share settings. */
     val privacy: PrivacyMatrixController = PrivacyMatrixController(
-        save = { next -> sharePosts.setSettings(next).also { settings.setShareSettingsSnapshot(it) } },
+        save = sharePosts::setSettings,
+        sharing = sharing,
+        outbox = outbox,
+        sharesPhoto = { sharesPhoto },
+        onSharesPhoto = ::setSharesPhoto,
     )
 
     private val tts: TtsEngine? = hardware.tts
@@ -705,14 +718,14 @@ class RiderScope internal constructor(
     /** Pushes the saved Voice Coach / auto-pause choices into the ride (at start-up and on every change). */
     fun applyRideBehaviour(b: RideBehaviourState) {
         ride.applyRideBehaviour(chattiness = b.voiceCoachChattiness, tone = b.voiceCoachTone, voiceId = b.voiceId, autoPause = b.autoPauseMode)
+        ride.applyStartAndSpeed(autoStart = b.autoStart, autoPauseKmh = b.autoPauseKmh, sensorSpeed = b.speedFrom == "speed")
+        hardware.sound?.volume = b.soundVolume
         ride.applyRouteAndFuel(partnerMode = b.partnerMode, partnerSpeedKmh = b.partnerSpeedKmh, fuelReminderMin = b.fuelReminderMin)
     }
 
-    /** Re-reads persisted share settings into the Privacy editor and Settings (after the vault opens). */
+    /** Re-reads persisted share settings into the Privacy editor (after the vault opens). */
     fun refreshShareSettings() {
-        val current = sharePosts.getSettings()
-        privacy.reload(current)
-        settings.setShareSettingsSnapshot(current)
+        privacy.reload(sharePosts.getSettings())
     }
 
     /**
@@ -800,15 +813,18 @@ class RiderScope internal constructor(
 
     private suspend fun syncGarmin(): String = garminSync().let { r ->
         refreshAfterSync()
-        "Garmin: ${r.activitiesImported} imported, ${r.fitFilesImported} files, ${r.wellnessDaysSaved} wellness days" +
-            if (r.fitFilesMissing > 0) ". ${r.fitFilesMissing} without a .fit file (no map or charts): ${r.fitProblem}" else ""
+        syncLine("Garmin", r.activitiesImported, r.fitFilesImported, r.wellnessDaysSaved, r.fitFilesMissing, r.fitProblem)
     }
 
     private suspend fun syncIntervals(): String = intervalsSync().let { r ->
         refreshAfterSync()
-        "intervals.icu: ${r.activitiesImported} imported, ${r.fitFilesImported} files, ${r.wellnessDaysSaved} wellness days" +
-            if (r.fitFilesMissing > 0) ". ${r.fitFilesMissing} without a .fit file (no map or charts): ${r.fitProblem}" else ""
+        syncLine("intervals.icu", r.activitiesImported, r.fitFilesImported, r.wellnessDaysSaved, r.fitFilesMissing, r.fitProblem)
     }
+
+    private fun syncLine(service: String, rides: Int, files: Int, days: Int, missing: Int, why: String?): String = listOfNotNull(
+        DaftStrings.t("kmp.sync.done", mapOf("service" to service, "rides" to rides, "files" to files, "days" to days), localeController.locale),
+        if (missing > 0) DaftStrings.t("kmp.sync.noFile", mapOf("n" to missing, "why" to why.orEmpty()), localeController.locale) else null,
+    ).joinToString(" ")
 
     /** A ride recorded here: the bike picked for it, the plan entry it did, and everything that counts it. */
     private suspend fun rideSaved(rideId: String) {
@@ -817,7 +833,16 @@ class RiderScope internal constructor(
         runCatching {
             Plan.matchRide(summary, repo.planEntries())?.let { repo.savePlanEntry(it.copy(rideId = rideId, updatedAt = nowMs(), dirty = true)) }
         }
+        runCatching { ridesKept().takeIf { it > 0 }?.let { store.trimActivityBlobs(it) } }
         refreshAfterSync()
+    }
+
+    /** How many of the rides recorded here keep their file; 0 is all of them. */
+    suspend fun ridesKept(): Int = store.kvGet(RIDES_KEPT_KV_KEY)?.toIntOrNull() ?: 0
+
+    suspend fun keepRides(n: Int) {
+        store.kvPut(RIDES_KEPT_KV_KEY, n.toString())
+        if (n > 0) store.trimActivityBlobs(n)
     }
 
     /** Synced rides, wellness and plan entries only reach Feed, Plan and Progress once they reload. */
@@ -892,6 +917,7 @@ class RiderScope internal constructor(
     }
 
     companion object {
+        const val RIDES_KEPT_KV_KEY: String = "daft.rides.kept"
         /** The power W′bal drains above, when a 3 + 12 min test set it apart from the FTP. */
         const val WBAL_CP_KV_KEY: String = "daft.rider.wbalCp"
         /** The web app's key for the same record; device-only, so it is never inside a backup. */

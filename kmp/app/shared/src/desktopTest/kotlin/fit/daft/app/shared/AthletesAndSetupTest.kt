@@ -264,7 +264,8 @@ class AthletesAndSetupTest {
         c1.riders.rename("default", "DJ")
         c1.riders.setAvatar("default", photo())
         val key = c1.rider.value!!.identity.publicKey()
-        c1.exportBackup("correct horse").getOrThrow()
+        c1.setBackupPassphrase("correct horse")
+        assertNotNull(c1.backupNow())
 
         val c2 = container(services("b", newDevice = true))
         assertEquals(FirstStart.WELCOME, c2.firstStart.value)

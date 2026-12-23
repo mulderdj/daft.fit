@@ -1,5 +1,7 @@
 package fit.daft.ui.designsystem
 
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.TimeInput
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,3 +78,32 @@ fun DaftDateField(
 }
 
 private const val DAY_MS: Long = 86_400_000L
+
+/** A time of day ([value] is `HH:MM`): a button that opens the clock. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DaftTimeField(label: String, value: String, onPick: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val colors = DaftThemeTokens.colors
+    var open by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { open = true },
+        enabled = enabled,
+        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
+        border = BorderStroke(1.dp, colors.borderControl),
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $value" },
+    ) { Text(value, color = if (enabled) colors.ink else colors.muted, maxLines = 1) }
+    if (open) {
+        val (h, m) = value.split(':').map { it.toIntOrNull() ?: 0 }.let { it[0] to it.getOrElse(1) { 0 } }
+        val clock = rememberTimePickerState(initialHour = h, initialMinute = m, is24Hour = true)
+        DaftDialog(
+            title = label,
+            onDismissRequest = { open = false },
+            confirmLabel = daftString("kmp.common.ok"),
+            onConfirm = {
+                open = false
+                onPick("${clock.hour.toString().padStart(2, '0')}:${clock.minute.toString().padStart(2, '0')}")
+            },
+            dismissLabel = daftString("common.cancel"),
+        ) { TimeInput(clock) }
+    }
+}

@@ -35,8 +35,8 @@ internal val VOICE_CHATTINESS: List<Int> = (0..3).toList()
 
 /**
  * Voice Coach settings, matching the Capacitor app's Settings > Ride voice block:
- * chattiness (4-way segmented), tone (dropdown of the 5 named tones + Preview),
- * voice (dropdown + preview icon) and auto-pause (dropdown).
+ * chattiness (4-way segmented), tone (dropdown of the 5 named tones + Preview) and
+ * voice (dropdown + preview icon).
  * Every change goes out as one [RideBehaviourState] through [onChange].
  */
 @Composable
@@ -56,14 +56,6 @@ fun VoiceCoachSettings(
     val voiceOptions = listOf(CoachVoiceOption("", daftString("kmp.voice.defaultVoice"))) + voices
     val toneLabelOf: (Int) -> String = { phrases.toneLabel(it) }
     val chatLabelOf: (Int) -> String = { phrases.chattinessLabel(it) }
-    val autoPauseLabels = mapOf(
-        "off" to daftString("common.off"),
-        "auto" to daftString("settings.autoPauseBy.auto"),
-        "power" to daftString("settings.autoPauseBy.power"),
-        "cadence" to daftString("settings.autoPauseBy.cadence"),
-        "speed" to daftString("settings.autoPauseBy.speed"),
-    )
-
     DaftCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(daftString("settings.voiceCoach"))
@@ -102,23 +94,6 @@ fun VoiceCoachSettings(
                 IconButton(onClick = preview) {
                     Icon(DaftIcons.PlayArrow, contentDescription = daftString("kmp.voice.previewVoice"), tint = colors.ink, modifier = Modifier.size(20.dp))
                 }
-            }
-
-            SettingRow(daftString("settings.autoPause")) {
-                DaftChipSelect(
-                    options = SettingsController.AUTO_PAUSE_MODES,
-                    selected = behaviour.autoPauseMode.takeIf { it in SettingsController.AUTO_PAUSE_MODES } ?: "auto",
-                    onSelect = { onChange(behaviour.copy(autoPauseMode = it)) },
-                    labelOf = { autoPauseLabels.getValue(it) },
-                    contentDescription = daftString("settings.autoPause"),
-                )
-            }
-            if (behaviour.autoPauseMode != "off") {
-                Text(
-                    daftString("settings.autoPauseHint.${behaviour.autoPauseMode}"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                )
             }
         }
     }

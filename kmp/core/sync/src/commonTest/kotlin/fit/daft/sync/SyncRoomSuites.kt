@@ -341,12 +341,14 @@ object SyncRoomSuites {
             val kv = InMemoryVaultKeyValue()
             kv.setItem("auuki:ftp", "265")
             val files = LinkedHashMap<String, ByteArray>()
+            var full = false
             val folder = object : BackupFolder {
                 override val kind: String = "mem"
                 override suspend fun label(): String = "mem"
                 override suspend fun ready(): Boolean = true
                 override suspend fun write(name: String, bytes: ByteArray) {
                     BackupFolder.requireValidName(name)
+                    check(!full) { "disk full" }
                     files[name] = bytes
                 }
                 override suspend fun list(): List<String> = files.keys.toList()
@@ -391,6 +393,16 @@ object SyncRoomSuites {
             assertEquals(ScheduledBackupCoordinator.KEEP, files.keys.count { "-${id.pubkey.take(8)}-" in it })
             assertTrue(fileName !in files.keys)
             assertTrue("daft-bob-00000000-2020-01-01-000000.daftbackup" in files.keys)
+            // The size and a failure are remembered for Settings; a good one clears the failure.
+            assertEquals(files.getValue(files.keys.last()).size.toString(), store.kvGet(ScheduledBackupCoordinator.LAST_SIZE_KV_KEY))
+            full = true
+            assertTrue(runCatching { coordinator.writeNow() }.isFailure)
+            assertEquals("disk full", store.kvGet(ScheduledBackupCoordinator.LAST_ERROR_KV_KEY))
+            full = false
+            now += 1_000L
+            coordinator.writeNow()
+            assertNull(store.kvGet(ScheduledBackupCoordinator.LAST_ERROR_KV_KEY))
+            assertTrue("before-restore" in assertNotNull(coordinator.keepBeforeRestore()))
             dbMgr.closeAll()
         } finally {
             env.cleanup()

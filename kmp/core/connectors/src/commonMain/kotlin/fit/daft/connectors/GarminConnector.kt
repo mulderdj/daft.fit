@@ -1,5 +1,6 @@
 package fit.daft.connectors
 
+import kotlin.math.ceil
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
 import fit.daft.fit.FitCrc
@@ -37,7 +38,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.math.floor
 import kotlin.math.round
 
 class GarminConnectorError(
@@ -412,8 +412,9 @@ object GarminMappers {
         val lastSyncAt = num(meta?.get("lastSyncAt"))?.toLong()
         val lastError = str(meta?.get("lastError"))
         val daysRemaining = expiresOn?.let {
-            val expMs = LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
-            floor((expMs - nowMs).toDouble() / DAY_MS.toDouble()).toInt()
+            // The key works through its last day, as the web app counts.
+            val expMs = LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() + DAY_MS - 1000L
+            ceil((expMs - nowMs).toDouble() / DAY_MS.toDouble()).toInt()
         }
         return when {
             revoked -> GarminStatus("revoked", false, daysRemaining, expiresOn, null, lastSyncAt, lastError ?: REVOKED_MESSAGE)

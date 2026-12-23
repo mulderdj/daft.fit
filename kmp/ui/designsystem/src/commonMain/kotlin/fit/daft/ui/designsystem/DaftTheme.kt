@@ -45,55 +45,22 @@ import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.LocalDaftLocale
 import org.jetbrains.compose.resources.Font
 
-private val DaftDarkColorScheme = darkColorScheme(
-    primary = DaftDefaultPalettes.Dark.accent,
-    onPrimary = DaftDefaultPalettes.Dark.onAccent,
-    background = DaftDefaultPalettes.Dark.bg,
-    onBackground = DaftDefaultPalettes.Dark.ink,
-    surface = DaftDefaultPalettes.Dark.surface,
-    onSurface = DaftDefaultPalettes.Dark.ink,
-    surfaceVariant = DaftDefaultPalettes.Dark.surface2,
-    onSurfaceVariant = DaftDefaultPalettes.Dark.muted,
-    outline = DaftDefaultPalettes.Dark.borderControl,
-    outlineVariant = DaftDefaultPalettes.Dark.line,
-    error = DaftDefaultPalettes.Dark.danger,
-    onError = DaftDefaultPalettes.Dark.onDanger,
-    tertiary = DaftDefaultPalettes.Dark.warn,
-    onTertiary = DaftDefaultPalettes.Dark.onWarn,
-)
-
-private val DaftLightColorScheme = lightColorScheme(
-    primary = DaftDefaultPalettes.Light.accent,
-    onPrimary = DaftDefaultPalettes.Light.onAccent,
-    background = DaftDefaultPalettes.Light.bg,
-    onBackground = DaftDefaultPalettes.Light.ink,
-    surface = DaftDefaultPalettes.Light.surface,
-    onSurface = DaftDefaultPalettes.Light.ink,
-    surfaceVariant = DaftDefaultPalettes.Light.surface2,
-    onSurfaceVariant = DaftDefaultPalettes.Light.muted,
-    outline = DaftDefaultPalettes.Light.borderControl,
-    outlineVariant = DaftDefaultPalettes.Light.line,
-    error = DaftDefaultPalettes.Light.danger,
-    onError = DaftDefaultPalettes.Light.onDanger,
-    tertiary = DaftDefaultPalettes.Light.warn,
-    onTertiary = DaftDefaultPalettes.Light.onWarn,
-)
-
-private val DaftOutdoorColorScheme = lightColorScheme(
-    primary = DaftDefaultPalettes.Outdoor.accent,
-    onPrimary = DaftDefaultPalettes.Outdoor.onAccent,
-    background = DaftDefaultPalettes.Outdoor.bg,
-    onBackground = DaftDefaultPalettes.Outdoor.ink,
-    surface = DaftDefaultPalettes.Outdoor.surface,
-    onSurface = DaftDefaultPalettes.Outdoor.ink,
-    surfaceVariant = DaftDefaultPalettes.Outdoor.surface2,
-    onSurfaceVariant = DaftDefaultPalettes.Outdoor.muted,
-    outline = DaftDefaultPalettes.Outdoor.borderControl,
-    outlineVariant = DaftDefaultPalettes.Outdoor.line,
-    error = DaftDefaultPalettes.Outdoor.danger,
-    onError = DaftDefaultPalettes.Outdoor.onDanger,
-    tertiary = DaftDefaultPalettes.Outdoor.warn,
-    onTertiary = DaftDefaultPalettes.Outdoor.onWarn,
+/** The Material roles of a palette's colours. */
+private fun colorSchemeOf(t: DaftColorTokens): ColorScheme = (if (t.isDark) darkColorScheme() else lightColorScheme()).copy(
+    primary = t.accent,
+    onPrimary = t.onAccent,
+    background = t.bg,
+    onBackground = t.ink,
+    surface = t.surface,
+    onSurface = t.ink,
+    surfaceVariant = t.surface2,
+    onSurfaceVariant = t.muted,
+    outline = t.borderControl,
+    outlineVariant = t.line,
+    error = t.danger,
+    onError = t.onDanger,
+    tertiary = t.warn,
+    onTertiary = t.onWarn,
 )
 
 /** Default Material You seed hex from `src/theme-material.js`. */
@@ -210,8 +177,10 @@ fun DaftTheme(
 @Composable
 fun DaftTheme(
     mode: DaftThemeMode = DaftThemeMode.DARK,
+    /** Colours made from this one, in place of the [palette]'s. */
     seedColor: Color? = null,
     locale: DaftLocale = DaftLocale.EN,
+    palette: DaftPalette = DaftPalette.DEFAULT,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -232,20 +201,10 @@ fun DaftTheme(
         null
     }
 
-    val colorScheme = dynamicScheme ?: when {
-        isOutdoor -> DaftOutdoorColorScheme
-        isDark -> DaftDarkColorScheme
-        else -> DaftLightColorScheme
+    val daftTokens = remember(dynamicScheme, isDark, isOutdoor, palette) {
+        dynamicScheme?.let { materialSchemeToDaftTokens(it, isDark) } ?: palette.tokens(isDark, isOutdoor)
     }
-
-    val daftTokens = remember(dynamicScheme, isDark, isOutdoor) {
-        when {
-            dynamicScheme != null -> materialSchemeToDaftTokens(dynamicScheme, isDark)
-            isOutdoor -> DaftDefaultPalettes.Outdoor
-            isDark -> DaftDefaultPalettes.Dark
-            else -> DaftDefaultPalettes.Light
-        }
-    }
+    val colorScheme = remember(dynamicScheme, daftTokens) { dynamicScheme ?: colorSchemeOf(daftTokens) }
 
     val zonePalette = if (isDark) DaftDefaultPalettes.DarkZones else DaftDefaultPalettes.LightZones
 

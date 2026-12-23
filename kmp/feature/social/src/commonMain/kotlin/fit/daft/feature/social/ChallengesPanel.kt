@@ -1,5 +1,6 @@
 package fit.daft.feature.social
 
+import fit.daft.ui.designsystem.DaftFold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -329,7 +330,7 @@ private fun Organisers(controller: ChallengesController, actions: ChallengeActio
                 }
             }
             Note(daftString(if (list.isEmpty()) "ch.clubs.none" else "ch.clubs.removeNote"))
-            Fold(daftString("ch.clubs.runOne")) {
+            DaftFold(daftString("ch.clubs.runOne")) {
                 var name by rememberSaveable { mutableStateOf("") }
                 var card by remember { mutableStateOf<Pair<String, String>?>(null) }
                 Field(name, { name = it.take(Challenges.TITLE_MAX_CHARS) }, daftString("ch.clubs.name"))
@@ -419,7 +420,7 @@ private fun AwardRow(controller: ChallengesController, a: KeptAward, picked: Lis
         ),
     )
     if (picked != null) DaftSwitchRow(daftString("ch.trophy.show"), a.award.id in picked, { controller.toggleTrophy(a.award.id, it) })
-    Fold(daftString("ch.details.title")) {
+    DaftFold(daftString("ch.details.title")) {
         Facts(
             proofFacts(p) + listOf(
                 daftString("ch.details.club") to

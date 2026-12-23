@@ -146,9 +146,13 @@ object StorageDatabaseSuite {
                 )
             }
 
+            // Files from Garmin don't count and are never dropped.
+            store.put(DaftStore.STORE_ACTIVITY, buildJsonObject { put("id", "garmin-1"); put("source", "garmin-fit"); put("createdAt", 1L) }, fitBlob = ByteArray(8))
+            assertEquals(DaftStore.FileUsage(recorded = 4, recordedBytes = 64, downloaded = 1, downloadedBytes = 8), store.fileUsage())
+
             val dropped = store.trimActivityBlobs(keepLatest = 2)
             assertEquals(2, dropped)
-            assertEquals(setOf("r3", "r4"), store.read(DaftStore.STORE_ACTIVITY).map { it["id"]!!.jsonPrimitive.content }.toSet())
+            assertEquals(setOf("r3", "r4", "garmin-1"), store.read(DaftStore.STORE_ACTIVITY).map { it["id"]!!.jsonPrimitive.content }.toSet())
             // Summaries are NEVER trimmed
             assertEquals(setOf("r1", "r2", "r3", "r4"), store.read(DaftStore.STORE_RIDE_SUMMARIES).map { it["id"]!!.jsonPrimitive.content }.toSet())
         } finally {

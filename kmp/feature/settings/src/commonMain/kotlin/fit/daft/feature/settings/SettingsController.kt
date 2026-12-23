@@ -1,5 +1,15 @@
 package fit.daft.feature.settings
 
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonNull
+import fit.daft.storage.vault.KeyVaultError
+import fit.daft.connectors.IntervalsMappers
+import fit.daft.connectors.GarminMappers
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.ui.designsystem.DaftPalette
+import fit.daft.sync.background.ScheduledBackupCoordinator
+import fit.daft.sync.background.NotifySettings
+import fit.daft.sync.background.NotifyPermission
 import fit.daft.domain.fuelling.Fuelling
 import fit.daft.domain.partner.PartnerMode
 import fit.daft.sync.background.NotifyStore
@@ -7,9 +17,6 @@ import fit.daft.ui.designsystem.DaftUnits
 import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.ai.coach.CoachContract
 import fit.daft.protocol.ProtocolValidation
-import fit.daft.protocol.ShareEndpoints
-import fit.daft.protocol.SharePrivacy
-import fit.daft.protocol.ShareSettings
 import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.crypto.Nip19
 import fit.daft.protocol.crypto.Nip49
@@ -18,7 +25,6 @@ import fit.daft.storage.vault.ConnectorVault
 import fit.daft.storage.vault.VaultKeyValue
 import fit.daft.sync.background.BackgroundSettingsStore
 import fit.daft.sync.identity.DaftIdentityManager
-import fit.daft.sync.relay.SharingController
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
@@ -29,11 +35,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -54,7 +58,6 @@ class SettingsController(
     private val vaultStorage: VaultKeyValue,
     private val identityManager: DaftIdentityManager,
     private val connectorVault: ConnectorVault,
-    private val sharingController: SharingController,
     private val backgroundSettingsStore: BackgroundSettingsStore,
     private val localeController: DaftLocaleController,
     private val riderId: String = "default",
@@ -66,10 +69,16 @@ class SettingsController(
     private val actionScope: CoroutineScope? = null,
     private val aiGrantStore: AiAccessGrantStore? = null,
     private val exportLogN: Int = Nip49.DEFAULT_LOG_N,
-    private val onThemeChanged: ((DaftThemeMode, Long) -> Unit)? = null,
+    private val onThemeChanged: ((DaftThemeMode, DaftPalette, Long) -> Unit)? = null,
     private val onPowerMatchChanged: ((Boolean) -> Unit)? = null,
     private val onRideBehaviourChanged: ((RideBehaviourState) -> Unit)? = null,
     private val onProfileChanged: ((RiderProfileState) -> Unit)? = null,
+    private val notifyPermission: () -> NotifyPermission = { NotifyPermission.UNSUPPORTED },
+    private val askNotifyPermission: suspend () -> Unit = {},
+    /** The interval or the reminder's time changed: a platform that planned the next run plans it again. */
+    private val onBackgroundChanged: () -> Unit = {},
+    private val runsWhenClosed: Boolean = false,
+    private val nowMs: () -> Long = { CryptoPrimitives.currentEpochSeconds() * 1000L },
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -80,24 +89,29 @@ class SettingsController(
     private val _state = MutableStateFlow(SettingsUiState(isLoading = true))
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
-    private var shareSettingsCache: ShareSettings = SharePrivacy.defaultShareSettings()
-
     /** Distances in the gear editor are typed in the rider's units. */
     private val units: DaftUnits get() = DaftUnits.of(_state.value.rideBehaviour.units)
 
     private val notifyStore = NotifyStore(vaultStorage)
 
+    private fun tr(key: String, params: Map<String, Any?> = emptyMap()): String = DaftStrings.t(key, params, localeController.locale)
+
+    private fun say(key: String, params: Map<String, Any?> = emptyMap()) =
+        _state.update { it.copy(statusMessage = tr(key, params), errorMessage = null) }
+
+    private fun fail(key: String) = _state.update { it.copy(errorMessage = tr(key)) }
+
     /**
      * The notifications switch of the rider's background jobs. Earlier versions wrote it where no job
      * read it: a rider who had turned it off there gets that choice now.
      */
-    private suspend fun notificationsOn(): Boolean {
+    private suspend fun notifySettings(): NotifySettings {
         val old = store.kvGet(NOTIFICATIONS_KV_KEY)
         if (old != null) {
             if (old == "false") notifyStore.setSettings(notifyStore.settings().copy(on = false))
             store.kvDelete(NOTIFICATIONS_KV_KEY)
         }
-        return notifyStore.settings().on
+        return notifyStore.settings()
     }
 
     suspend fun load() {
@@ -111,26 +125,8 @@ class SettingsController(
         val quarantined = allVaultKeys.filter { it.contains(".unopened.") }
         val replacedCount = allVaultKeys.count { it.contains(".replaced.") }
 
-        val endpoints = sharingController.getEndpoints()
         val bg = backgroundSettingsStore.getSettings()
-        val garminMeta = connectorVault.getMeta("garmin")
-        val intervalsMeta = connectorVault.getMeta("intervals")
-        val garminStatus = ConnectorUiStatus(
-            connected = garminMeta?.get("hasSecret")?.jsonPrimitive?.booleanOrNull == true,
-            stateLabel = if (garminMeta?.get("hasSecret")?.jsonPrimitive?.booleanOrNull == true) "Connected" else "Disconnected",
-            lastSyncAt = garminMeta?.get("lastSyncAt")?.jsonPrimitive?.longOrNull,
-            lastError = garminMeta?.get("lastError")?.jsonPrimitive?.contentOrNull,
-            history = garminHistory(),
-        )
-        val intervalsTwoWay = store.kvGet(INTERVALS_TWO_WAY_KV_KEY)?.toBooleanStrictOrNull() ?: true
-        val intervalsStatus = ConnectorUiStatus(
-            connected = intervalsMeta?.get("hasSecret")?.jsonPrimitive?.booleanOrNull == true,
-            stateLabel = if (intervalsMeta?.get("hasSecret")?.jsonPrimitive?.booleanOrNull == true) "Connected" else "Disconnected",
-            athleteId = intervalsMeta?.get("athleteId")?.jsonPrimitive?.contentOrNull.orEmpty(),
-            lastSyncAt = intervalsMeta?.get("lastSyncAt")?.jsonPrimitive?.longOrNull,
-            lastError = intervalsMeta?.get("lastError")?.jsonPrimitive?.contentOrNull,
-            twoWayPlanSync = intervalsTwoWay,
-        )
+        val twoWay = store.kvGet(INTERVALS_TWO_WAY_KV_KEY)?.toBooleanStrictOrNull() ?: true
 
         val profile = RiderProfileState(
             riderId = riderId,
@@ -154,12 +150,16 @@ class SettingsController(
             partnerMode = PartnerMode.fromWire(store.kvGet(PARTNER_MODE_KV_KEY)).wireName,
             partnerSpeedKmh = store.kvGet(PARTNER_SPEED_KV_KEY)?.toDoubleOrNull() ?: 25.0,
             fuelReminderMin = store.kvGet(FUEL_REMINDER_KV_KEY)?.toIntOrNull()?.takeIf { it in Fuelling.REMINDER_INTERVALS } ?: 0,
+            soundVolume = store.kvGet(VOLUME_KV_KEY)?.toIntOrNull()?.coerceIn(0, 100) ?: 0,
+            autoStart = store.kvGet(AUTO_START_KV_KEY)?.toBooleanStrictOrNull() ?: true,
+            autoPauseKmh = store.kvGet(AUTO_PAUSE_KMH_KV_KEY)?.toDoubleOrNull() ?: 3.0,
+            speedFrom = store.kvGet(SPEED_FROM_KV_KEY)?.takeIf { it == "speed" } ?: "power",
         )
         val backup = BackupScheduleState(
-            enabled = store.kvGet(BACKUP_ON_KV_KEY)?.toBooleanStrictOrNull() ?: true,
-            intervalHours = store.kvGet(BACKUP_INTERVAL_KV_KEY)?.toIntOrNull() ?: 24,
-            folderLabel = store.kvGet(BACKUP_FOLDER_KV_KEY),
+            every = backupEvery(store),
             lastBackupAt = store.kvGet(BACKUP_LAST_KV_KEY)?.toLongOrNull(),
+            lastSize = store.kvGet(ScheduledBackupCoordinator.LAST_SIZE_KV_KEY)?.toLongOrNull(),
+            lastError = store.kvGet(ScheduledBackupCoordinator.LAST_ERROR_KV_KEY)?.ifBlank { null },
         )
         val savedLocale = store.kvGet(LOCALE_KV_KEY)?.let { DaftLocale.normalize(it) } ?: localeController.locale
         localeController.select(savedLocale)
@@ -168,7 +168,8 @@ class SettingsController(
             DaftThemeMode.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
         } ?: _state.value.themeMode
         val savedSeed = store.kvGet(SEED_COLOR_KV_KEY)?.toLongOrNull() ?: _state.value.seedColorArgb
-        val notifications = notificationsOn()
+        val palette = loadPalette(store)
+        val notify = notifySettings()
         val mapBasemap = loadMapBasemap(store)
 
         val aiAvailable = aiGrantStore?.isAvailable == true
@@ -186,22 +187,21 @@ class SettingsController(
                 replacedArchiveCount = replacedCount,
                 exportedNcryptsec = null,
                 backup = backup,
-                garmin = garminStatus,
-                intervals = intervalsStatus,
+                garmin = garminStatus(it.garmin),
+                intervals = intervalsStatus(it.intervals).copy(twoWayPlanSync = twoWay),
                 aiAccessAvailable = aiAvailable,
                 aiGrants = aiGrants,
                 oneTimeAiToken = null,
-                relays = endpoints.relays,
-                blossomServers = endpoints.blossom,
-                onlyMyHosts = endpoints.onlyMyHosts,
-                peerRelaysEnabled = endpoints.peerRelays,
-                shareSettings = shareSettingsCache,
                 bgSettings = bg,
-                notificationsEnabled = notifications,
+                notify = notify,
+                notifyPermission = notifyPermission(),
+                lastBackgroundRun = backgroundSettingsStore.getLastRun(),
+                runsWhenClosed = runsWhenClosed,
                 profile = profile,
                 rideBehaviour = rideBehaviour,
                 locale = savedLocale,
                 themeMode = savedTheme,
+                palette = palette,
                 seedColorArgb = savedSeed,
                 mapBasemap = mapBasemap,
             )
@@ -225,17 +225,11 @@ class SettingsController(
             SettingsIntent.OpenRecoverDialog -> _state.update { it.copy(showRecoverDialog = true) }
             SettingsIntent.DismissRecoverDialog -> _state.update { it.copy(showRecoverDialog = false) }
             is SettingsIntent.ConfirmRecoverAccount -> recoverAccount(intent.ncryptsec, intent.passphrase)
-            is SettingsIntent.UpdateBackupSchedule -> {
-                store.kvPut(BACKUP_ON_KV_KEY, intent.enabled.toString())
-                store.kvPut(BACKUP_INTERVAL_KV_KEY, intent.intervalHours.coerceIn(1, 168).toString())
-                _state.update {
-                    it.copy(
-                        backup = it.backup.copy(enabled = intent.enabled, intervalHours = intent.intervalHours.coerceIn(1, 168)),
-                        statusMessage = "Backup schedule saved",
-                    )
-                }
+            is SettingsIntent.SetBackupEvery -> {
+                store.kvPut(BACKUP_ON_KV_KEY, (intent.every != "off").toString())
+                if (intent.every != "off") store.kvPut(BACKUP_INTERVAL_KV_KEY, if (intent.every == "daily") "24" else "168")
+                _state.update { it.copy(backup = it.backup.copy(every = intent.every)) }
             }
-
 
             is SettingsIntent.SaveGarminCredentials -> {
                 saveGarminCredentials(intent.apiKey, intent.expiresOn)
@@ -243,9 +237,8 @@ class SettingsController(
             }
             SettingsIntent.ClearGarminCredentials -> {
                 connectorVault.wipeCredentials("garmin")
-                _state.update {
-                    it.copy(garmin = ConnectorUiStatus(connected = false, stateLabel = "Disconnected"), statusMessage = "Garmin disconnected")
-                }
+                _state.update { it.copy(garmin = garminStatus()) }
+                say("kmp.settings.disconnected", mapOf("service" to "Garmin"))
             }
             SettingsIntent.SyncGarminNow -> runGarminSync()
             is SettingsIntent.GetGarminHistory -> {
@@ -263,9 +256,8 @@ class SettingsController(
             }
             SettingsIntent.ClearIntervalsCredentials -> {
                 connectorVault.wipeCredentials("intervals")
-                _state.update {
-                    it.copy(intervals = ConnectorUiStatus(connected = false, stateLabel = "Disconnected"), statusMessage = "intervals.icu disconnected")
-                }
+                _state.update { it.copy(intervals = intervalsStatus().copy(twoWayPlanSync = it.intervals.twoWayPlanSync)) }
+                say("kmp.settings.disconnected", mapOf("service" to "intervals.icu"))
             }
             SettingsIntent.SyncIntervalsNow -> runIntervalsSync()
             is SettingsIntent.ToggleIntervalsTwoWayPlanSync -> {
@@ -279,34 +271,22 @@ class SettingsController(
             SettingsIntent.DismissOneTimeAiToken -> _state.update { it.copy(oneTimeAiToken = null, showCreateAiGrantDialog = false) }
             is SettingsIntent.RevokeAiGrant -> revokeAiGrant(intent.id)
 
-            is SettingsIntent.AddRelay -> updateEndpoints { it.copy(relays = (it.relays + intent.url.trim()).filter { u -> u.isNotBlank() }.distinct()) }
-            is SettingsIntent.RemoveRelay -> updateEndpoints { it.copy(relays = it.relays.filterNot { u -> u == intent.url }) }
-            is SettingsIntent.AddBlossomServer -> updateEndpoints { it.copy(blossom = (it.blossom + intent.url.trim()).filter { u -> u.isNotBlank() }.distinct()) }
-            is SettingsIntent.RemoveBlossomServer -> updateEndpoints { it.copy(blossom = it.blossom.filterNot { u -> u == intent.url }) }
-            is SettingsIntent.SetOnlyMyHosts -> updateEndpoints { it.copy(onlyMyHosts = intent.enabled) }
-            is SettingsIntent.SetPeerRelaysEnabled -> updateEndpoints { it.copy(peerRelays = intent.enabled) }
-            is SettingsIntent.AddPrivacyZone -> {
-                val nextZones = (shareSettingsCache.zones + intent.zone).take(SharePrivacy.SHARE_MAX_ZONES)
-                shareSettingsCache = shareSettingsCache.copy(zones = nextZones)
-                _state.update { it.copy(shareSettings = shareSettingsCache, statusMessage = "Privacy zone added") }
-            }
-            is SettingsIntent.RemovePrivacyZone -> {
-                val nextZones = shareSettingsCache.zones.filterIndexed { i, _ -> i != intent.index }
-                shareSettingsCache = shareSettingsCache.copy(zones = nextZones)
-                _state.update { it.copy(shareSettings = shareSettingsCache) }
-            }
-            is SettingsIntent.UpdateShareSettings -> {
-                shareSettingsCache = SharePrivacy.normalizeShareSettings(intent.settings)
-                _state.update { it.copy(shareSettings = shareSettingsCache, statusMessage = "Share privacy updated") }
-            }
             is SettingsIntent.UpdateBackgroundSettings -> {
                 val saved = backgroundSettingsStore.setSettings(intent.settings)
-                _state.update { it.copy(bgSettings = saved, statusMessage = "Background settings saved") }
+                _state.update { it.copy(bgSettings = saved) }
+                onBackgroundChanged()
             }
-            is SettingsIntent.SetNotificationsEnabled -> {
-                notifyStore.setSettings(notifyStore.settings().copy(on = intent.enabled))
-                _state.update { it.copy(notificationsEnabled = intent.enabled) }
+            is SettingsIntent.UpdateNotifications -> {
+                val before = _state.value.notify
+                notifyStore.setSettings(intent.settings)
+                val saved = notifyStore.settings()
+                _state.update { it.copy(notify = saved) }
+                onBackgroundChanged()
+                // Switched on: the platform asks the first time.
+                val turnedOn = saved.on && (!before.on || saved.kinds.any { (kind, on) -> on && before.kinds[kind] == false })
+                if (turnedOn && notifyPermission() != NotifyPermission.GRANTED) allowNotifications()
             }
+            SettingsIntent.AllowNotifications -> allowNotifications()
 
             is SettingsIntent.SaveProfile -> saveProfile(intent.profile)
             is SettingsIntent.UpdateRideBehaviour -> saveRideBehaviour(intent.behaviour)
@@ -314,12 +294,17 @@ class SettingsController(
             is SettingsIntent.SelectThemeMode -> {
                 store.kvPut(THEME_MODE_KV_KEY, intent.mode.name)
                 _state.update { it.copy(themeMode = intent.mode) }
-                onThemeChanged?.invoke(intent.mode, _state.value.seedColorArgb)
+                onThemeChanged?.invoke(intent.mode, _state.value.palette, _state.value.seedColorArgb)
+            }
+            is SettingsIntent.SelectPalette -> {
+                store.kvPut(PALETTE_KV_KEY, intent.palette.id)
+                _state.update { it.copy(palette = intent.palette) }
+                onThemeChanged?.invoke(_state.value.themeMode, intent.palette, _state.value.seedColorArgb)
             }
             is SettingsIntent.SelectSeedColor -> {
                 store.kvPut(SEED_COLOR_KV_KEY, intent.argb.toString())
                 _state.update { it.copy(seedColorArgb = intent.argb) }
-                onThemeChanged?.invoke(_state.value.themeMode, intent.argb)
+                onThemeChanged?.invoke(_state.value.themeMode, _state.value.palette, intent.argb)
             }
             is SettingsIntent.UpdateMapBasemap -> {
                 val m = intent.basemap
@@ -334,81 +319,104 @@ class SettingsController(
 
     private fun exportNcryptsec(passphrase: String) {
         if (passphrase.isEmpty()) {
-            _state.update { it.copy(errorMessage = "Enter a passphrase to encrypt your key") }
+            fail("kmp.settings.needPassphrase")
             return
         }
         runCatching { identityManager.exportBackup(passphrase, logN = exportLogN) }
             .onSuccess { ncryptsec ->
-                _state.update { it.copy(exportedNcryptsec = ncryptsec, errorMessage = null, statusMessage = "Encrypted key ready — store safely") }
+                _state.update { it.copy(exportedNcryptsec = ncryptsec) }
+                say("kmp.settings.keyReady")
             }
-            .onFailure { t ->
-                _state.update { it.copy(errorMessage = t.message ?: "Failed to export encrypted key") }
-            }
+            .onFailure { fail("kmp.settings.keyExportFailed") }
     }
 
     private suspend fun recoverAccount(ncryptsec: String, passphrase: String) {
         if (ncryptsec.isBlank() || passphrase.isEmpty()) {
-            _state.update { it.copy(errorMessage = "Provide both ncryptsec1 key and passphrase") }
+            fail("kmp.settings.needKeyAndPassphrase")
             return
         }
         runCatching {
             val imported = identityManager.importBackup(ncryptsec.trim(), passphrase, maxLogNOverride = exportLogN.coerceAtLeast(Nip49.MAX_LOG_N))
             imported.wipe()
         }.onSuccess {
-            _state.update { it.copy(showRecoverDialog = false, statusMessage = "Account recovered; previous key archived") }
+            _state.update { it.copy(showRecoverDialog = false) }
             load()
+            say("kmp.settings.recovered")
         }.onFailure { t ->
-            _state.update { it.copy(errorMessage = t.message ?: "Failed to recover account") }
+            fail(if (t is KeyVaultError) "rider.vaultUnavailable" else "welcome.mismatch")
         }
     }
 
     private suspend fun saveGarminCredentials(apiKey: String, expiresOn: String?) {
         val clean = apiKey.trim()
         if (clean.isEmpty()) {
-            _state.update { it.copy(errorMessage = "Enter a Garmin Personal API key") }
+            fail("kmp.settings.needApiKey")
             return
         }
         runCatching {
             val secrets = buildJsonObject { put("apiKey", clean) }
             val meta = buildJsonObject {
-                expiresOn?.takeIf { it.isNotBlank() }?.let { put("expiresOn", it) }
+                put("expiresOn", expiresOn?.takeIf { it.isNotBlank() })
+                newKey()
             }
             connectorVault.saveCredentials("garmin", secrets, meta)
         }.onSuccess {
-            _state.update {
-                it.copy(
-                    garmin = it.garmin.copy(connected = true, stateLabel = "Connected", lastError = null),
-                    errorMessage = null,
-                    statusMessage = "Garmin credentials sealed",
-                )
-            }
+            _state.update { it.copy(garmin = garminStatus(it.garmin)) }
+            say("kmp.settings.keySaved", mapOf("service" to "Garmin"))
         }.onFailure { t ->
-            _state.update { it.copy(errorMessage = t.message ?: "Failed to seal Garmin credentials") }
+            fail("kmp.settings.sealFailed")
         }
     }
 
     private suspend fun saveIntervalsCredentials(apiKey: String, athleteId: String) {
         val clean = apiKey.trim()
         if (clean.isEmpty()) {
-            _state.update { it.copy(errorMessage = "Enter an intervals.icu API key") }
+            fail("kmp.settings.needApiKey")
             return
         }
         val cleanAthlete = athleteId.trim().ifBlank { "0" }
         runCatching {
             val secrets = buildJsonObject { put("apiKey", clean) }
-            val meta = buildJsonObject { put("athleteId", cleanAthlete) }
+            val meta = buildJsonObject {
+                put("athleteId", cleanAthlete)
+                newKey()
+            }
             connectorVault.saveCredentials("intervals", secrets, meta)
         }.onSuccess {
-            _state.update {
-                it.copy(
-                    intervals = it.intervals.copy(connected = true, stateLabel = "Connected", athleteId = cleanAthlete, lastError = null),
-                    errorMessage = null,
-                    statusMessage = "intervals.icu credentials sealed",
-                )
-            }
+            _state.update { it.copy(intervals = intervalsStatus(it.intervals)) }
+            say("kmp.settings.keySaved", mapOf("service" to "intervals.icu"))
         }.onFailure { t ->
-            _state.update { it.copy(errorMessage = t.message ?: "Failed to seal intervals.icu credentials") }
+            fail("kmp.settings.sealFailed")
         }
+    }
+
+    /** A key just typed in starts clean: what the old one ran into no longer counts. */
+    private fun JsonObjectBuilder.newKey() {
+        put("revoked", false)
+        put("lastError", JsonNull)
+        put("rateLimitedUntil", JsonNull)
+    }
+
+    /** The connection as the vault's metadata has it; what is only in the screen ([now]) stays. */
+    private fun garminStatus(now: ConnectorUiStatus = ConnectorUiStatus()): ConnectorUiStatus {
+        val s = GarminMappers.computeStatus(connectorVault.getMeta("garmin"), nowMs())
+        return now.copy(
+            connected = s.connected, state = s.state, expiresOn = s.expiresOn, daysRemaining = s.daysRemaining,
+            retryAt = s.rateLimitedUntil, lastSyncAt = s.lastSyncAt, lastError = s.lastError, history = garminHistory(),
+        )
+    }
+
+    private fun intervalsStatus(now: ConnectorUiStatus = ConnectorUiStatus()): ConnectorUiStatus {
+        val s = IntervalsMappers.computeStatus(connectorVault.getMeta("intervals"), nowMs())
+        return now.copy(
+            connected = s.connected, state = s.state, athleteId = s.athleteId,
+            retryAt = s.rateLimitedUntil, lastSyncAt = s.lastSyncAt, lastError = s.lastError,
+        )
+    }
+
+    private suspend fun allowNotifications() {
+        askNotifyPermission()
+        _state.update { it.copy(notifyPermission = notifyPermission()) }
     }
 
     /** Garmin history fields from the connector's metadata. */
@@ -431,9 +439,9 @@ class SettingsController(
         }
         _state.update { it.copy(garmin = it.garmin.copy(syncing = true)) }
         action().onSuccess { msg ->
-            _state.update { it.copy(garmin = it.garmin.copy(syncing = false, lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L, lastError = null, lastResult = msg, history = garminHistory()), statusMessage = msg) }
+            _state.update { it.copy(garmin = garminStatus(it.garmin).copy(syncing = false, lastSyncAt = nowMs(), lastError = null, lastResult = msg), statusMessage = msg) }
         }.onFailure { t ->
-            _state.update { it.copy(garmin = it.garmin.copy(syncing = false, lastError = t.message ?: "Sync failed", lastResult = null, history = garminHistory()), errorMessage = t.message) }
+            _state.update { it.copy(garmin = garminStatus(it.garmin).copy(syncing = false, lastError = t.message ?: tr("kmp.settings.syncFailed"), lastResult = null), errorMessage = t.message) }
         }
     }
 
@@ -444,15 +452,15 @@ class SettingsController(
         }
         _state.update { it.copy(intervals = it.intervals.copy(syncing = true)) }
         action().onSuccess { msg ->
-            _state.update { it.copy(intervals = it.intervals.copy(syncing = false, lastSyncAt = CryptoPrimitives.currentEpochSeconds() * 1000L, lastError = null, lastResult = msg), statusMessage = msg) }
+            _state.update { it.copy(intervals = intervalsStatus(it.intervals).copy(syncing = false, lastSyncAt = nowMs(), lastError = null, lastResult = msg), statusMessage = msg) }
         }.onFailure { t ->
-            _state.update { it.copy(intervals = it.intervals.copy(syncing = false, lastError = t.message ?: "Sync failed", lastResult = null), errorMessage = t.message) }
+            _state.update { it.copy(intervals = intervalsStatus(it.intervals).copy(syncing = false, lastError = t.message ?: tr("kmp.settings.syncFailed"), lastResult = null), errorMessage = t.message) }
         }
     }
 
     private fun createAiGrant(name: String, scopes: List<String>) {
         val store = aiGrantStore ?: run {
-            _state.update { it.copy(errorMessage = "Local AI access is only available on Desktop") }
+            fail("kmp.settings.aiDesktopOnly")
             return
         }
         val cleanScopes = scopes.filter { it in CoachContract.SCOPES }
@@ -464,12 +472,12 @@ class SettingsController(
                         oneTimeAiToken = created.oneTimeToken,
                         showCreateAiGrantDialog = true,
                         errorMessage = null,
-                        statusMessage = "AI grant created — copy token now",
+                        statusMessage = tr("kmp.settings.aiCreated"),
                     )
                 }
             }
             .onFailure { t ->
-                _state.update { it.copy(errorMessage = t.message ?: "Failed to create AI grant") }
+                _state.update { it.copy(errorMessage = t.message ?: tr("kmp.settings.aiFailed")) }
             }
     }
 
@@ -480,19 +488,7 @@ class SettingsController(
             it.copy(
                 aiGrants = store.list(riderId),
                 oneTimeAiToken = null,
-                statusMessage = "AI grant revoked",
-            )
-        }
-    }
-
-    private fun updateEndpoints(transform: (ShareEndpoints) -> ShareEndpoints) {
-        val next = sharingController.setEndpoints(transform(sharingController.getEndpoints()))
-        _state.update {
-            it.copy(
-                relays = next.relays,
-                blossomServers = next.blossom,
-                onlyMyHosts = next.onlyMyHosts,
-                peerRelaysEnabled = next.peerRelays,
+                statusMessage = tr("kmp.settings.aiRevoked"),
             )
         }
     }
@@ -505,18 +501,12 @@ class SettingsController(
         kvPutOrDelete(LTHR_RUNNING_KV_KEY, profile.lthrRunning?.coerceIn(60, 230))
         store.kvPut(MAX_HR_KV_KEY, profile.maxHr.coerceIn(80, 250).toString())
         kvPutOrDelete(RUN_PACE_KV_KEY, profile.runningThresholdPaceSec?.coerceIn(120, 900))
-        _state.update { it.copy(profile = profile, statusMessage = "Rider profile saved") }
+        _state.update { it.copy(profile = profile, statusMessage = tr("kmp.settings.profileSaved")) }
         onProfileChanged?.invoke(profile)
     }
 
     private suspend fun kvPutOrDelete(key: String, value: Int?) {
         if (value != null) store.kvPut(key, value.toString()) else store.kvDelete(key)
-    }
-
-    /** Mirrors the rider's share settings (edited in the You tab's Privacy editor) without a status message. */
-    fun setShareSettingsSnapshot(settings: ShareSettings) {
-        shareSettingsCache = SharePrivacy.normalizeShareSettings(settings)
-        _state.update { it.copy(shareSettings = shareSettingsCache) }
     }
 
     private suspend fun saveRideBehaviour(b: RideBehaviourState) {
@@ -527,6 +517,8 @@ class SettingsController(
             units = if (b.units == "imperial") "imperial" else "metric",
             voiceEngine = b.voiceEngine.takeIf { it in VOICE_ENGINES } ?: "device",
             partnerSpeedKmh = b.partnerSpeedKmh.coerceIn(5.0, 80.0),
+            soundVolume = b.soundVolume.coerceIn(0, 100),
+            autoPauseKmh = b.autoPauseKmh.coerceIn(0.0, 30.0),
         )
         val powerMatchChanged = norm.powerMatchEnabled != _state.value.rideBehaviour.powerMatchEnabled
         // Power Match has one switch (Devices); only write it here when a caller really changed it,
@@ -541,6 +533,10 @@ class SettingsController(
         store.kvPut(PARTNER_MODE_KV_KEY, norm.partnerMode)
         store.kvPut(PARTNER_SPEED_KV_KEY, norm.partnerSpeedKmh.toString())
         store.kvPut(FUEL_REMINDER_KV_KEY, norm.fuelReminderMin.toString())
+        store.kvPut(VOLUME_KV_KEY, norm.soundVolume.toString())
+        store.kvPut(AUTO_START_KV_KEY, norm.autoStart.toString())
+        store.kvPut(AUTO_PAUSE_KMH_KV_KEY, norm.autoPauseKmh.toString())
+        store.kvPut(SPEED_FROM_KV_KEY, norm.speedFrom)
         _state.update { it.copy(rideBehaviour = norm, statusMessage = null) }
         if (powerMatchChanged) onPowerMatchChanged?.invoke(norm.powerMatchEnabled)
         onRideBehaviourChanged?.invoke(norm)
@@ -565,6 +561,10 @@ class SettingsController(
         const val PARTNER_SPEED_KV_KEY = "daft.partner.speed"
         const val FUEL_REMINDER_KV_KEY = "daft.ride.fuelReminder"
         const val AUTO_PAUSE_KV_KEY = "daft.ride.autoPause"
+        const val VOLUME_KV_KEY = "daft.ride.volume"
+        const val AUTO_START_KV_KEY = "daft.ride.autoStart"
+        const val AUTO_PAUSE_KMH_KV_KEY = "daft.ride.autoPauseKmh"
+        const val SPEED_FROM_KV_KEY = "daft.ride.speedFrom"
         const val VOICE_TONE_KV_KEY = "daft.voice.tone"
         const val VOICE_CHAT_KV_KEY = "daft.voice.chattiness"
         const val VOICE_ENGINE_KV_KEY = "daft.voice.engine"
@@ -575,7 +575,12 @@ class SettingsController(
         const val UNITS_KV_KEY = "daft.ui.units"
         const val LOCALE_KV_KEY = "daft.ui.locale"
         const val THEME_MODE_KV_KEY = "daft.ui.themeMode"
+        const val PALETTE_KV_KEY = "daft.ui.palette"
         const val SEED_COLOR_KV_KEY = "daft.ui.seedColor"
+
+        /** The rider's palette. Earlier versions had only the seed colour, so a stored one means Material You. */
+        suspend fun loadPalette(store: DaftStore): DaftPalette = DaftPalette.of(store.kvGet(PALETTE_KV_KEY))
+            ?: if (store.kvGet(SEED_COLOR_KV_KEY) != null) DaftPalette.MATERIAL else DaftPalette.DEFAULT
         const val MAP_STYLE_KV_KEY = "daft.ui.mapStyle"
         const val MAP_TONE_KV_KEY = "daft.ui.mapTone"
         /** One JSON setting with a key per map provider, like the Capacitor app's mapApiKey. Never logged. */
@@ -589,20 +594,26 @@ class SettingsController(
             keys = store.kvGet(MAP_KEYS_KV_KEY).orEmpty(),
             customUrl = store.kvGet(MAP_CUSTOM_URL_KV_KEY).orEmpty(),
         )
+        /** `off`, `daily` or `weekly` (also without a choice yet). */
+        suspend fun backupEvery(store: DaftStore): String = when {
+            store.kvGet(BACKUP_ON_KV_KEY) == "false" -> "off"
+            (store.kvGet(BACKUP_INTERVAL_KV_KEY)?.toIntOrNull() ?: 168) < 168 -> "daily"
+            else -> "weekly"
+        }
+
         const val BACKUP_ON_KV_KEY = "daft.backup.enabled"
         const val BACKUP_INTERVAL_KV_KEY = "daft.backup.intervalH"
-        const val BACKUP_FOLDER_KV_KEY = "daft.backup.folderLabel"
         const val BACKUP_LAST_KV_KEY = "daft.backup.lastAt"
         const val INTERVALS_TWO_WAY_KV_KEY = "daft.intervals.twoWayPlanSync"
         const val NOTIFICATIONS_KV_KEY = "daft.notifications.enabled"
 
         val SEED_COLOR_PRESETS: List<Pair<String, Long>> = listOf(
-            "Teal" to 0xFF006874L,
-            "Cyan" to 0xFF0E7490L,
-            "Emerald" to 0xFF047857L,
-            "Amber" to 0xFFB45309L,
-            "Crimson" to 0xFFB91C1CL,
-            "Indigo" to 0xFF4338CAL,
+            "kmp.colour.teal" to 0xFF006874L,
+            "kmp.colour.cyan" to 0xFF0E7490L,
+            "kmp.colour.emerald" to 0xFF047857L,
+            "kmp.colour.amber" to 0xFFB45309L,
+            "kmp.colour.crimson" to 0xFFB91C1CL,
+            "kmp.colour.indigo" to 0xFF4338CAL,
         )
     }
 }

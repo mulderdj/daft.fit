@@ -1,7 +1,7 @@
 package fit.daft.feature.settings
 
-import fit.daft.protocol.PrivacyZone
-import fit.daft.protocol.ShareSettings
+import fit.daft.ui.designsystem.DaftPalette
+import fit.daft.sync.background.NotifySettings
 import fit.daft.sync.background.BgSettings
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
@@ -19,7 +19,8 @@ sealed interface SettingsIntent {
     data object OpenRecoverDialog : SettingsIntent
     data object DismissRecoverDialog : SettingsIntent
     data class ConfirmRecoverAccount(val ncryptsec: String, val passphrase: String) : SettingsIntent
-    data class UpdateBackupSchedule(val enabled: Boolean, val intervalHours: Int) : SettingsIntent
+    /** `off`, `daily` or `weekly`. */
+    data class SetBackupEvery(val every: String) : SettingsIntent
 
     // Connectors & AI
     /** [thenSync]: Sync now was pressed with a key still typed in, so seal it first, then sync. */
@@ -38,24 +39,17 @@ sealed interface SettingsIntent {
     data object DismissOneTimeAiToken : SettingsIntent
     data class RevokeAiGrant(val id: String) : SettingsIntent
 
-    // Sharing, Relays & Background
-    data class AddRelay(val url: String) : SettingsIntent
-    data class RemoveRelay(val url: String) : SettingsIntent
-    data class AddBlossomServer(val url: String) : SettingsIntent
-    data class RemoveBlossomServer(val url: String) : SettingsIntent
-    data class SetOnlyMyHosts(val enabled: Boolean) : SettingsIntent
-    data class SetPeerRelaysEnabled(val enabled: Boolean) : SettingsIntent
-    data class AddPrivacyZone(val zone: PrivacyZone) : SettingsIntent
-    data class RemovePrivacyZone(val index: Int) : SettingsIntent
-    data class UpdateShareSettings(val settings: ShareSettings) : SettingsIntent
+    // Background
     data class UpdateBackgroundSettings(val settings: BgSettings) : SettingsIntent
-    data class SetNotificationsEnabled(val enabled: Boolean) : SettingsIntent
+    data class UpdateNotifications(val settings: NotifySettings) : SettingsIntent
+    data object AllowNotifications : SettingsIntent
 
     // Profile, Ride Behaviour, Language & Theme
     data class SaveProfile(val profile: RiderProfileState) : SettingsIntent
     data class UpdateRideBehaviour(val behaviour: RideBehaviourState) : SettingsIntent
     data class SelectLocale(val locale: DaftLocale) : SettingsIntent
     data class SelectThemeMode(val mode: DaftThemeMode) : SettingsIntent
+    data class SelectPalette(val palette: DaftPalette) : SettingsIntent
     data class SelectSeedColor(val argb: Long) : SettingsIntent
     data class UpdateMapBasemap(val basemap: fit.daft.ui.maps.MapBasemapSettings) : SettingsIntent
 }

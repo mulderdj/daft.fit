@@ -195,6 +195,7 @@ class DesktopPlatformServices(
     override fun httpClient(): HttpClient = HttpClient(OkHttp) { followRedirects = false }
     override val aiGrantStore: AiAccessGrantStore = DesktopAiAccessGrantStore(aiGrants)
     override val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport) = { pin -> PinnedWssClient().connect(pin) }
+    override fun freeSpace(): Long? = dataDir.usableSpace.takeIf { it > 0 }
     override val deviceName: String = "DAFT.fit on ${System.getProperty("os.name") ?: "desktop"}"
     /** Tray balloons where there is a tray; an in-app queue otherwise (headless included). */
     val notifications: DesktopNotificationSink = DesktopNotificationSink(onOpen = { open -> notificationOpened(open) })

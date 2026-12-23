@@ -6,11 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +31,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,9 +43,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -65,8 +57,6 @@ import fit.daft.sync.social.MemberName
 import fit.daft.training.model.TrackCoord
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftUnits
-import fit.daft.ui.designsystem.daftFocusRing
-import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlin.math.PI
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -145,24 +135,6 @@ private fun fieldColors() = DaftThemeTokens.colors.let { colors ->
         focusedTextColor = colors.ink, unfocusedTextColor = colors.ink, focusedBorderColor = colors.accent,
         unfocusedBorderColor = colors.borderControl, focusedLabelColor = colors.accent, unfocusedLabelColor = colors.muted,
     )
-}
-
-/** A part that folds open, as the web app's details. */
-@Composable
-internal fun Fold(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val colors = DaftThemeTokens.colors
-    var open by rememberSaveable(title) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).daftFocusRing().clickable(role = Role.Button) { open = !open }
-                .semantics { stateDescription = if (open) "expanded" else "collapsed" },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.ink)
-            Icon(if (open) DaftIcons.KeyboardArrowDown else DaftIcons.ChevronRight, contentDescription = null, tint = colors.muted)
-        }
-        if (open) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
-    }
 }
 
 // --- pictures --------------------------------------------------------------------------------

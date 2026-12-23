@@ -3,8 +3,6 @@ package fit.daft.feature.settings
 import fit.daft.training.history.Gear
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
-import fit.daft.protocol.PrivacyZone
-import fit.daft.protocol.SharePrivacy
 import fit.daft.sync.identity.VaultStatus
 import fit.daft.training.model.Bike
 import fit.daft.training.model.Shoe
@@ -57,14 +55,11 @@ class SettingsRenderSmokeTest {
         vaultStatus = VaultStatus.READY,
         quarantinedKeys = listOf("daftfit:nostr:identity.v1.unopened.1000"),
         replacedArchiveCount = 1,
-        backup = BackupScheduleState(enabled = true, intervalHours = 24, folderLabel = "Backups", lastBackupAt = 1000L),
-        garmin = ConnectorUiStatus(connected = true, stateLabel = "Connected"),
-        intervals = ConnectorUiStatus(connected = true, stateLabel = "Connected", athleteId = "i12345", twoWayPlanSync = true),
+        backup = BackupScheduleState(every = "daily", lastBackupAt = 1000L, lastSize = 2_400_000),
+        garmin = ConnectorUiStatus(connected = true, state = "expiring-soon", expiresOn = "2026-12-28", daysRemaining = 5),
+        intervals = ConnectorUiStatus(connected = true, state = "active", athleteId = "i12345", twoWayPlanSync = true),
         aiAccessAvailable = true,
         aiGrants = listOf(AiAccessGrant("g1", "Coach MCP", listOf("read", "notes"), 1000L)),
-        relays = listOf("wss://relay.example"),
-        blossomServers = listOf("https://blossom.example"),
-        shareSettings = SharePrivacy.defaultShareSettings().copy(zones = listOf(PrivacyZone(45.0, 6.0, 500.0))),
     )
 
     private val gear = GearUiState(

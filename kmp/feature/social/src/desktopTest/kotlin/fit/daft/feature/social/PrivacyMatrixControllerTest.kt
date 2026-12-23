@@ -112,20 +112,30 @@ class PrivacyMatrixControllerTest {
         c.setTrim(5000)
         assertEquals(SharePrivacy.SHARE_TRIM_MAX_M, c.settings.value.trimM)
         c.setTrim(300)
-        c.stepTrim(+1)
-        assertEquals(350, c.settings.value.trimM)
-        c.stepTrim(-1)
-        c.stepTrim(-1)
-        assertEquals(250, c.settings.value.trimM)
+        assertEquals(300, c.settings.value.trimM)
         assertTrue(c.addZone(PrivacyZone(48.85, 2.35, 50.0)))
         assertEquals(100.0, c.settings.value.zones.single().radiusM, "radius clamps to 100 m")
         assertFalse(c.addZone(PrivacyZone(120.0, 2.0, 500.0)), "an impossible latitude is dropped")
         c.removeZone(0)
         assertTrue(c.settings.value.zones.isEmpty())
         assertEquals(c.settings.value, saves.last())
-        c.selectColumn("public")
-        assertEquals("public", c.column.value)
-        c.selectColumn("private")
-        assertEquals("public", c.column.value)
+    }
+
+    @Test
+    fun serverAddressesAreReadPerLineCommaOrSpace() {
+        assertEquals(listOf("wss://a", "wss://b", "wss://c"), PrivacyMatrixController.addresses("wss://a\nwss://b, wss://c "))
+        assertEquals("wss://b\nwss://a", PrivacyMatrixController.withSuggested("wss://b", listOf("wss://a", "wss://b")))
+    }
+
+    @Test
+    fun thePhotoSwitchAndZonesSayWhatHappened() {
+        val calls = mutableListOf<Boolean>()
+        val c = PrivacyMatrixController(sharesPhoto = { false }, onSharesPhoto = calls::add)
+        assertFalse(c.photo.value)
+        c.setPhoto(true)
+        assertEquals(listOf(true), calls)
+        assertEquals("share.avatarOn", c.note.value?.key)
+        c.addZone(PrivacyZone(120.0, 2.0, 500.0))
+        assertEquals("share.zoneBad", c.note.value?.key)
     }
 }

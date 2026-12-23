@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.ui.designsystem.DaftPalette
 import kotlinx.datetime.LocalDate
 import fit.daft.storage.db.RoomKeyValueStore
 import kotlinx.serialization.json.jsonObject
@@ -11,16 +12,12 @@ import fit.daft.protocol.crypto.Nip01
 import fit.daft.protocol.crypto.Nip49
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.db.ReplicaDatabaseManager
-import fit.daft.storage.db.SyncOutboxDao
-import fit.daft.storage.db.SyncOutboxEntity
 import fit.daft.storage.vault.ConnectorVault
 import fit.daft.storage.vault.InMemoryVaultKeyValue
 import fit.daft.storage.vault.KeyVault
 import fit.daft.storage.vault.PlatformSealer
 import fit.daft.sync.background.BackgroundSettingsStore
 import fit.daft.sync.identity.DaftIdentityManager
-import fit.daft.sync.relay.ShareOutbox
-import fit.daft.sync.relay.SharingController
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
 import fit.daft.ui.designsystem.i18n.DaftStrings
@@ -60,15 +57,6 @@ object SettingsControllerSuites {
         }
     }
 
-    private class FakeSyncOutboxDao : SyncOutboxDao {
-        private val rows = LinkedHashMap<String, SyncOutboxEntity>()
-        override suspend fun getAll(): List<SyncOutboxEntity> = rows.values.toList()
-        override suspend fun due(nowMs: Long): List<SyncOutboxEntity> = rows.values.filter { it.nextAttemptAt <= nowMs }
-        override suspend fun put(entity: SyncOutboxEntity) { rows[entity.id] = entity }
-        override suspend fun deleteById(id: String) { rows.remove(id) }
-        override suspend fun clear() { rows.clear() }
-    }
-
     private class Harness(
         val store: DaftStore,
         val replicaManager: ReplicaDatabaseManager,
@@ -91,11 +79,6 @@ object SettingsControllerSuites {
             storage = kvStorage,
             initialSealers = listOf(sealer),
         )
-        val sharing = SharingController(
-            storage = kvStorage,
-            outbox = ShareOutbox(FakeSyncOutboxDao()),
-            getSecretKey = { identityManager.ensureIdentity().secretKey },
-        )
         val bgStore = BackgroundSettingsStore(kvStorage)
 
         fun createController(
@@ -108,7 +91,6 @@ object SettingsControllerSuites {
             vaultStorage = kvStorage,
             identityManager = identityManager,
             connectorVault = connectorVault,
-            sharingController = sharing,
             backgroundSettingsStore = bgStore,
             localeController = localeController,
             aiGrantStore = aiGrantStore,
@@ -179,14 +161,29 @@ object SettingsControllerSuites {
         assertEquals("off", fresh.state.value.rideBehaviour.autoPauseMode)
         assertEquals("imperial", fresh.state.value.rideBehaviour.units)
         // The notifications switch is the one the background jobs read; an off from before this fix counts.
-        fresh.handle(SettingsIntent.SetNotificationsEnabled(false))
+        fresh.handle(SettingsIntent.UpdateNotifications(fresh.state.value.notify.copy(on = false)))
         assertEquals(false, NotifyStore(h.kvStorage).settings().on)
-        fresh.handle(SettingsIntent.SetNotificationsEnabled(true))
+        fresh.handle(SettingsIntent.UpdateNotifications(fresh.state.value.notify.copy(on = true)))
         assertEquals(true, NotifyStore(h.kvStorage).settings().on)
         store.kvPut(SettingsController.NOTIFICATIONS_KV_KEY, "false")
         fresh.load()
-        assertEquals(false, fresh.state.value.notificationsEnabled)
+        assertEquals(false, fresh.state.value.notify.on)
         assertNull(store.kvGet(SettingsController.NOTIFICATIONS_KV_KEY))
+
+        // Weekly until the rider chooses, as the web app; sound, start and speed choices are kept too.
+        assertEquals("weekly", SettingsController.backupEvery(store))
+        fresh.handle(SettingsIntent.SetBackupEvery("daily"))
+        fresh.handle(SettingsIntent.SelectPalette(DaftPalette.FOREST))
+        fresh.handle(SettingsIntent.UpdateRideBehaviour(fresh.state.value.rideBehaviour.copy(soundVolume = 60, autoStart = false, autoPauseKmh = 5.0, speedFrom = "speed")))
+        fresh.load()
+        assertEquals("daily", SettingsController.backupEvery(store))
+        assertEquals(DaftPalette.FOREST, SettingsController.loadPalette(store))
+        fresh.state.value.rideBehaviour.let {
+            assertEquals(60, it.soundVolume)
+            assertEquals(false, it.autoStart)
+            assertEquals(5.0, it.autoPauseKmh)
+            assertEquals("speed", it.speedFrom)
+        }
 
         assertEquals("voice-nl-1", fresh.state.value.rideBehaviour.voiceId)
         assertEquals(false, fresh.state.value.rideBehaviour.powerMatchEnabled)

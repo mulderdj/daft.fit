@@ -15,9 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftChipSelect
-import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.maps.MapKeys
@@ -29,7 +27,7 @@ import fit.daft.ui.maps.MapTone
  * the provider's key (or the tile URL for Custom) under the style that needs it.
  */
 @Composable
-internal fun MapSettingsCard(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit) {
+internal fun MapSettings(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit) {
     val colors = DaftThemeTokens.colors
     val map = state.mapBasemap
     val styleLabel = daftString("settings.mapStyle")
@@ -45,51 +43,48 @@ internal fun MapSettingsCard(state: SettingsUiState, onIntent: (SettingsIntent) 
         }
     }
     val toneNames = MapTone.entries.associateWith { daftString("settings.mapTone.${it.id}") }
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("kmp.map.section"))
-            SettingRow(styleLabel) {
-                DaftChipSelect(
-                    options = MapStyleId.entries,
-                    selected = map.style,
-                    onSelect = { onIntent(SettingsIntent.UpdateMapBasemap(map.copy(style = it))) },
-                    labelOf = { styleNames.getValue(it) },
-                    contentDescription = styleLabel,
-                )
-            }
-            SettingRow(toneLabel) {
-                DaftChipSelect(
-                    options = MapTone.entries,
-                    selected = map.tone,
-                    onSelect = { onIntent(SettingsIntent.UpdateMapBasemap(map.copy(tone = it))) },
-                    labelOf = { toneNames.getValue(it) },
-                    contentDescription = toneLabel,
-                )
-            }
-            if (map.style == MapStyleId.CUSTOM) {
-                var url by remember(map.customUrl) { mutableStateOf(map.customUrl) }
-                MapField(
-                    label = daftString("kmp.map.url"),
-                    value = url,
-                    placeholder = "https://tile.example.com/{z}/{x}/{y}.png?apikey={key}",
-                    onChange = { url = it; onIntent(SettingsIntent.UpdateMapBasemap(map.copy(customUrl = it))) },
-                )
-            }
-            if (map.style.keyed) {
-                val stored = MapKeys.keyFor(map.keys, map.style)
-                var key by remember(map.style, stored) { mutableStateOf(stored) }
-                MapField(
-                    label = daftString("kmp.map.key"),
-                    value = key,
-                    placeholder = daftString("kmp.map.keyHint"),
-                    onChange = { key = it; onIntent(SettingsIntent.UpdateMapBasemap(map.copy(keys = MapKeys.withKey(map.keys, map.style, it)))) },
-                )
-                if (stored.isBlank() && map.style != MapStyleId.CUSTOM) {
-                    Text(daftString("kmp.map.needsKey"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                }
-            }
-            Text(daftString("kmp.map.offline"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+        SettingRow(styleLabel) {
+            DaftChipSelect(
+                options = MapStyleId.entries,
+                selected = map.style,
+                onSelect = { onIntent(SettingsIntent.UpdateMapBasemap(map.copy(style = it))) },
+                labelOf = { styleNames.getValue(it) },
+                contentDescription = styleLabel,
+            )
         }
+        SettingRow(toneLabel) {
+            DaftChipSelect(
+                options = MapTone.entries,
+                selected = map.tone,
+                onSelect = { onIntent(SettingsIntent.UpdateMapBasemap(map.copy(tone = it))) },
+                labelOf = { toneNames.getValue(it) },
+                contentDescription = toneLabel,
+            )
+        }
+        if (map.style == MapStyleId.CUSTOM) {
+            var url by remember(map.customUrl) { mutableStateOf(map.customUrl) }
+            MapField(
+                label = daftString("kmp.map.url"),
+                value = url,
+                placeholder = "https://tile.example.com/{z}/{x}/{y}.png?apikey={key}",
+                onChange = { url = it; onIntent(SettingsIntent.UpdateMapBasemap(map.copy(customUrl = it))) },
+            )
+        }
+        if (map.style.keyed) {
+            val stored = MapKeys.keyFor(map.keys, map.style)
+            var key by remember(map.style, stored) { mutableStateOf(stored) }
+            MapField(
+                label = daftString("kmp.map.key"),
+                value = key,
+                placeholder = daftString("kmp.map.keyHint"),
+                onChange = { key = it; onIntent(SettingsIntent.UpdateMapBasemap(map.copy(keys = MapKeys.withKey(map.keys, map.style, it)))) },
+            )
+            if (stored.isBlank() && map.style != MapStyleId.CUSTOM) {
+                Text(daftString("kmp.map.needsKey"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            }
+        }
+        Text(daftString("kmp.map.offline"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
     }
 }
 

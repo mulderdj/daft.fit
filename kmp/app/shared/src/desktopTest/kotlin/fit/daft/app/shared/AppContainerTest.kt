@@ -249,24 +249,25 @@ class AppContainerTest {
     fun backupPassphraseIsNeverStoredAndAutoBackupSurvivesARestart() = runBlocking {
         val rider = container.boot()
         val secret = "correct horse battery"
-        assertTrue(container.exportBackup("short").isFailure, "export refuses a passphrase under 8 characters")
+        assertTrue(runCatching { container.setBackupPassphrase("elevenchars") }.isFailure, "a passphrase has 12 characters or more")
 
-        assertTrue(container.exportBackup(secret).isSuccess)
-        assertFalse(rider.autoBackupPassphraseSet.value, "a manual export does not keep the passphrase")
+        assertFalse(rider.autoBackupPassphraseSet.value)
+        container.setBackupPassphrase(secret)
+        assertTrue(rider.autoBackupPassphraseSet.value)
+        assertNotNull(container.backupNow())
         val file = assertNotNull(services.exportedBackup)
         assertTrue(container.importBackup(file, "wrong passphrase").isFailure)
         val fit = byteArrayOf(1, 2, 3, 4)
         rider.store.put(DaftStore.STORE_ACTIVITY, JsonObject(mapOf("id" to JsonPrimitive("own-1"))), fitBlob = fit)
         rider.store.kvPut(SettingsController.FTP_KV_KEY, "287")
-        assertTrue(container.exportBackup(secret).isSuccess)
+        assertNotNull(container.backupNow())
         val full = assertNotNull(services.exportedBackup)
         rider.store.kvPut(SettingsController.FTP_KV_KEY, "111")
         rider.store.remove(DaftStore.STORE_ACTIVITY, "own-1")
-        assertEquals("Backup restored", container.importBackup(full, secret).getOrThrow())
+        assertEquals("Backup restored.", container.importBackup(full, secret).getOrThrow())
         assertEquals("287", container.rider.value!!.store.kvGet(SettingsController.FTP_KV_KEY), "FTP is in the backup")
         assertContentEquals(fit, container.rider.value!!.store.getActivityFitBlob("own-1"), "the .fit is in the backup")
 
-        container.exportBackup(secret, useForAutoBackup = true).getOrThrow()
         // The restore opened the rider again.
         val reopened = assertNotNull(container.rider.value)
         assertTrue(reopened.autoBackupPassphraseSet.value)

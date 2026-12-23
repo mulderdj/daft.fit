@@ -16,13 +16,11 @@ import fit.daft.feature.social.CirclesPanel
 import fit.daft.feature.social.CirclesController
 import fit.daft.feature.settings.EquipmentScreen
 import fit.daft.ui.designsystem.LocalDaftUnits
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,19 +32,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fit.daft.feature.settings.SettingsYouView
-import fit.daft.feature.training.feed.FeedRideItem
 import fit.daft.ui.designsystem.DaftCard
-import fit.daft.ui.designsystem.DaftConfirm
-import fit.daft.ui.designsystem.DaftMenuItem
-import fit.daft.ui.designsystem.DaftOverflowMenu
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.i18n.daftString
-import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlin.math.roundToInt
 
 /**
@@ -135,50 +127,6 @@ internal fun YouPane(
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
             ) {
                 ChallengesPanel(rider.challengesUi, challengeActions)
-            }
-        }
-    }
-}
-
-/** Settings > Storage: activities stored on this device, each with Analyse and Delete. */
-@Composable
-internal fun StorageSection(
-    rides: List<FeedRideItem>,
-    onOpen: (String) -> Unit,
-    onDelete: (FeedRideItem) -> Unit,
-) {
-    val colors = DaftThemeTokens.colors
-    DaftCard {
-        Text(daftString("settings.activitiesStored"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
-        Text(daftString("settings.activitiesStoredNote"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-        if (rides.isEmpty()) {
-            Text(daftString("settings.noActivities"), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            rides.forEach { item ->
-                val s = item.summary
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(s.id) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                        Text(s.name ?: s.day, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(s.day, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                    }
-                    DaftOverflowMenu(
-                        items = listOf(
-                            DaftMenuItem(daftString("kmp.analysis.deleteRide"), icon = DaftIcons.Delete, destructive = true,
-                                confirm = DaftConfirm(
-                                    title = daftString("kmp.analysis.deleteThisRide"),
-                                    message = daftString("kmp.analysis.theRideAndIts"),
-                                    confirmLabel = daftString("common.delete"),
-                                    dismissLabel = daftString("common.cancel"),
-                                ),
-                                onClick = { onDelete(item) }),
-                        ),
-                        contentDescription = daftString("kmp.analysis.moreRideActions"),
-                    )
-                }
             }
         }
     }

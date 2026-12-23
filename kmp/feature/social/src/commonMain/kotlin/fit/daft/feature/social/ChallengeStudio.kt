@@ -1,5 +1,6 @@
 package fit.daft.feature.social
 
+import fit.daft.ui.designsystem.DaftFold
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -164,7 +165,7 @@ private fun RulesStep(controller: ChallengesController, actions: ChallengeAction
             }
         }
         WindowFields(controller, s, change)
-        Fold(daftString("ch.studio.limitsTitle")) {
+        DaftFold(daftString("ch.studio.limitsTitle")) {
             Field(s.minDurationMin, { v -> change { it.copy(minDurationMin = v) } }, daftString("ch.studio.limitDuration"), keyboard = NUMBER)
             Field(s.maxAvgHrBpm, { v -> change { it.copy(maxAvgHrBpm = v) } }, daftString("ch.studio.limitHrBpm"), keyboard = NUMBER)
             Field(s.maxAvgHrPctLthr, { v -> change { it.copy(maxAvgHrPctLthr = v) } }, daftString("ch.studio.limitHrPct"), keyboard = NUMBER)

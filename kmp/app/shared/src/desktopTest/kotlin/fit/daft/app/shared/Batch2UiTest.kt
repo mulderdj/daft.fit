@@ -1,5 +1,11 @@
 package fit.daft.app.shared
 
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asSkiaBitmap
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import fit.daft.storage.db.DaftStore
+import fit.daft.feature.settings.SettingsIntent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.Role
@@ -19,7 +25,8 @@ import fit.daft.feature.settings.CoachVoiceOption
 import fit.daft.feature.settings.SettingsContent
 import fit.daft.feature.settings.SettingsController
 import fit.daft.feature.settings.SettingsSection
-import fit.daft.feature.social.PrivacyMatrixContent
+import fit.daft.feature.social.PrivacyMatrixController
+import fit.daft.feature.social.PrivacyMatrixEditor
 import fit.daft.hardware.ble.ConnectionStatus
 import fit.daft.hardware.ble.SensorRole
 import fit.daft.protocol.PrivacyZone
@@ -105,8 +112,8 @@ class Batch2UiTest {
                 val st = if (section == null) base.copy(compactSectionOpen = false) else base.copy(activeSection = section, compactSectionOpen = true)
                 runDesktopComposeUiTest(width = w, height = h) {
                     setContent { DaftTheme { SettingsContent(state = st, windowSizeClass = cls, coachVoices = voices) } }
-                    // Storage's list comes from the app shell and About is text only: just Back here.
-                    val min = if (section == SettingsSection.STORAGE || section == SettingsSection.ABOUT) 1 else 2
+                    // Storage and Sharing are filled in by the app shell: just Back here.
+                    val min = if (section == SettingsSection.STORAGE || section == SettingsSection.SHARING) 1 else 2
                     assertTouchTargets("Settings ${section ?: "list"} ${w}x$h", minTargets = min)
                 }
             }
@@ -116,11 +123,9 @@ class Batch2UiTest {
     @Test
     fun privacyEditorKeeps48dpTargetsWithoutOverlap() {
         for ((w, h, cls) in phones) {
-            for (column in listOf("circle", "public")) {
-                runDesktopComposeUiTest(width = w, height = h) {
-                    setContent { DaftTheme { PrivacyMatrixContent(settings = privacySample(), column = column, windowSizeClass = cls, onBack = {}) } }
-                    assertTouchTargets("Privacy $column ${w}x$h", minTargets = 8)
-                }
+            runDesktopComposeUiTest(width = w, height = 4000) {
+                setContent { DaftTheme { PrivacyMatrixEditor(PrivacyMatrixController(load = { privacySample() }), windowSizeClass = cls, onBack = {}) } }
+                assertTouchTargets("Privacy ${w}x$h", minTargets = 8)
             }
         }
     }
@@ -156,6 +161,8 @@ class Batch2UiTest {
         waitForIdle()
         val powerMatchSwitch = hasText("Power Match") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
         assertEquals(0, onAllNodes(powerMatchSwitch).fetchSemanticsNodes().size, "Settings must not have its own Power Match switch")
+        onNodeWithText("Advanced").performScrollTo().performClick()
+        waitForIdle()
         onNodeWithText("Open Devices").performScrollTo().performClick()
         waitForIdle()
         assertEquals(1, onAllNodes(powerMatchSwitch).fetchSemanticsNodes().size, "Devices has exactly one Power Match switch")
@@ -164,6 +171,23 @@ class Batch2UiTest {
         val after = rider.devices.state.value.powerMatchEnabled
         assertEquals(!before, after)
         assertEquals(after.toString(), runBlocking { rider.store.kvGet(SettingsController.POWER_MATCH_KV_KEY) })
+    }
+
+    @Test
+    fun everySettingsSectionInTheApp() = runBlocking {
+        rider.store.put(DaftStore.STORE_ACTIVITY, JsonObject(mapOf("id" to JsonPrimitive("own-1"), "createdAt" to JsonPrimitive(1_766_000_000_000L))), fitBlob = ByteArray(150_000))
+        val out = File("build/settings").apply { mkdirs() }
+        for (section in SettingsSection.entries) {
+            rider.settings.handle(SettingsIntent.SelectSection(section))
+            runDesktopComposeUiTest(width = 390, height = 3000) {
+                setContent { DaftApp(container = container, initialTab = DaftTabs.SETTINGS, forcedSizeClass = DaftWindowSizeClass.COMPACT, preferNativeMap = false) }
+                waitForIdle()
+                Thread.sleep(150)
+                waitForIdle()
+                assertTouchTargets("Settings $section in the app", minTargets = 1)
+                File(out, "$section.png").writeBytes(org.jetbrains.skia.Image.makeFromBitmap(captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            }
+        }
     }
 
     private fun capture(name: String, w: Int, h: Int, content: @Composable () -> Unit) {
@@ -185,14 +209,10 @@ class Batch2UiTest {
             val (w, h) = wh
             capture("you-$name", w, h) { DaftApp(container = container, initialTab = DaftTabs.YOU, forcedSizeClass = cls, preferNativeMap = false) }
             capture("you-settings-$name", w, h) { DaftApp(container = container, initialTab = DaftTabs.SETTINGS, forcedSizeClass = cls, preferNativeMap = false) }
-            for (column in listOf("circle", "public")) {
-                capture("privacy-$column-$name", w, h) {
-                    DaftTheme { PrivacyMatrixContent(settings = privacySample(), column = column, windowSizeClass = cls, onBack = {}) }
-                }
-            }
+            capture("privacy-$name", w, 2200) { DaftTheme { PrivacyMatrixEditor(PrivacyMatrixController(load = { privacySample() }), windowSizeClass = cls, onBack = {}) } }
             capture("devices-$name", w, h) { DaftTheme { DevicesScreen(state = devicesSample(), onIntent = {}) } }
             capture("devices-light-$name", w, h) { DaftTheme(mode = DaftThemeMode.LIGHT) { DevicesScreen(state = devicesSample(), onIntent = {}) } }
         }
-        assertTrue(File(out, "privacy-public-phone.png").length() > 0)
+        assertTrue(File(out, "privacy-phone.png").length() > 0)
     }
 }

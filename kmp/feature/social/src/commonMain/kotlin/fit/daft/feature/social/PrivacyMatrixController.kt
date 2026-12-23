@@ -1,5 +1,8 @@
 package fit.daft.feature.social
 
+import fit.daft.sync.relay.ShareOutbox
+import fit.daft.sync.relay.SharingController
+import fit.daft.protocol.ShareEndpoints
 import fit.daft.protocol.CategorySwitches
 import fit.daft.protocol.PrivacyZone
 import fit.daft.protocol.ShareCategoryMap
@@ -94,27 +97,81 @@ object ShareSwitchRules {
 }
 
 /**
- * State holder for [PrivacyMatrixEditor]: the rider's [ShareSettings] (default audience,
+ * State holder for [SharingSettings]: the rider's [ShareSettings] (default audience,
  * per-audience category switches, route trim and privacy zones). [save] persists and returns
  * the normalized settings (wired to `SharePosts.setSettings` in `:app:shared`).
  */
 class PrivacyMatrixController(
     load: () -> ShareSettings = { SharePrivacy.defaultShareSettings() },
     private val save: (ShareSettings) -> ShareSettings = { SharePrivacy.normalizeShareSettings(it) },
+    /** The rider's own servers and what still waits to be sent to them. */
+    private val sharing: SharingController? = null,
+    private val outbox: ShareOutbox? = null,
+    sharesPhoto: () -> Boolean = { true },
+    private val onSharesPhoto: (Boolean) -> Unit = {},
 ) {
+    /** A line on what just happened: a text key, or an error's own words. */
+    data class Note(val key: String = "", val params: Map<String, Any?> = emptyMap(), val literal: String? = null)
+
+    /** What waits for the rider's server; [stuck] are the ones that failed before, by event id. */
+    data class Waiting(val count: Int = 0, val stuck: List<Pair<String, String>> = emptyList())
+
+    private val _note = MutableStateFlow<Note?>(null)
+    val note: StateFlow<Note?> = _note.asStateFlow()
+
+    private val _waiting = MutableStateFlow(Waiting())
+    val waiting: StateFlow<Waiting> = _waiting.asStateFlow()
+
+    private val _photo = MutableStateFlow(sharesPhoto())
+    val photo: StateFlow<Boolean> = _photo.asStateFlow()
+
+    private val _servers = MutableStateFlow(sharing?.getEndpoints())
+    /** The rider's servers; null where this editor has none to edit. */
+    val servers: StateFlow<ShareEndpoints?> = _servers.asStateFlow()
+
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<ShareSettings> = _settings.asStateFlow()
-
-    private val _column = MutableStateFlow("circle")
-    /** The audience column being edited (`circle`, `mutual` or `public`). */
-    val column: StateFlow<String> = _column.asStateFlow()
 
     fun reload(load: ShareSettings) {
         _settings.value = load
     }
 
-    fun selectColumn(audience: String) {
-        if (audience in ShareSwitchRules.COLUMNS) _column.value = audience
+    /** Reads what waits and the servers again. */
+    suspend fun refresh() {
+        _servers.value = sharing?.getEndpoints()
+        val all = outbox?.let { it.pending() + it.failed() }.orEmpty()
+        _waiting.value = Waiting(all.size, all.filter { it.lastReason.isNotBlank() }.map { it.event.id to it.lastReason })
+    }
+
+    suspend fun sendNow() {
+        _note.value = runCatching { sharing?.flush() }.exceptionOrNull()?.let { Note(literal = it.message ?: it.toString()) }
+        refresh()
+    }
+
+    suspend fun dropWaiting(eventId: String) {
+        sharing?.drop(eventId)
+        refresh()
+    }
+
+    fun setPhoto(on: Boolean) {
+        onSharesPhoto(on)
+        _photo.value = on
+        _note.value = Note(if (on) "share.avatarOn" else "share.avatarOff")
+    }
+
+    /** Saves the servers, one address per line, comma or space. */
+    fun saveServers(relays: String, blossom: String, onlyMyHosts: Boolean, peerRelays: Boolean) {
+        val s = sharing ?: return
+        val saved = s.saveEndpoints(ShareEndpoints(addresses(relays), addresses(blossom), onlyMyHosts, peerRelays))
+        _servers.value = saved.endpoints
+        _note.value = if (saved.problems.isEmpty()) Note("rider.savedEndpoints")
+        else Note("rider.endpointsSkipped", mapOf("urls" to saved.problems.joinToString(", ") { it.url }))
+    }
+
+    /** Saves how much of a route's ends is hidden. */
+    fun saveTrim(meters: Int) {
+        setTrim(meters)
+        _note.value = Note("share.saved")
     }
 
     fun setDefaultAudience(audience: String) {
@@ -142,14 +199,13 @@ class PrivacyMatrixController(
         commit(_settings.value.copy(trimM = meters.coerceIn(0, SharePrivacy.SHARE_TRIM_MAX_M)))
     }
 
-    fun stepTrim(direction: Int) = setTrim(_settings.value.trimM + direction * TRIM_STEP_M)
-
     fun addZone(zone: PrivacyZone): Boolean {
         val current = _settings.value
-        if (current.zones.size >= SharePrivacy.SHARE_MAX_ZONES) return false
         val before = current.zones.size
-        commit(current.copy(zones = current.zones + zone))
-        return _settings.value.zones.size > before
+        if (before < SharePrivacy.SHARE_MAX_ZONES) commit(current.copy(zones = current.zones + zone))
+        val added = _settings.value.zones.size > before
+        _note.value = Note(if (added) "share.zoneAdded" else "share.zoneBad")
+        return added
     }
 
     fun removeZone(index: Int) {
@@ -163,6 +219,9 @@ class PrivacyMatrixController(
     }
 
     companion object {
-        const val TRIM_STEP_M = 50
+        fun addresses(text: String): List<String> = text.split(Regex("[\\s,]+")).filter { it.isNotBlank() }
+
+        /** The rider's own addresses with the suggested ones after them. */
+        fun withSuggested(text: String, suggested: List<String>): String = (addresses(text) + suggested).distinct().joinToString("\n")
     }
 }

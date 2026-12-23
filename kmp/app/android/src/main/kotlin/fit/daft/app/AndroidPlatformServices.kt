@@ -1,5 +1,7 @@
 package fit.daft.app
 
+import fit.daft.sync.background.NotifyPermission
+import android.provider.Settings
 import fit.daft.sync.social.PhotoUpload
 import fit.daft.app.shared.PostPhoto
 import android.Manifest
@@ -213,6 +215,25 @@ class AndroidPlatformServices(
     override fun setFullScreen(on: Boolean) {
         bridge?.setFullScreen(on)
     }
+
+    override suspend fun requestNotifications() {
+        if (Build.VERSION.SDK_INT >= 33) bridge?.requestPermission(Manifest.permission.POST_NOTIFICATIONS)
+        // Said no before, or an older Android: only the system's own page can allow it now.
+        if (notifications.permission() != NotifyPermission.GRANTED) {
+            val page = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            runCatching { context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+
+    /** Plans the background runs again (set by the application). */
+    @Volatile
+    var onBackgroundSettings: () -> Unit = {}
+
+    override fun backgroundSettingsChanged() = onBackgroundSettings()
+
+    override val runsWhenClosed: Boolean = true
+
+    override fun freeSpace(): Long? = context.filesDir.usableSpace.takeIf { it > 0 }
 
     override fun openExternalUri(uri: String) {
         val parsed = Uri.parse(uri)

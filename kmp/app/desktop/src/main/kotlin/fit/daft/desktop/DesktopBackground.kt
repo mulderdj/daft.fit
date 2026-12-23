@@ -33,8 +33,12 @@ class DesktopBackgroundTimer(
             while (isActive) {
                 // "timer" runs every job except the reminder, which has its own minute tick below.
                 runCatching { container.runBackgroundJobs(reason = "timer") }
-                val everyH = container.rider.value?.backgroundSettings?.getSettings()?.everyH ?: 3
-                delay(everyH.coerceIn(1, 24) * 3_600_000L)
+                // Counted per minute, so a shorter interval chosen meanwhile counts at once.
+                var minutes = 0
+                while (minutes < 60 * (container.rider.value?.backgroundSettings?.getSettings()?.everyH ?: 3).coerceIn(1, 24)) {
+                    delay(60_000L)
+                    minutes++
+                }
             }
         }
         // The workout reminder, checked each minute like the web app (told once a day per rider).

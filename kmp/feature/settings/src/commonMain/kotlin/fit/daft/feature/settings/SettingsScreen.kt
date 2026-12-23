@@ -1,47 +1,33 @@
 package fit.daft.feature.settings
 
+import fit.daft.ui.designsystem.DaftPalette
+import fit.daft.ui.designsystem.DaftFold
 import fit.daft.ui.designsystem.DaftQrMatrix
 import fit.daft.ui.designsystem.qrModules
 import fit.daft.protocol.grading.QrCode
-import fit.daft.ui.designsystem.DaftTargetStepper
-import fit.daft.domain.fuelling.Fuelling
 import kotlin.math.roundToInt
-import kotlinx.datetime.toLocalDateTime
-import kotlinx.datetime.TimeZone
 import fit.daft.ui.designsystem.LocalDaftUnits
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.text.font.FontWeight
-import fit.daft.ui.designsystem.DaftSwitchRow
-import fit.daft.ui.designsystem.DaftOverflowMenu
 import fit.daft.ui.designsystem.DaftChipSelect
 import fit.daft.ui.designsystem.daftFocusRing
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import fit.daft.ui.designsystem.DaftMenuItem
-import fit.daft.ui.designsystem.DaftConfirm
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material3.Switch
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,7 +36,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -76,7 +61,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import fit.daft.sync.background.BgSettings
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftErrorState
 import fit.daft.ui.designsystem.DaftNumericStyles
@@ -102,17 +86,15 @@ import fit.daft.ui.designsystem.icons.DaftIcons
 fun SettingsScreen(
     controller: SettingsController,
     windowSizeClass: DaftWindowSizeClass = DaftWindowSizeClass.EXPANDED,
-    onPickBackupFolder: () -> Unit = {},
-    onExportBackup: (passphrase: String, useForAutoBackup: Boolean) -> Unit = { _, _ -> },
-    onImportBackup: (passphrase: String) -> Unit = {},
-    autoBackupPassphraseSet: Boolean = false,
+    backupActions: BackupActions? = null,
+    onColourFromPicture: (suspend () -> Long?)? = null,
     onSwitchRider: (String) -> Unit = {},
     onScanQrRequest: () -> Unit = {},
     onOpenExternalUri: (String) -> Unit = {},
     coachVoices: List<CoachVoiceOption> = emptyList(),
     onPreviewVoice: (text: String, voiceId: String, tone: Int) -> Unit = { _, _, _ -> },
     onOpenDevices: () -> Unit = {},
-    onOpenPrivacy: () -> Unit = {},
+    sharingContent: @Composable () -> Unit = {},
     phoneContent: @Composable () -> Unit = {},
     storageContent: @Composable () -> Unit = {},
     appVersion: String = "",
@@ -128,17 +110,15 @@ fun SettingsScreen(
         state = state,
         windowSizeClass = windowSizeClass,
         onIntent = { intent -> controller.dispatch(intent, scope) },
-        onPickBackupFolder = onPickBackupFolder,
-        onExportBackup = onExportBackup,
-        onImportBackup = onImportBackup,
-        autoBackupPassphraseSet = autoBackupPassphraseSet,
+        backupActions = backupActions,
+        onColourFromPicture = onColourFromPicture,
         onSwitchRider = onSwitchRider,
         onScanQrRequest = onScanQrRequest,
         onOpenExternalUri = onOpenExternalUri,
         coachVoices = coachVoices,
         onPreviewVoice = onPreviewVoice,
         onOpenDevices = onOpenDevices,
-        onOpenPrivacy = onOpenPrivacy,
+        sharingContent = sharingContent,
         phoneContent = phoneContent,
         storageContent = storageContent,
         appVersion = appVersion,
@@ -154,17 +134,15 @@ fun SettingsContent(
     state: SettingsUiState,
     windowSizeClass: DaftWindowSizeClass = DaftWindowSizeClass.EXPANDED,
     onIntent: (SettingsIntent) -> Unit = {},
-    onPickBackupFolder: () -> Unit = {},
-    onExportBackup: (passphrase: String, useForAutoBackup: Boolean) -> Unit = { _, _ -> },
-    onImportBackup: (passphrase: String) -> Unit = {},
-    autoBackupPassphraseSet: Boolean = false,
+    backupActions: BackupActions? = null,
+    onColourFromPicture: (suspend () -> Long?)? = null,
     onSwitchRider: (String) -> Unit = {},
     onScanQrRequest: () -> Unit = {},
     onOpenExternalUri: (String) -> Unit = {},
     coachVoices: List<CoachVoiceOption> = emptyList(),
     onPreviewVoice: (text: String, voiceId: String, tone: Int) -> Unit = { _, _, _ -> },
     onOpenDevices: () -> Unit = {},
-    onOpenPrivacy: () -> Unit = {},
+    sharingContent: @Composable () -> Unit = {},
     phoneContent: @Composable () -> Unit = {},
     storageContent: @Composable () -> Unit = {},
     appVersion: String = "",
@@ -207,9 +185,9 @@ fun SettingsContent(
             }
             SettingsSection.RIDE -> RideAndVoiceSection(state, onIntent, coachVoices, onPreviewVoice, onOpenDevices)
             SettingsSection.NOTIFICATIONS -> NotificationsSection(state, onIntent)
-            SettingsSection.SHARING -> SharingAndBackgroundSection(state, onIntent, onOpenExternalUri, onOpenPrivacy)
-            SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, onPickBackupFolder, onExportBackup, onImportBackup, autoBackupPassphraseSet)
-            SettingsSection.APPEARANCE -> AppearanceSection(state, onIntent)
+            SettingsSection.SHARING -> sharingContent()
+            SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, backupActions)
+            SettingsSection.APPEARANCE -> AppearanceSection(state, onIntent, onColourFromPicture)
             SettingsSection.STORAGE -> storageContent()
             SettingsSection.ABOUT -> AboutSection(appVersion, onShowWelcome, onSetUpAgain)
         }
@@ -362,10 +340,7 @@ private fun SettingsSectionRow(
 private fun AccountAndBackupsSection(
     state: SettingsUiState,
     onIntent: (SettingsIntent) -> Unit,
-    onPickBackupFolder: () -> Unit,
-    onExportBackup: (passphrase: String, useForAutoBackup: Boolean) -> Unit,
-    onImportBackup: (passphrase: String) -> Unit,
-    autoBackupPassphraseSet: Boolean,
+    backupActions: BackupActions?,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
@@ -377,7 +352,7 @@ private fun AccountAndBackupsSection(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 DaftSectionHeader(daftString("kmp.settings.vaultQuarantineWarning"))
                 Text(
-                    text = "${state.quarantinedKeys.size} unopenable sealed key record(s) quarantined (.unopened.*). Nothing was deleted.",
+                    text = daftString("kmp.settings.quarantined", mapOf("n" to state.quarantinedKeys.size)),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.warnFill,
                 )
@@ -480,89 +455,8 @@ private fun AccountAndBackupsSection(
         }
     }
 
-    var passphraseMode by remember { mutableStateOf<BackupPassphraseMode?>(null) }
-    passphraseMode?.let { mode ->
-        BackupPassphraseDialog(
-            mode = mode,
-            onDismiss = { passphraseMode = null },
-            onConfirm = { passphrase, useForAutoBackup ->
-                passphraseMode = null
-                when (mode) {
-                    BackupPassphraseMode.EXPORT -> onExportBackup(passphrase, useForAutoBackup)
-                    BackupPassphraseMode.IMPORT -> onImportBackup(passphrase)
-                }
-            },
-        )
-    }
-
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("kmp.settings.encryptedDaftbackup"))
-            Text(
-                text = daftString(
-                    "kmp.settings.folderLine",
-                    mapOf(
-                        "folder" to (state.backup.folderLabel ?: daftString("kmp.settings.notSelected")),
-                        "schedule" to if (state.backup.enabled) {
-                            daftString("kmp.settings.everyHours", mapOf("h" to "${state.backup.intervalHours}"))
-                        } else {
-                            daftString("kmp.settings.manual")
-                        },
-                    ),
-                ),
-                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                color = colors.muted,
-            )
-            state.backup.lastBackupAt?.let { at ->
-                val local = kotlin.time.Instant.fromEpochMilliseconds(at).toLocalDateTime(TimeZone.currentSystemDefault()).toString()
-                Text(
-                    text = daftString("kmp.settings.lastBackup", mapOf("when" to local.replace('T', ' ').take(16))),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                )
-            }
-            if (state.backup.enabled) {
-                Text(
-                    text = daftString(if (autoBackupPassphraseSet) "kmp.settings.autoBackupOn" else "kmp.settings.autoBackupPaused"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (autoBackupPassphraseSet) colors.muted else colors.warnFill,
-                )
-            }
-            // Auto backup is an on/off setting: a switch row, not a pill whose label flips.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(
-                        value = state.backup.enabled,
-                        role = Role.Switch,
-                        onValueChange = { on -> onIntent(SettingsIntent.UpdateBackupSchedule(on, state.backup.intervalHours)) },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(daftString("kmp.settings.autoBackup"), style = MaterialTheme.typography.bodyMedium, color = colors.ink, modifier = Modifier.weight(1f))
-                Switch(checked = state.backup.enabled, onCheckedChange = null)
-            }
-            // The three actions wrap onto a second line on a narrow phone instead of squeezing.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
-                verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
-            ) {
-                Button(
-                    onClick = { passphraseMode = BackupPassphraseMode.EXPORT },
-                    shape = shape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
-                ) {
-                    Text(daftString("kmp.settings.exportBackup"), maxLines = 1)
-                }
-                OutlinedButton(onClick = onPickBackupFolder, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-                    Text(daftString("kmp.settings.pickFolder"), color = colors.ink, maxLines = 1)
-                }
-                OutlinedButton(onClick = { passphraseMode = BackupPassphraseMode.IMPORT }, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-                    Text(daftString("backup.restoreBtn"), color = colors.ink, maxLines = 1)
-                }
-            }
-        }
+    if (backupActions != null) {
+        BackupPanel(state.backup, backupActions, onEvery = { onIntent(SettingsIntent.SetBackupEvery(it)) })
     }
 }
 
@@ -573,114 +467,8 @@ private fun ConnectorsAndAiSection(
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    var garminKey by remember { mutableStateOf("") }
-    var intervalsKey by remember { mutableStateOf("") }
-    var intervalsAthlete by remember(state.intervals.athleteId) { mutableStateOf(state.intervals.athleteId.ifBlank { "0" }) }
-
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("connectors.garminTitle"))
-            Text(
-                text = daftString("kmp.settings.status", mapOf("s" to state.garmin.stateLabel)) + state.garmin.lastError?.let { " ($it)" }.orEmpty(),
-                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                color = if (state.garmin.connected) colors.goodFill else colors.muted,
-            )
-            OutlinedTextField(
-                value = garminKey,
-                onValueChange = { garminKey = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                placeholder = { Text(daftString("kmp.settings.sealedApiKeyNever"), color = colors.muted) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = colors.ink,
-                    unfocusedTextColor = colors.ink,
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.borderControl,
-                ),
-            )
-            ConnectorActionRow(
-                onSave = {
-                    onIntent(SettingsIntent.SaveGarminCredentials(garminKey))
-                    garminKey = ""
-                },
-                onSyncNow = {
-                    // A key still in the box is sealed first, so Sync now never runs without it.
-                    if (garminKey.isNotBlank()) onIntent(SettingsIntent.SaveGarminCredentials(garminKey, thenSync = true))
-                    else onIntent(SettingsIntent.SyncGarminNow)
-                    garminKey = ""
-                },
-                canSync = state.garmin.connected || garminKey.isNotBlank(),
-                status = state.garmin,
-                connected = state.garmin.connected,
-                serviceName = "Garmin",
-                onClear = { onIntent(SettingsIntent.ClearGarminCredentials) },
-            )
-            if (state.garmin.connected) GarminHistoryBlock(state.garmin, onIntent)
-        }
-    }
-
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader("intervals.icu")
-            Text(
-                text = daftString("kmp.settings.status", mapOf("s" to state.intervals.stateLabel)) + state.intervals.lastError?.let { " ($it)" }.orEmpty(),
-                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                color = if (state.intervals.connected) colors.goodFill else colors.muted,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-                OutlinedTextField(
-                    value = intervalsKey,
-                    onValueChange = { intervalsKey = it },
-                    modifier = Modifier.weight(2f),
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    placeholder = { Text(daftString("kmp.settings.apiKeySealed"), color = colors.muted) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.ink,
-                        unfocusedTextColor = colors.ink,
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.borderControl,
-                    ),
-                )
-                OutlinedTextField(
-                    value = intervalsAthlete,
-                    onValueChange = { intervalsAthlete = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    label = { Text(daftString("connectors.athleteId")) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.ink,
-                        unfocusedTextColor = colors.ink,
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.borderControl,
-                    ),
-                )
-            }
-            DaftSwitchRow(
-                label = daftString("kmp.settings.twoWayPlanSync"),
-                checked = state.intervals.twoWayPlanSync,
-                onCheckedChange = { onIntent(SettingsIntent.ToggleIntervalsTwoWayPlanSync(it)) },
-            )
-            ConnectorActionRow(
-                onSave = {
-                    onIntent(SettingsIntent.SaveIntervalsCredentials(intervalsKey, intervalsAthlete))
-                    intervalsKey = ""
-                },
-                onSyncNow = {
-                    if (intervalsKey.isNotBlank()) onIntent(SettingsIntent.SaveIntervalsCredentials(intervalsKey, intervalsAthlete, thenSync = true))
-                    else onIntent(SettingsIntent.SyncIntervalsNow)
-                    intervalsKey = ""
-                },
-                canSync = state.intervals.connected || intervalsKey.isNotBlank(),
-                status = state.intervals,
-                connected = state.intervals.connected,
-                serviceName = "intervals.icu",
-                onClear = { onIntent(SettingsIntent.ClearIntervalsCredentials) },
-            )
-        }
-    }
-
+    GarminCard(state.garmin, onIntent)
+    IntervalsCard(state.intervals, onIntent)
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(
@@ -709,7 +497,7 @@ private fun ConnectorsAndAiSection(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(grant.name, style = MaterialTheme.typography.titleSmall, color = colors.ink)
                             Text(
-                                text = "${grant.prefix}...  |  Scopes: ${grant.scopes.joinToString(", ")}",
+                                text = "${grant.prefix}...  |  ${grant.scopes.joinToString(", ")}",
                                 style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                                 color = colors.muted,
                             )
@@ -727,249 +515,6 @@ private fun ConnectorsAndAiSection(
             }
         }
     }
-}
-
-/** Older Garmin history (Capacitor layout): how far back, Get history, and how far it got. */
-@Composable
-private fun GarminHistoryBlock(status: ConnectorUiStatus, onIntent: (SettingsIntent) -> Unit) {
-    val colors = DaftThemeTokens.colors
-    val h = status.history
-    var range by remember(h.range) { mutableStateOf(h.range) }
-    val ranges = listOf("3m", "6m", "1y", "2y", "all")
-    val labels = ranges.associateWith { daftString("connectors.history.$it") }
-    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
-        Text(daftString("connectors.historyHint"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-            DaftChipSelect(
-                options = ranges,
-                selected = range,
-                onSelect = { range = it },
-                labelOf = { labels.getValue(it) },
-                contentDescription = daftString("connectors.historyLabel"),
-            )
-            OutlinedButton(
-                onClick = { onIntent(SettingsIntent.GetGarminHistory(range)) },
-                enabled = !status.syncing,
-                shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
-                border = BorderStroke(1.dp, colors.borderControl),
-            ) { Text(daftString("connectors.historyGet"), color = colors.ink) }
-        }
-        val health = h.healthOldest
-        val activities = h.activitiesOldest
-        if (health != null && activities != null) {
-            val line = when {
-                h.from != null && h.done -> daftString("connectors.historyDone", mapOf("health" to health, "activities" to activities))
-                h.from != null -> daftString("connectors.historyBusy", mapOf("health" to health, "from" to h.from))
-                else -> daftString("connectors.historyNow", mapOf("health" to health, "activities" to activities))
-            }
-            Text(line, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-        }
-    }
-}
-
-/** Connector actions: Sync now is the primary action; destructive Clear sits behind an overflow menu with confirm. */
-@Composable
-private fun ConnectorActionRow(
-    onSave: () -> Unit,
-    onSyncNow: () -> Unit,
-    connected: Boolean,
-    serviceName: String,
-    onClear: () -> Unit,
-    canSync: Boolean = connected,
-    status: ConnectorUiStatus = ConnectorUiStatus(),
-) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Capacitor order: Save key, then Sync now.
-        OutlinedButton(onClick = onSave, shape = shape, border = BorderStroke(1.dp, colors.borderControl)) {
-            Text(daftString("kmp.settings.saveSealed"), color = colors.ink)
-        }
-        Button(
-            onClick = onSyncNow,
-            enabled = canSync && !status.syncing,
-            shape = shape,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
-        ) {
-            Text(daftString("rider.syncNow"))
-        }
-        Spacer(Modifier.weight(1f))
-        if (connected) {
-            DaftOverflowMenu(
-                contentDescription = daftString("kmp.settings.connectorMore", mapOf("service" to serviceName)),
-                items = listOf(
-                    DaftMenuItem(
-                        label = daftString("kmp.settings.clearSignIn"),
-                        destructive = true,
-                        confirm = DaftConfirm(
-                            title = daftString("kmp.settings.clearSignInTitle", mapOf("service" to serviceName)),
-                            message = daftString("kmp.settings.clearSignInMessage"),
-                            confirmLabel = daftString("kmp.settings.clearSignIn"),
-                            dismissLabel = daftString("common.cancel"),
-                        ),
-                        onClick = onClear,
-                    ),
-                ),
-            )
-        }
-    }
-    // The result shows right under the buttons, not only in the banner at the top of the section.
-    val line = when {
-        status.syncing -> daftString("connectors.syncing")
-        status.lastError != null -> status.lastError
-        else -> status.lastResult
-    }
-    if (line != null) {
-        Text(
-            line,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (!status.syncing && status.lastError != null) colors.danger else colors.muted,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-    }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SharingAndBackgroundSection(
-    state: SettingsUiState,
-    onIntent: (SettingsIntent) -> Unit,
-    onOpenExternalUri: (String) -> Unit,
-    onOpenPrivacy: () -> Unit,
-) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    var relayInput by remember { mutableStateOf("") }
-    var blossomInput by remember { mutableStateOf("") }
-
-    // Who sees what (audience, 16 categories, trim, privacy zones) lives in the Privacy editor of the You tab.
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("settings.sharingPrivacy"))
-            Text(daftString("kmp.privacy.lead"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-            Text(
-                daftString("kmp.privacy.zonesCount", mapOf("n" to state.shareSettings.zones.size)),
-                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                color = colors.muted,
-            )
-            Button(
-                onClick = onOpenPrivacy,
-                shape = shape,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
-            ) {
-                Text(daftString("kmp.privacy.open"))
-            }
-        }
-    }
-
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("kmp.settings.relaysNip65Blossom"))
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = relayInput,
-                    onValueChange = { relayInput = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = { Text("wss://relay.example", color = colors.muted) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.ink,
-                        unfocusedTextColor = colors.ink,
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.borderControl,
-                    ),
-                )
-                Button(
-                    onClick = {
-                        if (relayInput.isNotBlank()) {
-                            onIntent(SettingsIntent.AddRelay(relayInput))
-                            relayInput = ""
-                        }
-                    },
-                    shape = shape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
-                ) {
-                    Text(daftString("bikes.add"))
-                }
-            }
-            state.relays.forEach { url ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = url,
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                        color = colors.ink,
-                        modifier = Modifier.clickable { onOpenExternalUri(url) },
-                    )
-                    IconButton(onClick = { onIntent(SettingsIntent.RemoveRelay(url)) }) {
-                        Icon(DaftIcons.Delete, contentDescription = daftString("common.remove"), tint = colors.muted, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-
-            HorizontalDivider(color = colors.line)
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = blossomInput,
-                    onValueChange = { blossomInput = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = { Text("https://blossom.example", color = colors.muted) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.ink,
-                        unfocusedTextColor = colors.ink,
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.borderControl,
-                    ),
-                )
-                Button(
-                    onClick = {
-                        if (blossomInput.isNotBlank()) {
-                            onIntent(SettingsIntent.AddBlossomServer(blossomInput))
-                            blossomInput = ""
-                        }
-                    },
-                    shape = shape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
-                ) {
-                    Text(daftString("bikes.add"))
-                }
-            }
-            state.blossomServers.forEach { url ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(url, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
-                    IconButton(onClick = { onIntent(SettingsIntent.RemoveBlossomServer(url)) }) {
-                        Icon(DaftIcons.Delete, contentDescription = daftString("common.remove"), tint = colors.muted, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-
-            DaftSwitchRow(
-                label = daftString("kmp.settings.onlyMyHosts"),
-                checked = state.onlyMyHosts,
-                onCheckedChange = { onIntent(SettingsIntent.SetOnlyMyHosts(it)) },
-            )
-            DaftSwitchRow(
-                label = daftString("kmp.settings.peerRelays"),
-                checked = state.peerRelaysEnabled,
-                onCheckedChange = { onIntent(SettingsIntent.SetPeerRelaysEnabled(it)) },
-            )
-        }
-    }
-
 }
 
 /**
@@ -1041,6 +586,7 @@ fun SettingsYouViewContent(
 private fun AppearanceSection(
     state: SettingsUiState,
     onIntent: (SettingsIntent) -> Unit,
+    onColourFromPicture: (suspend () -> Long?)?,
 ) {
     val colors = DaftThemeTokens.colors
     val behaviour = state.rideBehaviour
@@ -1073,33 +619,6 @@ private fun AppearanceSection(
                 labelOf = { themeLabels.getValue(it) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingsController.SEED_COLOR_PRESETS.forEach { (label, argb) ->
-                    val isSelected = state.seedColorArgb == argb
-                    // The pill stays slim; its 48dp touch box is real layout so rows of pills never share a hitbox.
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .daftFocusRing(RoundedCornerShape(DaftThemeTokens.radii.pill))
-                            .selectable(selected = isSelected, role = Role.RadioButton) { onIntent(SettingsIntent.SelectSeedColor(argb)) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(DaftThemeTokens.radii.pill))
-                                .border(if (isSelected) 2.dp else 1.dp, if (isSelected) colors.accent else colors.borderControl, RoundedCornerShape(DaftThemeTokens.radii.pill))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(Color(argb)), contentAlignment = Alignment.Center) {
-                                if (isSelected) Icon(DaftIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                            }
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = colors.ink)
-                        }
-                    }
-                }
-            }
         }
     }
     DaftCard {
@@ -1127,31 +646,11 @@ private fun AppearanceSection(
             }
         }
     }
-    MapSettingsCard(state, onIntent)
-}
-
-@Composable
-private fun NotificationsSection(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit) {
+    // The palette and the maps are Advanced in the web app too.
     DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("notify.title"))
-            DaftSwitchRow(
-                label = daftString("bg.title"),
-                checked = state.bgSettings.on,
-                onCheckedChange = { onIntent(SettingsIntent.UpdateBackgroundSettings(state.bgSettings.copy(on = it))) },
-            )
-            DaftSwitchRow(
-                label = daftString("notify.title"),
-                checked = state.notificationsEnabled,
-                onCheckedChange = { onIntent(SettingsIntent.SetNotificationsEnabled(it)) },
-            )
-            DaftSegmentedControl(
-                options = BgSettings.EVERY_H,
-                selected = state.bgSettings.everyH,
-                onSelect = { h -> onIntent(SettingsIntent.UpdateBackgroundSettings(state.bgSettings.copy(everyH = h))) },
-                labelOf = { "${it}h" },
-                modifier = Modifier.fillMaxWidth(),
-            )
+        DaftFold(daftString("settings.advanced"), startOpen = state.palette == DaftPalette.MATERIAL) {
+            PaletteSettings(state, onIntent, onColourFromPicture)
+            MapSettings(state, onIntent)
         }
     }
 }
@@ -1183,6 +682,10 @@ private fun AboutSection(appVersion: String, onShowWelcome: () -> Unit, onSetUpA
                 style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                 color = colors.ink,
             )
+            listOf("settings.aboutLead", "kmp.settings.aboutDetail", "settings.aboutLicense").forEach { SettingHint(daftString(it)) }
+            DaftFold(daftString("common.privacy")) {
+                listOf("device", "key", "servers", "other").forEach { SettingHint(daftString("kmp.privacy.$it")) }
+            }
             TextButton(onClick = onSetUpAgain, modifier = Modifier.heightIn(min = 48.dp)) { Text(daftString("setup.again")) }
             TextButton(onClick = onShowWelcome, modifier = Modifier.heightIn(min = 48.dp)) { Text(daftString("rider.showWelcome")) }
         }
@@ -1199,54 +702,12 @@ private fun RideAndVoiceSection(
 ) {
     val colors = DaftThemeTokens.colors
     val behaviour = state.rideBehaviour
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(daftString("settings.rideBehaviour"))
-            // Power Match has a single switch, in Devices; Settings only links to it.
-            Column(Modifier.fillMaxWidth()) {
-                SettingRow(daftString("settings.powerMatch")) {
-                    TextButton(onClick = onOpenDevices, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(daftString("kmp.settings.openDevices"), color = colors.accent)
-                    }
-                }
-                Text(daftString("kmp.settings.powerMatchInDevices"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-            }
-            val save: (RideBehaviourState) -> Unit = { onIntent(SettingsIntent.UpdateRideBehaviour(it)) }
-            Column(Modifier.fillMaxWidth()) {
-                val partnerLabels = mapOf(
-                    "best" to daftString("settings.partnerYourBest"),
-                    "steady" to daftString("settings.partnerSteady"),
-                    "off" to daftString("common.off"),
-                )
-                SettingRow(daftString("settings.virtualPartner")) {
-                    DaftChipSelect(partnerLabels.keys.toList(), behaviour.partnerMode, { save(behaviour.copy(partnerMode = it)) }, partnerLabels::getValue, daftString("settings.virtualPartner"))
-                }
-                if (behaviour.partnerMode == "steady") {
-                    val units = LocalDaftUnits.current
-                    val setSpeed: (Double) -> Unit = { save(behaviour.copy(partnerSpeedKmh = units.toKm(it))) }
-                    val speed = units.ofKm(behaviour.partnerSpeedKmh)
-                    DaftTargetStepper(
-                        value = speed,
-                        unit = units.speed,
-                        stepLabel = "1 ${units.speed}",
-                        onStep = { setSpeed(speed + it) },
-                        onSet = setSpeed,
-                        modifier = Modifier.widthIn(max = 260.dp),
-                        label = daftString("settings.partnerSpeedAria"),
-                    )
-                }
-                Text(daftString("settings.virtualPartnerHint"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-            }
-            val off = daftString("common.off")
-            SettingRow(daftString("settings.fuellingReminder")) {
-                DaftChipSelect(Fuelling.REMINDER_INTERVALS, behaviour.fuelReminderMin, { save(behaviour.copy(fuelReminderMin = it)) }, { if (it == 0) off else "$it min" }, daftString("settings.fuellingReminder"))
-            }
-        }
-    }
+    val save: (RideBehaviourState) -> Unit = { onIntent(SettingsIntent.UpdateRideBehaviour(it)) }
+    RideBehaviourCard(behaviour, save, onOpenDevices)
     VoiceCoachSettings(
         behaviour = behaviour,
         voices = coachVoices,
-        onChange = { onIntent(SettingsIntent.UpdateRideBehaviour(it)) },
+        onChange = save,
         onPreview = onPreviewVoice,
     )
 }

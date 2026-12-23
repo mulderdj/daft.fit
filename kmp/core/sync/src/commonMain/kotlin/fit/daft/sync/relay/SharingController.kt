@@ -1,5 +1,6 @@
 package fit.daft.sync.relay
 
+import fit.daft.protocol.NormalizedEndpoints
 import fit.daft.protocol.Circles
 import fit.daft.protocol.NostrEvent
 import fit.daft.protocol.NostrEventTemplate
@@ -78,13 +79,17 @@ class SharingController(
         ).endpoints
     }
 
-    fun setEndpoints(next: ShareEndpoints): ShareEndpoints {
-        val normalized = ShareEndpointRules.normalizeShareEndpoints(
+    fun setEndpoints(next: ShareEndpoints): ShareEndpoints = saveEndpoints(next).endpoints
+
+    /** Keeps the rider's servers; `problems` names the addresses that were left out. */
+    fun saveEndpoints(next: ShareEndpoints): NormalizedEndpoints {
+        val result = ShareEndpointRules.normalizeShareEndpoints(
             relays = next.relays,
             blossom = next.blossom,
             onlyMyHosts = next.onlyMyHosts,
             peerRelays = next.peerRelays,
-        ).endpoints
+        )
+        val normalized = result.endpoints
         storage.setItem(
             ENDPOINTS_KEY,
             json.encodeToString(
@@ -97,7 +102,7 @@ class SharingController(
                 ),
             ),
         )
-        return normalized
+        return result
     }
 
     fun canContact(url: String): Boolean {

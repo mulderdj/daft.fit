@@ -1,7 +1,9 @@
 package fit.daft.feature.settings
 
-import fit.daft.protocol.SharePrivacy
-import fit.daft.protocol.ShareSettings
+import fit.daft.ui.designsystem.DaftPalette
+import fit.daft.sync.background.BgRunResult
+import fit.daft.sync.background.NotifyPermission
+import fit.daft.sync.background.NotifySettings
 import fit.daft.sync.background.BgSettings
 import fit.daft.sync.identity.VaultStatus
 import fit.daft.ui.designsystem.DaftThemeMode
@@ -22,7 +24,12 @@ enum class SettingsSection(val label: String, val labelKey: String, val hintKey:
 
 data class ConnectorUiStatus(
     val connected: Boolean = false,
-    val stateLabel: String = "Disconnected",
+    /** `disconnected`, `active`, `expiring-soon`, `revoked` or `rate-limited`. */
+    val state: String = "disconnected",
+    /** Garmin only: the day the key ends (`YYYY-MM-DD`), as the rider wrote it down. */
+    val expiresOn: String? = null,
+    val daysRemaining: Int? = null,
+    val retryAt: Long? = null,
     val athleteId: String = "",
     val lastSyncAt: Long? = null,
     val lastError: String? = null,
@@ -44,10 +51,11 @@ data class ConnectorHistoryUi(
 )
 
 data class BackupScheduleState(
-    val enabled: Boolean = true,
-    val intervalHours: Int = 24,
-    val folderLabel: String? = null,
+    /** `off`, `daily` or `weekly`. */
+    val every: String = "weekly",
     val lastBackupAt: Long? = null,
+    val lastSize: Long? = null,
+    val lastError: String? = null,
 )
 
 data class RiderProfileState(
@@ -78,6 +86,13 @@ data class RideBehaviourState(
     val partnerSpeedKmh: Double = 25.0,
     /** Minutes between two fuelling reminders; 0 is off. */
     val fuelReminderMin: Int = 0,
+    /** Loudness of the beeps, 0 (off) to 100. */
+    val soundVolume: Int = 0,
+    val autoStart: Boolean = true,
+    /** Below this speed the ride pauses by itself (auto-pause on speed). */
+    val autoPauseKmh: Double = 3.0,
+    /** On the trainer, speed and distance from `power` (worked out) or `speed` (the trainer's or a sensor's own). */
+    val speedFrom: String = "power",
 )
 
 /** One platform TTS voice the Voice Coach can use. */
@@ -107,19 +122,19 @@ data class SettingsUiState(
     val aiGrants: List<AiAccessGrant> = emptyList(),
     val showCreateAiGrantDialog: Boolean = false,
     val oneTimeAiToken: String? = null,
-    // Sharing, Relays & Background
-    val relays: List<String> = emptyList(),
-    val blossomServers: List<String> = emptyList(),
-    val onlyMyHosts: Boolean = true,
-    val peerRelaysEnabled: Boolean = true,
-    val shareSettings: ShareSettings = SharePrivacy.defaultShareSettings(),
+    // Background
     val bgSettings: BgSettings = BgSettings(),
-    val notificationsEnabled: Boolean = true,
+    val notify: NotifySettings = NotifySettings(),
+    val notifyPermission: NotifyPermission = NotifyPermission.UNSUPPORTED,
+    val lastBackgroundRun: BgRunResult? = null,
+    /** Background work also runs with the app closed (Android), not only while it is open. */
+    val runsWhenClosed: Boolean = false,
     // Profile, Ride Behaviour, Language & Theme
     val profile: RiderProfileState = RiderProfileState(),
     val rideBehaviour: RideBehaviourState = RideBehaviourState(),
     val locale: DaftLocale = DaftLocale.EN,
     val themeMode: DaftThemeMode = DaftThemeMode.DARK,
+    val palette: DaftPalette = DaftPalette.DEFAULT,
     val seedColorArgb: Long = 0xFF006874L,
     /** Map style, colours and provider keys (Settings > Appearance), as every map draws them. */
     val mapBasemap: fit.daft.ui.maps.MapBasemapSettings = fit.daft.ui.maps.MapBasemapSettings(),

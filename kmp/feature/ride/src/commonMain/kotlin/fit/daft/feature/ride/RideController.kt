@@ -151,6 +151,14 @@ class RideController(
         watch.configure(autoPauseEnabled = autoPause != "off", autoPauseMode = mode)
     }
 
+    /** Take the trainer's or a speed sensor's own speed; off, a ride on the trainer goes as fast as its power says. */
+    private var sensorSpeedWins = false
+
+    fun applyStartAndSpeed(autoStart: Boolean, autoPauseKmh: Double, sensorSpeed: Boolean) {
+        watch.configure(autoStartEnabled = autoStart, autoPauseKmh = autoPauseKmh)
+        sensorSpeedWins = sensorSpeed
+    }
+
     /** The rider's FTP and weight after a change in their profile. A running activity keeps the ones it started with. */
     fun applyAthlete(ftp: Double, weightKg: Double, wprime: Double = this.wprime, cp: Double? = this.cp) {
         this.wprime = wprime
@@ -545,7 +553,9 @@ class RideController(
         }
 
         val gps = gpsTracker?.snapshot?.value
-        val hasFreshSensorSpeed = (now - lastSensorSpeedMs) <= 3_500L && latestSpeedMps != null
+        val kind = _state.value.activityKind
+        val speedFromPower = !sensorSpeedWins && kind.isIndoor && !kind.isRun && power != null
+        val hasFreshSensorSpeed = !speedFromPower && (now - lastSensorSpeedMs) <= 3_500L && latestSpeedMps != null
         val speedMps: Double
         val distanceM: Double
         val altitudeM: Double?

@@ -348,9 +348,24 @@ class DaftStore(
         writeCount += 1L
     }
 
+    /** What the ride files here take: those recorded here, and those that came from Garmin or intervals.icu. */
+    data class FileUsage(val recorded: Int, val recordedBytes: Long, val downloaded: Int, val downloadedBytes: Long)
+
+    private suspend fun filesByOrigin(): Pair<List<ActivitySize>, List<ActivitySize>> =
+        db.activityDao().sizesNewestFirst().partition { row ->
+            val source = runCatching { (Json.parseToJsonElement(row.payloadJson) as? JsonObject)?.get("source")?.jsonPrimitive?.contentOrNull }.getOrNull()
+            source !in DOWNLOADED_SOURCES && !row.id.startsWith("garmin-") && !row.id.startsWith("icu-")
+        }
+
+    suspend fun fileUsage(): FileUsage {
+        requireOpen()
+        val (own, other) = filesByOrigin()
+        return FileUsage(own.size, own.sumOf { it.sizeBytes }, other.size, other.sumOf { it.sizeBytes })
+    }
+
     /**
-     * Drops oldest rows from `activities` beyond [keepLatest] while strictly
-     * leaving `ride_summaries` untouched.
+     * Drops the oldest files recorded here beyond [keepLatest]; `ride_summaries` and files that came
+     * from Garmin or intervals.icu stay.
      */
     suspend fun trimActivityBlobs(keepLatest: Int): Int {
         requireOpen()
@@ -358,7 +373,7 @@ class DaftStore(
         var deleted = 0
         db.useWriterConnection { transactor ->
             transactor.immediateTransaction {
-                val ids = db.activityDao().idsNewestFirst()
+                val ids = filesByOrigin().first.map { it.id }
                 if (ids.size > keepLatest) {
                     val toDrop = ids.subList(keepLatest, ids.size)
                     db.activityDao().deleteByIds(toDrop)
@@ -612,3 +627,6 @@ class DaftStore(
         )
     }
 }
+
+/** `source` of activities that were not recorded here (web: `isRecordedHere`). */
+private val DOWNLOADED_SOURCES = setOf("garmin-fit", "imported-fit", "intervals-fit")

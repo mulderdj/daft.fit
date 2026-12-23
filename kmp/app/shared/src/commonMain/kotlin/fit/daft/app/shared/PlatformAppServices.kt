@@ -52,6 +52,15 @@ interface PlatformAppServices {
     /** Hides or shows the system bars (Android), or makes the window fill the screen (desktop). */
     fun setFullScreen(on: Boolean) {}
 
+    /** Asks the rider to allow notifications, where the platform asks. */
+    suspend fun requestNotifications() {}
+    /** The background interval or the reminder's time changed: plan the next runs again. */
+    fun backgroundSettingsChanged() {}
+    /** Background work also runs with the app closed. */
+    val runsWhenClosed: Boolean get() = false
+    /** Free space where the rides are kept, in bytes; null when unknown. */
+    fun freeSpace(): Long? = null
+
     // --- Storage ---
     val storageContext: PlatformStorageContext
     val sqliteDriver: SQLiteDriver
