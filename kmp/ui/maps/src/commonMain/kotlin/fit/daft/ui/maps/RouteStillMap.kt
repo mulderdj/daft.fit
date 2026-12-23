@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log2
@@ -78,15 +80,24 @@ internal object StillMap {
     fun style(settings: MapBasemapSettings): MapStyleId = if (settings.style.vector) MapStyleId.STANDARD else settings.style
 
     private const val KEPT = 64
-    private val kept = LinkedHashMap<String, ImageBitmap>()
     private val loads = Semaphore(4)
 
-    /** Called on the main thread only. */
-    fun cached(url: String): ImageBitmap? = kept.remove(url)?.also { kept[url] = it }
+    /** Replaced as a whole, never changed: outside Android's main thread several tiles can come in at once. */
+    @OptIn(ExperimentalAtomicApi::class)
+    private val kept = AtomicReference<Map<String, ImageBitmap>>(emptyMap())
 
-    suspend fun load(url: String): ImageBitmap? = cached(url) ?: loads.withPermit { cached(url) ?: loadMapTile(url) }?.also {
-        kept[url] = it
-        while (kept.size > KEPT) kept.remove(kept.keys.first())
+    @OptIn(ExperimentalAtomicApi::class)
+    fun cached(url: String): ImageBitmap? = kept.load()[url]
+
+    @OptIn(ExperimentalAtomicApi::class)
+    suspend fun load(url: String, fetch: suspend (String) -> ImageBitmap? = ::loadMapTile): ImageBitmap? {
+        val image = cached(url) ?: loads.withPermit { cached(url) ?: fetch(url) } ?: return null
+        while (true) {
+            val old = kept.load()
+            // Last used at the end, the longest unused out first.
+            val next = (old - url + (url to image)).entries.toList().takeLast(KEPT).associate { it.key to it.value }
+            if (kept.compareAndSet(old, next)) return image
+        }
     }
 }
 

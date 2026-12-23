@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
@@ -18,11 +19,21 @@ import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.imageio.ImageIO
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RouteStillMapRenderTest {
+    /** Tiles of several maps come in on several threads at once. */
+    @Test
+    fun keepsTilesThatComeInTogether() = runBlocking(Dispatchers.Default) {
+        repeat(20_000) { i -> launch { StillMap.load("together/${i % 500}") { yield(); ImageBitmap(1, 1) } } }
+    }
+
     /** Tiles from a local server land behind the line, edge to edge, each asked for once. */
     @Test
     fun drawsTheTilesBehindTheRoute() {
