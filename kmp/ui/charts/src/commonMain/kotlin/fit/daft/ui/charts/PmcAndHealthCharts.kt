@@ -37,7 +37,7 @@ data class PmcPoint(
     val isForecast: Boolean = false,
 )
 
-/** One day of Health / Wellness trend data aligned with [PmcPoint] days. */
+/** One day of Health / Wellness trend data. */
 data class HealthTrendPoint(
     val day: String,
     val hrv: Double? = null,
@@ -51,36 +51,27 @@ data class HealthTrendPoint(
     val restingHrSmooth: Double? = null,
 )
 
-/**
- * Paired PMC (CTL/ATL/TSB + 4-week dashed forecast) and Health/Wellness trend charts
- * sharing a single locked [ChartCursorState].
- */
+/** The health trend with its legend: which line is which, and over how many days the lines average. */
 @Composable
-fun PmcAndHealthCharts(
-    pmcPoints: List<PmcPoint>,
-    healthPoints: List<HealthTrendPoint>,
+fun HealthTrendPanel(
+    points: List<HealthTrendPoint>,
     modifier: Modifier = Modifier,
     cursorState: ChartCursorState = rememberChartCursorState(),
-    healthSmoothDays: Int = 1,
+    smoothDays: Int = 1,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
     ) {
-        PmcChart(
-            points = pmcPoints,
+        HealthTrendChart(
+            points = points,
             cursorState = cursorState,
+            smoothDays = smoothDays,
             modifier = Modifier.fillMaxWidth().height(180.dp),
         )
-        HealthTrendChart(
-            points = healthPoints,
-            cursorState = cursorState,
-            smoothDays = healthSmoothDays,
-            modifier = Modifier.fillMaxWidth().height(150.dp),
-        )
-        if (healthPoints.any { it.hrv != null || it.restingHr != null }) {
+        if (points.any { it.hrv != null || it.restingHr != null }) {
             val colors = DaftThemeTokens.colors
-            val smooth = if (healthSmoothDays > 1) daftString("hc.avgDays", mapOf("n" to healthSmoothDays)) else daftString("hc.daily")
+            val smooth = if (smoothDays > 1) daftString("hc.avgDays", mapOf("n" to smoothDays)) else daftString("hc.daily")
             ChartLegend(
                 listOf(
                     colors.goodFill to "${daftString("training.hrv")} (ms)",
