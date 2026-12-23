@@ -133,7 +133,7 @@ class AthletesAndSetupTest {
         val rider = assertNotNull(c.rider.value)
         show(c)
         onNodeWithText("Progress").performClick()
-        awaitText("Power & Rider Model")
+        awaitText("CP and W′")
         fun topic(name: String) = hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         onNode(topic("Cycling")).assertExists()
         onNode(topic("Running")).performClick()
@@ -154,12 +154,12 @@ class AthletesAndSetupTest {
         shot("sports-setting")
 
         onNodeWithText("Progress").performClick()
-        awaitText("Power & Rider Model")
+        awaitText("CP and W′")
         onNode(topic("Running")).assertDoesNotExist()
         assertFalse(has("Personal bests"))
         shot("sports-cycling-progress")
         rider.saveSports(SportsChoice.RUNNING)
-        waitUntil("the running cards replace the cycling ones", 10_000) { !has("Power & Rider Model") && has("Personal bests") }
+        waitUntil("the running cards replace the cycling ones", 10_000) { !has("CP and W′") && has("Running fitness") }
         onNode(topic("Cycling")).assertDoesNotExist()
         assertEquals("run-outdoor", rider.kvStore.getString(RiderScope.ACTIVITY_KIND_KV_KEY))
         waitUntil("the Ride tab follows without a restart", 5_000) { rider.ride.state.value.activityKind == ActivityKind.RUN_OUTDOOR }

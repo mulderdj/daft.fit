@@ -1,5 +1,13 @@
 package fit.daft.feature.training.progress
 
+import kotlin.math.abs
+import fit.daft.ui.designsystem.icons.DaftIcons
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -13,11 +21,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -26,18 +31,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import fit.daft.feature.training.TrainingConverters
 import fit.daft.training.history.Load
 import fit.daft.ui.charts.ChartCursorState
 import fit.daft.ui.charts.HealthTrendPanel
 import fit.daft.ui.charts.PmcChart
-import fit.daft.ui.charts.PowerDurationChart
 import fit.daft.ui.charts.rememberChartCursorState
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.LocalSportsChoice
-import fit.daft.ui.designsystem.DaftMetricTile
-import fit.daft.ui.designsystem.DaftNumericStyles
-import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftChipSelect
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import androidx.compose.runtime.setValue
@@ -47,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
-import fit.daft.ui.designsystem.DaftZoneBadge
 import kotlin.math.roundToInt
 
 /**
@@ -64,6 +63,10 @@ fun ProgressScreen(
     headerLeading: (@Composable () -> Unit)? = null,
     /** Opens a goal's day in Plan. */
     onOpenDay: ((day: String) -> Unit)? = null,
+    /** The rider's own cards and places; null shows every card and leaves Edit layout out. */
+    layout: ProgressLayoutStore? = null,
+    /** Opens the 3 + 12 min test on Ride. */
+    onRideTest: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -76,6 +79,8 @@ fun ProgressScreen(
     val healthDays = remember(state.healthPoints) { state.healthPoints.map { it.day } }
     FollowDay(formCursor, formDays, healthCursor, healthDays)
     FollowDay(healthCursor, healthDays, formCursor, formDays)
+
+    var editing by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -97,12 +102,17 @@ fun ProgressScreen(
                     color = colors.ink,
                 )
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (layout != null) IconButton(onClick = { editing = !editing }) {
+                Icon(DaftIcons.Dashboard, daftString("layout.editLayout"), tint = if (editing) colors.accent else colors.ink)
+            }
             OutlinedButton(
                 onClick = { onIntent(ProgressIntent.OpenWellnessDialog) },
                 shape = shape,
                 border = BorderStroke(1.dp, colors.borderControl),
             ) {
                 Text(daftString("kmp.training.logWellness"), color = colors.ink)
+            }
             }
         }
 
@@ -112,6 +122,20 @@ fun ProgressScreen(
         val sports = LocalSportsChoice.current
         val topics = ProgressTopic.entries.filter { (it != ProgressTopic.CYCLING || sports.cycling) && (it != ProgressTopic.RUNNING || sports.running) }
         if (topic !in topics) topic = ProgressTopic.ALL
+        val saved = layout?.layouts?.collectAsState()?.value?.get(windowSizeClass) ?: ProgressLayoutStore.defaults(windowSizeClass)
+        if (editing && layout != null) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                ProgressLayoutEditor(
+                    start = saved,
+                    sizeClass = windowSizeClass,
+                    cols = ProgressLayoutStore.gridColumns(maxWidth.value, windowSizeClass),
+                    sports = sports,
+                    onDone = { layout.save(windowSizeClass, it); editing = false },
+                    onCancel = { editing = false },
+                )
+            }
+            return@Column
+        }
         val topicLabels = ProgressTopic.entries.associateWith { daftString(it.key) }
         DaftSegmentedControl(
             options = topics,
@@ -120,10 +144,6 @@ fun ProgressScreen(
             labelOf = { topicLabels.getValue(it) },
             modifier = Modifier.fillMaxWidth(),
         )
-        val showLoad = topic == ProgressTopic.ALL || topic == ProgressTopic.LOAD || topic == ProgressTopic.HEALTH
-        val showCycling = sports.cycling && (topic == ProgressTopic.ALL || topic == ProgressTopic.CYCLING)
-        val showRunning = sports.running && (topic == ProgressTopic.ALL || topic == ProgressTopic.RUNNING)
-
         val banner = state.statusMessage ?: state.errorMessage
         if (banner != null) {
             val isErr = state.errorMessage != null
@@ -144,145 +164,44 @@ fun ProgressScreen(
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(spacing.s3),
-        ) {
-            // 1. Form, then Health; a day picked in one graph is marked in the other
-            if (showLoad && topic != ProgressTopic.HEALTH) item("form") {
-                DaftCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(daftString("training.form"), style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        RangeSelect(state.range) { onIntent(ProgressIntent.SetRange(it)) }
-                    }
-                    Spacer(Modifier.height(spacing.s2))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                    ) {
-                        DaftMetricTile("CTL", TrainingConverters.formatOneDec(state.currentCtl), modifier = Modifier.weight(1f), accentColor = colors.accent)
-                        DaftMetricTile("ATL", TrainingConverters.formatOneDec(state.currentAtl), modifier = Modifier.weight(1f), accentColor = colors.hr)
-                        DaftMetricTile(
-                            "TSB",
-                            TrainingConverters.formatOneDec(state.currentTsb),
-                            subtext = if (state.formLabel.isBlank()) null else daftString(Load.formLabelKey(state.currentTsb)),
-                            modifier = Modifier.weight(1f),
-                            accentColor = if (state.currentTsb >= 0) colors.good else colors.warn,
-                        )
-                    }
-                    Spacer(Modifier.height(spacing.s3))
-                    PmcChart(
-                        points = state.pmcPoints,
-                        cursorState = formCursor,
-                        modifier = Modifier.fillMaxWidth().height(180.dp),
-                    )
-                    FormOutlook(state, onOpenDay)
-                }
-            }
-            if (showLoad && topic != ProgressTopic.LOAD) item("health") {
-                DaftCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(daftString("training.health"), style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        RangeSelect(state.healthRange) { onIntent(ProgressIntent.SetHealthRange(it)) }
-                    }
-                    Spacer(Modifier.height(spacing.s2))
-                    HealthTrendPanel(
-                        points = state.healthPoints,
-                        cursorState = healthCursor,
-                        smoothDays = state.healthSmoothDays,
-                    )
-                }
-            }
-
-            // 2. Power & Rider Model (Cycling Only)
-            if (showCycling) item("power-model") {
-                DaftCard {
-                    DaftSectionHeader(title = daftString("kmp.training.powerRiderModelCycling"))
-                    if (state.showCpOffer) {
-                        val fit = state.riderModel?.fitted
-                        if (fit != null && fit.cp != null && fit.wprime != null) {
-                            Spacer(Modifier.height(spacing.s1))
-                            DaftCard(accentStripeColor = colors.good) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = daftString("kmp.progress.newCp", mapOf("cp" to "${fit.cp}", "kj" to TrainingConverters.formatOneDec(fit.wprime!! / 1000.0))),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = colors.ink,
-                                        )
-                                        Text(daftString("kmp.training.basedOn90Day"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(
-                                            onClick = { onIntent(ProgressIntent.DismissCpOffer) },
-                                            shape = shape,
-                                            border = BorderStroke(1.dp, colors.borderControl),
-                                        ) { Text(daftString("kmp.common.dismiss"), color = colors.ink) }
-                                        Button(
-                                            onClick = { onIntent(ProgressIntent.AcceptCpOffer) },
-                                            shape = shape,
-                                            colors = ButtonDefaults.buttonColors(containerColor = colors.goodFill, contentColor = colors.onAccentFill),
-                                        ) { Text(daftString("rider.accept")) }
-                                    }
-                                }
+        val cards = saved.filter { c -> !c.hidden && ProgressCardDef.of(c.id)?.shows(topic, sports) == true && (c.id != ProgressCardDef.HEALTH.id || state.night != null) }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val cols = ProgressLayoutStore.gridColumns(maxWidth.value, windowSizeClass)
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(spacing.s3)) {
+                items(ProgressLayoutStore.rows(cards, windowSizeClass, cols), key = { row -> row.joinToString("+") { it.first.id } }) { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.s3)) {
+                        for ((card, w) in row) Box(Modifier.weight(w.toFloat())) {
+                            when (ProgressCardDef.of(card.id)) {
+                                ProgressCardDef.FORM -> FormCard(state, formCursor, onIntent, onOpenDay)
+                                ProgressCardDef.HEALTH -> HealthCard(state, healthCursor, onIntent)
+                                ProgressCardDef.VOLUME -> VolumeCard(state.cycling)
+                                ProgressCardDef.CURVE -> CurveCard(state.cycling, state.riderModel)
+                                ProgressCardDef.MODEL -> ModelCard(state, onIntent, onRideTest)
+                                ProgressCardDef.PROFILE -> ProfileCard(state.cycling, state.modelSettings, onIntent)
+                                ProgressCardDef.CP_TREND -> CpTrendCard(state.cycling)
+                                ProgressCardDef.ZONES -> ZonesCard(state.cycling)
+                                ProgressCardDef.FTP -> FtpCard(state.cycling, onIntent)
+                                ProgressCardDef.EFFICIENCY -> EfficiencyCard(state.cycling)
+                                ProgressCardDef.READINESS_PERF -> ReadinessPerfCard(state.cycling)
+                                ProgressCardDef.DECOUPLING -> DecouplingCard(state.cycling)
+                                ProgressCardDef.COMPLIANCE -> ComplianceCard(state.cycling)
+                                ProgressCardDef.DURABILITY -> DurabilityCard(state.cycling)
+                                ProgressCardDef.WEIGHT -> WeightCard(state.cycling)
+                                ProgressCardDef.RUNNING -> RunningCard(state.running)
+                                ProgressCardDef.RUN_FITNESS -> RunFitnessCard(state.running)
+                                ProgressCardDef.PACE_CURVE -> PaceCurveCard(state.running)
+                                ProgressCardDef.RUN_EFFICIENCY -> RunEfficiencyCard(state.running)
+                                ProgressCardDef.RUN_LOAD -> RunLoadCard(state.running)
+                                ProgressCardDef.RUN_FORM -> RunFormCard(state.running)
+                                ProgressCardDef.PBS -> PersonalBestsCard(state.running)
+                                null -> Unit
                             }
                         }
-                    }
-
-                    Spacer(Modifier.height(spacing.s2))
-                    PowerDurationChart(
-                        rideCurve = emptyList(),
-                        curve90Day = state.curve90Day,
-                        allTimeCurve = state.allTimeCurve,
-                        cpModel = state.cpModelOverlay,
-                        modifier = Modifier.fillMaxWidth().height(190.dp),
-                    )
-
-                    if (state.thresholdEntries.isNotEmpty()) {
-                        Spacer(Modifier.height(spacing.s3))
-                        DaftSectionHeader(title = daftString("kmp.training.thresholdHistory"))
-                        for (entry in state.thresholdEntries.takeLast(6).reversed()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(entry.day, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
-                                Text(
-                                    text = buildString {
-                                        entry.ftp?.let { append("FTP $it W ") }
-                                        entry.runningPace?.let { append("Pace ${TrainingConverters.formatPace(it)}") }
-                                    }.trim().ifEmpty { "--" },
-                                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                                    color = colors.ink,
-                                )
-                            }
-                        }
+                        val left = cols - row.sumOf { it.second }
+                        if (left > 0) Spacer(Modifier.weight(left.toFloat()))
                     }
                 }
             }
-
-            // Capacitor training cards: weekly volume on every topic, the cycling cards under Cycling.
-            item("volume") { VolumeCard(state.cycling) }
-            if (showCycling) item("cycling-cards") {
-                CyclingProgressCards(state.cycling, onIntent, showVolume = false)
-            }
-
-            // Plan compliance covers every sport, but sits with the cycling cards.
-            if (!sports.cycling && (topic == ProgressTopic.ALL || topic == ProgressTopic.LOAD)) item("compliance") { ComplianceCard(state.cycling) }
-
-            if (showRunning) item("running-cards") { RunningProgressCards(state.running) }
         }
     }
 
@@ -323,11 +242,67 @@ private fun RangeSelect(selected: ProgressRange, onSelect: (ProgressRange) -> Un
     )
 }
 
-/** Progress topics, in the Capacitor order. */
-private enum class ProgressTopic(val key: String) {
-    ALL("training.topicAll"),
-    CYCLING("training.topicCycling"),
-    RUNNING("training.topicRunning"),
-    LOAD("training.topicLoad"),
-    HEALTH("training.topicHealth"),
+/** Fitness, fatigue and form now, their history, and where the plan and the next goal lead. */
+@Composable
+private fun FormCard(state: ProgressUiState, cursor: ChartCursorState, onIntent: (ProgressIntent) -> Unit, onOpenDay: ((String) -> Unit)?) {
+    val colors = DaftThemeTokens.colors
+    DaftCard {
+        CardHead(daftString("training.form"), state.range) { onIntent(ProgressIntent.SetRange(it)) }
+        FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Fact(daftString("training.fitness"), "${state.currentCtl.roundToInt()}")
+            Fact(daftString("training.fatigue"), "${state.currentAtl.roundToInt()}")
+            Fact(daftString("training.form"), Load.signed(state.currentTsb), if (state.formLabel.isBlank()) null else daftString(Load.formLabelKey(state.currentTsb)))
+        }
+        PmcChart(points = state.pmcPoints, cursorState = cursor, modifier = Modifier.fillMaxWidth().height(180.dp))
+        Text(daftString("kmp.progress.formNote"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        FormOutlook(state, onOpenDay)
+    }
+}
+
+/** Last night against what is normal for the rider, over the trend of the nights. */
+@Composable
+private fun HealthCard(state: ProgressUiState, cursor: ChartCursorState, onIntent: (ProgressIntent) -> Unit) {
+    val colors = DaftThemeTokens.colors
+    DaftCard {
+        CardHead(daftString("training.health"), state.healthRange) { onIntent(ProgressIntent.SetHealthRange(it)) }
+        val night = state.night
+        if (night != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (night.day == state.today) daftString("hc.lastNight") else dayText(night.day), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                when (night.readiness) {
+                    "ready" -> Text(daftString("training.ready"), style = MaterialTheme.typography.labelMedium, color = colors.good)
+                    "take-care" -> Text(daftString("training.takeCare"), style = MaterialTheme.typography.labelMedium, color = colors.warn)
+                    "rest" -> Text(daftString("training.rest"), style = MaterialTheme.typography.labelMedium, color = colors.danger)
+                }
+            }
+            FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                night.hrv?.let {
+                    val note = if (night.hrvState != null) {
+                        "${daftString("hc.${night.hrvState}")} (${night.hrvLow?.roundToInt()}–${night.hrvHigh?.roundToInt()})"
+                    } else daftString("hc.rangeAfter")
+                    Fact(daftString("training.hrv"), "${it.roundToInt()} ms", note)
+                }
+                night.restingHr?.let {
+                    Fact(daftString("training.restingHr"), "${it.roundToInt()} bpm", night.restingDiff?.let { d ->
+                        val n = d.roundToInt()
+                        "${if (n > 0) "+" else if (n < 0) "−" else "±"}${abs(n)} ${daftString("hc.vs30")}"
+                    })
+                }
+                night.sleepSeconds?.let { s ->
+                    val min = (s / 60).roundToInt()
+                    Fact(daftString("training.sleep"), "${min / 60}:${(min % 60).toString().padStart(2, '0')}", night.sleepScore?.let { daftString("hc.score", mapOf("n" to it.roundToInt())) })
+                }
+                night.bodyBattery?.let { Fact(daftString("training.bodyBattery"), "${it.roundToInt()}") }
+            }
+        }
+        HealthTrendPanel(points = state.healthPoints, cursorState = cursor, smoothDays = state.healthSmoothDays)
+    }
+}
+
+@Composable
+private fun CardHead(title: String, range: ProgressRange, onRange: (ProgressRange) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = DaftThemeTokens.colors.ink)
+        RangeSelect(range, onRange)
+    }
 }

@@ -35,14 +35,20 @@ object RunIntervals {
     private const val AUTO_NEAR = 0.03
     private const val AUTO_SHARE = 0.75
     private const val LIKE = 0.25
+    /** Reps within 20 % of each other's length are one set. */
+    private const val SAME = 0.2
     private const val EASY_PCT = 0.25
 
     data class RepSet(
         val reps: Int,
+        /** "800 m", "1.2 km" or "4:00": the length the reps share best. */
+        val label: String,
         val distanceM: Int?,
         val durationS: Int,
         val restS: Int?,
         val avgSpeed: Double?,
+        /** How much slower the last rep was than the first, in %. */
+        val fade: Double?,
         val start: Int,
         val end: Int,
     )
@@ -270,55 +276,64 @@ object RunIntervals {
         }
     }
 
+    /** Similar reps in a row (within 20 % of the first one's time, or 10 % of its distance), as sets. */
     fun groupSets(intervals: List<Intervals.RawInterval>, samples: List<RideSample> = emptyList()): List<RepSet> {
-        val work = intervals.filter { it.kind == "work" && it.start != null && it.end != null }
-        if (work.isEmpty()) return emptyList()
-
-        val groups = ArrayList<MutableList<Intervals.RawInterval>>()
-        for (w in work) {
-            val g = groups.lastOrNull()
-            if (g == null) {
-                groups.add(mutableListOf(w))
-                continue
-            }
-            val first = g.first()
-            val lenFirst = first.end!! - first.start!!
-            val lenCur = w.end!! - w.start!!
-            if (abs(lenCur - lenFirst) <= LIKE * max(1, lenFirst)) {
-                g.add(w)
-            } else {
-                groups.add(mutableListOf(w))
-            }
+        class Rep(val start: Int, val end: Int, val distance: Double?) {
+            val duration = end - start
+            val speed = distance?.let { it / duration }
         }
-
+        fun distanceAt(t: Int): Double? {
+            for (k in min(t, samples.size - 1) downTo 0) samples[k].distance?.takeIf { it.isFinite() }?.let { return it }
+            return null
+        }
+        val reps = intervals.mapNotNull { iv ->
+            val a = iv.start ?: return@mapNotNull null
+            val b = iv.end ?: return@mapNotNull null
+            if (iv.kind != "work" || b <= a) return@mapNotNull null
+            val d0 = distanceAt(a)
+            val d1 = distanceAt(b - 1)
+            Rep(a, b, if (d0 != null && d1 != null && d1 > d0) d1 - d0 else null)
+        }
+        val groups = ArrayList<MutableList<Rep>>()
+        for (r in reps) {
+            val ref = groups.lastOrNull()?.first()
+            val like = ref != null && (
+                abs(r.duration - ref.duration) <= SAME * ref.duration ||
+                    (r.distance != null && ref.distance != null && abs(r.distance - ref.distance) <= SAME / 2 * ref.distance)
+                )
+            if (like) groups.last().add(r) else groups.add(mutableListOf(r))
+        }
+        fun spread(xs: List<Double>): Double {
+            val m = xs.average()
+            return kotlin.math.sqrt(xs.sumOf { (it - m) * (it - m) } / xs.size) / m
+        }
         return groups.filter { it.size >= 2 }.map { g ->
-            val durs = g.map { it.end!! - it.start!! }
-            val rests = ArrayList<Int>()
-            for (i in 1 until g.size) {
-                val r = g[i].start!! - g[i - 1].end!!
-                if (r > 0) rests.add(r)
-            }
-            val dists = g.mapNotNull { w ->
-                val d0 = samples.getOrNull(w.start!!)?.distance
-                val d1 = samples.getOrNull(min(samples.size - 1, w.end!! - 1))?.distance
-                if (d0 != null && d1 != null && d1 > d0) d1 - d0 else null
-            }
-            val avgSpeed = g.mapNotNull { w ->
-                val d0 = samples.getOrNull(w.start!!)?.distance
-                val d1 = samples.getOrNull(min(samples.size - 1, w.end!! - 1))?.distance
-                val dur = w.end - w.start
-                if (d0 != null && d1 != null && dur > 0) (d1 - d0) / dur else null
-            }.takeIf { it.isNotEmpty() }?.average()
-
+            val dists = g.mapNotNull { it.distance }
+            val meanD = if (dists.size == g.size) dists.average() else null
+            val meanT = g.map { it.duration }.average()
+            // By distance when the reps match better in distance than in time (a track session), else by time.
+            val byDistance = meanD != null && spread(dists).let { it <= spread(g.map { r -> r.duration.toDouble() }) || it < 0.04 }
+            val rests = g.zipWithNext { a, b -> b.start - a.end }.sorted()
+            val first = g.first().speed
+            val last = g.last().speed
             RepSet(
                 reps = g.size,
-                distanceM = dists.takeIf { it.isNotEmpty() }?.let { jsRoundInt(it.average()) },
-                durationS = jsRoundInt(durs.average()),
-                restS = rests.takeIf { it.isNotEmpty() }?.let { jsRoundInt(it.average()) },
-                avgSpeed = avgSpeed,
-                start = g.first().start!!,
-                end = g.last().end!!,
+                label = if (byDistance) lengthLabel(meanD!!) else clock(jsRoundInt(meanT / 5) * 5),
+                distanceM = meanD?.let { jsRoundInt(it) },
+                durationS = jsRoundInt(meanT),
+                restS = rests.getOrNull(rests.size / 2),
+                avgSpeed = g.mapNotNull { it.speed }.takeIf { it.isNotEmpty() }?.average(),
+                fade = if (first != null && last != null && first > 0) jsRoundInt((first - last) / first * 1000) / 10.0 else null,
+                start = g.first().start,
+                end = g.last().end,
             )
         }
+    }
+
+    private fun clock(s: Int): String = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+
+    private fun lengthLabel(m: Double): String {
+        val hundreds = jsRoundInt(m / 100)
+        return if (m < 1000) "${hundreds * 100} m" else "${hundreds / 10}${if (hundreds % 10 == 0) "" else ".${hundreds % 10}"} km"
     }
 }

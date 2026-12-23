@@ -41,20 +41,6 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** The running cards and Personal bests, in Capacitor's order for the Running topic. */
-@Composable
-internal fun RunningProgressCards(data: RunningCardsData) {
-    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
-        RunningCard(data)
-        RunFitnessCard(data)
-        PaceCurveCard(data)
-        RunEfficiencyCard(data)
-        RunLoadCard(data)
-        RunFormCard(data)
-        PersonalBestsCard(data)
-    }
-}
-
 private fun pace(secPerKm: Double): String {
     val s = secPerKm.roundToInt().coerceAtLeast(0)
     return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
@@ -64,9 +50,6 @@ private fun paceOf(speed: Double?): Double? = speed?.takeIf { it > 0 }?.let { 10
 
 @Composable
 private fun pick(key: String, default: String) = rememberSaveable(key) { mutableStateOf(default) }
-
-@Composable
-private fun Empty(text: String) = Text(text, fontSize = 12.sp, color = DaftThemeTokens.colors.muted, modifier = Modifier.padding(vertical = 24.dp))
 
 @Composable
 private fun rangesYear(): List<Pair<String, String>> =

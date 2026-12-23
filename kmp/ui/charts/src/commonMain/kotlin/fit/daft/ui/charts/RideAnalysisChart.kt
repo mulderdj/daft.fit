@@ -1,5 +1,6 @@
 package fit.daft.ui.charts
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -117,7 +118,10 @@ fun RideAnalysisChart(
     climbBands: List<IntervalHighlightBand> = emptyList(),
     xMode: ChartXMode = ChartXMode.TIME,
     combined: Boolean = false,
+    /** A tap on the chart, with the sample under it. */
+    onPick: ((Int) -> Unit)? = null,
 ) {
+    val currentPick by rememberUpdatedState(onPick)
     val colors = DaftThemeTokens.colors
     val zones = DaftThemeTokens.zones
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
@@ -158,7 +162,11 @@ fun RideAnalysisChart(
                 detectTapGestures(
                     onDoubleTap = { viewportState.reset() },
                     onTap = { o ->
-                        if (n > 0 && size.width > 0) cursorState.setFromIndex(indexAtFrac(viewportState.viewFractionToDataFraction(o.x / size.width)), n)
+                        if (n > 0 && size.width > 0) {
+                            val i = indexAtFrac(viewportState.viewFractionToDataFraction(o.x / size.width))
+                            cursorState.setFromIndex(i, n)
+                            currentPick?.invoke(i)
+                        }
                     },
                 )
             }

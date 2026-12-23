@@ -1,5 +1,11 @@
 package fit.daft.feature.analysis
 
+import fit.daft.training.model.LapRange
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonArray
+import fit.daft.training.history.RiderModelStore
 import fit.daft.training.history.Gear
 import fit.daft.storage.db.RoomTrainingHistoryRepository
 import kotlinx.serialization.json.JsonElement
@@ -13,7 +19,6 @@ import fit.daft.training.analysis.RideAnalysis
 import fit.daft.training.analysis.RunAnalysis
 import fit.daft.training.analysis.RunCards
 import fit.daft.training.analysis.RunInsights
-import fit.daft.training.analysis.RunIntervals
 import fit.daft.training.fit.CropRide
 import fit.daft.training.fit.FitRecords
 import fit.daft.training.history.KeyValueStore
@@ -36,7 +41,6 @@ import fit.daft.ui.charts.ChartXMode
 import fit.daft.ui.maps.RouteMapPoint
 import fit.daft.ui.maps.RouteTrack
 import fit.daft.ui.maps.RouteTrackPoint
-import fit.daft.ui.maps.SegmentHandleState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,11 +96,11 @@ class AnalysisController(
     private val fetchProblems = mutableMapOf<String, String>()
 
     private var rawFitBytes: ByteArray? = null
+    /** The page's analysis for another choice of intervals; null without a file. */
+    private var analyse: ((Intervals.IntervalChoice?) -> RideAnalysis.RideAnalysisResult)? = null
     private var cachedDecoded: FitRecords.DecodedRideRecords? = null
     private var cachedTimeline: CropRide.CropTimeline? = null
-    private var cachedAllSummaries: List<RideSummary> = emptyList()
     private var cachedLthr: Double? = null
-    private var cachedWprime: Double = DEFAULT_WPRIME_J
 
     fun exportFitPayload(): Pair<String, ByteArray>? {
         val bytes = rawFitBytes ?: return null
@@ -126,6 +130,10 @@ class AnalysisController(
             }
             AnalysisIntent.ToggleChartCombine -> _state.update { it.copy(chartCombined = !it.chartCombined) }
             is AnalysisIntent.SelectIntervalMode -> selectIntervalMode(intent.mode)
+            AnalysisIntent.ToggleIntervalEditing -> _state.update { it.copy(editingIntervals = !it.editingIntervals, markedStart = null) }
+            is AnalysisIntent.RemoveInterval -> removeInterval(intent.index)
+            is AnalysisIntent.TapChart -> tapChart(intent.sample)
+            is AnalysisIntent.RemoveAiNote -> removeAiNote(intent.noteId)
             is AnalysisIntent.ToggleIntervalExpanded -> toggleIntervalExpanded(intent.index)
             is AnalysisIntent.SelectClimb -> selectClimb(intent.index)
             AnalysisIntent.ClearRangeSelection -> clearRangeSelection()
@@ -203,6 +211,7 @@ class AnalysisController(
         viewportState.reset()
         rawFitBytes = null
         cachedDecoded = null
+        analyse = null
         cachedTimeline = null
 
         try {
@@ -222,7 +231,6 @@ class AnalysisController(
             val ownSummaries = store.getAll(DaftStore.STORE_RIDE_SUMMARIES).mapNotNull { runCatching { decodeSummary(it) }.getOrNull() }
             // Garmin and intervals.icu keep their .fit under their own id: this ride's, or a copy merged into it.
             val (related, allSummaries) = relatedAndHistory(rideId, ownSummaries)
-            cachedAllSummaries = allSummaries
 
             val bikes = history.bikes()
             val shoes = history.shoes()
@@ -236,7 +244,7 @@ class AnalysisController(
             val savedFeel = ratingObj?.get("rating")?.jsonPrimitive?.intOrNull ?: summary.rating
 
             val intervalObj = store.get(DaftStore.STORE_RIDE_INTERVALS, rideId)
-            val savedChoice = IntervalMode.fromWire(intervalObj?.get("choice")?.jsonPrimitive?.contentOrNull)
+            val savedChoice = intervalChoiceOf(intervalObj?.get("choice"))
 
             val kvFtp = kv.getString(FTP_KV_KEY)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
             val kvWeight = kv.getString(WEIGHT_KV_KEY)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
@@ -246,7 +254,9 @@ class AnalysisController(
 
             val ftp = summary.ftp?.takeIf { it > 0.0 } ?: kvFtp ?: DEFAULT_FTP_W
             val weightKg = summary.weight?.takeIf { it > 0.0 } ?: kvWeight ?: DEFAULT_WEIGHT_KG
-            val wprime = kvWprime ?: DEFAULT_WPRIME_J
+            // The CP and W′ the rider lets W′bal use (Progress, CP and W′), else the FTP and the typed W′.
+            val inUse = RiderModelStore(kv).inUse()
+            val wprime = inUse?.wprime ?: kvWprime ?: DEFAULT_WPRIME_J
             // Garmin's threshold for the sport when the rider set none, as the web app (heart rate zones need one).
             val garminLthr = kv.getString(GARMIN_LTHR_KV_KEY)?.let { raw ->
                 runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
@@ -263,7 +273,6 @@ class AnalysisController(
             val thresholdPaceSec = summary.runningPace?.takeIf { it > 0 }?.toDouble() ?: kvRunPace
             val thresholdSpeed = thresholdPaceSec?.takeIf { it > 0.0 }?.let { 1000.0 / it }
             cachedLthr = lthr
-            cachedWprime = wprime
 
             rawFitBytes = related.firstNotNullOfOrNull { id -> store.getActivityFitBlob(id)?.takeIf { it.isNotEmpty() } }
             val fileSources = related.filter { it.startsWith("garmin-") } + related.filter { it.startsWith("icu-") }
@@ -317,7 +326,7 @@ class AnalysisController(
                     curve90Day = curve90Day,
                 curveAllTime = curveAllTime,
                     cpModel = cpModel,
-                    intervalChoice = savedChoice,
+                    intervalChoice = IntervalMode.fromWire(savedChoice?.mode),
                     rpe = savedRpe,
                     feelRating = savedFeel,
                     riderNotes = summary.notes.orEmpty(),
@@ -344,7 +353,7 @@ class AnalysisController(
 
             val chartX = chartXMode()
             val analysed = analysed(
-                rideId, summary, decoded, allSummaries, savedChoice, ftp, weightKg, wprime, cp = null, lthr, thresholdSpeed,
+                rideId, summary, decoded, allSummaries, savedChoice, ftp, weightKg, wprime, cp = inUse?.cp, lthr, thresholdSpeed,
                 chartX, curve90Day, curveAllTime, cpModel,
             )
             val canCrop = !isExternal && rawFitBytes != null &&
@@ -384,7 +393,7 @@ class AnalysisController(
         summary: RideSummary,
         decoded: FitRecords.DecodedRideRecords,
         history: List<RideSummary>,
-        savedChoice: IntervalMode,
+        savedChoice: Intervals.IntervalChoice?,
         ftp: Double,
         weightKg: Double,
         wprime: Double,
@@ -408,8 +417,7 @@ class AnalysisController(
             null
         }
 
-        val choiceArg = if (savedChoice == IntervalMode.AUTO) null else savedChoice.wireValue
-        val rideAnalysis = RideAnalysis.analyseRide(
+        val analyse = { choice: Intervals.IntervalChoice? -> RideAnalysis.analyseRide(
             samples = samples,
             pauses = decoded.pauses,
             laps = decoded.laps,
@@ -423,7 +431,7 @@ class AnalysisController(
             day = summary.day,
             id = rideId,
             gap = runAnalysis?.series?.gap,
-            choice = choiceArg,
+            choice = choice,
         ).let { if (isRun) RunCards.withPace(it, samples) else it }.let {
             // Zones and W′ from a guessed threshold would say something about the rider that nobody knows.
             it.copy(
@@ -431,9 +439,10 @@ class AnalysisController(
                 wbal = it.wbal.takeIf { ftp > 0.0 },
                 hrZones = it.hrZones.takeIf { lthr != null },
             )
-        }
+        } }
+        this.analyse = analyse
+        val rideAnalysis = analyse(savedChoice)
 
-        val availableModes = computeAvailableModes(decoded, ftp, runAnalysis?.series?.gap)
         val routePoints = buildRoutePoints(samples, ftp, isRun)
         val hasGps = routePoints.size >= 2
         val routeTrack = if (hasGps) buildRouteTrack(samples, ftp, isRun) else null
@@ -514,7 +523,7 @@ class AnalysisController(
             weightKg = weightKg,
             rideAnalysis = rideAnalysis,
             runAnalysis = runAnalysis,
-            runRepSets = if (isRun) rideAnalysis.sets else emptyList(),
+            runRepSets = rideAnalysis.sets,
             runPaceCurve = if (runAnalysis != null) RunInsights.runPaceCurve(runAnalysis, history, summary.day, rideId) else emptyList(),
             runDynamicsByGrade = if (runAnalysis != null) RunInsights.dynamicsByGrade(samples, runAnalysis, decoded.pauses) else emptyList(),
             runThirds = if (runAnalysis != null) RunInsights.thirds(samples, runAnalysis, decoded.pauses) else emptyList(),
@@ -544,9 +553,8 @@ class AnalysisController(
             hasTarget = hasTarget,
             hasCadence = hasCadence,
             hasHr = hasHr,
-            intervalChoice = savedChoice,
+            intervalChoice = IntervalMode.fromWire(savedChoice?.mode),
             activeIntervalSource = rideAnalysis.intervalSource,
-            availableIntervalModes = availableModes,
         )
     }
 
@@ -561,6 +569,7 @@ class AnalysisController(
         viewportState.reset()
         rawFitBytes = null
         cachedDecoded = null
+        analyse = null
         cachedTimeline = null
         val decoded = runCatching { FitRecords.readRide(bytes) }.getOrNull()?.takeIf { it.samples.isNotEmpty() }
         if (decoded == null) {
@@ -569,62 +578,99 @@ class AnalysisController(
         }
         val summary = RideSummary(id = ride.id, day = ride.day, start = ride.startMs, sport = ride.sport, name = ride.name)
         _state.value = analysed(
-            ride.id, summary, decoded, emptyList(), IntervalMode.AUTO, ride.ftp ?: 0.0, 0.0, ride.wprime ?: DEFAULT_WPRIME_J,
+            ride.id, summary, decoded, emptyList(), null, ride.ftp ?: 0.0, 0.0, ride.wprime ?: DEFAULT_WPRIME_J,
             ride.cp, ride.lthr, ride.runPaceSecPerKm?.let { 1000.0 / it }, chartXMode(), emptyList(), emptyList(), null,
         ).let {
             // A run has no power zones, W′ or best powers; the web app leaves them out too.
             val a = if (it.isRun) it.rideAnalysis?.copy(wbal = null, powerZones = null, bests = emptyList(), durability = emptyList(), decoupling = null, ef = null) else it.rideAnalysis
-            it.copy(readOnly = true, availableIntervalModes = listOf(IntervalMode.AUTO), rideAnalysis = a)
+            it.copy(readOnly = true, rideAnalysis = a)
         }
         return true
     }
 
-    private suspend fun selectIntervalMode(mode: IntervalMode) {
-        val cur = _state.value
-        val decoded = cachedDecoded ?: return
-        val summary = cur.summary ?: return
-        val rideId = cur.rideId
-        if (rideId.isBlank()) return
+    private suspend fun selectIntervalMode(mode: IntervalMode) = chooseIntervals(
+        when (mode) {
+            IntervalMode.AUTO -> null
+            // Starts from what is there.
+            IntervalMode.MINE -> Intervals.IntervalChoice(mode.wireValue, marked())
+            else -> Intervals.IntervalChoice(mode.wireValue)
+        },
+    )
 
-        val record = JsonObject(
-            mapOf(
-                "id" to JsonPrimitive(rideId),
-                "choice" to JsonPrimitive(mode.wireValue),
-            ),
+    /** The intervals as they are now (the work ones, else the laps): where "My own" starts from. */
+    private fun marked(): List<LapRange> {
+        val list = _state.value.rideAnalysis?.intervals.orEmpty().map { it.interval }
+        return list.filter { it.kind == "work" }.ifEmpty { list.filter { it.kind == "lap" } }.mapNotNull { iv ->
+            val a = iv.start ?: return@mapNotNull null
+            val b = iv.end ?: return@mapNotNull null
+            if (b > a) LapRange(a, b) else null
+        }
+    }
+
+    /** Keeps the rider's choice (null: automatic) as the web app does, and finds the intervals again. */
+    private suspend fun chooseIntervals(choice: Intervals.IntervalChoice?) {
+        val rideId = _state.value.rideId
+        val updated = (analyse ?: return)(choice)
+        if (rideId.isBlank() || _state.value.readOnly) return
+        store.put(
+            DaftStore.STORE_RIDE_INTERVALS,
+            buildJsonObject {
+                put("id", rideId)
+                put("choice", choice?.toJson() ?: JsonNull)
+            },
         )
-        store.put(DaftStore.STORE_RIDE_INTERVALS, record)
-
-        val choiceArg = if (mode == IntervalMode.AUTO) null else mode.wireValue
-        val updatedAnalysis = RideAnalysis.analyseRide(
-            samples = decoded.samples,
-            pauses = decoded.pauses,
-            laps = decoded.laps,
-            workout = decoded.workout,
-            ftp = cur.ftp,
-            weight = cur.weightKg,
-            wprime = cachedWprime,
-            lthr = cachedLthr,
-            summaries = cachedAllSummaries,
-            day = summary.day,
-            id = rideId,
-            gap = cur.runAnalysis?.series?.gap,
-            choice = choiceArg,
-        ).let { if (cur.isRun) RunCards.withPace(it, decoded.samples) else it }
-
         _state.update {
             it.copy(
-                intervalChoice = mode,
-                activeIntervalSource = updatedAnalysis.intervalSource,
-                rideAnalysis = updatedAnalysis,
-                runRepSets = if (it.isRun) updatedAnalysis.sets else emptyList(),
-                cyclingEfforts = if (!it.isRun) Insights.efforts(updatedAnalysis, it.ftp) else emptyList(),
-                cyclingReps = if (!it.isRun) Insights.reps(updatedAnalysis, it.ftp) else emptyList(),
-                intervalBands = buildIntervalBands(updatedAnalysis.intervals, it.samples.size),
+                intervalChoice = IntervalMode.fromWire(choice?.mode),
+                markedStart = null,
+                activeIntervalSource = updated.intervalSource,
+                rideAnalysis = updated,
+                runRepSets = updated.sets,
+                cyclingEfforts = if (!it.isRun) Insights.efforts(updated, it.ftp) else emptyList(),
+                cyclingReps = if (!it.isRun) Insights.reps(updated, it.ftp) else emptyList(),
+                intervalBands = buildIntervalBands(updated.intervals, it.samples.size),
                 expandedIntervalIndex = null,
                 selectedRange = null,
             )
         }
         viewportState.reset()
+    }
+
+    private suspend fun removeInterval(index: Int) {
+        val iv = _state.value.rideAnalysis?.intervals?.getOrNull(index)?.interval ?: return
+        chooseIntervals(Intervals.IntervalChoice(IntervalMode.MINE.wireValue, marked().filter { it.start != iv.start || it.end != iv.end }))
+    }
+
+    private suspend fun tapChart(sample: Int) {
+        val cur = _state.value
+        if (cur.editingIntervals && cur.intervalChoice == IntervalMode.MINE) {
+            val first = cur.markedStart
+            _state.update { it.copy(markedStart = if (first == null) sample else null) }
+            if (first == null) return
+            val start = minOf(first, sample)
+            val end = maxOf(first, sample) + 1
+            if (end - start >= MIN_MARKED_S) chooseIntervals(Intervals.IntervalChoice(IntervalMode.MINE.wireValue, marked() + LapRange(start, end)))
+            return
+        }
+        val i = cur.rideAnalysis?.intervals?.indexOfFirst { sample >= (it.interval.start ?: Int.MAX_VALUE) && sample < (it.interval.end ?: 0) } ?: -1
+        val c = if (i >= 0) -1 else cur.rideAnalysis?.climbs?.indexOfFirst { sample >= it.climb.start && sample < it.climb.end } ?: -1
+        if (i < 0 && c < 0) return
+        _state.update {
+            it.copy(expandedIntervalIndex = i.takeIf { i >= 0 }, selectedClimbIndex = c.takeIf { c >= 0 }, selectedRange = null, chartTaps = it.chartTaps + 1)
+        }
+    }
+
+    private suspend fun removeAiNote(noteId: String) {
+        val cur = _state.value
+        val storeName = if (cur.isExternal) DaftStore.STORE_EXTERNAL_RIDES else DaftStore.STORE_RIDE_SUMMARIES
+        store.change(storeName, cur.rideId) { existing ->
+            val base = existing?.let { decodeSummary(it) } ?: return@change null
+            encodeSummary(base.copy(aiNotes = base.aiNotes.filter { it.id != noteId }))
+        }
+        _state.update { st ->
+            val left = st.aiNotes.filter { it.id != noteId }
+            st.copy(aiNotes = left, summary = st.summary?.copy(aiNotes = left))
+        }
     }
 
     private fun toggleIntervalExpanded(index: Int) {
@@ -1008,34 +1054,9 @@ class AnalysisController(
         }
         rawFitBytes = null
         cachedDecoded = null
+        analyse = null
         cachedTimeline = null
         _state.update { it.copy(deleted = true, statusMessage = "Ride deleted") }
-    }
-
-    private fun computeAvailableModes(
-        decoded: FitRecords.DecodedRideRecords,
-        ftp: Double,
-        gap: List<Double?>?,
-    ): List<IntervalMode> {
-        val modes = ArrayList<IntervalMode>()
-        modes.add(IntervalMode.AUTO)
-        if (decoded.workout != null &&
-            Intervals.intervalsFromSteps(decoded.workout, decoded.samples, ftp, decoded.pauses, decoded.laps).isNotEmpty()
-        ) {
-            modes.add(IntervalMode.WORKOUT)
-        }
-        if (Intervals.intervalsFromLaps(decoded.laps, decoded.pauses, decoded.samples).isNotEmpty()) {
-            modes.add(IntervalMode.LAPS)
-        }
-        val detected = if (gap != null) {
-            RunIntervals.detectRunIntervals(gap, decoded.pauses, decoded.samples.map { it.heartRate }, decoded.samples.map { it.speed })
-        } else {
-            Intervals.detectIntervals(decoded.samples, ftp, decoded.pauses)
-        }
-        if (detected.isNotEmpty()) {
-            modes.add(IntervalMode.DETECTED)
-        }
-        return modes
     }
 
     /** The GPS track with what was measured at each point, for the Route map's colouring and zoom view. */
@@ -1124,6 +1145,8 @@ class AnalysisController(
             .ifBlank { "ride" }
 
     companion object {
+        /** Seconds: a shorter marked interval is a slip of the finger. */
+        private const val MIN_MARKED_S = 5
         const val DEFAULT_FTP_W: Double = 250.0
         const val DEFAULT_WEIGHT_KG: Double = 75.0
         const val DEFAULT_WPRIME_J: Double = 20_000.0
@@ -1155,3 +1178,24 @@ class AnalysisController(
 
 /** What [AnalysisController.fileFetcher] got: the file is stored, or why not (null: nothing to say). */
 data class RideFileResult(val stored: Boolean, val problem: String? = null)
+
+/** What the store holds for a ride: the web app's `{mode, intervals}`, or the plain mode this app wrote before. */
+private fun intervalChoiceOf(kept: JsonElement?): Intervals.IntervalChoice? {
+    val obj = kept as? JsonObject
+    val mode = IntervalMode.fromWire(((obj?.get("mode") ?: kept) as? JsonPrimitive)?.contentOrNull)
+    if (mode == IntervalMode.AUTO) return null
+    val own = (obj?.get("intervals") as? JsonArray).orEmpty().mapNotNull { iv ->
+        val o = iv as? JsonObject ?: return@mapNotNull null
+        val a = (o["start"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+        val b = (o["end"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+        LapRange(a, b)
+    }
+    return Intervals.IntervalChoice(mode.wireValue, own)
+}
+
+private fun Intervals.IntervalChoice.toJson(): JsonObject = buildJsonObject {
+    put("mode", mode)
+    if (mode == IntervalMode.MINE.wireValue) {
+        put("intervals", JsonArray(intervals.map { buildJsonObject { put("start", it.start); put("end", it.end) } }))
+    }
+}

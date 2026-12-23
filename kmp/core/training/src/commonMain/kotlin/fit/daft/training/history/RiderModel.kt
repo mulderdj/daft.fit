@@ -46,6 +46,7 @@ object RiderModel {
         val points: List<EffortPoint> = emptyList(),
         val missing: String? = null,
         val whyKey: String? = null,
+        val whyParams: Map<String, Any?> = emptyMap(),
     )
 
     data class CpParams(val cp: Double, val wprime: Double)
@@ -216,6 +217,7 @@ object RiderModel {
                 points = use,
                 missing = TrainingStrings.get("rm.noFit", mapOf("wp" to wpStr)),
                 whyKey = "rm.noFit",
+                whyParams = mapOf("wp" to wpStr),
             )
         }
         val r2 = if (syy > 0.0) jsRoundDecimals((sxy * sxy) / (sxx * syy), 3) else 1.0
@@ -238,10 +240,13 @@ object RiderModel {
         }
     }
 
-    fun cpChange(trend: List<CpTrendPoint>): Double? {
-        val valid = trend.mapNotNull { it.cp }
-        if (valid.size < 2) return null
-        return (valid.last() - valid.first()).toDouble()
+    data class CpChange(val cp: Int, val wprime: Int, val dCp: Int, val dWprime: Int)
+
+    /** How CP and W′ moved over the last [weeks] weeks; null when either end has no fit. */
+    fun cpChange(trend: List<CpTrendPoint>, weeks: Int = 6): CpChange? {
+        val last = trend.lastOrNull() ?: return null
+        val base = trend.getOrNull(trend.lastIndex - weeks) ?: return null
+        return CpChange(last.cp ?: return null, last.wprime ?: return null, last.cp - (base.cp ?: return null), last.wprime - (base.wprime ?: return null))
     }
 
     fun effective(

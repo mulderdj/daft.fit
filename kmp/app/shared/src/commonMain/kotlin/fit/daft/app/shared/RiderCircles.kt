@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.training.history.RiderModelStore
 import fit.daft.domain.analytics.AnalyticsConstants
 import fit.daft.feature.settings.SettingsController
 import fit.daft.feature.social.CirclesController
@@ -57,6 +58,7 @@ internal class RiderCirclesHost(
 
     override suspend fun loadRide(rideId: String): RideForShare? {
         val s = merged().firstOrNull { it.id == rideId || rideId in it.mergedIds } ?: return null
+        val model = RiderModelStore(rider.kvStore).inUse()
         val bytes = (listOf(rideId, s.id) + s.mergedIds).distinct().firstNotNullOfOrNull { rider.store.getActivityFitBlob(it) }
         val read = bytes?.let { runCatching { FitRecords.readRide(it) }.getOrNull() }
         val sport = s.sport.ifBlank { read?.sport ?: "cycling" }
@@ -81,8 +83,8 @@ internal class RiderCirclesHost(
                 pauses = read?.pauses.orEmpty().map { TimeSpan(it.start.toLong(), it.end.toLong()) },
                 thresholds = SharedThresholds(
                     ftpW = ftp?.roundToInt(),
-                    cpW = kv(RiderScope.WBAL_CP_KV_KEY)?.roundToInt(),
-                    wPrimeJ = (kv(SettingsController.WPRIME_KV_KEY) ?: AnalyticsConstants.DEFAULT_WPRIME).roundToInt(),
+                    cpW = model?.cp?.roundToInt(),
+                    wPrimeJ = (model?.wprime ?: kv(SettingsController.WPRIME_KV_KEY) ?: AnalyticsConstants.DEFAULT_WPRIME).roundToInt(),
                     lthrBpm = (if (RunAnalysis.isRunSport(sport)) at.running else at.cycling)?.roundToInt(),
                     paceSPerKm = at.runningPace?.roundToInt(),
                 ),

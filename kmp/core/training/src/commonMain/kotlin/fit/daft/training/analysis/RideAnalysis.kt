@@ -367,7 +367,7 @@ object RideAnalysis {
         day: String? = null,
         id: String? = null,
         gap: List<Double?>? = null,
-        choice: String? = null,
+        choice: Intervals.IntervalChoice? = null,
     ): RideAnalysisResult {
         val pausedAt = BooleanArray(samples.size)
         for (p in pauses) {
@@ -496,7 +496,7 @@ object RideAnalysis {
             hasPower = hasPower,
             hasHr = hasHr,
             intervalSource = picked.source,
-            intervalChoice = choice,
+            intervalChoice = choice?.mode,
             intervals = analysedIntervals,
             reps = reps,
             sets = sets,

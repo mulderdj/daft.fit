@@ -112,7 +112,7 @@ private fun daysAway(n: Int): String = when {
 }
 
 @Composable
-private fun dayText(day: String): String {
+internal fun dayText(day: String): String {
     val date = runCatching { kotlinx.datetime.LocalDate.parse(day) }.getOrNull() ?: return day
     return "${daftString("kmp.wd.${date.dayOfWeek.ordinal + 1}")} ${date.dayOfMonth}/${date.monthNumber}"
 }

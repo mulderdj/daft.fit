@@ -1,11 +1,13 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.training.history.RiderModel
+
 sealed interface ProgressIntent {
     data object Refresh : ProgressIntent
     data class SetRange(val range: ProgressRange) : ProgressIntent
     data class SetHealthRange(val range: ProgressRange) : ProgressIntent
-    data object AcceptCpOffer : ProgressIntent
-    data object DismissCpOffer : ProgressIntent
+    /** How W′bal uses the fitted CP and W′, and the power profile's table. */
+    data class SetModel(val settings: RiderModel.ModelSettings) : ProgressIntent
     data object OpenWellnessDialog : ProgressIntent
     data object CloseWellnessDialog : ProgressIntent
     data class SaveManualWellness(val input: ManualWellnessInput) : ProgressIntent

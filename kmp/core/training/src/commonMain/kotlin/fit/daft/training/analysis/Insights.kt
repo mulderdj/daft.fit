@@ -37,6 +37,7 @@ object Insights {
         val pctFtp: Int?,
         val avgHr: Int?,
         val avgCadence: Int?,
+        val maxHr: Int? = null,
     )
 
     data class RepSummary(
@@ -133,6 +134,7 @@ object Insights {
                 pctFtp = if (p != null && ftp > 0.0) jsRoundInt(p / ftp * 100.0) else null,
                 avgHr = st?.avgHr,
                 avgCadence = st?.avgCadence,
+                maxHr = st?.maxHr,
             )
         }
     }

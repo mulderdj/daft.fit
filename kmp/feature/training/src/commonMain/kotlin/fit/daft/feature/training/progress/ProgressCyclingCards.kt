@@ -1,5 +1,6 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.training.history.RiderModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,39 +74,21 @@ internal fun ProgressCard(
 }
 
 @Composable
-private fun Empty(text: String) {
+internal fun Empty(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = DaftThemeTokens.colors.muted, modifier = Modifier.padding(vertical = 24.dp))
 }
 
 @Composable
-private fun rememberPick(key: String, default: String) = rememberSaveable(key) { mutableStateOf(default) }
+internal fun rememberPick(key: String, default: String) = rememberSaveable(key) { mutableStateOf(default) }
 
-private fun <T> List<T>.lastWeeks(range: String): List<T> = if (range == "12w") takeLast(12) else if (range == "24w") takeLast(24) else this
+internal fun <T> List<T>.lastWeeks(range: String): List<T> = if (range == "12w") takeLast(12) else if (range == "24w") takeLast(24) else this
 
-private fun weekLabels(weeks: List<String>) = weeks.map { shortDay(it) }
+internal fun weekLabels(weeks: List<String>) = weeks.map { shortDay(it) }
 
 @Composable
 private fun rangesWeeks(): List<Pair<String, String>> = listOf("12w" to daftString("training.weeks12"), "1y" to daftString("training.year1"))
 
-private fun fmt(v: Double, digits: Int = 0): String = fit.daft.ui.charts.ChartFrame.format(v, digits)
-
-/** The cycling cards, in Capacitor's order for the Cycling topic. */
-@Composable
-internal fun CyclingProgressCards(data: CyclingCardsData, onIntent: (ProgressIntent) -> Unit, showVolume: Boolean = true) {
-    Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
-        if (showVolume) VolumeCard(data)
-        FtpCard(data, onIntent)
-        ZonesCard(data)
-        ProfileCard(data)
-        CpTrendCard(data)
-        DurabilityCard(data)
-        WeightCard(data)
-        EfficiencyCard(data)
-        DecouplingCard(data)
-        ReadinessPerfCard(data)
-        ComplianceCard(data)
-    }
-}
+internal fun fmt(v: Double, digits: Int = 0): String = fit.daft.ui.charts.ChartFrame.format(v, digits)
 
 @Composable
 internal fun VolumeCard(data: CyclingCardsData) {
@@ -215,14 +198,14 @@ internal fun ZonesCard(data: CyclingCardsData) {
 private fun monthLabel(day: String) = if (day.length >= 7) "${day.substring(5, 7)}/${day.substring(2, 4)}" else day
 
 @Composable
-internal fun ProfileCard(data: CyclingCardsData) {
+internal fun ProfileCard(data: CyclingCardsData, settings: RiderModel.ModelSettings, onIntent: (ProgressIntent) -> Unit) {
     val colors = DaftThemeTokens.colors
-    var table by rememberPick("profile-table", "men")
+    val table = settings.table
     val profile = if (table == "women") data.profileWomen else data.profileMen
     val notes = data.weightKg?.let { listOf(daftString("mc.profileNote", mapOf("kg" to fmt(it, 1)))) } ?: emptyList()
     ProgressCard(
         daftString("training.powerProfile"),
-        listOf(Picker(daftString("mc.table"), listOf("men" to daftString("mc.men"), "women" to daftString("mc.women")), table) { table = it }),
+        listOf(Picker(daftString("mc.table"), listOf("men" to daftString("mc.men"), "women" to daftString("mc.women")), table) { onIntent(ProgressIntent.SetModel(settings.copy(table = it))) }),
         notes,
     ) {
         if (profile == null || profile.bars.all { it.watts == null }) { Empty(daftString("mc.noEffort")); return@ProgressCard }
@@ -243,27 +226,6 @@ internal fun ProfileCard(data: CyclingCardsData) {
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun CpTrendCard(data: CyclingCardsData) {
-    val colors = DaftThemeTokens.colors
-    var range by rememberPick("cp-range", "12w")
-    val rows = data.cpTrend.lastWeeks(range)
-    ProgressCard(
-        daftString("training.cpTrend"),
-        listOf(Picker(daftString("kmp.training.range"), rangesWeeks(), range) { range = it }),
-        listOf(daftString(if (range == "12w") "mc.trendNote" else "mc.trendYearNote")),
-    ) {
-        if (rows.none { it.cp != null }) { Empty(daftString("mc.trendEmpty")); return@ProgressCard }
-        TrendChart(
-            weekLabels(rows.map { it.week }),
-            listOf(
-                TrendSeries("CP", rows.map { it.cp?.toDouble() }, colors.accent, unit = "W"),
-                TrendSeries("W′", rows.map { it.wprime?.let { w -> w / 1000.0 } }, colors.good, unit = "kJ", right = true, digits = 1),
-            ),
-        )
     }
 }
 

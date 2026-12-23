@@ -72,6 +72,10 @@ object AnalysisFormatters {
         else -> formatDurationShort(seconds)
     }
 
+    /** "2026-12-15 18:43", as the page's header writes days. */
+    fun dayAndTime(epochMs: Long, zone: TimeZone = TimeZone.currentSystemDefault()): String =
+        "${kotlin.time.Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(zone).date} ${clockOfDay(epochMs, zone)}"
+
     /** "18:43": the local time of day of an epoch-millisecond start. */
     @OptIn(kotlin.time.ExperimentalTime::class)
     fun clockOfDay(epochMs: Long, zone: TimeZone = TimeZone.currentSystemDefault()): String {

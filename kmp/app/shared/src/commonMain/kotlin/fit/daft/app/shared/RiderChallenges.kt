@@ -1,10 +1,10 @@
 package fit.daft.app.shared
 
+import fit.daft.training.history.RiderModelStore
 import fit.daft.domain.analytics.AnalyticsConstants
 import fit.daft.feature.settings.SettingsController
 import fit.daft.feature.social.ChallengesHost
 import fit.daft.feature.social.FileBudget
-import fit.daft.feature.training.progress.ProgressController
 import fit.daft.protocol.crypto.ByteEncoding
 import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.grading.GradeAthlete
@@ -95,18 +95,16 @@ internal class RiderChallengesHost(private val rider: RiderScope) : ChallengesHo
     }
 
     private fun kv(key: String) = rider.kvStore.getString(key)
-    private fun wprime() = kv(SettingsController.WPRIME_KV_KEY)?.toDoubleOrNull() ?: AnalyticsConstants.DEFAULT_WPRIME
-
-    /** CP when it is set apart from the FTP: from a test, or the model the rider accepted. */
-    private fun acceptedCp(): Double? = kv(RiderScope.WBAL_CP_KV_KEY)?.toDoubleOrNull()
-        ?: rider.ftp.takeIf { kv(ProgressController.ACCEPTED_CP_MODEL_KV_KEY) == "accepted" }
+    /** CP and W′ from a test or the model, when the rider uses them for W′bal. */
+    private val model get() = RiderModelStore(rider.kvStore).inUse()
+    private fun wprime() = model?.wprime ?: kv(SettingsController.WPRIME_KV_KEY)?.toDoubleOrNull() ?: AnalyticsConstants.DEFAULT_WPRIME
 
     /** The rider's numbers of the ride's day, so later changes never rewrite an earlier grade. */
     private fun athleteOn(s: RideSummary): GradeAthlete {
         val ftp = s.ftp?.takeIf { it > 0 } ?: rider.ftp
         return GradeAthlete(
             ftp = ftp,
-            cp = acceptedCp() ?: ftp,
+            cp = model?.cp ?: ftp,
             wprime = wprime(),
             weight = s.weight?.takeIf { it > 0 } ?: rider.weightKg,
             lthr = s.lthr?.takeIf { it > 0 }?.toDouble(),
@@ -123,7 +121,7 @@ internal class RiderChallengesHost(private val rider: RiderScope) : ChallengesHo
 
     override suspend fun gradingKey(rides: List<RideSummary>): String {
         val all = buildString {
-            append(rider.ftp).append('|').append(rider.weightKg).append('|').append(wprime()).append('|').append(acceptedCp()).append('\n')
+            append(rider.ftp).append('|').append(rider.weightKg).append('|').append(wprime()).append('|').append(model?.cp).append('\n')
             rides.forEach { append(it).append('\n') }
             planEntries().filter { it.rideId != null }.forEach { append(it).append('\n') }
             rider.store.read(DaftStore.STORE_WORKOUTS).forEach { append(it).append('\n') }

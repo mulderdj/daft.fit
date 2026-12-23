@@ -1,9 +1,9 @@
 package fit.daft.feature.training
 
+import fit.daft.feature.training.progress.HealthNight
 import fit.daft.feature.training.plan.CalendarMode
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
-import fit.daft.domain.date.LocalDates
 import fit.daft.domain.model.Workout
 import fit.daft.domain.model.WorkoutInterval
 import fit.daft.domain.model.WorkoutMeta
@@ -21,15 +21,12 @@ import fit.daft.training.history.PersonalBests
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
 import fit.daft.training.history.RiderModel
-import fit.daft.training.history.Season
 import fit.daft.training.model.GoalEvent
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
 import fit.daft.training.model.ThresholdEntry
-import fit.daft.ui.charts.CpModelOverlay
 import fit.daft.ui.charts.HealthTrendPoint
 import fit.daft.ui.charts.PmcPoint
-import fit.daft.ui.charts.PowerDurationPoint
 import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.DaftWindowSizeClass
@@ -122,9 +119,6 @@ class TrainingRenderSmokeTest {
         currentAtl = 52.0,
         currentTsb = -8.0,
         formLabel = "Neutral",
-        curve90Day = listOf(PowerDurationPoint(5, 850.0), PowerDurationPoint(60, 480.0), PowerDurationPoint(300, 325.0), PowerDurationPoint(1200, 276.0)),
-        allTimeCurve = listOf(PowerDurationPoint(5, 910.0), PowerDurationPoint(60, 510.0), PowerDurationPoint(300, 340.0), PowerDurationPoint(1200, 285.0)),
-        cpModelOverlay = CpModelOverlay(260.0, 20_000.0),
         riderModel = RiderModel.CurrentModelResult(
             fitted = RiderModel.CpFitResult(ok = true, cp = 260, wprime = 20_000, r2 = 0.99),
             effective = RiderModel.CpParams(250.0, 20_000.0),
@@ -132,7 +126,7 @@ class TrainingRenderSmokeTest {
             offer = true,
             trend = emptyList(),
         ),
-        showCpOffer = true,
+        night = HealthNight("2026-12-20", hrv = 59.0, hrvState = "in", hrvLow = 50.0, hrvHigh = 65.0, restingHr = 52.0, restingDiff = 1.0, sleepSeconds = 25_920.0, sleepScore = 81.0, bodyBattery = 74.0, readiness = "ready"),
         zoneSeconds = listOf(600.0, 2400.0, 1200.0, 900.0, 450.0, 180.0, 60.0),
         thresholdEntries = listOf(ThresholdEntry(day = "2026-12-01", ftp = 250)),
         runningThresholdPaceSec = 275,

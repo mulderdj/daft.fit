@@ -253,7 +253,6 @@ object AnalysisControllerSuites {
         assertEquals(direct.powerZones?.map { it.seconds }, analysis.powerZones?.map { it.seconds })
 
         // Verify switching & persisting interval mode across reload
-        assertTrue(s.availableIntervalModes.contains(IntervalMode.LAPS))
         controller.handle(AnalysisIntent.SelectIntervalMode(IntervalMode.LAPS))
         assertEquals(IntervalMode.LAPS, controller.state.value.intervalChoice)
         assertEquals("laps", controller.state.value.activeIntervalSource)
@@ -262,6 +261,32 @@ object AnalysisControllerSuites {
         reloaded.load("ride_cycle_1")
         assertEquals(IntervalMode.LAPS, reloaded.state.value.intervalChoice)
         assertEquals("laps", reloaded.state.value.activeIntervalSource)
+
+        // Your own: from what is there, two taps on the chart add one, × takes one away. Kept as the web app keeps it.
+        reloaded.handle(AnalysisIntent.SelectIntervalMode(IntervalMode.NONE))
+        assertTrue(reloaded.state.value.rideAnalysis!!.intervals.isEmpty())
+        reloaded.handle(AnalysisIntent.SelectIntervalMode(IntervalMode.MINE))
+        reloaded.handle(AnalysisIntent.ToggleIntervalEditing)
+        reloaded.handle(AnalysisIntent.TapChart(60))
+        assertEquals(60, reloaded.state.value.markedStart)
+        reloaded.handle(AnalysisIntent.TapChart(20))
+        reloaded.handle(AnalysisIntent.TapChart(100))
+        reloaded.handle(AnalysisIntent.TapChart(102))
+        assertEquals(listOf(20 to 61), reloaded.state.value.rideAnalysis!!.intervals.map { it.interval.start to it.interval.end }, "2 s is a slip, not an interval")
+        assertEquals(
+            """{"mode":"mine","intervals":[{"start":20,"end":61}]}""",
+            store.get(DaftStore.STORE_RIDE_INTERVALS, "ride_cycle_1")!!["choice"].toString(),
+        )
+        reloaded.handle(AnalysisIntent.ToggleIntervalEditing)
+        reloaded.handle(AnalysisIntent.TapChart(30))
+        assertEquals(0, reloaded.state.value.expandedIntervalIndex, "a tap on the chart opens the interval there")
+        controller.load("ride_cycle_1")
+        assertEquals(IntervalMode.MINE, controller.state.value.intervalChoice)
+        assertEquals(1, controller.state.value.rideAnalysis!!.intervals.size)
+        controller.handle(AnalysisIntent.RemoveInterval(0))
+        assertTrue(controller.state.value.rideAnalysis!!.intervals.isEmpty())
+        controller.handle(AnalysisIntent.SelectIntervalMode(IntervalMode.AUTO))
+        assertEquals(analysis.intervalSource, controller.state.value.activeIntervalSource)
     }
 
     suspend fun runRunningAnalysisTest(store: DaftStore) {
@@ -388,6 +413,9 @@ object AnalysisControllerSuites {
         assertEquals("Felt great on the final climb.", s.riderNotes)
         assertEquals(aiNotes, s.aiNotes, "Saving rider notes must never erase or modify AI notes")
         assertEquals("bike_2", s.assignedBikeId)
+        reloaded.handle(AnalysisIntent.RemoveAiNote("ai-10"))
+        reloaded.load("ride_notes_1")
+        assertEquals(listOf("ai-11"), reloaded.state.value.aiNotes.map { it.id })
         assertEquals("bike_2", RoomTrainingHistoryRepository(store).chosenGear(RoomTrainingHistoryRepository.BIKE)["ride_notes_1"])
 
         // Shoe reassignment test on a running summary

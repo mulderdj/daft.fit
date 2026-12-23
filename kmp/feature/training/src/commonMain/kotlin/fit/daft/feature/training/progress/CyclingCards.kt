@@ -32,6 +32,8 @@ data class CyclingCardsData(
     val today: String = "2026-01-01",
     val ftp: Double = 250.0,
     val volume: List<Progress.WeekVolume> = emptyList(),
+    /** Power curves, key "compare:where" (all / 90d / prior x all / outdoor / indoor). */
+    val curves: Map<String, Progress.PowerCurveResult> = emptyMap(),
     val profileMen: RiderModel.PowerProfileResult? = null,
     val profileWomen: RiderModel.PowerProfileResult? = null,
     val weightKg: Double? = null,
@@ -68,16 +70,23 @@ data class CyclingCardsData(
             plan: List<PlanEntry>,
             today: String,
             ftp: Double,
+            profileWeight: Double? = null,
         ): CyclingCardsData {
             val rides = all.filter { Merge.isCycling(it) && !it.hidden }
             val weeks = weekStarts(today, WEEKS)
             val weightKg = wellness.filter { it.day <= today && (it.weight ?: 0.0) > 0.0 }.maxByOrNull { it.day }?.weight
                 ?: rides.filter { (it.weight ?: 0.0) > 0.0 }.maxByOrNull { it.day }?.weight
+                ?: profileWeight
             val cpTrend = RiderModel.cpTrend(all, today, WEEKS)
             return CyclingCardsData(
                 today = today,
                 ftp = ftp,
                 volume = Progress.weeklyVolume(all, today, WEEKS),
+                curves = buildMap {
+                    for (compare in listOf("all", "90d", "prior")) for (where in listOf("all", "outdoor", "indoor")) {
+                        put("$compare:$where", Progress.powerCurve(all, today, if (compare == "all") 42 else 90, compare, weightKg, where))
+                    }
+                },
                 profileMen = RiderModel.powerProfile(all, today, weightKg, "men", ftp = ftp),
                 profileWomen = RiderModel.powerProfile(all, today, weightKg, "women", ftp = ftp),
                 weightKg = weightKg,

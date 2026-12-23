@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.domain.tests.FitnessTests
 import fit.daft.storage.db.DaftStore
 import fit.daft.ui.designsystem.DaftDefaultMaterialSeed
 import fit.daft.ui.designsystem.DaftPalette
@@ -418,6 +419,8 @@ private fun DaftAppContent(
                     onIntent = rider.progress::dispatch,
                     headerLeading = photoPill,
                     onOpenDay = openPlanDay,
+                    layout = rider.progressLayout,
+                    onRideTest = if (rideState.watchStatus == TimerStatus.STOPPED) ({ startWorkout(FitnessTests.threeTwelve()) }) else null,
                 )
                 DaftTabs.SETTINGS -> SettingsScreen(
                     controller = rider.settings,

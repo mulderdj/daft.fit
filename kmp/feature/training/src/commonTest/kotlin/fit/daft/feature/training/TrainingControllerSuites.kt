@@ -1,5 +1,7 @@
 package fit.daft.feature.training
 
+import fit.daft.training.history.RiderModelStore
+import fit.daft.training.history.RiderModel
 import kotlin.test.assertNull
 import fit.daft.feature.training.plan.LibraryKind
 import fit.daft.domain.model.Workout
@@ -333,7 +335,7 @@ object TrainingControllerSuites {
             ),
         )
 
-        var acceptedCp: Int? = null
+        var athleteChanged = 0
         val controller = ProgressController(
             scope = backgroundScope,
             repo = repo,
@@ -342,7 +344,7 @@ object TrainingControllerSuites {
             initialFtp = 200.0,
             initialWprime = 20_000.0,
             clockMs = { 1_797_750_000_000L },
-            onThresholdsAccepted = { cp, _ -> acceptedCp = cp },
+            onAthleteChanged = { athleteChanged++ },
         )
         controller.refresh()
 
@@ -359,16 +361,29 @@ object TrainingControllerSuites {
         assertTrue(st.pmcPoints.any { it.isForecast }, "PMC should include 28-day forecast")
 
         // Cycling-only power curve MUST ignore the 999 W running entry
-        val best120 = st.curve90Day.firstOrNull { it.seconds == 120 }?.watts
-        assertEquals(427.0, best120, "Power curve must be cycling-only")
+        val curve = assertNotNull(st.cycling.curves["90d:all"])
+        assertEquals(427.0, curve.recent.watts[curve.windows.indexOf(120)], "Power curve must be cycling-only")
+        assertEquals("ready", st.night?.readiness)
+        assertEquals(52.0, st.night?.restingHr)
 
-        // CP/W' offer triggers and Accept records ThresholdHistory
-        assertTrue(st.showCpOffer, "Expected CP offer banner when fitted CP (~260 W) > 200 W")
-        assertTrue(controller.acceptCpOffer())
-        assertNotNull(acceptedCp)
-        assertTrue(abs(acceptedCp - 260.0) <= 2.0)
-        assertFalse(controller.state.value.showCpOffer)
-        assertTrue(controller.state.value.thresholdEntries.any { it.day == today && it.ftp == acceptedCp })
+        // The fitted CP and W' are offered for W'bal; taking them never touches the FTP
+        val store = RiderModelStore(kv)
+        val fitted = assertNotNull(st.riderModel).fitted
+        assertTrue(abs(fitted.cp!! - 260.0) <= 2.0)
+        assertTrue(st.riderModel!!.offer, "Expected an offer when the fitted CP (~260 W) is above the FTP of 200 W")
+        assertNull(store.inUse())
+        controller.handleIntent(ProgressIntent.SetModel(st.modelSettings.copy(use = RiderModel.CpParams(fitted.cp!!.toDouble(), fitted.wprime!!.toDouble()))))
+        assertEquals(fitted.cp!!.toDouble(), store.inUse()?.cp)
+        assertEquals(1, athleteChanged)
+        controller.state.value.let {
+            assertFalse(it.riderModel!!.offer)
+            assertEquals("accepted", it.riderModel!!.source)
+            assertEquals(200.0, it.cycling.ftp)
+        }
+        controller.handleIntent(ProgressIntent.SetModel(st.modelSettings.copy(mode = "auto", use = null)))
+        assertEquals(fitted.wprime!!.toDouble(), store.inUse()?.wprime)
+        controller.handleIntent(ProgressIntent.SetModel(st.modelSettings))
+        assertNull(store.inUse())
 
         // Manual wellness entry overrides hrv & adds weight while preserving Garmin rhr & sleepSeconds
         controller.handleIntent(

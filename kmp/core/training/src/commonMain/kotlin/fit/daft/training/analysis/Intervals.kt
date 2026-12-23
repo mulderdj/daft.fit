@@ -19,6 +19,7 @@ object Intervals {
     private const val MIN_EFFORT: Int = 30
     private const val MERGE_GAP: Int = 20
     private const val LAP_FIT: Double = 0.25
+    private const val MIN_GAP_REST: Int = 10
 
     data class RawInterval(
         val start: Int?,
@@ -277,6 +278,55 @@ object Intervals {
             }
     }
 
+    /** The rider's choice for one ride: how to find its intervals (`laps`, `found`, `km`, `mile`, `none`) or their own (`mine`). */
+    data class IntervalChoice(val mode: String, val intervals: List<LapRange> = emptyList())
+
+    private fun found(
+        samples: List<RideSample>,
+        ftp: Double,
+        gap: List<Double?>?,
+        pauses: List<PauseRange>,
+    ): IntervalResult {
+        val list = if (gap != null) {
+            RunIntervals.detectRunIntervals(gap, pauses, samples.map { it.heartRate }, samples.map { it.speed })
+        } else {
+            detectIntervals(samples, ftp, pauses)
+        }
+        val source = if (list.isEmpty()) "none" else if (gap != null) "detected-pace" else "detected"
+        return IntervalResult(source, withPaused(list, pauses))
+    }
+
+    private fun withPaused(list: List<RawInterval>, pauses: List<PauseRange>): List<RawInterval> = list.map { iv ->
+        if (iv.start == null || iv.end == null || iv.paused != null) iv else iv.copy(paused = pausedIn(iv.start, iv.end, pauses).takeIf { it > 0 })
+    }
+
+    private fun chosenIntervals(
+        choice: IntervalChoice,
+        laps: List<LapRange>,
+        samples: List<RideSample>,
+        pauses: List<PauseRange>,
+        ftp: Double,
+        gap: List<Double?>?,
+    ): IntervalResult? = when (choice.mode) {
+        "none" -> IntervalResult("none", emptyList())
+        "laps" -> {
+            val all = if (laps.size >= 2) {
+                laps.mapIndexed { i, l -> RawInterval(max(0, l.start), if (samples.isEmpty()) l.end else min(samples.size, l.end), "lap", lap = i + 1) }
+            } else {
+                emptyList()
+            }
+            IntervalResult(if (all.isEmpty()) "none" else "laps", withPaused(all, pauses))
+        }
+        "km", "mile" -> {
+            val splits = distanceSplits(samples, if (choice.mode == "km") 1000.0 else 1609.34)
+            IntervalResult(if (splits.isEmpty()) "none" else "splits", withPaused(splits, pauses))
+        }
+        "found" -> found(samples, ftp, gap, pauses)
+        "mine" -> IntervalResult("mine", withPaused(markedIntervals(choice.intervals), pauses))
+        else -> null
+    }
+
+    /** [gap]: a run's grade-adjusted speed per sample. [choice]: the rider's, else the workout's steps, the laps, or what the file shows. */
     fun pickIntervals(
         workout: SimpleWorkout? = null,
         laps: List<LapRange> = emptyList(),
@@ -284,54 +334,52 @@ object Intervals {
         pauses: List<PauseRange> = emptyList(),
         ftp: Double = 0.0,
         gap: List<Double?>? = null,
-        choice: String? = null,
+        choice: IntervalChoice? = null,
     ): IntervalResult {
+        choice?.let { chosenIntervals(it, laps, samples, pauses, ftp, gap) }?.let { return it }
         val fromSteps = if (workout != null) intervalsFromSteps(workout, samples, ftp, pauses, laps) else emptyList()
+        if (fromSteps.isNotEmpty()) return IntervalResult("workout", fromSteps)
         val fromLaps = intervalsFromLaps(laps, pauses, samples)
-        val detected = if (gap != null) {
-            RunIntervals.detectRunIntervals(gap, pauses, samples.map { it.heartRate }, samples.map { it.speed })
-        } else {
-            detectIntervals(samples, ftp, pauses)
+        if (fromLaps.isNotEmpty()) {
+            // A run: a set found in the pace beats a few pressed laps around it.
+            if (gap != null) {
+                val fromPace = found(samples, ftp, gap, pauses)
+                val reps = fromPace.intervals.count { it.kind == "work" }
+                if (reps >= 3 && fromLaps.size < reps) return fromPace
+            }
+            return IntervalResult("laps", fromLaps)
         }
-
-        if (choice == "workout" && fromSteps.isNotEmpty()) return IntervalResult("workout", fromSteps)
-        if (choice == "laps" && fromLaps.isNotEmpty()) return IntervalResult("laps", fromLaps)
-        if (choice == "detected" && detected.isNotEmpty()) return IntervalResult("detected", detected)
-
-        return when {
-            fromSteps.isNotEmpty() -> IntervalResult("workout", fromSteps)
-            fromLaps.isNotEmpty() -> IntervalResult("laps", fromLaps)
-            detected.isNotEmpty() -> IntervalResult("detected", detected)
-            else -> IntervalResult("none", emptyList())
-        }
+        return found(samples, ftp, gap, pauses)
     }
 
+    /** Every [stepM] as a lap, from the distance; at least two, or none. */
     fun distanceSplits(samples: List<RideSample>, stepM: Double = 1000.0): List<RawInterval> {
+        if (!(stepM > 0.0)) return emptyList()
         val out = ArrayList<RawInterval>()
-        if (samples.isEmpty() || !(stepM > 0.0)) return out
         var start = 0
-        var nextMark = stepM
-        for (i in samples.indices) {
-            val d = samples[i].distance ?: continue
-            if (!d.isFinite()) continue
-            if (d >= nextMark) {
-                out.add(RawInterval(start = start, end = i + 1, kind = "lap", lap = out.size + 1))
-                start = i + 1
-                nextMark += stepM
+        var next = stepM
+        samples.forEachIndexed { i, s ->
+            val d = s.distance?.takeIf { it.isFinite() } ?: return@forEachIndexed
+            if (d >= next) {
+                out.add(RawInterval(start = start, end = i, kind = "lap", lap = out.size + 1))
+                start = i
+                while (d >= next) next += stepM
             }
         }
-        if (start < samples.size) {
-            val lastD = samples.asReversed().firstNotNullOfOrNull { it.distance } ?: 0.0
-            if (lastD - (nextMark - stepM) >= 100.0) {
-                out.add(RawInterval(start = start, end = samples.size, kind = "lap", lap = out.size + 1))
-            }
+        if (samples.size - start >= 30) out.add(RawInterval(start = start, end = samples.size, kind = "lap", lap = out.size + 1))
+        return if (out.size >= 2) out else emptyList()
+    }
+
+    /** The rider's own: work, numbered, with the recoveries between them. */
+    fun markedIntervals(marked: List<LapRange>): List<RawInterval> {
+        val list = marked.filter { it.end > it.start }.sortedBy { it.start }
+        val out = ArrayList<RawInterval>()
+        list.forEachIndexed { i, m ->
+            out.add(RawInterval(start = m.start, end = m.end, kind = "work", rep = i + 1))
+            val next = list.getOrNull(i + 1)
+            // Shorter between two marked intervals is no recovery.
+            if (next != null && next.start - m.end >= MIN_GAP_REST) out.add(RawInterval(start = m.end, end = next.start, kind = "rest"))
         }
         return out
     }
-
-    fun markedIntervals(
-        samples: List<RideSample>,
-        laps: List<LapRange> = emptyList(),
-        pauses: List<PauseRange> = emptyList(),
-    ): List<RawInterval> = intervalsFromLaps(laps, pauses, samples)
 }

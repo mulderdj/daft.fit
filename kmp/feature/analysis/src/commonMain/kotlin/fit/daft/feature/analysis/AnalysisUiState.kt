@@ -22,15 +22,19 @@ import fit.daft.ui.maps.SegmentHandleState
 /**
  * Interval selection mode persisted in Room `rideIntervals`.
  */
-enum class IntervalMode(val wireValue: String, val label: String) {
-    AUTO("auto", "Auto"),
-    WORKOUT("workout", "Workout"),
-    LAPS("laps", "Laps"),
-    DETECTED("detected", "Detected");
+enum class IntervalMode(val wireValue: String, val key: String) {
+    AUTO("auto", "analysis.modeAuto"),
+    LAPS("laps", "analysis.modeLaps"),
+    FOUND("found", "analysis.modeFound"),
+    KM("km", "analysis.modeKm"),
+    MILE("mile", "analysis.modeMile"),
+    MINE("mine", "analysis.modeMine"),
+    NONE("none", "analysis.modeNone");
 
     companion object {
+        /** `detected` is what this app wrote before it had the web app's modes. */
         fun fromWire(value: String?): IntervalMode =
-            entries.firstOrNull { it.wireValue.equals(value, ignoreCase = true) } ?: AUTO
+            if (value == "detected") FOUND else entries.firstOrNull { it.wireValue == value } ?: AUTO
     }
 }
 
@@ -128,9 +132,14 @@ data class AnalysisUiState(
     val hasHr: Boolean = false,
     val intervalChoice: IntervalMode = IntervalMode.AUTO,
     val activeIntervalSource: String = "none",
-    val availableIntervalModes: List<IntervalMode> = listOf(IntervalMode.AUTO),
+    /** The Edit button of the Intervals card is on: its modes show, and with [IntervalMode.MINE] a tap on the chart marks. */
+    val editingIntervals: Boolean = false,
+    /** The first of two taps that mark an interval. */
+    val markedStart: Int? = null,
     val expandedIntervalIndex: Int? = null,
     val selectedClimbIndex: Int? = null,
+    /** Counts the taps on the chart that opened an interval or climb, so that its row comes into view. */
+    val chartTaps: Int = 0,
     val selectedRange: SegmentHandleState? = null,
     val rpe: Int? = null,
     val feelRating: Int? = null,

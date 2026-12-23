@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.training.progress.ProgressLayoutStore
+import fit.daft.training.history.RiderModelStore
+import fit.daft.training.history.RiderModel
 import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.feature.social.ChallengesController
 import fit.daft.sync.social.SignRequest
@@ -347,8 +350,16 @@ class RiderScope internal constructor(
             number(l["running"])?.let { store.kvPut(SettingsController.LTHR_RUNNING_KV_KEY, it.toInt().toString(), nowMs()) }
         }
         settings.load()
-        ride.applyAthlete(ftp = ftp, weightKg = weightKg, wprime = kvStore.getString(SettingsController.WPRIME_KV_KEY)?.toDoubleOrNull() ?: AnalyticsConstants.DEFAULT_WPRIME)
+        applyAthlete()
     }
+
+    /** CP and W′ for W′bal, when a test or the model gave them (Progress, CP and W′). */
+    private val riderModel = RiderModelStore(kvStore)
+
+    private fun wbalWprime(): Double = riderModel.inUse()?.wprime
+        ?: kvStore.getString(SettingsController.WPRIME_KV_KEY)?.toDoubleOrNull() ?: AnalyticsConstants.DEFAULT_WPRIME
+
+    private fun applyAthlete() = ride.applyAthlete(ftp = ftp, weightKg = weightKg, wprime = wbalWprime(), cp = riderModel.inUse()?.cp)
 
     // --- Connectors ---
     private val http = services.httpClient()
@@ -463,13 +474,15 @@ class RiderScope internal constructor(
         phraseProvider = LocalizedPhraseProvider { localeController.locale },
         ftp = ftp,
         weightKg = weightKg,
-        wprime = kvStore.getString(SettingsController.WPRIME_KV_KEY)?.toDoubleOrNull() ?: AnalyticsConstants.DEFAULT_WPRIME,
-        cp = kvStore.getString(WBAL_CP_KV_KEY)?.toDoubleOrNull(),
+        wprime = wbalWprime(),
+        cp = riderModel.inUse()?.cp,
         onTestResult = { newFtp, cp, wprime ->
             newFtp?.let { kvStore.putString(SettingsController.FTP_KV_KEY, it.toString()) }
-            cp?.let { kvStore.putString(WBAL_CP_KV_KEY, it.toString()) }
-            wprime?.let { kvStore.putString(SettingsController.WPRIME_KV_KEY, it.toString()) }
-            scope.launch { settings.load() }
+            if (cp != null && wprime != null) riderModel.set(riderModel.get().copy(mode = "ask", use = RiderModel.CpParams(cp, wprime)))
+            scope.launch {
+                settings.load()
+                progress.refresh()
+            }
         },
         onRideSaved = ::rideSaved,
         timeZone = timeZone,
@@ -505,6 +518,7 @@ class RiderScope internal constructor(
     )
     /** Today's planned workout on Ride, and the note before a hard one. */
     val rideDay: RideDay = RideDay(scope, kvStore, ride, feed, plan, ::todayIso) { ftp }
+    val progressLayout = ProgressLayoutStore(kvStore)
     val progress: ProgressController = ProgressController(
         scope = scope,
         repo = repo,
@@ -513,10 +527,10 @@ class RiderScope internal constructor(
         riderId = riderId,
         initialFtp = ftp,
         clockMs = nowMs,
-        onThresholdsAccepted = { cp, wprime ->
-            kvStore.putString(SettingsController.FTP_KV_KEY, cp.toDouble().toString())
-            kvStore.putString(SettingsController.WPRIME_KV_KEY, wprime.toDouble().toString())
-            ride.applyAthlete(ftp = cp.toDouble(), weightKg = weightKg, wprime = wprime.toDouble())
+        initialWeight = weightKg,
+        onAthleteChanged = {
+            applyAthlete()
+            scope.launch { settings.load() }
         },
     )
     val analysis: AnalysisController = AnalysisController(store, kvStore, timeZone).also { a ->
@@ -691,7 +705,7 @@ class RiderScope internal constructor(
         onBackgroundChanged = services::backgroundSettingsChanged,
         runsWhenClosed = services.runsWhenClosed,
         nowMs = nowMs,
-        onProfileChanged = { ride.applyAthlete(ftp = it.ftp, weightKg = it.weightKg, wprime = it.wprime) },
+        onProfileChanged = { applyAthlete() },
     )
 
     /** Who sees what (You > Privacy): reads and writes the rider's persisted share settings. */
@@ -918,8 +932,6 @@ class RiderScope internal constructor(
 
     companion object {
         const val RIDES_KEPT_KV_KEY: String = "daft.rides.kept"
-        /** The power W′bal drains above, when a 3 + 12 min test set it apart from the FTP. */
-        const val WBAL_CP_KV_KEY: String = "daft.rider.wbalCp"
         /** The web app's key for the same record; device-only, so it is never inside a backup. */
         const val BACKUP_NCRYPTSEC_KEY: String = "daftfit:backup:ncryptsec.v1"
         /** The web app's key for the port computers found this phone on. */

@@ -14,6 +14,12 @@ sealed interface AnalysisIntent {
     /** Power and heart rate in one pane, or split. */
     data object ToggleChartCombine : AnalysisIntent
     data class SelectIntervalMode(val mode: IntervalMode) : AnalysisIntent
+    data object ToggleIntervalEditing : AnalysisIntent
+    /** Take one of the rider's own intervals away. */
+    data class RemoveInterval(val index: Int) : AnalysisIntent
+    /** A tap on the chart: a start or end while marking your own, else that interval's (or climb's) details. */
+    data class TapChart(val sample: Int) : AnalysisIntent
+    data class RemoveAiNote(val noteId: String) : AnalysisIntent
     data class ToggleIntervalExpanded(val index: Int) : AnalysisIntent
     data class SelectClimb(val index: Int) : AnalysisIntent
     data object ClearRangeSelection : AnalysisIntent

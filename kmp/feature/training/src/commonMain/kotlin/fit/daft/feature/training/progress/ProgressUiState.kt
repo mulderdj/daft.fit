@@ -5,10 +5,8 @@ import fit.daft.training.history.PersonalBests
 import fit.daft.training.history.RiderModel
 import fit.daft.training.history.RunningProgress
 import fit.daft.training.model.ThresholdEntry
-import fit.daft.ui.charts.CpModelOverlay
 import fit.daft.ui.charts.HealthTrendPoint
 import fit.daft.ui.charts.PmcPoint
-import fit.daft.ui.charts.PowerDurationPoint
 
 enum class ProgressRange(val label: String, val days: Int?) {
     D42("42d", 42),
@@ -25,6 +23,24 @@ data class ManualWellnessInput(
     val sleepHours: Double? = null,
     val weightKg: Double? = null,
     val readiness: Double? = null,
+)
+
+/** The latest night: each number with how it compares, null where there is none. */
+data class HealthNight(
+    val day: String,
+    val hrv: Double? = null,
+    /** `in`, `below` or `above` the normal range; null while there is no range yet. */
+    val hrvState: String? = null,
+    val hrvLow: Double? = null,
+    val hrvHigh: Double? = null,
+    val restingHr: Double? = null,
+    /** Against the 30-day average. */
+    val restingDiff: Double? = null,
+    val sleepSeconds: Double? = null,
+    val sleepScore: Double? = null,
+    val bodyBattery: Double? = null,
+    /** `ready`, `take-care` or `rest`, as on the Feed; null when unknown. */
+    val readiness: String? = null,
 )
 
 data class ProgressUiState(
@@ -45,11 +61,10 @@ data class ProgressUiState(
     val raceForecast: Load.RaceForecastResult? = null,
     /** Where the plan leaves form at the end of the graph; null with nothing planned. */
     val planEnd: PmcPoint? = null,
-    val curve90Day: List<PowerDurationPoint> = emptyList(),
-    val allTimeCurve: List<PowerDurationPoint> = emptyList(),
-    val cpModelOverlay: CpModelOverlay? = null,
     val riderModel: RiderModel.CurrentModelResult? = null,
-    val showCpOffer: Boolean = false,
+    val modelSettings: RiderModel.ModelSettings = RiderModel.ModelSettings(),
+    /** Last night against what is normal for the rider; null without health data. */
+    val night: HealthNight? = null,
     val zoneSeconds: List<Double> = List(7) { 0.0 },
     val thresholdEntries: List<ThresholdEntry> = emptyList(),
     val runningThresholdPaceSec: Int? = null,

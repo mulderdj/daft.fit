@@ -1,5 +1,7 @@
 package fit.daft.feature.analysis
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import fit.daft.ui.designsystem.DaftUnits
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.ui.graphics.drawscope.inset
@@ -68,9 +70,10 @@ private fun CardNote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = DaftThemeTokens.colors.muted)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Legend(items: List<Pair<Color, String>>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
         items.forEach { (c, label) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(10.dp, 3.dp).background(c))
@@ -109,8 +112,9 @@ internal fun RepByRepCard(efforts: List<Insights.EffortSummary>, reps: List<Insi
     val targets = bars.indices.map { i -> reps.getOrNull(i)?.planned }
     val maxP = (bars.maxOf { it.avgPower!! }.toDouble()).coerceAtLeast(targets.filterNotNull().maxOrNull() ?: 0.0).coerceAtLeast(1.0) * 1.1
     val hrs = bars.map { it.avgHr }
+    val hrTop = bars.map { it.maxHr }
     val hrMin = (hrs.filterNotNull().minOrNull() ?: 0) - 10
-    val hrMax = (hrs.filterNotNull().maxOrNull() ?: 1) + 5
+    val hrMax = ((hrTop + hrs).filterNotNull().maxOrNull() ?: 1) + 5
     val measurer = rememberTextMeasurer()
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
@@ -144,22 +148,26 @@ internal fun RepByRepCard(efforts: List<Insights.EffortSummary>, reps: List<Insi
                         drawLine(colors.ink, Offset(x - 2f, y(t)), Offset(x + bw + 2f, y(t)), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
                     }
                 }
-                if (hrs.count { it != null } >= 2 && hrMax > hrMin) {
+                fun hrLine(values: List<Int?>, dashed: Boolean) {
+                    if (values.count { it != null } < 2 || hrMax <= hrMin) return
                     val path = Path()
                     var started = false
-                    hrs.forEachIndexed { i, h ->
+                    values.forEachIndexed { i, h ->
                         if (h == null) return@forEachIndexed
                         val px = slot * i + slot / 2
                         val py = size.height * (1f - (h - hrMin).toFloat() / (hrMax - hrMin))
                         if (!started) path.moveTo(px, py) else path.lineTo(px, py)
                         started = true
-                        drawCircle(colors.chartHr, 3.dp.toPx(), Offset(px, py))
+                        if (!dashed) drawCircle(colors.chartHr, 3.dp.toPx(), Offset(px, py))
                     }
-                    drawPath(path, colors.chartHr, style = Stroke(2.dp.toPx()))
+                    val stroke = if (dashed) Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))) else Stroke(2.dp.toPx())
+                    drawPath(path, colors.chartHr, style = stroke)
                 }
+                hrLine(hrTop, dashed = true)
+                hrLine(hrs, dashed = false)
                 }
             }
-            Legend(listOf(colors.accent to daftString("analysis.power"), colors.ink to daftString("ride.target"), colors.chartHr to daftString("analysis.avgHr")))
+            Legend(listOf(colors.accent to daftString("analysis.power"), colors.ink to daftString("ride.target"), colors.chartHr to daftString("analysis.avgHr"), colors.chartHr.copy(alpha = 0.6f) to daftString("analysis.maxHr")))
             CardNote(daftString("analysis.repsRideNote"))
         }
     }
@@ -493,6 +501,27 @@ internal fun intervalDetailItems(
     return items
 }
 
+/** A climb's details, as the web app's: its shape, then how it was ridden. */
+@Composable
+internal fun climbDetailItems(ac: RideAnalysis.AnalysedClimb, isRun: Boolean): List<Pair<String, String>> {
+    val c = ac.climb
+    val st = ac.stats
+    val steepest = c.maxGrade
+    val from = daftString("kmp.analysis.climbFrom", mapOf("from" to "${c.startAlt}", "to" to "${c.endAlt}", "km" to AnalysisFormatters.formatOneDec(c.startDistance / 1000.0)))
+    return listOf(
+        daftString("analysis.category") to (c.category?.let { if (it == "HC") it else daftString("it.cat", mapOf("n" to it)) } ?: daftString("analysis.modeNone")),
+        daftString("analysis.length") to AnalysisFormatters.formatKm(c.length.toDouble()),
+        daftString("analysis.height") to "${c.gain} m",
+        daftString("analysis.gradient") to daftString(
+            "kmp.analysis.climbGrade",
+            mapOf("avg" to AnalysisFormatters.formatOneDec(c.grade), "max" to (steepest?.let { AnalysisFormatters.formatOneDec(it) } ?: "–")),
+        ),
+        "VAM" to (ac.vam?.let { "$it m/h" } ?: "–"),
+    ) + (if (st?.avgPower != null) listOf("W/kg" to (ac.wkg?.let { AnalysisFormatters.formatTwoDec(it) } ?: "–")) else emptyList()) +
+        (st?.let { intervalDetailItems(it, null, isWork = false, isRun = isRun, hasPower = it.avgPower != null, planned = false) }.orEmpty()) +
+        (daftString("analysis.from") to from)
+}
+
 @Composable
 internal fun IntervalDetails(items: List<Pair<String, String>>) {
     val colors = DaftThemeTokens.colors
@@ -502,7 +531,7 @@ internal fun IntervalDetails(items: List<Pair<String, String>>) {
                 pair.forEach { (label, value) ->
                     Column(Modifier.weight(1f)) {
                         Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, maxLines = 1)
-                        Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink, maxLines = 1)
+                        Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
                     }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))

@@ -59,6 +59,10 @@ fun PowerDurationChart(
     cursorState: ChartCursorState = rememberChartCursorState(),
     /** Legend name of the first curve (This ride, This run, Best). */
     primaryLabel: String? = null,
+    /** Legend name of the last curve, when it isn't all time. */
+    referenceLabel: String? = null,
+    unit: String = "W",
+    digits: Int = 0,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
@@ -66,7 +70,7 @@ fun PowerDurationChart(
     val names = listOf(
         Triple(primaryLabel ?: daftString("kmp.curve.thisRide"), colors.accentFill, rideCurve.isNotEmpty()),
         Triple(daftString("analysis.days90Before"), colors.warnFill, curve90Day.isNotEmpty()),
-        Triple(daftString("kmp.curve.allTime"), colors.muted, allTimeCurve.isNotEmpty()),
+        Triple(referenceLabel ?: daftString("kmp.curve.allTime"), colors.muted, allTimeCurve.isNotEmpty()),
         Triple(daftString("kmp.curve.cpModel"), colors.goodFill, cpModel != null),
     ).filter { it.third }
 
@@ -115,9 +119,9 @@ fun PowerDurationChart(
         for (t in ChartFrame.ticks(0.0, maxW, 4)) {
             val y = yOf(t)
             drawLine(gridColor, Offset(padL, y), Offset(padL + drawW, y), 1f)
-            with(ChartFrame) { label(measurer, ChartFrame.format(t), padL - 4.dp.toPx(), y, colors.muted, 10f, align = 1) }
+            with(ChartFrame) { label(measurer, ChartFrame.format(t, if (maxW < 8) digits else 0), padL - 4.dp.toPx(), y, colors.muted, 10f, align = 1) }
         }
-        with(ChartFrame) { label(measurer, "W", padL - 4.dp.toPx(), padT - 10.dp.toPx(), colors.muted, 10f, align = 1) }
+        with(ChartFrame) { label(measurer, unit, padL - 4.dp.toPx(), padT - 10.dp.toPx(), colors.muted, 10f, align = 1) }
 
         fun drawCurve(pts: List<PowerDurationPoint>, color: Color, width: Float, dashed: Boolean = false) {
             val valid = pts.filter { it.seconds > 0 && it.watts.isFinite() && it.watts > 0.0 }.sortedBy { it.seconds }
@@ -154,13 +158,17 @@ fun PowerDurationChart(
         if (cpModel != null && cpModel.cpWatts > 0.0 && cpModel.wPrimeJoules >= 0.0) {
             val path = Path()
             val samples = 48
+            var started = false
             for (i in 0..samples) {
                 val frac = i.toFloat() / samples.toFloat()
-                val t = axis.fractionToTime(frac).coerceAtLeast(120.0)
+                val t = axis.fractionToTime(frac)
+                // the 2-parameter model holds for 2 to 20 minutes
+                if (t !in 115.0..1260.0) continue
                 val watts = cpModel.cpWatts + cpModel.wPrimeJoules / t
                 val x = xOf(t)
                 val y = yOf(watts)
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                if (started) path.lineTo(x, y) else path.moveTo(x, y)
+                started = true
             }
             drawPath(
                 path = path,
@@ -178,8 +186,8 @@ fun PowerDurationChart(
                 ?.takeIf { kotlin.math.abs(kotlin.math.ln(it.seconds.toDouble() / t)) < 0.35 }?.watts
             val parts = buildList {
                 add(ChartFrame.exactClock(t))
-                at(rideCurve)?.let { add("${ChartFrame.format(it)} W") }
-                at(curve90Day)?.let { add("90d ${ChartFrame.format(it)} W") }
+                at(rideCurve)?.let { add("${ChartFrame.format(it, digits)} $unit") }
+                at(curve90Day)?.let { add("90d ${ChartFrame.format(it, digits)} $unit") }
             }
             with(ChartFrame) { label(measurer, parts.joinToString(" · "), (cx).coerceIn(padL + 60.dp.toPx(), padL + drawW - 60.dp.toPx()), padT - 9.dp.toPx(), colors.ink, 11f, align = 0) }
         }
