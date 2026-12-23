@@ -1,5 +1,6 @@
 package fit.daft.feature.training.progress
 
+import androidx.compose.ui.draw.clip
 import fit.daft.ui.designsystem.rememberTerm
 import fit.daft.ui.designsystem.explains
 import androidx.compose.foundation.background
@@ -117,8 +118,8 @@ private fun BestRunsTable(rows: List<RunningProgress.BestRunRow>) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("", modifier = Modifier.weight(0.8f))
-            Text(daftString("training.days90"), fontSize = 11.sp, color = colors.muted, modifier = Modifier.weight(1.3f))
-            Text(daftString("training.best"), fontSize = 11.sp, color = colors.muted, modifier = Modifier.weight(1.3f))
+            Text(daftString("training.days90"), fontSize = 12.sp, color = colors.muted, modifier = Modifier.weight(1.3f))
+            Text(daftString("training.best"), fontSize = 12.sp, color = colors.muted, modifier = Modifier.weight(1.3f))
         }
         for (b in rows) {
             val ever = b.ever ?: continue
@@ -185,8 +186,8 @@ private fun RacePredictions(rows: List<RunningProgress.PredictionRow>) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("", modifier = Modifier.weight(1f))
-            Text(daftString("rp.prediction"), fontSize = 11.sp, color = colors.muted, modifier = Modifier.weight(1.4f))
-            Text(daftString("rp.trained"), fontSize = 11.sp, color = colors.muted, textAlign = TextAlign.End, modifier = Modifier.weight(0.9f))
+            Text(daftString("rp.prediction"), fontSize = 12.sp, color = colors.muted, modifier = Modifier.weight(1.4f))
+            Text(daftString("rp.trained"), fontSize = 12.sp, color = colors.muted, textAlign = TextAlign.End, modifier = Modifier.weight(0.9f))
         }
         for (r in rows) {
             HorizontalDivider(color = colors.line)
@@ -199,7 +200,7 @@ private fun RacePredictions(rows: List<RunningProgress.PredictionRow>) {
                 Text(label, fontSize = 13.sp, color = colors.ink, modifier = Modifier.weight(1f))
                 FlowRow(Modifier.weight(1.4f), horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(r.seconds?.let { ChartFrame.exactClock(it.toDouble()) } ?: "–", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.ink)
-                    r.seconds?.let { Text("${pace(it * 1000.0 / r.metres)} /km", fontSize = 11.sp, color = colors.muted) }
+                    r.seconds?.let { Text("${pace(it * 1000.0 / r.metres)} /km", fontSize = 12.sp, color = colors.muted) }
                 }
                 Text(
                     r.ready?.let { "${(it * 100).roundToInt()} %" } ?: "–",
@@ -405,14 +406,15 @@ internal fun PersonalBestsCard(data: RunningCardsData) {
                 val on = drill == k.key
                 Column(
                     Modifier.width(96.dp)
-                        .background(if (on) colors.surface2 else colors.surface, RoundedCornerShape(8.dp))
-                        .border(1.dp, if (on) colors.accent else colors.line, RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface2)
+                        .then(if (on) Modifier.border(2.dp, colors.accent, RoundedCornerShape(12.dp)) else Modifier)
                         .clickable(enabled = ever != null) { drill = if (on) null else k.key }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
-                    Text(pbKeyLabel(k.key, sport), fontSize = 11.sp, color = colors.muted)
+                    Text(pbKeyLabel(k.key, sport), fontSize = 12.sp, color = colors.muted)
                     Text(ever?.let { pbValue(it.value, sport) } ?: "–", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (k.isNew) colors.accent else colors.ink)
-                    ever?.let { Text((if (k.isNew) "★ " else "") + it.day.take(7), fontSize = 10.sp, color = colors.muted) }
+                    ever?.let { Text((if (k.isNew) "★ " else "") + it.day.take(7), fontSize = 12.sp, color = colors.muted) }
                 }
             }
         }

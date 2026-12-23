@@ -1,5 +1,7 @@
 package fit.daft.feature.social
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import fit.daft.ui.designsystem.DaftFold
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -316,7 +318,8 @@ private fun TryList(s: StudioState, t: Tries, rides: List<SegmentRide>, onShow: 
         val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
         Column(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).daftFocusRing()
-                .border(1.dp, if (t.shown == i) colors.accent else colors.line, shape)
+                .clip(shape).background(colors.surface2)
+                .then(if (t.shown == i) Modifier.border(2.dp, colors.accent, shape) else Modifier)
                 .toggleable(t.shown == i, role = Role.Button) { onShow(i) }.padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(listOf(r.day, r.name).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = colors.ink)

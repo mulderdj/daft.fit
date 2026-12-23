@@ -196,7 +196,7 @@ fun PowerDurationChart(
         names.forEach { (label, color, _) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(width = 10.dp, height = 2.dp).background(color))
-                Text(label, fontSize = 10.sp, color = colors.muted, maxLines = 1)
+                Text(label, fontSize = 12.sp, color = colors.muted, maxLines = 1)
             }
         }
     }

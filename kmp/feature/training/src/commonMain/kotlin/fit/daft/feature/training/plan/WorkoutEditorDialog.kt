@@ -13,7 +13,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -249,7 +248,7 @@ private fun CellField(value: String, label: String, modifier: Modifier, onInput:
             .onFocusChanged { if (it.isFocused) typing = value.trimEnd('%').takeIf { v -> v != "-" }.orEmpty() else typing = null },
         decorationBox = { inner ->
             Box(
-                Modifier.padding(vertical = 4.dp).fillMaxWidth().height(40.dp).background(colors.surface2, shape).border(1.dp, colors.borderControl, shape).padding(horizontal = 2.dp),
+                Modifier.padding(vertical = 4.dp).fillMaxWidth().height(40.dp).background(colors.surface2, shape).padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
             ) { inner() }
         },

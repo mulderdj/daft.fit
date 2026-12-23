@@ -111,7 +111,7 @@ internal fun ProgressLayoutEditor(
                             Modifier.weight(w.toFloat())
                                 .onGloballyPositioned { places[card.id] = it.boundsInRoot() }
                                 .background(if (dragged == card.id) colors.surface2 else colors.surface, shape)
-                                .border(if (dragged == card.id) 2.dp else 1.dp, if (dragged == card.id) colors.accent else colors.borderControl, shape)
+                                .then(if (dragged == card.id) Modifier.border(2.dp, colors.accent, shape) else Modifier)
                                 .pointerInput(card.id) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { dragged = card.id; finger = (places[card.id]?.topLeft ?: Offset.Zero) + it },

@@ -56,7 +56,7 @@ fun DeepLinkPreviewDialogContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.large)
     val isInvalid = preview is DeepLinkPreview.Invalid
 
     val (title, confirmLabel, rows) = when (preview) {
@@ -94,7 +94,7 @@ fun DeepLinkPreviewDialogContent(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
         shape = shape,
-        border = BorderStroke(1.dp, if (isInvalid) colors.danger else colors.borderControl),
+        border = if (isInvalid) BorderStroke(1.dp, colors.danger) else null,
     ) {
         Column(
             modifier = Modifier.padding(DaftThemeTokens.spacing.s5),

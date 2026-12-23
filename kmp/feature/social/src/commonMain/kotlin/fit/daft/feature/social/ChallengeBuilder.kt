@@ -1,6 +1,5 @@
 package fit.daft.feature.social
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -200,7 +199,7 @@ internal fun Choice(title: String, note: String, onClick: () -> Unit) {
     val colors = DaftThemeTokens.colors
     Surface(
         onClick = onClick, modifier = Modifier.fillMaxWidth().daftFocusRing(), color = colors.surface2,
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium), border = BorderStroke(1.dp, colors.borderControl),
+        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(title, color = colors.ink, fontWeight = FontWeight.SemiBold)

@@ -94,9 +94,9 @@ private fun Fact(label: String, value: String, unit: String?, note: String?, mod
     Column(
         modifier
             .clip(RoundedCornerShape(DaftThemeTokens.radii.medium))
-            .background(colors.recessed)
+            .background(colors.surface2)
             .explains(term)
-            .padding(DaftThemeTokens.spacing.s2),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         DaftTermLabel(label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), colors.muted)

@@ -298,18 +298,18 @@ private fun SettingsStatusBanner(state: SettingsUiState, onIntent: (SettingsInte
         )
     } else if (state.statusMessage != null) {
         val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+        val tone = colors.tone(colors.accent)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.surface2, shape)
-                .border(1.dp, colors.accent, shape)
+                .background(tone.container, shape)
                 .padding(start = DaftThemeTokens.spacing.s3),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(state.statusMessage, style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f))
+            Text(state.statusMessage, style = MaterialTheme.typography.bodySmall, color = tone.content, modifier = Modifier.weight(1f))
             IconButton(onClick = { onIntent(SettingsIntent.DismissStatus) }) {
-                Icon(DaftIcons.Close, contentDescription = daftString("kmp.common.dismiss"), tint = colors.muted, modifier = Modifier.size(16.dp))
+                Icon(DaftIcons.Close, contentDescription = daftString("kmp.common.dismiss"), tint = tone.content, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -446,7 +446,6 @@ private fun AccountAndBackupsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colors.recessed, shape)
-                        .border(1.dp, colors.accent, shape)
                         .padding(DaftThemeTokens.spacing.s3),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {

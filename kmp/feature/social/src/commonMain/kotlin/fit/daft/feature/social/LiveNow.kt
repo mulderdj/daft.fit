@@ -146,11 +146,11 @@ private fun RiderTile(
         Hold.OK -> colors.good
         Hold.NEAR -> colors.warn
         Hold.OFF -> colors.danger
-        null -> colors.line
+        null -> null
     }
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     Column(
-        modifier.clip(shape).background(colors.surface).border(if (border == colors.line) 1.dp else 2.dp, border, shape)
+        modifier.clip(shape).background(colors.surface).then(if (border != null) Modifier.border(2.dp, border, shape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick).padding(12.dp).alpha(if (stale || ended) 0.6f else 1f),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

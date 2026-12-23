@@ -222,7 +222,7 @@ internal fun ProfileCard(data: CyclingCardsData, settings: RiderModel.ModelSetti
                 }
                 Column(Modifier.width(104.dp), horizontalAlignment = Alignment.End) {
                     Text(value, fontSize = 12.sp, color = colors.ink)
-                    b.category?.let { Text(daftString("rm.cat.$it"), fontSize = 11.sp, color = colors.muted) }
+                    b.category?.let { Text(daftString("rm.cat.$it"), fontSize = 12.sp, color = colors.muted) }
                 }
             }
         }

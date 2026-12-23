@@ -160,7 +160,7 @@ fun MetricLegend(track: RouteTrack, metric: RouteMetric, modifier: Modifier = Mo
         else -> RouteRamps.HEAT.map { Color(it) }
     }
     val unit = if (metric.unit.isNotEmpty() && metric != RouteMetric.GRADE) " ${metric.unit}" else ""
-    val style = TextStyle(fontSize = 10.sp, color = colors.ink)
+    val style = TextStyle(fontSize = 12.sp, color = colors.ink)
     Row(
         modifier
             .background(colors.surface.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
@@ -335,7 +335,7 @@ private fun DrawScope.drawProfile(
         val mid = (lo + hi) / 2; val half = maxOf(hi - lo, minSpan) / 2
         return { v -> (t + (1 - (v - (mid - half)) / (2 * half)) * (h - t - b)).toFloat() }
     }
-    val small = TextStyle(fontSize = 11.sp, color = muted)
+    val small = TextStyle(fontSize = 12.sp, color = muted)
     fun text(s: String, x: Float, y: Float, alignRight: Boolean = false, style: TextStyle = small) {
         val m = measurer.measure(s, style)
         drawText(m, topLeft = Offset(if (alignRight) x - m.size.width else x, y - m.size.height / 2f))
@@ -390,7 +390,7 @@ private fun DrawScope.drawProfile(
             alt[at]?.let { add("${it.toInt()} m") }
             met?.get(at)?.let { add(metric.format(it) + if (metric.unit.isNotEmpty() && metric != RouteMetric.GRADE) " ${metric.unit}" else "") }
         }
-        val m = measurer.measure(parts.joinToString(" · "), TextStyle(fontSize = 11.sp, color = ink))
+        val m = measurer.measure(parts.joinToString(" · "), TextStyle(fontSize = 12.sp, color = ink))
         val tx = (px - m.size.width / 2f).coerceIn(0f, w - m.size.width)
         drawText(m, topLeft = Offset(tx, t - m.size.height - 1f))
     }

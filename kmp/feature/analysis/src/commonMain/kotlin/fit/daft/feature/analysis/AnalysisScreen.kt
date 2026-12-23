@@ -1,5 +1,6 @@
 package fit.daft.feature.analysis
 
+import fit.daft.ui.designsystem.tone
 import kotlin.math.abs
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fit.daft.training.analysis.Insights
@@ -479,33 +479,29 @@ internal fun analysisMenuItems(
 
 @Composable
 private fun StatusBanner(message: String, onDismiss: () -> Unit) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val tone = DaftThemeTokens.colors.let { it.tone(it.accent) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface2, shape)
-            .border(1.dp, colors.accent, shape)
+            .background(tone.container, RoundedCornerShape(DaftThemeTokens.radii.medium))
             .padding(start = DaftThemeTokens.spacing.s3),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = message, style = MaterialTheme.typography.bodySmall, color = colors.ink)
+        Text(text = message, style = MaterialTheme.typography.bodySmall, color = tone.content, modifier = Modifier.weight(1f))
         IconButton(onClick = onDismiss) {
-            Icon(DaftIcons.Close, contentDescription = daftString("kmp.common.dismiss"), tint = colors.muted, modifier = Modifier.size(16.dp))
+            Icon(DaftIcons.Close, contentDescription = daftString("kmp.common.dismiss"), tint = tone.content, modifier = Modifier.size(16.dp))
         }
     }
 }
 
 @Composable
 private fun SummaryOnlyBanner() {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val tone = DaftThemeTokens.colors.let { it.tone(it.warn) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface2, shape)
-            .border(1.dp, colors.warnFill, shape)
+            .background(tone.container, RoundedCornerShape(DaftThemeTokens.radii.medium))
             .padding(DaftThemeTokens.spacing.s3),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
@@ -513,13 +509,13 @@ private fun SummaryOnlyBanner() {
         Icon(
             imageVector = DaftIcons.Description,
             contentDescription = null,
-            tint = colors.warnFill,
+            tint = tone.content,
             modifier = Modifier.size(18.dp),
         )
         Text(
             text = daftString("kmp.analysis.rawTelemetryUnavailableShowing"),
             style = MaterialTheme.typography.bodySmall,
-            color = colors.ink,
+            color = tone.content,
         )
     }
 }
@@ -922,8 +918,8 @@ private fun ClimbsCard(
                         .fillMaxWidth()
                         .bringIntoViewOnChartTap(selected, chartTaps)
                         .clip(shape)
-                        .background(if (selected) colors.surface2 else Color.Transparent, shape)
-                        .border(1.dp, if (selected) colors.accent else colors.line, shape)
+                        .background(colors.surface2, shape)
+                        .then(if (selected) Modifier.border(2.dp, colors.accent, shape) else Modifier)
                         .clickable { onSelectClimb(idx) }
                         .padding(DaftThemeTokens.spacing.s2),
                 ) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1140,8 +1136,8 @@ private fun IntervalAccordionCard(state: AnalysisUiState, onIntent: (AnalysisInt
                             .fillMaxWidth()
                             .bringIntoViewOnChartTap(expanded, state.chartTaps)
                             .clip(shape)
-                            .background(if (expanded) colors.surface2 else Color.Transparent, shape)
-                            .border(1.dp, if (expanded) colors.accent else colors.line, shape)
+                            .background(colors.surface2, shape)
+                            .then(if (expanded) Modifier.border(2.dp, colors.accent, shape) else Modifier)
                             .clickable { onIntent(AnalysisIntent.ToggleIntervalExpanded(idx)) }
                             .padding(DaftThemeTokens.spacing.s2),
                         verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),

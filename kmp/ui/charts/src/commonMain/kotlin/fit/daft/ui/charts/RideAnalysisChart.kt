@@ -361,15 +361,15 @@ fun RideAnalysisChart(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, fontSize = 11.sp, color = colors.ink)
-                    if (avg != null) Text("  $avg", fontSize = 10.sp, color = colors.muted)
+                    Text(title, fontSize = 12.sp, color = colors.ink)
+                    if (avg != null) Text("  $avg", fontSize = 12.sp, color = colors.muted)
                 }
-                if (rows.isEmpty()) Text(pausedLabel, fontSize = 11.sp, color = colors.muted)
+                if (rows.isEmpty()) Text(pausedLabel, fontSize = 12.sp, color = colors.muted)
                 rows.forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(Modifier.size(7.dp).background(l.color, CircleShape))
-                        Text(l.label, fontSize = 11.sp, color = colors.muted)
-                        Text("${ChartFrame.format(l.raw[ci]!!, l.digits)} ${l.unit}", fontSize = 11.sp, color = colors.ink)
+                        Text(l.label, fontSize = 12.sp, color = colors.muted)
+                        Text("${ChartFrame.format(l.raw[ci]!!, l.digits)} ${l.unit}", fontSize = 12.sp, color = colors.ink)
                     }
                 }
             }

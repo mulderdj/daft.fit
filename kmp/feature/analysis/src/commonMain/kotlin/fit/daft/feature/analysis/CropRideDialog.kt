@@ -1,9 +1,8 @@
 package fit.daft.feature.analysis
 
+import fit.daft.ui.designsystem.tone
 import fit.daft.ui.designsystem.i18n.daftString
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,7 +78,6 @@ fun CropRideDialogContent(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
         shape = shape,
-        border = BorderStroke(1.dp, colors.borderControl),
     ) {
         Column(
             modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
@@ -233,8 +231,7 @@ fun CropRideDialogContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(colors.recessed, shape)
-                            .border(1.dp, colors.danger, shape)
+                            .background(colors.tone(colors.danger).container, shape)
                             .padding(DaftThemeTokens.spacing.s2),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
@@ -242,13 +239,13 @@ fun CropRideDialogContent(
                         Icon(
                             imageVector = DaftIcons.Close,
                             contentDescription = null,
-                            tint = colors.danger,
+                            tint = colors.tone(colors.danger).content,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = crop.validationError,
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.danger,
+                            color = colors.tone(colors.danger).content,
                         )
                     }
                 }

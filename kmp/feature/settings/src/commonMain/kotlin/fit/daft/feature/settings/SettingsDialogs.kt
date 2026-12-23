@@ -60,7 +60,7 @@ fun RecoverAccountDialogContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.large)
     var ncryptsec by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
 
@@ -68,7 +68,6 @@ fun RecoverAccountDialogContent(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
         shape = shape,
-        border = BorderStroke(1.dp, colors.borderControl),
     ) {
         Column(
             modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
@@ -160,7 +159,7 @@ fun AiGrantRevealDialogContent(
     connectCommand: String? = null,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.large)
     var name by remember { mutableStateOf("") }
     var selectedScopes by remember { mutableStateOf(setOf("read")) }
 
@@ -168,7 +167,7 @@ fun AiGrantRevealDialogContent(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
         shape = shape,
-        border = BorderStroke(1.dp, if (oneTimeToken != null) colors.warnFill else colors.borderControl),
+        border = if (oneTimeToken != null) BorderStroke(1.dp, colors.warnFill) else null,
     ) {
         Column(
             modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
@@ -251,7 +250,6 @@ private fun CopyBox(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.recessed, shape)
-            .border(1.dp, colors.accent, shape)
             .padding(DaftThemeTokens.spacing.s3),
     ) {
         Text(text = text, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)

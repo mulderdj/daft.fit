@@ -78,7 +78,7 @@ fun HealthTrendPanel(
                     colors.goodFill.copy(alpha = 0.3f) to daftString("hc.normalRange"),
                 ),
             )
-            Text(smooth, fontSize = 11.sp, color = colors.muted)
+            Text(smooth, fontSize = 12.sp, color = colors.muted)
         }
     }
 }
