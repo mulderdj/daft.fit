@@ -27,6 +27,9 @@ class FakeNetwork {
     val blobs = ConcurrentHashMap<String, ByteArray>()
     @Volatile var online = true
 
+    /** File servers that refuse every upload: host to status and reason. */
+    val refusing = ConcurrentHashMap<String, Pair<Int, String>>()
+
     val sockets = RelaySocketFactory { _, _ ->
         check(online) { "offline" }
         object : RelaySocket {
@@ -92,7 +95,7 @@ class FakeNetwork {
                 fun answer(code: Int, body: ByteArray = ByteArray(0)) = Response.Builder()
                     .request(req).protocol(Protocol.HTTP_1_1).code(code).message("").body(body.toResponseBody()).build()
                 when (req.method) {
-                    "PUT" -> {
+                    "PUT" -> refusing[req.url.host]?.let { (code, why) -> answer(code).newBuilder().header("X-Reason", why).build() } ?: run {
                         val bytes = Buffer().also { req.body!!.writeTo(it) }.readByteArray()
                         blobs[ByteEncoding.bytesToHex(CryptoPrimitives.sha256(bytes))] = bytes
                         answer(200)

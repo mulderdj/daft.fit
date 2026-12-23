@@ -76,7 +76,7 @@ class SharingController(
             blossom = stored.blossom,
             onlyMyHosts = stored.onlyMyHosts,
             peerRelays = stored.peerRelays,
-        ).endpoints
+        ).endpoints.let { it.copy(blossom = ShareEndpointRules.replaceRetiredBlossom(it.blossom)) }
     }
 
     fun setEndpoints(next: ShareEndpoints): ShareEndpoints = saveEndpoints(next).endpoints
@@ -188,19 +188,25 @@ class SharingController(
         if (servers.isEmpty()) {
             throw BlossomException(BlossomErrorCode.BLOCKED, "No Blossom servers configured")
         }
-        var lastError: Throwable? = null
+        val errors = ArrayList<Throwable>()
         var firstSuccess: BlossomUploadResult? = null
         for (server in servers) {
             try {
                 val res = blossomClient.upload(server, bytes, mimeType)
                 if (firstSuccess == null) firstSuccess = res
             } catch (t: Throwable) {
-                lastError = t
+                errors.add(t)
+                log("blossom ${ShareEndpointRules.hostOf(server)}: ${t.message}")
             }
         }
-        return firstSuccess
-            ?: throw (lastError as? BlossomException
-                ?: BlossomException(BlossomErrorCode.NETWORK, "All Blossom uploads failed", lastError))
+        firstSuccess?.let { return it }
+        // Every server's own reason: they can refuse for different ones.
+        val first = errors.first()
+        throw BlossomException(
+            (first as? BlossomException)?.code ?: BlossomErrorCode.NETWORK,
+            errors.joinToString(", ") { it.message ?: "Blossom upload failed" },
+            first,
+        )
     }
 
     /** Downloads from the first Blossom server returning verified bytes matching [sha256]. */
