@@ -370,6 +370,30 @@ internal fun activityHeaderLine(state: AnalysisUiState): String {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+/** When, what sport and where the activity came from. */
+@Composable
+private fun HeaderDetails(state: AnalysisUiState, source: String) {
+    val colors = DaftThemeTokens.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = activityHeaderLine(state),
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
+            color = colors.muted,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            text = source,
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
+            color = colors.ink,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(colors.surface2)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
 @Composable
 private fun HeaderBar(
     state: AnalysisUiState,
@@ -391,7 +415,7 @@ private fun HeaderBar(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = if (isCompact) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),
     ) {
         IconButton(onClick = onBack) {
@@ -401,7 +425,7 @@ private fun HeaderBar(
                 tint = colors.ink,
             )
         }
-        Column(modifier = Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(top = if (isCompact) 0.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
@@ -410,20 +434,7 @@ private fun HeaderBar(
                 overflow = TextOverflow.Ellipsis,
             )
             if (summary != null) {
-                Text(
-                    text = activityHeaderLine(state),
-                    style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
-                    color = colors.muted,
-                )
-                Text(
-                    text = source,
-                    style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
-                    color = colors.ink,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(colors.recessed)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                if (!isCompact) HeaderDetails(state, source)
             }
         }
         if (headerLeading != null) {
@@ -444,6 +455,10 @@ private fun HeaderBar(
                 )
             }
         }
+    }
+    // On a phone the buttons leave too little room beside them.
+    if (isCompact && summary != null) {
+        Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { HeaderDetails(state, source) }
     }
     if (confirmDelete) {
         DaftDialog(
