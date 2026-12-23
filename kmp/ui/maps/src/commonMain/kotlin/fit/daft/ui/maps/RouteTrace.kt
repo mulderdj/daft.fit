@@ -139,7 +139,8 @@ class RouteTrack(val points: List<RouteTrackPoint>, val ftp: Double? = null) {
         }
         if (metric == RouteMetric.GRADE) return RouteRamps.sample(RouteRamps.GRADE, (v.coerceIn(-12.0, 12.0) + 12.0) / 24.0)
         val r = range ?: return null
-        val t = (v - r.min) / maxOf(1e-6, r.max - r.min)
+        // In steps too small to see, so neighbouring points share a colour and the map gets fewer, longer pieces.
+        val t = ((v - r.min) / maxOf(1e-6, r.max - r.min) * COLOR_STEPS).roundToInt() / COLOR_STEPS
         return RouteRamps.sample(if (metric == RouteMetric.ELEVATION) RouteRamps.ELEVATION else RouteRamps.HEAT, t)
     }
 
@@ -169,6 +170,7 @@ class RouteTrack(val points: List<RouteTrackPoint>, val ftp: Double? = null) {
     val totalM: Double get() = distance.lastOrNull() ?: 0.0
 
     companion object {
+        private const val COLOR_STEPS = 32.0
         private const val HALF_WINDOW_M = 20.0
         private const val EARTH_R_M = 6_371_000.0
 

@@ -28,6 +28,7 @@ import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.sources.GeoJsonData
+import org.maplibre.compose.sources.GeoJsonOptions
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.spatialk.geojson.Position
@@ -161,13 +162,17 @@ actual fun NativeMapLibreRouteMap(
                 LineLayer(id = "daft-course-line", source = courseSource, color = const(Color(0xFF8C98A8)), width = const(3.dp), opacity = const(0.7f))
             }
         }
-        val lineSource = rememberGeoJsonSource(data = lineData)
+        // The line is many short pieces, one per colour. Simplifying drops the pieces that are small on
+        // screen, which left gaps when zoomed out, so it is off.
+        val lineSource = rememberGeoJsonSource(data = lineData, options = GeoJsonOptions(tolerance = 0f))
         LineLayer(
             id = "daft-route-line",
             source = lineSource,
             // each segment in its own metric colour (RouteGeoJson writes it per feature)
             color = feature.get("color").convertToColor(),
             width = const(4.dp),
+            cap = const(LineCap.Round),
+            join = const(LineJoin.Round),
         )
         val markerSource = rememberGeoJsonSource(data = markerData)
         CircleLayer(
