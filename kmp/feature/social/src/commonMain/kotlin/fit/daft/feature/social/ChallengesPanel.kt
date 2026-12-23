@@ -48,6 +48,7 @@ import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftSwitchRow
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.OnBack
 import fit.daft.ui.designsystem.i18n.daftString
 import kotlinx.coroutines.launch
 
@@ -77,6 +78,7 @@ fun ChallengesPanel(controller: ChallengesController, actions: ChallengeActions 
     val cut by controller.cut.collectAsState()
     LaunchedEffect(cut) { controller.takeCut()?.let { making = Making.Studio(from = it) } }
     LaunchedEffect(controller) { runCatching { controller.refreshProgress() } }
+    OnBack(making != null) { making = null }
     when (val m = making) {
         is Making.Studio -> return ChallengeStudio(controller, actions, m.edit, onClassic = { making = Making.Classic }, onClose = { making = null }, from = m.from)
         Making.Classic -> return ChallengeBuilder(controller, actions, onClose = { making = null })

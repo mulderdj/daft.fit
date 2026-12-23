@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -422,10 +423,11 @@ fun DaftDialog(
                     content = content,
                 )
                 if (confirmLabel != null || dismissLabel != null || leadingAction != null) {
-                    Row(
+                    // Labels that do not fit next to each other go to a second line instead of being squeezed.
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2, Alignment.End),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (leadingAction != null) {
                             leadingAction()
@@ -439,7 +441,6 @@ fun DaftDialog(
                             ) {
                                 Text(dismissLabel, color = colors.ink)
                             }
-                            Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                         }
                         if (confirmLabel != null && onConfirm != null) {
                             Button(

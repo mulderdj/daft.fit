@@ -75,6 +75,7 @@ import fit.daft.ui.designsystem.labelKey
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
+import fit.daft.ui.designsystem.OnBack
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
@@ -265,6 +266,7 @@ fun SettingsContent(
             }
         }
     } else {
+        OnBack { onIntent(SettingsIntent.CloseSection) }
         Column(
             modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).padding(pad),
             verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),

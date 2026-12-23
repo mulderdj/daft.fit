@@ -10,16 +10,21 @@ import fit.daft.ui.designsystem.i18n.DaftStrings
 import android.net.Network
 import android.net.ConnectivityManager
 import android.Manifest
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import fit.daft.app.shared.DaftApp
 import kotlinx.coroutines.launch
+import fit.daft.ui.designsystem.DaftBackActions
+import fit.daft.ui.designsystem.LocalDaftBack
 
 /**
  * The single Android activity: hosts the shared [DaftApp] and routes incoming intents.
@@ -50,7 +55,9 @@ class MainActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, 0x66000000)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            DaftApp(container = app.container)
+            val back = remember { DaftBackActions() }
+            BackHandler(enabled = back.canGoBack) { back.goBack() }
+            CompositionLocalProvider(LocalDaftBack provides back) { DaftApp(container = app.container) }
         }
         if (savedInstanceState == null) {
             handleIncoming(intent)

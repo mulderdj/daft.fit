@@ -53,6 +53,7 @@ import fit.daft.ui.designsystem.DaftSwitchRow
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftUnits
 import fit.daft.ui.designsystem.LocalDaftUnits
+import fit.daft.ui.designsystem.OnBack
 import fit.daft.ui.designsystem.i18n.daftString
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,6 +91,7 @@ internal fun EquipmentContent(
     // null: no form; "bike" or "shoe": a new one; else the id being edited
     var form by rememberSaveable { mutableStateOf(editing) }
     val close = { form = null }
+    OnBack(form != null, close)
     var retiring by remember { mutableStateOf<Retiring?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
         GearSection(

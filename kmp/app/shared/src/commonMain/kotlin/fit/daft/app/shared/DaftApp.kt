@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -97,6 +98,7 @@ import fit.daft.ui.designsystem.DaftNavigationShell
 import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
+import fit.daft.ui.designsystem.OnBack
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
@@ -223,6 +225,21 @@ private fun DaftAppContent(
     val fullScreen = wantsFullScreen && tab == DaftTabs.RIDE && openRideId == null
     LaunchedEffect(tab) { if (tab != DaftTabs.RIDE) wantsFullScreen = false }
     LaunchedEffect(fullScreen) { services.setFullScreen(fullScreen) }
+    // Back: first what is open on the page, then the pages visited before it, then out of the app.
+    val visited = remember(rider) { mutableStateListOf<String>() }
+    var shownTab by remember(rider) { mutableStateOf(tab) }
+    LaunchedEffect(tab) {
+        if (tab == shownTab) return@LaunchedEffect
+        visited.remove(tab)
+        visited.add(shownTab)
+        shownTab = tab
+    }
+    OnBack(visited.isNotEmpty()) {
+        shownTab = visited.removeAt(visited.lastIndex)
+        tab = shownTab
+    }
+    OnBack(tab == DaftTabs.YOU && youView != null) { youView = null }
+    OnBack(fullScreen) { wantsFullScreen = false }
     var devicesOpen by remember(rider) { mutableStateOf(false) }
     var sensorOpen by remember(rider) { mutableStateOf<SensorRole?>(null) }
 
@@ -537,6 +554,7 @@ private fun DaftAppContent(
             }
         }
 
+        if (openRideId != null) OnBack { openRideId = null }
         openRideId?.takeIf { it.startsWith(CirclesController.ITEM_PREFIX) }?.let { id ->
             BoxWithConstraints(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
                 val size = forcedSizeClass ?: DaftWindowSizeClass.fromWidth(maxWidth)
@@ -582,6 +600,7 @@ private fun DaftAppContent(
         sharing?.let { draft -> ShareDialog(circles, draft, pickers, onClose = { sharing = null }) }
 
         if (privacyOpen) {
+            OnBack { privacyOpen = false }
             Box(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
                 PrivacyMatrixEditor(
                     controller = rider.privacy,

@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
+import fit.daft.ui.designsystem.OnBack
 import kotlin.math.roundToInt
 
 /**
@@ -81,6 +82,7 @@ fun ProgressScreen(
     FollowDay(healthCursor, healthDays, formCursor, formDays)
 
     var editing by rememberSaveable { mutableStateOf(false) }
+    OnBack(editing) { editing = false }
 
     Column(
         modifier = modifier

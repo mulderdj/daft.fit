@@ -69,6 +69,7 @@ import fit.daft.ui.designsystem.DaftMenuItem
 import fit.daft.ui.designsystem.DaftOverflowMenu
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.LocalDaftUnits
+import fit.daft.ui.designsystem.OnBack
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlinx.coroutines.launch
@@ -123,6 +124,7 @@ fun CircleFeed(
     val comments = controller.reading { circles.comments() }
     var shown by remember(chosen) { mutableIntStateOf(PAGE) }
     var writing by remember { mutableStateOf<Compose?>(null) }
+    OnBack(writing != null) { writing = null }
     val kit = LocalChallenges.current
     LaunchedEffect(controller) { controller.refresh() }
     val count = maxOf(shown, feed.pinned + PAGE)

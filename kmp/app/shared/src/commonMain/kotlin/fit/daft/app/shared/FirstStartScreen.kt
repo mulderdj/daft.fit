@@ -60,6 +60,7 @@ import fit.daft.ui.designsystem.DaftDialog
 import fit.daft.ui.designsystem.DaftSwitchRow
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.OnBack
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.maps.MapTone
@@ -224,6 +225,7 @@ internal fun SetupScreen(container: AppContainer, rider: RiderScope) {
 
     var stepIndex by rememberSaveable { mutableStateOf(0) }
     val step = SetupStep.entries[stepIndex]
+    OnBack(stepIndex > 0) { stepIndex-- }
     var name by remember(rider) { mutableStateOf(entry.name) }
     var photoNote by remember { mutableStateOf<String?>(null) }
     var sports by remember(rider) { mutableStateOf(rider.sports.value) }
