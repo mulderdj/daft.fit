@@ -1,5 +1,7 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.relay.RelaySocketFactory
+import fit.daft.sync.FakeNetwork
 import fit.daft.sync.phonelink.PhoneTransport
 import fit.daft.sync.phonelink.NativePhoneLink
 import fit.daft.protocol.CertificatePin
@@ -61,6 +63,8 @@ class TestPlatformServices(
     newDevice: Boolean = false,
     override val phoneLinkServerFactory: (() -> NativePhoneLink)? = null,
     override val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport)? = null,
+    /** The relay and file server this device shares with others; without one it is on its own. */
+    private val net: FakeNetwork = FakeNetwork(),
 ) : PlatformAppServices {
     init {
         if (!newDevice) {
@@ -96,6 +100,8 @@ class TestPlatformServices(
     override fun ttsEngine(): TtsEngine? = null
     override fun wakeLock(): PlatformWakeLock? = null
     override fun httpClient(): HttpClient = HttpClient()
+    override fun relaySockets(): RelaySocketFactory = net.sockets
+    override fun fileServerClient(): HttpClient = net.http()
     override val aiGrantStore: AiAccessGrantStore? = null
     /** Every notification the background jobs showed. */
     val shownNotifications = ArrayList<SystemNotification>()

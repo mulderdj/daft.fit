@@ -1,5 +1,7 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.training.model.RideSummary
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -68,6 +70,28 @@ import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlin.math.roundToInt
 
 /**
+ * Who the rider's activities were shared with. [of]: ride id to short audience names with their key;
+ * [audiences]: filter key to its label.
+ */
+class FeedShares(
+    val of: Map<String, List<Pair<String, String>>> = emptyMap(),
+    val audiences: Map<String, String> = emptyMap(),
+    filter: String = "",
+    val onFilter: (String) -> Unit = {},
+) {
+    /** A filter for an audience that is gone shows everything. */
+    val filter: String = filter.takeIf { it in audiences || (it == ANY && audiences.isNotEmpty()) }.orEmpty()
+
+    private fun list(s: RideSummary) = (listOf(s.id) + s.mergedIds).flatMap { of[it].orEmpty() }.distinct()
+    internal fun with(s: RideSummary): List<String> = list(s).map { it.second }
+    internal fun passes(s: RideSummary): Boolean = list(s).any { filter == ANY || it.first == filter }
+
+    companion object {
+        const val ANY: String = "any"
+    }
+}
+
+/**
  * Adaptive Feed screen showing readiness banner, today's planned workout quick-launch,
  * deduplicated activity list with `RidePreview` sparkline/route thumbnails, load source
  * badges, gear tags, hide/unhide/delete actions, and file import trigger.
@@ -86,11 +110,14 @@ fun FeedScreen(
     topContent: (@Composable () -> Unit)? = null,
     /** A Next up row opens its day (in Plan), as Capacitor's day-open event. */
     onOpenDay: ((day: String) -> Unit)? = null,
+    /** Who the rider's activities were shared with, and showing only those. */
+    shares: FeedShares = FeedShares(),
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val rides = if (shares.filter.isEmpty()) state.rides else state.rides.filter { shares.passes(it.summary) }
 
     Column(
         modifier = modifier
@@ -211,10 +238,27 @@ fun FeedScreen(
             }
 
             item("section-header") {
-                DaftSectionHeader(title = daftString("kmp.feed.activitiesN", mapOf("n" to "${state.rides.size}")))
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
+                    DaftSectionHeader(title = daftString("kmp.feed.activitiesN", mapOf("n" to "${rides.size}")))
+                    if (shares.audiences.isNotEmpty()) {
+                        val names = mapOf("" to daftString("feed.allActivities"), FeedShares.ANY to daftString("feed.allShared", mapOf("n" to "${shares.of.size}"))) + shares.audiences
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+                            Text(daftString("feed.sharedFilter"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                            DaftChipSelect(
+                                options = names.keys.toList(),
+                                selected = shares.filter,
+                                onSelect = shares.onFilter,
+                                labelOf = { names[it].orEmpty() },
+                                contentDescription = daftString("feed.sharedFilter"),
+                            )
+                        }
+                    }
+                }
             }
 
-            if (state.rides.isEmpty()) {
+            if (rides.isEmpty() && state.rides.isNotEmpty()) {
+                item("none-shared") { Text(daftString("feed.noneShared"), style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
+            } else if (state.rides.isEmpty()) {
                 item("empty") {
                     DaftEmptyState(
                         title = daftString("training.emptyTitle"),
@@ -225,9 +269,10 @@ fun FeedScreen(
                     )
                 }
             } else {
-                items(state.rides, key = { it.summary.id }) { item ->
+                items(rides, key = { it.summary.id }) { item ->
                     FeedRideCard(
                         item = item,
+                        sharedWith = shares.with(item.summary),
                         compact = windowSizeClass == DaftWindowSizeClass.COMPACT,
                         onOpen = { onOpenRide(item.summary.id) },
                         onToggleHide = { onIntent(FeedIntent.HideRide(item.summary.id, !item.isHidden)) },
@@ -328,6 +373,7 @@ private fun ReadinessBanner(
 @Composable
 private fun FeedRideCard(
     item: FeedRideItem,
+    sharedWith: List<String>,
     compact: Boolean,
     onOpen: () -> Unit,
     onToggleHide: () -> Unit,
@@ -378,6 +424,16 @@ private fun FeedRideCard(
                             text = item.loadSource.uppercase(),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
+                        )
+                    }
+                    sharedWith.forEach { who ->
+                        Text(
+                            text = who,
+                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            color = colors.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).border(1.dp, colors.line, shape).padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     }
                     item.gearLabel?.let { gear ->

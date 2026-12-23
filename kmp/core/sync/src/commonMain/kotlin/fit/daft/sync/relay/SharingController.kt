@@ -1,5 +1,6 @@
 package fit.daft.sync.relay
 
+import fit.daft.protocol.Circles
 import fit.daft.protocol.NostrEvent
 import fit.daft.protocol.NostrEventTemplate
 import fit.daft.protocol.ShareEndpointRules
@@ -8,6 +9,7 @@ import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.crypto.Nip01
 import fit.daft.storage.vault.VaultKeyValue
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -132,12 +134,15 @@ class SharingController(
         event: NostrEvent,
         extraRelays: List<String> = emptyList(),
     ): PublishedShareResult {
-        val ep = getEndpoints()
-        val targets = (ep.relays + extraRelays).distinct()
-        if (targets.isEmpty()) {
-            return PublishedShareResult(event = event, waiting = true)
+        val own = getEndpoints().relays
+        outbox.enqueue(event, (own + extraRelays).distinct())
+        // A gift wrap also goes once, straight to where its recipient reads.
+        if (event.kind == Circles.GIFT_WRAP_KIND) {
+            val to = event.tags.filter { it.size >= 2 && it[0] == "p" }
+                .flatMap { peerRelays?.relaysFor(it[1]).orEmpty() }
+                .filter { it !in own && canContact(it) }.distinct()
+            if (to.isNotEmpty()) runCatching { relayClient.publish(to, event) }.onFailure { if (it is CancellationException) throw it }
         }
-        outbox.enqueue(event, targets)
         val report = flush()
         val stillPending = outbox.pending().any { it.event.id == event.id }
         return PublishedShareResult(
@@ -155,7 +160,7 @@ class SharingController(
     suspend fun publishTo(
         relays: List<String>,
         event: NostrEvent,
-    ): List<PublishResult> = relayClient.publish(relays, event)
+    ): List<PublishResult> = relayClient.publish(relays.filter(::canContact), event)
 
     suspend fun query(
         filter: JsonObject,
@@ -225,8 +230,16 @@ class SharingController(
         return allOk
     }
 
+    /** The same, and a server that can't be reached now is no reason to stop. */
+    suspend fun removeBlobQuietly(sha256: String) {
+        runCatching { removeBlob(sha256) }.onFailure { if (it is CancellationException) throw it }
+    }
+
+    /** Never sent yet: it needn't go any more. */
+    suspend fun drop(eventId: String) = outbox.remove(eventId)
+
     suspend fun flush(): OutboxFlushReport =
-        outbox.flush { urls, ev -> relayClient.publish(urls, ev) }
+        outbox.flush(getEndpoints().relays) { urls, ev -> relayClient.publish(urls, ev) }
 
     suspend fun close() {
         relayClient.close()

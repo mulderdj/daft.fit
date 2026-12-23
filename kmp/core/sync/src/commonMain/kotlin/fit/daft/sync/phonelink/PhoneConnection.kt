@@ -343,6 +343,11 @@ class PhoneConnection(
         }
     }
 
+    /** Whether the paired phone takes this kind of request from this computer. */
+    fun canAsk(collection: String): Boolean = usable()?.let { knows(it, collection) && may(it, collection) } == true
+
+    suspend fun isPhoneRide(rideId: String): Boolean = linked() != null && mirror.isFromPhone(rideId)
+
     /** Asks the phone to share or sign something; it goes out with the next sync, now if possible. */
     suspend fun ask(collection: String, id: String, data: JsonObject): Boolean {
         val p = usable() ?: return false

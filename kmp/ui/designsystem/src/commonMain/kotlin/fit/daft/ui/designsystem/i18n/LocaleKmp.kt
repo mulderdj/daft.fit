@@ -8,6 +8,13 @@ package fit.daft.ui.designsystem.i18n
 internal object LocaleKmp {
     val en: Map<String, String> by lazy {
         mapOf(
+            "kmp.social.leaveCircle" to "Leave {name}?",
+            "kmp.social.leaveCircleNote" to "You no longer see its posts, and members no longer see new ones from you.",
+            "kmp.social.removeMember" to "Remove {name}?",
+            "kmp.social.removeMemberNote" to "They no longer get what is shared from now on. What they already have stays with them.",
+            "kmp.social.showCode" to "Show QR code",
+            "kmp.social.time" to "Time",
+            "kmp.social.minAgo" to "{n} min ago",
             "kmp.phone.scanHelp" to "Point your camera at the code.",
             "kmp.phone.openPicture" to "Open a picture of the code",
             "kmp.phone.noCode" to "No code found in that picture. Paste the link instead.",
@@ -417,6 +424,13 @@ internal object LocaleKmp {
 
     val fr: Map<String, String> by lazy {
         mapOf(
+            "kmp.social.leaveCircle" to "Quitter {name} ?",
+            "kmp.social.leaveCircleNote" to "Tu ne vois plus ses publications, et ses membres ne voient plus tes nouvelles.",
+            "kmp.social.removeMember" to "Retirer {name} ?",
+            "kmp.social.removeMemberNote" to "Cette personne ne reçoit plus ce qui est partagé désormais. Ce qu’elle a déjà lui reste.",
+            "kmp.social.showCode" to "Afficher le code QR",
+            "kmp.social.time" to "Heure",
+            "kmp.social.minAgo" to "il y a {n} min",
             "kmp.phone.scanHelp" to "Pointez l’appareil photo vers le code.",
             "kmp.phone.openPicture" to "Ouvrir une image du code",
             "kmp.phone.noCode" to "Aucun code trouvé dans cette image. Collez plutôt le lien.",
@@ -826,6 +840,13 @@ internal object LocaleKmp {
 
     val nl: Map<String, String> by lazy {
         mapOf(
+            "kmp.social.leaveCircle" to "{name} verlaten?",
+            "kmp.social.leaveCircleNote" to "Je ziet de berichten niet meer, en leden zien geen nieuwe meer van jou.",
+            "kmp.social.removeMember" to "{name} verwijderen?",
+            "kmp.social.removeMemberNote" to "Deze persoon krijgt niet meer wat vanaf nu wordt gedeeld. Wat er al is, blijft daar.",
+            "kmp.social.showCode" to "QR-code tonen",
+            "kmp.social.time" to "Tijd",
+            "kmp.social.minAgo" to "{n} min geleden",
             "kmp.phone.scanHelp" to "Richt je camera op de code.",
             "kmp.phone.openPicture" to "Een foto van de code openen",
             "kmp.phone.noCode" to "Geen code gevonden in die foto. Plak in plaats daarvan de link.",

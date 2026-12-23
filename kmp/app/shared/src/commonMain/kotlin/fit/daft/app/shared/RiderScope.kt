@@ -1,5 +1,12 @@
 package fit.daft.app.shared
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import fit.daft.training.model.ThresholdValues
+import fit.daft.sync.phonelink.ShareRequest
+import fit.daft.feature.social.SocialDates
+import fit.daft.feature.social.CirclesController
+import fit.daft.sync.beacon.LiveConditions
 import fit.daft.domain.model.TimerStatus
 import kotlinx.serialization.json.doubleOrNull
 import fit.daft.feature.settings.PhoneLinkController
@@ -56,12 +63,9 @@ import fit.daft.hardware.tts.TtsEngine
 import fit.daft.hardware.tts.TtsPriority
 import fit.daft.hardware.tts.TtsSpeakOptions
 import fit.daft.feature.social.SocialController
-import fit.daft.feature.social.SocialIntent
 import fit.daft.protocol.CertificatePin
 import fit.daft.protocol.PairingV2
-import fit.daft.protocol.RideToShare
 import fit.daft.sync.deeplink.DeepLinkPreview
-import fit.daft.protocol.SampleToShare
 import fit.daft.feature.training.feed.FeedController
 import fit.daft.feature.training.plan.PlanController
 import fit.daft.feature.training.progress.ProgressController
@@ -138,6 +142,7 @@ class RiderScope internal constructor(
     val pendingDeepLinks: PendingDeepLinkStore,
     availableRiders: List<String>,
     riderName: () -> String = { "Rider" },
+    riderPhoto: () -> String? = { null },
     onThemeChanged: (DaftThemeMode, Long) -> Unit,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
@@ -179,18 +184,39 @@ class RiderScope internal constructor(
 
     // --- Relays / sharing ---
     val outbox: ShareOutbox = ShareOutbox(database.syncOutboxDao(), clockMs = nowMs)
-    val sharing: SharingController = SharingController(storage = vault, outbox = outbox, getSecretKey = getSecretKey)
+    val sharing: SharingController = SharingController(
+        storage = vault,
+        outbox = outbox,
+        getSecretKey = getSecretKey,
+        socketFactory = services.relaySockets(),
+        httpClient = services.fileServerClient(),
+        nowS = { nowMs() / 1000 },
+    )
     val relayClient: RelayClient get() = sharing.relayClient
     val blossomClient: BlossomClient get() = sharing.blossomClient
-    val peerRelays: PeerRelays = PeerRelays(storage = vault, sharing = sharing, nowMs = nowMs).also { sharing.setPeerRelays(it) }
-    val sharePosts: SharePosts = SharePosts(sharing = sharing, storage = vault)
+    val peerRelays: PeerRelays = PeerRelays(
+        storage = vault,
+        sharing = sharing,
+        nowMs = nowMs,
+        getPeers = { FollowsManager.readFollows(vault).map { it.pubkey } + circles.peers() },
+    ).also { sharing.setPeerRelays(it) }
+    val sharePosts: SharePosts = SharePosts(
+        sharing = sharing,
+        storage = vault,
+        getFollows = { FollowsManager.readFollows(vault).map { it.pubkey } },
+        nowMs = nowMs,
+    )
     val circles: ShareCirclesManager = ShareCirclesManager(
         sharing = sharing,
+        storage = vault,
         getSecretKey = getSecretKey,
         getPubkey = getPubkey,
         getSettings = { sharePosts.getSettings() },
+        getName = riderName,
+        getFollows = { FollowsManager.readFollows(vault).map { it.pubkey } },
+        nowMs = nowMs,
     )
-    val follows: FollowsManager = FollowsManager(vault, sharing, getSecretKey, getPubkey)
+    val follows: FollowsManager = FollowsManager(vault, sharing, getSecretKey, getPubkey, circles, peerRelays, nowMs)
     val clubs: ClubsManager = ClubsManager(
         storage = vault,
         sharing = sharing,
@@ -208,12 +234,24 @@ class RiderScope internal constructor(
         sharing = sharing,
         getSecretKey = getSecretKey,
         getSettings = { sharePosts.getSettings() },
+        keyOf = circles::liveKeyOf,
+        categoriesOf = circles::categoriesOf,
+        keys = circles::liveKeys,
+        getPubkey = getPubkey,
+        conditions = { LiveConditions(background = !inView) },
         nowMs = nowMs,
     )
+
+    /** Whether the rider has the app in front of them. */
+    @kotlin.concurrent.Volatile
+    var inView: Boolean = false
+        private set
     val beaconBridge: AppRideBeaconBridge = AppRideBeaconBridge(
         controller = liveBeacon,
         circles = circles,
         hasPrivateArea = { sharePosts.getSettings().zones.isNotEmpty() },
+        ftp = { ftp },
+        lthr = { running -> thresholds.current(ftp).let { if (running) it.running else it.cycling } },
     )
 
     // --- Phone link (both sides) ---
@@ -233,7 +271,12 @@ class RiderScope internal constructor(
         records = riderRecords,
         riderId = riderId,
         isDeleted = phoneDataSource::isDeleted,
-        onChange = { _, _ -> scope.launch { refreshAfterSync() } },
+        onChange = { _, _ ->
+            scope.launch {
+                loadShareRequests()
+                refreshAfterSync()
+            }
+        },
         nowMs = nowMs,
         timeZone = timeZone,
     )
@@ -380,7 +423,16 @@ class RiderScope internal constructor(
         settingsStore = backgroundSettings,
         jobs = mapOf<String, suspend BgJobContext.() -> Unit>(
             "sync" to { report("rides", syncConnectors()) },
-            "circles" to { sharing.flush() },
+            "circles" to {
+                if (!circlesUi.refresh()) sharing.flush()
+                circleNews.scan()
+                circlePhoto.sync()
+                if (!inView) {
+                    for (r in liveBeacon.poll()) {
+                        if (circlesUi.notifiesFor(r.circle)) circleNews.wentLive(r.beacon, circlesUi.nameOf(r.circle, r.rider), circlesUi.circleName(r.circle))
+                    }
+                }
+            },
             "backup" to { report("written", scheduledBackup.runIfDue() != null) },
         ) + notifyingJobs.asMap(),
         riderReady = { identity.publicKey() != null },
@@ -483,15 +535,89 @@ class RiderScope internal constructor(
             fit.daft.feature.analysis.RideFileResult(stored, problem)
         }
     }
+    /** Circles, following and sharing: what the Feed, You and the Share window work with. */
+    val circlesUi: CirclesController = CirclesController(
+        scope = scope,
+        circles = circles,
+        follows = follows,
+        posts = sharePosts,
+        peerRelays = peerRelays,
+        sharing = sharing,
+        beacon = liveBeacon,
+        kv = vault,
+        host = RiderCirclesHost(this, timeZone, nowMs),
+        getPubkey = getPubkey,
+        getName = riderName,
+        nowMs = nowMs,
+        dates = SocialDates({ timeZone }) { DaftStrings.t(it, emptyMap(), localeController.locale) },
+        t = { key, params -> DaftStrings.t(key, params, localeController.locale) },
+    )
+    private val circleNews = CircleNews(circles, notifyStore, notifier, getPubkey, nowMs)
+    private val circlePhoto = CirclePhoto(circles, vault, riderPhoto)
+    val sharesPhoto: Boolean get() = circlePhoto.on
+
+    /** Whether the rider's photo goes to their circles. */
+    fun setSharesPhoto(on: Boolean) {
+        circlePhoto.on = on
+        syncCirclePhoto()
+    }
+
+    /** The rider's photo changed, or a circle got a new key. */
+    fun syncCirclePhoto() {
+        scope.launch { runCatching { circlePhoto.sync() } }
+    }
+
+    /**
+     * Runs while the app is in front of the rider: asks the circles for news now and then, and
+     * follows who rides live. Ends (cancelled) when the app goes away.
+     */
+    suspend fun whileInView() = coroutineScope {
+        inView = true
+        try {
+            launch { circles.changes.collect { runCatching { circlePhoto.sync() } } }
+            launch {
+                while (true) {
+                    circlesUi.refresh()
+                    runCatching { circleNews.scan() }
+                    delay(CIRCLES_EVERY_MS)
+                }
+            }
+            circlesUi.followLive()
+        } finally {
+            inView = false
+        }
+    }
+
+    private val _shareRequests = MutableStateFlow<List<ShareRequest>>(emptyList())
+
+    /** Rides a paired computer asked this phone to share; the rider answers each once. */
+    val shareRequests: StateFlow<List<ShareRequest>> = _shareRequests.asStateFlow()
+
+    suspend fun loadShareRequests() {
+        _shareRequests.value = if (phoneHost == null) emptyList() else runCatching { phoneWrites.shareRequests() }.getOrDefault(emptyList())
+    }
+
+    /** Answered once, even when sharing fails: the computer can ask again. */
+    fun answerShareRequest(r: ShareRequest, yes: Boolean) {
+        scope.launch {
+            try {
+                if (yes) circlesUi.shareForComputer(r.rideId, r.circle.takeIf { r.audience != "public" }, r.withFile).onFailure { circlesUi.tell(it.message ?: it.toString()) }
+            } finally {
+                phoneWrites.dropShareRequest(r.id)
+                loadShareRequests()
+            }
+        }
+    }
+
     val social: SocialController = SocialController(
-        circlesManager = circles,
-        followsManager = follows,
         clubsManager = clubs,
         pendingDeepLinks = pendingDeepLinks,
-        getShareSettings = { sharePosts.getSettings() },
         getPubkey = getPubkey,
         witnessEngine = witness,
-        peerRelayLookup = { pk -> peerRelays.relaysFor(pk) },
+        onCircleInvite = { invite, relays ->
+            peerRelays.learn(invite.owner, relays)
+            circlesUi.accept(invite)
+        },
         // The pairing screen shows its own preview; the rider connects from there.
         onDeepLinkPairConfirmed = services.phoneLinkClient?.let { { preview -> phoneLink.showLink(preview.uri) } },
         initialChallenges = challenges.listChallenges(),
@@ -559,45 +685,21 @@ class RiderScope internal constructor(
         phoneConnection?.start()
     }
 
-    /** Stages a privacy-redacted share preview of [rideId] for the selected circle; the rider still confirms. */
-    suspend fun prepareRideShare(rideId: String): Boolean {
-        val bytes = store.getActivityFitBlob(rideId) ?: return false
-        val circleId = social.state.value.selectedCircleId ?: circles.list().firstOrNull()?.id ?: return false
-        val decoded = FitRecords.readRide(bytes)
-        val samples = decoded.samples.mapIndexed { t, s ->
-            SampleToShare(
-                t = t.toDouble(),
-                power = s.power,
-                heartRate = s.heartRate,
-                cadence = s.cadence,
-                speed = s.speed,
-                distance = s.distance,
-                altitude = s.altitude,
-                lat = s.lat,
-                lon = s.lon,
-            )
-        }
-        val powers = decoded.samples.mapNotNull { it.power }
-        val hrs = decoded.samples.mapNotNull { it.heartRate }
-        val ride = RideToShare(
-            sport = decoded.sport,
-            startMs = (decoded.start ?: 0L).toDouble(),
-            durationS = decoded.samples.size.toDouble(),
-            distanceM = decoded.distance,
-            avgPowerW = powers.takeIf { it.isNotEmpty() }?.average(),
-            avgHrBpm = hrs.takeIf { it.isNotEmpty() }?.average(),
-            maxHrBpm = hrs.maxOrNull(),
-        )
-        social.handle(SocialIntent.PrepareCircleSharePreview(circleId, ride, samples))
-        return true
-    }
-
     @OptIn(ExperimentalTime::class)
     fun todayIso(): String = Instant.fromEpochMilliseconds(nowMs()).toLocalDateTime(timeZone).date.toString()
 
     @OptIn(ExperimentalTime::class)
+    fun dayOf(ms: Long): String = Instant.fromEpochMilliseconds(ms).toLocalDateTime(timeZone).date.toString()
+
+    @OptIn(ExperimentalTime::class)
     private fun dayOffsetIso(days: Int): String =
         Instant.fromEpochMilliseconds(nowMs() + days * 86_400_000L).toLocalDateTime(timeZone).date.toString()
+
+    /** The thresholds the rider had on a day. */
+    internal suspend fun thresholdsOn(day: String): ThresholdValues {
+        thresholds.update(repo.ownSummaries(), ftp)
+        return thresholds.byDay(ftp)(day)
+    }
 
     /** The rider's FTP and weight on a day, which activity files are read with. */
     private suspend fun profileByDay(): (String) -> FileSummary.Profile {
@@ -824,6 +926,8 @@ class RiderScope internal constructor(
 
     init {
         rideDay.start()
+        circlesUi.onMentions = { found -> circleNews.mentioned(found, inView) { circlesUi.titleOf(it.post) } }
+        scope.launch { loadShareRequests() }
     }
 
     companion object {
@@ -837,7 +941,9 @@ class RiderScope internal constructor(
         /** The web app's key for the port computers found this phone on. */
         const val PHONE_PORT_KEY: String = "daftfit:phone-port.v1"
         /** What this app syncs with a computer beyond rides, workouts, plan and ratings. */
-        val PHONE_FEATURES: List<String> = listOf("shoes", "bikes", "notes")
+        val PHONE_FEATURES: List<String> = listOf("shoes", "bikes", "notes", "share")
+        /** The web app asks the circles for news this often while it is open. */
+        private const val CIRCLES_EVERY_MS: Long = 5 * 60_000L
         /** RideController's key for the last chosen activity. */
         const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
         private val MEDAL_ORDER: List<String?> = listOf(null, "bronze", "silver", "gold", "signature")

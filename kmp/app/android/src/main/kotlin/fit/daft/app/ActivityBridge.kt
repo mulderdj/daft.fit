@@ -30,6 +30,9 @@ class ActivityBridge(private val activity: ComponentActivity) {
         activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { complete(it) }
     private val getImage: ActivityResultLauncher<String> =
         activity.registerForActivityResult(ActivityResultContracts.GetContent()) { complete(it) }
+    private var pendingImages: CompletableDeferred<List<Uri>>? = null
+    private val getImages: ActivityResultLauncher<String> =
+        activity.registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { completeImages(it) }
     private val requestPermission: ActivityResultLauncher<String> =
         activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             pendingGranted?.complete(granted)
@@ -69,6 +72,18 @@ class ActivityBridge(private val activity: ComponentActivity) {
     suspend fun createDocument(name: String): Uri? = awaitUri { createDocument.launch(name) }
 
     suspend fun openDocumentTree(): Uri? = awaitUri { openTree.launch(null) }
+
+    private fun completeImages(uris: List<Uri>) {
+        pendingImages?.complete(uris)
+        pendingImages = null
+    }
+
+    suspend fun pickImages(): List<Uri> = mutex.withLock {
+        val d = CompletableDeferred<List<Uri>>()
+        pendingImages = d
+        runCatching { getImages.launch("image/*") }.onFailure { completeImages(emptyList()) }
+        d.await()
+    }
 
     suspend fun pickImage(): Uri? = awaitUri { getImage.launch("image/*") }
 

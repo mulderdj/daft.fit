@@ -176,6 +176,7 @@ class AppContainer(
             pendingDeepLinks = pendingDeepLinks,
             availableRiders = riders.ids(),
             riderName = { riders.read().find(riderId)?.name ?: "Rider" },
+            riderPhoto = { riders.read().find(riderId)?.avatar },
             onThemeChanged = { mode, seed -> _theme.value = ThemeState(mode, seed) },
         )
         scope.open()
@@ -229,6 +230,12 @@ class AppContainer(
             // the computer's pairing screen has its own preview
             scope.phoneLink.showLink(raw)
             openTarget("settings/devices")
+            return
+        }
+        if (raw.trim().startsWith("daftfit://rider", ignoreCase = true)) {
+            // only on this device, and one tap undoes it
+            scope.circlesUi.follow(raw)
+            openTarget("you/following")
             return
         }
         scope.social.handle(SocialIntent.StageDeepLink(raw))

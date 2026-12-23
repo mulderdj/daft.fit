@@ -1,5 +1,28 @@
 package fit.daft.app.shared
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import fit.daft.sync.social.CircleRide
+import fit.daft.feature.analysis.SharedRideSections
+import fit.daft.feature.analysis.SharedRide
+import fit.daft.feature.training.feed.FeedShares
+import fit.daft.feature.social.reading
+import fit.daft.feature.social.SocialPickers
+import fit.daft.feature.social.ShareDraft
+import fit.daft.feature.social.ShareDialog
+import fit.daft.feature.social.LiveNow
+import fit.daft.feature.social.FollowingFeed
+import fit.daft.feature.social.CircleFeed
+import fit.daft.feature.social.CirclePostPage
+import fit.daft.feature.social.CirclesController
 import fit.daft.feature.settings.SettingsSection
 import fit.daft.feature.settings.ConnectScreen
 import fit.daft.feature.settings.PhoneLinkSection
@@ -50,10 +73,7 @@ import fit.daft.feature.settings.SettingsController
 import fit.daft.feature.settings.SettingsScreen
 import fit.daft.feature.social.DeepLinkPreviewDialog
 import fit.daft.feature.social.SocialIntent
-import fit.daft.feature.social.SocialScreen
 import fit.daft.feature.social.PrivacyMatrixEditor
-import fit.daft.feature.social.LiveNowCard
-import fit.daft.feature.social.SocialTab
 import fit.daft.feature.settings.SettingsYouView
 import fit.daft.ui.designsystem.DaftPhotoPill
 import fit.daft.feature.training.feed.FeedScreen
@@ -160,7 +180,13 @@ private fun DaftAppContent(
     var tab by rememberSaveable { mutableStateOf(initialTab) }
     var youView by remember(rider) { mutableStateOf<YouView?>(null) }
     var privacyOpen by remember(rider) { mutableStateOf(false) }
-    var feedView by remember(rider) { mutableStateOf(FeedView.MINE) }
+    val circles = rider.circlesUi
+    val pickers = remember(services) { SocialPickers(photos = services::pickPhotos, file = { services.pickImportFile()?.let { it.name to it.bytes } }) }
+    var sharing by remember(rider) { mutableStateOf<ShareDraft?>(null) }
+    val messages = remember { SnackbarHostState() }
+    LaunchedEffect(rider) { circles.messages.collect { launch { messages.showSnackbar(it) } } }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(rider, lifecycle) { lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { if (it) rider.whileInView() } }
     val openSettings: () -> Unit = { tab = DaftTabs.SETTINGS }
     val openRequest by container.openRequest.collectAsState()
     LaunchedEffect(openRequest) {
@@ -168,6 +194,7 @@ private fun DaftAppContent(
         tabForTarget(open)?.let {
             tab = it
             youView = if (it == DaftTabs.YOU) youViewForTarget(open) else null
+            if (open == "circles" && circles.active().isNotEmpty()) circles.setFeedView("circles")
             if (open == "settings/devices") rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.DEVICES))
         }
     }
@@ -190,12 +217,6 @@ private fun DaftAppContent(
     val layoutDoc by rider.layoutStore.document.collectAsState()
 
     val settingsState by rider.settings.state.collectAsState()
-    // Capacitor: My feed · Circle feed · Following shows only once the rider is in a circle or follows someone.
-    val feedSwitchVisible = socialState.circles.isNotEmpty() || socialState.follows.isNotEmpty()
-    LaunchedEffect(feedView) {
-        val want = when (feedView) { FeedView.CIRCLES -> SocialTab.CIRCLES; FeedView.FOLLOWING -> SocialTab.FOLLOWING; else -> null }
-        if (want != null) rider.social.handle(SocialIntent.SelectTab(want))
-    }
     // Capacitor layout: four tabs (Ride has the house icon, Feed the list); Settings pinned at the rail bottom.
     val destinations = listOf(
         DaftNavDestination(DaftTabs.RIDE, daftString("nav.ride"), DaftIcons.Home),
@@ -208,6 +229,7 @@ private fun DaftAppContent(
     val riderEntry = riders.find(rider.riderId)
     val riderName = riderEntry?.name ?: daftString("rider.me")
     val riderPhoto = rememberRiderPhoto(riderEntry?.avatar)
+    LaunchedEffect(rider, riderEntry?.avatar, riderEntry?.name) { rider.syncCirclePhoto() }
     val youLabel = daftString("you.open", mapOf("name" to riderName))
     // The photo pill: top left of every page (in the ride header on Ride), opens You. Hidden on You itself.
     val photoPill: @Composable () -> Unit = {
@@ -316,39 +338,43 @@ private fun DaftAppContent(
                         },
                     )
                 }
-                DaftTabs.FEED -> if (feedSwitchVisible && feedView != FeedView.MINE) {
-                    // Circle feed and Following show the rider's social posts under the same header.
-                    SocialScreen(
-                        controller = rider.social,
-                        windowSizeClass = sizeClass,
-                        onOpenRide = { openRideId = it },
-                        onScanQrRequest = scanQr,
-                        onOpenExternalUri = services::openExternalUri,
-                        preferNativeMap = preferNativeMap,
-                        tabs = listOf(if (feedView == FeedView.CIRCLES) SocialTab.CIRCLES else SocialTab.FOLLOWING),
-                        header = {
-                            Column(Modifier.padding(horizontal = DaftThemeTokens.spacing.s3)) {
-                                FeedTitle(photoPill)
-                                FeedSwitch(feedView, onSelect = { feedView = it })
-                            }
-                        },
-                    )
-                } else FeedScreen(
-                    state = feedState,
-                    windowSizeClass = sizeClass,
-                    onIntent = rider.feed::dispatch,
-                    onOpenRide = { openRideId = it },
-                    onStartWorkout = startWorkout,
-                    onImportFileRequest = importActivity,
-                    headerLeading = photoPill,
-                    onOpenDay = openPlanDay,
-                    topContent = {
+                DaftTabs.FEED -> {
+                    val feedHeader: @Composable () -> Unit = {
                         Column {
-                            if (feedSwitchVisible) FeedSwitch(feedView, onSelect = { feedView = it })
-                            LiveNowCard(rider.social, preferNativeMap, services::openExternalUri)
+                            FeedTitle(photoPill)
+                            FeedSwitch(circles)
+                            LiveNow(circles, preferNativeMap = preferNativeMap)
                         }
-                    },
-                )
+                    }
+                    when (circles.reading { feedView() }) {
+                        "circles" -> CircleFeed(circles, pickers, riderPhoto, onOpen = { openRideId = it }, header = feedHeader)
+                        "following" -> FollowingFeed(circles, onOpen = { openRideId = it }, header = feedHeader)
+                        else -> FeedScreen(
+                            state = feedState,
+                            windowSizeClass = sizeClass,
+                            onIntent = rider.feed::dispatch,
+                            onOpenRide = { openRideId = it },
+                            onStartWorkout = startWorkout,
+                            onImportFileRequest = importActivity,
+                            headerLeading = photoPill,
+                            onOpenDay = openPlanDay,
+                            topContent = {
+                                Column {
+                                    FeedSwitch(circles)
+                                    LiveNow(circles, preferNativeMap = preferNativeMap)
+                                }
+                            },
+                            shares = circles.reading {
+                                FeedShares(
+                                    of = sharedIndex().mapValues { (_, to) -> to.map { it.key to it.short } },
+                                    audiences = sharedAudiences().associate { it.to.key to "${it.to.name} (${it.rides.size})" },
+                                    filter = feedSharedFilter(),
+                                    onFilter = ::setFeedSharedFilter,
+                                )
+                            },
+                        )
+                    }
+                }
                 DaftTabs.PLAN -> PlanScreen(
                     state = planState,
                     windowSizeClass = sizeClass,
@@ -404,6 +430,7 @@ private fun DaftAppContent(
                         privacyOpen = true
                     },
                     phoneContent = {
+                        ShareRequestsCard(rider)
                         PhoneLinkSection(
                             controller = rider.phoneLink,
                             nowMs = services::nowMs,
@@ -433,19 +460,37 @@ private fun DaftAppContent(
                     rider = rider,
                     riderName = riderName,
                     sizeClass = sizeClass,
-                    preferNativeMap = preferNativeMap,
                     onOpenSettings = openSettings,
-                    onOpenRide = { openRideId = it },
+                    onOpenRequests = {
+                        ui.launch { rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.DEVICES)) }
+                        tab = DaftTabs.SETTINGS
+                    },
+                    onShowShared = {
+                        circles.setFeedSharedFilter(it)
+                        circles.setFeedView("mine")
+                        youView = null
+                        tab = DaftTabs.FEED
+                    },
                     onScanQr = scanQr,
                     riders = riders,
                     riderMessage = riderMessage,
                     riderActions = riderActions,
-                    onOpenExternalUri = services::openExternalUri,
                 )
             }
         }
 
-        openRideId?.let { rideId ->
+        openRideId?.takeIf { it.startsWith(CirclesController.ITEM_PREFIX) }?.let { id ->
+            BoxWithConstraints(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
+                val size = forcedSizeClass ?: DaftWindowSizeClass.fromWidth(maxWidth)
+                CirclePostPage(circles, id, riderPhoto, onBack = { openRideId = null }, preferNativeMap = preferNativeMap) { ride, bytes ->
+                    var readable by remember(ride.sharedId) { mutableStateOf(false) }
+                    LaunchedEffect(ride.sharedId, bytes) { readable = withContext(Dispatchers.Default) { rider.analysis.showShared(ride.toShared(rider.dayOf(ride.summary.startMs)), bytes) } }
+                    if (readable) SharedRideSections(rider.analysis, size, preferNativeMap)
+                }
+            }
+        }
+
+        openRideId?.takeIf { !it.startsWith(CirclesController.ITEM_PREFIX) }?.let { rideId ->
             LaunchedEffect(rider, rideId) { rider.analysis.load(rideId) }
             // The activity page sits outside the shell, so it measures its own width (it was always laid out as desktop).
             BoxWithConstraints(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
@@ -453,15 +498,7 @@ private fun DaftAppContent(
                     controller = rider.analysis,
                     windowSizeClass = forcedSizeClass ?: DaftWindowSizeClass.fromWidth(maxWidth),
                     onBack = { openRideId = null },
-                    onShareRide = { id ->
-                        ui.launch {
-                            if (rider.prepareRideShare(id)) {
-                                openRideId = null
-                                tab = DaftTabs.YOU
-                                youView = YouView.CIRCLES
-                            }
-                        }
-                    },
+                    onShareRide = { id -> ui.launch { sharing = circles.shareDraft(id) } },
                     onExportFit = { _, fileName, bytes ->
                         ui.launch { services.exportFile(fileName, "application/vnd.ant.fit", bytes) }
                     },
@@ -476,6 +513,8 @@ private fun DaftAppContent(
                 )
             }
         }
+
+        sharing?.let { draft -> ShareDialog(circles, draft, pickers, onClose = { sharing = null }) }
 
         if (privacyOpen) {
             Box(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
@@ -513,7 +552,7 @@ private fun DaftAppContent(
 
         // Global deep-link preview: SocialScreen shows its own copy while a social You view is open.
         val pending = socialState.pendingDeepLink
-        val socialOpen = tab == DaftTabs.YOU && youView in setOf(YouView.CHALLENGES, YouView.FOLLOWING, YouView.CIRCLES)
+        val socialOpen = tab == DaftTabs.YOU && youView == YouView.CHALLENGES
         if (pending != null && !socialOpen) {
             DeepLinkPreviewDialog(
                 preview = pending,
@@ -521,8 +560,24 @@ private fun DaftAppContent(
                 onConfirm = { ui.launch { rider.social.handle(SocialIntent.ConfirmPendingDeepLink) } },
             )
         }
+        SnackbarHost(messages, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp))
     }
 }
+
+private val CircleRide.sharedId: String get() = "$circle:$author:$post"
+
+private fun CircleRide.toShared(day: String) = SharedRide(
+    id = sharedId,
+    name = summary.name,
+    sport = summary.sport,
+    day = day,
+    startMs = summary.startMs,
+    ftp = summary.thresholds?.ftpW?.toDouble(),
+    cp = summary.thresholds?.cpW?.toDouble(),
+    wprime = summary.thresholds?.wPrimeJ?.toDouble(),
+    lthr = summary.thresholds?.lthrBpm?.toDouble(),
+    runPaceSecPerKm = summary.thresholds?.paceSPerKm?.toDouble(),
+)
 
 /** The page a notification target lives on (`circles`/`feed` -> Feed, `challenges` -> You, `settings/...` -> Settings). */
 internal fun tabForTarget(open: String): String? = when {

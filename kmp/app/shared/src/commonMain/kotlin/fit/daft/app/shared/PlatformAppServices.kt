@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.relay.RelaySocketFactory
+import fit.daft.sync.relay.KtorRelaySocketFactory
+import fit.daft.sync.social.PhotoUpload
 import fit.daft.sync.background.NoNotificationSink
 import fit.daft.sync.background.NotificationSink
 import androidx.sqlite.SQLiteDriver
@@ -43,6 +46,8 @@ interface PlatformAppServices {
     suspend fun scanQrCode(): String?
     /** Lets the rider choose a photo and returns it as a [RiderPhoto] data URL: null if cancelled, a failure if unreadable. */
     suspend fun pickRiderPhoto(): Result<String>? = null
+    /** Lets the rider choose up to [max] photos for a post, each made small and without the camera's data. */
+    suspend fun pickPhotos(max: Int): List<PhotoUpload> = emptyList()
     fun openExternalUri(uri: String)
     /** Hides or shows the system bars (Android), or makes the window fill the screen (desktop). */
     fun setFullScreen(on: Boolean) {}
@@ -64,6 +69,9 @@ interface PlatformAppServices {
 
     // --- Networking / AI / phone link ---
     fun httpClient(): HttpClient
+    /** How the rider's relays and file servers are reached. */
+    fun relaySockets(): RelaySocketFactory = KtorRelaySocketFactory()
+    fun fileServerClient(): HttpClient = HttpClient { followRedirects = false }
     val aiGrantStore: AiAccessGrantStore?
     /** Phone side: serves this device's data to paired computers (Android). */
     val phoneLinkServerFactory: (() -> NativePhoneLink)?

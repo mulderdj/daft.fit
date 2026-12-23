@@ -82,6 +82,8 @@ data class LiveCircleInfo(
     val epoch: String,
     val key: String,
     val members: List<String>,
+    /** The circle follows live rides closely: every 5 s. */
+    val coach: Boolean = false,
 )
 
 data class OpenedLive(

@@ -61,6 +61,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="daftfit" android:host="pair" />
                 <data android:scheme="daftfit" android:host="circle" />
+                <data android:scheme="daftfit" android:host="rider" />
                 <data android:scheme="daftfit" android:host="challenge" />
                 <data android:scheme="daftfit" android:host="cp" />
                 <data android:scheme="daftfit" android:host="club" />

@@ -342,157 +342,20 @@ class AnalysisController(
                 return
             }
 
-            val samples = decoded.samples
-            val runAnalysis = if (isRun) {
-                RunAnalysis.analyseRun(
-                    samples = samples,
-                    pauses = decoded.pauses,
-                    thresholdSpeed = thresholdSpeed,
-                )
-            } else {
-                null
-            }
-
-            val choiceArg = if (savedChoice == IntervalMode.AUTO) null else savedChoice.wireValue
-            val rideAnalysis = RideAnalysis.analyseRide(
-                samples = samples,
-                pauses = decoded.pauses,
-                laps = decoded.laps,
-                workout = decoded.workout,
-                ftp = ftp,
-                weight = weightKg,
-                wprime = wprime,
-                lthr = lthr,
-                summaries = allSummaries,
-                day = summary.day,
-                id = rideId,
-                gap = runAnalysis?.series?.gap,
-                choice = choiceArg,
-            ).let { if (isRun) RunCards.withPace(it, samples) else it }
-
-            val availableModes = computeAvailableModes(decoded, ftp, runAnalysis?.series?.gap)
-            val routePoints = buildRoutePoints(samples, ftp, isRun)
-            val hasGps = routePoints.size >= 2
-            val routeTrack = if (hasGps) buildRouteTrack(samples, ftp, isRun) else null
-            val elevations = samples.map { it.altitude }
-            val hasSmo2 = samples.any { it.smo2 != null }
-            val hasCoreTemp = samples.any { it.coreTemperature != null }
-            val hasTarget = samples.any { it.target != null }
-            val hasCadence = samples.any { (it.cadence ?: 0.0) > 0.0 }
-            val hasHr = samples.any { (it.heartRate ?: 0.0) > 0.0 }
-
-            val chartSamples = samples.mapIndexed { idx, s ->
-                RideAnalysisSample(
-                    power = s.power,
-                    targetPower = s.target,
-                    heartRate = s.heartRate,
-                    cadence = s.cadence,
-                    speedMps = runAnalysis?.series?.speed?.getOrNull(idx) ?: s.speed,
-                    elevationM = runAnalysis?.series?.altitude?.getOrNull(idx) ?: s.altitude,
-                    wbalJ = rideAnalysis.wbal?.series?.getOrNull(idx)?.toDouble(),
-                    smo2Pct = s.smo2,
-                    coreTempC = s.coreTemperature,
-                    gapSpeedMps = runAnalysis?.series?.gap?.getOrNull(idx),
-                    distanceM = s.distance,
-                )
-            }
-
-            val intervalBands = buildIntervalBands(rideAnalysis.intervals, samples.size)
-            val climbBands = rideAnalysis.climbs.map { IntervalHighlightBand(it.climb.start, it.climb.end) }
-            val chartX = kv.getString(CHART_X_KV_KEY)?.let { n -> ChartXMode.entries.firstOrNull { it.name == n } } ?: ChartXMode.TIME
-            val rideCurve = if (!isRun) {
-                rideAnalysis.bests
-                    .filter { it.seconds in 5..3600 && it.watts > 0 }
-                    .sortedBy { it.seconds }
-                    .map { PowerDurationPoint(it.seconds, it.watts.toDouble()) }
-            } else {
-                // A run's power curve (a watch's or a pod's power), on its own: no 90-day line, as the web app.
-                val pts = runAnalysis?.bestRunPower.orEmpty().entries
-                    .filter { it.key in 5..3600 && it.value.isFinite() && it.value > 0.0 }
-                    .sortedBy { it.key }
-                if (pts.size >= 3) pts.map { PowerDurationPoint(it.key, it.value) } else emptyList()
-            }.let(::carryLongerBests)
-
-            val defaultToggles = if (isRun) {
-                RideSeriesToggles(
-                    power = false,
-                    target = false,
-                    heartRate = hasHr,
-                    cadence = false,
-                    speed = true,
-                    elevation = elevations.any { it != null },
-                    wbal = false,
-                    smo2 = false,
-                    coreTemp = false,
-                    gap = true,
-                )
-            } else {
-                RideSeriesToggles(
-                    power = rideAnalysis.hasPower,
-                    target = hasTarget,
-                    heartRate = hasHr,
-                    cadence = false,
-                    speed = false,
-                    elevation = elevations.any { it != null },
-                    wbal = false,
-                    smo2 = false,
-                    coreTemp = false,
-                    gap = false,
-                )
-            }
-
+            val chartX = chartXMode()
+            val analysed = analysed(
+                rideId, summary, decoded, allSummaries, savedChoice, ftp, weightKg, wprime, cp = null, lthr, thresholdSpeed,
+                chartX, curve90Day, curveAllTime, cpModel,
+            )
             val canCrop = !isExternal && rawFitBytes != null &&
-                samples.size >= CropRide.CROP_MIN_S &&
+                decoded.samples.size >= CropRide.CROP_MIN_S &&
                 (cachedTimeline?.durationS ?: 0) >= CropRide.CROP_MIN_S
 
-            _state.value = AnalysisUiState(
-                isLoading = false,
-                rideId = rideId,
+            _state.value = analysed.copy(
                 isExternal = isExternal,
-                summary = summary,
-                hasSamples = true,
-                hasGps = hasGps,
                 hasRawFit = rawFitBytes != null,
-                isRun = isRun,
                 canCrop = canCrop,
                 canUndoCrop = !isExternal && store.get(DaftStore.STORE_ACTIVITY, rideId)?.get(DaftStore.FIELD_ORIGINAL) != null,
-                ftp = ftp,
-                weightKg = weightKg,
-                rideAnalysis = rideAnalysis,
-                runAnalysis = runAnalysis,
-                runRepSets = if (isRun) rideAnalysis.sets else emptyList(),
-                runPaceCurve = if (runAnalysis != null) RunInsights.runPaceCurve(runAnalysis, allSummaries, summary.day, rideId) else emptyList(),
-                runDynamicsByGrade = if (runAnalysis != null) RunInsights.dynamicsByGrade(samples, runAnalysis, decoded.pauses) else emptyList(),
-                runThirds = if (runAnalysis != null) RunInsights.thirds(samples, runAnalysis, decoded.pauses) else emptyList(),
-                runCurve = runAnalysis?.let { RunCards.paceCurve(samples, it, allSummaries, summary.day, rideId, decoded.pauses) },
-                runGrade = runAnalysis?.let { RunCards.dynamicsByGrade(samples, it, decoded.pauses) },
-                runThirdsRows = runAnalysis?.let { RunCards.thirds(samples, it, decoded.pauses) }.orEmpty(),
-                cyclingEfforts = if (!isRun) Insights.efforts(rideAnalysis, ftp) else emptyList(),
-                cyclingReps = if (!isRun) Insights.reps(rideAnalysis, ftp) else emptyList(),
-                // As the web app, runs get these too: heart rate recovery between reps, and power against heart rate (run power).
-                cyclingHrRecovery = if (hasHr) Insights.hrRecovery(samples, rideAnalysis, ftp, decoded.pauses) else emptyList(),
-                powerHr = if (hasHr) Insights.powerHr(samples, decoded.pauses) else emptyList(),
-                samples = samples,
-                chartSamples = chartSamples,
-                intervalBands = intervalBands,
-                climbBands = climbBands,
-                chartX = chartX,
-                routePoints = routePoints,
-                routeTrack = routeTrack,
-                elevations = elevations,
-                rideCurve = rideCurve,
-                curve90Day = curve90Day,
-                curveAllTime = curveAllTime,
-                cpModel = cpModel,
-                seriesToggles = defaultToggles,
-                hasSmo2 = hasSmo2,
-                hasCoreTemp = hasCoreTemp,
-                hasTarget = hasTarget,
-                hasCadence = hasCadence,
-                hasHr = hasHr,
-                intervalChoice = savedChoice,
-                activeIntervalSource = rideAnalysis.intervalSource,
-                availableIntervalModes = availableModes,
                 rpe = savedRpe,
                 feelRating = savedFeel,
                 riderNotes = summary.notes.orEmpty(),
@@ -500,9 +363,9 @@ class AnalysisController(
                 bikes = bikes,
                 shoes = shoes,
                 assignedBikeId = chosenBike,
-                    defaultBike = defaultBike,
+                defaultBike = defaultBike,
                 assignedShoeId = chosenShoe,
-                    defaultShoe = defaultShoe,
+                defaultShoe = defaultShoe,
                 exportFileName = exportFileName,
             )
         } catch (t: Throwable) {
@@ -513,6 +376,207 @@ class AnalysisController(
                 )
             }
         }
+    }
+
+    /** What the page shows of an activity's file. Without [ftp] (0) or [lthr], nothing that rests on them. */
+    private fun analysed(
+        rideId: String,
+        summary: RideSummary,
+        decoded: FitRecords.DecodedRideRecords,
+        history: List<RideSummary>,
+        savedChoice: IntervalMode,
+        ftp: Double,
+        weightKg: Double,
+        wprime: Double,
+        cp: Double?,
+        lthr: Double?,
+        thresholdSpeed: Double?,
+        chartX: ChartXMode,
+        curve90Day: List<PowerDurationPoint>,
+        curveAllTime: List<PowerDurationPoint>,
+        cpModel: CpModelOverlay?,
+    ): AnalysisUiState {
+        val isRun = RunAnalysis.isRunSport(decoded.sport ?: summary.sport)
+        val samples = decoded.samples
+        val runAnalysis = if (isRun) {
+            RunAnalysis.analyseRun(
+                samples = samples,
+                pauses = decoded.pauses,
+                thresholdSpeed = thresholdSpeed,
+            )
+        } else {
+            null
+        }
+
+        val choiceArg = if (savedChoice == IntervalMode.AUTO) null else savedChoice.wireValue
+        val rideAnalysis = RideAnalysis.analyseRide(
+            samples = samples,
+            pauses = decoded.pauses,
+            laps = decoded.laps,
+            workout = decoded.workout,
+            ftp = ftp,
+            weight = weightKg,
+            wprime = wprime,
+            cp = cp,
+            lthr = lthr,
+            summaries = history,
+            day = summary.day,
+            id = rideId,
+            gap = runAnalysis?.series?.gap,
+            choice = choiceArg,
+        ).let { if (isRun) RunCards.withPace(it, samples) else it }.let {
+            // Zones and W′ from a guessed threshold would say something about the rider that nobody knows.
+            it.copy(
+                powerZones = it.powerZones.takeIf { ftp > 0.0 },
+                wbal = it.wbal.takeIf { ftp > 0.0 },
+                hrZones = it.hrZones.takeIf { lthr != null },
+            )
+        }
+
+        val availableModes = computeAvailableModes(decoded, ftp, runAnalysis?.series?.gap)
+        val routePoints = buildRoutePoints(samples, ftp, isRun)
+        val hasGps = routePoints.size >= 2
+        val routeTrack = if (hasGps) buildRouteTrack(samples, ftp, isRun) else null
+        val elevations = samples.map { it.altitude }
+        val hasSmo2 = samples.any { it.smo2 != null }
+        val hasCoreTemp = samples.any { it.coreTemperature != null }
+        val hasTarget = ftp > 0.0 && samples.any { it.target != null }
+        val hasCadence = samples.any { (it.cadence ?: 0.0) > 0.0 }
+        val hasHr = samples.any { (it.heartRate ?: 0.0) > 0.0 }
+
+        val chartSamples = samples.mapIndexed { idx, s ->
+            RideAnalysisSample(
+                power = s.power,
+                targetPower = s.target,
+                heartRate = s.heartRate,
+                cadence = s.cadence,
+                speedMps = runAnalysis?.series?.speed?.getOrNull(idx) ?: s.speed,
+                elevationM = runAnalysis?.series?.altitude?.getOrNull(idx) ?: s.altitude,
+                wbalJ = rideAnalysis.wbal?.series?.getOrNull(idx)?.toDouble(),
+                smo2Pct = s.smo2,
+                coreTempC = s.coreTemperature,
+                gapSpeedMps = runAnalysis?.series?.gap?.getOrNull(idx),
+                distanceM = s.distance,
+            )
+        }
+
+        val intervalBands = buildIntervalBands(rideAnalysis.intervals, samples.size)
+        val climbBands = rideAnalysis.climbs.map { IntervalHighlightBand(it.climb.start, it.climb.end) }
+        val rideCurve = if (!isRun) {
+            rideAnalysis.bests
+                .filter { it.seconds in 5..3600 && it.watts > 0 }
+                .sortedBy { it.seconds }
+                .map { PowerDurationPoint(it.seconds, it.watts.toDouble()) }
+        } else {
+            // A run's power curve (a watch's or a pod's power), on its own: no 90-day line, as the web app.
+            val pts = runAnalysis?.bestRunPower.orEmpty().entries
+                .filter { it.key in 5..3600 && it.value.isFinite() && it.value > 0.0 }
+                .sortedBy { it.key }
+            if (pts.size >= 3) pts.map { PowerDurationPoint(it.key, it.value) } else emptyList()
+        }.let(::carryLongerBests)
+
+        val defaultToggles = if (isRun) {
+            RideSeriesToggles(
+                power = false,
+                target = false,
+                heartRate = hasHr,
+                cadence = false,
+                speed = true,
+                elevation = elevations.any { it != null },
+                wbal = false,
+                smo2 = false,
+                coreTemp = false,
+                gap = true,
+            )
+        } else {
+            RideSeriesToggles(
+                power = rideAnalysis.hasPower,
+                target = hasTarget,
+                heartRate = hasHr,
+                cadence = false,
+                speed = false,
+                elevation = elevations.any { it != null },
+                wbal = false,
+                smo2 = false,
+                coreTemp = false,
+                gap = false,
+            )
+        }
+
+        return AnalysisUiState(
+            isLoading = false,
+            rideId = rideId,
+            summary = summary,
+            hasSamples = true,
+            hasGps = hasGps,
+            isRun = isRun,
+            ftp = ftp,
+            weightKg = weightKg,
+            rideAnalysis = rideAnalysis,
+            runAnalysis = runAnalysis,
+            runRepSets = if (isRun) rideAnalysis.sets else emptyList(),
+            runPaceCurve = if (runAnalysis != null) RunInsights.runPaceCurve(runAnalysis, history, summary.day, rideId) else emptyList(),
+            runDynamicsByGrade = if (runAnalysis != null) RunInsights.dynamicsByGrade(samples, runAnalysis, decoded.pauses) else emptyList(),
+            runThirds = if (runAnalysis != null) RunInsights.thirds(samples, runAnalysis, decoded.pauses) else emptyList(),
+            runCurve = runAnalysis?.let { RunCards.paceCurve(samples, it, history, summary.day, rideId, decoded.pauses) },
+            runGrade = runAnalysis?.let { RunCards.dynamicsByGrade(samples, it, decoded.pauses) },
+            runThirdsRows = runAnalysis?.let { RunCards.thirds(samples, it, decoded.pauses) }.orEmpty(),
+            cyclingEfforts = if (!isRun) Insights.efforts(rideAnalysis, ftp) else emptyList(),
+            cyclingReps = if (!isRun) Insights.reps(rideAnalysis, ftp) else emptyList(),
+            // As the web app, runs get these too: heart rate recovery between reps, and power against heart rate (run power).
+            cyclingHrRecovery = if (hasHr) Insights.hrRecovery(samples, rideAnalysis, ftp, decoded.pauses) else emptyList(),
+            powerHr = if (hasHr) Insights.powerHr(samples, decoded.pauses) else emptyList(),
+            samples = samples,
+            chartSamples = chartSamples,
+            intervalBands = intervalBands,
+            climbBands = climbBands,
+            chartX = chartX,
+            routePoints = routePoints,
+            routeTrack = routeTrack,
+            elevations = elevations,
+            rideCurve = rideCurve,
+            curve90Day = curve90Day,
+            curveAllTime = curveAllTime,
+            cpModel = cpModel,
+            seriesToggles = defaultToggles,
+            hasSmo2 = hasSmo2,
+            hasCoreTemp = hasCoreTemp,
+            hasTarget = hasTarget,
+            hasCadence = hasCadence,
+            hasHr = hasHr,
+            intervalChoice = savedChoice,
+            activeIntervalSource = rideAnalysis.intervalSource,
+            availableIntervalModes = availableModes,
+        )
+    }
+
+    private fun chartXMode(): ChartXMode = kv.getString(CHART_X_KV_KEY)?.let { n -> ChartXMode.entries.firstOrNull { it.name == n } } ?: ChartXMode.TIME
+
+    /**
+     * A ride someone shared: its file with the thresholds they shared, never this rider's own, and
+     * nothing compared with this rider's history. False when the file can't be read.
+     */
+    fun showShared(ride: SharedRide, bytes: ByteArray): Boolean {
+        cursorState.clear()
+        viewportState.reset()
+        rawFitBytes = null
+        cachedDecoded = null
+        cachedTimeline = null
+        val decoded = runCatching { FitRecords.readRide(bytes) }.getOrNull()?.takeIf { it.samples.isNotEmpty() }
+        if (decoded == null) {
+            _state.value = AnalysisUiState(isLoading = false, rideId = ride.id, errorMessage = "The ride file could not be read")
+            return false
+        }
+        val summary = RideSummary(id = ride.id, day = ride.day, start = ride.startMs, sport = ride.sport, name = ride.name)
+        _state.value = analysed(
+            ride.id, summary, decoded, emptyList(), IntervalMode.AUTO, ride.ftp ?: 0.0, 0.0, ride.wprime ?: DEFAULT_WPRIME_J,
+            ride.cp, ride.lthr, ride.runPaceSecPerKm?.let { 1000.0 / it }, chartXMode(), emptyList(), emptyList(), null,
+        ).let {
+            // A run has no power zones, W′ or best powers; the web app leaves them out too.
+            val a = if (it.isRun) it.rideAnalysis?.copy(wbal = null, powerZones = null, bests = emptyList(), durability = emptyList(), decoupling = null, ef = null) else it.rideAnalysis
+            it.copy(readOnly = true, availableIntervalModes = listOf(IntervalMode.AUTO), rideAnalysis = a)
+        }
+        return true
     }
 
     private suspend fun selectIntervalMode(mode: IntervalMode) {
@@ -992,7 +1056,7 @@ class AnalysisController(
             val lat = s.lat ?: continue
             val lon = s.lon ?: continue
             if (!lat.isFinite() || !lon.isFinite()) continue
-            val colorArgb = if (!isRun && s.power != null && s.power!!.isFinite()) {
+            val colorArgb = if (!isRun && ftp > 0.0 && s.power != null && s.power!!.isFinite()) {
                 ZONE_COLORS_ARGB[ChartMath.powerZoneFor(s.power!!, ftp).coerceIn(1, 7) - 1]
             } else {
                 null

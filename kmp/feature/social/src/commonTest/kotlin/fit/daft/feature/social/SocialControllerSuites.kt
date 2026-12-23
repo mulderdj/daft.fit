@@ -1,19 +1,15 @@
 package fit.daft.feature.social
 
+import fit.daft.sync.social.ReceivedInvite
 import fit.daft.protocol.Challenge
 import fit.daft.protocol.ChallengeRules
 import fit.daft.protocol.Challenges
 import fit.daft.protocol.Circles
 import fit.daft.protocol.ClubCardFields
-import fit.daft.protocol.PrivacyZone
 import fit.daft.protocol.Proof
-import fit.daft.protocol.RideToShare
-import fit.daft.protocol.SampleToShare
-import fit.daft.protocol.SharePrivacy
 import fit.daft.protocol.crypto.ByteEncoding
 import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.crypto.Nip01
-import fit.daft.protocol.crypto.Nip19
 import fit.daft.protocol.grading.GradeAthlete
 import fit.daft.protocol.grading.GradeRideInput
 import fit.daft.protocol.grading.GradeSample
@@ -23,13 +19,8 @@ import fit.daft.storage.db.SyncOutboxDao
 import fit.daft.storage.db.SyncOutboxEntity
 import fit.daft.storage.vault.InMemoryVaultKeyValue
 import fit.daft.sync.deeplink.DeepLinkPreview
-import fit.daft.sync.deeplink.PendingDeepLinkStore
-import fit.daft.sync.relay.ShareOutbox
-import fit.daft.sync.relay.SharingController
 import fit.daft.sync.social.ClubTrust
 import fit.daft.sync.social.ClubsManager
-import fit.daft.sync.social.FollowsManager
-import fit.daft.sync.social.ShareCirclesManager
 import fit.daft.sync.social.WitnessEngine
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -51,84 +42,6 @@ object SocialControllerSuites {
         override suspend fun clear() { rows.clear() }
     }
 
-    private fun buildFixture(): Triple<SocialController, ShareCirclesManager, ClubsManager> {
-        val me = Nip01.generateIdentity()
-        val kv = InMemoryVaultKeyValue()
-        val outbox = ShareOutbox(FakeSyncOutboxDao())
-        val sharing = SharingController(
-            storage = kv,
-            outbox = outbox,
-            getSecretKey = { me.secretKey.copyOf() },
-        )
-        val settings = SharePrivacy.defaultShareSettings().copy(
-            categories = SharePrivacy.defaultShareSettings().categories.copy(
-                circle = SharePrivacy.defaultShareSettings().categories.circle.copy(gps = false),
-            ),
-            zones = listOf(PrivacyZone(lat = 45.0, lon = 6.0, radiusM = 1000.0)),
-        )
-        val circles = ShareCirclesManager(
-            sharing = sharing,
-            getSecretKey = { me.secretKey.copyOf() },
-            getPubkey = { me.pubkey },
-            getSettings = { settings },
-        )
-        val follows = FollowsManager(
-            storage = kv,
-            sharing = sharing,
-            getSecretKey = { me.secretKey.copyOf() },
-            getPubkey = { me.pubkey },
-        )
-        val clubs = ClubsManager(storage = kv)
-        val ctrl = SocialController(
-            circlesManager = circles,
-            followsManager = follows,
-            clubsManager = clubs,
-            pendingDeepLinks = PendingDeepLinkStore(),
-            getShareSettings = { settings },
-            getPubkey = { me.pubkey },
-            peerRelayLookup = { listOf("wss://relay.example") },
-        )
-        ctrl.refresh()
-        return Triple(ctrl, circles, clubs)
-    }
-
-    suspend fun runCircleShareRedactsGpsAndZonesTest() {
-        val (ctrl, circles, _) = buildFixture()
-        ctrl.handle(SocialIntent.CreateCircle("Morning Peloton"))
-        val circleId = ctrl.state.value.selectedCircleId!!
-
-        val ride = RideToShare(
-            sport = "cycling",
-            name = "Home Loop",
-            startMs = 1_766_000_000_000.0,
-            durationS = 1800.0,
-            distanceM = 15_000.0,
-            avgPowerW = 220.0,
-        )
-        val samples = List(120) { t ->
-            SampleToShare(
-                t = t.toDouble(),
-                power = 220.0,
-                heartRate = 148.0,
-                lat = 45.0 + t * 0.0001,
-                lon = 6.0 + t * 0.0001,
-            )
-        }
-
-        ctrl.handle(SocialIntent.PrepareCircleSharePreview(circleId, ride, samples, note = "Easy spin"))
-        val preview = assertNotNull(ctrl.state.value.sharePreview)
-        assertTrue(preview.gpsStripped, "GPS coordinates must be stripped by redactForShare")
-        assertFalse(preview.redacted.hasRoute)
-        assertTrue(preview.redacted.samples.none { it.containsKey("lat") || it.containsKey("lon") })
-        assertEquals(1, preview.zonesApplied)
-
-        ctrl.handle(SocialIntent.ConfirmPublishCircleShare)
-        assertNull(ctrl.state.value.sharePreview)
-        assertEquals(1, ctrl.state.value.circlePosts.size)
-        assertFalse(ctrl.state.value.circlePosts.first().hasRoute)
-        assertTrue(circles.list().isNotEmpty())
-    }
-
     suspend fun runDeepLinkPreviewZeroSideEffectsUntilConfirmTest() {
         val issuer = Nip01.generateIdentity()
         val clubEvent = Nip01.finalizeEvent(
@@ -142,17 +55,13 @@ object SocialControllerSuites {
 
         val owner = Nip01.generateIdentity()
         val kv = InMemoryVaultKeyValue()
-        val outbox = ShareOutbox(FakeSyncOutboxDao())
-        val sharing = SharingController(kv, outbox, getSecretKey = { owner.secretKey.copyOf() })
-        val circles = ShareCirclesManager(sharing, { owner.secretKey.copyOf() }, { owner.pubkey }, { SharePrivacy.defaultShareSettings() })
-        val follows = FollowsManager(kv, sharing, { owner.secretKey.copyOf() }, { owner.pubkey })
+        val asked = ArrayList<Pair<ReceivedInvite, List<String>>>()
         val clubs = ClubsManager(kv)
         var pairConfirmed: DeepLinkPreview.Pair? = null
         val ctrl = SocialController(
-            circlesManager = circles,
-            followsManager = follows,
             clubsManager = clubs,
             getPubkey = { owner.pubkey },
+            onCircleInvite = { invite, relays -> asked += invite to relays },
             onDeepLinkPairConfirmed = { pairConfirmed = it },
         )
         ctrl.refresh()
@@ -180,10 +89,10 @@ object SocialControllerSuites {
         // Stage & CANCEL each link -> zero side effects
         ctrl.handle(SocialIntent.StageDeepLink(circleLink))
         assertTrue(ctrl.state.value.pendingDeepLink is DeepLinkPreview.Circle)
-        assertTrue(circles.list().isEmpty())
+        assertTrue(asked.isEmpty())
         ctrl.handle(SocialIntent.CancelPendingDeepLink)
         assertNull(ctrl.state.value.pendingDeepLink)
-        assertTrue(circles.list().isEmpty())
+        assertTrue(asked.isEmpty())
 
         ctrl.handle(SocialIntent.StageDeepLink(clubLink))
         assertTrue(ctrl.state.value.pendingDeepLink is DeepLinkPreview.Club)
@@ -200,7 +109,8 @@ object SocialControllerSuites {
         // Now explicitly CONFIRM each link -> mutations apply
         ctrl.handle(SocialIntent.StageDeepLink(circleLink))
         ctrl.handle(SocialIntent.ConfirmPendingDeepLink)
-        assertEquals(1, circles.list().size)
+        assertEquals(issuer.pubkey, asked.single().first.owner)
+        assertEquals(listOf("wss://relay.example"), asked.single().second)
 
         ctrl.handle(SocialIntent.StageDeepLink(clubLink))
         ctrl.handle(SocialIntent.ConfirmPendingDeepLink)
@@ -215,10 +125,6 @@ object SocialControllerSuites {
         val issuer = Nip01.generateIdentity()
         val peer = Nip01.generateIdentity()
         val kv = InMemoryVaultKeyValue()
-        val outbox = ShareOutbox(FakeSyncOutboxDao())
-        val sharing = SharingController(kv, outbox, getSecretKey = { issuer.secretKey.copyOf() })
-        val circles = ShareCirclesManager(sharing, { issuer.secretKey.copyOf() }, { issuer.pubkey }, { SharePrivacy.defaultShareSettings() })
-        val follows = FollowsManager(kv, sharing, { issuer.secretKey.copyOf() }, { issuer.pubkey })
         val clubs = ClubsManager(kv)
 
         val rules = ChallengeRules(
@@ -257,8 +163,6 @@ object SocialControllerSuites {
         )
 
         val ctrl = SocialController(
-            circlesManager = circles,
-            followsManager = follows,
             clubsManager = clubs,
             getPubkey = { issuer.pubkey },
             witnessEngine = witnessEngine,
@@ -289,18 +193,9 @@ object SocialControllerSuites {
         assertTrue(ctrl.state.value.challenges.single().witnessStatus?.startsWith("refused:") == true)
     }
 
-    suspend fun runFollowsNpubAndStudioValidationTest() {
-        val (ctrl, _, _) = buildFixture()
-        val peer = Nip01.generateIdentity()
-        val npub = Nip19.npubEncode(peer.pubkey)
-
-        ctrl.handle(SocialIntent.FollowPeer(npub, "Alice"))
-        assertEquals(1, ctrl.state.value.follows.size)
-        assertEquals(peer.pubkey, ctrl.state.value.follows.single().pubkey)
-        assertEquals(1, ctrl.state.value.follows.single().relayCount)
-
-        ctrl.handle(SocialIntent.UnfollowPeer(peer.pubkey))
-        assertTrue(ctrl.state.value.follows.isEmpty())
+    suspend fun runStudioValidationTest() {
+        val ctrl = SocialController(clubsManager = ClubsManager(InMemoryVaultKeyValue()))
+        ctrl.refresh()
 
         // Invalid studio draft (missing title)
         ctrl.handle(SocialIntent.ValidateStudioDraft)

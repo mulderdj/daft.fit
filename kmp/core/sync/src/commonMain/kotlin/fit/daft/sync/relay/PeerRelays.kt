@@ -1,8 +1,11 @@
 package fit.daft.sync.relay
 
+import fit.daft.protocol.ProtocolValidation
 import fit.daft.protocol.RelayLists
 import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.storage.vault.VaultKeyValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -13,25 +16,33 @@ import kotlinx.serialization.json.put
 
 @Serializable
 data class CachedPeerRelayList(
-    val relays: List<String>,
-    val createdAt: Long,
+    val relays: List<String> = emptyList(),
+    @SerialName("at") val createdAt: Long = 0L,
 )
+
+@Serializable
+data class PublishedRelayList(val relays: String = "", val at: Long = 0L)
 
 @Serializable
 data class PeerRelayState(
     val lists: Map<String, CachedPeerRelayList> = emptyMap(),
     val hints: Map<String, List<String>> = emptyMap(),
-    val publishedAtMs: Long = 0L,
+    val published: PublishedRelayList? = null,
 )
 
 /**
- * NIP-65 peer relay discovery and caching (`kind 10002`).
+ * Where the riders you follow and your circle members write (NIP-65, `kind 10002`), so their posts
+ * can be read and a gift wrap reaches them. The rider's own list goes out when it changes, and weekly.
+ *
  * Ported from `src/daft-backend/peer-relays.js`.
+ *
+ * @param getPeers the riders followed and the circle members
  */
 class PeerRelays(
     private val storage: VaultKeyValue,
     private val sharing: SharingController,
     private val nowMs: () -> Long = { CryptoPrimitives.currentEpochSeconds() * 1000L },
+    private val getPeers: () -> Collection<String> = { emptyList() },
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
     private fun load(): PeerRelayState {
@@ -44,75 +55,68 @@ class PeerRelays(
         storage.setItem(STORAGE_KEY, json.encodeToString(PeerRelayState.serializer(), state))
     }
 
-    fun relaysFor(pubkey: String): List<String> {
-        val state = load()
-        val pk = pubkey.lowercase()
-        val fromList = state.lists[pk]?.relays.orEmpty()
-        val fromHints = state.hints[pk].orEmpty()
-        return RelayLists.cleanRelays(fromList + fromHints, RelayLists.RELAYS_PER_RIDER)
-    }
+    private fun peers(): List<String> = getPeers().distinct().filter { ProtocolValidation.isPubkeyHex(it) }
 
+    private fun of(state: PeerRelayState, pubkey: String): List<String> =
+        state.lists[pubkey]?.relays ?: state.hints[pubkey].orEmpty()
+
+    /** Where one rider writes: their relay list, else what a link or an invite named. */
+    fun relaysFor(pubkey: String): List<String> =
+        RelayLists.cleanRelays(of(load(), pubkey.lowercase()), RelayLists.RELAYS_PER_RIDER)
+
+    /** Every peer's relays (not the rider's own), at most [PEER_RELAYS_MAX]. */
     fun allPeerRelays(): List<String> {
         val state = load()
-        val out = LinkedHashSet<String>()
-        for (entry in state.lists.values) {
-            for (r in entry.relays) {
-                if (RelayLists.isPeerRelay(r)) out.add(r)
-                if (out.size >= PEER_RELAYS_MAX) return out.toList()
-            }
-        }
-        for (hintList in state.hints.values) {
-            for (r in hintList) {
-                if (RelayLists.isPeerRelay(r)) out.add(r)
-                if (out.size >= PEER_RELAYS_MAX) return out.toList()
-            }
-        }
-        return out.toList()
+        val own = sharing.getEndpoints().relays.toSet()
+        return peers().asSequence().flatMap { of(state, it) }
+            .filter { it !in own && RelayLists.isPeerRelay(it) }
+            .distinct().take(PEER_RELAYS_MAX).toList()
     }
 
-    fun addHints(pubkey: String, relays: List<String>) {
+    /** Relays a link or an invite named for a rider. */
+    fun learn(pubkey: String, relays: List<String>) {
+        if (!ProtocolValidation.isPubkeyHex(pubkey)) return
         val clean = RelayLists.cleanRelays(relays, RelayLists.RELAYS_PER_RIDER)
         if (clean.isEmpty()) return
         val state = load()
-        val nextHints = LinkedHashMap(state.hints)
-        nextHints[pubkey.lowercase()] = clean
-        save(state.copy(hints = nextHints))
+        save(state.copy(hints = state.hints + (pubkey to clean)))
     }
 
-    suspend fun refresh(peers: List<String>): Int {
-        val cleanPeers = peers.map { it.lowercase() }.distinct()
-        if (cleanPeers.isEmpty()) return 0
-        val filter = buildJsonObject {
-            put("kinds", buildJsonArray { add(JsonPrimitive(RelayLists.RELAY_LIST_KIND)) })
-            put("authors", buildJsonArray { cleanPeers.forEach { add(JsonPrimitive(it)) } })
-        }
-        val events = sharing.query(filter)
+    /** Asks for the peers' newest relay lists and keeps them. */
+    suspend fun refresh(): Boolean {
+        val wanted = peers()
+        if (wanted.isEmpty()) return false
+        val events = sharing.query(
+            buildJsonObject {
+                put("kinds", buildJsonArray { add(JsonPrimitive(RelayLists.RELAY_LIST_KIND)) })
+                put("authors", buildJsonArray { wanted.forEach { add(JsonPrimitive(it)) } })
+            },
+        )
         val state = load()
-        val nextLists = LinkedHashMap(state.lists)
-        var updated = 0
+        val lists = LinkedHashMap(state.lists)
+        var changed = false
         for (ev in events) {
-            val parsed = RelayLists.readRelayList(ev) ?: continue
-            val prev = nextLists[parsed.pubkey]
-            if (prev == null || parsed.createdAt >= prev.createdAt) {
-                nextLists[parsed.pubkey] = CachedPeerRelayList(parsed.relays, parsed.createdAt)
-                updated++
-            }
+            val r = RelayLists.readRelayList(ev) ?: continue
+            if (r.pubkey !in wanted || r.relays.isEmpty() || (lists[r.pubkey]?.createdAt ?: 0L) >= r.createdAt) continue
+            lists[r.pubkey] = CachedPeerRelayList(r.relays, r.createdAt)
+            changed = true
         }
-        if (updated > 0) save(state.copy(lists = nextLists))
-        return updated
+        if (changed) save(state.copy(lists = lists))
+        return changed
     }
 
-    suspend fun publishOwn(force: Boolean = false): Boolean {
-        val endpoints = sharing.getEndpoints()
-        if (endpoints.relays.isEmpty()) return false
-        val state = load()
+    /** Publishes the rider's own relay list when it changed or a week went by. */
+    suspend fun publishOwn(): Boolean {
+        val own = RelayLists.cleanRelays(sharing.getEndpoints().relays)
+        if (own.isEmpty()) return false
+        val sig = own.joinToString(" ")
         val now = nowMs()
-        if (!force && state.publishedAtMs > 0L && now - state.publishedAtMs < REPUBLISH_MS) {
-            return false
-        }
-        val template = RelayLists.relayListTemplate(endpoints.relays, now / 1000L)
-        sharing.publish(template)
-        save(state.copy(publishedAtMs = now))
+        load().published?.let { if (it.relays == sig && now - it.at < REPUBLISH_MS) return false }
+        val event = sharing.publish(RelayLists.relayListTemplate(own, now / 1000L)).event
+        // And to the peers' relays, so a circle owner finds a new member's.
+        val theirs = allPeerRelays()
+        if (theirs.isNotEmpty()) runCatching { sharing.publishTo(theirs, event) }.onFailure { if (it is CancellationException) throw it }
+        save(load().copy(published = PublishedRelayList(sig, now)))
         return true
     }
 

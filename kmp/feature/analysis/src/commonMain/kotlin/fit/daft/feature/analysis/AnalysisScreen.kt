@@ -260,66 +260,94 @@ fun AnalysisContent(
         // Notes right under the tiles, as in the Capacitor app.
         NotesCard(state.rideId, state.riderNotes, state.aiNotes, { onIntent(AnalysisIntent.SaveRiderNotes(it)) })
 
-        val telemetryAndIntervals: @Composable () -> Unit = {
-            // Synchronized telemetry chart + GPS map + elevation
-            if (state.hasSamples) {
-                TelemetrySection(
-                    state = state,
-                    cursorState = cursorState,
-                    viewportState = viewportState,
-                    isExpanded = isExpanded,
-                    preferNativeMap = preferNativeMap,
-                    onIntent = onIntent,
-                )
-            }
+        ActivitySections(state, cursorState, viewportState, isExpanded, preferNativeMap, onIntent)
+    }
+}
 
-            // Interval Accordion (cycling & running)
-            if (state.hasSamples && state.rideAnalysis != null) {
-                IntervalAccordionCard(
-                    state = state,
-                    onSelectMode = { mode -> onIntent(AnalysisIntent.SelectIntervalMode(mode)) },
-                    onToggleInterval = { idx -> onIntent(AnalysisIntent.ToggleIntervalExpanded(idx)) },
-                    onClearSelection = { onIntent(AnalysisIntent.ClearRangeSelection) },
-                )
-            }
+/**
+ * Someone else's ride as [AnalysisController.showShared] reads it: the same chart, map and cards as
+ * the rider's own page, without anything to change. The page around it scrolls.
+ */
+@Composable
+fun SharedRideSections(controller: AnalysisController, windowSizeClass: DaftWindowSizeClass, preferNativeMap: Boolean = true) {
+    val state by controller.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
+        ActivitySections(
+            state, controller.cursorState, controller.viewportState, windowSizeClass == DaftWindowSizeClass.EXPANDED, preferNativeMap,
+        ) { intent -> scope.launch { controller.handle(intent) } }
+    }
+}
 
-        }
-        val insightsAndNotes: @Composable () -> Unit = {
-            // Sport-specific analytical cards
-            if (state.isRun) {
-                RunAnalysisSections(
-                    state = state,
-                    onFocusRange = { a, b -> onIntent(AnalysisIntent.FocusRange(a, b)) },
-                )
-            } else {
-                CyclingAnalysisSections(
-                    state = state,
-                    isExpanded = false, // single-column layout: the desktop right pane is narrow
-                    onSelectClimb = { idx -> onIntent(AnalysisIntent.SelectClimb(idx)) },
-                    onFocusRange = { a, b -> onIntent(AnalysisIntent.FocusRange(a, b)) },
-                )
-            }
-
-            // Ratings and gear (notes sit under the tiles, as in the Capacitor app)
-            RatingsNotesGearSection(
+/** Chart, map and intervals, then the cards of the sport; side by side when [isExpanded]. */
+@Composable
+private fun ActivitySections(
+    state: AnalysisUiState,
+    cursorState: ChartCursorState,
+    viewportState: ChartViewportState,
+    isExpanded: Boolean,
+    preferNativeMap: Boolean,
+    onIntent: (AnalysisIntent) -> Unit,
+) {
+    val telemetryAndIntervals: @Composable () -> Unit = {
+        // Synchronized telemetry chart + GPS map + elevation
+        if (state.hasSamples) {
+            TelemetrySection(
                 state = state,
-                isExpanded = false, // single-column layout: the desktop right pane is narrow
-                onSetRpe = { onIntent(AnalysisIntent.SetRpe(it)) },
-                onSetFeel = { onIntent(AnalysisIntent.SetFeelRating(it)) },
-                onAssignBike = { onIntent(AnalysisIntent.AssignBike(it)) },
-                onAssignShoe = { onIntent(AnalysisIntent.AssignShoe(it)) },
+                cursorState = cursorState,
+                viewportState = viewportState,
+                isExpanded = isExpanded,
+                preferNativeMap = preferNativeMap,
+                onIntent = onIntent,
             )
         }
-        if (isExpanded) {
-            // Desktop: two panes. Chart, map and intervals on the left; analysis cards and notes on the right.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
-                Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) { telemetryAndIntervals() }
-                Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) { insightsAndNotes() }
-            }
-        } else {
-            telemetryAndIntervals()
-            insightsAndNotes()
+
+        // Interval Accordion (cycling & running)
+        if (state.hasSamples && state.rideAnalysis != null) {
+            IntervalAccordionCard(
+                state = state,
+                onSelectMode = { mode -> onIntent(AnalysisIntent.SelectIntervalMode(mode)) },
+                onToggleInterval = { idx -> onIntent(AnalysisIntent.ToggleIntervalExpanded(idx)) },
+                onClearSelection = { onIntent(AnalysisIntent.ClearRangeSelection) },
+            )
         }
+
+    }
+    val insightsAndNotes: @Composable () -> Unit = {
+        // Sport-specific analytical cards
+        if (state.isRun) {
+            RunAnalysisSections(
+                state = state,
+                onFocusRange = { a, b -> onIntent(AnalysisIntent.FocusRange(a, b)) },
+            )
+        } else {
+            CyclingAnalysisSections(
+                state = state,
+                isExpanded = false, // single-column layout: the desktop right pane is narrow
+                onSelectClimb = { idx -> onIntent(AnalysisIntent.SelectClimb(idx)) },
+                onFocusRange = { a, b -> onIntent(AnalysisIntent.FocusRange(a, b)) },
+            )
+        }
+
+        // Ratings and gear (notes sit under the tiles, as in the Capacitor app)
+        if (!state.readOnly) RatingsNotesGearSection(
+            state = state,
+            isExpanded = false, // single-column layout: the desktop right pane is narrow
+            onSetRpe = { onIntent(AnalysisIntent.SetRpe(it)) },
+            onSetFeel = { onIntent(AnalysisIntent.SetFeelRating(it)) },
+            onAssignBike = { onIntent(AnalysisIntent.AssignBike(it)) },
+            onAssignShoe = { onIntent(AnalysisIntent.AssignShoe(it)) },
+        )
+    }
+    if (isExpanded) {
+        // Desktop: two panes. Chart, map and intervals on the left; analysis cards and notes on the right.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
+            Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) { telemetryAndIntervals() }
+            Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) { insightsAndNotes() }
+        }
+    } else {
+        telemetryAndIntervals()
+        insightsAndNotes()
     }
 }
 

@@ -2,26 +2,17 @@ package fit.daft.feature.social
 
 import fit.daft.protocol.Challenge
 import fit.daft.protocol.Circles
-import fit.daft.protocol.Proof
 import fit.daft.protocol.ProtocolValidation
-import fit.daft.protocol.RideToShare
-import fit.daft.protocol.SampleToShare
-import fit.daft.protocol.SharePrivacy
-import fit.daft.protocol.ShareSettings
 import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.crypto.Nip19
 import fit.daft.protocol.crypto.Nip19Entity
-import fit.daft.protocol.grading.GradeAthlete
-import fit.daft.protocol.grading.GradeRideInput
 import fit.daft.sync.deeplink.DeepLinkKind
 import fit.daft.sync.deeplink.DeepLinkPreview
 import fit.daft.sync.deeplink.DeepLinkRouter
 import fit.daft.sync.deeplink.PendingDeepLinkStore
 import fit.daft.sync.social.ChallengeGraderAdapters
-import fit.daft.sync.social.CircleRecord
+import fit.daft.sync.social.ReceivedInvite
 import fit.daft.sync.social.ClubsManager
-import fit.daft.sync.social.FollowsManager
-import fit.daft.sync.social.ShareCirclesManager
 import fit.daft.sync.social.StudioBundleValidator
 import fit.daft.sync.social.WitnessEngine
 import fit.daft.sync.social.WitnessResult
@@ -33,46 +24,35 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Unidirectional controller for `:feature:social` (You page: Circles, Following,
- * Challenges, Challenge Studio, Clubs, Live Now, and preview-only deep links).
+ * Unidirectional controller for `:feature:social` (Challenges, Challenge Studio, Clubs and
+ * preview-only deep links; circles and following are in [CirclesController]).
  *
  * Security & privacy invariants:
- * - Every outbound circle ride post is redacted via [SharePrivacy.redactForShare]
- *   for both preview and publish (`ShareCirclesManager.shareRideToCircle`).
  * - Deep links are strictly preview-only until explicit user confirmation; cancel
  *   clears the stash with zero side effects.
- * - Own live beacon defaults OFF (`ownBeaconActive = false`).
  */
 class SocialController(
-    private val circlesManager: ShareCirclesManager,
-    private val followsManager: FollowsManager,
     private val clubsManager: ClubsManager,
     private val pendingDeepLinks: PendingDeepLinkStore = PendingDeepLinkStore(),
-    private val getShareSettings: () -> ShareSettings = { SharePrivacy.defaultShareSettings() },
     private val getPubkey: () -> String = { "" },
     private val witnessEngine: WitnessEngine? = null,
-    private val peerRelayLookup: (String) -> List<String> = { emptyList() },
     private val onDeepLinkPairConfirmed: (suspend (DeepLinkPreview.Pair) -> Unit)? = null,
+    /** An invite link the rider said yes to, with the owner's relays: the owner is asked. */
+    private val onCircleInvite: (ReceivedInvite, List<String>) -> Unit = { _, _ -> },
     private val nowS: () -> Long = { CryptoPrimitives.currentEpochSeconds() },
     initialChallenges: List<Challenge> = emptyList(),
-    initialLiveRiders: List<LiveRiderItem> = emptyList(),
 ) {
     private val json = Json { prettyPrint = true; encodeDefaults = true }
 
     private val _state = MutableStateFlow(SocialUiState(isLoading = true))
     val state: StateFlow<SocialUiState> = _state.asStateFlow()
 
-    private var pendingShareDraft: Triple<String, RideToShare, List<SampleToShare>>? = null
-    private var pendingShareNote: String = ""
     private val challengeStore = LinkedHashMap<String, ChallengeItem>()
-    private val localPosts = ArrayList<CirclePostItem>()
-    private val liveRiderStore = initialLiveRiders.toMutableList()
 
     init {
         for (ch in initialChallenges) {
@@ -90,33 +70,11 @@ class SocialController(
         } else {
             ""
         }
-        val circles = circlesManager.list()
-        val selectedCircle = _state.value.selectedCircleId?.takeIf { id -> circles.any { it.id == id } }
-            ?: circles.firstOrNull()?.id
-
-        val follows = followsManager.getList().follows.map { f ->
-            val relays = peerRelayLookup(f.pubkey)
-            FollowItem(
-                pubkey = f.pubkey,
-                npub = runCatching { Nip19.npubEncode(f.pubkey) }.getOrDefault(f.pubkey),
-                label = f.label,
-                addedAt = f.addedAt,
-                relayCount = relays.size,
-                relays = relays,
-            )
-        }
-
         val clubs = clubsManager.list()
         val updatedChallenges = challengeStore.values.map { item ->
             item.copy(trustTier = clubsManager.trustOf(item.challenge, item.award))
         }
         updatedChallenges.forEach { challengeStore[it.challenge.coordinate] = it }
-
-        val postsForCircle = if (selectedCircle != null) {
-            localPosts.filter { it.circleId == selectedCircle }
-        } else {
-            localPosts.toList()
-        }
 
         _state.update {
             it.copy(
@@ -124,14 +82,8 @@ class SocialController(
                 errorMessage = null,
                 myPubkey = pk,
                 myNpub = npub,
-                circles = circles,
-                selectedCircleId = selectedCircle,
-                circlePosts = postsForCircle,
-                follows = follows,
                 clubs = clubs,
                 challenges = updatedChallenges,
-                liveRiders = liveRiderStore.toList(),
-                selectedLiveBeaconId = it.selectedLiveBeaconId ?: liveRiderStore.firstOrNull()?.beaconId,
             )
         }
     }
@@ -141,44 +93,6 @@ class SocialController(
             SocialIntent.Refresh -> refresh()
             is SocialIntent.SelectTab -> _state.update { it.copy(activeTab = intent.tab) }
             SocialIntent.DismissStatus -> _state.update { it.copy(statusMessage = null, errorMessage = null) }
-
-            is SocialIntent.SelectCircle -> {
-                _state.update {
-                    it.copy(
-                        selectedCircleId = intent.circleId,
-                        circlePosts = localPosts.filter { p -> p.circleId == intent.circleId },
-                    )
-                }
-            }
-            is SocialIntent.CreateCircle -> {
-                val rec = circlesManager.createCircle(intent.name)
-                _state.update { it.copy(selectedCircleId = rec.id, statusMessage = "Circle \"${rec.name}\" created") }
-                refresh()
-            }
-            is SocialIntent.OpenInvite -> {
-                val url = runCatching { circlesManager.createInviteUrl(intent.circleId) }.getOrNull()
-                if (url != null) {
-                    _state.update { it.copy(activeInviteUrl = url) }
-                } else {
-                    _state.update { it.copy(errorMessage = "Could not build invite link") }
-                }
-            }
-            SocialIntent.CloseInvite -> _state.update { it.copy(activeInviteUrl = null) }
-            is SocialIntent.PrepareCircleSharePreview -> prepareCircleSharePreview(intent)
-            SocialIntent.ConfirmPublishCircleShare -> confirmPublishCircleShare()
-            SocialIntent.CancelCircleShare -> {
-                pendingShareDraft = null
-                pendingShareNote = ""
-                _state.update { it.copy(sharePreview = null) }
-            }
-            is SocialIntent.PostCircleComment -> postComment(intent)
-
-            is SocialIntent.FollowPeer -> followPeer(intent.npubOrHex, intent.label)
-            is SocialIntent.UnfollowPeer -> {
-                followsManager.unfollow(intent.pubkey)
-                _state.update { it.copy(statusMessage = "Unfollowed peer") }
-                refresh()
-            }
 
             is SocialIntent.GradeChallengeLocally -> gradeChallengeLocally(intent)
             is SocialIntent.WitnessPeerEffort -> witnessPeerEffort(intent)
@@ -196,118 +110,6 @@ class SocialController(
             SocialIntent.CancelPendingDeepLink -> cancelPendingDeepLink()
             SocialIntent.ConfirmPendingDeepLink -> confirmPendingDeepLink()
         }
-    }
-
-    private fun prepareCircleSharePreview(intent: SocialIntent.PrepareCircleSharePreview) {
-        val settings = getShareSettings()
-        val redacted = SharePrivacy.redactForShare(
-            ride = intent.ride,
-            samples = intent.samples,
-            audience = "circle",
-            settings = settings,
-        )
-        if (redacted == null) {
-            _state.update { it.copy(errorMessage = "Ride cannot be shared under current privacy settings") }
-            return
-        }
-        val inputHadGps = intent.samples.any { it.lat != null && it.lon != null }
-        val outputHasGps = redacted.samples.any { it.containsKey("lat") || it.containsKey("lon") } || redacted.hasRoute
-        val gpsStripped = inputHadGps && !outputHasGps
-        pendingShareDraft = Triple(intent.circleId, intent.ride, intent.samples)
-        pendingShareNote = intent.note
-        _state.update {
-            it.copy(
-                sharePreview = CircleSharePreview(
-                    rideId = intent.ride.name ?: "ride",
-                    circleId = intent.circleId,
-                    redacted = redacted,
-                    gpsStripped = gpsStripped,
-                    zonesApplied = settings.zones.size,
-                    note = intent.note,
-                ),
-            )
-        }
-    }
-
-    private suspend fun confirmPublishCircleShare() {
-        val draft = pendingShareDraft ?: return
-        val (circleId, ride, samples) = draft
-        val note = pendingShareNote
-        val settings = getShareSettings()
-        val postId = Circles.newEpochId()
-        val outcome = circlesManager.shareRideToCircle(
-            circleId = circleId,
-            postId = postId,
-            ride = ride,
-            samples = samples,
-            settings = settings,
-            note = note,
-        )
-        pendingShareDraft = null
-        pendingShareNote = ""
-        if (outcome == null) {
-            _state.update { it.copy(sharePreview = null, errorMessage = "Circle post could not be published") }
-            return
-        }
-        val summary = outcome.redacted.summary
-        val postItem = CirclePostItem(
-            postId = outcome.postId,
-            circleId = circleId,
-            authorPubkey = getPubkey().lowercase(),
-            title = summary.name.ifBlank { ride.name ?: "Shared Ride" },
-            sport = summary.sport,
-            durationSec = summary.durationS.toInt(),
-            distanceM = summary.distanceM?.toDouble(),
-            hasRoute = outcome.redacted.hasRoute,
-            note = note,
-            createdAt = nowS(),
-        )
-        localPosts.add(0, postItem)
-        _state.update {
-            it.copy(
-                sharePreview = null,
-                circlePosts = localPosts.filter { p -> p.circleId == (it.selectedCircleId ?: circleId) },
-                statusMessage = if (outcome.published.waiting) "Queued redacted post in outbox" else "Published redacted circle post",
-            )
-        }
-    }
-
-    private suspend fun postComment(intent: SocialIntent.PostCircleComment) {
-        val clean = intent.text.trim()
-        if (clean.isEmpty()) return
-        val res = circlesManager.postComment(intent.circleId, intent.postId, intent.author, clean)
-        if (res != null) {
-            val idx = localPosts.indexOfFirst { it.postId == intent.postId }
-            if (idx >= 0) {
-                val p = localPosts[idx]
-                localPosts[idx] = p.copy(
-                    comments = p.comments + CircleCommentItem(
-                        id = res.event.id,
-                        authorPubkey = getPubkey().lowercase(),
-                        authorLabel = "You",
-                        text = clean,
-                        createdAt = nowS(),
-                    ),
-                )
-            }
-            _state.update {
-                it.copy(
-                    circlePosts = localPosts.filter { p -> p.circleId == it.selectedCircleId },
-                    statusMessage = "Comment posted",
-                )
-            }
-        }
-    }
-
-    private suspend fun followPeer(input: String, label: String) {
-        val hex = resolvePubkeyHex(input)
-        if (hex == null) {
-            _state.update { it.copy(errorMessage = "Enter a valid npub or 64-character hex pubkey") }
-            return
-        }
-        followsManager.follow(hex, label)
-        _state.update { it.copy(statusMessage = "Following ${label.ifBlank { hex.take(12) }}") }
-        refresh()
     }
 
     private fun addClub(input: String, name: String, curated: Boolean) {
@@ -481,18 +283,7 @@ class SocialController(
         when (preview) {
             is DeepLinkPreview.Circle -> {
                 val inv = preview.invite
-                val rec = CircleRecord(
-                    id = inv.circle,
-                    name = inv.name,
-                    owner = inv.owner.lowercase(),
-                    epoch = Circles.newEpochId(),
-                    epochKeyB64 = Circles.newEpochKey(),
-                    members = listOf(inv.owner.lowercase(), getPubkey().lowercase()).filter { it.isNotBlank() }.distinct(),
-                    admins = listOf(inv.owner.lowercase()),
-                )
-                circlesManager.registerCircle(rec)
-                _state.update { it.copy(selectedCircleId = rec.id, statusMessage = "Joined circle \"${rec.name}\"") }
-                refresh()
+                onCircleInvite(ReceivedInvite(inv.circle, inv.owner, inv.name, inv.code, inv.mutual), inv.relays)
             }
             is DeepLinkPreview.Club -> {
                 clubsManager.add(preview.club.issuer, preview.club.card.name, curated = true)

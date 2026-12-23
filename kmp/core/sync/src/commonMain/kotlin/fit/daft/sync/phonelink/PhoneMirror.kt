@@ -66,6 +66,9 @@ class PhoneMirror(
 
     private fun version(collection: String, data: JsonObject?): String = PhoneRecords.versionOf(collection, data)
 
+    /** Whether this ride was copied from the phone, not recorded or imported on this computer. */
+    suspend fun isFromPhone(rideId: String): Boolean = agreed("rides").fromPhone(rideId)
+
     /** Takes over what changed on the phone. Returns whether anything changed here. */
     suspend fun take(phone: String): Boolean {
         var changed = takeRides(phone)

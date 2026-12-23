@@ -64,6 +64,9 @@ internal fun YouHub(
     windowSizeClass: DaftWindowSizeClass,
     onOpenSettings: () -> Unit,
     onOpen: (YouView) -> Unit,
+    /** What a paired computer asked and waits for; [onOpenRequests] opens them. */
+    requests: Int = 0,
+    onOpenRequests: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -104,6 +107,13 @@ internal fun YouHub(
                     }
                 }
             }
+        }
+        if (requests > 0) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(colors.surface).border(1.dp, colors.accent, shape)
+                    .daftFocusRing(shape).clickable(onClick = onOpenRequests).padding(horizontal = spacing.s3),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Text(daftString("you.requests", mapOf("count" to "$requests")), color = colors.ink) }
         }
         val rows = YouView.entries
         if (windowSizeClass == DaftWindowSizeClass.EXPANDED) {

@@ -10,11 +10,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class AndroidSocialTest {
     @Test
-    fun circleShareRedactsGpsAndZones() = runTest {
-        SocialControllerSuites.runCircleShareRedactsGpsAndZonesTest()
-    }
-
-    @Test
     fun deepLinkPreviewZeroSideEffectsUntilConfirm() = runTest {
         SocialControllerSuites.runDeepLinkPreviewZeroSideEffectsUntilConfirmTest()
     }
@@ -25,7 +20,7 @@ class AndroidSocialTest {
     }
 
     @Test
-    fun followsNpubAndStudioValidation() = runTest {
-        SocialControllerSuites.runFollowsNpubAndStudioValidationTest()
+    fun studioValidation() = runTest {
+        SocialControllerSuites.runStudioValidationTest()
     }
 }

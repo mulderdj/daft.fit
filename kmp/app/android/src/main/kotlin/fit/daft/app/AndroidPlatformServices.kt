@@ -1,5 +1,7 @@
 package fit.daft.app
 
+import fit.daft.sync.social.PhotoUpload
+import fit.daft.app.shared.PostPhoto
 import android.Manifest
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.ui.designsystem.i18n.DaftLocale
@@ -131,7 +133,7 @@ class AndroidPlatformServices(
         val uri = bridge?.pickImage() ?: return null
         return withContext(Dispatchers.IO) {
             runCatching {
-                val photo = checkNotNull(decodePhoto(uri))
+                val photo = checkNotNull(decodePhoto(uri) { w, h -> minOf(w, h) / (RiderPhoto.SIZE_PX * 2) })
                 val side = minOf(photo.width, photo.height)
                 val px = RiderPhoto.SIZE_PX
                 val square = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -152,9 +154,29 @@ class AndroidPlatformServices(
         }
     }
 
-    /** A camera photo scaled down while it is read (its short side stays above the avatar's), turned upright from API 28. */
-    private fun decodePhoto(uri: Uri): Bitmap? {
-        fun sample(w: Int, h: Int) = maxOf(1, minOf(w, h) / (RiderPhoto.SIZE_PX * 2))
+    override suspend fun pickPhotos(max: Int): List<PhotoUpload> {
+        val picked = bridge?.pickImages().orEmpty().take(max)
+        return withContext(Dispatchers.IO) { picked.mapNotNull { uri -> runCatching { shrinkPhoto(uri) }.getOrNull() } }
+    }
+
+    private fun shrinkPhoto(uri: Uri): PhotoUpload? {
+        val photo = decodePhoto(uri) { w, h -> maxOf(w, h) / PostPhoto.LONG_SIDE } ?: return null
+        return PostPhoto.shrink(photo.width, photo.height) { w, h, q ->
+            val small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            Canvas(small).run {
+                drawColor(Color.WHITE)
+                drawBitmap(photo, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+            }
+            java.io.ByteArrayOutputStream().use { out ->
+                small.compress(Bitmap.CompressFormat.JPEG, q, out)
+                out.toByteArray()
+            }
+        }
+    }
+
+    /** A camera photo scaled down by [by] while it is read, turned upright from API 28. */
+    private fun decodePhoto(uri: Uri, by: (w: Int, h: Int) -> Int): Bitmap? {
+        fun sample(w: Int, h: Int) = maxOf(1, by(w, h))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             return ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

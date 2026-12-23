@@ -5,11 +5,6 @@ import kotlin.test.Test
 
 class DesktopSocialTest {
     @Test
-    fun circleShareRedactsGpsAndZones() = runTest {
-        SocialControllerSuites.runCircleShareRedactsGpsAndZonesTest()
-    }
-
-    @Test
     fun deepLinkPreviewZeroSideEffectsUntilConfirm() = runTest {
         SocialControllerSuites.runDeepLinkPreviewZeroSideEffectsUntilConfirmTest()
     }
@@ -20,7 +15,7 @@ class DesktopSocialTest {
     }
 
     @Test
-    fun followsNpubAndStudioValidation() = runTest {
-        SocialControllerSuites.runFollowsNpubAndStudioValidationTest()
+    fun studioValidation() = runTest {
+        SocialControllerSuites.runStudioValidationTest()
     }
 }

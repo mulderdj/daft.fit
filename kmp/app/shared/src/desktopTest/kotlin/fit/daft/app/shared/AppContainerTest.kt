@@ -145,7 +145,7 @@ class AppContainerTest {
         assertFalse(rider.beaconBridge.active.value)
         assertFalse(rider.liveBeacon.isActive)
 
-        rider.circles.createCircle("Crew")
+        rider.circles.create("Crew")
         rider.ride.handleIntent(RideIntent.Start)
         assertFalse(rider.beaconBridge.active.value, "beacon stays OFF when a ride starts")
         rider.ride.handleIntent(RideIntent.SetLiveBeacon(true))
@@ -165,8 +165,8 @@ class AppContainerTest {
     @Test
     fun beaconStartedBeforeTheRideStaysOnWithTheCircleChosen() = runBlocking {
         val rider = container.boot()
-        rider.circles.createCircle("Crew")
-        rider.circles.createCircle("Family")
+        rider.circles.create("Crew")
+        rider.circles.create("Family")
         rider.ride.handleIntent(RideIntent.RefreshBeaconChoices)
         val state = { rider.ride.state.value }
         assertEquals(setOf("Crew", "Family"), state().beaconCircles.map { it.name }.toSet())

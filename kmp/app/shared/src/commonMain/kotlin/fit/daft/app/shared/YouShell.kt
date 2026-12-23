@@ -1,5 +1,12 @@
 package fit.daft.app.shared
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Button
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.feature.social.reading
+import fit.daft.feature.social.FollowingPanel
+import fit.daft.feature.social.CirclesPanel
+import fit.daft.feature.social.CirclesController
 import fit.daft.feature.settings.EquipmentScreen
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.clickable
@@ -41,8 +48,7 @@ import kotlin.math.roundToInt
 
 /**
  * The You page (Capacitor layout): the hub with six rows, or one row's view with a Back header.
- * Profile, Equipment and Athletes reuse the Settings views; Challenges, Following and Circles reuse
- * the social screen limited to their own tabs.
+ * Profile, Equipment and Athletes reuse the Settings views.
  */
 @Composable
 internal fun YouPane(
@@ -51,15 +57,15 @@ internal fun YouPane(
     rider: RiderScope,
     riderName: String,
     sizeClass: DaftWindowSizeClass,
-    preferNativeMap: Boolean,
     onOpenSettings: () -> Unit,
-    onOpenRide: (String) -> Unit,
+    onOpenRequests: () -> Unit,
+    onShowShared: (String) -> Unit,
     onScanQr: () -> Unit,
     riders: RiderRegistryDoc,
     riderMessage: String?,
     riderActions: RiderActions,
-    onOpenExternalUri: (String) -> Unit,
 ) {
+    val requests by rider.shareRequests.collectAsState()
     val settings by rider.settings.state.collectAsState()
     val social by rider.social.state.collectAsState()
     val back = { onView(null) }
@@ -83,7 +89,22 @@ internal fun YouPane(
                 windowSizeClass = sizeClass,
                 onOpenSettings = onOpenSettings,
                 onOpen = onView,
+                requests = requests.size,
+                onOpenRequests = onOpenRequests,
             )
+        }
+        YouView.FOLLOWING, YouView.CIRCLES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            YouViewHeader(
+                view,
+                onBack = back,
+                trailing = { TextButton(onClick = onScanQr) { Text(daftString("kmp.you.scanQr")) } },
+            )
+            Column(
+                Modifier.widthIn(max = DaftThemeTokens.sizes.formMax).padding(DaftThemeTokens.spacing.s3),
+                verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
+            ) {
+                if (view == YouView.CIRCLES) CirclesPanel(rider.circlesUi) else FollowingPanel(rider.circlesUi, onShowShared)
+            }
         }
         YouView.ATHLETES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             YouViewHeader(view, onBack = back)
@@ -98,31 +119,16 @@ internal fun YouPane(
             if (view == YouView.PROFILE) SettingsYouView(rider.settings) else EquipmentScreen(rider.gear)
         }
         else -> {
-            val tabs = when (view) {
-                YouView.CHALLENGES -> listOf(SocialTab.CHALLENGES, SocialTab.STUDIO, SocialTab.CLUBS)
-                YouView.FOLLOWING -> listOf(SocialTab.FOLLOWING)
-                else -> listOf(SocialTab.CIRCLES)
-            }
+            val tabs = listOf(SocialTab.CHALLENGES, SocialTab.STUDIO, SocialTab.CLUBS)
             LaunchedEffect(view) {
                 if (rider.social.state.value.activeTab !in tabs) rider.social.handle(SocialIntent.SelectTab(tabs.first()))
             }
             SocialScreen(
                 controller = rider.social,
                 windowSizeClass = sizeClass,
-                onOpenRide = onOpenRide,
                 onScanQrRequest = onScanQr,
-                onOpenExternalUri = onOpenExternalUri,
-                preferNativeMap = preferNativeMap,
                 tabs = tabs,
-                header = {
-                    YouViewHeader(
-                        view,
-                        onBack = back,
-                        trailing = if (view == YouView.CHALLENGES) null else {
-                            { TextButton(onClick = onScanQr) { Text(daftString("kmp.you.scanQr")) } }
-                        },
-                    )
-                },
+                header = { YouViewHeader(view, onBack = back) },
             )
         }
     }
@@ -172,19 +178,62 @@ internal fun StorageSection(
     }
 }
 
-/** The Feed switch (Capacitor): My feed · Circle feed · Following. */
-internal enum class FeedView(val labelKey: String) { MINE("cfeed.mine"), CIRCLES("cfeed.circles"), FOLLOWING("follow.title") }
-
+/**
+ * The Feed switch: My feed, the circles (named after the one chosen, with a list to choose from) and
+ * Following. Only what the rider has shows; nothing at all without circles and follows.
+ */
 @Composable
-internal fun FeedSwitch(selected: FeedView, onSelect: (FeedView) -> Unit) {
-    val labels = FeedView.entries.associateWith { daftString(it.labelKey) }
-    DaftSegmentedControl(
-        options = FeedView.entries,
-        selected = selected,
-        onSelect = onSelect,
-        labelOf = { labels.getValue(it) },
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+internal fun FeedSwitch(circles: CirclesController) {
+    val list = circles.reading { active() }
+    val follows = circles.reading { followed().isNotEmpty() }
+    if (list.isEmpty() && !follows) return
+    val view = circles.reading { feedView() }
+    val chosen = circles.reading { feedCircle() }
+    val names = mapOf(CirclesController.ALL to daftString("cfeed.all")) + list.associate { it.id to it.name }
+    val labels = mapOf(
+        "mine" to daftString("cfeed.mine"),
+        "circles" to (names[chosen]?.takeIf { chosen != CirclesController.ALL } ?: daftString("cfeed.circles")),
+        "following" to daftString("follow.tabFollowing"),
     )
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DaftSegmentedControl(
+            options = listOfNotNull("mine", "circles".takeIf { list.isNotEmpty() }, "following".takeIf { follows }),
+            selected = view,
+            onSelect = circles::setFeedView,
+            labelOf = { labels.getValue(it) },
+            modifier = Modifier.weight(1f),
+        )
+        if (view == "circles" && list.size > 1) {
+            DaftChipSelect(
+                options = names.keys.toList(),
+                selected = chosen,
+                onSelect = circles::setFeedCircle,
+                labelOf = { names[it].orEmpty() },
+                contentDescription = daftString("cfeed.choose"),
+            )
+        }
+    }
+}
+
+/** On the phone: the rides a paired computer asked to share, each answered once. */
+@Composable
+internal fun ShareRequestsCard(rider: RiderScope) {
+    val waiting by rider.shareRequests.collectAsState()
+    if (waiting.isEmpty()) return
+    val colors = DaftThemeTokens.colors
+    DaftCard(borderColor = colors.accent) {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            Text(daftString("requests.title"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+            waiting.forEach { r ->
+                val to = if (r.audience == "public") daftString("share.audience.public") else rider.circlesUi.circleName(r.circle.orEmpty()).ifBlank { r.circle.orEmpty().take(8) }
+                Text(daftString("share.requestLine", mapOf("to" to to)), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { rider.answerShareRequest(r, yes = true) }) { Text(daftString("share.shareBtn")) }
+                    TextButton(onClick = { rider.answerShareRequest(r, yes = false) }) { Text(daftString("share.decline")) }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -57,6 +57,20 @@ data class CropPreviewState(
  * Raw `.fit` bytes are intentionally kept on [AnalysisController] to preserve
  * structural equality semantics on this state class.
  */
+/** A shared ride's figures, and the thresholds its rider shared with it. */
+class SharedRide(
+    val id: String,
+    val name: String,
+    val sport: String,
+    val day: String,
+    val startMs: Long,
+    val ftp: Double?,
+    val cp: Double?,
+    val wprime: Double?,
+    val lthr: Double?,
+    val runPaceSecPerKm: Double?,
+)
+
 data class AnalysisUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
@@ -67,6 +81,8 @@ data class AnalysisUiState(
     val hasSamples: Boolean = false,
     val hasGps: Boolean = false,
     val hasRawFit: Boolean = false,
+    /** Someone else's ride: nothing to change, rate or choose. */
+    val readOnly: Boolean = false,
     val isRun: Boolean = false,
     val canCrop: Boolean = false,
     /** Cropped here, with the whole recording kept: Undo crop brings it back. */

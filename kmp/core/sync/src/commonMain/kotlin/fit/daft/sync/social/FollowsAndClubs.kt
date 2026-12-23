@@ -12,131 +12,161 @@ import fit.daft.protocol.ProtocolValidation
 import fit.daft.protocol.crypto.CryptoPrimitives
 import fit.daft.protocol.crypto.Nip01
 import fit.daft.storage.vault.VaultKeyValue
+import fit.daft.sync.relay.PeerRelays
 import fit.daft.sync.relay.SharingController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Private NIP-51 (`kind 30000`, `d = daft.fit:follows`) follow list manager.
- * Ported from `src/daft-backend/follows.js`.
+ * Following riders: the rider's follow list, the private notices that make follows mutual
+ * ([ShareCirclesManager.followed]), and the private list that keeps a rider's devices and a fresh
+ * install in step (NIP-51 `kind 30000`, `d = daft.fit:follows`, sealed to the rider). No public
+ * contact list is ever published. Ported from `src/daft-backend/follows.js`.
  */
 class FollowsManager(
     private val storage: VaultKeyValue,
     private val sharing: SharingController,
     private val getSecretKey: () -> ByteArray,
     private val getPubkey: () -> String,
-    private val nowS: () -> Long = { CryptoPrimitives.currentEpochSeconds() },
+    private val circles: ShareCirclesManager,
+    private val peerRelays: PeerRelays? = null,
+    private val nowMs: () -> Long = { CryptoPrimitives.currentEpochSeconds() * 1000L },
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
+    /** One change at a time, so quick follow and unfollow taps keep their order. */
     private val mutex = Mutex()
 
-    fun getList(): FollowList {
-        val raw = storage.getItem(FOLLOWS_KEY) ?: return FollowList(at = 0L)
-        return runCatching {
-            val arr = json.parseToJsonElement(raw)
-            FollowLists.readFollowListValue(arr) ?: FollowList(at = 0L)
-        }.getOrDefault(FollowList(at = 0L))
-    }
+    fun list(): List<Follow> = readFollows(storage, json)
 
-    private fun saveList(list: FollowList) {
-        val encoded = buildJsonObject {
-            put("at", list.at)
-            list.mutual?.let { put("mutual", it) }
-            put(
-                "follows",
-                buildJsonArray {
-                    for (f in list.follows) {
-                        add(
-                            buildJsonObject {
-                                put("pubkey", f.pubkey)
-                                put("label", f.label)
-                                put("addedAt", f.addedAt)
-                            },
-                        )
-                    }
-                },
-            )
-            put("followers", buildJsonObject {})
-        }
-        storage.setItem(FOLLOWS_KEY, json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), encoded))
-    }
+    private fun save(follows: List<Follow>) =
+        storage.setItem(FOLLOWS_KEY, json.encodeToString(follows.take(FollowLists.FOLLOWS_MAX)))
 
-    suspend fun follow(pubkey: String, label: String = ""): FollowList = mutex.withLock {
-        val clean = pubkey.trim().lowercase()
-        require(ProtocolValidation.isPubkeyHex(clean)) { "Invalid 64-character hex pubkey" }
-        val cur = getList()
-        val now = nowS()
-        val nextFollows = if (cur.follows.any { it.pubkey == clean }) {
-            cur.follows.map { if (it.pubkey == clean) it.copy(label = label.ifBlank { it.label }) else it }
-        } else {
-            (cur.follows + Follow(pubkey = clean, label = label.ifBlank { clean.take(12) }, addedAt = now))
-                .take(FollowLists.FOLLOWS_MAX)
-        }
-        val next = cur.copy(at = now, follows = nextFollows)
-        saveList(next)
-        pushLocked(next)
-        next
-    }
+    private fun localAt(): Long = storage.getItem(AT_KEY)?.toDoubleOrNull()?.toLong() ?: 0L
 
-    suspend fun unfollow(pubkey: String): FollowList = mutex.withLock {
-        val clean = pubkey.trim().lowercase()
-        val cur = getList()
-        val next = cur.copy(at = nowS(), follows = cur.follows.filterNot { it.pubkey == clean })
-        saveList(next)
-        pushLocked(next)
-        next
-    }
+    /** Later than the last change, also when the clock was set back. */
+    private fun touch() = storage.setItem(AT_KEY, maxOf(nowMs(), localAt() + 1).toString())
 
-    private suspend fun pushLocked(list: FollowList) {
-        if (sharing.getEndpoints().relays.isEmpty()) return
+    private suspend fun publish() {
+        val list = FollowList(
+            at = localAt().takeIf { it > 0 } ?: nowMs(),
+            mutual = circles.mutualId(),
+            follows = list(),
+            followers = circles.followers(),
+        )
         val sk = getSecretKey()
         val signed = try {
-            FollowLists.signFollowList(list, sk, nowS())
+            FollowLists.signFollowList(list, sk, nowMs() / 1000L)
         } finally {
             sk.fill(0)
         }
         sharing.publishSigned(signed)
-        storage.setItem(AT_KEY, list.at.toString())
     }
 
-    /** Pulls the latest encrypted follow list from relays (`"pulled"` | `"same"`). */
-    suspend fun pull(): String = mutex.withLock {
-        if (sharing.getEndpoints().relays.isEmpty()) return@withLock "same"
-        val pk = getPubkey().lowercase()
-        val filter = buildJsonObject {
-            put("kinds", buildJsonArray { add(JsonPrimitive(FollowLists.FOLLOW_LIST_KIND)) })
-            put("authors", buildJsonArray { add(JsonPrimitive(pk)) })
-            put("#d", buildJsonArray { add(JsonPrimitive(FollowLists.FOLLOW_LIST_D)) })
-        }
-        val events = sharing.query(filter)
-        val sk = getSecretKey()
-        return@withLock try {
-            val remote = events.firstNotNullOfOrNull { ev ->
-                FollowLists.openFollowList(ev, sk, pk)
-            } ?: return@withLock "same"
-            val local = getList()
-            if (remote.at > local.at) {
-                saveList(remote)
-                storage.setItem(AT_KEY, remote.at.toString())
-                "pulled"
+    private fun put(pubkey: String, label: String) {
+        val cur = list()
+        val name = label.trim().take(40)
+        save(
+            if (cur.any { it.pubkey == pubkey }) {
+                cur.map { if (it.pubkey == pubkey && name.isNotEmpty()) it.copy(label = name) else it }
             } else {
-                "same"
-            }
+                cur + Follow(pubkey, name, nowMs())
+            },
+        )
+    }
+
+    /** Follows a rider: kept here, told privately, mutual if they follow back. */
+    suspend fun follow(pubkey: String, label: String = "", relays: List<String> = emptyList()): Unit = mutex.withLock {
+        if (!ProtocolValidation.isPubkeyHex(pubkey) || pubkey == getPubkey()) throw ShareException("Not a rider key")
+        put(pubkey, label)
+        peerRelays?.learn(pubkey, relays)
+        touch()
+        quietly { peerRelays?.refresh() }
+        circles.followed(pubkey)
+        quietly { publish() }
+    }
+
+    /** Unfollows: told privately; the mutual circle gets a new key without them at once. */
+    suspend fun unfollow(pubkey: String): Unit = mutex.withLock {
+        if (!ProtocolValidation.isPubkeyHex(pubkey)) throw ShareException("Not a rider key")
+        save(list().filterNot { it.pubkey == pubkey })
+        touch()
+        circles.unfollowed(pubkey)
+        quietly { publish() }
+    }
+
+    /**
+     * Reads the rider's private list back from the relays. A newer one (another device) replaces the
+     * follows here and brings its mutual circle id and followers; an older or missing one gets this
+     * device's list. Returns "pulled", "pushed" or "same".
+     */
+    suspend fun pull(): String = mutex.withLock {
+        val me = getPubkey()
+        val events = sharing.query(
+            buildJsonObject {
+                put("kinds", buildJsonArray { add(JsonPrimitive(FollowLists.FOLLOW_LIST_KIND)) })
+                put("authors", buildJsonArray { add(JsonPrimitive(me)) })
+                put("#d", buildJsonArray { add(JsonPrimitive(FollowLists.FOLLOW_LIST_D)) })
+            },
+        )
+        val sk = getSecretKey()
+        val newest = try {
+            events.mapNotNull { FollowLists.openFollowList(it, sk, me) }.maxByOrNull { it.at }
         } finally {
             sk.fill(0)
+        }
+        when {
+            newest != null && newest.at > localAt() -> {
+                val kept = list().associateBy { it.pubkey }
+                save(newest.follows.map { f -> kept[f.pubkey]?.copy(label = f.label.ifEmpty { kept.getValue(f.pubkey).label }) ?: f })
+                storage.setItem(AT_KEY, newest.at.toString())
+                newest.mutual?.let { circles.adoptMutual(it) }
+                circles.mergeFollowers(newest.followers)
+                circles.reconcileMutual()
+                "pulled"
+            }
+            newest == null && list().isEmpty() -> "same"
+            newest == null || newest.at < localAt() -> {
+                if (localAt() == 0L) touch()
+                publish()
+                "pushed"
+            }
+            else -> "same"
+        }
+    }
+
+    private suspend fun quietly(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
     companion object {
         const val FOLLOWS_KEY: String = "daftfit:nostr:follows.v1"
         const val AT_KEY: String = "daftfit:share:follows-at.v1"
+
+        /** The stored list. Earlier builds of this app kept `{at, follows}` around it. */
+        fun readFollows(storage: VaultKeyValue, json: Json = Json { ignoreUnknownKeys = true }): List<Follow> {
+            val raw = storage.getItem(FOLLOWS_KEY) ?: return emptyList()
+            return runCatching {
+                val el = json.parseToJsonElement(raw)
+                val follows = if (el is JsonArray) el else el.jsonObject["follows"] ?: JsonArray(emptyList())
+                FollowLists.readFollowListValue(JsonObject(mapOf("at" to JsonPrimitive(1), "follows" to follows)))?.follows
+            }.getOrNull().orEmpty()
+        }
     }
 }
 

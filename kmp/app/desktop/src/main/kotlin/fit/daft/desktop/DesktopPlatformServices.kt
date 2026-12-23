@@ -1,5 +1,7 @@
 package fit.daft.desktop
 
+import fit.daft.sync.social.PhotoUpload
+import fit.daft.app.shared.PostPhoto
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.WindowPlacement
@@ -128,6 +130,24 @@ class DesktopPlatformServices(
                 val square = surface.makeImageSnapshot()
                 checkNotNull(RiderPhoto.toDataUrl { q -> square.encodeToData(EncodedImageFormat.JPEG, q)?.bytes })
             }
+        }
+    }
+
+    override suspend fun pickPhotos(max: Int): List<PhotoUpload> {
+        val files = if (headless) emptyList() else withContext(Dispatchers.Main) {
+            FileDialog(null as Frame?, "Choose photos", FileDialog.LOAD).apply { isMultipleMode = true; isVisible = true }.files.toList()
+        }
+        return withContext(Dispatchers.IO) { files.take(max).mapNotNull { f -> runCatching { shrinkPhoto(f) }.getOrNull() } }
+    }
+
+    private fun shrinkPhoto(file: File): PhotoUpload? {
+        require(file.length() <= MAX_IMPORT_BYTES)
+        val img = Image.makeFromEncoded(file.readBytes())
+        return PostPhoto.shrink(img.width, img.height) { w, h, q ->
+            val surface = Surface.makeRasterN32Premul(w, h)
+            surface.canvas.clear(Color.WHITE)
+            surface.canvas.drawImageRect(img, Rect.makeWH(img.width.toFloat(), img.height.toFloat()), Rect.makeWH(w.toFloat(), h.toFloat()), SamplingMode.MITCHELL, null, true)
+            surface.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, q)?.bytes
         }
     }
 

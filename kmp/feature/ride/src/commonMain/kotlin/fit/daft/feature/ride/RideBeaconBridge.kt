@@ -15,6 +15,18 @@ data class RideBeaconSample(
     val sport: String? = null,
     val lat: Double? = null,
     val lon: Double? = null,
+    val ascentM: Double? = null,
+    val step: RideBeaconStep? = null,
+)
+
+/** Where a planned workout is: interval [i] of [n], [leftSec] to go and what it asks for. */
+data class RideBeaconStep(
+    val i: Int,
+    val n: Int,
+    val leftSec: Int? = null,
+    val power: Double? = null,
+    val cadence: Double? = null,
+    val speedMps: Double? = null,
 )
 
 data class RideBeaconCircle(val id: String, val name: String)

@@ -1,8 +1,6 @@
 package fit.daft.feature.social
 
 import fit.daft.protocol.Proof
-import fit.daft.protocol.RideToShare
-import fit.daft.protocol.SampleToShare
 import fit.daft.protocol.grading.GradeAthlete
 import fit.daft.protocol.grading.GradeRideInput
 
@@ -13,30 +11,6 @@ sealed interface SocialIntent {
     data object Refresh : SocialIntent
     data class SelectTab(val tab: SocialTab) : SocialIntent
     data object DismissStatus : SocialIntent
-
-    // Circles
-    data class SelectCircle(val circleId: String) : SocialIntent
-    data class CreateCircle(val name: String) : SocialIntent
-    data class OpenInvite(val circleId: String) : SocialIntent
-    data object CloseInvite : SocialIntent
-    data class PrepareCircleSharePreview(
-        val circleId: String,
-        val ride: RideToShare,
-        val samples: List<SampleToShare>,
-        val note: String = "",
-    ) : SocialIntent
-    data object ConfirmPublishCircleShare : SocialIntent
-    data object CancelCircleShare : SocialIntent
-    data class PostCircleComment(
-        val circleId: String,
-        val postId: String,
-        val author: String,
-        val text: String,
-    ) : SocialIntent
-
-    // Following
-    data class FollowPeer(val npubOrHex: String, val label: String = "") : SocialIntent
-    data class UnfollowPeer(val pubkey: String) : SocialIntent
 
     // Challenges & Studio
     data class GradeChallengeLocally(

@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import kotlin.test.assertFalse
 import fit.daft.protocol.PairingErrorCode
 import fit.daft.protocol.PairingException
 import fit.daft.feature.settings.ConnectScreen
@@ -220,6 +221,20 @@ class PhoneAndComputerTest {
         assertEquals("Moved on the phone", phone.store.get(DaftStore.STORE_PLAN, "p1").text("name"))
         assertNull(computer.store.get(DaftStore.STORE_PLAN, "p2"))
         assertEquals("conflict", computer.phoneConnection!!.status.value.notices.single().reason)
+
+        // sharing a ride of the phone: the computer only asks, the rider answers on the phone
+        assertNull(computer.circlesUi.shareDraft("ride-1"), "not allowed yet")
+        phone.phoneLink.setScope(grant.id, "share", true)
+        until("the share switch") { "share" in phone.phoneLink.state.value.computers.single().scopes }
+        computer.phoneConnection!!.sync()
+        val draft = assertNotNull(computer.circlesUi.shareDraft("ride-1"))
+        assertTrue(draft.onPhone)
+        assertFalse(assertNotNull(computer.circlesUi.shareDraft("ride-2")).onPhone, "this computer's own ride")
+        computer.circlesUi.share(draft, listOf("public"), emptyMap(), emptyList())
+        until("the request") { phone.shareRequests.value.isNotEmpty() }
+        assertEquals("ride-1" to "public", phone.shareRequests.value.single().let { it.rideId to it.audience })
+        phone.answerShareRequest(phone.shareRequests.value.single(), yes = false)
+        until("the answer") { phone.shareRequests.value.isEmpty() }
 
         // the phone out of reach, then back
         wire.reachable = false

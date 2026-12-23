@@ -170,20 +170,21 @@ object SyncRoomSuites {
             assertEquals(saved, reread)
             assertEquals(true, reread.categories.circle.gps)
             assertEquals(listOf(homeZone), reread.zones)
-            val pubOutcome = posts.sharePublic("r1", ride, samples, settings = settings)
+            val pubOutcome = posts.sharePublic("r1", ride, samples)
             assertNotNull(pubOutcome)
             assertNull(pubOutcome.redacted.summary.avgHrBpm)
             assertTrue(pubOutcome.redacted.samples.all { it["lat"] == null && it["lon"] == null && it["heartRate"] == null })
 
             // Circle post keeps interior points outside privacy zone & trims, strips start (inside Home zone) and end.
-            val circles = ShareCirclesManager(sharing, { id.secretKey.copyOf() }, { id.pubkey }, { settings })
-            val circle = circles.createCircle("Morning Club")
-            val circOutcome = circles.shareRideToCircle(circle.id, "00000000000000000000000000000002", ride, samples, settings = settings)
-            assertNotNull(circOutcome)
-            assertNull(circOutcome.redacted.samples[0]["lat"])
-            assertEquals(48.9, circOutcome.redacted.samples[1]["lat"])
-            assertEquals(48.91, circOutcome.redacted.samples[2]["lat"])
-            assertNull(circOutcome.redacted.samples[3]["lat"])
+            val circles = ShareCirclesManager(sharing, kv, { id.secretKey.copyOf() }, { id.pubkey }, { settings })
+            val circle = circles.create("Morning Club")
+            val redacted = circles.preview(circle.id, ride, samples)
+            assertNotNull(redacted)
+            assertNull(redacted.samples[0]["lat"])
+            assertEquals(48.9, redacted.samples[1]["lat"])
+            assertEquals(48.91, redacted.samples[2]["lat"])
+            assertNull(redacted.samples[3]["lat"])
+            circles.share(circle.id, "r1", ride, samples)
 
             assertEquals(2, published.size)
             sharing.close()
@@ -212,10 +213,18 @@ object SyncRoomSuites {
             sharing.setEndpoints(ShareEndpoints(relays = listOf("wss://relay.example")))
 
             var now = 1_700_000_000_000L
+            val circleInfo = LiveCircleInfo(
+                circle = Circles.newCircleId(),
+                epoch = Circles.newEpochId(),
+                key = Circles.newEpochKey(),
+                members = listOf(id.pubkey),
+            )
             val beacon = LiveBeaconController(
                 sharing = sharing,
                 getSecretKey = { id.secretKey.copyOf() },
                 getSettings = { SharePrivacy.defaultShareSettings() },
+                keyOf = { circleInfo.takeIf { c -> c.circle == it } },
+                categoriesOf = { SharePrivacy.defaultShareSettings().categories.circle },
                 nowMs = { now },
             )
 
@@ -225,13 +234,7 @@ object SyncRoomSuites {
             assertFalse(beacon.tick(now = now, force = true))
             assertEquals(0, published.size)
 
-            val circleInfo = LiveCircleInfo(
-                circle = Circles.newCircleId(),
-                epoch = Circles.newEpochId(),
-                key = Circles.newEpochKey(),
-                members = listOf(id.pubkey),
-            )
-            beacon.start(circleInfo)
+            beacon.start(circleInfo.circle)
             assertTrue(beacon.isActive)
 
             beacon.push(LiveBeaconSample(tMs = now.toDouble(), power = 260.0, hr = 152.0))

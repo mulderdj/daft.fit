@@ -791,11 +791,25 @@ class RideController(
                     speedMps = speedMps,
                     distanceM = distanceM,
                     sport = if (_state.value.activityKind.isRun) "running" else "cycling",
-                    lat = lat,
-                    lon = lon,
+                    // A fix that stopped coming says nothing about where the rider is now.
+                    lat = lat.takeUnless { gps?.lat != null && now - (gps.timestampMs ?: now) > BEACON_FIX_MAX_AGE_MS },
+                    lon = lon.takeUnless { gps?.lat != null && now - (gps.timestampMs ?: now) > BEACON_FIX_MAX_AGE_MS },
+                    ascentM = virtualAscentM,
+                    step = beaconStep(),
                 ),
             )
         }
+    }
+
+    private fun beaconStep(): RideBeaconStep? {
+        val n = _state.value.workout?.intervals?.size?.takeIf { it > 0 && watch.isWorkoutStarted() } ?: return null
+        return RideBeaconStep(
+            i = (watch.intervalIndex + 1).coerceIn(1, n),
+            n = n,
+            leftSec = watch.lapTime.toInt().coerceAtLeast(0),
+            power = _state.value.powerTarget.takeIf { it > 0.0 },
+            cadence = stepNow()?.cadence?.takeIf { it > 0.0 },
+        )
     }
 
     /**
@@ -1399,6 +1413,7 @@ class RideController(
         /** Same key as the web app (`src/activity-kind.js`). */
         const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
         private const val NOTICE_MS = 6_000L
+        private const val BEACON_FIX_MAX_AGE_MS = 10_000L
         const val RIDE_SCREEN_KV_KEY: String = "daft.ride.screen"
         const val RUN_SCREEN_KV_KEY: String = "daft.run.screen"
         const val INDICATOR_KV_PREFIX: String = "daft.ride.indicator."
