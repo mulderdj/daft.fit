@@ -1,5 +1,17 @@
 package fit.daft.feature.ride
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import fit.daft.ui.charts.CourseProfilePoint
 import fit.daft.ui.charts.CourseProfileGraph
 import fit.daft.ui.designsystem.DaftChipSelect
@@ -185,7 +197,7 @@ fun RideScreen(
             .padding(spacing.s2),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        // Header bar: screen tabs, embedded sensor-pill slot, outdoor/beacon/layout controls
+        // Header bar: embedded sensor-pill slot, outdoor/beacon/layout controls
         RideHeaderBar(
             screens = screens,
             selectedIndex = safeIndex,
@@ -269,11 +281,12 @@ fun RideScreen(
 
         noteSlot()
 
-        // Side by side: swipe, or pick one above.
+        // Side by side: swipe for the next.
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { screens.getOrNull(it)?.id ?: it }, pageSpacing = spacing.s2) { page ->
             screens.getOrNull(page)?.let { tileGrid(it, Modifier.fillMaxSize()) }
         }
     }
+        RideScreenHint(pager, screens, Modifier.align(Alignment.TopCenter).padding(top = spacing.s2))
         RideFloatingControls(
             state = state,
             onIntent = onIntent,
@@ -415,7 +428,6 @@ private fun RideHeaderBar(
 ) {
     val spacing = DaftThemeTokens.spacing
     val names = screens.mapIndexed { i, s -> screenLabel(s, i) }
-    val isCompact = windowSizeClass == DaftWindowSizeClass.COMPACT
     val screenSwitcher: @Composable (Modifier) -> Unit = { m ->
         val pick: (Int) -> Unit = { onIntent(RideIntent.SelectScreen(it)) }
         if (screens.size <= MAX_SEGMENTS) {
@@ -433,46 +445,22 @@ private fun RideHeaderBar(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RideWorkoutButton(state, onIntent, Modifier.widthIn(max = 140.dp))
-                screenSwitcher(Modifier.weight(1f))
-                Box(modifier = Modifier.widthIn(max = 200.dp)) { sensorHeaderSlot() }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
                 RideOverflow(state, onIntent, canEdit, fullScreen, onFullScreen, inline = false)
             }
         }
-        isCompact -> {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
-                // Its own 48dp row, so its touch target cannot reach into the row below.
-                // Capacitor order: photo pill and sensors on the left, Edit layout and the look menu on the right.
-                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
-                    RideOverflow(state, onIntent, canEdit, fullScreen, onFullScreen)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s1),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RideWorkoutButton(state, onIntent, Modifier.weight(1f))
-                }
-                screenSwitcher(Modifier.fillMaxWidth())
-            }
-        }
         else -> {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
-                // Its own 48dp row, so its touch target cannot reach into the row below.
-                // Capacitor order: photo pill and sensors on the left, Edit layout and the look menu on the right.
-                Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
-                    RideOverflow(state, onIntent, canEdit, fullScreen, onFullScreen)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    screenSwitcher(Modifier.width(320.dp))
-                    RideWorkoutButton(state, onIntent, Modifier.weight(1f))
-                }
+            // Its own 48dp row, so its touch target cannot reach into the row below.
+            // Capacitor order: photo pill and sensors on the left, Edit layout and the look menu on the right.
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { sensorHeaderSlot() }
+                // A mouse can't swipe, so a wide window keeps the names to click.
+                if (windowSizeClass == DaftWindowSizeClass.EXPANDED && screens.size > 1) screenSwitcher(Modifier.width(320.dp))
+                RideOverflow(state, onIntent, canEdit, fullScreen, onFullScreen)
             }
         }
     }
@@ -498,23 +486,51 @@ private fun RideHeaderBar(
 }
 
 /** The workout name; tap to pick another workout or free ride. */
+/** The screen's name and its place among the others, for a moment while swiping (`hint()` in ride-screens.js). */
 @Composable
-private fun RideWorkoutButton(state: RideUiState, onIntent: (RideIntent) -> Unit, modifier: Modifier = Modifier) {
-    val colors = DaftThemeTokens.colors
-    Box(modifier, contentAlignment = Alignment.CenterStart) {
-    TextButton(
-        onClick = { onIntent(RideIntent.ToggleWorkoutPicker(true)) },
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        Icon(DaftIcons.List, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = state.workout?.meta?.name ?: daftString("kmp.ride.freeRide"),
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+private fun RideScreenHint(pager: PagerState, screens: List<RideScreenConfig>, modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.isScrollInProgress }.collectLatest { moving ->
+            if (moving) {
+                shown = true
+            } else if (shown) {
+                delay(HINT_MS)
+                shown = false
+            }
+        }
     }
+    val colors = DaftThemeTokens.colors
+    val current = pager.currentPage.coerceIn(0, screens.lastIndex)
+    AnimatedVisibility(
+        visible = shown && screens.size > 1,
+        modifier = modifier,
+        enter = fadeIn() + scaleIn(initialScale = 0.95f),
+        exit = fadeOut() + scaleOut(targetScale = 0.95f),
+    ) {
+        Column(
+            Modifier
+                .background(colors.ink, RoundedCornerShape(DaftThemeTokens.radii.medium))
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                screenLabel(screens[current], current),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.bg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 200.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(screens.size) { i ->
+                    Box(Modifier.size(width = if (i == current) 16.dp else 6.dp, height = 6.dp).background(colors.bg.copy(alpha = if (i == current) 1f else 0.5f), CircleShape))
+                }
+            }
+        }
     }
 }
 
@@ -540,6 +556,11 @@ private fun RideOverflow(
     DaftOverflowMenu(
         contentDescription = daftString("kmp.ride.moreRideOptions"),
         items = listOfNotNull(
+            DaftMenuItem(
+                label = "${daftString("tile.workout.name")}: ${state.workout?.meta?.name ?: daftString("kmp.ride.freeRide")}",
+                icon = DaftIcons.List,
+                onClick = { onIntent(RideIntent.ToggleWorkoutPicker(true)) },
+            ),
             // Phone landscape has no room for the icon, so Edit layout stays in the menu there.
             if (inline || onFullScreen == null) null else DaftMenuItem(label = fullLabel, icon = fullIcon, onClick = onFullScreen),
             if (inline || !canEdit) null else DaftMenuItem(label = daftString("layout.editLayout"), icon = DaftIcons.Dashboard, onClick = { onIntent(RideIntent.ToggleLayoutEditor(true)) }),
@@ -810,6 +831,7 @@ private fun metricFaces(id: String, state: RideUiState): List<Face> {
 }
 
 private const val MAX_SEGMENTS = 4
+private const val HINT_MS = 1200L
 /** Slower than this is standing still, not a pace. */
 private const val MIN_PACE_MPS = 0.3
 
