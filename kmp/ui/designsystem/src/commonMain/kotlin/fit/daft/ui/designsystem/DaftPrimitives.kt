@@ -114,8 +114,8 @@ fun DaftSectionHeader(
     ) {
         Text(
             text = title,
-            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
-            color = DaftThemeTokens.colors.muted,
+            style = MaterialTheme.typography.titleMedium,
+            color = DaftThemeTokens.colors.ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -186,9 +186,13 @@ fun DaftMetricTile(
                 style = valueStyle,
                 color = tone?.content ?: colors.ink,
                 maxLines = 1,
-                // The hero number takes the room its tile has.
-                autoSize = if (hero) TextAutoSize.StepBased(minFontSize = 32.sp, maxFontSize = 96.sp, stepSize = 2.sp) else null,
-                modifier = if (hero) Modifier.weight(1f, fill = false) else Modifier,
+                // The hero number takes the room its tile has; the others only shrink when they don't fit.
+                autoSize = if (hero) {
+                    TextAutoSize.StepBased(minFontSize = 32.sp, maxFontSize = 96.sp, stepSize = 2.sp)
+                } else {
+                    TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = valueStyle.fontSize, stepSize = 1.sp)
+                },
+                modifier = Modifier.weight(1f, fill = false),
             )
             if (!unit.isNullOrBlank()) {
                 Text(
@@ -204,7 +208,7 @@ fun DaftMetricTile(
                 text = subtext,
                 style = if (hero) labelStyle else MaterialTheme.typography.bodySmall,
                 color = quiet,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -359,13 +363,17 @@ fun <T> DaftSegmentedControl(
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                val label = labelOf(option)
+                val labelStyle = MaterialTheme.typography.labelMedium
                 Text(
-                    text = labelOf(option),
-                    style = MaterialTheme.typography.labelMedium,
+                    text = label,
+                    style = labelStyle,
                     fontWeight = if (isSelected) FontWeight.Bold else null,
                     color = ink,
-                    // A long label ("Plus recap") wraps to a second line rather than losing its end.
-                    maxLines = 2,
+                    // A long label ("Plus recap") wraps to a second line; a single word shrinks instead of breaking.
+                    maxLines = if (' ' in label) 2 else 1,
+                    softWrap = ' ' in label,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = labelStyle.fontSize, stepSize = 0.5.sp),
                     textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
                 )

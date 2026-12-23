@@ -136,6 +136,8 @@ fun RideScreen(
                     Text(daftString("ride.emptyScreen"), style = MaterialTheme.typography.bodyMedium, color = colors.muted, modifier = Modifier.padding(spacing.s4))
                 }
                 val rows = packIntoRows(shownScreen.tiles, windowSizeClass)
+                // Tiles grow with the text size chosen on the device, so the numbers aren't cut off.
+                val textScale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
                 for (rowTiles in rows) {
                     val maxRows = rowTiles.maxOf { RideTileCatalog.effectiveRows(it, windowSizeClass) }
                     val baseUnit: Dp = when (windowSizeClass) {
@@ -143,7 +145,7 @@ fun RideScreen(
                         DaftWindowSizeClass.MEDIUM -> 74.dp
                         DaftWindowSizeClass.EXPANDED -> 88.dp
                     }
-                    val rowHeight = baseUnit * maxRows + spacing.s2 * (maxRows - 1).coerceAtLeast(0)
+                    val rowHeight = baseUnit * textScale * maxRows + spacing.s2 * (maxRows - 1).coerceAtLeast(0)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

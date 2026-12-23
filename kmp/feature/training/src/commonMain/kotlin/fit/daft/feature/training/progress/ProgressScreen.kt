@@ -1,5 +1,8 @@
 package fit.daft.feature.training.progress
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import kotlin.math.abs
 import fit.daft.ui.designsystem.icons.DaftIcons
 import androidx.compose.runtime.collectAsState
@@ -110,7 +113,7 @@ fun ProgressScreen(
             FilledTonalButton(
                 onClick = { onIntent(ProgressIntent.OpenWellnessDialog) },
             ) {
-                Text(daftString("kmp.training.logWellness"), color = colors.ink)
+                Text(daftString("kmp.training.logWellness"), color = colors.ink, textAlign = TextAlign.Center, maxLines = 2, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize))
             }
             }
         }
