@@ -122,8 +122,11 @@ data class AnalysisUiState(
     val aiNotes: List<AiNote> = emptyList(),
     val bikes: List<Bike> = emptyList(),
     val shoes: List<Shoe> = emptyList(),
+    /** Chosen for this ride: an id, `none`, or null for the default of its day ([defaultBike], [defaultShoe]). */
     val assignedBikeId: String? = null,
     val assignedShoeId: String? = null,
+    val defaultBike: String? = null,
+    val defaultShoe: String? = null,
     val crop: CropPreviewState = CropPreviewState(),
     val exportFileName: String = "",
     val deleted: Boolean = false,

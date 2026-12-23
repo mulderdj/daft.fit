@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.settings.EquipmentScreen
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fit.daft.feature.settings.SettingsYouView
-import fit.daft.feature.settings.YouSettingsView
 import fit.daft.feature.social.SocialIntent
 import fit.daft.feature.social.SocialScreen
 import fit.daft.feature.social.SocialTab
@@ -95,10 +95,7 @@ internal fun YouPane(
         ) {
             YouViewHeader(view, onBack = back)
             if (view == YouView.PROFILE) riders.find(rider.riderId)?.let { RiderCard(it, riderMessage, riderActions) }
-            SettingsYouView(
-                controller = rider.settings,
-                view = if (view == YouView.PROFILE) YouSettingsView.PROFILE else YouSettingsView.EQUIPMENT,
-            )
+            if (view == YouView.PROFILE) SettingsYouView(rider.settings) else EquipmentScreen(rider.gear)
         }
         else -> {
             val tabs = when (view) {

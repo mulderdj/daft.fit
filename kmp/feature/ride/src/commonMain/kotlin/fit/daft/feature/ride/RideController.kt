@@ -114,6 +114,8 @@ class RideController(
     cp: Double? = null,
     /** The rider took over a test's result: a new FTP, or CP and W′ for W′bal. */
     private val onTestResult: (ftp: Double?, cp: Double?, wprime: Double?) -> Unit = { _, _, _ -> },
+    /** A ride was recorded: its activity id. */
+    private val onRideSaved: suspend (activityId: String) -> Unit = {},
     riderBikeMassKg: Double = 85.0,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
     private val clockMs: () -> Long = { 0L },
@@ -984,7 +986,7 @@ class RideController(
             id = activityId,
             start = startMs,
             name = finalName,
-            workoutId = if (workoutRan) activeWorkout?.meta?.name else null,
+            workoutId = if (workoutRan) activeWorkout?.let { it.id ?: it.meta.name } else null,
             ftp = _state.value.ftp,
             weight = _state.value.weightKg,
             distance = virtualDistanceM.takeIf { it > 0.0 },
@@ -1030,6 +1032,7 @@ class RideController(
                     lastSavedActivityId = activityId,
                 )
             }
+            scope.launch { onRideSaved(activityId) }
             activityId
         } catch (t: Throwable) {
             _state.update { it.copy(errorMessage = "Failed to save ride: ${t.message}", showFinishDialog = false) }

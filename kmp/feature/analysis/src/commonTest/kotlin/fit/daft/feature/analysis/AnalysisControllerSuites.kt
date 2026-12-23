@@ -1,5 +1,6 @@
 package fit.daft.feature.analysis
 
+import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.fit.FitActivityInput
 import fit.daft.fit.FitActivityItem
 import fit.daft.fit.FitCrc
@@ -387,7 +388,7 @@ object AnalysisControllerSuites {
         assertEquals("Felt great on the final climb.", s.riderNotes)
         assertEquals(aiNotes, s.aiNotes, "Saving rider notes must never erase or modify AI notes")
         assertEquals("bike_2", s.assignedBikeId)
-        assertEquals("bike_2", s.summary?.bikeId)
+        assertEquals("bike_2", RoomTrainingHistoryRepository(store).chosenGear(RoomTrainingHistoryRepository.BIKE)["ride_notes_1"])
 
         // Shoe reassignment test on a running summary
         val runSummary = RideSummary(
@@ -405,7 +406,6 @@ object AnalysisControllerSuites {
         val checkRun = AnalysisController(store, kv, tz)
         checkRun.load("run_gear_1")
         assertEquals("shoe_1", checkRun.state.value.assignedShoeId)
-        assertEquals("shoe_1", checkRun.state.value.summary?.shoeId)
     }
 
     /**

@@ -1,5 +1,6 @@
 package fit.daft.storage.db
 
+import fit.daft.training.history.Gear
 import fit.daft.training.history.KeyValueStore
 import fit.daft.training.history.TrainingHistoryRepository
 import fit.daft.training.model.Bike
@@ -58,10 +59,31 @@ class RoomTrainingHistoryRepository(
         store.read(DaftStore.STORE_WELLNESS).mapNotNull(StoredRows::wellness)
 
     override suspend fun bikes(): List<Bike> =
-        store.read(DaftStore.STORE_BIKES).map { json.decodeFromJsonElement(Bike.serializer(), it) }
+        store.read(DaftStore.STORE_BIKES).map { Gear.healed(json.decodeFromJsonElement(Bike.serializer(), it)) }
 
     override suspend fun shoes(): List<Shoe> =
-        store.read(DaftStore.STORE_SHOES).map { json.decodeFromJsonElement(Shoe.serializer(), it) }
+        store.read(DaftStore.STORE_SHOES).map { Gear.healed(json.decodeFromJsonElement(Shoe.serializer(), it)) }
+
+    /**
+     * The bike ([BIKE]) or shoes ([SHOE]) the rider chose for an activity, by its id: gear id or `none`.
+     * Earlier KMP versions kept the choice on the activity itself.
+     */
+    suspend fun chosenGear(kind: String): Map<String, String> {
+        val out = HashMap<String, String>()
+        for (s in ownSummaries() + externalRides()) (if (kind == BIKE) s.bikeId else s.shoeId)?.let { out[s.id] = it }
+        for (r in store.read(DaftStore.STORE_RIDE_RATINGS)) {
+            val id = (r["id"] as? JsonPrimitive)?.contentOrNull ?: continue
+            val chosen = r[kind] as? JsonPrimitive ?: continue
+            chosen.contentOrNull?.takeIf { it.isNotEmpty() }?.let { out[id] = it } ?: out.remove(id)
+        }
+        return out
+    }
+
+    /** Changes fields of the rider's own notes on an activity, and leaves the others. */
+    suspend fun putRating(id: String, fields: Map<String, JsonPrimitive>) {
+        val old = store.get(DaftStore.STORE_RIDE_RATINGS, id) ?: JsonObject(emptyMap())
+        store.put(DaftStore.STORE_RIDE_RATINGS, JsonObject(old + fields + ("id" to JsonPrimitive(id))))
+    }
 
     override suspend fun saveSummary(summary: RideSummary) {
         store.put(DaftStore.STORE_RIDE_SUMMARIES, json.encodeToJsonElement(RideSummary.serializer(), summary).jsonObject)
@@ -99,6 +121,13 @@ class RoomTrainingHistoryRepository(
 
     override suspend fun saveShoe(shoe: Shoe) {
         store.put(DaftStore.STORE_SHOES, json.encodeToJsonElement(Shoe.serializer(), shoe).jsonObject)
+    }
+
+    companion object {
+        /** Fields of a ride-ratings row that keep the chosen gear, and the value for "no bike" or "no shoe". */
+        const val BIKE: String = "bikeId"
+        const val SHOE: String = "shoeId"
+        const val NO_GEAR: String = "none"
     }
 }
 

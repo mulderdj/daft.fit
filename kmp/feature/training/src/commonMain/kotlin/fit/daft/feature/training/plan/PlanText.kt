@@ -1,34 +1,11 @@
 package fit.daft.feature.training.plan
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import fit.daft.ui.designsystem.DaftDateField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import fit.daft.domain.date.LocalDates
-import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftUnits
-import fit.daft.ui.designsystem.icons.DaftIcons
 import fit.daft.ui.designsystem.i18n.daftString
 import kotlin.math.roundToInt
 import kotlinx.datetime.LocalDate
@@ -106,39 +83,13 @@ internal fun distanceText(meters: Double, units: DaftUnits): String {
 internal fun climbText(meters: Double, units: DaftUnits): String = "↑ ${units.ofHeight(meters).roundToInt()} ${units.height}"
 
 /** A labelled date that opens the calendar picker. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DateField(label: String, day: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    val names = rememberDayNames()
-    val shown = names.day(day)
-    var open by remember { mutableStateOf(false) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.Start) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.muted)
-        OutlinedButton(
-            onClick = { open = true },
-            shape = shape,
-            border = BorderStroke(1.dp, colors.borderControl),
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $shown" },
-        ) {
-            Icon(DaftIcons.CalendarMonth, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
-            Text(" $shown", color = colors.ink, maxLines = 1)
-        }
-    }
-    if (open) {
-        val picker = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(day).toEpochDays().toLong() * DAY_MS)
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    open = false
-                    picker.selectedDateMillis?.let { onPick(LocalDate.fromEpochDays((it / DAY_MS).toInt()).toString()) }
-                }) { Text(daftString("kmp.common.ok")) }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(daftString("common.cancel")) } },
-        ) { DatePicker(state = picker) }
-    }
+    DaftDateField(
+        label = label,
+        shown = rememberDayNames().day(day),
+        epochDay = LocalDate.parse(day).toEpochDays().toLong(),
+        onPick = { onPick(LocalDate.fromEpochDays(it.toInt()).toString()) },
+        modifier = modifier,
+    )
 }
-
-private const val DAY_MS: Long = 86_400_000L

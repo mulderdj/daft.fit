@@ -2,12 +2,10 @@ package fit.daft.feature.settings
 
 import fit.daft.domain.fuelling.Fuelling
 import fit.daft.domain.partner.PartnerMode
-import kotlin.math.roundToInt
 import fit.daft.sync.background.NotifyStore
 import fit.daft.ui.designsystem.DaftUnits
 import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.ai.coach.CoachContract
-import fit.daft.protocol.PrivacyZone
 import fit.daft.protocol.Proof
 import fit.daft.protocol.ProtocolValidation
 import fit.daft.protocol.ShareEndpoints
@@ -21,16 +19,12 @@ import fit.daft.storage.db.ReplicaDatabaseManager
 import fit.daft.storage.vault.ConnectorVault
 import fit.daft.storage.vault.VaultKeyValue
 import fit.daft.sync.background.BackgroundSettingsStore
-import fit.daft.sync.background.BgSettings
 import fit.daft.sync.identity.DaftIdentityManager
 import fit.daft.sync.phonelink.PhoneGrantStore
-import fit.daft.sync.phonelink.SignConfirmationPreview
 import fit.daft.sync.phonelink.SignRequest
 import fit.daft.sync.phonelink.SignRequestOutcome
 import fit.daft.sync.phonelink.SignRequestProcessor
 import fit.daft.sync.relay.SharingController
-import fit.daft.training.model.Bike
-import fit.daft.training.model.Shoe
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
@@ -44,8 +38,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -156,9 +148,6 @@ class SettingsController(
             twoWayPlanSync = intervalsTwoWay,
         )
 
-        val bikes = store.getAll(DaftStore.STORE_BIKES).mapNotNull { runCatching { json.decodeFromJsonElement(Bike.serializer(), it) }.getOrNull() }
-        val shoes = store.getAll(DaftStore.STORE_SHOES).mapNotNull { runCatching { json.decodeFromJsonElement(Shoe.serializer(), it) }.getOrNull() }
-
         val profile = RiderProfileState(
             riderId = riderId,
             availableRiders = availableRiders,
@@ -229,8 +218,6 @@ class SettingsController(
                 bgSettings = bg,
                 notificationsEnabled = notifications,
                 profile = profile,
-                bikes = bikes,
-                shoes = shoes,
                 rideBehaviour = rideBehaviour,
                 locale = savedLocale,
                 themeMode = savedTheme,
@@ -347,14 +334,6 @@ class SettingsController(
             }
 
             is SettingsIntent.SaveProfile -> saveProfile(intent.profile)
-            is SettingsIntent.OpenGearEditor -> openGearEditor(intent.isBike, intent.editingId)
-            SettingsIntent.DismissGearEditor -> _state.update { it.copy(gearEditor = GearEditorState()) }
-            is SettingsIntent.UpdateGearEditor -> _state.update { it.copy(gearEditor = intent.transform(it.gearEditor)) }
-            SettingsIntent.SaveGearItem -> saveGearItem()
-            is SettingsIntent.DeleteBike -> deleteBike(intent.id)
-            is SettingsIntent.DeleteShoe -> deleteShoe(intent.id)
-            is SettingsIntent.SetDefaultBike -> setDefaultBike(intent.id)
-            is SettingsIntent.SetDefaultShoe -> setDefaultShoe(intent.id)
             is SettingsIntent.UpdateRideBehaviour -> saveRideBehaviour(intent.behaviour)
             is SettingsIntent.SelectLocale -> selectLocale(intent.locale)
             is SettingsIntent.SelectThemeMode -> {
@@ -637,112 +616,6 @@ class SettingsController(
 
     private suspend fun kvPutOrDelete(key: String, value: Int?) {
         if (value != null) store.kvPut(key, value.toString()) else store.kvDelete(key)
-    }
-
-    private fun openGearEditor(isBike: Boolean, editingId: String?) {
-        val editor = if (isBike) {
-            val existing = editingId?.let { id -> _state.value.bikes.firstOrNull { it.id == id } }
-            GearEditorState(
-                isOpen = true,
-                isBike = true,
-                editingId = existing?.id,
-                name = existing?.name.orEmpty(),
-                subtitle = existing?.type ?: "road",
-                isDefault = existing?.isDefault ?: _state.value.bikes.isEmpty(),
-                serviceIntervalKm = existing?.serviceKm?.let { units.ofKm(it).roundToInt().toString() } ?: if (units == DaftUnits.IMPERIAL) "2000" else "3000",
-            )
-        } else {
-            val existing = editingId?.let { id -> _state.value.shoes.firstOrNull { it.id == id } }
-            GearEditorState(
-                isOpen = true,
-                isBike = false,
-                editingId = existing?.id,
-                name = existing?.name.orEmpty(),
-                subtitle = existing?.brand.orEmpty(),
-                isDefault = existing?.isDefault ?: _state.value.shoes.isEmpty(),
-                serviceIntervalKm = existing?.let { units.ofMeters(it.retireMeters).roundToInt().toString() } ?: if (units == DaftUnits.IMPERIAL) "450" else "700",
-            )
-        }
-        _state.update { it.copy(gearEditor = editor) }
-    }
-
-    private suspend fun saveGearItem() {
-        val ed = _state.value.gearEditor
-        val cleanName = ed.name.trim()
-        if (cleanName.isEmpty()) {
-            _state.update { it.copy(errorMessage = "Enter a name for the gear item") }
-            return
-        }
-        val now = CryptoPrimitives.currentEpochSeconds() * 1000L
-        if (ed.isBike) {
-            val id = ed.editingId ?: "bike_${now}_${_state.value.bikes.size + 1}"
-            val km = ed.serviceIntervalKm.toDoubleOrNull()?.takeIf { it > 0.0 }?.let(units::toKm)
-            val current = _state.value.bikes
-            val nextBike = Bike(
-                id = id,
-                name = cleanName,
-                type = ed.subtitle.trim().ifBlank { "road" },
-                isDefault = ed.isDefault,
-                serviceKm = km,
-                updatedAt = now,
-            )
-            if (ed.isDefault) {
-                current.filter { it.id != id && it.isDefault }.forEach { other ->
-                    store.put(DaftStore.STORE_BIKES, json.encodeToJsonElement(other.copy(isDefault = false)).jsonObject)
-                }
-            }
-            store.put(DaftStore.STORE_BIKES, json.encodeToJsonElement(nextBike).jsonObject)
-            val refreshed = store.getAll(DaftStore.STORE_BIKES).mapNotNull { runCatching { json.decodeFromJsonElement(Bike.serializer(), it) }.getOrNull() }
-            _state.update { it.copy(bikes = refreshed, gearEditor = GearEditorState(), statusMessage = "Bike saved") }
-        } else {
-            val id = ed.editingId ?: "shoe_${now}_${_state.value.shoes.size + 1}"
-            val retireM = (ed.serviceIntervalKm.toDoubleOrNull()?.takeIf { it > 0.0 }?.let(units::toKm) ?: 700.0) * 1000.0
-            val current = _state.value.shoes
-            val nextShoe = Shoe(
-                id = id,
-                name = cleanName,
-                brand = ed.subtitle.trim().ifBlank { null },
-                retireMeters = retireM,
-                isDefault = ed.isDefault,
-                updatedAt = now,
-            )
-            if (ed.isDefault) {
-                current.filter { it.id != id && it.isDefault }.forEach { other ->
-                    store.put(DaftStore.STORE_SHOES, json.encodeToJsonElement(other.copy(isDefault = false)).jsonObject)
-                }
-            }
-            store.put(DaftStore.STORE_SHOES, json.encodeToJsonElement(nextShoe).jsonObject)
-            val refreshed = store.getAll(DaftStore.STORE_SHOES).mapNotNull { runCatching { json.decodeFromJsonElement(Shoe.serializer(), it) }.getOrNull() }
-            _state.update { it.copy(shoes = refreshed, gearEditor = GearEditorState(), statusMessage = "Shoe saved") }
-        }
-    }
-
-    private suspend fun deleteBike(id: String) {
-        store.remove(DaftStore.STORE_BIKES, id)
-        val refreshed = store.getAll(DaftStore.STORE_BIKES).mapNotNull { runCatching { json.decodeFromJsonElement(Bike.serializer(), it) }.getOrNull() }
-        _state.update { it.copy(bikes = refreshed, statusMessage = "Bike deleted") }
-    }
-
-    private suspend fun deleteShoe(id: String) {
-        store.remove(DaftStore.STORE_SHOES, id)
-        val refreshed = store.getAll(DaftStore.STORE_SHOES).mapNotNull { runCatching { json.decodeFromJsonElement(Shoe.serializer(), it) }.getOrNull() }
-        _state.update { it.copy(shoes = refreshed, statusMessage = "Shoe deleted") }
-    }
-
-    private suspend fun setDefaultBike(id: String) {
-        _state.value.bikes.forEach { b ->
-            store.put(DaftStore.STORE_BIKES, json.encodeToJsonElement(b.copy(isDefault = b.id == id)).jsonObject)
-        }
-        val refreshed = store.getAll(DaftStore.STORE_BIKES).mapNotNull { runCatching { json.decodeFromJsonElement(Bike.serializer(), it) }.getOrNull() }
-        _state.update { it.copy(bikes = refreshed) }
-    }
-
-    private suspend fun setDefaultShoe(id: String) {
-        _state.value.shoes.forEach { s ->
-            store.put(DaftStore.STORE_SHOES, json.encodeToJsonElement(s.copy(isDefault = s.id == id)).jsonObject)
-        }
-        val refreshed = store.getAll(DaftStore.STORE_SHOES).mapNotNull { runCatching { json.decodeFromJsonElement(Shoe.serializer(), it) }.getOrNull() }
-        _state.update { it.copy(shoes = refreshed) }
     }
 
     /** Mirrors the rider's share settings (edited in the You tab's Privacy editor) without a status message. */

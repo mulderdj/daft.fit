@@ -1,13 +1,11 @@
 package fit.daft.feature.settings
 
-import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,7 +38,6 @@ import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftFilterChips
 import fit.daft.ui.designsystem.DaftSwitchRow
 import fit.daft.ui.designsystem.i18n.daftString
-import fit.daft.ui.designsystem.DaftPillToggle
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.icons.DaftIcons
 
@@ -246,112 +243,6 @@ fun AiGrantRevealDialogContent(
                     ) {
                         Text(daftString("kmp.settings.createGrant"))
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun GearEditorDialog(
-    editor: GearEditorState,
-    onUpdate: ((GearEditorState) -> GearEditorState) -> Unit,
-    onSave: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        GearEditorDialogContent(editor = editor, onUpdate = onUpdate, onSave = onSave, onDismiss = onDismiss)
-    }
-}
-
-@Composable
-fun GearEditorDialogContent(
-    editor: GearEditorState,
-    onUpdate: ((GearEditorState) -> GearEditorState) -> Unit,
-    onSave: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    val kindLabel = if (editor.isBike) "Bike" else "Shoes"
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = colors.surface,
-        shape = shape,
-        border = BorderStroke(1.dp, colors.borderControl),
-    ) {
-        Column(
-            modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
-        ) {
-            Text(
-                text = if (editor.editingId == null) "Add $kindLabel" else "Edit $kindLabel",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink,
-            )
-            OutlinedTextField(
-                value = editor.name,
-                onValueChange = { v -> onUpdate { it.copy(name = v) } },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(daftString("workouts.name")) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = colors.ink,
-                    unfocusedTextColor = colors.ink,
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.borderControl,
-                ),
-            )
-            OutlinedTextField(
-                value = editor.subtitle,
-                onValueChange = { v -> onUpdate { it.copy(subtitle = v) } },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(if (editor.isBike) "Type (road, gravel, mtb, trainer)" else "Brand") },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = colors.ink,
-                    unfocusedTextColor = colors.ink,
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.borderControl,
-                ),
-            )
-            OutlinedTextField(
-                value = editor.serviceIntervalKm,
-                onValueChange = { v -> onUpdate { it.copy(serviceIntervalKm = v) } },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(if (editor.isBike) daftString("kmp.settings.serviceIntervalKm", mapOf("unit" to LocalDaftUnits.current.distance)) else daftString("kmp.settings.retireDistanceKm", mapOf("unit" to LocalDaftUnits.current.distance))) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = colors.ink,
-                    unfocusedTextColor = colors.ink,
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.borderControl,
-                ),
-            )
-            DaftPillToggle(
-                label = if (editor.isDefault) "Default $kindLabel" else daftString("kmp.settings.setAsDefault"),
-                selected = editor.isDefault,
-                onClick = { onUpdate { it.copy(isDefault = !it.isDefault) } },
-                icon = DaftIcons.Check,
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
-                ) {
-                    Text(daftString("common.cancel"), color = colors.ink)
-                }
-                Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
-                Button(
-                    onClick = onSave,
-                    enabled = editor.name.isNotBlank(),
-                    shape = shape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
-                ) {
-                    Text(daftString("common.save"))
                 }
             }
         }

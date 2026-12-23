@@ -1,5 +1,7 @@
 package fit.daft.feature.analysis
 
+import fit.daft.training.history.Gear
+import fit.daft.storage.db.RoomTrainingHistoryRepository
 import kotlinx.serialization.json.JsonElement
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.storage.backup.TaggedValue
@@ -18,10 +20,8 @@ import fit.daft.training.history.KeyValueStore
 import fit.daft.training.history.Merge
 import fit.daft.training.history.RiderModel
 import fit.daft.training.history.Summary
-import fit.daft.training.model.Bike
 import fit.daft.training.model.RideSample
 import fit.daft.training.model.RideSummary
-import fit.daft.training.model.Shoe
 import fit.daft.storage.db.DaftStore
 import fit.daft.ui.charts.ChartCursorState
 import fit.daft.ui.charts.ChartMath
@@ -76,6 +76,11 @@ class AnalysisController(
 
     val cursorState: ChartCursorState = ChartCursorState()
     val viewportState: ChartViewportState = ChartViewportState()
+
+    private val history = RoomTrainingHistoryRepository(store)
+
+    /** The rider chose other gear for a ride: its totals and the Feed count again. */
+    var onGearChanged: suspend () -> Unit = {}
 
     /**
      * Gets the .fit of a Garmin or intervals.icu activity that was imported without it,
@@ -219,8 +224,12 @@ class AnalysisController(
             val (related, allSummaries) = relatedAndHistory(rideId, ownSummaries)
             cachedAllSummaries = allSummaries
 
-            val bikes = store.getAll(DaftStore.STORE_BIKES).mapNotNull { runCatching { json.decodeFromJsonElement(Bike.serializer(), it) }.getOrNull() }
-            val shoes = store.getAll(DaftStore.STORE_SHOES).mapNotNull { runCatching { json.decodeFromJsonElement(Shoe.serializer(), it) }.getOrNull() }
+            val bikes = history.bikes()
+            val shoes = history.shoes()
+            val chosenBike = chosenGear(RoomTrainingHistoryRepository.BIKE, rideId, summary)
+            val chosenShoe = chosenGear(RoomTrainingHistoryRepository.SHOE, rideId, summary)
+            val defaultBike = Gear.bikeOf(summary, bikes)?.name
+            val defaultShoe = Gear.shoeOf(summary, shoes)?.name
 
             val ratingObj = store.get(DaftStore.STORE_RIDE_RATINGS, rideId)
             val savedRpe = ratingObj?.get("rpe")?.jsonPrimitive?.intOrNull ?: summary.rpe
@@ -315,8 +324,10 @@ class AnalysisController(
                     aiNotes = summary.aiNotes,
                     bikes = bikes,
                     shoes = shoes,
-                    assignedBikeId = summary.bikeId,
-                    assignedShoeId = summary.shoeId,
+                    assignedBikeId = chosenBike,
+                    defaultBike = defaultBike,
+                    assignedShoeId = chosenShoe,
+                    defaultShoe = defaultShoe,
                     exportFileName = exportFileName,
                     statusMessage = when {
                         rawFitBytes != null -> null
@@ -488,8 +499,10 @@ class AnalysisController(
                 aiNotes = summary.aiNotes,
                 bikes = bikes,
                 shoes = shoes,
-                assignedBikeId = summary.bikeId,
-                assignedShoeId = summary.shoeId,
+                assignedBikeId = chosenBike,
+                    defaultBike = defaultBike,
+                assignedShoeId = chosenShoe,
+                    defaultShoe = defaultShoe,
                 exportFileName = exportFileName,
             )
         } catch (t: Throwable) {
@@ -626,11 +639,7 @@ class AnalysisController(
         val clampedRpe = rpe?.coerceIn(1, 10)
         val clampedFeel = feelRating?.coerceIn(1, 5)
 
-        val ratingFields = LinkedHashMap<String, JsonPrimitive>()
-        ratingFields["id"] = JsonPrimitive(rideId)
-        if (clampedRpe != null) ratingFields["rpe"] = JsonPrimitive(clampedRpe)
-        if (clampedFeel != null) ratingFields["rating"] = JsonPrimitive(clampedFeel)
-        store.put(DaftStore.STORE_RIDE_RATINGS, JsonObject(ratingFields))
+        history.putRating(rideId, mapOf("rpe" to JsonPrimitive(clampedRpe), "rating" to JsonPrimitive(clampedFeel)))
 
         val storeName = if (cur.isExternal) DaftStore.STORE_EXTERNAL_RIDES else DaftStore.STORE_RIDE_SUMMARIES
         var updatedSummary: RideSummary? = null
@@ -676,31 +685,29 @@ class AnalysisController(
         }
     }
 
+    /** The gear chosen for the ride or for a copy merged into it: an id, `none`, or null for the default of the day. */
+    private suspend fun chosenGear(kind: String, rideId: String, summary: RideSummary?): String? {
+        val chosen = history.chosenGear(kind)
+        return (listOf(rideId) + summary?.mergedIds.orEmpty()).firstNotNullOfOrNull { chosen[it] }
+    }
+
     private suspend fun assignGear(bikeId: String? = null, shoeId: String? = null, updateBike: Boolean) {
         val cur = _state.value
         val rideId = cur.rideId
         if (rideId.isBlank()) return
-        val storeName = if (cur.isExternal) DaftStore.STORE_EXTERNAL_RIDES else DaftStore.STORE_RIDE_SUMMARIES
-        var updatedSummary: RideSummary? = null
-        store.change(storeName, rideId) { existing ->
-            val base = existing?.let { decodeSummary(it) } ?: cur.summary ?: return@change null
-            val next = if (updateBike) {
-                base.copy(bikeId = bikeId)
-            } else {
-                base.copy(shoeId = shoeId)
-            }
-            updatedSummary = next
-            encodeSummary(next)
-        }
-
+        val kind = if (updateBike) RoomTrainingHistoryRepository.BIKE else RoomTrainingHistoryRepository.SHOE
+        val value = if (updateBike) bikeId else shoeId
+        // Back to the default: a choice made on a merged copy goes too.
+        val ids = if (value == null) listOf(rideId) + cur.summary?.mergedIds.orEmpty() else listOf(rideId)
+        ids.distinct().forEach { history.putRating(it, mapOf(kind to JsonPrimitive(value))) }
         _state.update {
             it.copy(
                 assignedBikeId = if (updateBike) bikeId else it.assignedBikeId,
                 assignedShoeId = if (!updateBike) shoeId else it.assignedShoeId,
-                summary = updatedSummary ?: it.summary,
                 statusMessage = "Gear updated",
             )
         }
+        onGearChanged()
     }
 
     private fun openCropDialog() {

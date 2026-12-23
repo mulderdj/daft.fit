@@ -37,7 +37,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +76,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import fit.daft.protocol.PrivacyZone
 import fit.daft.sync.background.BgSettings
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftEmptyState
@@ -193,14 +191,6 @@ fun SettingsContent(
                     onIntent(SettingsIntent.DismissCreateAiGrantDialog)
                 }
             },
-        )
-    }
-    if (state.gearEditor.isOpen) {
-        GearEditorDialog(
-            editor = state.gearEditor,
-            onUpdate = { onIntent(SettingsIntent.UpdateGearEditor(it)) },
-            onSave = { onIntent(SettingsIntent.SaveGearItem) },
-            onDismiss = { onIntent(SettingsIntent.DismissGearEditor) },
         )
     }
     state.confirmForgetPhoneId?.let { phoneId ->
@@ -1149,25 +1139,23 @@ private fun SharingAndBackgroundSection(
 }
 
 /**
- * The rider views that sit under You in the Capacitor app (Profile & Thresholds, Equipment, Athletes on
- * this device). Their state lives in [SettingsController], so the You page renders them from here.
+ * Profile & Thresholds, a rider view that sits under You in the Capacitor app. Its state lives in
+ * [SettingsController], so the You page renders it from here.
  */
 @Composable
 fun SettingsYouView(
     controller: SettingsController,
-    view: YouSettingsView,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsState()
     val scope = rememberCoroutineScope()
-    SettingsYouViewContent(state, view, { controller.dispatch(it, scope) }, modifier)
+    SettingsYouViewContent(state, { controller.dispatch(it, scope) }, modifier)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsYouViewContent(
     state: SettingsUiState,
-    view: YouSettingsView,
     onIntent: (SettingsIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1179,19 +1167,8 @@ fun SettingsYouViewContent(
     val shownWeight = ((units.ofKg(state.profile.weightKg) * 10).roundToInt() / 10.0).toString()
     var weightText by remember(shownWeight) { mutableStateOf(shownWeight) }
 
-
-    if (state.gearEditor.isOpen) {
-        GearEditorDialog(
-            editor = state.gearEditor,
-            onUpdate = { onIntent(SettingsIntent.UpdateGearEditor(it)) },
-            onSave = { onIntent(SettingsIntent.SaveGearItem) },
-            onDismiss = { onIntent(SettingsIntent.DismissGearEditor) },
-        )
-    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
         SettingsStatusBanner(state, onIntent)
-        when (view) {
-            YouSettingsView.PROFILE -> {
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(daftString("rider.athleteMetrics"))
@@ -1222,75 +1199,6 @@ fun SettingsYouViewContent(
         }
     }
     ThresholdsCard(state.profile) { onIntent(SettingsIntent.SaveProfile(it)) }
-            }
-            YouSettingsView.EQUIPMENT -> {
-    DaftCard {
-        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            DaftSectionHeader(
-                title = daftString("kmp.settings.bikesShoes"),
-                trailing = {
-                    val addLabel = daftString("bikes.add")
-                    val addGear = daftString("kmp.settings.addGear")
-                    DaftOverflowMenu(
-                        items = listOf(
-                            DaftMenuItem(daftString("bikes.addBike"), icon = DaftIcons.Add) { onIntent(SettingsIntent.OpenGearEditor(isBike = true)) },
-                            DaftMenuItem(daftString("shoes.addShoe"), icon = DaftIcons.Add) { onIntent(SettingsIntent.OpenGearEditor(isBike = false)) },
-                        ),
-                        contentDescription = addGear,
-                        anchor = { open ->
-                            TextButton(onClick = open, modifier = Modifier.heightIn(min = 48.dp).daftFocusRing().semantics { contentDescription = addGear }) {
-                                Icon(DaftIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(addLabel)
-                            }
-                        },
-                    )
-                },
-            )
-            state.bikes.forEach { bike ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f).clickable { onIntent(SettingsIntent.OpenGearEditor(true, bike.id)) }) {
-                        Text(
-                            text = if (bike.isDefault) daftString("kmp.settings.defaultSuffix", mapOf("name" to bike.name)) else bike.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.ink,
-                        )
-                        Text(
-                            text = daftString("kmp.settings.bikeLine", mapOf("type" to bike.type, "distance" to (bike.serviceKm?.let { "${units.ofKm(it).roundToInt()} ${units.distance}" } ?: "--"))),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                            color = colors.muted,
-                        )
-                    }
-                    IconButton(onClick = { onIntent(SettingsIntent.DeleteBike(bike.id)) }) {
-                        Icon(DaftIcons.Delete, contentDescription = daftString("kmp.settings.deleteBike"), tint = colors.muted, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-            if (state.bikes.isNotEmpty() && state.shoes.isNotEmpty()) HorizontalDivider(color = colors.line)
-            state.shoes.forEach { shoe ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f).clickable { onIntent(SettingsIntent.OpenGearEditor(false, shoe.id)) }) {
-                        Text(
-                            text = if (shoe.isDefault) daftString("kmp.settings.defaultSuffix", mapOf("name" to shoe.name)) else shoe.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.ink,
-                        )
-                        Text(
-                            text = daftString("kmp.settings.shoeLine", mapOf("brand" to (shoe.brand ?: daftString("kmp.settings.running")), "distance" to "${units.ofMeters(shoe.retireMeters).roundToInt()} ${units.distance}")),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                            color = colors.muted,
-                        )
-                    }
-                    IconButton(onClick = { onIntent(SettingsIntent.DeleteShoe(shoe.id)) }) {
-                        Icon(DaftIcons.Delete, contentDescription = daftString("kmp.settings.deleteShoe"), tint = colors.muted, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-        }
-    }
-
-            }
-        }
     }
 }
 

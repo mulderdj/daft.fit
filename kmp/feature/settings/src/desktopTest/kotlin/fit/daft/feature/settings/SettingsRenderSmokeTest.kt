@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.training.history.Gear
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import fit.daft.protocol.PrivacyZone
@@ -81,8 +82,20 @@ class SettingsRenderSmokeTest {
         relays = listOf("wss://relay.example"),
         blossomServers = listOf("https://blossom.example"),
         shareSettings = SharePrivacy.defaultShareSettings().copy(zones = listOf(PrivacyZone(45.0, 6.0, 500.0))),
-        bikes = listOf(Bike("b1", "Aero Road", "road", isDefault = true, serviceKm = 4000.0)),
-        shoes = listOf(Shoe("s1", "Tempo Racer", "BrandX", isDefault = true, retireMeters = 600_000.0)),
+    )
+
+    private val gear = GearUiState(
+        today = "2026-12-23",
+        bikes = Gear.bikeTotals(
+            listOf(
+                Bike("b1", "Aero Road", "road", isDefault = true, startDate = "2026-01-02", initialKm = 3700.0, serviceKm = 4000.0),
+                Bike("b2", "Smart trainer", "indoor", isDefault = true, initialKm = 5200.0, serviceKm = 5000.0),
+                Bike("b3", "Old commuter", "gravel", retiredAt = "2025-02-01"),
+            ),
+            emptyList(),
+        ),
+        shoes = Gear.shoeTotals(listOf(Shoe("s1", "Tempo Racer", "BrandX", isDefault = true, startMeters = 500_000.0, retireMeters = 600_000.0)), emptyList()),
+        serviceLogged = ServiceLogged("b2", null),
     )
 
     @Test
@@ -106,7 +119,10 @@ class SettingsRenderSmokeTest {
             { RecoverAccountDialogContent(onDismiss = {}, onConfirm = { _, _ -> }) },
             { AiGrantRevealDialogContent(oneTimeToken = null, onCreate = { _, _ -> }, onDismiss = {}) },
             { AiGrantRevealDialogContent(oneTimeToken = "dft_preview_one_time_token_1234567890", onCreate = { _, _ -> }, onDismiss = {}) },
-            { GearEditorDialogContent(GearEditorState(isOpen = true, isBike = true, name = "Gravel Bike", subtitle = "gravel"), {}, {}, {}) },
+            { EquipmentContent(gear, {}) },
+            { EquipmentContent(gear, {}, editing = "bike") },
+            { EquipmentContent(gear, {}, editing = "s1") },
+            { RideBikeContent(gear, indoor = false, onPick = {}, onOpenEquipment = {}) },
             { ForgetPhoneConfirmDialogContent("ph1", {}, {}) },
         )
         for (dlg in dialogs) {

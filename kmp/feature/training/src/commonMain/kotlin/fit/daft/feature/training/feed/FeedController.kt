@@ -1,5 +1,8 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.training.model.Sports
+import fit.daft.training.analysis.RunAnalysis
+import fit.daft.training.history.Gear
 import fit.daft.fit.FitActivityInput
 import fit.daft.fit.FitActivityItem
 import fit.daft.fit.FitCrc
@@ -21,9 +24,7 @@ import fit.daft.training.history.RidePreview
 import fit.daft.training.history.RiderThresholds
 import fit.daft.training.history.Summary
 import fit.daft.training.history.Wellness
-import fit.daft.training.model.Bike
 import fit.daft.training.model.RideSummary
-import fit.daft.training.model.Shoe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +126,8 @@ class FeedController(
             val wellness = repo.wellnessDays()
             val bikes = repo.bikes()
             val shoes = repo.shoes()
+            val chosenBikes = repo.chosenGear(RoomTrainingHistoryRepository.BIKE)
+            val chosenShoes = repo.chosenGear(RoomTrainingHistoryRepository.SHOE)
 
             val ownIds = own.map { it.id }.toSet()
             val merged = Merge.mergeRides(own, external)
@@ -146,7 +149,11 @@ class FeedController(
                 val isHidden = s.id in hiddenIds || s.hidden
                 val isExternal = s.id !in ownIds && !s.source.isNullOrEmpty() && s.source != "fit"
                 val preview = previewCache[s.id] ?: loadPreviewIfAvailable(s.id)?.also { previewCache[s.id] = it }
-                val gear = gearLabelFor(s, bikes, shoes)
+                val gear = when {
+                    RunAnalysis.isRunSport(s.sport) -> Gear.shoeOf(s, shoes, chosenShoes)?.name
+                    Sports.familyOf(s) == "cycling" -> Gear.bikeOf(s, bikes, chosenBikes)?.name
+                    else -> null
+                }
                 FeedRideItem(
                     summary = s.copy(hidden = isHidden),
                     effectiveTss = load.tss ?: 0.0,
@@ -347,15 +354,5 @@ class FeedController(
             val ride = FitRecords.readRide(blob)
             if (ride.samples.isEmpty()) null else RidePreview.ridePreview(ride.samples)
         }.getOrNull()
-    }
-
-    private fun gearLabelFor(summary: RideSummary, bikes: List<Bike>, shoes: List<Shoe>): String? {
-        return if (summary.sport.lowercase().contains("run")) {
-            shoes.firstOrNull { it.isDefault && it.retiredAt == null }?.name
-                ?: shoes.firstOrNull { it.retiredAt == null }?.name
-        } else {
-            bikes.firstOrNull { it.isDefault && it.retiredAt == null }?.name
-                ?: bikes.firstOrNull { it.retiredAt == null }?.name
-        }
     }
 }

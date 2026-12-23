@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.training.history.Plan
+import fit.daft.training.analysis.RunAnalysis
+import fit.daft.feature.settings.GearController
 import fit.daft.domain.analytics.AnalyticsConstants
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -321,6 +324,8 @@ class RiderScope internal constructor(
     val weightKg: Double get() = runBlocking { store.kvGet(SettingsController.WEIGHT_KV_KEY) }?.toDoubleOrNull() ?: 75.0
 
     val layoutStore: RideLayoutStore = RideLayoutStore(kvStore)
+    /** Bikes and shoes with their distance, and the bike picked for the next ride. */
+    val gear: GearController = GearController(repo, kvStore, ::todayIso, nowMs, onChanged = { feed.refresh() })
     val ride: RideController = RideController(
         scope = scope,
         bleManager = hardware.bleManager,
@@ -342,6 +347,7 @@ class RiderScope internal constructor(
             wprime?.let { kvStore.putString(SettingsController.WPRIME_KV_KEY, it.toString()) }
             scope.launch { settings.load() }
         },
+        onRideSaved = ::rideSaved,
         timeZone = timeZone,
         clockMs = nowMs,
     )
@@ -390,6 +396,10 @@ class RiderScope internal constructor(
         },
     )
     val analysis: AnalysisController = AnalysisController(store, kvStore, timeZone).also { a ->
+        a.onGearChanged = {
+            gear.load()
+            feed.refresh()
+        }
         // Opening a Garmin activity imported without its .fit gets the file then (Capacitor: ensureRideFile).
         // Called with the ride's Garmin copy first, then its intervals.icu copy (Capacitor: ensureRideFile).
         a.fileFetcher = { id ->
@@ -602,6 +612,16 @@ class RiderScope internal constructor(
         refreshAfterSync()
         "intervals.icu: ${r.activitiesImported} imported, ${r.fitFilesImported} files, ${r.wellnessDaysSaved} wellness days" +
             if (r.fitFilesMissing > 0) ". ${r.fitFilesMissing} without a .fit file (no map or charts): ${r.fitProblem}" else ""
+    }
+
+    /** A ride recorded here: the bike picked for it, the plan entry it did, and everything that counts it. */
+    private suspend fun rideSaved(rideId: String) {
+        val summary = repo.ownSummaries().firstOrNull { it.id == rideId } ?: return
+        runCatching { gear.onRideSaved(rideId, isRun = RunAnalysis.isRunSport(summary.sport)) }
+        runCatching {
+            Plan.matchRide(summary, repo.planEntries())?.let { repo.savePlanEntry(it.copy(rideId = rideId, updatedAt = nowMs(), dirty = true)) }
+        }
+        refreshAfterSync()
     }
 
     /** Synced rides, wellness and plan entries only reach Feed, Plan and Progress once they reload. */

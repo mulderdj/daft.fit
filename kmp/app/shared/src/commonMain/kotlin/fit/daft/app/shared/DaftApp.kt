@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.settings.RideBikePicker
 import fit.daft.feature.ride.RideIntent
 import fit.daft.domain.model.TimerStatus
 import fit.daft.feature.ride.RideLayoutActions
@@ -51,7 +52,6 @@ import fit.daft.feature.social.PrivacyMatrixEditor
 import fit.daft.feature.social.LiveNowCard
 import fit.daft.feature.social.SocialTab
 import fit.daft.feature.settings.SettingsYouView
-import fit.daft.feature.settings.YouSettingsView
 import fit.daft.ui.designsystem.DaftPhotoPill
 import fit.daft.feature.training.feed.FeedScreen
 import fit.daft.feature.training.plan.PlanIntent
@@ -304,7 +304,12 @@ private fun DaftAppContent(
                         layoutActions = remember(rider, sizeClass, run) { RideLayoutActions(rider.layoutStore, sizeClass, run) },
                         fullScreen = fullScreen,
                         onFullScreen = { wantsFullScreen = !fullScreen },
-                        noteSlot = { ReadinessNote(rider.rideDay) },
+                        noteSlot = {
+                            if (rideState.watchStatus == TimerStatus.STOPPED && !run) {
+                                RideBikePicker(rider.gear, rideState.activityKind.isIndoor, onOpenEquipment = { tab = DaftTabs.YOU; youView = YouView.EQUIPMENT })
+                            }
+                            ReadinessNote(rider.rideDay)
+                        },
                     )
                 }
                 DaftTabs.FEED -> if (feedSwitchVisible && feedView != FeedView.MINE) {

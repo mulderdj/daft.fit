@@ -6,8 +6,6 @@ import fit.daft.protocol.ShareSettings
 import fit.daft.sync.background.BgSettings
 import fit.daft.sync.identity.VaultStatus
 import fit.daft.sync.phonelink.SignRequest
-import fit.daft.training.model.Bike
-import fit.daft.training.model.Shoe
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 
@@ -23,9 +21,6 @@ enum class SettingsSection(val label: String, val labelKey: String, val hintKey:
     STORAGE("Storage", "settings.storage", "settings.hint.storage"),
     ABOUT("About", "settings.about", "settings.hint.about"),
 }
-
-/** Rider views that live under You (not Settings) in the Capacitor app; their content comes from Settings state. */
-enum class YouSettingsView { PROFILE, EQUIPMENT }
 
 data class SignRequestItem(
     val request: SignRequest,
@@ -113,16 +108,6 @@ data class RideBehaviourState(
 /** One platform TTS voice the Voice Coach can use. */
 data class CoachVoiceOption(val id: String, val name: String)
 
-data class GearEditorState(
-    val isOpen: Boolean = false,
-    val isBike: Boolean = true,
-    val editingId: String? = null,
-    val name: String = "",
-    val subtitle: String = "",
-    val isDefault: Boolean = false,
-    val serviceIntervalKm: String = "3000",
-)
-
 data class SettingsUiState(
     val isLoading: Boolean = true,
     val activeSection: SettingsSection = SettingsSection.CONNECTORS,
@@ -159,11 +144,8 @@ data class SettingsUiState(
     val shareSettings: ShareSettings = SharePrivacy.defaultShareSettings(),
     val bgSettings: BgSettings = BgSettings(),
     val notificationsEnabled: Boolean = true,
-    // Profile, Gear, Ride Behaviour, Language & Theme
+    // Profile, Ride Behaviour, Language & Theme
     val profile: RiderProfileState = RiderProfileState(),
-    val bikes: List<Bike> = emptyList(),
-    val shoes: List<Shoe> = emptyList(),
-    val gearEditor: GearEditorState = GearEditorState(),
     val rideBehaviour: RideBehaviourState = RideBehaviourState(),
     val locale: DaftLocale = DaftLocale.EN,
     val themeMode: DaftThemeMode = DaftThemeMode.DARK,

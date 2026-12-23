@@ -60,16 +60,8 @@ sealed interface SettingsIntent {
     data class UpdateBackgroundSettings(val settings: BgSettings) : SettingsIntent
     data class SetNotificationsEnabled(val enabled: Boolean) : SettingsIntent
 
-    // Profile, Gear, Ride Behaviour, Language & Theme
+    // Profile, Ride Behaviour, Language & Theme
     data class SaveProfile(val profile: RiderProfileState) : SettingsIntent
-    data class OpenGearEditor(val isBike: Boolean, val editingId: String? = null) : SettingsIntent
-    data object DismissGearEditor : SettingsIntent
-    data class UpdateGearEditor(val transform: (GearEditorState) -> GearEditorState) : SettingsIntent
-    data object SaveGearItem : SettingsIntent
-    data class DeleteBike(val id: String) : SettingsIntent
-    data class DeleteShoe(val id: String) : SettingsIntent
-    data class SetDefaultBike(val id: String) : SettingsIntent
-    data class SetDefaultShoe(val id: String) : SettingsIntent
     data class UpdateRideBehaviour(val behaviour: RideBehaviourState) : SettingsIntent
     data class SelectLocale(val locale: DaftLocale) : SettingsIntent
     data class SelectThemeMode(val mode: DaftThemeMode) : SettingsIntent

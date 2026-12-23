@@ -59,8 +59,6 @@ import fit.daft.training.analysis.RunAnalysis
 import fit.daft.training.analysis.RunInsights
 import fit.daft.training.analysis.RunIntervals
 import fit.daft.training.model.AiNote
-import fit.daft.training.model.Bike
-import fit.daft.training.model.Shoe
 import fit.daft.ui.charts.ChartCursorState
 import fit.daft.ui.charts.ChartViewportState
 import fit.daft.ui.charts.PowerDurationChart
@@ -1226,65 +1224,61 @@ private fun RatingsAndGearCard(
             }
 
             if (state.isRun) {
-                ShoePicker(state.shoes, state.assignedShoeId, onAssignShoe)
+                GearPicker(
+                    label = daftString("shoes.title"),
+                    items = state.shoes.filter { it.retiredAt == null || it.id == state.assignedShoeId }.map { it.id to it.name },
+                    default = state.defaultShoe?.let { daftString("shoes.auto", mapOf("name" to it)) } ?: daftString("shoes.autoNone"),
+                    none = daftString("shoes.none"),
+                    empty = daftString("kmp.analysis.noShoesConfigured"),
+                    selectedId = state.assignedShoeId,
+                    onSelect = onAssignShoe,
+                )
             } else {
-                BikePicker(state.bikes, state.assignedBikeId, onAssignBike)
+                GearPicker(
+                    label = daftString("bikes.bike"),
+                    items = state.bikes.filter { it.retiredAt == null || it.id == state.assignedBikeId }.map { it.id to it.name },
+                    default = state.defaultBike?.let { daftString("bikes.auto", mapOf("name" to it)) } ?: daftString("bikes.autoNone"),
+                    none = daftString("bikes.none"),
+                    empty = daftString("kmp.analysis.noBikesConfigured"),
+                    selectedId = state.assignedBikeId,
+                    onSelect = onAssignBike,
+                )
             }
         }
     }
 }
 
+/** The bike or shoes a ride counts for: the default of its day, one the rider picks, or none. */
 @Composable
-private fun BikePicker(
-    bikes: List<Bike>,
+private fun GearPicker(
+    label: String,
+    items: List<Pair<String, String>>,
+    default: String,
+    none: String,
+    empty: String,
     selectedId: String?,
     onSelect: (String?) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(daftString("bikes.bike").uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
-        if (bikes.isEmpty()) {
-            Text(daftString("kmp.analysis.noBikesConfigured"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
+        if (items.isEmpty()) {
+            Text(empty, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
-            val none = daftString("bikes.none")
-            val options: List<Bike?> = listOf(null) + bikes
+            val names = items.toMap()
             DaftChipSelect(
-                options = options,
-                selected = bikes.firstOrNull { it.id == selectedId },
-                onSelect = { onSelect(it?.id) },
-                labelOf = { it?.name ?: none },
-                contentDescription = daftString("bikes.bike"),
-                modifier = Modifier.widthIn(max = 220.dp),
+                options = listOf<String?>(null) + items.map { it.first } + NO_GEAR,
+                selected = selectedId?.takeIf { it == NO_GEAR || it in names },
+                onSelect = onSelect,
+                labelOf = { if (it == null) default else if (it == NO_GEAR) none else names[it].orEmpty() },
+                contentDescription = label,
+                modifier = Modifier.widthIn(max = 240.dp),
             )
         }
     }
 }
 
-@Composable
-private fun ShoePicker(
-    shoes: List<Shoe>,
-    selectedId: String?,
-    onSelect: (String?) -> Unit,
-) {
-    val colors = DaftThemeTokens.colors
-    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(daftString("shoes.title").uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
-        if (shoes.isEmpty()) {
-            Text(daftString("kmp.analysis.noShoesConfigured"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-        } else {
-            val none = daftString("bikes.none")
-            val options: List<Shoe?> = listOf(null) + shoes
-            DaftChipSelect(
-                options = options,
-                selected = shoes.firstOrNull { it.id == selectedId },
-                onSelect = { onSelect(it?.id) },
-                labelOf = { it?.name ?: none },
-                contentDescription = daftString("shoes.title"),
-                modifier = Modifier.widthIn(max = 220.dp),
-            )
-        }
-    }
-}
+private const val NO_GEAR = "none"
 
 @Composable
 private fun NotesCard(

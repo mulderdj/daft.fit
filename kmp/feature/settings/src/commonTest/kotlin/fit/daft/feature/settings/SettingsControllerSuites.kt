@@ -1,5 +1,11 @@
 package fit.daft.feature.settings
 
+import kotlinx.datetime.LocalDate
+import fit.daft.storage.db.RoomKeyValueStore
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.Json
+import fit.daft.training.model.RideSummary
+import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.sync.background.NotifyStore
 import fit.daft.protocol.Challenge
 import fit.daft.protocol.ChallengeRules
@@ -203,11 +209,6 @@ object SettingsControllerSuites {
         fresh.load()
         assertEquals(false, fresh.state.value.notificationsEnabled)
         assertNull(store.kvGet(SettingsController.NOTIFICATIONS_KV_KEY))
-        // Gear distances are typed in miles then, and kept in metric.
-        fresh.handle(SettingsIntent.OpenGearEditor(true, null))
-        fresh.handle(SettingsIntent.UpdateGearEditor { it.copy(name = "Miles bike", serviceIntervalKm = "1000") })
-        fresh.handle(SettingsIntent.SaveGearItem)
-        assertEquals(1609.344, fresh.state.value.bikes.single { it.name == "Miles bike" }.serviceKm!!, 0.001)
 
         assertEquals("voice-nl-1", fresh.state.value.rideBehaviour.voiceId)
         assertEquals(false, fresh.state.value.rideBehaviour.powerMatchEnabled)
@@ -547,35 +548,72 @@ object SettingsControllerSuites {
         val ctrl = h.createController()
         ctrl.load()
 
-        // Create bike
-        ctrl.handle(SettingsIntent.OpenGearEditor(isBike = true))
-        ctrl.handle(SettingsIntent.UpdateGearEditor { it.copy(name = "Aero Road", subtitle = "road", isDefault = true, serviceIntervalKm = "4000") })
-        ctrl.handle(SettingsIntent.SaveGearItem)
-        assertEquals(1, ctrl.state.value.bikes.size)
+        val repo = RoomTrainingHistoryRepository(store)
+        val kv = RoomKeyValueStore(store)
+        var now = 1_798_000_000_000L
+        val gear = GearController(repo, kv, { "2026-12-23" }, { now++ })
+        store.put(DaftStore.STORE_BIKES, Json.parseToJsonElement("""{"id":"old","name":"Old trainer bike","type":"trainer","isDefault":true}""").jsonObject)
+        fun ride(id: String, day: String, km: Double, sport: String = "cycling", sub: String = "road") =
+            RideSummary(id = id, day = day, start = LocalDate.parse(day).toEpochDays() * 86_400_000L + km.toLong() * 3_600_000L / 4, name = id, sport = sport, subSport = sub, distance = km * 1000, duration = 3600.0)
+        repo.saveSummary(ride("a", "2026-12-20", 40.0))
+        repo.saveSummary(ride("b", "2026-11-01", 60.0))
+        repo.saveSummary(ride("in", "2026-12-21", 30.0, sub = "indoor"))
+        repo.saveSummary(ride("run", "2026-12-21", 10.0, sport = "running"))
 
-        // Create shoe
-        ctrl.handle(SettingsIntent.OpenGearEditor(isBike = false))
-        ctrl.handle(SettingsIntent.UpdateGearEditor { it.copy(name = "Vapor Racer", subtitle = "BrandX", isDefault = true, serviceIntervalKm = "600") })
-        ctrl.handle(SettingsIntent.SaveGearItem)
-        assertEquals(1, ctrl.state.value.shoes.size)
+        // A default bike from an earlier version, without days, counts again: indoor rides here.
+        gear.load()
+        assertEquals("indoor", gear.state.value.bikes.single().bike.type)
+        assertEquals(30.0, gear.state.value.bikes.single().km)
+
+        // A new default bike with older rides counts from its first ride; the indoor default stays.
+        gear.addBike(BikeFields("Aero Road", "road", "2026-12-01", 100.0, 150.0), isDefault = true, olderRides = true)
+        fun aero() = gear.state.value.bikes.single { it.bike.name == "Aero Road" }
+        assertEquals(140.0, aero().km)
+        assertEquals("serviceSoon", aero().warning)
+        assertTrue(gear.state.value.bikes.all { it.bike.isDefault })
+
+        // Service: counts from zero, and Undo brings the old count back.
+        gear.logService(aero().bike.id)
+        assertEquals(0.0, aero().sinceService)
+        gear.undoService()
+        assertEquals(140.0, aero().sinceService)
+
+        // The rider's own choice for a ride wins, and a rating saved later keeps it.
+        repo.putRating("b", mapOf(RoomTrainingHistoryRepository.BIKE to JsonPrimitive(aero().bike.id)))
+        repo.putRating("b", mapOf("rpe" to JsonPrimitive(7)))
+        gear.load()
+        assertEquals(200.0, aero().km)
+        assertEquals(7, repo.rideRatings()["b"])
+
+        // The bike picked for the next ride goes to that ride once.
+        gear.pickNextBike("none")
+        gear.onRideSaved("in", isRun = false)
+        assertEquals(null, gear.state.value.nextBike)
+        assertEquals("none", repo.chosenGear(RoomTrainingHistoryRepository.BIKE)["in"])
+
+        // Editing keeps what the form doesn't show; retiring ends the default but keeps the distance.
+        gear.editBike(aero().bike.id, BikeFields("Aero Road", "gravel", "2026-12-01", 100.0, null))
+        assertEquals(200.0, aero().km)
+        gear.retireBike(aero().bike.id)
+        assertEquals(false, aero().bike.isDefault)
+        assertEquals(200.0, aero().km)
+
+        gear.addShoe(ShoeFields("Vapor Racer", "BrandX", 0.0, 12_000.0), isDefault = true, olderRuns = true)
+        assertEquals(10_000, gear.state.value.shoes.single().metres)
+        assertEquals("near", gear.state.value.shoes.single().warning)
 
         // Verify persistence across reload
-        val reloaded = h.createController()
-        reloaded.load()
-        assertEquals("Aero Road", reloaded.state.value.bikes.single().name)
-        assertEquals("Vapor Racer", reloaded.state.value.shoes.single().name)
-
-        // Delete bike
-        val bikeId = reloaded.state.value.bikes.single().id
-        reloaded.handle(SettingsIntent.DeleteBike(bikeId))
-        assertTrue(reloaded.state.value.bikes.isEmpty())
+        val again = GearController(repo, kv, { "2026-12-23" }, { now++ })
+        again.load()
+        assertEquals(gear.state.value.bikes, again.state.value.bikes)
+        assertEquals(gear.state.value.shoes, again.state.value.shoes)
 
         // Switch locale EN -> FR -> NL and confirm instant localized label update
         assertEquals("Language", DaftStrings.t("settings.language", locale = localeController.locale))
-        reloaded.handle(SettingsIntent.SelectLocale(DaftLocale.FR))
+        ctrl.handle(SettingsIntent.SelectLocale(DaftLocale.FR))
         assertEquals(DaftLocale.FR, localeController.locale)
         assertEquals("Langue", DaftStrings.t("settings.language", locale = localeController.locale))
-        reloaded.handle(SettingsIntent.SelectLocale(DaftLocale.NL))
+        ctrl.handle(SettingsIntent.SelectLocale(DaftLocale.NL))
         assertEquals(DaftLocale.NL, localeController.locale)
         assertEquals("Taal", DaftStrings.t("settings.language", locale = localeController.locale))
     }

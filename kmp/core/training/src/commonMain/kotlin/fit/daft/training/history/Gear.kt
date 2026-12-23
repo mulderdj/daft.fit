@@ -55,6 +55,21 @@ object Gear {
             }
         }
 
+    /**
+     * A default bike as the first KMP versions kept it: marked, but without the days it counted for,
+     * and with a typed type. It gets its slot back and counts for every ride no other default covers.
+     */
+    fun healed(b: Bike): Bike {
+        val type = b.type.trim().lowercase().let { if (it == "trainer") "indoor" else it }.takeIf { it in BIKE_TYPES } ?: "road"
+        return if (b.isDefault && b.defaults.isEmpty()) b.copy(type = type, defaults = listOf(DefaultPeriod(EVER, null))) else b.copy(type = type)
+    }
+
+    fun healed(s: Shoe): Shoe = if (s.isDefault && s.defaults.isEmpty()) s.copy(defaults = listOf(DefaultPeriod(EVER, null))) else s
+
+    /** Changed details; a bike moved to the other slot is no longer the default of its old one. */
+    fun edited(before: Bike, after: Bike, today: String): Bike =
+        if (after.isDefault && slotOf(before) != slotOf(after)) after.copy(isDefault = false, defaults = closed(after.defaults, today)) else after
+
     // --- Bikes --------------------------------------------------------------
 
     fun slotOf(b: Bike): String = if (b.type == "indoor") "indoor" else "outdoor"
