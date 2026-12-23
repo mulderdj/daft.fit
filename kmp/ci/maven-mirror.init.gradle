@@ -5,3 +5,10 @@ beforeSettings { s ->
     s.pluginManagement.repositories { maven { url mirror } }
     s.dependencyResolutionManagement.repositories { maven { url mirror } }
 }
+// Robolectric downloads its Android jar by itself, past Gradle, so it needs the mirror too.
+allprojects { p ->
+    p.tasks.withType(Test).configureEach {
+        systemProperty 'robolectric.dependency.repo.id', 'central-mirror'
+        systemProperty 'robolectric.dependency.repo.url', mirror.replaceAll('/$', '')
+    }
+}
