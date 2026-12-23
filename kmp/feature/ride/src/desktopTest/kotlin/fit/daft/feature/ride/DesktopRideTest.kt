@@ -25,6 +25,11 @@ class DesktopRideTest {
     }
 
     @Test
+    fun theFirstWattsStartARide() = withTempManager { mgr ->
+        RideControllerSuites.runAutoStartTest(mgr.store("default"))
+    }
+
+    @Test
     fun crashRecoveryParityOnDesktopRoom() = withTempManager { mgr ->
         RideControllerSuites.runCrashRecoveryParityTest(mgr.store("default"))
     }

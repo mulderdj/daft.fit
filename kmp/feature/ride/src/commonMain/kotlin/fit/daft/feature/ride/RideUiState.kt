@@ -66,6 +66,8 @@ data class RideUiState(
     val intervalTimeSec: Int = 0,
     /** The cadence the workout step asks for. */
     val cadenceTarget: Double? = null,
+    /** The speed a run's step asks for. */
+    val speedTargetMps: Double? = null,
     /** How each gauge is drawn ([IndicatorVariant] by gauge). */
     val indicatorVariants: Map<IndicatorKind, IndicatorVariant> = emptyMap(),
     val fuelling: FuellingTick? = null,

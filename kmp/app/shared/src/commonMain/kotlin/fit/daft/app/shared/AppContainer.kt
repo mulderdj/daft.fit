@@ -211,6 +211,7 @@ class AppContainer(
         if (scope.store.read(DaftStore.STORE_SESSION).isNotEmpty()) {
             runCatching { scope.ride.recoverActiveSession() }
         }
+        scope.ride.startTickLoop()
         updateFirstStart(scope)
         _rider.value = scope
         scope
@@ -401,12 +402,6 @@ class AppContainer(
         return scope.runBackground(reason)
     }
 
-    /** Ends the active ride side effects (beacon) when the ride screen reports the ride is over. */
-    fun onRideFinished() {
-        val scope = _rider.value ?: return
-        scope.scope.launchSafe { scope.beaconBridge.onRideEnded() }
-    }
-
     fun startWorkout(workout: fit.daft.domain.model.Workout) {
         _rider.value?.ride?.dispatch(RideIntent.SelectWorkout(workout))
     }
@@ -449,8 +444,4 @@ class AppContainer(
             )
         }
     }
-}
-
-private fun CoroutineScope.launchSafe(block: suspend () -> Unit) {
-    launch { runCatching { block() } }
 }

@@ -285,6 +285,44 @@ object RideControllerSuites {
         controller.dispose()
     }
 
+    /** The first watts start the ride, as a tap on Start does; a run's step sets its pace. */
+    suspend fun runAutoStartTest(store: DaftStore) = runTest {
+        var nowMs = 1_750_000_000_000L
+        val trainer = ftmsTrainerConnection()
+        val ble = BleDeviceManager(RideFakeBleTransport(mapOf("trainer-1" to trainer)), backgroundScope, nowMs = { nowMs })
+        val controller = RideController(
+            scope = backgroundScope, bleManager = ble, store = store, kvStore = RoomKeyValueStore(store, clockMs = { nowMs }),
+            beaconBridge = NoOpRideBeaconBridge(), ftp = 250.0, weightKg = 75.0, timeZone = TimeZone.UTC, clockMs = { nowMs },
+        )
+        assertTrue(ble.controllable.connect("trainer-1"))
+        controller.applyStartAndSpeed(autoStart = true, autoPauseKmh = 3.0, sensorSpeed = false)
+        for (sec in 1..8) {
+            nowMs += 1_000L
+            trainer.emitNotify(BleUuids.Characteristics.indoorBikeData, encodeFtmsBikeData(powerWatts = 180, cadenceRpm = 88))
+            runCurrent()
+            controller.tickOneSecond()
+        }
+        assertEquals(TimerStatus.STARTED, controller.state.value.watchStatus)
+        assertTrue(controller.state.value.elapsedSec in 3..6, "${controller.state.value.elapsedSec}")
+        assertEquals(180.0, controller.state.value.power)
+        ble.controllable.disconnect()
+        runCurrent()
+        nowMs += 1_000L
+        controller.tickOneSecond()
+        assertEquals(null, controller.state.value.power, "a trainer that is gone gives no watts")
+        val fit = FitCodec.decodeFit(assertNotNull(store.getActivityFitBlob(assertNotNull(controller.finishAndSave("Auto")))))
+        assertTrue(fit.any { it.name == "event" }, "timer events are in the file")
+
+        controller.thresholdPace = { 300.0 }
+        controller.handleIntent(RideIntent.SelectWorkout(Workout(
+            meta = WorkoutMeta(name = "Run", sportType = "run"),
+            intervals = listOf(WorkoutInterval(duration = 10.0, steps = listOf(WorkoutStep(duration = 10.0, power = 1.0)))),
+        )))
+        controller.handleIntent(RideIntent.Start)
+        assertEquals(1000.0 / 300.0, assertNotNull(controller.state.value.speedTargetMps), 1e-9)
+        controller.dispose()
+    }
+
     suspend fun runCrashRecoveryParityTest(store: DaftStore) = runTest {
         var nowMs = 1_750_001_000_000L
         val trainer = ftmsTrainerConnection()

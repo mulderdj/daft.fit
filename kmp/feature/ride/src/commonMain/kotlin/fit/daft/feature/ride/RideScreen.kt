@@ -717,7 +717,7 @@ private fun metricFaces(id: String, state: RideUiState): List<Face> {
         "cadence-lap" -> listOf(Face(name, whole(f.lapCadence), steps))
         "speed" -> listOf(Face(name, speed(state.speedMps), units.speed))
         "speed-avg" -> listOf(Face(name, speed(f.avgSpeedMps), units.speed))
-        "pace" -> listOf(Face(name, pace(state.speedMps), units.pace, colors.accent))
+        "pace" -> listOf(Face(name, pace(state.speedMps), units.pace, colors.accent, state.speedTargetMps?.let { "→ ${pace(it)}" }))
         "pace-avg" -> listOf(Face(name, pace(f.avgSpeedMps), units.pace))
         "pace-lap" -> listOf(Face(name, pace(f.lapSpeedMps), units.pace))
         "pace-gap" -> listOf(Face(name, pace(f.gapSpeedMps), units.pace))

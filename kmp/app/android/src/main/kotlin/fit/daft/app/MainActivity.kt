@@ -1,5 +1,11 @@
 package fit.daft.app
 
+import fit.daft.ui.designsystem.DaftThemeMode
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.activity.SystemBarStyle
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import android.net.Network
 import android.net.ConnectivityManager
@@ -32,6 +38,18 @@ class MainActivity : ComponentActivity() {
         bridge = ActivityBridge(this)
         app.services.bridge = bridge
         setContent {
+            val theme by app.container.theme.collectAsState()
+            val dark = when (theme.mode) {
+                DaftThemeMode.DARK -> true
+                DaftThemeMode.SYSTEM -> isSystemInDarkTheme()
+                else -> false
+            }
+            // the clock, battery and buttons follow the app's colours, not the phone's
+            LaunchedEffect(dark) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, 0x66000000)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             DaftApp(container = app.container)
         }
         if (savedInstanceState == null) {

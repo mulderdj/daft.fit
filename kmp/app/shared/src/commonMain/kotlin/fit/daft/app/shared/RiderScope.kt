@@ -935,6 +935,7 @@ class RiderScope internal constructor(
     init {
         val words = { key: String, params: Map<String, Any?> -> DaftStrings.t(key, params, localeController.locale) }
         ride.text = words
+        ride.thresholdPace = { kvStore.getString(SettingsController.RUN_PACE_KV_KEY)?.toDoubleOrNull() }
         devices.text = words
         feed.text = words
         plan.text = words
