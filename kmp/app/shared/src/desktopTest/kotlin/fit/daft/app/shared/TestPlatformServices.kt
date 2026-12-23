@@ -90,6 +90,7 @@ class TestPlatformServices(
     override suspend fun importBackupFile(): PickedFile? = backupFile
     override suspend fun scanQrCode(): String? = null
     override fun openExternalUri(uri: String) { opened += uri }
+    override val isDesktop: Boolean get() = true
     override val storageContext: PlatformStorageContext = PlatformStorageContext(File(dir, "db"))
     override val sqliteDriver: SQLiteDriver = BundledSQLiteDriver()
     override suspend fun sealers(): List<PlatformSealer> = listOf(FakeSealer())

@@ -598,6 +598,7 @@ private fun KpiGrid(
                         value = value,
                         unit = unit,
                         modifier = Modifier.weight(1f),
+                        explain = true,
                     )
                 }
                 repeat(columns - row.size) {

@@ -134,9 +134,12 @@ fun DaftMetricTile(
     accentColor: Color? = null,
     subtext: String? = null,
     hero: Boolean = false,
+    /** A tap explains the label where it is a glossary term. Not for a tile that has its own tap. */
+    explain: Boolean = false,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val term = if (explain) rememberTerm(label) else null
     val valueStyle = if (hero) {
         DaftNumericStyles.hero(DaftThemeTokens.displayFont)
     } else {
@@ -147,6 +150,7 @@ fun DaftMetricTile(
             .clip(shape)
             .background(colors.surface, shape)
             .border(1.dp, colors.line, shape)
+            .then(if (term != null) Modifier.explains(term) else Modifier)
             .padding(
                 horizontal = DaftThemeTokens.spacing.s3,
                 vertical = DaftThemeTokens.spacing.s2,
@@ -161,13 +165,12 @@ fun DaftMetricTile(
             )
             Spacer(Modifier.height(DaftThemeTokens.spacing.s1))
         }
-        Text(
-            text = label.uppercase(),
-            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-            color = colors.muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val labelStyle = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont)
+        if (term != null) {
+            DaftTermLabel(label.uppercase(), term, labelStyle, colors.muted, maxLines = 1)
+        } else {
+            Text(text = label.uppercase(), style = labelStyle, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Row(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(4.dp),

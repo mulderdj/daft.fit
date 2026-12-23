@@ -1,5 +1,8 @@
 package fit.daft.feature.analysis
 
+import fit.daft.ui.designsystem.rememberTerm
+import fit.daft.ui.designsystem.explains
+import fit.daft.ui.designsystem.DaftTermLabel
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import fit.daft.ui.designsystem.DaftUnits
@@ -87,14 +90,16 @@ private fun Legend(items: List<Pair<Color, String>>) {
 @Composable
 private fun Fact(label: String, value: String, unit: String?, note: String?, modifier: Modifier = Modifier) {
     val colors = DaftThemeTokens.colors
+    val term = rememberTerm(label)
     Column(
         modifier
             .clip(RoundedCornerShape(DaftThemeTokens.radii.medium))
             .background(colors.recessed)
+            .explains(term)
             .padding(DaftThemeTokens.spacing.s2),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+        DaftTermLabel(label.uppercase(), term, DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), colors.muted)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(value, style = DaftNumericStyles.hero(DaftThemeTokens.displayFont).copy(fontSize = MaterialTheme.typography.headlineSmall.fontSize), color = colors.ink)
             if (unit != null) Text(unit, style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.padding(bottom = 3.dp))
@@ -529,8 +534,9 @@ internal fun IntervalDetails(items: List<Pair<String, String>>) {
         items.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
                 pair.forEach { (label, value) ->
-                    Column(Modifier.weight(1f)) {
-                        Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, maxLines = 1)
+                    val term = rememberTerm(label)
+                    Column(Modifier.weight(1f).explains(term)) {
+                        DaftTermLabel(label.uppercase(), term, DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), colors.muted, maxLines = 1)
                         Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
                     }
                 }

@@ -1,5 +1,8 @@
 package fit.daft.feature.ride
 
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlin.math.roundToInt
 import kotlin.math.abs
 import fit.daft.domain.partner.VirtualPartner
@@ -186,6 +189,10 @@ class RideController(
     )
     val state: StateFlow<RideUiState> = _state.asStateFlow()
 
+    private val _laps = MutableSharedFlow<Pair<Int, Int>>(extraBufferCapacity = 4)
+    /** Each lap the rider marks: its number, and its seconds (in a workout, those the interval ran). */
+    val laps: SharedFlow<Pair<Int, Int>> = _laps.asSharedFlow()
+
     private val recordedSamples = ArrayList<RideSample>()
     private val fitRecords = ArrayList<FitActivityItem>()
     private val fitLaps = ArrayList<FitLapInput>()
@@ -340,6 +347,8 @@ class RideController(
 
     private suspend fun recordLap() {
         val now = clockMs()
+        val length = if (watch.isWorkoutStarted()) _state.value.workout?.intervals?.getOrNull(watch.intervalIndex)?.duration?.toInt() ?: 0 else 0
+        val split = if (length > 0) length - watch.lapTime.toInt() else watch.lapTime.toInt()
         if (watch.isStarted() || watch.isPaused()) {
             fitLaps.add(
                 FitLapInput(
@@ -354,6 +363,10 @@ class RideController(
         applyWatchEffects(effects)
         _state.update { it.copy(lapCount = fitLaps.size) }
         syncStateFromWatch()
+        if (watch.isStarted()) {
+            _laps.tryEmit(fitLaps.size to split.coerceAtLeast(0))
+            soundController?.lap()
+        }
     }
 
     private fun setControlMode(mode: ControlMode) {

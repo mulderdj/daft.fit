@@ -1,5 +1,11 @@
 package fit.daft.feature.training.progress
 
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.Key
+import fit.daft.ui.designsystem.OnShortcut
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +76,14 @@ internal fun ProgressLayoutEditor(
         DaftWindowSizeClass.EXPANDED -> "training.classLarge"
     })
 
+    OnShortcut { e ->
+        when {
+            !e.isCtrlPressed && !e.isMetaPressed -> false
+            e.key == Key.Y || (e.key == Key.Z && e.isShiftPressed) -> { draft = draft.redo(); true }
+            e.key == Key.Z -> { draft = draft.undo(); true }
+            else -> false
+        }
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DaftCard(accentStripeColor = colors.accent) {
             Text(daftString("ride.editingClass", mapOf("cls" to screen)), style = MaterialTheme.typography.titleSmall, color = colors.ink)

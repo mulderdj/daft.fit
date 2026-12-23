@@ -1,5 +1,9 @@
 package fit.daft.feature.training.progress
 
+import androidx.compose.material3.LocalTextStyle
+import fit.daft.ui.designsystem.rememberTerm
+import fit.daft.ui.designsystem.explains
+import fit.daft.ui.designsystem.DaftTermLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -222,8 +226,9 @@ private fun Small(text: String, ink: Boolean = false) =
 @Composable
 internal fun Fact(label: String, value: String, note: String? = null) {
     val colors = DaftThemeTokens.colors
-    Column(Modifier.widthIn(min = 72.dp, max = 180.dp)) {
-        Text(label, fontSize = 11.sp, color = colors.muted)
+    val term = rememberTerm(label)
+    Column(Modifier.widthIn(min = 72.dp, max = 180.dp).explains(term)) {
+        DaftTermLabel(label, term, LocalTextStyle.current.copy(fontSize = 11.sp), colors.muted)
         Text(value, style = MaterialTheme.typography.titleMedium, color = colors.ink)
         if (note != null) Text(note, fontSize = 11.sp, color = colors.muted)
     }

@@ -189,6 +189,7 @@ class DesktopPlatformServices(
         runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop().browse(parsed) }
     }
 
+    override val isDesktop: Boolean get() = true
     override val storageContext: PlatformStorageContext = PlatformStorageContext(File(dataDir, "db"))
     override val sqliteDriver: SQLiteDriver = BundledSQLiteDriver()
     override suspend fun sealers(): List<PlatformSealer> = runCatching { sealerProvider() }.getOrDefault(emptyList())

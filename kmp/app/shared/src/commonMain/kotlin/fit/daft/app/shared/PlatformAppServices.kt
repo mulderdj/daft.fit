@@ -60,6 +60,9 @@ interface PlatformAppServices {
     fun backgroundSettingsChanged() {}
     /** Background work also runs with the app closed. */
     val runsWhenClosed: Boolean get() = false
+
+    /** The computer app: Ctrl+1–5 opens the pages too. */
+    val isDesktop: Boolean get() = false
     /** Free space where the rides are kept, in bytes; null when unknown. */
     fun freeSpace(): Long? = null
 

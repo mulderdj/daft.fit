@@ -1,5 +1,9 @@
 package fit.daft.app.shared
 
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.SideEffect
 import fit.daft.domain.tests.FitnessTests
 import fit.daft.storage.db.DaftStore
 import fit.daft.ui.designsystem.DaftDefaultMaterialSeed
@@ -192,6 +196,11 @@ private fun DaftAppContent(
     val messages = remember { SnackbarHostState() }
     LaunchedEffect(container) { container.messages.collect { launch { messages.showSnackbar(it) } } }
     LaunchedEffect(rider) { circles.messages.collect { launch { messages.showSnackbar(it) } } }
+    LaunchedEffect(rider) {
+        rider.ride.laps.collect { (n, seconds) ->
+            container.say(DaftStrings.t("kb.lapToast", mapOf("n" to n, "time" to "${(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}"), container.localeController.locale))
+        }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(rider, lifecycle) { lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { if (it) rider.whileInView() } }
     val openSettings: () -> Unit = { tab = DaftTabs.SETTINGS }
@@ -307,7 +316,24 @@ private fun DaftAppContent(
         )
     }
     CompositionLocalProvider(LocalChallenges provides remember(rider, challengeActions) { ChallengeKit(challenges, challengeActions) }) {
-    Box(modifier.fillMaxSize()) {
+    var shortcutsOpen by remember { mutableStateOf(false) }
+    val windowClass = remember { mutableStateOf(forcedSizeClass ?: DaftWindowSizeClass.COMPACT) }
+    val onKey: (KeyEvent, Boolean) -> Boolean = { e, typing ->
+        val page = pageForKey(e, services.isDesktop)
+        val onRide = tab == DaftTabs.RIDE && openRideId == null && !privacyOpen
+        when {
+            page != null -> { tab = page; youView = null; openRideId = null; true }
+            typing -> false
+            isHelpKey(e) -> { shortcutsOpen = true; true }
+            fullScreen && e.key == Key.Escape -> { wantsFullScreen = false; true }
+            onRide -> rideKey(e, rideState, rider.layoutStore.screensFor(windowClass.value, rideState.activityKind.isRun).size)?.let { hit ->
+                rider.ride.dispatch(hit.intent)
+                hit.messageKey?.let { container.say(DaftStrings.t(it, locale = container.localeController.locale)) }
+            } != null
+            else -> false
+        }
+    }
+    ShortcutRoot(modifier.fillMaxSize(), onKey) {
         DaftNavigationShell(
             destinations = destinations,
             selectedId = tab,
@@ -320,6 +346,7 @@ private fun DaftAppContent(
                 if (riding && tab != DaftTabs.RIDE) RideLiveBar(rideState, onOpenRide = { tab = DaftTabs.RIDE; youView = null; openRideId = null })
             },
         ) { sizeClass ->
+            SideEffect { windowClass.value = sizeClass }
             when (tab) {
                 DaftTabs.RIDE -> {
                     val run = rideState.activityKind.isRun
@@ -587,6 +614,8 @@ private fun DaftAppContent(
                 onDismiss = { devicesOpen = false },
             )
         }
+
+        if (shortcutsOpen) ShortcutsDialog(services.isDesktop) { shortcutsOpen = false }
 
         val opened by container.openedFile.collectAsState()
         opened?.let { file ->
