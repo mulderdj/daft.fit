@@ -212,13 +212,13 @@ fun DevicesScreen(
                                     )
                                     Text(
                                         text = ad.id,
-                                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                                         color = colors.muted,
                                     )
                                 }
                                 Text(
                                     text = "${ad.rssi} dBm",
-                                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                    style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                                     color = colors.muted,
                                 )
                             }
@@ -384,14 +384,14 @@ private fun SensorRoleCard(
                 roleState.liveValueText?.let { live ->
                     Text(
                         text = live,
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.ink,
                     )
                 }
                 roleState.batteryPercent?.let { pct ->
                     Text(
                         text = "$pct% BAT",
-                        style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                         color = if (pct < 20) colors.warn else colors.muted,
                     )
                 }

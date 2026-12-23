@@ -332,7 +332,7 @@ private fun WorkoutPicker(workouts: List<LibraryWorkoutItem>, onPick: (Workout) 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(item.workout.meta.name, style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f))
-                Text(TrainingConverters.formatDuration(item.durationSec), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(TrainingConverters.formatDuration(item.durationSec), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.muted)
             }
         }
     }

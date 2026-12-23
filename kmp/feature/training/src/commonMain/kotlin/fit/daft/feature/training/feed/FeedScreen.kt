@@ -407,7 +407,7 @@ private fun FeedRideCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = s.day,
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.muted,
                     )
                     LOAD_TAGS[item.loadSource]?.let { tag -> Box(
@@ -418,14 +418,14 @@ private fun FeedRideCard(
                     ) {
                         Text(
                             text = daftString(tag),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                             color = colors.muted,
                         )
                     } }
                     sharedWith.forEach { who ->
                         Text(
                             text = who,
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                             color = colors.accent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -549,7 +549,7 @@ internal fun WeekCard(week: Progress.WeekCompare, notes: List<String>) {
             stats.forEachIndexed { i, (label, value, d) ->
                 Column(Modifier.weight(1f)) {
                     Text(label, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                    Text(value, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                     Text(
                         d.first,
                         style = MaterialTheme.typography.labelSmall,
@@ -596,7 +596,7 @@ internal fun NextUpCard(rows: List<FeedNextUp>, today: String, onOpenDay: ((Stri
                     ) {
                         Text(
                             whenLabel(r.day),
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.muted,
                             modifier = Modifier.width(84.dp),
                         )
@@ -624,12 +624,12 @@ private fun MetricChip(label: String, value: String) {
     Column {
         Text(
             text = label,
-            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
             color = colors.muted,
         )
         Text(
             text = value,
-            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
             color = colors.ink,
         )
     }

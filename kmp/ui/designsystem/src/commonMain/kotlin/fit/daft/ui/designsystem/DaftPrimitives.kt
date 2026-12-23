@@ -108,7 +108,7 @@ fun DaftSectionHeader(
     ) {
         Text(
             text = title.uppercase(),
-            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
             color = DaftThemeTokens.colors.muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -166,7 +166,7 @@ fun DaftMetricTile(
             )
             Spacer(Modifier.height(DaftThemeTokens.spacing.s1))
         }
-        val labelStyle = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont)
+        val labelStyle = DaftNumericStyles.label(DaftThemeTokens.labelFont)
         if (term != null) {
             DaftTermLabel(label.uppercase(), term, labelStyle, colors.muted, maxLines = 1)
         } else {
@@ -225,7 +225,7 @@ fun DaftZoneBadge(
     ) {
         Text(
             text = (label ?: "Z$clamped").uppercase(),
-            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
             color = fg,
             maxLines = 1,
         )

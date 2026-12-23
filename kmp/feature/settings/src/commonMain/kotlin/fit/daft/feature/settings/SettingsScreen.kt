@@ -377,7 +377,7 @@ private fun AccountAndBackupsSection(
             DaftSectionHeader(daftString("settings.accountBackup"))
             Text(
                 text = daftString("kmp.settings.vaultLine", mapOf("status" to state.vaultStatus.name, "n" to "${state.replacedArchiveCount}")),
-                style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                 color = colors.muted,
             )
             if (state.npub.isNotBlank()) {
@@ -388,10 +388,10 @@ private fun AccountAndBackupsSection(
                 ) {
                     DaftQrMatrix(matrix = remember(state.npub) { runCatching { qrModules(QrCode.qrMatrix(state.npub)) }.getOrNull() }, contentDescription = daftString("kmp.settings.publicKeyQrCode"), size = 128.dp)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(daftString("kmp.settings.publicKeyNpub"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                        Text(daftString("kmp.settings.publicKeyNpub"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted)
                         Text(
                             text = state.npub,
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.ink,
                         )
                     }
@@ -399,7 +399,7 @@ private fun AccountAndBackupsSection(
             }
 
             HorizontalDivider(color = colors.line)
-            Text(daftString("kmp.settings.exportEncryptedKeyNip"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+            Text(daftString("kmp.settings.exportEncryptedKeyNip"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
@@ -442,7 +442,7 @@ private fun AccountAndBackupsSection(
                 ) {
                     Text(
                         text = state.exportedNcryptsec,
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.ink,
                     )
                     OutlinedButton(
@@ -525,7 +525,7 @@ private fun ConnectorsAndAiSection(
                             Text(grant.name, style = MaterialTheme.typography.titleSmall, color = colors.ink)
                             Text(
                                 text = "${grant.prefix}...  |  ${grant.scopes.joinToString(", ")}",
-                                style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                                style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                                 color = colors.muted,
                             )
                         }
@@ -706,7 +706,7 @@ private fun AboutSection(appVersion: String, onShowWelcome: () -> Unit, onSetUpA
             DaftSectionHeader(daftString("settings.about"))
             Text(
                 daftString("kmp.settings.version", mapOf("v" to appVersion.ifBlank { "—" })),
-                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                 color = colors.ink,
             )
             listOf("settings.aboutLead", "kmp.settings.aboutDetail", "settings.aboutLicense").forEach { SettingHint(daftString(it)) }

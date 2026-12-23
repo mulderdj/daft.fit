@@ -208,7 +208,7 @@ internal fun ChallengeEffortsList(controller: ChallengesController, coordinate: 
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(date(x), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
-                Text(value(x.value), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                Text(value(x.value), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                 when {
                     best -> Tag(daftString("ch.eff.pb"))
                     // a gap too small to show reads as equal, never as "+0:00"
@@ -274,12 +274,12 @@ internal fun ChallengeStandings(controller: ChallengesController, circle: String
             list.isEmpty() -> Note(daftString("ch.board.none"))
             else -> list.forEachIndexed { i, r ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${i + 1}", Modifier.widthIn(min = 20.dp), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
+                    Text("${i + 1}", Modifier.widthIn(min = 20.dp), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.muted)
                     Text(controller.nameIn(circle, r.athlete), Modifier.weight(1f), color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(texts.tier(r.medal), color = colors.ink, style = MaterialTheme.typography.bodyMedium)
                     val spec = c.spec
                     if (r.value != null && spec != null && spec.block !is BlockSpec.Quest) {
-                        Text(texts.value(spec, r.value), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                        Text(texts.value(spec, r.value), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                     }
                 }
             }

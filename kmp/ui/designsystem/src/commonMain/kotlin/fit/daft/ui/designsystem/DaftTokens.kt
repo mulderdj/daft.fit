@@ -57,6 +57,9 @@ data class DaftColorTokens(
 ) {
     /** Keyboard focus ring colour (see `Modifier.daftFocusRing`). */
     val focusRing: Color get() = link
+
+    /** One step above [surface2]: round controls and tracks that sit on a card. */
+    val surface3: Color get() = androidx.compose.ui.graphics.lerp(surface2, ink, 0.1f)
 }
 
 /** 7-power-zone palette (Z1 Recovery .. Z7 Anaerobic) with separate text and chart-fill tokens. */
@@ -119,9 +122,18 @@ data class DaftSpacingTokens(
 
 @Immutable
 data class DaftRadiiTokens(
-    val small: Dp = 2.dp,
-    val medium: Dp = 4.dp,
-    val pill: Dp = 2.dp,
+    /** Parts inside a card, and the inner corners of a grouped list. */
+    val small: Dp = 8.dp,
+    /** Dense tiles: metrics, charts, calendar days. */
+    val medium: Dp = 12.dp,
+    /** Cards. */
+    val card: Dp = 16.dp,
+    /** Dialogs and the Ride power tile. */
+    val large: Dp = 28.dp,
+    /** Filter chips and small badges. */
+    val pill: Dp = 8.dp,
+    /** Buttons: fully round at every height used. */
+    val button: Dp = 28.dp,
 )
 
 @Immutable
@@ -139,34 +151,34 @@ data class DaftSizeTokens(
 object DaftDefaultPalettes {
     val Dark = DaftColorTokens(
         isDark = true,
-        bg = Color(0xFF101112),
-        surface = Color(0xFF1A1B1D),
-        surface2 = Color(0xFF242628),
-        recessed = Color(0xFF101112),
-        line = Color(0xFF3A3D41),
-        borderControl = Color(0xFF7C8288),
-        ink = Color(0xFFF2F3F4),
-        muted = Color(0xFFA3A7AD),
-        accent = Color(0xFF0099CC),
-        onAccent = Color(0xFF000000),
-        accentFill = Color(0xFF0099CC),
-        onAccentFill = Color(0xFF000000),
-        link = Color(0xFF33B5E5),
-        band = Color(0x290099CC),
-        good = Color(0xFF00CC99),
-        goodFill = Color(0xFF00CC99),
-        warn = Color(0xFFFF9900),
-        onWarn = Color(0xFF000000),
-        warnFill = Color(0xFFFF9900),
-        danger = Color(0xFFFF4D4D),
-        onDanger = Color(0xFF000000),
-        dangerFill = Color(0xFFFF4D4D),
+        bg = Color(0xFF0C1114),
+        surface = Color(0xFF1B2429),
+        surface2 = Color(0xFF26323A),
+        recessed = Color(0xFF0C1114),
+        line = Color(0xFF3A4A54),
+        borderControl = Color(0xFF7F919C),
+        ink = Color(0xFFF1F5F7),
+        muted = Color(0xFFAEBBC3),
+        accent = Color(0xFF6FD0F7),
+        onAccent = Color(0xFF00344A),
+        accentFill = Color(0xFF6FD0F7),
+        onAccentFill = Color(0xFF00344A),
+        link = Color(0xFF6FD0F7),
+        band = Color(0x296FD0F7),
+        good = Color(0xFF4FE0B5),
+        goodFill = Color(0xFF4FE0B5),
+        warn = Color(0xFFFFB454),
+        onWarn = Color(0xFF2B1900),
+        warnFill = Color(0xFFFFB454),
+        danger = Color(0xFFFF8080),
+        onDanger = Color(0xFF3A0508),
+        dangerFill = Color(0xFFFF6B6B),
         overlay = Color(0xBD040405),
-        hr = Color(0xFFFF5C7A),
-        cadence = Color(0xFFB38CFF),
+        hr = Color(0xFFFF8398),
+        cadence = Color(0xFFCDB5FF),
         wbal = Color(0xFF39D0E8),
-        chartHr = Color(0xFFFF5C7A),
-        chartCadence = Color(0xFFB38CFF),
+        chartHr = Color(0xFFFF8398),
+        chartCadence = Color(0xFFCDB5FF),
         chartWbal = Color(0xFF39D0E8),
     )
 
@@ -215,8 +227,8 @@ object DaftDefaultPalettes {
         muted = Color(0xFF3D4146),
         accent = Color(0xFF085D80),
         onAccent = Color(0xFFFFFFFF),
-        accentFill = Color(0xFF0C87B8),
-        onAccentFill = Color(0xFF000000),
+        accentFill = Color(0xFF085D80),
+        onAccentFill = Color(0xFFFFFFFF),
         link = Color(0xFF085D80),
         band = Color(0x240C87B8),
         good = Color(0xFF0A604A),
@@ -279,6 +291,7 @@ val LocalDaftSpacing = staticCompositionLocalOf { DaftSpacingTokens() }
 val LocalDaftRadii = staticCompositionLocalOf { DaftRadiiTokens() }
 val LocalDaftSizes = staticCompositionLocalOf { DaftSizeTokens() }
 val LocalDaftDisplayFont = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
+val LocalDaftBodyFont = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
 val LocalDaftMonoFont = staticCompositionLocalOf<FontFamily> { FontFamily.Monospace }
 
 /** Convenience accessor matching MaterialTheme ergonomics. */
@@ -301,6 +314,11 @@ object DaftThemeTokens {
     val displayFont: FontFamily
         @Composable @ReadOnlyComposable get() = LocalDaftDisplayFont.current
 
+    /** Labels, units and small text. */
+    val labelFont: FontFamily
+        @Composable @ReadOnlyComposable get() = LocalDaftBodyFont.current
+
+    /** Keys, codes and logs only. */
     val monoFont: FontFamily
         @Composable @ReadOnlyComposable get() = LocalDaftMonoFont.current
 }

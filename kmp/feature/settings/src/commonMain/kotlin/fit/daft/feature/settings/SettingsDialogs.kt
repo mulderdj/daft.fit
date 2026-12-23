@@ -215,7 +215,7 @@ fun AiGrantRevealDialogContent(
                         unfocusedBorderColor = colors.borderControl,
                     ),
                 )
-                Text(daftString("kmp.settings.scopes"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(daftString("kmp.settings.scopes"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted)
                 val scopeLabels = CoachContract.SCOPES.associateWith { aiScopeLabel(it) }
                 DaftFilterChips(
                     options = CoachContract.SCOPES,
@@ -261,7 +261,7 @@ private fun CopyBox(text: String) {
             .border(1.dp, colors.accent, shape)
             .padding(DaftThemeTokens.spacing.s3),
     ) {
-        Text(text = text, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+        Text(text = text, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
         TextButton(onClick = { clipboard.setText(AnnotatedString(text)); copied = true }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
             Text(daftString(if (copied) "aiAccess.copied" else "aiAccess.copy"), color = colors.accent)
         }

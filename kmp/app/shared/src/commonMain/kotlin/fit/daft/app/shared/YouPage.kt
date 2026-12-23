@@ -94,11 +94,11 @@ internal fun YouHub(
             DaftPhoto(name, photo, size = 56.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, style = MaterialTheme.typography.titleLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(daftString("rider.thisDeviceOnly"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(daftString("rider.thisDeviceOnly"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted)
                 if (npub.isNotBlank()) {
                     Text(
                         daftString("kmp.you.idLine", mapOf("id" to "${npub.take(12)}…${npub.takeLast(4)}")),
-                        style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                         color = colors.muted,
                         maxLines = 1,
                     )

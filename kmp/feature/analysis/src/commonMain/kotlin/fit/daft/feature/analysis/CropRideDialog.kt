@@ -184,12 +184,12 @@ fun CropRideDialogContent(
                     ) {
                         Text(
                             text = daftString("kmp.analysis.startTrim"),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                             color = colors.muted,
                         )
                         Text(
                             text = AnalysisFormatters.formatDuration(crop.startSec),
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.ink,
                         )
                     }
@@ -213,12 +213,12 @@ fun CropRideDialogContent(
                     ) {
                         Text(
                             text = daftString("kmp.analysis.endTrim"),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                             color = colors.muted,
                         )
                         Text(
                             text = AnalysisFormatters.formatDuration(crop.endSec),
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.ink,
                         )
                     }
@@ -294,12 +294,12 @@ private fun PreviewStat(label: String, value: String) {
     Column(horizontalAlignment = Alignment.Start) {
         Text(
             text = label.uppercase(),
-            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
             color = colors.muted,
         )
         Text(
             text = value,
-            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
             color = colors.ink,
         )
     }

@@ -456,7 +456,7 @@ private fun ConnectPhone(at: ConnectScreen, now: Long, controller: PhoneLinkCont
 private fun Fact(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.bodySmall, color = DaftThemeTokens.colors.muted)
-        Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = DaftThemeTokens.colors.ink)
+        Text(value, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = DaftThemeTokens.colors.ink)
     }
 }
 

@@ -49,7 +49,7 @@ internal fun RideTrainerTile(state: RideUiState, onIntent: (RideIntent) -> Unit,
     ) {
         Text(
             text = "${daftString("sensor.trainer")} · ${modeLabel(state.controlMode)}".uppercase(),
-            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
             color = colors.muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

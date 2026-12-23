@@ -133,7 +133,7 @@ fun WorkoutEditorDialog(
                 trailing = {
                     Text(
                         "${TrainingConverters.formatDuration(seconds)} · ${tss.roundToInt()} TSS",
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.muted,
                     )
                 },
@@ -246,7 +246,7 @@ private fun CellField(value: String, label: String, modifier: Modifier, onInput:
             onInput(it)
         },
         singleLine = true,
-        textStyle = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont).copy(color = colors.ink, textAlign = TextAlign.Center),
+        textStyle = DaftNumericStyles.value(DaftThemeTokens.labelFont).copy(color = colors.ink, textAlign = TextAlign.Center),
         cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(keyboardType = if (':' in value) KeyboardType.Text else KeyboardType.Decimal),
         modifier = modifier

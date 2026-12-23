@@ -157,7 +157,7 @@ internal fun ShortcutsDialog(desktop: Boolean, onClose: () -> Unit) {
     DaftDialog(title = daftString("kb.title"), onDismissRequest = onClose, dismissLabel = daftString("common.close")) {
         rows.forEach { (keys, does) ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
-                Text(keys, Modifier.width(80.dp), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                Text(keys, Modifier.width(80.dp), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                 Text(does, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
             }
         }

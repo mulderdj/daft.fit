@@ -117,7 +117,7 @@ internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier) {
 @Composable
 private fun PanelView(panel: StatsPanel, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(DaftThemeTokens.spacing.s2), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(daftString(panel.titleKey).uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = DaftThemeTokens.colors.muted)
+        Text(daftString(panel.titleKey).uppercase(), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = DaftThemeTokens.colors.muted)
         panel.content()
     }
 }
@@ -213,7 +213,7 @@ private fun BestPanel(s: SessionSummary?) {
     for (b in best) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Note(b.label)
-            Text("${b.watts.roundToInt()} W · ${two(b.wkg)} W/kg", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = DaftThemeTokens.colors.ink)
+            Text("${b.watts.roundToInt()} W · ${two(b.wkg)} W/kg", style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = DaftThemeTokens.colors.ink)
         }
     }
 }
@@ -229,7 +229,7 @@ private fun KpiGrid(items: List<Kpi>, columns: Int = 2) {
                 Column(Modifier.weight(1f)) {
                     Text(k.label, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(k.value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink, maxLines = 1)
+                        Text(k.value, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink, maxLines = 1)
                         if (k.unit.isNotEmpty() && k.value != "--") Text(k.unit, style = MaterialTheme.typography.labelSmall, color = colors.muted)
                     }
                 }

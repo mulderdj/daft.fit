@@ -56,7 +56,7 @@ fun FollowingPanel(controller: CirclesController, onShowShared: (String) -> Unit
             if (link.isNotEmpty()) {
                 var showCode by remember { mutableStateOf(false) }
                 Note(daftString("follow.yourLink"))
-                Text(link, style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(link, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryAction(daftString("follow.copy")) {
                         clipboard.setText(AnnotatedString(link))

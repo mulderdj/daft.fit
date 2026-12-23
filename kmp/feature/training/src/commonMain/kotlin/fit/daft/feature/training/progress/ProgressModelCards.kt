@@ -207,10 +207,10 @@ internal fun ModelCard(state: ProgressUiState, onIntent: (ProgressIntent) -> Uni
         if (state.thresholdEntries.isNotEmpty()) DaftFold(daftString("kmp.training.thresholdHistory")) {
             for (entry in state.thresholdEntries.takeLast(6).reversed()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(entry.day, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
+                    Text(entry.day, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.muted)
                     Text(
                         listOfNotNull(entry.ftp?.let { "FTP $it W" }, entry.runningPace?.let { TrainingConverters.formatPace(it) }).joinToString(" · ").ifEmpty { "–" },
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink,
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink,
                     )
                 }
             }

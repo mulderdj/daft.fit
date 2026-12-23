@@ -107,7 +107,7 @@ fun SensorStatusPillBar(
                 )
                 Text(
                     text = text,
-                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                    style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                     color = if (roleState.isDroppedOut) colors.danger else colors.ink,
                     maxLines = 1,
                 )

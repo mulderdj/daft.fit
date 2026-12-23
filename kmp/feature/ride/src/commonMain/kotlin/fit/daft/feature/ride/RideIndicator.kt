@@ -251,7 +251,7 @@ internal fun RideIndicatorTile(kind: IndicatorKind, state: RideUiState, onIntent
             val roomy = maxHeight >= 78.dp
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(label.uppercase(), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (variant != IndicatorVariant.PILL) Text(zone, style = MaterialTheme.typography.labelSmall, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (variant == IndicatorVariant.ARC) {

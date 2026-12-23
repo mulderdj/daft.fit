@@ -410,12 +410,12 @@ private fun HeaderBar(
             if (summary != null) {
                 Text(
                     text = activityHeaderLine(state),
-                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                    style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                     color = colors.muted,
                 )
                 Text(
                     text = source,
-                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                    style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                     color = colors.ink,
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
@@ -832,7 +832,7 @@ private fun PowerDurationCard(
                     if (state.cpModel != null) {
                         Text(
                             text = daftString("kmp.analysis.cpW", mapOf("w" to "${state.cpModel.cpWatts.roundToInt()}")),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                             color = colors.accent,
                         )
                     }
@@ -870,23 +870,23 @@ private fun PlannedVsActualCard(reps: List<RideAnalysis.PlannedRepComparison>) {
                 ) {
                     Text(
                         text = daftString("kmp.analysis.rep", mapOf("n" to "${rep.rep ?: (idx + 1)}")),
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.ink,
                         modifier = Modifier.width(64.dp),
                     )
                     Text(
                         text = daftString("kmp.analysis.planW", mapOf("w" to "${rep.planned.roundToInt()}")),
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.muted,
                     )
                     Text(
                         text = daftString("kmp.analysis.actualW", mapOf("w" to "${rep.actual ?: "--"}")),
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.ink,
                     )
                     Text(
                         text = rep.delta?.let { "${if (it >= 0) "+" else ""}$it W" } ?: "--",
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = statusColor,
                     )
                 }
@@ -933,14 +933,14 @@ private fun ClimbsCard(
                         )
                         Text(
                             text = "${AnalysisFormatters.formatKm(c.length.toDouble())}  |  +${c.gain} m  |  ${AnalysisFormatters.formatOneDec(c.grade)}%",
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.muted,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = ac.stats?.avgPower?.let { "$it W" } ?: AnalysisFormatters.formatDuration(c.seconds),
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.ink,
                         )
                     }
@@ -1170,13 +1170,13 @@ private fun IntervalAccordionCard(state: AnalysisUiState, onIntent: (AnalysisInt
                             if (rep != null && rep.status != "done") {
                                 Text(
                                     daftString(if (rep.status == "skipped") "analysis.statusSkipped" else "analysis.statusCutShort").uppercase(),
-                                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.warn,
+                                    style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.warn,
                                     modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.recessed).padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
                             Text(
                                 text = st?.duration?.let { AnalysisFormatters.formatDuration(it) } ?: "--",
-                                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                                 color = colors.muted,
                             )
                             // The headline: a run's pace, else watts (against the target), else heart rate.
@@ -1188,7 +1188,7 @@ private fun IntervalAccordionCard(state: AnalysisUiState, onIntent: (AnalysisInt
                                     hasPower -> (st?.avgPower?.toString() ?: "–") + (target?.let { " / ${it.roundToInt()}" } ?: "") + " W"
                                     else -> "${st?.avgHr ?: "–"} bpm"
                                 },
-                                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                                 color = colors.ink,
                             )
                             if (marking && iv.kind == "work") {
@@ -1246,8 +1246,8 @@ private fun RatingsAndGearCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(daftString("kmp.analysis.rpe110"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
-                    Text(state.rpe?.toString() ?: "–", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                    Text(daftString("kmp.analysis.rpe110"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.weight(1f))
+                    Text(state.rpe?.toString() ?: "–", style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                     if (state.rpe != null) {
                         TextButton(onClick = { onSetRpe(null) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(daftString("picker.clear"), color = colors.muted)
@@ -1272,7 +1272,7 @@ private fun RatingsAndGearCard(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
-                Text(daftString("kmp.analysis.feel15"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(daftString("kmp.analysis.feel15"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted)
                 // 0 = not rated yet; tapping the chosen step again clears it.
                 DaftSegmentedControl(
                     options = (1..5).toList(),
@@ -1321,7 +1321,7 @@ private fun GearPicker(
 ) {
     val colors = DaftThemeTokens.colors
     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
+        Text(label.uppercase(), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.weight(1f))
         if (items.isEmpty()) {
             Text(empty, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {

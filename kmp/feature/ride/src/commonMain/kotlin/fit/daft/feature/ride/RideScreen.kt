@@ -358,7 +358,7 @@ fun RideScreen(
                         )
                         Text(
                             text = daftString("kmp.ride.intervalsCount", mapOf("n" to w.intervals.size)),
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.muted,
                         )
                     }
@@ -487,7 +487,7 @@ private fun RideHeaderBar(
             )
             Text(
                 text = beaconPill(state),
-                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                 color = colors.danger,
             )
         }

@@ -144,12 +144,12 @@ fun DeepLinkPreviewDialogContent(
                     ) {
                         Text(
                             text = k.uppercase(),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                             color = colors.muted,
                         )
                         Text(
                             text = v,
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.ink,
                         )
                     }

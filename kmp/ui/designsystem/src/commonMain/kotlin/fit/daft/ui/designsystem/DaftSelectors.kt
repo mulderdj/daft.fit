@@ -275,7 +275,7 @@ fun DaftTargetStepper(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = shown,
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont).copy(fontSize = 20.sp),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont).copy(fontSize = 20.sp),
                         fontWeight = FontWeight.Bold,
                         color = colors.ink,
                         maxLines = 1,

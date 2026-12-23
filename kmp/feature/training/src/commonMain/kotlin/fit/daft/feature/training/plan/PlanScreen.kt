@@ -284,7 +284,7 @@ private fun LibraryCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(item.workout.meta.name, style = MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(figures.joinToString(" · "), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(figures.joinToString(" · "), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.muted)
             }
             val confirmDelete = DaftConfirm(
                 title = daftString("wl.deleteTitle"),
