@@ -23,7 +23,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -127,8 +130,10 @@ class RelayClient(
         private val scope: CoroutineScope,
     ) {
         val sendMutex = Mutex()
-        val okWaiters = LinkedHashMap<String, CompletableDeferred<Pair<Boolean, String>>>()
-        val subWaiters = LinkedHashMap<String, SubState>()
+
+        // The reader and every publish or query change these at the same time, so each change is atomic.
+        val okWaiters = MutableStateFlow<Map<String, CompletableDeferred<Pair<Boolean, String>>>>(emptyMap())
+        val subWaiters = MutableStateFlow<Map<String, SubState>>(emptyMap())
         var lastChallenge: String? = null
         var challengeWaiter: CompletableDeferred<String>? = null
         var authDone = false
@@ -165,12 +170,8 @@ class RelayClient(
 
         fun failAll(reason: String) {
             closed.complete(Unit)
-            val oks = okWaiters.values.toList()
-            okWaiters.clear()
-            oks.forEach { it.complete(false to reason) }
-            val subs = subWaiters.values.toList()
-            subWaiters.clear()
-            subs.forEach { it.eose.complete(Unit) }
+            okWaiters.getAndUpdate { emptyMap() }.values.forEach { it.complete(false to reason) }
+            subWaiters.getAndUpdate { emptyMap() }.values.forEach { it.eose.complete(Unit) }
         }
 
         suspend fun closeQuietly() {
@@ -217,7 +218,7 @@ class RelayClient(
         conn.idleJob?.cancel()
         conn.idleJob = scope.launch {
             delay(idleCloseMs)
-            val hasWork = conn.okWaiters.isNotEmpty() || conn.subWaiters.isNotEmpty()
+            val hasWork = conn.okWaiters.value.isNotEmpty() || conn.subWaiters.value.isNotEmpty()
             if (!hasWork) {
                 poolMutex.withLock {
                     if (connections[conn.url] === conn) connections.remove(conn.url)
@@ -242,24 +243,24 @@ class RelayClient(
                 val eventId = (arr.getOrNull(1) as? JsonPrimitive)?.contentOrNull ?: return
                 val ok = (arr.getOrNull(2) as? JsonPrimitive)?.booleanOrNull ?: false
                 val msg = (arr.getOrNull(3) as? JsonPrimitive)?.contentOrNull ?: ""
-                conn.okWaiters.remove(eventId)?.complete(ok to msg)
+                conn.okWaiters.getAndUpdate { it - eventId }[eventId]?.complete(ok to msg)
             }
 
             "EVENT" -> {
                 val subId = (arr.getOrNull(1) as? JsonPrimitive)?.contentOrNull ?: return
                 val evEl = arr.getOrNull(2) ?: return
                 val verified = Nip01.verifySignedEvent(evEl) ?: return
-                conn.subWaiters[subId]?.events?.add(verified)
+                conn.subWaiters.value[subId]?.events?.add(verified)
             }
 
             "EOSE" -> {
                 val subId = (arr.getOrNull(1) as? JsonPrimitive)?.contentOrNull ?: return
-                conn.subWaiters[subId]?.eose?.complete(Unit)
+                conn.subWaiters.value[subId]?.eose?.complete(Unit)
             }
 
             "CLOSED" -> {
                 val subId = (arr.getOrNull(1) as? JsonPrimitive)?.contentOrNull ?: return
-                conn.subWaiters[subId]?.eose?.complete(Unit)
+                conn.subWaiters.value[subId]?.eose?.complete(Unit)
             }
         }
     }
@@ -276,7 +277,7 @@ class RelayClient(
         )
         val signed = runCatching { signer(authTemplate) }.getOrNull() ?: return false
         val waiter = CompletableDeferred<Pair<Boolean, String>>()
-        conn.okWaiters[signed.id] = waiter
+        conn.okWaiters.update { it + (signed.id to waiter) }
         return try {
             val frame = buildJsonArray {
                 add(JsonPrimitive("AUTH"))
@@ -290,13 +291,13 @@ class RelayClient(
         } catch (_: Throwable) {
             false
         } finally {
-            conn.okWaiters.remove(signed.id)
+            conn.okWaiters.update { it - signed.id }
         }
     }
 
     private suspend fun sendEventAndAwaitOk(conn: ManagedConnection, event: NostrEvent): Pair<Boolean, String> {
         val waiter = CompletableDeferred<Pair<Boolean, String>>()
-        conn.okWaiters[event.id] = waiter
+        conn.okWaiters.update { it + (event.id to waiter) }
         return try {
             val frame = buildJsonArray {
                 add(JsonPrimitive("EVENT"))
@@ -307,7 +308,7 @@ class RelayClient(
         } catch (t: Throwable) {
             false to (t.message ?: "network error")
         } finally {
-            conn.okWaiters.remove(event.id)
+            conn.okWaiters.update { it - event.id }
         }
     }
 
@@ -381,7 +382,7 @@ class RelayClient(
             val conn = getOrConnect(url)
             val subId = "s${(++subSeq).absoluteValue}"
             val state = ManagedConnection.SubState()
-            conn.subWaiters[subId] = state
+            conn.subWaiters.update { it + (subId to state) }
             try {
                 // If relay sent an AUTH challenge before querying, authenticate first.
                 val challenge = conn.lastChallenge
@@ -404,7 +405,7 @@ class RelayClient(
                 }
                 state.events.toList()
             } finally {
-                conn.subWaiters.remove(subId)
+                conn.subWaiters.update { it - subId }
                 scheduleIdleClose(conn)
             }
         } catch (t: Throwable) {
