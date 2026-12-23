@@ -444,7 +444,7 @@ private fun DaftAppContent(
                     headerLeading = photoPill,
                     onOpenDay = openPlanDay,
                     layout = rider.progressLayout,
-                    onRideTest = if (rideState.watchStatus == TimerStatus.STOPPED) ({ startWorkout(FitnessTests.threeTwelve()) }) else null,
+                    onRideTest = if (rideState.watchStatus == TimerStatus.STOPPED) ({ startWorkout(FitnessTests.threeTwelve { key, params -> DaftStrings.t(key, params, container.localeController.locale) }) }) else null,
                 )
                 DaftTabs.SETTINGS -> SettingsScreen(
                     controller = rider.settings,

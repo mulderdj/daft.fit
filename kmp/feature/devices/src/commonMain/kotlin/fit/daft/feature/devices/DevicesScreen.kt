@@ -1,5 +1,6 @@
 package fit.daft.feature.devices
 
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.BorderStroke
@@ -274,11 +275,12 @@ fun DevicesScreen(
                         color = colors.ink,
                     )
                     val subtitle = buildString {
-                        if (state.spinDown.reminderDue) append("Due now · ")
-                        val every = reminderEntry?.every ?: 0
-                        if (every > 0) append("Every $every rides (${reminderEntry?.rides ?: 0}/$every)")
-                        else append(daftString("kmp.devices.reminderOff"))
-                        reminderEntry?.at?.let { append(" · Last $it") }
+                        if (state.spinDown.reminderDue) append(daftString("kmp.devices.dueNow") + " · ")
+                        val rides = reminderEntry?.rides ?: 0
+                        val count = if (rides == 1) daftString("spin.rideOne") else daftString("spin.rides", mapOf("n" to rides))
+                        val at = reminderEntry?.at
+                        if (at != null) append(daftString("spin.since", mapOf("count" to count, "date" to at)))
+                        else append(daftString("spin.notMarked") + if (rides > 0) " · $count" else "")
                     }
                     Text(
                         text = subtitle,
@@ -308,6 +310,9 @@ fun DevicesScreen(
                         Text(daftString("kmp.devices.calibrate"))
                     }
                 }
+            }
+            if (reminderEntry != null) {
+                TextButton(onClick = { onIntent(DevicesIntent.MarkSpinDownDone) }) { Text(daftString("dv.spinDone"), color = colors.accent) }
             }
         }
     }

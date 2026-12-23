@@ -1,5 +1,7 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.ui.designsystem.rememberTerm
+import fit.daft.ui.designsystem.explains
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
@@ -62,7 +63,7 @@ private fun <T> List<T>.since(today: String, range: String, day: (T) -> String):
 }
 
 @Composable
-internal fun RunningCard(data: RunningCardsData) {
+internal fun RunningCard(data: RunningCardsData, onIntent: (ProgressIntent) -> Unit = {}) {
     val colors = DaftThemeTokens.colors
     var metric by pick("run-metric", "km")
     var range by pick("run-range", "12w")
@@ -83,13 +84,56 @@ internal fun RunningCard(data: RunningCardsData) {
         )
         val best = data.bestRuns.filter { it.ever != null }
         if (best.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
-                for (b in best) {
-                    Column(Modifier.widthIn(min = 72.dp)) {
-                        Text(b.label, fontSize = 11.sp, color = colors.muted)
-                        Text(ChartFrame.exactClock((b.recent ?: b.ever)!!.seconds), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.ink)
-                    }
-                }
+            BestRunsTable(best)
+            Text(daftString("training.runningBestNote"), fontSize = 12.sp, color = colors.muted, modifier = Modifier.padding(top = 4.dp))
+        }
+        val set = data.thresholdPace
+        val offer = data.paceOffer
+        if (offer != null) {
+            val inUse = if (set != null) daftString("rc.set", mapOf("pace" to pace(set))) else daftString("rc.noneSet")
+            val offered = pace(offer.pace.toDouble())
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                Text(
+                    daftString("rc.nudge", mapOf("term" to daftString("rc.term"), "pace" to offered, "set" to inUse, "n" to offer.runs)),
+                    fontSize = 12.sp, color = colors.ink, modifier = Modifier.weight(1f).explains(rememberTerm("threshold pace")),
+                )
+                OutlinedButton(onClick = { onIntent(ProgressIntent.UseThresholdPace(offer.pace)) }) { Text("${daftString("common.use")} $offered") }
+            }
+        } else {
+            val text = if (set != null) {
+                daftString("rc.paceIs", mapOf("term" to daftString("term.thresholdPace.title"), "pace" to pace(set)))
+            } else {
+                daftString("place.thresholdPace", mapOf("link" to daftString("settings.profileThresholds")))
+            }
+            Text(text, fontSize = 12.sp, color = colors.muted, modifier = Modifier.padding(top = 6.dp).explains(rememberTerm("threshold pace")))
+        }
+    }
+}
+
+/** The fastest time per distance: in the last 90 days with its pace, and ever with its day. */
+@Composable
+private fun BestRunsTable(rows: List<RunningProgress.BestRunRow>) {
+    val colors = DaftThemeTokens.colors
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("", modifier = Modifier.weight(0.8f))
+            Text(daftString("training.days90"), fontSize = 11.sp, color = colors.muted, modifier = Modifier.weight(1.3f))
+            Text(daftString("training.best"), fontSize = 11.sp, color = colors.muted, modifier = Modifier.weight(1.3f))
+        }
+        for (b in rows) {
+            val ever = b.ever ?: continue
+            HorizontalDivider(color = colors.line)
+            val recent = b.recent
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(if (b.metres == 21097) daftString("rp.half") else b.label, fontSize = 13.sp, color = colors.ink, modifier = Modifier.weight(0.8f))
+                Text(
+                    if (recent == null) "–" else "${ChartFrame.exactClock(recent.seconds)}  ${pace(recent.seconds / b.metres * 1000)} /km",
+                    fontSize = 13.sp, color = colors.ink, modifier = Modifier.weight(1.3f),
+                )
+                Text("${ChartFrame.exactClock(ever.seconds)}  ${shortDay(ever.day)}", fontSize = 13.sp, color = colors.ink, modifier = Modifier.weight(1.3f))
             }
         }
     }

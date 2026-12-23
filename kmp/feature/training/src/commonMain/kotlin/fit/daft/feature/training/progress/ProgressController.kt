@@ -82,6 +82,11 @@ class ProgressController(
             ProgressIntent.CloseWellnessDialog -> _state.update { it.copy(showWellnessDialog = false) }
             is ProgressIntent.SaveManualWellness -> saveManualWellness(intent.input)
             ProgressIntent.DismissMessage -> _state.update { it.copy(statusMessage = null, errorMessage = null) }
+            is ProgressIntent.UseThresholdPace -> {
+                kvStore.putString(RiderThresholds.RUNNING_PACE_KEY, intent.secPerKm.toString())
+                onAthleteChanged()
+                refresh()
+            }
             is ProgressIntent.UseFtp -> {
                 kvStore.putString(FTP_KV_KEY, intent.watts.toString())
                 onAthleteChanged()
@@ -200,8 +205,9 @@ class ProgressController(
             }
 
             // 3. Running progress & PBs
-            val lthr = thresholds.byDay(ftp)(today).running
-            val thrPace = RunningProgress.estimateThresholdPace(merged, lthr = lthr, today = today)?.pace
+            val nowThresholds = thresholds.byDay(ftp)(today)
+            val paceEstimate = RunningProgress.estimateThresholdPace(merged, lthr = nowThresholds.running, today = today)
+            val thrPace = paceEstimate?.pace
             val vdotTrend = RunningProgress.vdotTrend(merged, today = today, weeks = 12)
             val currentVdot = vdotTrend.points.lastOrNull { it.vdot != null }?.vdot
             val runPbs = PersonalBests.pbOverview(merged, sport = "run", today = today)
@@ -209,7 +215,7 @@ class ProgressController(
 
             // 4. Cycling Progress cards (volume, profile, trends, zones, compliance, weight)
             val cycling = CyclingCardsData.build(merged, wellness, plan, today, ftp, initialWeight)
-            val running = RunningCardsData.build(merged, today)
+            val running = RunningCardsData.build(merged, today).withThresholdPace(nowThresholds.runningPace, paceEstimate)
 
             _state.update {
                 it.copy(

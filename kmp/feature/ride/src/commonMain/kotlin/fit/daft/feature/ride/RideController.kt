@@ -318,7 +318,7 @@ class RideController(
         wakeLock?.onWatchStatus("started")
         applyWatchEffects(effects)
         val workout = _state.value.workout
-        if (workout?.meta?.test != null && testSession == null) testSession = TestSession(workout, _state.value.weightKg)
+        if (workout?.meta?.test != null && testSession == null) testSession = TestSession(workout, _state.value.weightKg, text)
         if (workout != null && !watch.isWorkoutStarted()) {
             applyWatchEffects(watch.startWorkout())
         }
@@ -786,7 +786,7 @@ class RideController(
                 coreTempC = latestCoreTemp,
                 skinTempC = latestSkinTemp,
                 figures = live,
-                cues = stats.cues(it.powerTarget.takeIf { _ -> it.controlMode == ControlMode.ERG } ?: 0.0),
+                cues = stats.cues(it.powerTarget.takeIf { _ -> it.controlMode == ControlMode.ERG } ?: 0.0, text),
                 lat = lat,
                 lon = lon,
                 elapsedSec = watch.elapsed.toInt(),

@@ -106,7 +106,7 @@ class FitnessTestsAndVoiceCoachTest {
         val rewound = rampSession.finish(stopped = true)
         assertNotNull(rewound)
         assertFalse(rewound.ok)
-        assertEquals("Ramp too short", rewound.reason)
+        assertEquals("The ramp lasted less than a minute: not enough for a result.", rewound.reason)
         // Calling finish a second time returns null (shown once)
         assertNull(rampSession.finish(stopped = true))
     }

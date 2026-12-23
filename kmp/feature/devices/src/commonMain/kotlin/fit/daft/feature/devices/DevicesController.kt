@@ -1,5 +1,6 @@
 package fit.daft.feature.devices
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.hardware.ble.BleLog
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -51,6 +52,17 @@ class DevicesController(
         val at: String? = null,
     )
 
+    /** Texts in the rider's language; the app sets it. */
+    var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
+
+    /** Shows a short message over whatever page is open; the app sets it. */
+    var onMessage: (String) -> Unit = {}
+
+    private fun tr(key: String, vararg params: Pair<String, Any?>): String = text(key, params.toMap())
+
+    /** The trainer the ride being recorded counts for: the last one connected since the ride before. */
+    private var rideTrainer: Pair<String, String>? = null
+
     private val roleById: Map<String, SensorRole> = SensorRole.entries.associateBy { it.identifier }
     private val savedSensors = LinkedHashMap<SensorRole, SavedSensorRecord>()
 
@@ -70,7 +82,7 @@ class DevicesController(
         loadSavedSensors()
         val autoReconnect = kvStore.getString(AUTO_RECONNECT_KV_KEY)?.toBooleanStrictOrNull() ?: true
         val pmEnabled = kvStore.getString(POWER_MATCH_KV_KEY) == "true"
-        val entry = loadSpinDownEntry()
+        val entry = currentTrainer()?.let { (id, name) -> trainerEntry(id, name) }
         val roleMap = SensorRole.entries.associateWith { role ->
             val saved = savedSensors[role]
             SensorRoleUiState(
@@ -125,6 +137,10 @@ class DevicesController(
             DevicesIntent.CancelSpinDown -> cancelSpinDown()
             DevicesIntent.CycleSpinDownReminder -> cycleSpinDownReminder()
             is DevicesIntent.SetSpinDownReminder -> setSpinDownReminder(intent.every)
+            DevicesIntent.MarkSpinDownDone -> {
+                markSpinDownDone()
+                onMessage(tr("kmp.devices.spinDownMarked"))
+            }
             is DevicesIntent.ChooseSource -> chooseSource(intent.metric, intent.identifier)
             DevicesIntent.DismissError -> _state.update { it.copy(errorMessage = null) }
         }
@@ -133,7 +149,7 @@ class DevicesController(
     fun startScan(role: SensorRole) {
         stopScan()
         if (!transport.isAvailable()) {
-            _state.update { it.copy(bleAvailable = false, errorMessage = "Bluetooth is not available") }
+            _state.update { it.copy(bleAvailable = false, errorMessage = tr("kmp.devices.noBluetooth")) }
             return
         }
         val filter = BleRoleFilters.forRole(role)
@@ -154,7 +170,7 @@ class DevicesController(
                     _state.update { it.copy(discoveredDevices = seen.values.toList()) }
                 }
             }.onFailure { err ->
-                _state.update { it.copy(scanning = false, errorMessage = "Scan failed: ${err.message}") }
+                _state.update { it.copy(scanning = false, errorMessage = tr("kmp.devices.scanFailed", "why" to err.message.orEmpty())) }
             }
         }
     }
@@ -174,16 +190,10 @@ class DevicesController(
             savedSensors[role] = SavedSensorRecord(roleKey = role.key, deviceId = deviceId, name = resolvedName)
             persistSavedSensors()
             if (role == SensorRole.CONTROLLABLE) {
-                val entry = SpinDown.resolveEntry(loadSpinDownEntry(), resolvedName)
-                persistSpinDownEntry(entry)
-                _state.update {
-                    it.copy(
-                        spinDown = it.spinDown.copy(
-                            reminderEntry = entry,
-                            reminderDue = SpinDown.reminderDue(entry),
-                        ),
-                    )
-                }
+                val entry = trainerEntry(deviceId, resolvedName)
+                rideTrainer = deviceId to resolvedName
+                saveEntry(deviceId, entry)
+                if (SpinDown.reminderDue(entry)) onMessage(tr("spin.due", "n" to entry.rides))
             }
             updateRole(role) {
                 it.copy(
@@ -198,7 +208,7 @@ class DevicesController(
             }
         } else {
             updateRole(role) { it.copy(status = ConnectionStatus.DISCONNECTED) }
-            _state.update { it.copy(errorMessage = "Could not connect to ${name ?: deviceId}") }
+            _state.update { it.copy(errorMessage = tr("kmp.devices.noConnection", "name" to (name ?: deviceId))) }
         }
         refreshPowerMatchAndDropouts()
         return ok
@@ -258,7 +268,7 @@ class DevicesController(
                 showSpinDownDialog = true,
                 spinDown = it.spinDown.copy(
                     phase = SpinDownPhase.REQUESTING,
-                    message = "Requesting calibration from trainer...",
+                    message = tr("kmp.devices.requestingSpinDownControl"),
                 ),
             )
         }
@@ -268,7 +278,7 @@ class DevicesController(
                 it.copy(
                     spinDown = it.spinDown.copy(
                         phase = SpinDownPhase.ERROR,
-                        message = "Trainer did not accept spin-down request",
+                        message = tr("kmp.devices.spinDownRefused"),
                     ),
                 )
             }
@@ -291,23 +301,40 @@ class DevicesController(
     }
 
     private fun cycleSpinDownReminder() {
-        val trainerName = bleManager.controllable.connectedDeviceName.orEmpty()
-        setSpinDownReminder(SpinDown.nextSetting(SpinDown.resolveEntry(loadSpinDownEntry(), trainerName).every))
+        val (id, name) = currentTrainer() ?: return
+        setSpinDownReminder(SpinDown.nextSetting(trainerEntry(id, name).every))
     }
 
     private fun setSpinDownReminder(every: Int) {
         if (every !in SpinDown.STEPS) return
-        val trainerName = bleManager.controllable.connectedDeviceName.orEmpty()
-        val cur = SpinDown.resolveEntry(loadSpinDownEntry(), trainerName)
-        val updated = cur.copy(every = every)
-        persistSpinDownEntry(updated)
-        _state.update {
-            it.copy(
-                spinDown = it.spinDown.copy(
-                    reminderEntry = updated,
-                    reminderDue = SpinDown.reminderDue(updated),
-                ),
-            )
+        val (id, name) = currentTrainer() ?: return
+        saveEntry(id, trainerEntry(id, name).copy(every = every))
+    }
+
+    /** A spin-down done here or in the trainer maker's app: the count starts again. */
+    private fun markSpinDownDone() {
+        val (id, name) = currentTrainer() ?: return
+        saveEntry(id, SpinDown.markDone(trainerEntry(id, name), todayLocalIso()))
+    }
+
+    /** A saved ride of ten minutes or more counts towards its trainer's next spin-down. */
+    fun rideSaved(elapsedSec: Double) {
+        rideTrainer?.let { (id, name) -> saveEntry(id, SpinDown.recordSavedRide(trainerEntry(id, name), elapsedSec)) }
+        rideTrainer = bleManager.controllable.connectedDeviceId?.let { it to bleManager.controllable.connectedDeviceName.orEmpty() }
+    }
+
+    /** The connected trainer, or else the saved one: its id and name. */
+    private fun currentTrainer(): Pair<String, String>? {
+        val connected = bleManager.controllable.takeIf { it.status.value == ConnectionStatus.CONNECTED }
+        val id = connected?.connectedDeviceId
+        if (id != null) return id to connected.connectedDeviceName.orEmpty()
+        return savedSensors[SensorRole.CONTROLLABLE]?.let { it.deviceId to it.name }
+    }
+
+    private fun saveEntry(id: String, entry: SpinDownEntry) {
+        persistSpinDownEntry(id, entry)
+        if (currentTrainer()?.first.let { it == null || it == id }) {
+            _state.update { it.copy(spinDown = it.spinDown.copy(reminderEntry = entry, reminderDue = SpinDown.reminderDue(entry))) }
         }
     }
 
@@ -375,9 +402,9 @@ class DevicesController(
                 val low = event.targetSpeedLowKmh ?: it.spinDown.targetSpeedLowKmh
                 val high = event.targetSpeedHighKmh ?: it.spinDown.targetSpeedHighKmh
                 val targetDesc = if (low != null && high != null) {
-                    "Pedal to ${formatOneDecimal(low)}–${formatOneDecimal(high)} km/h"
+                    tr("kmp.devices.pedalTo", "low" to formatOneDecimal(low), "high" to formatOneDecimal(high))
                 } else {
-                    "Pedal steadily until prompted to coast"
+                    tr("kmp.devices.pedalSteadily")
                 }
                 it.copy(
                     spinDown = it.spinDown.copy(
@@ -392,21 +419,17 @@ class DevicesController(
                 it.copy(
                     spinDown = it.spinDown.copy(
                         phase = SpinDownPhase.COASTING,
-                        message = "Stop pedaling and coast to zero",
+                        message = tr("kmp.devices.stopPedalingAndCoast"),
                     ),
                 )
             }
             0x02 -> {
-                val trainerName = bleManager.controllable.connectedDeviceName.orEmpty()
-                val updated = SpinDown.markDone(SpinDown.resolveEntry(loadSpinDownEntry(), trainerName), todayLocalIso())
-                persistSpinDownEntry(updated)
+                markSpinDownDone()
                 _state.update {
                     it.copy(
                         spinDown = it.spinDown.copy(
                             phase = SpinDownPhase.SUCCESS,
-                            reminderEntry = updated,
-                            reminderDue = false,
-                            message = "Spin-down calibration complete",
+                            message = tr("kmp.devices.calibrationSucceeded"),
                         ),
                     )
                 }
@@ -415,7 +438,7 @@ class DevicesController(
                 it.copy(
                     spinDown = it.spinDown.copy(
                         phase = SpinDownPhase.ERROR,
-                        message = "Spin-down failed. Try again after warming up the trainer.",
+                        message = tr("kmp.devices.spinDownFailed"),
                     ),
                 )
             }
@@ -439,9 +462,9 @@ class DevicesController(
             ),
         )
         val statusText = when {
-            !eligible -> "Connect trainer and separate power meter"
-            cur.powerMatchEnabled -> "Active in ERG mode (offset only; target preserved)"
-            else -> "Ready — enable to match external power meter"
+            !eligible -> tr("kmp.devices.pmConnect")
+            cur.powerMatchEnabled -> tr("kmp.devices.pmActive")
+            else -> tr("kmp.devices.pmReady")
         }
         val dropouts = cur.roles.values.filter { it.isDroppedOut }.map { it.role }
         _state.update {
@@ -521,22 +544,21 @@ class DevicesController(
         )
     }
 
-    private fun loadSpinDownEntry(): SpinDownEntry? {
-        val raw = kvStore.getString(SPIN_DOWN_KV_KEY) ?: return null
-        return runCatching {
-            val s = json.decodeFromString(StoredSpinDown.serializer(), raw)
-            SpinDownEntry(name = s.name, every = s.every, rides = s.rides, at = s.at)
-        }.getOrNull()
+    private fun storedSpinDowns(): Map<String, StoredSpinDown> =
+        kvStore.getString(SPIN_DOWN_TRAINERS_KV_KEY)
+            ?.let { runCatching { json.decodeFromString(SPIN_DOWNS_SERIALIZER, it) }.getOrNull() }.orEmpty()
+
+    /** What is kept for a trainer, or its default. The first versions kept one entry for all trainers. */
+    private fun trainerEntry(id: String, name: String): SpinDownEntry {
+        val stored = storedSpinDowns()[id] ?: kvStore.getString(SPIN_DOWN_KV_KEY)
+            ?.let { runCatching { json.decodeFromString(StoredSpinDown.serializer(), it) }.getOrNull() }
+            ?.takeIf { it.name == name }
+        return SpinDown.resolveEntry(stored?.let { SpinDownEntry(name = it.name, every = it.every, rides = it.rides, at = it.at) }, name)
     }
 
-    private fun persistSpinDownEntry(entry: SpinDownEntry) {
-        kvStore.putString(
-            SPIN_DOWN_KV_KEY,
-            json.encodeToString(
-                StoredSpinDown.serializer(),
-                StoredSpinDown(name = entry.name, every = entry.every, rides = entry.rides, at = entry.at),
-            ),
-        )
+    private fun persistSpinDownEntry(id: String, entry: SpinDownEntry) {
+        val stored = StoredSpinDown(name = entry.name, every = entry.every, rides = entry.rides, at = entry.at)
+        kvStore.putString(SPIN_DOWN_TRAINERS_KV_KEY, json.encodeToString(SPIN_DOWNS_SERIALIZER, storedSpinDowns() + (id to stored)))
     }
 
     companion object {
@@ -552,6 +574,8 @@ class DevicesController(
         const val AUTO_RECONNECT_KV_KEY: String = "daft.devices.autoReconnect"
         const val POWER_MATCH_KV_KEY: String = PowerMatchPrefs.KV_KEY
         const val SPIN_DOWN_KV_KEY: String = "daft.devices.spindown.v1"
+        const val SPIN_DOWN_TRAINERS_KV_KEY: String = "daft.devices.spinDownTrainers.v1"
+        private val SPIN_DOWNS_SERIALIZER = MapSerializer(String.serializer(), StoredSpinDown.serializer())
 
         private fun formatOneDecimal(v: Double): String {
             val scaled = (v * 10.0).roundToInt()

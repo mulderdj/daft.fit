@@ -1,5 +1,6 @@
 package fit.daft.app
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import android.app.Application
 import android.content.Intent
 import android.util.Log
@@ -111,6 +112,11 @@ open class DaftApplication : Application() {
 
     private fun startRideService() {
         val intent = Intent(this, RideService::class.java).setAction(RideService.ACTION_START)
+        container.rider.value?.let { rider ->
+            for (k in listOf("title", "channel", "pause", "resume", "lap", "paused")) {
+                intent.putExtra(k, DaftStrings.t("rideSvc.$k", emptyMap(), rider.localeController.locale))
+            }
+        }
         runCatching { ContextCompat.startForegroundService(this, intent) }
             .onFailure { Log.w(TAG, "ride service not started: ${it::class.simpleName}") }
     }

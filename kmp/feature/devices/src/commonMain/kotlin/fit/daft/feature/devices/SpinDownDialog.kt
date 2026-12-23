@@ -45,9 +45,9 @@ fun SpinDownDialog(
     DaftDialog(
         title = daftString("kmp.devices.trainerSpinDown"),
         onDismissRequest = onDismiss,
-        confirmLabel = if (inProgress) null else if (state.phase == SpinDownPhase.SUCCESS) "Done" else "Start",
+        confirmLabel = if (inProgress) null else if (state.phase == SpinDownPhase.SUCCESS) daftString("ride.done") else daftString("kmp.devices.calibrate"),
         onConfirm = if (inProgress) null else if (state.phase == SpinDownPhase.SUCCESS) onDismiss else onStart,
-        dismissLabel = if (inProgress) null else "Close",
+        dismissLabel = if (inProgress) null else daftString("common.close"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

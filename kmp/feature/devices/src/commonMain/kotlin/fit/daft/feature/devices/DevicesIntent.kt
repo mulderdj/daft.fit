@@ -15,6 +15,7 @@ sealed interface DevicesIntent {
     data object CloseSpinDown : DevicesIntent
     data object StartSpinDown : DevicesIntent
     data object CancelSpinDown : DevicesIntent
+    data object MarkSpinDownDone : DevicesIntent
     data object CycleSpinDownReminder : DevicesIntent
     /** Spin-down reminder every [every] rides (one of `SpinDown.STEPS`; 0 = off). */
     data class SetSpinDownReminder(val every: Int) : DevicesIntent

@@ -187,7 +187,7 @@ fun ProgressScreen(
                                 ProgressCardDef.COMPLIANCE -> ComplianceCard(state.cycling)
                                 ProgressCardDef.DURABILITY -> DurabilityCard(state.cycling)
                                 ProgressCardDef.WEIGHT -> WeightCard(state.cycling)
-                                ProgressCardDef.RUNNING -> RunningCard(state.running)
+                                ProgressCardDef.RUNNING -> RunningCard(state.running, onIntent)
                                 ProgressCardDef.RUN_FITNESS -> RunFitnessCard(state.running)
                                 ProgressCardDef.PACE_CURVE -> PaceCurveCard(state.running)
                                 ProgressCardDef.RUN_EFFICIENCY -> RunEfficiencyCard(state.running)

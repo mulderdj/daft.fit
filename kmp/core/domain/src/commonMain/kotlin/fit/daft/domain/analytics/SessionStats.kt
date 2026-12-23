@@ -1,5 +1,7 @@
 package fit.daft.domain.analytics
 
+import fit.daft.domain.text.Words
+import fit.daft.domain.text.EnglishWords
 import fit.daft.domain.math.jsRoundInt
 import kotlin.math.abs
 import kotlin.math.exp
@@ -635,7 +637,7 @@ class SessionStats(
         )
     }
 
-    fun cues(target: Double = 0.0): List<PacingCue> {
+    fun cues(target: Double = 0.0, say: Words = EnglishWords): List<PacingCue> {
         val out = ArrayList<PacingCue>()
         val n = count
         if (n < 10) return out
@@ -645,16 +647,16 @@ class SessionStats(
             val diff = p10 - target
             val tol = max(target * 0.08, 10.0)
             when {
-                diff > tol -> out.add(PacingCue(CueLevel.WARN, "above", "Above target by ${jsRoundInt(diff)} W — ease off"))
-                diff < -tol -> out.add(PacingCue(CueLevel.WARN, "below", "Below target by ${jsRoundInt(-diff)} W — push a little"))
-                else -> out.add(PacingCue(CueLevel.GOOD, "on", "On target"))
+                diff > tol -> out.add(PacingCue(CueLevel.WARN, "above", say("cue.above", mapOf("w" to jsRoundInt(diff)))))
+                diff < -tol -> out.add(PacingCue(CueLevel.WARN, "below", say("cue.below", mapOf("w" to jsRoundInt(-diff)))))
+                else -> out.add(PacingCue(CueLevel.GOOD, "on", say("cue.on", emptyMap())))
             }
         }
 
         val w0 = wprime
         if (wbalMin < -w0 * 0.05) {
             val what = if (cp != null && cp!! > 0.0) "CP" else "FTP"
-            out.add(PacingCue(CueLevel.INFO, "wNegative", "W' went below zero — $what may be set low"))
+            out.add(PacingCue(CueLevel.INFO, "wNegative", say("cue.wNegative", mapOf("what" to what))))
         }
         val tte = timeToEmpty()
         if (tte != null && tte < 600.0) {
@@ -665,24 +667,24 @@ class SessionStats(
                 PacingCue(
                     level = if (tte < 60.0) CueLevel.WARN else CueLevel.INFO,
                     code = "wEmpty",
-                    text = "W' empty in $formatted at this pace",
+                    text = say("cue.wEmpty", mapOf("time" to formatted)),
                 ),
             )
         } else if (wbal < w0 * 0.25 && recentPower(10) < wbalCp()) {
             val pct = jsRoundInt(wbal / w0 * 100.0)
-            out.add(PacingCue(CueLevel.INFO, "wRecover", "Recovering W' ($pct% left)"))
+            out.add(PacingCue(CueLevel.INFO, "wRecover", say("cue.wRecover", mapOf("pct" to pct))))
         }
 
         val cad30 = recentCadence(30)
         if (cad30 > 0.0 && cad30 < 75.0 && recentPower(30) > ftp * 0.75) {
-            out.add(PacingCue(CueLevel.INFO, "cadence", "Low cadence (${jsRoundInt(cad30)} rpm) under load"))
+            out.add(PacingCue(CueLevel.INFO, "cadence", say("cue.cadence", mapOf("n" to jsRoundInt(cad30)))))
         }
 
         val dec = decoupling()
         if (dec != null && n >= 1200 && dec > 5.0) {
             val tenths = jsRoundInt(dec * 10.0)
             val pct = "${tenths / 10}.${abs(tenths % 10)}"
-            out.add(PacingCue(CueLevel.WARN, "drift", "Heart-rate drift $pct%"))
+            out.add(PacingCue(CueLevel.WARN, "drift", say("cue.drift", mapOf("pct" to pct))))
         }
         return out
     }

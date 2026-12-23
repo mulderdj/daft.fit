@@ -74,7 +74,7 @@ fun PeriodBarsChart(
     val measurer = rememberTextMeasurer()
     var at by remember(labels) { mutableStateOf<Int?>(null) }
     val n = labels.size
-    val maxV = (bars.maxOfOrNull { b -> b.sumOf { it.value } } ?: 0.0).coerceAtLeast(1e-6) * 1.08
+    val maxV = (bars.maxOfOrNull { b -> b.sumOf { it.value } }?.takeIf { it > 0 } ?: 1.0) * 1.08
     val lineNums = line?.values?.filterNotNull().orEmpty()
     Column(modifier) {
         Canvas(

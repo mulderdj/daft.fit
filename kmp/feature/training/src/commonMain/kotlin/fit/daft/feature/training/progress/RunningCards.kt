@@ -1,5 +1,6 @@
 package fit.daft.feature.training.progress
 
+import kotlin.math.abs
 import fit.daft.training.history.PersonalBests
 import fit.daft.training.history.RunningProgress
 import fit.daft.training.model.RideSummary
@@ -30,8 +31,21 @@ data class RunningCardsData(
     val form: Map<String, RunningProgress.FormTrendResult> = emptyMap(),
     /** Personal bests by sport ("run" / "ride") and period ("90d" / "1y" / "all"). */
     val pbs: Map<String, PersonalBests.PbOverviewResult> = emptyMap(),
+    /** The running threshold pace in use, seconds per km. */
+    val thresholdPace: Double? = null,
+    /** The estimate to offer: none is set, or it is more than 3 % away from the one in use. */
+    val paceOffer: RunningProgress.ThresholdPaceResult? = null,
 ) {
+    fun withThresholdPace(set: Double?, estimate: RunningProgress.ThresholdPaceResult?): RunningCardsData {
+        val pace = set?.takeIf { it > 0 }
+        return copy(
+            thresholdPace = pace,
+            paceOffer = estimate?.takeIf { pace == null || abs(it.pace - pace) / pace > PACE_NUDGE },
+        )
+    }
+
     companion object {
+        private const val PACE_NUDGE = 0.03
         val PB_PERIODS = mapOf("90d" to 90, "1y" to 365, "all" to null)
 
         fun build(all: List<RideSummary>, today: String): RunningCardsData {

@@ -14,4 +14,6 @@ sealed interface ProgressIntent {
     data object DismissMessage : ProgressIntent
     /** The FTP card's "Use N W": set FTP to the estimate from recent rides. */
     data class UseFtp(val watts: Int) : ProgressIntent
+    /** The running card's "Use 4:45": set the running threshold pace to the estimate. */
+    data class UseThresholdPace(val secPerKm: Int) : ProgressIntent
 }

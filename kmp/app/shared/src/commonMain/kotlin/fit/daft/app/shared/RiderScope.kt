@@ -133,7 +133,7 @@ class RiderScope internal constructor(
     val replicaManager: ReplicaDatabaseManager,
     private val sealers: List<PlatformSealer>,
     private val hardware: AppHardware,
-    private val localeController: DaftLocaleController,
+    val localeController: DaftLocaleController,
     val pendingDeepLinks: PendingDeepLinkStore,
     availableRiders: List<String>,
     riderName: () -> String = { "Rider" },
@@ -854,6 +854,7 @@ class RiderScope internal constructor(
     /** A ride recorded here: the bike picked for it, the plan entry it did, and everything that counts it. */
     private suspend fun rideSaved(rideId: String) {
         val summary = repo.ownSummaries().firstOrNull { it.id == rideId } ?: return
+        runCatching { devices.rideSaved(summary.duration) }
         runCatching { gear.onRideSaved(rideId, isRun = RunAnalysis.isRunSport(summary.sport)) }
         runCatching {
             Plan.matchRide(summary, repo.planEntries())?.let { repo.savePlanEntry(it.copy(rideId = rideId, updatedAt = nowMs(), dirty = true)) }
@@ -934,6 +935,7 @@ class RiderScope internal constructor(
     init {
         val words = { key: String, params: Map<String, Any?> -> DaftStrings.t(key, params, localeController.locale) }
         ride.text = words
+        devices.text = words
         feed.text = words
         plan.text = words
         progress.text = words

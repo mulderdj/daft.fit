@@ -58,4 +58,13 @@ class RunningCardsTest {
         assertTrue(data.predictions.isEmpty())
         assertEquals(null, data.marathonShape)
     }
+
+    @Test
+    fun offersAThresholdPaceWhenNoneIsSetOrItIsMoreThanThreePercentOff() {
+        val estimate = RunningProgress.ThresholdPaceResult(pace = 290, speed = 3.45, runs = 12, r2 = 0.8)
+        assertEquals(estimate, RunningCardsData().withThresholdPace(null, estimate).paceOffer)
+        assertEquals(null, RunningCardsData().withThresholdPace(295.0, estimate).paceOffer)
+        assertEquals(estimate, RunningCardsData().withThresholdPace(310.0, estimate).paceOffer)
+        assertEquals(null, RunningCardsData().withThresholdPace(310.0, null).paceOffer)
+    }
 }

@@ -197,6 +197,7 @@ class AppContainer(
             onThemeChanged = { mode, palette, seed -> _theme.value = ThemeState(mode, palette, seed) },
         )
         scope.open()
+        scope.devices.onMessage = ::say
         scope.refreshAutoBackup()
         restoreUiPrefs(scope.store)
         runCatching { scope.settings.load() }

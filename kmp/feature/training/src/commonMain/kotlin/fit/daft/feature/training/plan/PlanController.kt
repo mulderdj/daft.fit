@@ -1,5 +1,6 @@
 package fit.daft.feature.training.plan
 
+import fit.daft.domain.tests.FitnessTests
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.ui.charts.CourseProfilePoint
 import fit.daft.training.model.ThresholdValues
@@ -55,7 +56,8 @@ class PlanController(
     /** The messages in the rider's language. */
     var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
 
-    private val builtIns: List<Workout> = BuiltInWorkouts.all()
+    /** The built-in workouts and the fitness tests. */
+    private fun builtIns(): List<Workout> = BuiltInWorkouts.all() + FitnessTests.protocols(text)
     private val _state = MutableStateFlow(
         PlanUiState(
             today = todayProvider(),
@@ -163,7 +165,7 @@ class PlanController(
                 )
             }
 
-            val builtInItems = builtIns.mapIndexed { idx, w ->
+            val builtInItems = builtIns().mapIndexed { idx, w ->
                 val simple = TrainingConverters.toSimpleWorkout(w)
                 LibraryWorkoutItem(
                     id = w.id ?: "builtin_$idx",
@@ -368,7 +370,7 @@ class PlanController(
         return id
     }
 
-    fun builtInWorkouts(): List<SimpleWorkout> = builtIns.map(TrainingConverters::toSimpleWorkout)
+    fun builtInWorkouts(): List<SimpleWorkout> = builtIns().map(TrainingConverters::toSimpleWorkout)
 
     /** Puts a workout with an id in the library as it is. */
     suspend fun saveSimpleWorkout(simple: SimpleWorkout) {
