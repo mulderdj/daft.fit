@@ -1,12 +1,12 @@
 package fit.daft.app
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import android.net.Network
 import android.net.ConnectivityManager
 import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
@@ -32,16 +32,13 @@ class MainActivity : ComponentActivity() {
         bridge = ActivityBridge(this)
         app.services.bridge = bridge
         setContent {
-            DaftApp(
-                container = app.container,
-                onStatus = ::toast,
-            )
+            DaftApp(container = app.container)
         }
         if (savedInstanceState == null) {
             handleIncoming(intent)
             requestSensorPermissions()
             if (app.consumeLegacyNotice()) {
-                toast("Data from the previous DAFT.fit version was found. Restore it from a backup file in Settings.")
+                app.container.say(tr("kmp.app.legacyData"))
             }
         }
     }
@@ -82,11 +79,9 @@ class MainActivity : ComponentActivity() {
         when (val action = IncomingIntentRouter.route(intent)) {
             is IncomingAction.DeepLink -> lifecycleScope.launch { app.container.handleDeepLink(action.raw) }
             is IncomingAction.ImportFile -> lifecycleScope.launch {
-                val picked = app.services.readUri(action.uri, action.nameHint) ?: return@launch toast("Could not read that file")
-                if (!IncomingIntentRouter.isSupportedFileName(picked.name)) return@launch toast("Unsupported file: ${picked.name}")
-                app.container.importFile(picked.name, picked.bytes)
-                    .onSuccess(::toast)
-                    .onFailure { toast(it.message ?: "Import failed") }
+                val picked = app.services.readUri(action.uri, action.nameHint) ?: return@launch app.container.say(tr("open.failed"))
+                if (!IncomingIntentRouter.isSupportedFileName(picked.name)) return@launch app.container.say(tr("kmp.import.unsupported", mapOf("name" to picked.name)))
+                app.container.openFile(picked.name, picked.bytes)
             }
             is IncomingAction.OpenTarget -> app.container.openTarget(action.open)
             null -> Unit
@@ -107,7 +102,6 @@ class MainActivity : ComponentActivity() {
         if (missing.isNotEmpty()) askRuntimePermissions.launch(missing.toTypedArray())
     }
 
-    private fun toast(message: String) {
-        runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
-    }
+    private fun tr(key: String, params: Map<String, Any?> = emptyMap()): String =
+        DaftStrings.t(key, params, app.container.localeController.locale)
 }

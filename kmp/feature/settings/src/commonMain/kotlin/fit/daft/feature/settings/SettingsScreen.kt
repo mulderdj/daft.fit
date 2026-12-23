@@ -87,6 +87,8 @@ fun SettingsScreen(
     controller: SettingsController,
     windowSizeClass: DaftWindowSizeClass = DaftWindowSizeClass.EXPANDED,
     backupActions: BackupActions? = null,
+    /** Above Account & backup: the notice that the account key is locked. */
+    accountNotice: @Composable () -> Unit = {},
     onColourFromPicture: (suspend () -> Long?)? = null,
     onSwitchRider: (String) -> Unit = {},
     onScanQrRequest: () -> Unit = {},
@@ -111,6 +113,7 @@ fun SettingsScreen(
         windowSizeClass = windowSizeClass,
         onIntent = { intent -> controller.dispatch(intent, scope) },
         backupActions = backupActions,
+        accountNotice = accountNotice,
         onColourFromPicture = onColourFromPicture,
         onSwitchRider = onSwitchRider,
         onScanQrRequest = onScanQrRequest,
@@ -135,6 +138,8 @@ fun SettingsContent(
     windowSizeClass: DaftWindowSizeClass = DaftWindowSizeClass.EXPANDED,
     onIntent: (SettingsIntent) -> Unit = {},
     backupActions: BackupActions? = null,
+    /** Above Account & backup: the notice that the account key is locked. */
+    accountNotice: @Composable () -> Unit = {},
     onColourFromPicture: (suspend () -> Long?)? = null,
     onSwitchRider: (String) -> Unit = {},
     onScanQrRequest: () -> Unit = {},
@@ -186,7 +191,10 @@ fun SettingsContent(
             SettingsSection.RIDE -> RideAndVoiceSection(state, onIntent, coachVoices, onPreviewVoice, onOpenDevices)
             SettingsSection.NOTIFICATIONS -> NotificationsSection(state, onIntent)
             SettingsSection.SHARING -> sharingContent()
-            SettingsSection.ACCOUNT -> AccountAndBackupsSection(state, onIntent, backupActions)
+            SettingsSection.ACCOUNT -> {
+                accountNotice()
+                AccountAndBackupsSection(state, onIntent, backupActions)
+            }
             SettingsSection.APPEARANCE -> AppearanceSection(state, onIntent, onColourFromPicture)
             SettingsSection.STORAGE -> storageContent()
             SettingsSection.ABOUT -> AboutSection(appVersion, onShowWelcome, onSetUpAgain)

@@ -126,7 +126,6 @@ fun DaftApp(
     initialTab: String = DaftTabs.FEED,
     forcedSizeClass: DaftWindowSizeClass? = null,
     preferNativeMap: Boolean = true,
-    onStatus: (String) -> Unit = {},
 ) {
     val theme by container.theme.collectAsState()
     val rider by container.rider.collectAsState()
@@ -166,7 +165,7 @@ fun DaftApp(
                     LocalMapBasemap provides settingsState.mapBasemap,
                     LocalMapBasemapChange provides saveBasemap,
                 ) {
-                    DaftAppContent(container, scope, Modifier, initialTab, forcedSizeClass, preferNativeMap, onStatus)
+                    DaftAppContent(container, scope, Modifier, initialTab, forcedSizeClass, preferNativeMap)
                 }
             }
         }
@@ -181,7 +180,6 @@ private fun DaftAppContent(
     initialTab: String,
     forcedSizeClass: DaftWindowSizeClass?,
     preferNativeMap: Boolean,
-    onStatus: (String) -> Unit,
 ) {
     val services = container.services
     val ui = rememberCoroutineScope()
@@ -192,6 +190,7 @@ private fun DaftAppContent(
     val pickers = remember(services) { SocialPickers(photos = services::pickPhotos, file = { services.pickImportFile()?.let { it.name to it.bytes } }) }
     var sharing by remember(rider) { mutableStateOf<ShareDraft?>(null) }
     val messages = remember { SnackbarHostState() }
+    LaunchedEffect(container) { container.messages.collect { launch { messages.showSnackbar(it) } } }
     LaunchedEffect(rider) { circles.messages.collect { launch { messages.showSnackbar(it) } } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(rider, lifecycle) { lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { if (it) rider.whileInView() } }
@@ -205,6 +204,8 @@ private fun DaftAppContent(
             openRideId = null
             youView = if (it == DaftTabs.YOU) youViewForTarget(open) else null
             if (open == "circles" && circles.active().isNotEmpty()) circles.setFeedView("circles")
+            if (open == "settings/connectors") rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.CONNECTORS))
+            if (open == "settings/account") rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.ACCOUNT))
             if (open == "settings/devices") rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.DEVICES))
         }
     }
@@ -219,7 +220,7 @@ private fun DaftAppContent(
     val rideState by rider.ride.state.collectAsState()
     val devicesState by rider.devices.state.collectAsState()
     val autoBackupPassphraseSet by rider.autoBackupPassphraseSet.collectAsState()
-    val backupActions = remember(rider, autoBackupPassphraseSet) { RiderBackupActions(container, rider, autoBackupPassphraseSet, onStatus) }
+    val backupActions = remember(rider, autoBackupPassphraseSet) { RiderBackupActions(container, rider, autoBackupPassphraseSet, container::say) }
     val feedState by rider.feed.state.collectAsState()
     val planState by rider.plan.state.collectAsState()
     val progressState by rider.progress.state.collectAsState()
@@ -244,10 +245,6 @@ private fun DaftAppContent(
     // The photo pill: top left of every page (in the ride header on Ride), opens You. Hidden on You itself.
     val photoPill: @Composable () -> Unit = {
         DaftPhotoPill(name = riderName, photo = riderPhoto, contentDescription = youLabel, onClick = { tab = DaftTabs.YOU; youView = null; openRideId = null })
-    }
-
-    fun report(result: Result<String>) {
-        result.onSuccess(onStatus).onFailure { onStatus(it.message ?: "Something went wrong") }
     }
 
     val locale = container.localeController.locale
@@ -278,8 +275,7 @@ private fun DaftAppContent(
 
     val importActivity: () -> Unit = {
         ui.launch {
-            val picked = services.pickImportFile() ?: return@launch
-            report(container.importFile(picked.name, picked.bytes))
+            container.importFiles(services.pickImportFiles())
         }
     }
     val openPlanDay: (String) -> Unit = { day ->
@@ -379,6 +375,7 @@ private fun DaftAppContent(
                             onImportFileRequest = importActivity,
                             headerLeading = photoPill,
                             onOpenDay = openPlanDay,
+                            onOpenConnectors = { container.openTarget("settings/connectors") },
                             topContent = {
                                 Column {
                                     FeedSwitch(circles)
@@ -405,7 +402,7 @@ private fun DaftAppContent(
                         ui.launch {
                             val picked = services.pickImportFile() ?: return@launch
                             // Plan shows its own message; only a failure needs one here.
-                            container.importFile(picked.name, picked.bytes, toLibrary = true).onFailure { report(Result.failure(it)) }
+                            container.importFile(picked.name, picked.bytes, toLibrary = true).onFailure { container.say(it.message ?: DaftStrings.t("open.failed", locale = locale)) }
                         }
                     },
                     onOpenActivity = { openRideId = it },
@@ -426,6 +423,7 @@ private fun DaftAppContent(
                     controller = rider.settings,
                     windowSizeClass = sizeClass,
                     backupActions = backupActions,
+                    accountNotice = { VaultBanner(rider, onRecover = null) },
                     onColourFromPicture = { services.pickPhotos(1).firstOrNull()?.let { colourOf(it.bytes) } },
                     onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
                     onScanQrRequest = scanQr,
@@ -473,7 +471,7 @@ private fun DaftAppContent(
                             onSaveFile = { item ->
                                 ui.launch {
                                     val file = rider.store.getActivityFitBlob(item.summary.id)
-                                    if (file == null) onStatus(DaftStrings.t("kmp.storage.noFile", locale = container.localeController.locale))
+                                    if (file == null) container.say(DaftStrings.t("kmp.storage.noFile", locale = container.localeController.locale))
                                     else services.exportFile("${item.summary.id}.fit", "application/vnd.ant.fit", file)
                                 }
                             },
@@ -496,6 +494,7 @@ private fun DaftAppContent(
                         ui.launch { rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.DEVICES)) }
                         tab = DaftTabs.SETTINGS
                     },
+                    onOpenAccount = { container.openTarget("settings/account") },
                     onShowShared = {
                         circles.setFeedSharedFilter(it)
                         circles.setFeedView("mine")
@@ -587,6 +586,11 @@ private fun DaftAppContent(
                 onIntent = rider.devices::dispatch,
                 onDismiss = { devicesOpen = false },
             )
+        }
+
+        val opened by container.openedFile.collectAsState()
+        opened?.let { file ->
+            OpenFileDialog(file.name) { asActivity -> container.appScope.launch { container.answerOpenedFile(asActivity) } }
         }
 
         val pending = socialState.pendingDeepLink

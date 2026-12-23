@@ -1,5 +1,10 @@
 package fit.daft.app.shared
 
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.BufferOverflow
+import fit.daft.training.fit.FitImport
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.hardware.ble.BleLog
@@ -89,6 +94,13 @@ class AppContainer(
 
     private val _rider = MutableStateFlow<RiderScope?>(null)
     val rider: StateFlow<RiderScope?> = _rider.asStateFlow()
+
+    private val _openedFile = MutableStateFlow<PickedFile?>(null)
+    val openedFile: StateFlow<PickedFile?> = _openedFile.asStateFlow()
+
+    private val _messages = Channel<String>(8, BufferOverflow.DROP_OLDEST)
+    /** What [say] wants shown; kept until a window is there to show it. */
+    val messages: Flow<String> = _messages.receiveAsFlow()
 
     private val _firstStart = MutableStateFlow(FirstStart.NONE)
     val firstStart: StateFlow<FirstStart> = _firstStart.asStateFlow()
@@ -256,11 +268,7 @@ class AppContainer(
         val scope = _rider.value ?: boot()
         return runCatching {
             when (importTargetOf(name).let { if (toLibrary && it == ImportTarget.ACTIVITY) ImportTarget.WORKOUT else it }) {
-                ImportTarget.ACTIVITY -> {
-                    val result = scope.feed.importActivityFile(name, bytes)
-                    scope.feed.refresh()
-                    fit.daft.training.fit.FitImport.importMessage(result)
-                }
+                ImportTarget.ACTIVITY -> FitImport.importMessage(scope.feed.importActivityFile(name, bytes), ::tr)
                 ImportTarget.WORKOUT -> {
                     val w = scope.plan.importWorkoutFile(name, bytes) ?: error(tr("open.failed"))
                     tr("open.workoutAdded", mapOf("name" to w.meta.name))
@@ -269,6 +277,41 @@ class AppContainer(
             }
         }
     }
+
+    /** The activity files the rider chose, one after the other; the Feed shows how far it is and what came of it. */
+    suspend fun importFiles(files: List<suspend () -> PickedFile?>) {
+        val scope = _rider.value ?: return
+        if (files.size == 1) {
+            val only = files.single()()
+            if (only != null && importTargetOf(only.name) != ImportTarget.ACTIVITY) return say(importFile(only.name, only.bytes))
+            scope.feed.importActivityFiles(listOf(suspend { only?.let { it.name to it.bytes } }))
+        } else if (files.isNotEmpty()) {
+            scope.feed.importActivityFiles(files.map { open -> suspend { open()?.let { it.name to it.bytes } } })
+        }
+    }
+
+    /** A file the app was opened with: a `.fit/.gpx/.tcx` may be a ride done or one to do, so the app asks ([openedFile]). */
+    suspend fun openFile(name: String, bytes: ByteArray) {
+        if (_rider.value == null) boot()
+        if (importTargetOf(name) == ImportTarget.ACTIVITY) _openedFile.value = PickedFile(name, bytes) else say(importFile(name, bytes))
+    }
+
+    /** The rider's answer: an activity they did, a workout (or route) to ride, or null for neither. */
+    suspend fun answerOpenedFile(asActivity: Boolean?) {
+        val file = _openedFile.value ?: return
+        _openedFile.value = null
+        if (asActivity == null) return
+        val done = importFile(file.name, file.bytes, toLibrary = !asActivity)
+        if (done.isSuccess) openTarget(if (asActivity) "feed" else "plan")
+        say(done)
+    }
+
+    /** Something to tell the rider on whichever page is open. */
+    fun say(text: String) {
+        _messages.trySend(text)
+    }
+
+    private fun say(result: Result<String>) = say(result.getOrElse { it.message ?: tr("open.failed") })
 
     /** Keeps the account key locked with [passphrase]: every backup from now on opens with it. The text itself is never kept. */
     suspend fun setBackupPassphrase(passphrase: String) = withContext(Dispatchers.Default) {

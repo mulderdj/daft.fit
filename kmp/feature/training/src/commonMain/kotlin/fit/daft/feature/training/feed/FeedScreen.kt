@@ -1,5 +1,16 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.ui.designsystem.DaftConfirm
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.training.fit.FitImport
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import fit.daft.ui.designsystem.DaftChipSelect
 import fit.daft.training.model.RideSummary
 import fit.daft.ui.designsystem.LocalDaftUnits
@@ -10,7 +21,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,10 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,7 +69,6 @@ import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftEmptyState
 import fit.daft.ui.designsystem.DaftNumericStyles
-import fit.daft.ui.designsystem.DaftPillToggle
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
@@ -112,6 +118,8 @@ fun FeedScreen(
     onOpenDay: ((day: String) -> Unit)? = null,
     /** Who the rider's activities were shared with, and showing only those. */
     shares: FeedShares = FeedShares(),
+    /** Settings, where Garmin is connected: health data comes from there. */
+    onOpenConnectors: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -165,9 +173,12 @@ fun FeedScreen(
         }
 
         // Status / error banners
-        val msg = state.importStatusMessage ?: state.errorMessage
+        val locale = LocalDaftLocale.current
+        val msg = state.importing?.let { (done, total) -> if (total == 1) daftString("tp.readingFile") else daftString("tp.reading", mapOf("done" to done, "total" to total)) }
+            ?: state.imported?.let { FitImport.importMessage(it) { key, params -> DaftStrings.t(key, params, locale) } }
+            ?: state.errorMessage
         if (msg != null) {
-            val isErr = state.errorMessage != null
+            val isErr = state.errorMessage != null && state.importing == null && state.imported == null
             DaftCard(accentStripeColor = if (isErr) colors.danger else colors.accent) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -180,7 +191,7 @@ fun FeedScreen(
                         color = if (isErr) colors.danger else colors.ink,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(
+                    if (state.importing == null) Text(
                         text = daftString("kmp.common.dismiss"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.accent,
@@ -201,6 +212,9 @@ fun FeedScreen(
                     ReadinessBanner(
                         verdict = verdict,
                         todayWorkout = state.todayPlanned?.workout?.let { TrainingConverters.fromSimpleWorkout(it) },
+                        hard = state.todayHard,
+                        hasWellness = state.hasWellness,
+                        onOpenConnectors = onOpenConnectors,
                         onStartWorkout = onStartWorkout,
                     )
                 }
@@ -284,92 +298,74 @@ fun FeedScreen(
     }
 }
 
+/** Today's readiness: what to do, every reason for it, and what it means for the workout planned today. */
 @Composable
 private fun ReadinessBanner(
     verdict: Readiness.ReadinessVerdict,
     todayWorkout: Workout?,
+    hard: Boolean,
+    hasWellness: Boolean,
+    onOpenConnectors: (() -> Unit)?,
     onStartWorkout: (Workout) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.pill)
-    val accent = when (verdict.state) {
-        "ready" -> colors.good
-        "rest" -> colors.danger
-        else -> colors.warn
+    val (accent, word, advice) = when (verdict.state) {
+        "ready" -> Triple(colors.good, "training.ready", "training.adviceReady")
+        "rest" -> Triple(colors.danger, "training.rest", "training.adviceRest")
+        else -> Triple(colors.warn, "training.takeCare", "training.adviceTakeCare")
     }
+    val muted = MaterialTheme.typography.bodySmall.copy(color = colors.muted)
     DaftCard(accentStripeColor = accent) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = daftString(
-                            "kmp.feed.readiness",
-                            mapOf(
-                                "state" to when (verdict.state) {
-                                    "ready" -> daftString("training.ready")
-                                    "rest" -> daftString("training.rest")
-                                    else -> daftString("training.takeCare")
-                                },
-                            ),
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.ink,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .background(colors.surface2, shape)
-                            .border(1.dp, colors.line, shape)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = verdict.basis.uppercase(),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                            color = colors.muted,
-                        )
-                    }
-                }
-                val advice = verdict.reasons.firstOrNull()?.let { r ->
-                    // French and Dutch write "2e", English "2nd"
-                    val nth = if (r.key == "rd.hrvNights" && LocalDaftLocale.current != DaftLocale.EN) mapOf("nth" to "${verdict.signals.hrvStreak}e") else emptyMap()
-                    daftString(r.key, r.params + nth)
-                }.orEmpty()
-                if (advice.isNotBlank()) {
-                    Text(
-                        text = advice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.muted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(daftString("kmp.feed.readiness", mapOf("state" to daftString(word))), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+            Text(
+                daftString(advice) + if (verdict.basis == "form") " " + daftString("rd.loadOnly") else "",
+                style = MaterialTheme.typography.bodyMedium, color = colors.ink,
+            )
+            verdict.reasons.forEach { r ->
+                // French and Dutch write "2e", English "2nd"
+                val nth = if (r.key == "rd.hrvNights" && LocalDaftLocale.current != DaftLocale.EN) mapOf("nth" to "${verdict.signals.hrvStreak}e") else emptyMap()
+                Text("• " + daftString(r.key, r.params + nth), style = muted)
             }
             if (todayWorkout != null) {
-                Spacer(Modifier.width(spacing.s2))
-                Button(
-                    onClick = { onStartWorkout(todayWorkout) },
-                    shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accentFill,
-                        contentColor = colors.onAccentFill,
-                    ),
-                ) {
-                    Icon(DaftIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(todayWorkout.meta.name.take(12), maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+                    Text(
+                        "${daftString("rd.plannedToday")} ${todayWorkout.meta.name}" + (if (hard) " · ${daftString("rd.hard")}" else "") +
+                            if (hard && verdict.state != "ready") " · ${daftString("rd.easierOffer")}" else "",
+                        style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f),
+                    )
+                    val start = daftString("kmp.feed.startWorkout", mapOf("name" to todayWorkout.meta.name))
+                    IconButton(onClick = { onStartWorkout(todayWorkout) }) {
+                        Icon(DaftIcons.PlayArrow, contentDescription = start, tint = colors.accent)
+                    }
                 }
+            }
+            if (!hasWellness) {
+                val (before, after) = daftString("place.garminHealth").split("{link}").let { it.first() to it.getOrElse(1) { "" } }
+                val link = daftString("connectors.title")
+                Text(
+                    buildAnnotatedString {
+                        append(before)
+                        if (onOpenConnectors == null) append(link) else {
+                            withLink(LinkAnnotation.Clickable("connectors", TextLinkStyles(SpanStyle(color = colors.accent))) { onOpenConnectors() }) { append(link) }
+                        }
+                        append(after)
+                    },
+                    style = muted,
+                )
             }
         }
     }
 }
 
+/** Where a load comes from, when it isn't from power. */
+private val LOAD_TAGS = mapOf(
+    "pace" to "load.tagPace", "hr" to "load.tagHr", "rpe" to "load.tagRpe", "estimate" to "load.tagEstimate",
+    "garmin" to "load.tagGarmin", "intervals" to "load.tagIntervals",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeedRideCard(
     item: FeedRideItem,
@@ -414,18 +410,18 @@ private fun FeedRideCard(
                         style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                         color = colors.muted,
                     )
-                    Box(
+                    LOAD_TAGS[item.loadSource]?.let { tag -> Box(
                         modifier = Modifier
                             .background(colors.surface2, shape)
                             .border(1.dp, colors.line, shape)
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     ) {
                         Text(
-                            text = item.loadSource.uppercase(),
+                            text = daftString(tag),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
                         )
-                    }
+                    } }
                     sharedWith.forEach { who ->
                         Text(
                             text = who,
@@ -474,7 +470,7 @@ private fun FeedRideCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s3)) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(spacing.s3), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 MetricChip(daftString("kmp.feed.time"), TrainingConverters.formatDuration(s.duration.roundToInt()))
                 MetricChip("TSS", item.effectiveTss.roundToInt().toString())
                 s.distance?.takeIf { it > 0.0 }?.let { d ->
@@ -483,21 +479,24 @@ private fun FeedRideCard(
                 s.kj?.takeIf { it > 0.0 }?.let { kj ->
                     MetricChip(daftString("kmp.feed.work"), "${kj.roundToInt()} kJ")
                 }
+                s.np?.takeIf { it > 0.0 }?.let { MetricChip("NP", "${it.roundToInt()} W") }
+                s.avgHr?.takeIf { it > 0.0 }?.let { MetricChip(daftString("analysis.hr"), "${it.roundToInt()} bpm") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = daftString(if (item.isHidden) "kmp.feed.unhide" else "kmp.feed.hide"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.muted,
-                    modifier = Modifier.clickable(onClick = onToggleHide).padding(4.dp),
-                )
-                Text(
-                    text = daftString("common.delete"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.danger,
-                    modifier = Modifier.clickable(onClick = onDelete).padding(4.dp),
-                )
-            }
+            DaftOverflowMenu(
+                contentDescription = daftString("kmp.feed.rowActions"),
+                items = listOf(
+                    DaftMenuItem(daftString(if (item.isHidden) "kmp.feed.unhide" else "kmp.feed.hide"), onClick = onToggleHide),
+                    DaftMenuItem(
+                        daftString("common.delete"), DaftIcons.Delete, destructive = true,
+                        confirm = DaftConfirm(
+                            title = daftString("kmp.analysis.deleteThisRide"),
+                            message = daftString("kmp.analysis.theRideAndIts"),
+                            confirmLabel = daftString("common.delete"), dismissLabel = daftString("common.cancel"),
+                        ),
+                        onClick = onDelete,
+                    ),
+                ),
+            )
         }
     }
 }

@@ -8,6 +8,16 @@ package fit.daft.ui.designsystem.i18n
 internal object LocaleKmp {
     val en: Map<String, String> by lazy {
         mapOf(
+            "kmp.feed.rowActions" to "Hide or delete",
+            "kmp.vault.unavailable" to "Secure key storage is unavailable on this device. Your account key is never written in plain text.",
+            "kmp.desktop.qr" to "Open a picture of a QR code",
+            "kmp.app.legacyData" to "Data from the previous DAFT.fit version was found. Restore it from a backup file in Settings.",
+            "kmp.desktop.import" to "Import activities or workouts",
+            "kmp.desktop.save" to "Save file",
+            "kmp.desktop.backupFolder" to "Choose the backup folder",
+            "kmp.desktop.restore" to "Open a backup",
+            "kmp.desktop.photo" to "Choose a photo",
+            "kmp.feed.startWorkout" to "Start {name}",
             "kmp.analysis.climbFrom" to "{from} m to {to} m, at km {km}",
             "kmp.analysis.climbGrade" to "{avg} % avg, {max} % max",
             "kmp.progress.formNote" to "Fitness is your average load over 6 weeks, fatigue over 1 week, form is fitness minus fatigue. Between −10 and −30 you are building; above 0 you are fresh.",
@@ -472,6 +482,16 @@ internal object LocaleKmp {
 
     val fr: Map<String, String> by lazy {
         mapOf(
+            "kmp.feed.rowActions" to "Masquer ou supprimer",
+            "kmp.vault.unavailable" to "Le stockage sécurisé des clés n’est pas disponible sur cet appareil. Votre clé de compte n’est jamais écrite en clair.",
+            "kmp.desktop.qr" to "Ouvrir l’image d’un QR code",
+            "kmp.app.legacyData" to "Des données de l’ancienne version de DAFT.fit ont été trouvées. Restaurez-les depuis un fichier de sauvegarde dans Réglages.",
+            "kmp.desktop.import" to "Importer des activités ou des séances",
+            "kmp.desktop.save" to "Enregistrer le fichier",
+            "kmp.desktop.backupFolder" to "Choisir le dossier de sauvegarde",
+            "kmp.desktop.restore" to "Ouvrir une sauvegarde",
+            "kmp.desktop.photo" to "Choisir une photo",
+            "kmp.feed.startWorkout" to "Démarrer {name}",
             "kmp.analysis.climbFrom" to "de {from} m à {to} m, au km {km}",
             "kmp.analysis.climbGrade" to "{avg} % moy., {max} % max.",
             "kmp.progress.formNote" to "La condition est votre charge moyenne sur 6 semaines, la fatigue sur 1 semaine, la forme est la condition moins la fatigue. Entre −10 et −30 vous construisez ; au-dessus de 0 vous êtes frais.",
@@ -936,6 +956,16 @@ internal object LocaleKmp {
 
     val nl: Map<String, String> by lazy {
         mapOf(
+            "kmp.feed.rowActions" to "Verbergen of verwijderen",
+            "kmp.vault.unavailable" to "Veilige sleutelopslag is op dit apparaat niet beschikbaar. Je accountsleutel wordt nooit onversleuteld opgeslagen.",
+            "kmp.desktop.qr" to "Een afbeelding van een QR-code openen",
+            "kmp.app.legacyData" to "Er zijn gegevens van de vorige DAFT.fit-versie gevonden. Zet ze terug vanuit een back-upbestand bij Instellingen.",
+            "kmp.desktop.import" to "Activiteiten of trainingen importeren",
+            "kmp.desktop.save" to "Bestand opslaan",
+            "kmp.desktop.backupFolder" to "Kies de back-upmap",
+            "kmp.desktop.restore" to "Een back-up openen",
+            "kmp.desktop.photo" to "Kies een foto",
+            "kmp.feed.startWorkout" to "{name} starten",
             "kmp.analysis.climbFrom" to "{from} m tot {to} m, op km {km}",
             "kmp.analysis.climbGrade" to "{avg} % gem., {max} % max.",
             "kmp.progress.formNote" to "Conditie is je gemiddelde belasting over 6 weken, vermoeidheid over 1 week, vorm is conditie min vermoeidheid. Tussen −10 en −30 bouw je op; boven 0 ben je fris.",

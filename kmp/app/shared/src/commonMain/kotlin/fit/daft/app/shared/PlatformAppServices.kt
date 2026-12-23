@@ -36,6 +36,8 @@ class PickedFile(
 interface PlatformAppServices {
     // --- Platform pickers / launchers ---
     suspend fun pickImportFile(): PickedFile?
+    /** Lets the rider choose any number of files; each is read when its turn comes (null: unreadable). */
+    suspend fun pickImportFiles(): List<suspend () -> PickedFile?> = listOfNotNull(pickImportFile()).map { file -> suspend { file } }
     suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean
     /** Lets the rider choose the backup folder; returns its label, or null if cancelled. */
     suspend fun pickBackupFolder(): String?

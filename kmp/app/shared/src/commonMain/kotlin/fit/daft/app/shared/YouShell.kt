@@ -54,6 +54,7 @@ internal fun YouPane(
     sizeClass: DaftWindowSizeClass,
     onOpenSettings: () -> Unit,
     onOpenRequests: () -> Unit,
+    onOpenAccount: () -> Unit,
     onShowShared: (String) -> Unit,
     onScanQr: () -> Unit,
     riders: RiderRegistryDoc,
@@ -100,6 +101,7 @@ internal fun YouPane(
                 Modifier.widthIn(max = DaftThemeTokens.sizes.formMax).padding(DaftThemeTokens.spacing.s3),
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
             ) {
+                VaultBanner(rider, onOpenAccount)
                 if (view == YouView.CIRCLES) {
                     CirclesPanel(rider.circlesUi)
                     if (rider.circlesUi.reading { active() }.isNotEmpty()) VerifySection(rider.challengesUi)
@@ -126,6 +128,7 @@ internal fun YouPane(
                 Modifier.widthIn(max = DaftThemeTokens.sizes.formMax).padding(DaftThemeTokens.spacing.s3),
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
             ) {
+                VaultBanner(rider, onOpenAccount)
                 ChallengesPanel(rider.challengesUi, challengeActions)
             }
         }

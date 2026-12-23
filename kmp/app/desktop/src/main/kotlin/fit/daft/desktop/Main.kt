@@ -1,5 +1,6 @@
 package fit.daft.desktop
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -117,6 +118,7 @@ fun main(args: Array<String>) {
     val services = DesktopPlatformServices()
     val container = AppContainer(services)
     services.notificationOpened = container::openTarget
+    services.text = { DaftStrings.t(it, locale = container.localeController.locale) }
     val timer = DesktopBackgroundTimer(container)
     val aiBridge = DesktopAiBridge.create(container, services)
 
@@ -125,7 +127,7 @@ fun main(args: Array<String>) {
             container.boot()
             // CLI forwarding: links only open a preview; files are imported into the current rider.
             for (link in launch.deepLinks) container.handleDeepLink(link)
-            for (file in launch.files) container.importFile(file.name, file.readBytes())
+            for (file in launch.files) container.openFile(file.name, file.readBytes())
             timer.start(container.appScope)
             runCatching { aiBridge?.start() }
         }

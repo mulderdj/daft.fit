@@ -112,6 +112,9 @@ class AndroidPlatformServices(
         return readUri(uri)
     }
 
+    override suspend fun pickImportFiles(): List<suspend () -> PickedFile?> =
+        bridge?.openDocuments(arrayOf("*/*")).orEmpty().map { uri -> suspend { readUri(uri) } }
+
     override suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean {
         val uri = bridge?.createDocument(suggestedName) ?: return false
         return writeUri(uri, bytes)

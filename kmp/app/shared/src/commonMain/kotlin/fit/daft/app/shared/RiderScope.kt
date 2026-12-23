@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.identity.VaultStatus
 import fit.daft.feature.training.progress.ProgressLayoutStore
 import fit.daft.training.history.RiderModelStore
 import fit.daft.training.history.RiderModel
@@ -746,8 +747,18 @@ class RiderScope internal constructor(
      * Opens the rider's vault with the platform sealers. A first launch creates the identity
      * (sealed, written plaintext-first for crash safety); with no sealer it stays absent.
      */
-    suspend fun open() {
+    private val _accountKey = MutableStateFlow(VaultStatus.UNLOCKING)
+    /** Whether this device could open the rider's account key. */
+    val accountKey: StateFlow<VaultStatus> = _accountKey.asStateFlow()
+
+    /** Opens the account key with this device's secure storage; again when the rider has unlocked that. */
+    suspend fun unlockAccount() {
         runCatching { identity.unlockIdentity(sealers) }
+        _accountKey.value = identity.vaultStatus
+    }
+
+    suspend fun open() {
+        unlockAccount()
         scope.launch { runCatching { recalcFiles() } }
         phoneLink.reload()
         phoneLink.wake()

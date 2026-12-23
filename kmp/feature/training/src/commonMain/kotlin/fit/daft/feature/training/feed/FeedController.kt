@@ -90,7 +90,7 @@ class FeedController(
             }
             is FeedIntent.DeleteRide -> deleteRide(intent.item)
             is FeedIntent.ImportActivityFile -> importActivityFile(intent.fileName, intent.bytes)
-            FeedIntent.DismissMessage -> _state.update { it.copy(importStatusMessage = null, errorMessage = null) }
+            FeedIntent.DismissMessage -> _state.update { it.copy(imported = null, errorMessage = null) }
         }
     }
 
@@ -138,7 +138,7 @@ class FeedController(
             val counted = CountedRides.withLoad(merged, repo.rideRatings(), thresholds.byDay(ftp), wellnessByDay)
             val visibleForReadiness = counted.filterNot { it.id in hiddenIds || it.hidden }
             val verdict = Readiness.readiness(today = today, days = wellness, summaries = visibleForReadiness)
-            val todayPlanned = plan.firstOrNull { !it.deleted && it.day == today && it.workout != null }
+            val todayPlanned = plan.firstOrNull { !it.deleted && it.day == today && it.workout != null && Plan.planStatus(it, today) == "planned" }
             val week = Progress.weekCompare(visibleForReadiness, today)
             val weekNotes = runCatching {
                 Insights.weeklySummary(visibleForReadiness, plan, today, if (ftp > 0.0) ftp else 250.0).items
@@ -170,6 +170,8 @@ class FeedController(
                 it.copy(
                     loading = false,
                     readiness = verdict,
+                    hasWellness = wellness.isNotEmpty(),
+                    todayHard = Readiness.isHard(todayPlanned?.workout, ftp),
                     todayPlanned = todayPlanned,
                     week = week,
                     weekNotes = weekNotes,
@@ -227,16 +229,30 @@ class FeedController(
         refresh()
     }
 
-    suspend fun importActivityFile(fileName: String, bytes: ByteArray): FitImport.ImportResult {
-        val ext = fileName.substringAfterLast('.', "").lowercase()
-        val existingStarts = (repo.ownSummaries() + repo.externalRides()).map { it.start }.filter { it > 0L }
-        val result = when (ext) {
-            "fit" -> importFitBytes(fileName, bytes, existingStarts)
-            "gpx", "tcx" -> importTrackText(fileName, bytes.decodeToString(), existingStarts)
-            else -> FitImport.ImportResult(unreadable = listOf(fileName))
+    suspend fun importActivityFile(fileName: String, bytes: ByteArray): FitImport.ImportResult =
+        importActivityFiles(listOf(suspend { fileName to bytes }))
+
+    /** Reads the files one by one (each is only opened when its turn comes), and says how far it is. */
+    suspend fun importActivityFiles(files: List<suspend () -> Pair<String, ByteArray>?>): FitImport.ImportResult {
+        val starts = (repo.ownSummaries() + repo.externalRides()).map { it.start }.filter { it > 0L }.toMutableList()
+        var result = FitImport.ImportResult()
+        try {
+            files.forEachIndexed { i, open ->
+                _state.update { it.copy(importing = i to files.size, imported = null) }
+                val (name, bytes) = open() ?: return@forEachIndexed
+                val one = when (name.substringAfterLast('.', "").lowercase()) {
+                    "fit" -> importFitBytes(name, bytes, starts)
+                    "gpx", "tcx" -> importTrackText(name, bytes.decodeToString(), starts)
+                    else -> FitImport.ImportResult(unreadable = listOf(name))
+                }
+                one.added.forEach { id -> id.removePrefix("imp_").toLongOrNull()?.let(starts::add) }
+                result += one
+            }
+        } finally {
+            _state.update { it.copy(importing = null) }
         }
         refresh()
-        _state.update { it.copy(importStatusMessage = FitImport.importMessage(result)) }
+        _state.update { it.copy(imported = result) }
         return result
     }
 

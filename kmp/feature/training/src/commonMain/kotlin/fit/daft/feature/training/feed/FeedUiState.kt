@@ -1,5 +1,6 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.training.fit.FitImport
 import fit.daft.training.history.Progress
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
@@ -45,6 +46,11 @@ data class FeedUiState(
     val showHidden: Boolean = false,
     val rides: List<FeedRideItem> = emptyList(),
     val totalCount: Int = 0,
-    val importStatusMessage: String? = null,
+    /** Health data came in at some time (from Garmin, or by hand). */
+    val hasWellness: Boolean = true,
+    val todayHard: Boolean = false,
+    /** What the last import did; [importing] while files are read: how many are done, and of how many. */
+    val imported: FitImport.ImportResult? = null,
+    val importing: Pair<Int, Int>? = null,
     val errorMessage: String? = null,
 )

@@ -1,5 +1,6 @@
 package fit.daft.desktop
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.sync.social.PhotoUpload
 import fit.daft.app.shared.PostPhoto
 import androidx.compose.ui.unit.dp
@@ -68,14 +69,20 @@ class DesktopPlatformServices(
     override val appVersion: String = System.getProperty("jpackage.app-version").orEmpty()
     val aiGrants: AiGrants = AiGrants(File(dataDir, "ai/grants.json").toPath())
 
-    private suspend fun chooseFile(title: String, save: Boolean, suggested: String? = null): File? =
-        if (headless) null else withContext(Dispatchers.Main) {
-            val dialog = FileDialog(null as Frame?, title, if (save) FileDialog.SAVE else FileDialog.LOAD)
+    /** Texts of the file dialogs, in the rider's language once the app runs. */
+    var text: (String) -> String = { DaftStrings.t(it) }
+
+    private suspend fun chooseFiles(titleKey: String, save: Boolean = false, suggested: String? = null, many: Boolean = false): List<File> =
+        if (headless) emptyList() else withContext(Dispatchers.Main) {
+            val dialog = FileDialog(null as Frame?, text(titleKey), if (save) FileDialog.SAVE else FileDialog.LOAD)
             if (suggested != null) dialog.file = suggested
+            dialog.isMultipleMode = many
             dialog.isVisible = true
-            val name = dialog.file ?: return@withContext null
-            File(dialog.directory, name)
+            dialog.files.toList()
         }
+
+    private suspend fun chooseFile(titleKey: String, save: Boolean = false, suggested: String? = null): File? =
+        chooseFiles(titleKey, save, suggested).firstOrNull()
 
     private suspend fun readPicked(file: File?): PickedFile? = withContext(Dispatchers.IO) {
         file?.takeIf { it.isFile && it.length() <= MAX_IMPORT_BYTES }?.let { PickedFile(it.name, it.readBytes()) }
@@ -86,17 +93,20 @@ class DesktopPlatformServices(
         runCatching { file.writeBytes(bytes); true }.getOrDefault(false)
     }
 
-    override suspend fun pickImportFile(): PickedFile? = readPicked(chooseFile("Import activity or workout", save = false))
+    override suspend fun pickImportFile(): PickedFile? = readPicked(chooseFile("kmp.desktop.import"))
+
+    override suspend fun pickImportFiles(): List<suspend () -> PickedFile?> =
+        chooseFiles("kmp.desktop.import", many = true).map { file -> suspend { readPicked(file) } }
 
     override suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean =
-        writeTo(chooseFile("Export", save = true, suggested = suggestedName), bytes)
+        writeTo(chooseFile("kmp.desktop.save", save = true, suggested = suggestedName), bytes)
 
     override suspend fun pickBackupFolder(): String? {
         if (headless) return null
         val dir = withContext(Dispatchers.Main) {
             val chooser = JFileChooser().apply {
                 fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                dialogTitle = "Choose backup folder"
+                dialogTitle = text("kmp.desktop.backupFolder")
             }
             if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
         } ?: return null
@@ -107,10 +117,10 @@ class DesktopPlatformServices(
     override suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean =
         exportFile(suggestedName, "application/octet-stream", bytes)
 
-    override suspend fun importBackupFile(): PickedFile? = readPicked(chooseFile("Restore backup", save = false))
+    override suspend fun importBackupFile(): PickedFile? = readPicked(chooseFile("kmp.desktop.restore"))
 
     override suspend fun pickRiderPhoto(): Result<String>? {
-        val file = chooseFile("Choose a photo", save = false) ?: return null
+        val file = chooseFile("kmp.desktop.photo") ?: return null
         return withContext(Dispatchers.IO) {
             runCatching {
                 require(file.length() <= MAX_IMPORT_BYTES)
@@ -135,7 +145,7 @@ class DesktopPlatformServices(
 
     override suspend fun pickPhotos(max: Int): List<PhotoUpload> {
         val files = if (headless) emptyList() else withContext(Dispatchers.Main) {
-            FileDialog(null as Frame?, "Choose photos", FileDialog.LOAD).apply { isMultipleMode = true; isVisible = true }.files.toList()
+            FileDialog(null as Frame?, text("kmp.desktop.photo"), FileDialog.LOAD).apply { isMultipleMode = true; isVisible = true }.files.toList()
         }
         return withContext(Dispatchers.IO) { files.take(max).mapNotNull { f -> runCatching { shrinkPhoto(f) }.getOrNull() } }
     }
@@ -152,7 +162,7 @@ class DesktopPlatformServices(
     }
 
     override suspend fun scanQrCode(): String? {
-        val file = chooseFile("Open a QR code image", save = false) ?: return null
+        val file = chooseFile("kmp.desktop.qr") ?: return null
         return withContext(Dispatchers.Default) {
             runCatching {
                 val img = ImageIO.read(file) ?: return@runCatching null

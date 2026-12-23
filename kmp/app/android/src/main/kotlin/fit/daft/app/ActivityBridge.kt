@@ -30,9 +30,11 @@ class ActivityBridge(private val activity: ComponentActivity) {
         activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { complete(it) }
     private val getImage: ActivityResultLauncher<String> =
         activity.registerForActivityResult(ActivityResultContracts.GetContent()) { complete(it) }
-    private var pendingImages: CompletableDeferred<List<Uri>>? = null
+    private var pendingUris: CompletableDeferred<List<Uri>>? = null
     private val getImages: ActivityResultLauncher<String> =
-        activity.registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { completeImages(it) }
+        activity.registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { completeUris(it) }
+    private val openDocuments: ActivityResultLauncher<Array<String>> =
+        activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { completeUris(it) }
     private val requestPermission: ActivityResultLauncher<String> =
         activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             pendingGranted?.complete(granted)
@@ -73,17 +75,21 @@ class ActivityBridge(private val activity: ComponentActivity) {
 
     suspend fun openDocumentTree(): Uri? = awaitUri { openTree.launch(null) }
 
-    private fun completeImages(uris: List<Uri>) {
-        pendingImages?.complete(uris)
-        pendingImages = null
+    private fun completeUris(uris: List<Uri>) {
+        pendingUris?.complete(uris)
+        pendingUris = null
     }
 
-    suspend fun pickImages(): List<Uri> = mutex.withLock {
+    private suspend fun awaitUris(launch: () -> Unit): List<Uri> = mutex.withLock {
         val d = CompletableDeferred<List<Uri>>()
-        pendingImages = d
-        runCatching { getImages.launch("image/*") }.onFailure { completeImages(emptyList()) }
+        pendingUris = d
+        runCatching { launch() }.onFailure { completeUris(emptyList()) }
         d.await()
     }
+
+    suspend fun pickImages(): List<Uri> = awaitUris { getImages.launch("image/*") }
+
+    suspend fun openDocuments(mimeTypes: Array<String>): List<Uri> = awaitUris { openDocuments.launch(mimeTypes) }
 
     suspend fun pickImage(): Uri? = awaitUri { getImage.launch("image/*") }
 
