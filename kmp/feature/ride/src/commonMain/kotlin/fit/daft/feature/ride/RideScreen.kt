@@ -1,5 +1,7 @@
 package fit.daft.feature.ride
 
+import fit.daft.ui.charts.CourseProfilePoint
+import fit.daft.ui.charts.CourseProfileGraph
 import fit.daft.ui.designsystem.DaftChipSelect
 import fit.daft.domain.model.TimerStatus
 import kotlin.math.max
@@ -257,6 +259,10 @@ fun RideScreen(
             }
         }
 
+        state.notice?.let { n ->
+            DaftCard(accentStripeColor = colors.accent) { Text(daftString(n.key, n.params), style = MaterialTheme.typography.bodyMedium, color = colors.ink) }
+        }
+
         noteSlot()
 
         // Side by side: swipe, or pick one above.
@@ -329,7 +335,7 @@ fun RideScreen(
                         Text(daftString("kmp.ride.freeRide"), color = colors.ink)
                     }
                 }
-                items(state.availableWorkouts, key = { it.meta.name }) { w ->
+                items(state.availableWorkouts, key = { it.id ?: it.meta.name }) { w ->
                     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
                     Row(
                         modifier = Modifier
@@ -565,7 +571,13 @@ private fun RideTileView(
             ftp = state.ftp,
             modifier = modifier,
         )
-        "workout" -> WorkoutProfileGraph(
+        "workout" -> if ((state.workout?.points?.size ?: 0) > 1) CourseProfileGraph(
+            points = remember(state.workout) {
+                state.workout?.let { it.pointsSimplified?.takeIf { p -> p.size > 1 } ?: it.points }.orEmpty().map { CourseProfilePoint(it.distance, it.y, it.slope) }
+            },
+            positionM = state.courseProgress?.distance,
+            modifier = modifier,
+        ) else WorkoutProfileGraph(
             blocks = state.workoutBlocks,
             playheadSeconds = state.workoutPlayheadSec,
             modifier = modifier,
@@ -576,6 +588,7 @@ private fun RideTileView(
             liveBeaconPosition = state.livePosition,
             preferNativeMap = preferNativeMap,
             modifier = modifier,
+            coursePoints = state.coursePoints,
             // the virtual partner's dot, as on the Capacitor ride map
             partnerPosition = state.partnerUpdate?.let { p ->
                 val lat = p.lat; val lon = p.lon

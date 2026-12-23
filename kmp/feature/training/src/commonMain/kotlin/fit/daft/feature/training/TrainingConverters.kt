@@ -27,6 +27,7 @@ object TrainingConverters {
             category = workout.meta.category.takeIf { it.isNotBlank() },
             description = workout.meta.description,
             sport = workout.meta.sportType.takeIf { it.isNotBlank() },
+            test = workout.meta.test,
         ),
         intervals = workout.intervals.map { iv ->
             SimpleWorkoutInterval(
@@ -45,6 +46,8 @@ object TrainingConverters {
                         ramp = step.ramp,
                         name = step.name,
                         text = step.text,
+                        slope = step.slope,
+                        messages = step.messages,
                     )
                 },
             )
@@ -60,6 +63,7 @@ object TrainingConverters {
             category = simple.meta.category.orEmpty(),
             description = simple.meta.description,
             sportType = simple.meta.sport ?: "bike",
+            test = simple.meta.test,
         ),
         intervals = simple.intervals.map { iv ->
             WorkoutInterval(
@@ -78,6 +82,8 @@ object TrainingConverters {
                         ramp = s.ramp,
                         name = s.name,
                         text = s.text,
+                        slope = s.slope,
+                        messages = s.messages,
                     )
                 },
             )

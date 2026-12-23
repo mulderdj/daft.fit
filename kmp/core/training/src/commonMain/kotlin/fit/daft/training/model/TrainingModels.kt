@@ -1,5 +1,6 @@
 package fit.daft.training.model
 
+import fit.daft.domain.model.TextCue
 import kotlinx.serialization.Serializable
 
 /**
@@ -146,6 +147,8 @@ data class SimpleWorkoutStep(
     val ramp: Boolean = false,
     val name: String? = null,
     val text: String? = null,
+    val slope: Double? = null,
+    val messages: List<TextCue> = emptyList(),
 )
 
 @Serializable
@@ -167,6 +170,8 @@ data class SimpleWorkoutMeta(
     val category: String? = null,
     val description: String = "",
     val sport: String? = null,
+    /** The built-in test this workout is (`ramp`, `20min`, `3-12`). */
+    val test: String? = null,
 )
 
 @Serializable

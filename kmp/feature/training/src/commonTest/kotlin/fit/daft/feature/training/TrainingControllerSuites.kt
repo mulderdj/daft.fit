@@ -1,5 +1,7 @@
 package fit.daft.feature.training
 
+import kotlin.test.assertNull
+import fit.daft.feature.training.plan.LibraryKind
 import fit.daft.domain.model.Workout
 import fit.daft.domain.model.WorkoutInterval
 import fit.daft.domain.model.WorkoutMeta
@@ -185,8 +187,7 @@ object TrainingControllerSuites {
         assertTrue(initialCount >= 22, "Expected >= 22 built-in workouts, got $initialCount")
 
         // Verify origin == "intervals" preserved in calendar cell & across reschedule
-        val cell21 = controller.state.value.calendarCells.first { it.day == "2026-12-21" }
-        assertTrue(cell21.hasIntervalsOrigin)
+        assertEquals("intervals", controller.state.value.planByDay.getValue("2026-12-21").single().origin)
         assertTrue(controller.rescheduleEntry("iv_plan_1", "2026-12-23"))
         val moved = repo.planEntries().first { it.id == "iv_plan_1" }
         assertEquals("2026-12-23", moved.day)
@@ -246,7 +247,32 @@ object TrainingControllerSuites {
         )
         assertEquals(1, controller.state.value.goalEvents.size)
         assertEquals("Spring Gran Fondo", controller.state.value.goalEvents.first().name)
-        assertEquals(12, controller.state.value.seasonWeeks.size)
+
+        // Moving an entry can be undone from the message.
+        controller.handleIntent(PlanIntent.RescheduleEntry("iv_plan_1", "2026-12-30"))
+        controller.handleIntent(assertNotNull(controller.state.value.notice?.undo))
+        assertEquals("2026-12-23", repo.planEntries().first { it.id == "iv_plan_1" }.day)
+
+        // A .gpx is a route to ride, kept with its points.
+        val gpx = """<gpx><trk><name>Hill</name><trkseg>""" + (0..20).joinToString("") {
+            """<trkpt lat="${52.0 + it * 0.001}" lon="4.9"><ele>${it * 2}</ele></trkpt>"""
+        } + "</trkseg></trk></gpx>"
+        assertNotNull(controller.importWorkoutFile("hill.gpx", gpx.encodeToByteArray()))
+        val route = controller.state.value.libraryWorkouts.single()
+        assertEquals(LibraryKind.ROUTES, controller.state.value.libraryKind)
+        assertTrue(route.isRoute && route.workout.points!!.size > 10 && route.workout.points!!.all { it.positionLat != null }, "$route")
+        assertTrue(controller.state.value.allWorkouts.none { it.isRoute })
+
+        // Hiding and rating an activity from the day window.
+        repo.saveSummary(RideSummary(id = "own_9", day = today, sport = "running", duration = 3600.0))
+        controller.refresh()
+        controller.handleIntent(PlanIntent.RateRide("own_9", 7))
+        assertEquals(7, controller.state.value.ridesByDay.getValue(today).single().rating)
+        controller.handleIntent(PlanIntent.SetRideHidden("own_9", true))
+        assertNull(controller.state.value.ridesByDay[today])
+        controller.handleIntent(assertNotNull(controller.state.value.notice?.undo))
+        controller.handleIntent(PlanIntent.DeleteRide("own_9"))
+        assertTrue(repo.ownSummaries().none { it.id == "own_9" })
     }
 
     suspend fun runProgressControllerTest(store: DaftStore) = runTest {

@@ -1,5 +1,7 @@
 package fit.daft.feature.settings
 
+import fit.daft.ui.designsystem.DaftTargetStepper
+import fit.daft.domain.fuelling.Fuelling
 import kotlin.math.roundToInt
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.TimeZone
@@ -1466,6 +1468,36 @@ private fun RideAndVoiceSection(
                     }
                 }
                 Text(daftString("kmp.settings.powerMatchInDevices"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            }
+            val save: (RideBehaviourState) -> Unit = { onIntent(SettingsIntent.UpdateRideBehaviour(it)) }
+            Column(Modifier.fillMaxWidth()) {
+                val partnerLabels = mapOf(
+                    "best" to daftString("settings.partnerYourBest"),
+                    "steady" to daftString("settings.partnerSteady"),
+                    "off" to daftString("common.off"),
+                )
+                SettingRow(daftString("settings.virtualPartner")) {
+                    DaftChipSelect(partnerLabels.keys.toList(), behaviour.partnerMode, { save(behaviour.copy(partnerMode = it)) }, partnerLabels::getValue, daftString("settings.virtualPartner"))
+                }
+                if (behaviour.partnerMode == "steady") {
+                    val units = LocalDaftUnits.current
+                    val setSpeed: (Double) -> Unit = { save(behaviour.copy(partnerSpeedKmh = units.toKm(it))) }
+                    val speed = units.ofKm(behaviour.partnerSpeedKmh)
+                    DaftTargetStepper(
+                        value = speed,
+                        unit = units.speed,
+                        stepLabel = "1 ${units.speed}",
+                        onStep = { setSpeed(speed + it) },
+                        onSet = setSpeed,
+                        modifier = Modifier.widthIn(max = 260.dp),
+                        label = daftString("settings.partnerSpeedAria"),
+                    )
+                }
+                Text(daftString("settings.virtualPartnerHint"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            }
+            val off = daftString("common.off")
+            SettingRow(daftString("settings.fuellingReminder")) {
+                DaftChipSelect(Fuelling.REMINDER_INTERVALS, behaviour.fuelReminderMin, { save(behaviour.copy(fuelReminderMin = it)) }, { if (it == 0) off else "$it min" }, daftString("settings.fuellingReminder"))
             }
         }
     }

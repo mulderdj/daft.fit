@@ -586,7 +586,7 @@ private fun MetricChip(label: String, value: String) {
  * 38 %; without GPS the line alone.
  */
 @Composable
-private fun RidePreviewThumbnail(
+internal fun RidePreviewThumbnail(
     preview: RidePreview.RidePreviewData,
     modifier: Modifier = Modifier,
 ) {

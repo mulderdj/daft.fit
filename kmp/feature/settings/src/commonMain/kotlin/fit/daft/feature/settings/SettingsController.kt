@@ -1,5 +1,7 @@
 package fit.daft.feature.settings
 
+import fit.daft.domain.fuelling.Fuelling
+import fit.daft.domain.partner.PartnerMode
 import kotlin.math.roundToInt
 import fit.daft.sync.background.NotifyStore
 import fit.daft.ui.designsystem.DaftUnits
@@ -176,6 +178,9 @@ class SettingsController(
             units = store.kvGet(UNITS_KV_KEY) ?: "metric",
             voiceEngine = store.kvGet(VOICE_ENGINE_KV_KEY)?.takeIf { it in VOICE_ENGINES } ?: "device",
             voiceId = store.kvGet(VOICE_ID_KV_KEY).orEmpty(),
+            partnerMode = PartnerMode.fromWire(store.kvGet(PARTNER_MODE_KV_KEY)).wireName,
+            partnerSpeedKmh = store.kvGet(PARTNER_SPEED_KV_KEY)?.toDoubleOrNull() ?: 25.0,
+            fuelReminderMin = store.kvGet(FUEL_REMINDER_KV_KEY)?.toIntOrNull()?.takeIf { it in Fuelling.REMINDER_INTERVALS } ?: 0,
         )
         val backup = BackupScheduleState(
             enabled = store.kvGet(BACKUP_ON_KV_KEY)?.toBooleanStrictOrNull() ?: true,
@@ -753,6 +758,7 @@ class SettingsController(
             autoPauseMode = b.autoPauseMode.takeIf { it in AUTO_PAUSE_MODES } ?: "auto",
             units = if (b.units == "imperial") "imperial" else "metric",
             voiceEngine = b.voiceEngine.takeIf { it in VOICE_ENGINES } ?: "device",
+            partnerSpeedKmh = b.partnerSpeedKmh.coerceIn(5.0, 80.0),
         )
         val powerMatchChanged = norm.powerMatchEnabled != _state.value.rideBehaviour.powerMatchEnabled
         // Power Match has one switch (Devices); only write it here when a caller really changed it,
@@ -764,6 +770,9 @@ class SettingsController(
         store.kvPut(UNITS_KV_KEY, norm.units)
         store.kvPut(VOICE_ENGINE_KV_KEY, norm.voiceEngine)
         store.kvPut(VOICE_ID_KV_KEY, norm.voiceId)
+        store.kvPut(PARTNER_MODE_KV_KEY, norm.partnerMode)
+        store.kvPut(PARTNER_SPEED_KV_KEY, norm.partnerSpeedKmh.toString())
+        store.kvPut(FUEL_REMINDER_KV_KEY, norm.fuelReminderMin.toString())
         _state.update { it.copy(rideBehaviour = norm, statusMessage = null) }
         if (powerMatchChanged) onPowerMatchChanged?.invoke(norm.powerMatchEnabled)
         onRideBehaviourChanged?.invoke(norm)
@@ -784,6 +793,9 @@ class SettingsController(
         const val MAX_HR_KV_KEY = "daft.rider.maxHr"
         const val RUN_PACE_KV_KEY = "daft.rider.runningPace"
         const val POWER_MATCH_KV_KEY = PowerMatchPrefs.KV_KEY
+        const val PARTNER_MODE_KV_KEY = "daft.partner.mode"
+        const val PARTNER_SPEED_KV_KEY = "daft.partner.speed"
+        const val FUEL_REMINDER_KV_KEY = "daft.ride.fuelReminder"
         const val AUTO_PAUSE_KV_KEY = "daft.ride.autoPause"
         const val VOICE_TONE_KV_KEY = "daft.voice.tone"
         const val VOICE_CHAT_KV_KEY = "daft.voice.chattiness"

@@ -1,5 +1,10 @@
 package fit.daft.feature.ride
 
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import fit.daft.domain.partner.VirtualPartner
+import fit.daft.domain.partner.PartnerMode
+import fit.daft.domain.course.CoursePosition
 import fit.daft.domain.model.WorkoutStep
 import fit.daft.domain.tests.TestTickAction
 import fit.daft.domain.tests.TestSession
@@ -127,6 +132,7 @@ class RideController(
     private val powerMatcher = PowerMatcher()
     private val courseFollower = CourseFollower()
     private val partnerTracker = PartnerTracker()
+    private var coursePosition: CoursePosition? = null
     private val fuellingTracker = FuellingTracker(ftp = ftp)
     private val voiceCoach = VoiceCoach(chattiness = 0, tone = 3, provider = phraseProvider)
     private var coachVoiceId: String = ""
@@ -295,6 +301,8 @@ class RideController(
         if (workout != null && !watch.isWorkoutStarted()) {
             applyWatchEffects(watch.startWorkout())
         }
+        // The route's own height, not 0 m: a new ride just reset it.
+        workout?.points?.firstOrNull()?.takeIf { watch.elapsed <= 0.0 }?.let { virtualAltitudeM = it.y }
         partnerTracker.start(watch.elapsed)
         courseFollower.start().forEach { applyCourseEffect(it) }
         bleManager.controllable.setControlMode(_state.value.controlMode.toBle())
@@ -418,7 +426,8 @@ class RideController(
         val effects = watch.loadWorkout(workout)
         testSession = null
         courseFollower.loadWorkout(workout).forEach { applyCourseEffect(it) }
-        partnerTracker.loadWorkout(workout)
+        partnerTracker.loadWorkout(workout, PartnerStore.attempts(kvStore, VirtualPartner.routeKey(workout)))
+        coursePosition = null
         val totalDur = workout?.intervals?.sumOf { iv ->
             iv.duration ?: iv.steps.sumOf { s -> s.duration ?: 0.0 }
         } ?: 0.0
@@ -428,6 +437,13 @@ class RideController(
             it.copy(
                 workout = workout,
                 workoutBlocks = blocks,
+                coursePoints = workout?.points.orEmpty().mapNotNull { p ->
+                    val lat = p.positionLat
+                    val lon = p.positionLon
+                    if (lat != null && lon != null && (lat != 0.0 || lon != 0.0)) RouteMapPoint(lat, lon) else null
+                },
+                courseProgress = null,
+                partnerUpdate = null,
                 workoutPlayheadSec = 0.0,
                 workoutScalePercent = 100,
                 showWorkoutPicker = false,
@@ -531,8 +547,8 @@ class RideController(
         val speedMps: Double
         val distanceM: Double
         val altitudeM: Double?
-        val lat: Double? = gps?.lat
-        val lon: Double? = gps?.lon
+        val lat: Double? = gps?.lat ?: coursePosition?.positionLat
+        val lon: Double? = gps?.lon ?: coursePosition?.positionLon
 
         if (gps != null && gps.status == ConnectionStatus.CONNECTED && !hasFreshSensorSpeed && gps.lat != null && gps.lon != null) {
             speedMps = gps.speed ?: 0.0
@@ -593,6 +609,10 @@ class RideController(
         val fuelTick = fuellingTracker.tick(power = power ?: 0.0, elapsedSec = watch.elapsed, dt = 1.0)
         if (fuelTick.reminder != null) {
             soundController?.fuel()
+            // As Fuelling's own reminder text: a serving for the time between two reminders.
+            val minutes = fuellingTracker.reminderMinutes.coerceAtLeast(1)
+            val rate = fuelTick.intake.targetGh.takeIf { it > 0 } ?: 45
+            tell("kmp.ride.fuelCheck", mapOf("g" to maxOf(15, (rate * minutes / 60.0).roundToInt()), "min" to (watch.elapsed / 60.0).roundToInt()))
         }
 
         // Advance VoiceCoach
@@ -1279,9 +1299,49 @@ class RideController(
             is CourseEffect.ProgressChanged -> _state.update { it.copy(courseProgress = effect.progress) }
             is CourseEffect.ControlModeChanged -> setControlMode(effect.mode)
             is CourseEffect.InitialAltitude -> virtualAltitudeM = effect.altitude
+            is CourseEffect.PositionChanged -> coursePosition = effect.position
+            is CourseEffect.Finished -> finishRoute()
             else -> Unit
         }
     }
+
+    private fun finishRoute() {
+        val result = partnerTracker.onFinished(watch.elapsed, clockMs()) ?: return
+        PartnerStore.save(kvStore, result)
+        val time = clockText(result.attempt.time)
+        val previous = result.previous
+        if (previous == null) {
+            tell("kmp.ride.routeDone", mapOf("time" to time))
+        } else {
+            tell(if (result.best) "kmp.ride.routeDoneFaster" else "kmp.ride.routeDoneSlower", mapOf("time" to time, "diff" to clockText(abs(result.attempt.time - previous))))
+        }
+    }
+
+    private fun clockText(sec: Double): String {
+        val s = sec.roundToInt().coerceAtLeast(0)
+        return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    }
+
+    private var noticeJob: Job? = null
+
+    /** A short message over the ride, gone after a moment. */
+    private fun tell(key: String, params: Map<String, Any?>) {
+        _state.update { it.copy(notice = RideNotice(key, params)) }
+        noticeJob?.cancel()
+        noticeJob = scope.launch {
+            delay(NOTICE_MS)
+            _state.update { it.copy(notice = null) }
+        }
+    }
+
+    /** Settings > Ride & Trainer: the virtual partner and the fuelling reminder. */
+    fun applyRouteAndFuel(partnerMode: String, partnerSpeedKmh: Double, fuelReminderMin: Int) {
+        partnerTracker.configure(PartnerMode.fromWire(partnerMode), partnerSpeedKmh)
+        fuellingTracker.setReminderMinutes(fuelReminderMin)
+    }
+
+    /** The workouts and routes the workout picker offers: the whole library. */
+    fun setAvailableWorkouts(workouts: List<Workout>) = _state.update { it.copy(availableWorkouts = workouts) }
 
     private fun stepNow(): WorkoutStep? =
         if (watch.isWorkoutStarted()) _state.value.workout?.intervals?.getOrNull(watch.intervalIndex)?.steps?.getOrNull(watch.stepIndex) else null
@@ -1335,6 +1395,7 @@ class RideController(
         const val POWER_MATCH_KV_KEY: String = PowerMatchPrefs.KV_KEY
         /** Same key as the web app (`src/activity-kind.js`). */
         const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
+        private const val NOTICE_MS = 6_000L
         const val RIDE_SCREEN_KV_KEY: String = "daft.ride.screen"
         const val RUN_SCREEN_KV_KEY: String = "daft.run.screen"
         const val INDICATOR_KV_PREFIX: String = "daft.ride.indicator."

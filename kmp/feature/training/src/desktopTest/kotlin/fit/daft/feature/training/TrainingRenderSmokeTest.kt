@@ -1,5 +1,6 @@
 package fit.daft.feature.training
 
+import fit.daft.feature.training.plan.CalendarMode
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import fit.daft.domain.date.LocalDates
@@ -10,12 +11,10 @@ import fit.daft.domain.model.WorkoutStep
 import fit.daft.feature.training.feed.FeedRideItem
 import fit.daft.feature.training.feed.FeedScreen
 import fit.daft.feature.training.feed.FeedUiState
-import fit.daft.feature.training.plan.CalendarDayCell
 import fit.daft.feature.training.plan.LibraryWorkoutItem
 import fit.daft.feature.training.plan.PlanScreen
 import fit.daft.feature.training.plan.PlanTab
 import fit.daft.feature.training.plan.PlanUiState
-import fit.daft.feature.training.plan.SeasonWeekBar
 import fit.daft.feature.training.progress.ProgressScreen
 import fit.daft.feature.training.progress.ProgressUiState
 import fit.daft.training.history.PersonalBests
@@ -93,42 +92,16 @@ class TrainingRenderSmokeTest {
 
     private val samplePlanStateBase = PlanUiState(
         today = "2026-12-20",
-        visibleMonthAnchor = "2026-12-01",
-        calendarCells = (0 until 42).map { i ->
-            val d = LocalDates.addDays("2026-11-30", i)
-            CalendarDayCell(
-                day = d,
-                inMonth = d.startsWith("2026-12"),
-                isToday = d == "2026-12-20",
-                entries = if (d == "2026-12-20") listOf(PlanEntry(id = "p_1", day = d, origin = "intervals", workout = TrainingConverters.toSimpleWorkout(sampleWorkout))) else emptyList(),
-                rides = emptyList(),
-                totalTss = if (d == "2026-12-20") 68.0 else 0.0,
-                status = if (d == "2026-12-20") "planned" else null,
-                hasGoalEvent = d == "2026-12-28",
-                hasIntervalsOrigin = d == "2026-12-20",
-            )
-        },
+        anchor = "2026-12-20",
+        planByDay = mapOf(
+            "2026-12-20" to listOf(PlanEntry(id = "p_1", day = "2026-12-20", origin = "intervals", workout = TrainingConverters.toSimpleWorkout(sampleWorkout))),
+        ),
+        ridesByDay = mapOf("2026-12-18" to listOf(RideSummary(id = "r_1", day = "2026-12-18", name = "Easy run", sport = "running", duration = 2400.0, tss = 35.0, loadSource = "estimate"))),
         libraryWorkouts = listOf(
             LibraryWorkoutItem("w_1", sampleWorkout, isBuiltIn = true, category = "Threshold", durationSec = 1200, estimatedTss = 28.0, blocks = TrainingConverters.buildProfileBlocks(sampleWorkout)),
         ),
-        categories = listOf("All", "Threshold"),
+        categories = listOf("Threshold"),
         goalEvents = listOf(GoalEvent(id = "g_1", day = "2027-02-14", name = "Spring Fondo", priority = "A")),
-        seasonWeeks = listOf(
-            SeasonWeekBar(
-                weekStart = "2026-12-14",
-                phase = Season.WeekPhase(
-                    week = "2026-12-14",
-                    phase = "base",
-                    label = "Base",
-                    targetGoal = null,
-                    weeksToGoal = 8,
-                    miniTaper = false,
-                    goals = emptyList(),
-                ),
-                plannedTss = 320.0,
-                actualTss = 280.0,
-            ),
-        ),
     )
 
     private val sampleProgressState = ProgressUiState(
@@ -189,10 +162,9 @@ class TrainingRenderSmokeTest {
                 render(w, h, theme) {
                     FeedScreen(sampleFeedState, sc, {}, {}, {}, {})
                 }
-                for (tab in PlanTab.entries) {
-                    render(w, h, theme) {
-                        PlanScreen(samplePlanStateBase.copy(activeTab = tab), sc, {}, {}, {})
-                    }
+                val planStates = PlanTab.entries.map { samplePlanStateBase.copy(activeTab = it) } + samplePlanStateBase.copy(calendarMode = CalendarMode.YEAR)
+                for (planState in planStates) {
+                    render(w, h, theme) { PlanScreen(planState, sc, {}, {}, {}) }
                 }
                 render(w, h, theme) {
                     ProgressScreen(sampleProgressState, sc, {})
@@ -205,7 +177,7 @@ class TrainingRenderSmokeTest {
     fun trainingDialogsRenderOffScreen() {
         render(1280, 800, DaftThemeMode.DARK) {
             PlanScreen(
-                state = samplePlanStateBase.copy(selectedDay = "2026-12-20", dayEntries = samplePlanStateBase.calendarCells.first { it.isToday }.entries),
+                state = samplePlanStateBase.copy(selectedDay = "2026-12-20", addingGoal = true, dayEntries = samplePlanStateBase.planByDay.getValue("2026-12-20"), dayRides = samplePlanStateBase.ridesByDay.values.flatten()),
                 windowSizeClass = DaftWindowSizeClass.EXPANDED,
                 onIntent = {},
                 onStartWorkout = {},

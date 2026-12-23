@@ -47,7 +47,7 @@ class RoomTrainingHistoryRepository(
     suspend fun rideRatings(): Map<String, Int> =
         store.read(DaftStore.STORE_RIDE_RATINGS).mapNotNull { r ->
             val id = (r["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-            val value = ((r["rating"] ?: r["rpe"]) as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..10 } ?: return@mapNotNull null
+            val value = ((r["rpe"] ?: r["rating"]) as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..10 } ?: return@mapNotNull null
             id to value
         }.toMap()
 

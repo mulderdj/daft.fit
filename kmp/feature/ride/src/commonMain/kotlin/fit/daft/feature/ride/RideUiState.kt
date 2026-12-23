@@ -70,6 +70,9 @@ data class RideUiState(
     val indicatorVariants: Map<IndicatorKind, IndicatorVariant> = emptyMap(),
     val fuelling: FuellingTick? = null,
     val partnerUpdate: PartnerUpdate? = null,
+    /** The route loaded, for the map under the ride's own line. */
+    val coursePoints: List<RouteMapPoint> = emptyList(),
+    val notice: RideNotice? = null,
     val courseProgress: CourseProgress? = null,
     // Workout
     val workout: Workout? = null,
@@ -111,3 +114,6 @@ data class RideTestOutcome(
     val wprime: Double,
     val applied: Boolean = false,
 )
+
+/** A short message over the ride, in the rider's language. */
+data class RideNotice(val key: String, val params: Map<String, Any?> = emptyMap())

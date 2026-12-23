@@ -248,7 +248,7 @@ private fun DaftAppContent(
     }
     val openPlanDay: (String) -> Unit = { day ->
         rider.plan.dispatch(PlanIntent.SelectTab(PlanTab.CALENDAR))
-        rider.plan.dispatch(PlanIntent.JumpToMonth(day.take(8) + "01"))
+        rider.plan.dispatch(PlanIntent.JumpToDay(day))
         rider.plan.dispatch(PlanIntent.SelectDay(day))
         tab = DaftTabs.PLAN
     }
@@ -345,8 +345,16 @@ private fun DaftAppContent(
                     windowSizeClass = sizeClass,
                     onIntent = rider.plan::dispatch,
                     onStartWorkout = startWorkout,
-                    onImportWorkoutRequest = importActivity,
-                    ftp = rider.ftp,
+                    onImportWorkoutRequest = {
+                        ui.launch {
+                            val picked = services.pickImportFile() ?: return@launch
+                            // Plan shows its own message; only a failure needs one here.
+                            container.importFile(picked.name, picked.bytes, toLibrary = true).onFailure { report(Result.failure(it)) }
+                        }
+                    },
+                    onOpenActivity = { openRideId = it },
+                    onPickFile = { onPicked -> ui.launch { services.pickImportFile()?.let { onPicked(it.name, it.bytes) } } },
+                    onExportFile = { name, text -> ui.launch { services.exportFile(name, "application/xml", text.encodeToByteArray()) } },
                     headerLeading = photoPill,
                 )
                 DaftTabs.PROGRESS -> ProgressScreen(

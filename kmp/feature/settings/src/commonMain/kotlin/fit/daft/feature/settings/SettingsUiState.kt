@@ -103,6 +103,11 @@ data class RideBehaviourState(
     val voiceEngine: String = "device",
     /** Platform voice id; blank = the device voice for the rider's language. */
     val voiceId: String = "",
+    /** On a route: `best` (the rider's best ride of it), `steady` ([partnerSpeedKmh]) or `off`. */
+    val partnerMode: String = "best",
+    val partnerSpeedKmh: Double = 25.0,
+    /** Minutes between two fuelling reminders; 0 is off. */
+    val fuelReminderMin: Int = 0,
 )
 
 /** One platform TTS voice the Voice Coach can use. */

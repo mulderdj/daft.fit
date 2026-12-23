@@ -364,7 +364,15 @@ class RiderScope internal constructor(
         timeZone = timeZone,
         clockMs = nowMs,
     )
-    val plan: PlanController = PlanController(scope, store, repo, ::todayIso, { ftp }, nowMs)
+    val plan: PlanController = PlanController(
+        scope, store, repo, ::todayIso, { ftp }, nowMs,
+        thresholds = thresholds,
+        onRidesChanged = {
+            feed.refresh()
+            progress.refresh()
+        },
+        onLibraryChanged = { ride.setAvailableWorkouts(it) },
+    )
     /** Today's planned workout on Ride, and the note before a hard one. */
     val rideDay: RideDay = RideDay(scope, kvStore, ride, feed, plan, ::todayIso) { ftp }
     val progress: ProgressController = ProgressController(
@@ -454,6 +462,7 @@ class RiderScope internal constructor(
     /** Pushes the saved Voice Coach / auto-pause choices into the ride (at start-up and on every change). */
     fun applyRideBehaviour(b: RideBehaviourState) {
         ride.applyRideBehaviour(chattiness = b.voiceCoachChattiness, tone = b.voiceCoachTone, voiceId = b.voiceId, autoPause = b.autoPauseMode)
+        ride.applyRouteAndFuel(partnerMode = b.partnerMode, partnerSpeedKmh = b.partnerSpeedKmh, fuelReminderMin = b.fuelReminderMin)
     }
 
     /** Re-reads persisted share settings into the Privacy editor and Settings (after the vault opens). */

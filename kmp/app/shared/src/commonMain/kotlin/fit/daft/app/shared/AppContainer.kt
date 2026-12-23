@@ -228,11 +228,14 @@ class AppContainer(
         scope.social.handle(SocialIntent.StageDeepLink(raw))
     }
 
-    /** Imports a `.fit/.gpx/.tcx` activity or a `.zwo/.erg/.mrc/.txt` workout opened from outside the app. */
-    suspend fun importFile(name: String, bytes: ByteArray): Result<String> {
+    /**
+     * Imports a `.fit/.gpx/.tcx` activity or a `.zwo/.erg/.mrc/.txt` workout opened from outside the app.
+     * With [toLibrary] a `.fit/.gpx/.tcx` is a workout or a route to ride instead.
+     */
+    suspend fun importFile(name: String, bytes: ByteArray, toLibrary: Boolean = false): Result<String> {
         val scope = _rider.value ?: boot()
         return runCatching {
-            when (importTargetOf(name)) {
+            when (importTargetOf(name).let { if (toLibrary && it == ImportTarget.ACTIVITY) ImportTarget.WORKOUT else it }) {
                 ImportTarget.ACTIVITY -> {
                     val result = scope.feed.importActivityFile(name, bytes)
                     scope.feed.refresh()
@@ -240,7 +243,6 @@ class AppContainer(
                 }
                 ImportTarget.WORKOUT -> {
                     val w = scope.plan.importWorkoutFile(name, bytes) ?: error("Could not read workout $name")
-                    scope.plan.refresh()
                     "Imported workout ${w.meta.name}"
                 }
                 ImportTarget.UNSUPPORTED -> error("Unsupported file type: $name")
