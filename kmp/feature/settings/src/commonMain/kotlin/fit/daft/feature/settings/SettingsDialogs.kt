@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -115,10 +115,8 @@ fun RecoverAccountDialogContent(
                 ),
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onDismiss,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
                 ) {
                     Text(daftString("common.cancel"), color = colors.ink)
                 }
@@ -126,7 +124,6 @@ fun RecoverAccountDialogContent(
                 Button(
                     onClick = { onConfirm(ncryptsec, passphrase) },
                     enabled = ncryptsec.isNotBlank() && passphrase.isNotEmpty(),
-                    shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
                     Text(daftString("kmp.settings.recoverArchiveOld"))
@@ -193,7 +190,6 @@ fun AiGrantRevealDialogContent(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Button(
                         onClick = onDismiss,
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
                         Text(daftString("aiAccess.done"))
@@ -225,10 +221,8 @@ fun AiGrantRevealDialogContent(
                     multiSelect = true,
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onDismiss,
-                        shape = shape,
-                        border = BorderStroke(1.dp, colors.borderControl),
                     ) {
                         Text(daftString("common.cancel"), color = colors.ink)
                     }
@@ -236,7 +230,6 @@ fun AiGrantRevealDialogContent(
                     Button(
                         onClick = { onCreate(name, selectedScopes.toList()) },
                         enabled = name.isNotBlank() && selectedScopes.isNotEmpty(),
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
                         Text(daftString("aiAccess.create"))

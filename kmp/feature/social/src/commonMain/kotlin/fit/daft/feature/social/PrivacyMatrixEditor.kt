@@ -22,10 +22,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +57,7 @@ import fit.daft.ui.designsystem.DaftFold
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftSwitchRow
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.daftFocusRing
 import fit.daft.ui.designsystem.i18n.daftString
@@ -79,7 +80,7 @@ fun PrivacyMatrixEditor(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState()).daftPageInsets()
             .padding(if (windowSizeClass == DaftWindowSizeClass.COMPACT) DaftThemeTokens.spacing.s3 else DaftThemeTokens.spacing.s4),
         verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
     ) {
@@ -285,7 +286,7 @@ private fun ServersCard(servers: ShareEndpoints, onSave: (relays: String, blosso
             DaftSwitchRow(daftString("rider.onlyMyHosts"), only, { only = it })
             DaftSwitchRow(daftString("rider.peerRelays"), peers, { peers = it })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
+                FilledTonalButton(onClick = {
                     relays = PrivacyMatrixController.withSuggested(relays, ShareEndpointRules.SUGGESTED_RELAYS)
                     blossom = PrivacyMatrixController.withSuggested(blossom, ShareEndpointRules.SUGGESTED_BLOSSOM)
                     suggested = true

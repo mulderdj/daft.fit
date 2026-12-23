@@ -3,7 +3,6 @@ package fit.daft.ui.charts
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -157,7 +156,6 @@ fun RideAnalysisChart(
         modifier
             .fillMaxSize()
             .background(colors.recessed, shape)
-            .border(1.dp, colors.line, shape)
             .pointerInput(n, viewportState, xMode) {
                 detectTapGestures(
                     onDoubleTap = { viewportState.reset() },
@@ -360,7 +358,6 @@ fun RideAnalysisChart(
                         layout(c.maxWidth, p.height) { p.place((cx - p.width / 2).coerceIn(0, (c.maxWidth - p.width).coerceAtLeast(0)), 0) }
                     }
                     .background(colors.surface.copy(alpha = 0.94f), RoundedCornerShape(6.dp))
-                    .border(1.dp, colors.line, RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

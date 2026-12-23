@@ -51,7 +51,16 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.graphics.Brush
+import fit.daft.ui.designsystem.daftPageInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -143,19 +152,16 @@ fun DaftApp(
         locale = container.localeController.locale,
     ) {
         val scope = rider
-        // Android 15 draws edge to edge: keep the app clear of the status bar, navigation bar and cutouts.
-        Box(
-            modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
+        // Android 15 draws edge to edge: the shell and each page keep clear of the bars and cutouts themselves.
+        Box(modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
             if (scope == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("DAFT.fit", color = DaftThemeTokens.colors.ink)
                 }
             } else if (firstStart == FirstStart.WELCOME) {
-                WelcomeScreen(container, scope)
+                Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) { WelcomeScreen(container, scope) }
             } else if (firstStart == FirstStart.SETUP) {
-                SetupScreen(container, scope)
+                Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) { SetupScreen(container, scope) }
             } else {
                 // Every map draws the basemap the rider chose in Settings > Appearance.
                 val settingsState by scope.settings.state.collectAsState()
@@ -256,10 +262,10 @@ private fun DaftAppContent(
     val settingsState by rider.settings.state.collectAsState()
     // Capacitor layout: four tabs (Ride has the house icon, Feed the list); Settings pinned at the rail bottom.
     val destinations = listOf(
-        DaftNavDestination(DaftTabs.RIDE, daftString("nav.ride"), DaftIcons.Home),
-        DaftNavDestination(DaftTabs.FEED, daftString("nav.feed"), DaftIcons.List),
-        DaftNavDestination(DaftTabs.PLAN, daftString("nav.plan"), DaftIcons.CalendarMonth),
-        DaftNavDestination(DaftTabs.PROGRESS, daftString("nav.progress"), DaftIcons.TrendingUp),
+        DaftNavDestination(DaftTabs.RIDE, daftString("nav.ride"), DaftIcons.Home, DaftIcons.HomeFilled),
+        DaftNavDestination(DaftTabs.FEED, daftString("nav.feed"), DaftIcons.List, DaftIcons.ListFilled),
+        DaftNavDestination(DaftTabs.PLAN, daftString("nav.plan"), DaftIcons.CalendarMonth, DaftIcons.CalendarFilled),
+        DaftNavDestination(DaftTabs.PROGRESS, daftString("nav.progress"), DaftIcons.TrendingUp, DaftIcons.TrendingUpFilled),
     )
     val pinned = listOf(DaftNavDestination(DaftTabs.SETTINGS, daftString("nav.settings"), DaftIcons.Settings))
     val riders by container.riders.doc.collectAsState()
@@ -365,7 +371,8 @@ private fun DaftAppContent(
         ) { sizeClass ->
             SideEffect { windowClass.value = sizeClass }
             when (tab) {
-                DaftTabs.RIDE -> {
+                // Nothing bounces while riding.
+                DaftTabs.RIDE -> MaterialTheme(motionScheme = MotionScheme.standard()) {
                     val run = rideState.activityKind.isRun
                     // Read here, so that a change of the layout draws the page again.
                     val screens = remember(layoutDoc, sizeClass, run) { rider.layoutStore.screensFor(sizeClass, run) }
@@ -401,7 +408,7 @@ private fun DaftAppContent(
                 }
                 DaftTabs.FEED -> {
                     val feedHeader: @Composable () -> Unit = {
-                        Column {
+                        Column(Modifier.daftPageInsets()) {
                             FeedTitle(photoPill)
                             FeedSwitch(circles)
                             LiveNow(circles, preferNativeMap = preferNativeMap)
@@ -556,7 +563,7 @@ private fun DaftAppContent(
 
         if (openRideId != null) OnBack { openRideId = null }
         openRideId?.takeIf { it.startsWith(CirclesController.ITEM_PREFIX) }?.let { id ->
-            BoxWithConstraints(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 val size = forcedSizeClass ?: DaftWindowSizeClass.fromWidth(maxWidth)
                 CirclePostPage(circles, id, riderPhoto, onBack = { openRideId = null }, preferNativeMap = preferNativeMap) { ride, bytes ->
                     var readable by remember(ride.sharedId) { mutableStateOf(false) }
@@ -569,7 +576,7 @@ private fun DaftAppContent(
         openRideId?.takeIf { !it.startsWith(CirclesController.ITEM_PREFIX) }?.let { rideId ->
             LaunchedEffect(rider, rideId) { rider.analysis.load(rideId) }
             // The activity page sits outside the shell, so it measures its own width (it was always laid out as desktop).
-            BoxWithConstraints(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 AnalysisScreen(
                     controller = rider.analysis,
                     windowSizeClass = forcedSizeClass ?: DaftWindowSizeClass.fromWidth(maxWidth),
@@ -601,7 +608,7 @@ private fun DaftAppContent(
 
         if (privacyOpen) {
             OnBack { privacyOpen = false }
-            Box(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg)) {
+            Box(Modifier.fillMaxSize().background(DaftThemeTokens.colors.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 PrivacyMatrixEditor(
                     controller = rider.privacy,
                     windowSizeClass = forcedSizeClass ?: DaftWindowSizeClass.EXPANDED,
@@ -651,12 +658,20 @@ private fun DaftAppContent(
         }
         // Not over Pause, Lap and End while riding.
         val onRidePage = tab == DaftTabs.RIDE && openRideId == null
+        StatusBarShade()
         SnackbarHost(
             messages,
-            if (onRidePage) Modifier.align(Alignment.TopCenter).padding(top = 72.dp) else Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp),
+            if (onRidePage) Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 72.dp) else Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 72.dp),
         )
     }
     }
+}
+
+/** Text that scrolls behind the status bar fades out there, so that the clock stays readable. */
+@Composable
+private fun StatusBarShade() {
+    val bg = DaftThemeTokens.colors.bg
+    Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.92f), bg.copy(alpha = 0.6f)))))
 }
 
 private val CircleRide.sharedId: String get() = "$circle:$author:$post"

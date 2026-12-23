@@ -2,7 +2,6 @@ package fit.daft.feature.ride
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +95,7 @@ private fun segments(bounds: List<Double>, colors: List<GaugeColor>): List<Gauge
 private fun clamp01(v: Double): Float = v.coerceIn(0.0, 1.0).toFloat()
 
 private val ZONE_COLORS = listOf(GaugeColor.GRAY, GaugeColor.BLUE, GaugeColor.TEAL, GaugeColor.GREEN, GaugeColor.YELLOW, GaugeColor.ORANGE, GaugeColor.RED)
-private val POWER_ZONE_KEYS = listOf("ride.zoneRecovery", "ride.zoneEndurance", "ride.zoneTempo", "ride.zoneSweetSpot", "ride.zoneThreshold", "ride.zoneVo2Max", "ride.zoneAnaerobic")
+internal val POWER_ZONE_KEYS = listOf("ride.zoneRecovery", "ride.zoneEndurance", "ride.zoneTempo", "ride.zoneSweetSpot", "ride.zoneThreshold", "ride.zoneVo2Max", "ride.zoneAnaerobic")
 private const val MAX_HR = 190.0
 
 /** Port of `computeIndicator` (`src/views/ride-indicator.js`). */
@@ -232,7 +231,6 @@ internal fun RideIndicatorTile(kind: IndicatorKind, state: RideUiState, onIntent
             .daftFocusRing(shape)
             .clip(shape)
             .background(colors.surface, shape)
-            .border(1.dp, colors.line, shape)
             .clickable(onClick = cycle)
             .clearAndSetSemantics {
                 contentDescription = aria
@@ -251,7 +249,7 @@ internal fun RideIndicatorTile(kind: IndicatorKind, state: RideUiState, onIntent
             val roomy = maxHeight >= 78.dp
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(label.uppercase(), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(label, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (variant != IndicatorVariant.PILL) Text(zone, style = MaterialTheme.typography.labelSmall, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (variant == IndicatorVariant.ARC) {

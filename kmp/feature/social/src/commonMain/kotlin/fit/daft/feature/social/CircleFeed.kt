@@ -2,7 +2,6 @@ package fit.daft.feature.social
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -387,7 +386,7 @@ internal fun MediaSquare(controller: CirclesController, x: CircleItem, onOpen: (
     var viewing by remember { mutableStateOf<Int?>(null) }
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
     val pictures = x.pictures
-    Box(modifier.clip(shape).background(colors.surface2).border(1.dp, colors.line, shape)) {
+    Box(modifier.clip(shape).background(colors.surface2)) {
         Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
             pictures.forEachIndexed { i, p ->
                 PhotoBox(controller, p, daftString("media.photoOf", mapOf("n" to "${i + 1}", "of" to "${pictures.size}")), Modifier.size(120.dp).clickable { viewing = i }, ContentScale.Crop)

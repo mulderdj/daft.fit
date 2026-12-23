@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -130,7 +129,6 @@ private fun Main(label: String, onClick: () -> Unit) {
     val colors = DaftThemeTokens.colors
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
         colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccentFill),
         modifier = Modifier.heightIn(min = 48.dp).daftFocusRing(),
     ) { Text(label) }
@@ -138,10 +136,9 @@ private fun Main(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun Other(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    OutlinedButton(
+    FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
         modifier = Modifier.heightIn(min = 48.dp).daftFocusRing(),
     ) { Text(label) }
 }

@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftPhoto
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.daftFocusRing
 import fit.daft.ui.designsystem.i18n.daftString
@@ -75,7 +76,7 @@ internal fun YouHub(
     val clipboard = LocalClipboardManager.current
     val pad = if (windowSizeClass == DaftWindowSizeClass.COMPACT) spacing.s3 else spacing.s4
     Column(
-        modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).padding(pad)
+        modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).daftPageInsets().padding(pad)
             .wrapContentWidth(Alignment.Start).widthIn(max = 960.dp),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
@@ -87,7 +88,7 @@ internal fun YouHub(
         }
         // Rider card
         Row(
-            modifier = Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.line, shape).padding(spacing.s3),
+            modifier = Modifier.fillMaxWidth().clip(shape).background(colors.surface).padding(spacing.s3),
             horizontalArrangement = Arrangement.spacedBy(spacing.s3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -138,7 +139,6 @@ private fun YouRow(view: YouView, hint: String, onClick: () -> Unit, modifier: M
             .heightIn(min = 64.dp)
             .clip(shape)
             .background(colors.surface)
-            .border(1.dp, colors.line, shape)
             .daftFocusRing(shape)
             .clickable(onClick = onClick)
             .semantics { role = Role.Button }

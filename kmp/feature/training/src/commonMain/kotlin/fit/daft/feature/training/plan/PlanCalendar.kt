@@ -369,7 +369,7 @@ private fun MonthGrid(state: PlanUiState, names: DayNames, onIntent: (PlanIntent
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (name in names.short) {
-                Text(name.uppercase(), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.weight(1f).padding(start = 4.dp))
+                Text(name, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.weight(1f).padding(start = 4.dp))
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {

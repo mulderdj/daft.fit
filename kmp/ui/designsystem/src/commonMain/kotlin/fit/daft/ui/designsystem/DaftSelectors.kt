@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Slim dropdown chip (the 22dp Penpot pill): 1dp border, 12sp label, a down arrow, and an
+ * Slim dropdown chip: a 32dp pill, 13sp label, a down arrow, and an
  * invisible 48dp touch target around it. Opens a menu of [options]; the current one carries a check.
  * Use it for ranges and for 5+ options, or wherever a header is tight.
  */
@@ -94,7 +93,7 @@ fun <T> DaftChipSelect(
 ) {
     val colors = DaftThemeTokens.colors
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(11.dp)
+    val shape = RoundedCornerShape(16.dp)
     val current = labelOf(selected)
     Box(modifier) {
         Box(
@@ -110,19 +109,16 @@ fun <T> DaftChipSelect(
         ) {
             Row(
                 modifier = Modifier
-                    .height(22.dp)
+                    .height(32.dp)
                     .clip(shape)
                     .background(colors.surface2, shape)
-                    .border(1.dp, colors.borderControl, shape)
-                    .padding(start = 10.dp, end = 6.dp),
+                    .padding(start = 14.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = current,
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.Normal,
+                    style = MaterialTheme.typography.labelMedium,
                     color = colors.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -130,7 +126,7 @@ fun <T> DaftChipSelect(
                 Icon(DaftIcons.KeyboardArrowDown, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.dismissOnEscape { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.dismissOnEscape { open = false }, shape = RoundedCornerShape(DaftThemeTokens.radii.card), containerColor = colors.surface2) {
             options.forEach { option ->
                 val isSelected = option == selected
                 DropdownMenuItem(
@@ -242,15 +238,14 @@ fun DaftTargetStepper(
     label: String = "Target",
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.button)
     val shown = formatStepperValue(value, decimals)
     var editing by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(colors.surface2, shape)
-            .border(1.dp, colors.borderControl, shape),
+            .background(colors.surface2, shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RepeatStepButton(icon = DaftIcons.Remove, description = "Decrease $label by $stepLabel", onStep = { onStep(-1) })
@@ -489,6 +484,7 @@ fun <T> DaftFilterChips(
 private fun DaftFilterChip(label: String, on: Boolean, multiSelect: Boolean, onToggle: () -> Unit) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.pill)
+    val tone = colors.tone(colors.accent)
     val selection = if (multiSelect) {
         Modifier.toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle() })
     } else {
@@ -500,27 +496,25 @@ private fun DaftFilterChip(label: String, on: Boolean, multiSelect: Boolean, onT
             .height(32.dp)
             .daftFocusRing(shape)
             .clip(shape)
-            .background(if (on) colors.accentFill.copy(alpha = 0.18f) else colors.surface2, shape)
-            .border(1.dp, if (on) colors.accent else colors.borderControl, shape)
+            .background(if (on) tone.container else colors.surface2, shape)
             .then(selection)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (on) Icon(DaftIcons.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+        if (on) Icon(DaftIcons.Check, contentDescription = null, tint = tone.content, modifier = Modifier.size(16.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (on) FontWeight.Bold else null,
-            color = colors.ink,
+            color = if (on) tone.content else colors.ink,
             maxLines = 1,
         )
     }
 }
 
 /**
- * The slim joined switch from DJ's Penpot edits (Time | Dist): 22dp high, 1px border, the active
- * side filled, 12sp text; each side keeps a 48dp touch box and the boxes never overlap.
+ * The slim joined switch (Time | Dist): 32dp high, the active side round and filled; each side keeps a 48dp touch box and the boxes never overlap.
  */
 @Composable
 fun <T> DaftSlimSwitch(
@@ -532,40 +526,35 @@ fun <T> DaftSlimSwitch(
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(11.dp)
     Row(
         modifier.selectableGroup().semantics { this.contentDescription = contentDescription },
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEachIndexed { i, option ->
             val isSelected = option == selected
-            val sideShape = when (i) {
-                0 -> RoundedCornerShape(topStart = 11.dp, bottomStart = 11.dp)
-                options.lastIndex -> RoundedCornerShape(topEnd = 11.dp, bottomEnd = 11.dp)
-                else -> RoundedCornerShape(0.dp)
-            }
+            val sideShape = connectedShape(isSelected, first = i == 0, last = i == options.lastIndex)
             Box(
                 Modifier
                     .heightIn(min = 48.dp)
-                    .daftFocusRing(shape)
+                    .daftFocusRing(sideShape)
                     .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(option) },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     Modifier
-                        .height(22.dp)
+                        .height(32.dp)
+                        .widthIn(min = 47.dp)
                         .clip(sideShape)
-                        .background(if (isSelected) colors.surface2 else Color.Transparent, sideShape)
-                        .border(1.dp, colors.borderControl, sideShape)
-                        .padding(horizontal = 10.dp),
+                        .background(if (isSelected) colors.accentFill else colors.surface2, sideShape)
+                        .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         labelOf(option),
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isSelected) colors.ink else colors.muted,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else null,
+                        color = if (isSelected) colors.onAccentFill else colors.muted,
                         maxLines = 1,
                     )
                 }

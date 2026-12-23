@@ -35,7 +35,7 @@ fun readableOn(color: Color, on: Color): Color = readableOn(color, listOf(on))
  */
 fun DaftColorTokens.tone(base: Color): DaftTone {
     val (h, s) = hueAndSaturation(base)
-    val container = Color.hsl(h, s * 0.85f, if (isDark) 0.21f else 0.87f)
+    val container = Color.hsl(h, s * if (isDark) 0.6f else 0.85f, if (isDark) 0.21f else 0.87f)
     val content = Color.hsl(h, min(1f, s), if (isDark) 0.90f else 0.15f)
     return DaftTone(container, readableOn(content, container))
 }
@@ -61,7 +61,8 @@ internal fun DaftColorTokens.forTonalSurfaces(outdoor: Boolean): DaftColorTokens
         !isDark -> {
             page = if (contrastBetween(bg, surface) < 1.1f) lerp(bg, ink, 0.03f) else bg
             card = surface
-            control = if (contrastBetween(surface2, surface) < 1.12f) lerp(surface2, ink, 0.04f) else surface2
+            // Buttons sit on the page as well as on cards, so they must stand out from both.
+            control = (0..15).map { lerp(surface2, lerp(ink, accent, 0.6f), it * 0.02f) }.first { contrastBetween(it, page) >= 1.15f && contrastBetween(it, surface) >= 1.15f || it.luminance() < 0.6f }
         }
         else -> {
             page = bg

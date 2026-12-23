@@ -3,7 +3,6 @@ package fit.daft.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,7 +85,6 @@ internal fun ThresholdsCard(profile: RiderProfileState, onSave: (RiderProfileSta
                     )
                 },
                 enabled = cyclingOk && runningOk && paceOk,
-                shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
             ) { Text(daftString("settings.saveThresholds")) }
         }

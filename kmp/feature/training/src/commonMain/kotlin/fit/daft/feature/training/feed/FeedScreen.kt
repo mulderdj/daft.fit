@@ -16,10 +16,8 @@ import fit.daft.training.model.RideSummary
 import fit.daft.ui.designsystem.LocalDaftUnits
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,9 +35,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,6 +69,7 @@ import fit.daft.ui.designsystem.DaftEmptyState
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlin.math.roundToInt
@@ -124,13 +123,13 @@ fun FeedScreen(
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val rides = if (shares.filter.isEmpty()) state.rides else state.rides.filter { shares.passes(it.summary) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg)
+            .daftPageInsets()
             .padding(spacing.s3),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
@@ -149,10 +148,8 @@ fun FeedScreen(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onImportFileRequest,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
                 ) {
                     Icon(DaftIcons.UploadFile, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -413,7 +410,6 @@ private fun FeedRideCard(
                     LOAD_TAGS[item.loadSource]?.let { tag -> Box(
                         modifier = Modifier
                             .background(colors.surface2, shape)
-                            .border(1.dp, colors.line, shape)
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     ) {
                         Text(
@@ -429,7 +425,7 @@ private fun FeedRideCard(
                             color = colors.accent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).border(1.dp, colors.line, shape).padding(horizontal = 5.dp, vertical = 1.dp),
+                            modifier = Modifier.weight(1f, fill = false).padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     }
                     item.gearLabel?.let { gear ->
@@ -659,8 +655,7 @@ internal fun RidePreviewThumbnail(
     Canvas(
         modifier = modifier
             .clip(shape)
-            .background(colors.surface2)
-            .border(1.dp, colors.line, shape),
+            .background(colors.surface2),
     ) {
         val hasMap = preview.track.size >= 2
         val footH = if (hasMap) size.height * 0.38f else size.height

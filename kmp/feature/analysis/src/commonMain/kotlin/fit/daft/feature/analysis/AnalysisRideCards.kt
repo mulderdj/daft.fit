@@ -99,7 +99,7 @@ private fun Fact(label: String, value: String, unit: String?, note: String?, mod
             .padding(DaftThemeTokens.spacing.s2),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        DaftTermLabel(label.uppercase(), term, DaftNumericStyles.label(DaftThemeTokens.labelFont), colors.muted)
+        DaftTermLabel(label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), colors.muted)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(value, style = DaftNumericStyles.hero(DaftThemeTokens.displayFont).copy(fontSize = MaterialTheme.typography.headlineSmall.fontSize), color = colors.ink)
             if (unit != null) Text(unit, style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.padding(bottom = 3.dp))
@@ -425,7 +425,7 @@ internal fun BestEffortsCard(bests: List<RideAnalysis.BestEffortEntry>) {
                     }
                     if (badge != null) {
                         Text(
-                            badge.uppercase(),
+                            badge,
                             style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.good,
                             modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.recessed).padding(horizontal = 6.dp, vertical = 2.dp),
                         )
@@ -445,7 +445,7 @@ internal fun TimeInZonesCard(power: List<RideAnalysis.ZoneBucket>?, hr: List<Rid
     @Composable
     fun block(title: String, zones: List<RideAnalysis.ZoneBucket>, hrScale: Boolean) {
         val total = zones.sumOf { it.seconds }.coerceAtLeast(1)
-        Text(title.uppercase(), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.padding(top = DaftThemeTokens.spacing.s2))
+        Text(title, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.padding(top = DaftThemeTokens.spacing.s2))
         zones.forEachIndexed { i, z ->
             Row(Modifier.fillMaxWidth().heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
                 Text("${z.short} ${z.name}", style = MaterialTheme.typography.bodySmall, color = colors.ink, maxLines = 1, modifier = Modifier.width(128.dp))
@@ -536,7 +536,7 @@ internal fun IntervalDetails(items: List<Pair<String, String>>) {
                 pair.forEach { (label, value) ->
                     val term = rememberTerm(label)
                     Column(Modifier.weight(1f).explains(term)) {
-                        DaftTermLabel(label.uppercase(), term, DaftNumericStyles.label(DaftThemeTokens.labelFont), colors.muted, maxLines = 1)
+                        DaftTermLabel(label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), colors.muted, maxLines = 1)
                         Text(value, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                     }
                 }

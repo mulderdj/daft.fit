@@ -447,7 +447,6 @@ fun SmokeCheckScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colors.surface, RoundedCornerShape(DaftThemeTokens.radii.medium))
-                        .border(1.dp, colors.line, RoundedCornerShape(DaftThemeTokens.radii.medium))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

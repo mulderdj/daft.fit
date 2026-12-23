@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.rememberTextMeasurer
 import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -100,7 +99,6 @@ fun PmcChart(
     Canvas(
         modifier = modifier
             .background(colors.recessed, shape)
-            .border(1.dp, colors.line, shape)
             .pointerInput(points.size) {
                 detectTapGestures { offset ->
                     if (points.isNotEmpty() && size.width > 0) {
@@ -228,7 +226,6 @@ fun HealthTrendChart(
     Canvas(
         modifier = modifier
             .background(colors.recessed, shape)
-            .border(1.dp, colors.line, shape)
             .pointerInput(points.size) {
                 detectTapGestures { offset ->
                     if (points.isNotEmpty() && size.width > 0) {

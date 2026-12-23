@@ -1,17 +1,15 @@
 package fit.daft.feature.training.plan
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +42,6 @@ internal fun GoalEventForm(
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     var name by remember(goal) { mutableStateOf(goal?.name.orEmpty()) }
     var priority by remember(goal) { mutableStateOf(goal?.priority ?: "A") }
     var day by remember(goal) { mutableStateOf(goal?.day ?: defaultDay) }
@@ -115,11 +112,10 @@ internal fun GoalEventForm(
                     )
                 },
                 enabled = name.isNotBlank(),
-                shape = shape,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 modifier = Modifier.heightIn(min = 48.dp),
             ) { Text(daftString(if (goal != null) "dd.saveGoal" else "dd.addGoalSubmit")) }
-            OutlinedButton(onClick = onCancel, shape = shape, border = BorderStroke(1.dp, colors.borderControl), modifier = Modifier.heightIn(min = 48.dp)) {
+            FilledTonalButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(daftString("common.cancel"), color = colors.ink)
             }
         }

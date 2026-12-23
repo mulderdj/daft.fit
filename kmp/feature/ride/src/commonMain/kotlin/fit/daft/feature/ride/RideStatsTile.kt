@@ -1,7 +1,6 @@
 package fit.daft.feature.ride
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +83,7 @@ internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier) {
         StatsPanel("analysis.timeInZones") { ZonesPanel(s) },
         StatsPanel("analysis.bestEfforts") { BestPanel(s) },
     )
-    BoxWithConstraints(modifier.clip(shape).background(colors.surface, shape).border(1.dp, colors.line, shape)) {
+    BoxWithConstraints(modifier.clip(shape).background(colors.surface, shape)) {
         if (maxWidth >= PANEL_WIDTH * 2) {
             Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                 panels.forEachIndexed { i, p ->
@@ -117,7 +116,7 @@ internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier) {
 @Composable
 private fun PanelView(panel: StatsPanel, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(DaftThemeTokens.spacing.s2), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(daftString(panel.titleKey).uppercase(), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = DaftThemeTokens.colors.muted)
+        Text(daftString(panel.titleKey), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = DaftThemeTokens.colors.muted)
         panel.content()
     }
 }

@@ -2,16 +2,18 @@ package fit.daft.ui.charts
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
 import fit.daft.ui.designsystem.DaftThemeTokens
 
 /** One block of a structured workout profile (steady state, ramp, or free ride). */
@@ -32,6 +34,7 @@ fun WorkoutProfileGraph(
     blocks: List<WorkoutProfileBlock>,
     modifier: Modifier = Modifier,
     playheadSeconds: Double? = null,
+    background: Color = DaftThemeTokens.colors.recessed,
 ) {
     val colors = DaftThemeTokens.colors
     val zones = DaftThemeTokens.zones
@@ -40,8 +43,7 @@ fun WorkoutProfileGraph(
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.recessed, shape)
-            .border(1.dp, colors.line, shape),
+            .background(background, shape),
     ) {
         val padL = 6f
         val padR = 6f
@@ -73,15 +75,23 @@ fun WorkoutProfileGraph(
             val zone = ChartMath.powerZoneFor(avgPct, 1.0)
             val fill = zones.fillColor(zone)
 
-            val path = Path().apply {
-                moveTo(x0, baseY)
-                lineTo(x0, y0)
-                lineTo(x1, y1)
-                lineTo(x1, baseY)
-                close()
+            // What is still to come is drawn paler once the workout runs.
+            val ahead = (playheadSeconds ?: 0.0) > 0.0 && elapsed > playheadSeconds!!
+            val color = if (ahead) fill.copy(alpha = 0.4f) else fill
+            val gap = 1.dp.toPx().coerceAtMost((x1 - x0) / 4f)
+            if (y0 == y1) {
+                val corner = CornerRadius(4.dp.toPx().coerceAtMost((x1 - x0) / 3f))
+                drawRoundRect(color, Offset(x0 + gap, y0), Size(x1 - x0 - 2 * gap, baseY - y0), corner)
+            } else {
+                val path = Path().apply {
+                    moveTo(x0 + gap, baseY)
+                    lineTo(x0 + gap, y0)
+                    lineTo(x1 - gap, y1)
+                    lineTo(x1 - gap, baseY)
+                    close()
+                }
+                drawPath(path, color = color)
             }
-            drawPath(path, color = fill.copy(alpha = 0.72f))
-            drawLine(fill, Offset(x0, y0), Offset(x1, y1), strokeWidth = 2f)
             elapsed += block.durationSeconds.toDouble()
         }
 

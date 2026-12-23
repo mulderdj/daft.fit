@@ -29,9 +29,7 @@ import androidx.compose.runtime.remember
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftMenuItem
 import fit.daft.ui.designsystem.DaftOverflowMenu
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,9 +50,12 @@ import androidx.compose.foundation.shape.CircleShape
 import fit.daft.ui.designsystem.daftFocusRing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -77,8 +78,9 @@ import fit.daft.ui.designsystem.DaftMetricTile
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
-import fit.daft.ui.designsystem.DaftZoneBadge
 import fit.daft.ui.designsystem.icons.DaftIcons
 import fit.daft.ui.maps.RouteMap
 import fit.daft.ui.maps.RouteMapStyle
@@ -172,7 +174,7 @@ fun RideScreen(
     val waker = remember { RideControlsWaker() }
     LaunchedEffect(state.watchStatus) { onIntent(RideIntent.RefreshBeaconChoices) }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(colors.bg).wakesRideControls(waker)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(colors.bg).wakesRideControls(waker).daftPageInsets()) {
     // Phone landscape (e.g. 844x390): the header collapses to one line.
     val landscape = maxHeight < 480.dp && maxWidth > maxHeight
     Column(
@@ -198,11 +200,11 @@ fun RideScreen(
         // Dropout alert banner
         if (state.dropoutSensors.isNotEmpty()) {
             val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+            val alarm = colors.tone(colors.danger)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.dangerFill.copy(alpha = 0.16f), shape)
-                    .border(1.dp, colors.danger, shape)
+                    .background(alarm.container, shape)
                     .padding(horizontal = spacing.s3, vertical = spacing.s2),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -210,13 +212,13 @@ fun RideScreen(
                 Icon(
                     imageVector = DaftIcons.Sensors,
                     contentDescription = null,
-                    tint = colors.danger,
+                    tint = alarm.content,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = daftString("kmp.ride.sensorDropout", mapOf("list" to state.dropoutSensors.joinToString(", "))),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.danger,
+                    color = alarm.content,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -275,6 +277,7 @@ fun RideScreen(
             onIntent = onIntent,
             waker = waker,
             onOpenPrivacy = onOpenPrivacy,
+            heroSize = if (landscape) 72.dp else 88.dp,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -327,10 +330,9 @@ fun RideScreen(
                 verticalArrangement = Arrangement.spacedBy(spacing.s1),
             ) {
                 item {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { onIntent(RideIntent.SelectWorkout(null)) },
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, colors.borderControl),
                     ) {
                         Text(daftString("kmp.ride.freeRide"), color = colors.ink)
                     }
@@ -342,7 +344,6 @@ fun RideScreen(
                             .fillMaxWidth()
                             .clip(shape)
                             .background(colors.surface2, shape)
-                            .border(1.dp, colors.line, shape)
                             .clickable { onIntent(RideIntent.SelectWorkout(w)) }
                             .padding(spacing.s3),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -563,6 +564,7 @@ private fun RideTileView(
     val zones = DaftThemeTokens.zones
     val powerZone = state.power?.let { ChartMath.powerZoneFor(it, state.ftp) }
     val powerAccent: Color? = powerZone?.let { zones.textColor(it) }
+    val zoneNames = POWER_ZONE_KEYS.map { daftString(it) }
     val isHero = placement.id == "power" && (placement.h ?: 1) >= 2
 
     when (placement.id) {
@@ -576,12 +578,9 @@ private fun RideTileView(
                 state.workout?.let { it.pointsSimplified?.takeIf { p -> p.size > 1 } ?: it.points }.orEmpty().map { CourseProfilePoint(it.distance, it.y, it.slope) }
             },
             positionM = state.courseProgress?.distance,
+            background = colors.surface,
             modifier = modifier,
-        ) else WorkoutProfileGraph(
-            blocks = state.workoutBlocks,
-            playheadSeconds = state.workoutPlayheadSec,
-            modifier = modifier,
-        )
+        ) else RideWorkoutTile(state, modifier)
         "map" -> RouteMap(
             points = state.routePoints,
             style = if (colors.isDark) RouteMapStyle.DARK else RouteMapStyle.LIGHT,
@@ -596,19 +595,20 @@ private fun RideTileView(
             },
         )
         "stats" -> RideStatsTile(state = state, modifier = modifier)
-        "power" -> Box(modifier = modifier) {
+        "power" -> {
+            fun zoneText(z: Int?): String? = z?.takeIf { isHero }?.let { "Z$it ${zoneNames[it - 1]}" }
+            fun solid(z: Int?): Color? = z?.takeIf { isHero }?.let { zones.fillColor(it) }
+            val zone3s = state.power3s?.let { ChartMath.powerZoneFor(it, state.ftp) }
+            val wkg = state.power?.takeIf { isHero && state.weightKg > 0 }?.let { "${formatOneDecimal(it / state.weightKg)} W/kg" }
             FacesTile(
                 placement.id,
                 listOf(
-                    Face(daftString("ride.power"), whole(state.power), "W", powerAccent, if (state.powerMatchActive) "Match ${signedInt(state.powerMatchOffset)} W" else null),
-                    Face(daftString("ride.power3s"), whole(state.power3s), "W", state.power3s?.let { zones.textColor(ChartMath.powerZoneFor(it, state.ftp)) }),
+                    Face(daftString("ride.power"), whole(state.power), "W", powerAccent, if (state.powerMatchActive) "Match ${signedInt(state.powerMatchOffset)} W" else zoneText(powerZone), solid(powerZone), wkg),
+                    Face(daftString("ride.power3s"), whole(state.power3s), "W", zone3s?.let { zones.textColor(it) }, zoneText(zone3s), solid(zone3s)),
                 ),
-                Modifier.fillMaxSize(),
+                modifier,
                 hero = isHero,
             )
-            if (powerZone != null) {
-                DaftZoneBadge(zone = powerZone, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
-            }
         }
         "target" -> DaftMetricTile(
             label = when (state.controlMode) {
@@ -645,6 +645,50 @@ private fun RideTileView(
     }
 }
 
+/** The workout's blocks with the current step over them: a wave that fills up as the step goes by. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RideWorkoutTile(state: RideUiState, modifier: Modifier) {
+    val colors = DaftThemeTokens.colors
+    val blocks = state.workoutBlocks.filter { it.durationSeconds > 0 }
+    var start = 0.0
+    var step = -1
+    for ((i, b) in blocks.withIndex()) {
+        if (state.workoutPlayheadSec < start + b.durationSeconds || i == blocks.lastIndex) {
+            step = i
+            break
+        }
+        start += b.durationSeconds
+    }
+    val block = blocks.getOrNull(step)
+    BoxWithConstraints(modifier.background(colors.surface, RoundedCornerShape(DaftThemeTokens.radii.card)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        // A one-row tile only has room for the blocks.
+        val roomy = maxHeight >= 96.dp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (roomy && block != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(daftString("tile.workout.name"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                    Text(
+                        daftString("kmp.ride.stepOf", mapOf("n" to "${step + 1}", "total" to "${blocks.size}")),
+                        style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
+                        color = colors.muted,
+                    )
+                }
+                val zone = ChartMath.powerZoneFor((block.startPowerPct + block.endPowerPct) / 2, 1.0)
+                LinearWavyProgressIndicator(
+                    progress = { ((state.workoutPlayheadSec - start) / block.durationSeconds).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = DaftThemeTokens.zones.fillColor(zone),
+                    trackColor = colors.surface3,
+                    // Still while paused.
+                    waveSpeed = if (state.watchStatus == TimerStatus.STARTED) WavyProgressIndicatorDefaults.LinearDeterminateWavelength / 2 else 0.dp,
+                )
+            }
+            WorkoutProfileGraph(blocks = state.workoutBlocks, playheadSeconds = state.workoutPlayheadSec, background = Color.Transparent, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
 /** One face of a metric tile. A tile with more than one shows the next at a tap, as in the web app. */
 private class Face(
     val label: String,
@@ -652,6 +696,8 @@ private class Face(
     val unit: String = "",
     val accent: Color? = null,
     val subtext: String? = null,
+    val solid: Color? = null,
+    val trailing: String? = null,
 )
 
 @Composable
@@ -664,9 +710,11 @@ private fun FacesTile(id: String, faces: List<Face>, modifier: Modifier, hero: B
         unit = face.unit,
         accentColor = face.accent,
         subtext = face.subtext,
+        solidColor = face.solid,
+        trailing = face.trailing,
         hero = hero,
         modifier = if (faces.size > 1) {
-            modifier.clip(RoundedCornerShape(DaftThemeTokens.radii.medium)).clickable { shown = (shown + 1) % faces.size }
+            modifier.clip(RoundedCornerShape(if (hero) DaftThemeTokens.radii.large else DaftThemeTokens.radii.medium)).clickable { shown = (shown + 1) % faces.size }
         } else {
             modifier
         },

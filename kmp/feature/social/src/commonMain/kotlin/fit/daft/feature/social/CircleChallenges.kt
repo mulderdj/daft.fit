@@ -1,7 +1,6 @@
 package fit.daft.feature.social
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,7 +51,7 @@ internal fun ChallengeArt(n: CircleNote, modifier: Modifier) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
     val steps = (c.spec?.block as? BlockSpec.Workout)?.steps
-    Box(modifier.clip(shape).background(colors.surface2).border(1.dp, colors.line, shape), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(shape).background(colors.surface2), contentAlignment = Alignment.Center) {
         if (steps.isNullOrEmpty()) {
             EmblemBadge(c.rules.tier, c.rules.emblem, 72.dp)
         } else {

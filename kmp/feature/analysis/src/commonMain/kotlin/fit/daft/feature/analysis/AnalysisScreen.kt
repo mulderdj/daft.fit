@@ -88,6 +88,7 @@ import kotlin.math.roundToInt
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.icons.DaftIcons
 import fit.daft.ui.charts.ChartXMode
@@ -198,6 +199,7 @@ fun AnalysisContent(
             .fillMaxSize()
             .background(colors.bg)
             .verticalScroll(rememberScrollState())
+            .daftPageInsets()
             .padding(if (isCompact) DaftThemeTokens.spacing.s3 else DaftThemeTokens.spacing.s4),
         verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
     ) {
@@ -384,7 +386,7 @@ private fun HeaderBar(
     val colors = DaftThemeTokens.colors
     val summary = state.summary
     val title = summary?.name?.takeIf { it.isNotBlank() } ?: if (state.isRun) "Run" else "Ride"
-    val source = if (state.isExternal) (summary?.source?.uppercase() ?: "EXTERNAL") else "DAFT.FIT"
+    val source = if (state.isExternal) (summary?.source ?: "External") else "DAFT.fit"
     var confirmDelete by remember { mutableStateOf(false) }
 
     Row(
@@ -1321,7 +1323,7 @@ private fun GearPicker(
 ) {
     val colors = DaftThemeTokens.colors
     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label.uppercase(), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.weight(1f))
+        Text(label, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.weight(1f))
         if (items.isEmpty()) {
             Text(empty, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
@@ -1372,7 +1374,6 @@ private fun NotesCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Button(
                     onClick = { onSaveNotes(draft) },
-                    shape = shape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accentFill,
                         contentColor = colors.onAccentFill,
@@ -1391,7 +1392,6 @@ private fun NotesCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(colors.recessed, shape)
-                            .border(1.dp, colors.line, shape)
                             .padding(horizontal = DaftThemeTokens.spacing.s3)
                             .padding(bottom = DaftThemeTokens.spacing.s3),
                     ) {

@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -143,7 +143,7 @@ internal fun FtpCard(data: CyclingCardsData, onIntent: (ProgressIntent) -> Unit)
         if (nudge != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                 Text(daftString("pc.ftpNudge", mapOf("offer" to nudge, "ftp" to setFtp)), fontSize = 12.sp, color = colors.ink, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { onIntent(ProgressIntent.UseFtp(nudge)) }) { Text(daftString("pc.useW", mapOf("w" to nudge))) }
+                FilledTonalButton(onClick = { onIntent(ProgressIntent.UseFtp(nudge)) }) { Text(daftString("pc.useW", mapOf("w" to nudge))) }
             }
         }
     }

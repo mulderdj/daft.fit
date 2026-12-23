@@ -3,7 +3,6 @@ package fit.daft.feature.social
 import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,9 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -132,7 +131,6 @@ fun DeepLinkPreviewDialogContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.recessed, shape)
-                    .border(1.dp, colors.line, shape)
                     .padding(DaftThemeTokens.spacing.s3),
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
             ) {
@@ -143,7 +141,7 @@ fun DeepLinkPreviewDialogContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = k.uppercase(),
+                            text = k,
                             style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                             color = colors.muted,
                         )
@@ -161,10 +159,8 @@ fun DeepLinkPreviewDialogContent(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onCancel,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
                 ) {
                     Text(daftString("common.cancel"), color = colors.ink)
                 }
@@ -172,7 +168,6 @@ fun DeepLinkPreviewDialogContent(
                     Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                     Button(
                         onClick = onConfirm,
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accentFill,
                             contentColor = colors.onAccentFill,

@@ -170,12 +170,11 @@ private fun ItemCard(accent: Color, title: String, meta: String, body: @Composab
 @Composable
 private fun ActionButton(label: String, danger: Boolean = false, primary: Boolean = false, onClick: () -> Unit) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val modifier = Modifier.heightIn(min = 48.dp)
     if (primary) {
-        Button(onClick, modifier, shape = shape, colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill)) { Text(label) }
+        Button(onClick, modifier, colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill)) { Text(label) }
     } else {
-        OutlinedButton(onClick, modifier, shape = shape, border = BorderStroke(1.dp, if (danger) colors.danger.copy(alpha = 0.6f) else colors.borderControl)) {
+        OutlinedButton(onClick, modifier, border = BorderStroke(1.dp, if (danger) colors.danger.copy(alpha = 0.6f) else colors.borderControl)) {
             Text(label, color = if (danger) colors.danger else colors.ink)
         }
     }
@@ -325,7 +324,6 @@ private fun WorkoutPicker(workouts: List<LibraryWorkoutItem>, onPick: (Workout) 
                     .heightIn(min = 48.dp)
                     .clip(shape)
                     .background(colors.surface2)
-                    .border(1.dp, colors.line, shape)
                     .clickable { onPick(item.workout) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -17,13 +17,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -89,7 +88,6 @@ private fun PrimaryButton(label: String, modifier: Modifier = Modifier, enabled:
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
     ) { Text(label) }
 }
@@ -173,7 +171,7 @@ internal fun WelcomeScreen(container: AppContainer, rider: RiderScope) {
         }
         if (!recovering) {
             Note(daftString("rider.recoverPrompt"))
-            OutlinedButton(onClick = { recovering = true }, modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(DaftThemeTokens.radii.medium)) {
+            FilledTonalButton(onClick = { recovering = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(daftString("rider.recoverAccount"), color = colors.ink)
             }
             return@FirstStartPage
@@ -183,11 +181,10 @@ internal fun WelcomeScreen(container: AppContainer, rider: RiderScope) {
         PrimaryButton(daftString("rider.recoverAccount"), enabled = !busy && key.isNotBlank() && keyPass.isNotEmpty()) { recover() }
         Spacer(Modifier.height(DaftThemeTokens.spacing.s2))
         Text(daftString("backup.welcomeFile"), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
-        OutlinedButton(
+        FilledTonalButton(
             onClick = { ui.launch { container.services.importBackupFile()?.let { file = it } } },
             enabled = !busy,
             modifier = Modifier.heightIn(min = 48.dp),
-            shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
         ) { Text(file?.name ?: daftString("backup.file"), color = colors.ink) }
         PassphraseField(filePass) { filePass = it }
         PrimaryButton(daftString("backup.restoreBtn"), enabled = !busy && file != null && filePass.isNotEmpty()) {
@@ -265,10 +262,9 @@ internal fun SetupScreen(container: AppContainer, rider: RiderScope) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (stepIndex > 0) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { act { save(); stepIndex-- } },
                         modifier = Modifier.heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
                     ) { Text(daftString("setup.back"), color = DaftThemeTokens.colors.ink) }
                     Spacer(Modifier.width(DaftThemeTokens.spacing.s2))
                 }

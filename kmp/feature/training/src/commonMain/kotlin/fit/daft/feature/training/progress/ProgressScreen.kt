@@ -4,12 +4,12 @@ import kotlin.math.abs
 import fit.daft.ui.designsystem.icons.DaftIcons
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import fit.daft.ui.designsystem.i18n.daftString
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,9 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.OnBack
 import kotlin.math.roundToInt
@@ -73,7 +72,6 @@ fun ProgressScreen(
     val colors = DaftThemeTokens.colors
     val zones = DaftThemeTokens.zones
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val formCursor = rememberChartCursorState()
     val healthCursor = rememberChartCursorState()
     val formDays = remember(state.pmcPoints) { state.pmcPoints.map { it.day } }
@@ -88,6 +86,7 @@ fun ProgressScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg)
+            .daftPageInsets()
             .padding(spacing.s3),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
@@ -108,10 +107,8 @@ fun ProgressScreen(
             if (layout != null) IconButton(onClick = { editing = !editing }) {
                 Icon(DaftIcons.Dashboard, daftString("layout.editLayout"), tint = if (editing) colors.accent else colors.ink)
             }
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { onIntent(ProgressIntent.OpenWellnessDialog) },
-                shape = shape,
-                border = BorderStroke(1.dp, colors.borderControl),
             ) {
                 Text(daftString("kmp.training.logWellness"), color = colors.ink)
             }

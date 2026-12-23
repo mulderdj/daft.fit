@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -97,7 +97,7 @@ internal fun RunningCard(data: RunningCardsData, onIntent: (ProgressIntent) -> U
                     daftString("rc.nudge", mapOf("term" to daftString("rc.term"), "pace" to offered, "set" to inUse, "n" to offer.runs)),
                     fontSize = 12.sp, color = colors.ink, modifier = Modifier.weight(1f).explains(rememberTerm("threshold pace")),
                 )
-                OutlinedButton(onClick = { onIntent(ProgressIntent.UseThresholdPace(offer.pace)) }) { Text("${daftString("common.use")} $offered") }
+                FilledTonalButton(onClick = { onIntent(ProgressIntent.UseThresholdPace(offer.pace)) }) { Text("${daftString("common.use")} $offered") }
             }
         } else {
             val text = if (set != null) {
@@ -424,7 +424,7 @@ internal fun PersonalBestsCard(data: RunningCardsData) {
                 key.progression.map { shortDay(it.day) + " " + it.day.take(4) },
                 listOf(TrendSeries(daftString("pb.best"), key.progression.map { if (o.lower) best / it.value * 100 else it.value / best * 100 }, colors.accent, unit = "%")),
             )
-            OutlinedButton(onClick = { drill = null }) { Text(daftString("pb.back")) }
+            FilledTonalButton(onClick = { drill = null }) { Text(daftString("pb.back")) }
         } else {
             val labels = o.keys.map { pbKeyLabel(it.key, sport) }
             TrendChart(

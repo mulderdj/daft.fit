@@ -2,7 +2,6 @@ package fit.daft.ui.maps
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,7 +38,6 @@ fun ElevationProfile(
         modifier = modifier
             .fillMaxSize()
             .background(colors.recessed, shape)
-            .border(1.dp, colors.line, shape)
             .pointerInput(elevationsMeters.size) {
                 detectTapGestures { offset ->
                     if (elevationsMeters.isNotEmpty() && size.width > 0) {

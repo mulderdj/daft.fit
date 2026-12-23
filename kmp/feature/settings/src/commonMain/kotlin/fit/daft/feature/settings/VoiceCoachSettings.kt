@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -77,7 +77,7 @@ fun VoiceCoachSettings(
                     labelOf = toneLabelOf,
                     contentDescription = daftString("settings.coachTone"),
                 )
-                OutlinedButton(onClick = preview) {
+                FilledTonalButton(onClick = preview) {
                     Text(daftString("settings.coachPreview"), color = colors.ink)
                 }
             }

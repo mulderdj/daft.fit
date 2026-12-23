@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -120,7 +120,6 @@ fun CropRideDialogContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colors.recessed, shape)
-                        .border(1.dp, colors.line, shape)
                         .padding(DaftThemeTokens.spacing.s3),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -132,11 +131,9 @@ fun CropRideDialogContent(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onCancelConfirm,
                         enabled = !crop.isApplying,
-                        shape = shape,
-                        border = BorderStroke(1.dp, colors.borderControl),
                     ) {
                         Text(daftString("analysis.back"), color = colors.ink)
                     }
@@ -144,7 +141,6 @@ fun CropRideDialogContent(
                     Button(
                         onClick = onConfirmApply,
                         enabled = !crop.isApplying && crop.isValid,
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accentFill,
                             contentColor = colors.onAccentFill,
@@ -166,7 +162,6 @@ fun CropRideDialogContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colors.recessed, shape)
-                        .border(1.dp, colors.line, shape)
                         .padding(DaftThemeTokens.spacing.s3),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -263,10 +258,8 @@ fun CropRideDialogContent(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onDismiss,
-                        shape = shape,
-                        border = BorderStroke(1.dp, colors.borderControl),
                     ) {
                         Text(daftString("common.cancel"), color = colors.ink)
                     }
@@ -274,7 +267,6 @@ fun CropRideDialogContent(
                     Button(
                         onClick = onRequestConfirm,
                         enabled = crop.isValid,
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accentFill,
                             contentColor = colors.onAccentFill,
@@ -293,7 +285,7 @@ private fun PreviewStat(label: String, value: String) {
     val colors = DaftThemeTokens.colors
     Column(horizontalAlignment = Alignment.Start) {
         Text(
-            text = label.uppercase(),
+            text = label,
             style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
             color = colors.muted,
         )

@@ -37,6 +37,7 @@ import fit.daft.feature.settings.SettingsYouView
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.i18n.daftString
 import kotlin.math.roundToInt
@@ -91,7 +92,7 @@ internal fun YouPane(
                 onOpenRequests = onOpenRequests,
             )
         }
-        YouView.FOLLOWING, YouView.CIRCLES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        YouView.FOLLOWING, YouView.CIRCLES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).daftPageInsets()) {
             YouViewHeader(
                 view,
                 onBack = back,
@@ -110,19 +111,19 @@ internal fun YouPane(
                 }
             }
         }
-        YouView.ATHLETES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        YouView.ATHLETES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).daftPageInsets()) {
             YouViewHeader(view, onBack = back)
             AthletesPanel(riders, riderMessage, riderActions)
         }
         YouView.PROFILE, YouView.EQUIPMENT -> Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).daftPageInsets(),
             verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
         ) {
             YouViewHeader(view, onBack = back)
             if (view == YouView.PROFILE) riders.find(rider.riderId)?.let { RiderCard(it, riderMessage, riderActions) }
             if (view == YouView.PROFILE) SettingsYouView(rider.settings) else EquipmentScreen(rider.gear)
         }
-        YouView.CHALLENGES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        YouView.CHALLENGES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).daftPageInsets()) {
             YouViewHeader(view, onBack = back)
             Column(
                 Modifier.widthIn(max = DaftThemeTokens.sizes.formMax).padding(DaftThemeTokens.spacing.s3),

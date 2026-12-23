@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +75,7 @@ import fit.daft.ui.designsystem.LocalSportsChoiceChange
 import fit.daft.ui.designsystem.labelKey
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.OnBack
 import fit.daft.ui.designsystem.i18n.DaftLocale
@@ -208,7 +210,7 @@ fun SettingsContent(
         // Desktop / tablet: section rail on the left, the chosen section in a content pane.
         Row(modifier = modifier.fillMaxSize().background(colors.bg)) {
             Column(
-                modifier = Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(pad),
+                modifier = Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()).daftPageInsets().padding(pad),
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),
             ) {
                 headerLeading?.invoke()
@@ -231,7 +233,7 @@ fun SettingsContent(
             }
             VerticalDivider(color = colors.line)
             Column(
-                modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(pad)
+                modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).daftPageInsets().padding(pad)
                     .wrapContentWidth(Alignment.Start)
                     .widthIn(max = DaftThemeTokens.sizes.formMax),
                 verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
@@ -243,7 +245,7 @@ fun SettingsContent(
     } else if (!state.compactSectionOpen) {
         // Phone: a list of sections; tapping one drills in.
         Column(
-            modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).padding(pad),
+            modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).daftPageInsets().padding(pad),
             verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
@@ -268,7 +270,7 @@ fun SettingsContent(
     } else {
         OnBack { onIntent(SettingsIntent.CloseSection) }
         Column(
-            modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).padding(pad),
+            modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).daftPageInsets().padding(pad),
             verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -424,7 +426,6 @@ private fun AccountAndBackupsSection(
                         onIntent(SettingsIntent.ExportNcryptsec(exportPassphrase))
                         exportPassphrase = ""
                     },
-                    shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
                     Text(daftString("kmp.settings.export"))
@@ -445,20 +446,16 @@ private fun AccountAndBackupsSection(
                         style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.ink,
                     )
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { onIntent(SettingsIntent.DismissExportedKey) },
-                        shape = shape,
-                        border = BorderStroke(1.dp, colors.borderControl),
                     ) {
                         Text(daftString("kmp.settings.clearFromScreen"), color = colors.ink)
                     }
                 }
             }
 
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { onIntent(SettingsIntent.OpenRecoverDialog) },
-                shape = shape,
-                border = BorderStroke(1.dp, colors.borderControl),
             ) {
                 Icon(DaftIcons.LockOpen, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
@@ -478,7 +475,6 @@ private fun ConnectorsAndAiSection(
     onIntent: (SettingsIntent) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     var removing by remember { mutableStateOf<AiAccessGrant?>(null) }
     removing?.let { grant ->
         DaftDialog(
@@ -531,7 +527,6 @@ private fun ConnectorsAndAiSection(
                         }
                         OutlinedButton(
                             onClick = { removing = grant },
-                            shape = shape,
                             border = BorderStroke(1.dp, colors.danger),
                         ) {
                             Text(daftString("aiAccess.remove"), color = colors.danger)
@@ -566,7 +561,6 @@ fun SettingsYouViewContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     var ftpText by remember(state.profile.ftp) { mutableStateOf(state.profile.ftp.toInt().toString()) }
     var wprimeText by remember(state.profile.wprime) { mutableStateOf(state.profile.wprime.toInt().toString()) }
     val units = LocalDaftUnits.current
@@ -597,7 +591,6 @@ fun SettingsYouViewContent(
                         ),
                     )
                 },
-                shape = shape,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
             ) {
                 Text(daftString("rider.saveMetrics"))

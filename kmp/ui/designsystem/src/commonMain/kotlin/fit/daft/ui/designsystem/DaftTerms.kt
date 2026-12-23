@@ -1,6 +1,5 @@
 package fit.daft.ui.designsystem
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -164,8 +163,7 @@ private fun TermPopup(key: String, onClose: () -> Unit) {
         Column(
             Modifier.widthIn(max = 300.dp)
                 .dismissOnEscape(onClose)
-                .background(colors.surface, shape)
-                .border(1.dp, colors.borderControl, shape)
+                .background(colors.surface2, shape)
                 .padding(DaftThemeTokens.spacing.s3),
         ) {
             Text(DaftStrings.t("term.$key.title", locale = locale), style = MaterialTheme.typography.titleSmall, color = colors.ink)

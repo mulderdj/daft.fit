@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -187,11 +187,11 @@ internal fun ModelCard(state: ProgressUiState, onIntent: (ProgressIntent) -> Uni
             val why = fit.whyKey?.let { daftString(it, fit.whyParams) } ?: fit.missing.orEmpty()
             Small(daftString("mc.notEnough", mapOf("what" to why)), ink = true)
             Small(daftString("mc.oneSession"))
-            if (onRideTest != null) OutlinedButton(onClick = onRideTest) { Text(daftString("mc.rideTest")) }
+            if (onRideTest != null) FilledTonalButton(onClick = onRideTest) { Text(daftString("mc.rideTest")) }
         }
         if (m.offer) {
             Small(daftString("mc.suggest", mapOf("cp" to fit.cp, "wp" to kj(fit.wprime!!.toDouble()))), ink = true)
-            OutlinedButton(onClick = {
+            FilledTonalButton(onClick = {
                 onIntent(ProgressIntent.SetModel(settings.copy(use = RiderModel.CpParams(fit.cp!!.toDouble(), fit.wprime!!.toDouble()))))
             }) { Text(daftString("mc.useWbal")) }
         }
@@ -201,7 +201,7 @@ internal fun ModelCard(state: ProgressUiState, onIntent: (ProgressIntent) -> Uni
         } else {
             Small(daftString("mc.usesModel", values))
             if (settings.mode == "ask") {
-                OutlinedButton(onClick = { onIntent(ProgressIntent.SetModel(settings.copy(use = null))) }) { Text(daftString("mc.backToMine")) }
+                FilledTonalButton(onClick = { onIntent(ProgressIntent.SetModel(settings.copy(use = null))) }) { Text(daftString("mc.backToMine")) }
             }
         }
         if (state.thresholdEntries.isNotEmpty()) DaftFold(daftString("kmp.training.thresholdHistory")) {

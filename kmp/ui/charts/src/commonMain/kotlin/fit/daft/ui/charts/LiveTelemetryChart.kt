@@ -3,7 +3,6 @@ package fit.daft.ui.charts
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -56,8 +55,7 @@ fun LiveTelemetryChart(
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.recessed, shape)
-            .border(1.dp, colors.line, shape),
+            .background(colors.surface, shape),
     ) {
         val padL = 28.dp.toPx()
         val padR = 6.dp.toPx()
