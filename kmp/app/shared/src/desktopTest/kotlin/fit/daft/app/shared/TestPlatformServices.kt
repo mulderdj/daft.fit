@@ -1,5 +1,10 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.relay.RelaySocketFactory
+import fit.daft.sync.FakeNetwork
+import fit.daft.sync.phonelink.PhoneTransport
+import fit.daft.sync.phonelink.NativePhoneLink
+import fit.daft.protocol.CertificatePin
 import fit.daft.sync.background.NotificationSink
 import fit.daft.sync.background.NotifyPermission
 import fit.daft.sync.background.SystemNotification
@@ -54,7 +59,24 @@ class TestPlatformServices(
     val dir: File,
     override val vaultStorage: VaultKeyValue = InMemoryVaultKeyValue(),
     var clock: Long = 1_766_300_000_000L,
+    /** True: a device nobody used yet, so the welcome screen and the setup show first. */
+    newDevice: Boolean = false,
+    override val phoneLinkServerFactory: (() -> NativePhoneLink)? = null,
+    override val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport)? = null,
+    /** The relay and file server this device shares with others; without one it is on its own. */
+    private val net: FakeNetwork = FakeNetwork(),
 ) : PlatformAppServices {
+    init {
+        if (!newDevice) {
+            vaultStorage.setItem(AppContainer.WELCOMED_KEY, "1")
+            vaultStorage.setItem(AppContainer.SETUP_DONE_KEY, "1")
+        }
+    }
+
+    /** What the photo picker returns. */
+    var photo: Result<String>? = null
+    override suspend fun pickRiderPhoto(): Result<String>? = photo
+    var backupFile: PickedFile? = null
     val opened = ArrayList<String>()
     override suspend fun pickImportFile(): PickedFile? = null
     override suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean = false
@@ -65,9 +87,10 @@ class TestPlatformServices(
         exportedBackup = bytes
         return true
     }
-    override suspend fun importBackupFile(): PickedFile? = null
+    override suspend fun importBackupFile(): PickedFile? = backupFile
     override suspend fun scanQrCode(): String? = null
     override fun openExternalUri(uri: String) { opened += uri }
+    override val isDesktop: Boolean get() = true
     override val storageContext: PlatformStorageContext = PlatformStorageContext(File(dir, "db"))
     override val sqliteDriver: SQLiteDriver = BundledSQLiteDriver()
     override suspend fun sealers(): List<PlatformSealer> = listOf(FakeSealer())
@@ -78,6 +101,8 @@ class TestPlatformServices(
     override fun ttsEngine(): TtsEngine? = null
     override fun wakeLock(): PlatformWakeLock? = null
     override fun httpClient(): HttpClient = HttpClient()
+    override fun relaySockets(): RelaySocketFactory = net.sockets
+    override fun fileServerClient(): HttpClient = net.http()
     override val aiGrantStore: AiAccessGrantStore? = null
     /** Every notification the background jobs showed. */
     val shownNotifications = ArrayList<SystemNotification>()

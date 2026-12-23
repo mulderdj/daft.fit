@@ -24,4 +24,6 @@ interface AiAccessGrantStore {
     fun list(rider: String): List<AiAccessGrant>
     fun create(name: String, scopes: List<String>, rider: String): CreatedAiAccessGrant
     fun revoke(id: String, rider: String): Boolean
+    /** The command that gives Claude Code this access, with the paths of this computer. */
+    fun connectCommand(token: String): String? = null
 }

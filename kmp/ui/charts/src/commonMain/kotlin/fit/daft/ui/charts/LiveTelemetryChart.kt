@@ -1,6 +1,7 @@
 package fit.daft.ui.charts
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +51,7 @@ fun LiveTelemetryChart(
     val colors = DaftThemeTokens.colors
     val zones = DaftThemeTokens.zones
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val measurer = rememberTextMeasurer()
 
     Canvas(
         modifier = modifier
@@ -57,19 +59,13 @@ fun LiveTelemetryChart(
             .background(colors.recessed, shape)
             .border(1.dp, colors.line, shape),
     ) {
-        val padL = 8f
-        val padR = 8f
-        val padT = 10f
-        val padB = 10f
+        val padL = 28.dp.toPx()
+        val padR = 6.dp.toPx()
+        val padT = 8.dp.toPx()
+        val padB = 14.dp.toPx()
         val drawW = (size.width - padL - padR).coerceAtLeast(1f)
         val drawH = (size.height - padT - padB).coerceAtLeast(1f)
-
-        // Subtle horizontal grid lines (25%, 50%, 75%)
-        val gridColor = colors.line.copy(alpha = 0.35f)
-        for (i in 1..3) {
-            val gy = padT + drawH * (i / 4f)
-            drawLine(gridColor, Offset(padL, gy), Offset(padL + drawW, gy), strokeWidth = 1f)
-        }
+        val gridColor = colors.line.copy(alpha = 0.5f)
 
         if (samples.isEmpty()) return@Canvas
 
@@ -88,6 +84,18 @@ fun LiveTelemetryChart(
         }
 
         fun yPower(w: Double): Float = padT + (1f - (w / maxPower).toFloat().coerceIn(0f, 1f)) * drawH
+
+        // watts on the left with a grid; elapsed time along the foot
+        for (t in ChartFrame.ticks(0.0, maxPower, 4)) {
+            val y = yPower(t)
+            drawLine(gridColor, Offset(padL, y), Offset(padL + drawW, y), strokeWidth = 1f)
+            with(ChartFrame) { label(measurer, ChartFrame.format(t), padL - 3.dp.toPx(), y, colors.muted, 10f, align = 1) }
+        }
+        val timeTicks = ChartFrame.timeTicks(0.0, (samples.size - 1).coerceAtLeast(1).toDouble(), 4)
+        val withSec = timeTicks.size >= 2 && timeTicks[1] - timeTicks[0] < 60
+        for (t in timeTicks) {
+            with(ChartFrame) { label(measurer, ChartFrame.clock(t, withSec), xOf(t.toInt()), padT + drawH + padB / 2f, colors.muted, 10f, align = 0) }
+        }
 
         // Workout step backdrop blocks
         for (step in stepBackdrops) {

@@ -156,6 +156,7 @@ object Wellness {
             val curRank = SOURCE_PRECEDENCE[curSource] ?: 0
             if (current == null || inRank >= curRank) {
                 out = setMetric(out, field, incoming)
+                if (field == "hrv") out = out.copy(hrvBaselineLow = pos(norm.hrvBaselineLow), hrvBaselineHigh = pos(norm.hrvBaselineHigh))
                 sources[field] = source
             }
         }
@@ -173,23 +174,50 @@ object Wellness {
     fun sortedDays(days: List<WellnessDay>): List<WellnessDay> =
         days.sortedBy { it.day }
 
-    fun hrvRangeOn(days: List<WellnessDay>, day: String, windowDays: Int = 30, minPoints: Int = 7): HrvRange? {
+    /**
+     * The HRV normal range on a day: Garmin's baseline for that night when it is known, else
+     * mean ± SD of the 60 days before it, from 14 nights.
+     */
+    fun hrvRangeOn(days: List<WellnessDay>, day: String, windowDays: Int = 60, minPoints: Int = 14): HrvRange? {
         val from = LocalDates.addDays(day, -windowDays)
         val vals = days
             .filter { it.day >= from && it.day < day && it.hrv != null && it.hrv > 0.0 }
             .map { it.hrv!! }
+        val mean = if (vals.isEmpty()) 0.0 else vals.sum() / vals.size
+        val sd = if (vals.isEmpty()) 0.0 else sqrt(vals.sumOf { (it - mean) * (it - mean) } / vals.size)
+        val night = days.firstOrNull { it.day == day }
+        val low = pos(night?.hrvBaselineLow)
+        val high = pos(night?.hrvBaselineHigh)
+        if (low != null && high != null) {
+            return HrvRange(low, high, jsRoundDecimals((low + high) / 2.0, 1), jsRoundDecimals((high - low) / 2.0, 1), vals.size)
+        }
         if (vals.size < minPoints) return null
-        val mean = vals.sum() / vals.size
-        val variance = vals.sumOf { (it - mean) * (it - mean) } / vals.size
-        val sd = sqrt(variance)
         return HrvRange(
-            low = jsRoundDecimals(mean - sd, 1),
-            high = jsRoundDecimals(mean + sd, 1),
+            low = jsRoundDecimals(mean - sd, 0),
+            high = jsRoundDecimals(mean + sd, 0),
             mean = jsRoundDecimals(mean, 1),
             sd = jsRoundDecimals(sd, 1),
             count = vals.size,
         )
     }
+
+    /** How many days the health trend lines average over, by the days they span (Capacitor's healthSmoothDays). */
+    fun smoothDays(spanDays: Int): Int = when {
+        spanDays <= 31 -> 1
+        spanDays <= 180 -> 7
+        else -> 14
+    }
+
+    /**
+     * Trailing calendar-day mean of a nightly value for each of [days]; missing nights are bridged by
+     * the readings the window does hold. A window of 1 keeps the nights as they are.
+     */
+    fun rolling(byDay: Map<String, WellnessDay>, days: List<String>, windowDays: Int, value: (WellnessDay) -> Double?): List<Double?> =
+        days.map { day ->
+            if (windowDays <= 1) return@map byDay[day]?.let(value)?.let(::pos)
+            val vals = (0 until windowDays).mapNotNull { back -> byDay[LocalDates.addDays(day, -back)]?.let(value)?.let(::pos) }
+            if (vals.isEmpty()) null else jsRoundDecimals(vals.sum() / vals.size, 1)
+        }
 
     fun hrvRange(days: List<WellnessDay>, today: String): HrvRange? =
         hrvRangeOn(days, today)

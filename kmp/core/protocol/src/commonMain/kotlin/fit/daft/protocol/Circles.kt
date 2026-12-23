@@ -37,8 +37,11 @@ data class CirclePostFile(
     val key: String,
 )
 
+@Serializable
 data class ParsedCircleFile(val sha256: String, val key: String)
+@Serializable
 data class ParsedCirclePhoto(val sha256: String, val key: String, val w: Int, val h: Int)
+@Serializable
 data class ParsedCircleRoute(
     val sha256: String,
     val key: String,
@@ -47,12 +50,14 @@ data class ParsedCircleRoute(
     val distanceM: Int,
     val climbM: Int?,
 )
+@Serializable
 data class ParsedCircleGroupRide(
     val title: String,
     val startAt: Long,
     val place: String,
     val route: ParsedCircleRoute?,
 )
+@Serializable
 data class ParsedCircleChallengeAsset(
     val sha256: String,
     val key: String,

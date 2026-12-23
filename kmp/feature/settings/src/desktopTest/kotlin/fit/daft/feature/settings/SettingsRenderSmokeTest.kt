@@ -1,12 +1,9 @@
 package fit.daft.feature.settings
 
+import fit.daft.training.history.Gear
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
-import fit.daft.protocol.PrivacyZone
-import fit.daft.protocol.Proof
-import fit.daft.protocol.SharePrivacy
 import fit.daft.sync.identity.VaultStatus
-import fit.daft.sync.phonelink.SignRequest
 import fit.daft.training.model.Bike
 import fit.daft.training.model.Shoe
 import fit.daft.ui.designsystem.DaftTheme
@@ -29,6 +26,21 @@ class SettingsRenderSmokeTest {
         }
     }
 
+    /** Batch 2 captures: build/ui-batch2/<name>.png (real 1x pixels, so the 390 and 1280 layouts read as on a device). */
+    private fun capture(name: String, width: Int, height: Int, content: @Composable () -> Unit) {
+        val out = java.io.File(System.getProperty("user.dir"), "build/ui-batch2").apply { mkdirs() }
+        val scene = ImageComposeScene(width = width, height = height, density = androidx.compose.ui.unit.Density(1f)) {
+            DaftTheme(mode = DaftThemeMode.DARK) { content() }
+        }
+        try {
+            scene.render(nanoTime = 0L)
+            val img = scene.render(nanoTime = 16_000_000L)
+            java.io.File(out, "$name.png").writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes)
+        } finally {
+            scene.close()
+        }
+    }
+
     private val sizes = listOf(
         Triple(390, 844, DaftWindowSizeClass.COMPACT),
         Triple(844, 390, DaftWindowSizeClass.MEDIUM),
@@ -43,38 +55,32 @@ class SettingsRenderSmokeTest {
         vaultStatus = VaultStatus.READY,
         quarantinedKeys = listOf("daftfit:nostr:identity.v1.unopened.1000"),
         replacedArchiveCount = 1,
-        backup = BackupScheduleState(enabled = true, intervalHours = 24, folderLabel = "Backups", lastBackupAt = 1000L),
-        pairingInfo = PhonePairingInfo(
-            uri = "daftfit://pair?v=2&h=192.168.1.42&p=8443",
-            verificationCode = "4829 1034",
-            hosts = listOf("192.168.1.42"),
-            port = 8443,
-        ),
-        pairedPhones = listOf(PairedPhoneItem("ph1", "Pixel 9", 1000L, listOf("read", "write"))),
-        pendingSignRequests = listOf(
-            SignRequestItem(
-                request = SignRequest("sr1", "claim", "ride_1", "30078:abc:climb"),
-                regradedProof = Proof(medal = "silver", fitSha256Prefix = "0123456789abcdef", completedAt = "2026-12-20", durationS = 600, compliancePct = 92, cardiacDriftPct = 3.0, minWbalPct = 60),
-                claimMismatch = true,
-                mismatchDetail = "Claimed medal \"gold\" differs from locally verified \"silver\"",
-            ),
-        ),
-        garmin = ConnectorUiStatus(connected = true, stateLabel = "Connected"),
-        intervals = ConnectorUiStatus(connected = true, stateLabel = "Connected", athleteId = "i12345", twoWayPlanSync = true),
+        backup = BackupScheduleState(every = "daily", lastBackupAt = 1000L, lastSize = 2_400_000),
+        garmin = ConnectorUiStatus(connected = true, state = "expiring-soon", expiresOn = "2026-12-28", daysRemaining = 5),
+        intervals = ConnectorUiStatus(connected = true, state = "active", athleteId = "i12345", twoWayPlanSync = true),
         aiAccessAvailable = true,
         aiGrants = listOf(AiAccessGrant("g1", "Coach MCP", listOf("read", "notes"), 1000L)),
-        relays = listOf("wss://relay.example"),
-        blossomServers = listOf("https://blossom.example"),
-        shareSettings = SharePrivacy.defaultShareSettings().copy(zones = listOf(PrivacyZone(45.0, 6.0, 500.0))),
-        bikes = listOf(Bike("b1", "Aero Road", "road", isDefault = true, serviceKm = 4000.0)),
-        shoes = listOf(Shoe("s1", "Tempo Racer", "BrandX", isDefault = true, retireMeters = 600_000.0)),
+    )
+
+    private val gear = GearUiState(
+        today = "2026-12-23",
+        bikes = Gear.bikeTotals(
+            listOf(
+                Bike("b1", "Aero Road", "road", isDefault = true, startDate = "2026-01-02", initialKm = 3700.0, serviceKm = 4000.0),
+                Bike("b2", "Smart trainer", "indoor", isDefault = true, initialKm = 5200.0, serviceKm = 5000.0),
+                Bike("b3", "Old commuter", "gravel", retiredAt = "2025-02-01"),
+            ),
+            emptyList(),
+        ),
+        shoes = Gear.shoeTotals(listOf(Shoe("s1", "Tempo Racer", "BrandX", isDefault = true, startMeters = 500_000.0, retireMeters = 600_000.0)), emptyList()),
+        serviceLogged = ServiceLogged("b2", null),
     )
 
     @Test
     fun renderAllSettingsSectionsAcrossSizesAndThemes() {
         val base = baseState()
         for (section in SettingsSection.entries) {
-            val st = base.copy(activeSection = section)
+            val st = base.copy(activeSection = section, compactSectionOpen = true)
             for ((w, h, cls) in sizes) {
                 for (mode in themes) {
                     render(w, h, mode) {
@@ -90,9 +96,11 @@ class SettingsRenderSmokeTest {
         val dialogs: List<@Composable () -> Unit> = listOf(
             { RecoverAccountDialogContent(onDismiss = {}, onConfirm = { _, _ -> }) },
             { AiGrantRevealDialogContent(oneTimeToken = null, onCreate = { _, _ -> }, onDismiss = {}) },
-            { AiGrantRevealDialogContent(oneTimeToken = "dft_preview_one_time_token_1234567890", onCreate = { _, _ -> }, onDismiss = {}) },
-            { GearEditorDialogContent(GearEditorState(isOpen = true, isBike = true, name = "Gravel Bike", subtitle = "gravel"), {}, {}, {}) },
-            { ForgetPhoneConfirmDialogContent("ph1", {}, {}) },
+            { AiGrantRevealDialogContent(oneTimeToken = "dft_preview_one_time_token_1234567890", onCreate = { _, _ -> }, onDismiss = {}, connectCommand = "claude mcp add daft-fit -e DAFT_MCP_TOKEN=dft_preview_one_time_token_1234567890 -- node \"/home/me/daft-mcp.mjs\"") },
+            { EquipmentContent(gear, {}) },
+            { EquipmentContent(gear, {}, editing = "bike") },
+            { EquipmentContent(gear, {}, editing = "s1") },
+            { RideBikeContent(gear, indoor = false, onPick = {}, onOpenEquipment = {}) },
         )
         for (dlg in dialogs) {
             for ((w, h, _) in sizes) {
@@ -101,5 +109,26 @@ class SettingsRenderSmokeTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun savesEverySettingsSectionAtPhoneAndDesktop() {
+        val base = baseState()
+        val voices = listOf(CoachVoiceOption("en-gb-1", "Daniel (en-GB)"), CoachVoiceOption("nl-1", "Xander (nl-NL)"))
+        // Drop captures left by an earlier section list so the count below only sees this run.
+        java.io.File(System.getProperty("user.dir"), "build/ui-batch2").listFiles { f -> f.name.startsWith("settings-") }?.forEach { it.delete() }
+        capture("settings-list-phone", 390, 844) { SettingsContent(state = base, windowSizeClass = DaftWindowSizeClass.COMPACT) }
+        for (section in SettingsSection.entries) {
+            val st = base.copy(activeSection = section, compactSectionOpen = true)
+            val key = section.name.lowercase()
+            capture("settings-$key-phone", 390, 844) {
+                SettingsContent(state = st, windowSizeClass = DaftWindowSizeClass.COMPACT, coachVoices = voices)
+            }
+            capture("settings-$key-desktop", 1280, 800) {
+                SettingsContent(state = st, windowSizeClass = DaftWindowSizeClass.EXPANDED, coachVoices = voices)
+            }
+        }
+        val dir = java.io.File(System.getProperty("user.dir"), "build/ui-batch2")
+        assertEquals(1 + 2 * SettingsSection.entries.size, dir.listFiles { f -> f.name.startsWith("settings-") }!!.size)
     }
 }

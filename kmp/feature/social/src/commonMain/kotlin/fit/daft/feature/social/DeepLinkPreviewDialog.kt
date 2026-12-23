@@ -1,5 +1,6 @@
 package fit.daft.feature.social
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,61 +62,33 @@ fun DeepLinkPreviewDialogContent(
 
     val (title, confirmLabel, rows) = when (preview) {
         is DeepLinkPreview.Pair -> Triple(
-            "Pair Device",
-            "Confirm Pairing",
+            daftString("kmp.social.pairDevice"),
+            daftString("kmp.social.confirmPairing"),
             listOf(
-                "Phone ID" to preview.phoneShortId,
-                "Hosts" to preview.hosts.joinToString(", ").ifBlank { "--" },
-                "Port" to preview.port.toString(),
-                "Access" to preview.access,
-                "Expires In" to "${preview.secondsLeft.coerceAtLeast(0L)} s",
+                daftString("kmp.social.phoneId") to preview.phoneShortId,
+                daftString("kmp.social.hosts") to preview.hosts.joinToString(", ").ifBlank { "--" },
+                daftString("kmp.social.port") to preview.port.toString(),
+                daftString("kmp.social.access") to preview.access,
+                daftString("kmp.social.expiresIn") to "${preview.secondsLeft.coerceAtLeast(0L)} s",
             ),
         )
         is DeepLinkPreview.Circle -> Triple(
-            "Join Circle Invite",
-            "Join Circle",
+            daftString("kmp.social.joinCircleInvite"),
+            daftString("kmp.social.joinCircle"),
             listOf(
-                "Circle" to preview.invite.name,
-                "Owner" to preview.invite.owner.take(16) + "...",
-                "Mutual Follow" to if (preview.invite.mutual) "Yes" else "No",
-                "Relays" to preview.invite.relays.size.toString(),
-            ),
-        )
-        is DeepLinkPreview.ChallengePreview -> Triple(
-            "Add Challenge",
-            "Add Challenge",
-            listOf(
-                "Title" to preview.challenge.rules.title,
-                "Sport" to preview.challenge.rules.sport,
-                "Tier" to preview.challenge.rules.tier,
-                "Issuer" to preview.challenge.issuer.take(16) + "...",
-            ),
-        )
-        is DeepLinkPreview.ChallengePointerPreview -> Triple(
-            "Challenge Link",
-            "Open Challenge",
-            listOf(
-                "Title" to preview.pointer.title,
-                "Sport" to preview.pointer.sport,
-                "Issuer" to preview.pointer.issuer.take(16) + "...",
-            ),
-        )
-        is DeepLinkPreview.Club -> Triple(
-            "Add Club",
-            "Follow Club",
-            listOf(
-                "Club" to preview.club.card.name,
-                "Issuer" to preview.club.issuer.take(16) + "...",
+                daftString("kmp.social.circle") to preview.invite.name,
+                daftString("kmp.social.owner") to preview.invite.owner.take(16) + "...",
+                daftString("kmp.social.mutualFollow") to if (preview.invite.mutual) daftString("kmp.social.yes") else daftString("kmp.social.no"),
+                daftString("kmp.social.servers") to preview.invite.relays.size.toString(),
             ),
         )
         is DeepLinkPreview.Invalid -> Triple(
-            "Invalid Link",
-            "Confirm",
-            listOf(
-                "Code" to preview.code,
-                "Reason" to preview.message,
-            ),
+            daftString("kmp.social.invalidLink"),
+            "",
+            listOf(daftString("kmp.social.reason") to preview.message),
         )
+        // You > Challenges shows these, with their own Join
+        is DeepLinkPreview.ChallengePreview, is DeepLinkPreview.ChallengePointerPreview, is DeepLinkPreview.Club -> return
     }
 
     Surface(
@@ -147,9 +120,9 @@ fun DeepLinkPreviewDialogContent(
 
             Text(
                 text = if (isInvalid) {
-                    "This link could not be verified and no action will be taken."
+                    daftString("kmp.social.thisLinkCouldNot")
                 } else {
-                    "Preview only. Nothing is joined, followed, or paired until you confirm."
+                    daftString("kmp.social.previewOnly")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
@@ -193,7 +166,7 @@ fun DeepLinkPreviewDialogContent(
                     shape = shape,
                     border = BorderStroke(1.dp, colors.borderControl),
                 ) {
-                    Text("Cancel", color = colors.ink)
+                    Text(daftString("common.cancel"), color = colors.ink)
                 }
                 if (!isInvalid) {
                     Spacer(Modifier.width(DaftThemeTokens.spacing.s2))

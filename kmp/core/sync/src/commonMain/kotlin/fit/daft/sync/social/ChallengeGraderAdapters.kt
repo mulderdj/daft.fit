@@ -1,9 +1,8 @@
 package fit.daft.sync.social
 
+import fit.daft.domain.analytics.SessionStats
+import fit.daft.domain.analytics.TelemetrySample
 import fit.daft.domain.math.jsRound
-import kotlinx.datetime.Instant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import fit.daft.protocol.ChallengeRules
 import fit.daft.protocol.ChallengeSpecV2
 import fit.daft.protocol.WorkoutStepV2
@@ -21,25 +20,43 @@ import fit.daft.protocol.grading.PlannedWorkout
 import fit.daft.training.analysis.Intervals
 import fit.daft.training.analysis.RideAnalysis
 import fit.daft.training.analysis.RunAnalysis
-import fit.daft.training.history.LoadSources
 import fit.daft.training.model.LapRange
 import fit.daft.training.model.PauseRange
 import fit.daft.training.model.RideSample
-import fit.daft.training.model.RideSummary
 import fit.daft.training.model.SimpleWorkout
 import fit.daft.training.model.SimpleWorkoutInterval
 import fit.daft.training.model.SimpleWorkoutMeta
 import fit.daft.training.model.SimpleWorkoutStep
-import fit.daft.training.model.ThresholdValues
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+/** A ride ready to be graded: its file, what was ridden, and the rider's numbers on its own day. */
+class ChallengeRide(
+    val rideId: String,
+    val ride: GradeRideInput,
+    val fitBytes: ByteArray,
+    val athlete: GradeAthlete = GradeAthlete(),
+    val summary: GradeSummaryHint? = null,
+    /** the workout that was ridden, from the file or the plan */
+    val workout: SimpleWorkout? = null,
+    val laps: List<LapRange> = emptyList(),
+    val name: String = "",
+) {
+    val startMs: Long get() = if (ride.startMs != 0L) ride.startMs else summary?.startMs ?: 0L
+
+    /** Heart rate drift of a run; null for a ride on the bike, where the grader reads it from power. */
+    val runDrift: Double? by lazy {
+        if (!RunAnalysis.isOnFoot(ride.sport)) return@lazy null
+        val a = ChallengeGraderAdapters
+        RunAnalysis.analyseRun(a.toRideSamples(ride.samples), a.toPauseRanges(ride.pauses)).decoupling
+    }
+}
+
 /**
  * Wires `:core:training` analyzers directly into `:core:protocol`'s
  * [ChallengeGrader] callbacks (`Intervals.intervalsFromSteps`,
- * `RideAnalysis.plannedVsActual`, `RunAnalysis.analyseRun` GAP series,
- * and `LoadSources.effectiveLoad`).
+ * `RideAnalysis.plannedVsActual`, `RunAnalysis.analyseRun` GAP series, `SessionStats` load).
  *
  * Parity reference: `src/daft-backend/challenge-grader.js`.
  */
@@ -78,20 +95,21 @@ object ChallengeGraderAdapters {
      * Cycling workout compliance & completion scores (`Pair(compliancePct, completedPct)`)
      * using [Intervals.intervalsFromSteps] + [RideAnalysis.plannedVsActual].
      */
-    fun workoutScoreProvider(
+    fun scoresOf(
         ride: GradeRideInput,
-        workout: PlannedWorkout,
+        workout: SimpleWorkout,
         ftp: Double,
+        laps: List<LapRange> = emptyList(),
     ): Pair<Int?, Int?> {
         if (workout.intervals.isEmpty()) return null to null
         val samples = toRideSamples(ride.samples)
         val pauses = toPauseRanges(ride.pauses)
         val intervals = Intervals.intervalsFromSteps(
-            workout = toSimpleWorkout(workout),
+            workout = workout,
             samples = samples,
             ftp = ftp,
             pauses = pauses,
-            laps = emptyList(),
+            laps = laps,
         )
         val reps = RideAnalysis.plannedVsActual(intervals, samples)
         val planned = reps.sumOf { (it.plannedDuration ?: 0).toDouble() }
@@ -189,100 +207,73 @@ object ChallengeGraderAdapters {
         return jsRound((on / planned) * 100.0).toInt() to jsRound((ridden / planned) * 100.0).toInt()
     }
 
-    /** TSS lookup / estimation via [LoadSources.effectiveLoad]. */
-    fun tssProvider(entry: GradeTotalsEntry): Double {
-        val hint = entry.summary
-        val avgHr = entry.ride.samples.mapNotNull { it.heartRate?.takeIf { v -> v.isFinite() && v > 0.0 } }
-            .takeIf { it.isNotEmpty() }
-            ?.average()
-        val avgSpeed = entry.ride.samples.mapNotNull { it.speed?.takeIf { v -> v.isFinite() && v > 0.0 } }
-            .takeIf { it.isNotEmpty() }
-            ?.average()
-        val sampleDistance = entry.ride.samples.lastOrNull { it.distance != null && it.distance!!.isFinite() }?.distance
-            ?: entry.ride.samples.sumOf { it.speed?.takeIf { v -> v.isFinite() && v > 0.0 } ?: 0.0 }.takeIf { it > 0.0 }
-        val durationS = entry.ride.samples.size.toDouble()
-        val dayStr = Instant.fromEpochMilliseconds(entry.ride.startMs)
-            .toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
-        val summary = RideSummary(
-            id = entry.rideId ?: hint?.id ?: "grade",
-            day = dayStr,
-            start = entry.ride.startMs,
-            sport = hint?.sport ?: entry.ride.sport ?: "cycling",
-            subSport = hint?.subSport ?: entry.ride.subSport,
-            source = hint?.source,
-            duration = durationS,
-            distance = hint?.distanceM ?: sampleDistance,
-            tss = hint?.tss,
-            avgHr = avgHr,
-            avgSpeed = avgSpeed,
-            ftp = entry.ride.ftp ?: hint?.ftp ?: entry.athlete.ftp,
-            lthr = (hint?.lthr ?: entry.athlete.lthr)?.let { jsRound(it).toInt() },
-            runningPace = (hint?.runningPace ?: entry.athlete.runningPace)?.let { jsRound(it).toInt() },
-        )
-        val thresholds = ThresholdValues(
-            ftp = entry.ride.ftp ?: hint?.ftp ?: entry.athlete.ftp,
-            runningPace = hint?.runningPace ?: entry.athlete.runningPace,
-        )
-        return LoadSources.effectiveLoad(summary = summary, thresholds = thresholds).tss
-    }
-
-    fun gradeRideV1(
-        ride: GradeRideInput,
-        fitBytes: ByteArray,
-        rules: ChallengeRules,
-        athlete: GradeAthlete = GradeAthlete(),
-        plannedWorkout: PlannedWorkout? = null,
-    ): Graded {
-        val ftp = athlete.ftp ?: ride.ftp ?: 0.0
-        val compliance = plannedWorkout?.let { workoutScoreProvider(ride, it, ftp).first }
-        val drift = if (RunAnalysis.isOnFoot(ride.sport)) {
-            RunAnalysis.analyseRun(toRideSamples(ride.samples), toPauseRanges(ride.pauses)).decoupling
-        } else {
-            null
+    /** A ride's load as the web app counts it here: its own, else from power, else from running pace. */
+    fun tssOf(e: ChallengeRide): Double {
+        val ride = e.ride
+        val athlete = e.athlete
+        if (RunAnalysis.isOnFoot(ride.sport)) {
+            val pace = athlete.runningPace ?: e.summary?.runningPace
+            val threshold = pace?.takeIf { it > 0.0 }?.let { 1000.0 / it }
+            return RunAnalysis.analyseRun(toRideSamples(ride.samples), toPauseRanges(ride.pauses), threshold).rtss ?: 0.0
         }
+        val ftp = athlete.ftp ?: ride.ftp ?: e.summary?.ftp ?: 0.0
+        val active = ride.samples.filterIndexed { t, _ -> ride.pauses.none { p -> t >= p.start && t < p.end } }
+        if (ftp <= 0.0 || active.none { (it.power ?: 0.0) > 0.0 }) return 0.0
+        val stats = SessionStats(ftp = ftp, weight = athlete.weight ?: e.summary?.weight ?: 75.0)
+        for (s in active) stats.push(TelemetrySample(power = s.power, heartRate = s.heartRate, cadence = s.cadence))
+        return stats.summary().tss.takeIf(Double::isFinite) ?: 0.0
+    }
+
+    /** gv = 1: a ride against a one-ride challenge, with the workout that was ridden. */
+    fun gradeV1(e: ChallengeRide, rules: ChallengeRules): Graded {
+        val ftp = e.athlete.ftp ?: e.ride.ftp ?: 0.0
+        val compliance = e.workout?.takeIf { ftp > 0.0 }?.let { scoresOf(e.ride, it, ftp, e.laps).first }
         return ChallengeGrader.gradeRide(
-            ride = ride,
-            fitBytes = fitBytes,
+            ride = e.ride,
+            fitBytes = e.fitBytes,
             rules = rules,
-            athlete = athlete,
+            athlete = e.athlete,
             complianceOverride = compliance,
-            driftOverride = drift,
+            driftOverride = e.runDrift,
         )
     }
 
-    fun gradeRideV2(
-        ride: GradeRideInput,
-        fitBytes: ByteArray,
+    /** gv = 2: a ride against a segment, best effort or workout challenge. */
+    fun gradeV2(
+        e: ChallengeRide,
         sport: String,
         spec: ChallengeSpecV2,
-        athlete: GradeAthlete = GradeAthlete(),
-        summary: GradeSummaryHint? = null,
         joinedAt: Long? = null,
         assets: GradeAssetsV2 = GradeAssetsV2(),
     ): GradedV2 = ChallengeGrader.gradeRideV2(
-        ride = ride,
-        fitBytes = fitBytes,
+        ride = e.ride,
+        fitBytes = e.fitBytes,
         sport = sport,
         spec = spec,
-        athlete = athlete,
-        summary = summary,
+        athlete = e.athlete,
+        summary = e.summary,
         joinedAt = joinedAt,
         assets = assets,
-        workoutScoreProvider = ::workoutScoreProvider,
+        workoutScoreProvider = { ride, workout, ftp -> scoresOf(ride, toSimpleWorkout(workout), ftp, e.laps) },
         paceScoreProvider = ::paceScoreProvider,
         gapProvider = ::gapProvider,
+        driftOverride = e.runDrift,
     )
 
-    fun gradeTotalsV2(
-        sport: String,
-        spec: ChallengeSpecV2,
-        entries: List<GradeTotalsEntry>,
-        joinedAt: Long? = null,
-    ): GradedV2 = ChallengeGrader.gradeTotalsV2(
-        sport = sport,
-        spec = spec,
-        entries = entries,
-        joinedAt = joinedAt,
-        tssProvider = ::tssProvider,
-    )
+    /** gv = 2: many rides against a totals challenge, given one by one. */
+    class Totals(sport: String, spec: ChallengeSpecV2, joinedAt: Long? = null) {
+        private var now: ChallengeRide? = null
+        private val totals = ChallengeGrader.TotalsV2(sport, spec, joinedAt, tssProvider = { tssOf(now!!) }, driftProvider = { now!!.runDrift })
+        var count: Int = 0
+            private set
+
+        fun add(e: ChallengeRide) {
+            now = e
+            totals.add(GradeTotalsEntry(e.rideId, e.ride, e.fitBytes, e.athlete, e.summary))
+            now = null
+            count++
+        }
+
+        fun grade(): GradedV2 = totals.grade()
+    }
 }

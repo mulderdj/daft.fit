@@ -1,10 +1,9 @@
 package fit.daft.desktop
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import androidx.room.Room
 import fit.daft.app.shared.AppContainer
 import fit.daft.app.shared.DaftApp
@@ -119,6 +118,7 @@ fun main(args: Array<String>) {
     val services = DesktopPlatformServices()
     val container = AppContainer(services)
     services.notificationOpened = container::openTarget
+    services.text = { DaftStrings.t(it, locale = container.localeController.locale) }
     val timer = DesktopBackgroundTimer(container)
     val aiBridge = DesktopAiBridge.create(container, services)
 
@@ -127,20 +127,20 @@ fun main(args: Array<String>) {
             container.boot()
             // CLI forwarding: links only open a preview; files are imported into the current rider.
             for (link in launch.deepLinks) container.handleDeepLink(link)
-            for (file in launch.files) container.importFile(file.name, file.readBytes())
+            for (file in launch.files) container.openFile(file.name, file.readBytes())
             timer.start(container.appScope)
-            runCatching { aiBridge?.start() }
+            runCatching { aiBridge.start() }
         }
         Window(
             onCloseRequest = {
                 timer.stop()
-                runCatching { aiBridge?.stop() }
+                runCatching { aiBridge.stop() }
                 services.notifications.close()
                 container.close()
                 exitApplication()
             },
             title = "DAFT.fit",
-            state = rememberWindowState(width = 1280.dp, height = 800.dp),
+            state = services.windowState,
         ) {
             DaftApp(container = container, initialTab = if (launch.deepLinks.isEmpty()) DaftTabs.FEED else DaftTabs.YOU)
         }

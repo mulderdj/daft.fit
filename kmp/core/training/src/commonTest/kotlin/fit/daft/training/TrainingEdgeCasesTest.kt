@@ -149,6 +149,86 @@ class TrainingEdgeCasesTest {
     }
 
     @Test
+    fun intervalStatsCarryFadeDriftAndPctFtp() {
+        // 60 s: 300 W then 270 W, heart rate 150 then 160.
+        val samples = (0 until 60).map { i ->
+            RideSample(power = if (i < 30) 300.0 else 270.0, heartRate = if (i < 30) 150.0 else 160.0, cadence = 90.0)
+        }
+        val st = assertNotNull(RideAnalysis.intervalStats(samples, 0, 60, ftp = 300.0, target = 290.0))
+        assertEquals(95.0, st.pctFtp)
+        assertEquals(-0.1, st.fade)
+        assertEquals(10.0, st.hrDrift)
+        assertEquals(290, st.avgTarget)
+        // Under 20 s: averages only.
+        val short = assertNotNull(RideAnalysis.intervalStats(samples, 0, 10, ftp = 300.0))
+        assertEquals(null, short.fade)
+        assertEquals(null, short.hrDrift)
+    }
+
+    @Test
+    fun bestEffortsBadgeBestEverAndBestInSixWeeks() {
+        val samples = (0 until 400).map { RideSample(power = 300.0) }
+        fun other(id: String, day: String, w: Double) = RideSummary(id = id, day = day, best = mapOf(5 to w, 30 to w, 60 to w, 300 to w))
+        val ever = RideAnalysis.analyseRide(
+            samples = samples, ftp = 250.0, weight = 70.0, day = "2025-06-10", id = "me",
+            summaries = listOf(other("a", "2025-01-01", 290.0), other("b", "2025-06-01", 280.0)),
+        )
+        assertTrue(ever.bests.isNotEmpty())
+        assertTrue(ever.bests.all { it.record == "all" }, "${ever.bests}")
+        val recent = RideAnalysis.analyseRide(
+            samples = samples, ftp = 250.0, weight = 70.0, day = "2025-06-10", id = "me",
+            summaries = listOf(other("a", "2025-01-01", 350.0), other("b", "2025-06-01", 280.0), other("me", "2025-06-10", 999.0)),
+        )
+        assertTrue(recent.bests.all { it.record == "recent" }, "${recent.bests}")
+        val none = RideAnalysis.analyseRide(
+            samples = samples, ftp = 250.0, weight = 70.0, day = "2025-06-10", id = "me",
+            summaries = listOf(other("b", "2025-06-01", 350.0)),
+        )
+        assertTrue(none.bests.all { it.record == null })
+    }
+
+    @Test
+    fun durabilityComparesBestAfterEachMarkWithFresh() {
+        // 300 W for an hour (1080 kJ), then 250 W for an hour: the 1000 kJ mark falls in the first hour.
+        val samples = (0 until 7200).map { i -> RideSample(power = if (i < 3600) 300.0 else 250.0) }
+        val d = RideAnalysis.analyseRide(samples = samples, ftp = 250.0, weight = 70.0).durability
+        assertEquals(1, d.size)
+        val e = d.first()
+        assertEquals(1000, e.kj)
+        assertEquals(300, e.fresh5)
+        assertEquals(300, e.fresh20)
+        // The mark falls at 3334 s: 266 s more at 300 W, then 250 W.
+        assertEquals(294, e.best5)
+    }
+
+    @Test
+    fun runCardsDynamicsInRunnersUnitsAndThirds() {
+        // 30 min at 3 m/s, strides 85/min, steps 1050 mm, oscillation 80 mm; heart rate climbing.
+        val samples = (0 until 1800).map { i ->
+            RideSample(
+                speed = 3.0, distance = i * 3.0, altitude = 100.0, heartRate = 140.0 + i / 60.0, cadence = 85.0,
+                stepLength = 1050.0, verticalOscillation = 80.0, stanceTime = 250.0, verticalRatio = 8.0,
+            )
+        }
+        val run = fit.daft.training.analysis.RunAnalysis.analyseRun(samples)
+        assertEquals(170.0, run.dynamics.cadence)
+        assertEquals(1.05, run.dynamics.stepLength)
+        assertEquals(8.0, run.dynamics.verticalOscillation)
+        assertEquals(250.0, run.dynamics.stanceTime)
+        val thirds = fit.daft.training.analysis.RunCards.thirds(samples, run)
+        val hr = thirds.first { it.key == "hr" }
+        assertTrue(hr.last > hr.first && hr.change > 0, "$hr")
+        assertEquals(setOf("gap", "hr", "ef", "cadence", "stepLength", "stanceTime", "verticalRatio"), thirds.map { it.key }.toSet())
+        val curve = fit.daft.training.analysis.RunCards.paceCurve(samples, run)
+        assertTrue(curve.run.first() != null && curve.before.all { it == null })
+        val withPace = fit.daft.training.analysis.RunCards.withPace(
+            RideAnalysis.analyseRide(samples = samples, laps = listOf(fit.daft.training.model.LapRange(0, 900), fit.daft.training.model.LapRange(900, 1800))),
+            samples,
+        )
+        withPace.intervals.mapNotNull { it.stats?.pace }.forEach { assertTrue(abs(it - 1000.0 / 3.0) < 2.0, "$it") }
+    }
+
+    @Test
     fun liveSessionStatsMatchesPostRideSummaryAndAnalysis() {
         val samples = (0 until 600).map { i ->
             RideSample(

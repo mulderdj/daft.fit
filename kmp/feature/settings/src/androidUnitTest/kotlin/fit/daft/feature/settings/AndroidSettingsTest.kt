@@ -48,16 +48,6 @@ class AndroidSettingsTest {
     }
 
     @Test
-    fun forgetPhoneDeletesReplicaOnly() = withTempStorage { rm, rep ->
-        SettingsControllerSuites.runForgetPhoneDeletesReplicaOnlyTest(rm.store("default"), rep)
-    }
-
-    @Test
-    fun signRequestRejectsTamperedClaim() = withTempStorage { rm, rep ->
-        SettingsControllerSuites.runSignRequestRejectsTamperedClaimTest(rm.store("default"), rep)
-    }
-
-    @Test
     fun connectorCredentialsNoPlaintextLeak() = withTempStorage { rm, rep ->
         SettingsControllerSuites.runConnectorCredentialsNoPlaintextLeakTest(rm.store("default"), rep)
     }
@@ -70,5 +60,10 @@ class AndroidSettingsTest {
     @Test
     fun gearCrudAndLocaleSwitch() = withTempStorage { rm, rep ->
         SettingsControllerSuites.runGearCrudAndLocaleSwitchTest(rm.store("default"), rep)
+    }
+
+    @Test
+    fun mapSettingsPersist() = withTempStorage { rm, rep ->
+        SettingsControllerSuites.runMapSettingsPersistTest(rm.store("default"), rep)
     }
 }

@@ -1,5 +1,8 @@
 package fit.daft.feature.devices
 
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +34,12 @@ import androidx.compose.ui.unit.dp
 import fit.daft.domain.spindown.SpinDown
 import fit.daft.hardware.ble.ConnectionStatus
 import fit.daft.hardware.ble.SensorRole
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.ui.designsystem.DaftConfirm
+import fit.daft.ui.designsystem.DaftMenuItem
+import fit.daft.ui.designsystem.DaftOverflowMenu
+import fit.daft.ui.designsystem.DaftSwitchRow
+import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftPillToggle
@@ -57,7 +66,10 @@ fun DevicesScreen(
             .fillMaxSize()
             .background(colors.bg)
             .verticalScroll(rememberScrollState())
-            .padding(spacing.s3),
+            .padding(spacing.s3)
+            // Desktop: forms and buttons stop at the max content width instead of spanning the window.
+            .wrapContentWidth(Alignment.Start)
+            .widthIn(max = DaftThemeTokens.sizes.formMax),
         verticalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
         // Header row
@@ -77,18 +89,17 @@ fun DevicesScreen(
                     modifier = Modifier.size(22.dp),
                 )
                 Text(
-                    text = "Sensors",
+                    text = daftString("settings.sensors"),
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink,
                 )
             }
-            DaftPillToggle(
-                label = "Auto-reconnect",
-                selected = state.autoReconnectEnabled,
-                onClick = { onIntent(DevicesIntent.SetAutoReconnect(!state.autoReconnectEnabled)) },
-                icon = DaftIcons.Sensors,
-            )
         }
+        DaftSwitchRow(
+            label = daftString("kmp.devices.autoReconnect"),
+            checked = state.autoReconnectEnabled,
+            onCheckedChange = { onIntent(DevicesIntent.SetAutoReconnect(it)) },
+        )
 
         // Dropout recovery banner
         if (state.dropoutRoles.isNotEmpty()) {
@@ -100,12 +111,12 @@ fun DevicesScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Sensor Dropout",
+                            text = daftString("kmp.devices.sensorDropout"),
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.danger,
                         )
                         Text(
-                            text = state.dropoutRoles.joinToString(", ") { roleDisplayName(it) },
+                            text = state.dropoutRoles.map { roleDisplayName(it) }.joinToString(", "),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.ink,
                         )
@@ -118,7 +129,7 @@ fun DevicesScreen(
                             contentColor = colors.onDanger,
                         ),
                     ) {
-                        Text("Reconnect")
+                        Text(daftString("kmp.devices.reconnect"))
                     }
                 }
             }
@@ -135,7 +146,7 @@ fun DevicesScreen(
                 ) {
                     Text(err, style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f))
                     Text(
-                        text = "Dismiss",
+                        text = daftString("kmp.common.dismiss"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.accent,
                         modifier = Modifier.clickable { onIntent(DevicesIntent.DismissError) }.padding(spacing.s1),
@@ -153,7 +164,7 @@ fun DevicesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Scanning for ${roleDisplayName(state.scanRole)}...",
+                        text = daftString("kmp.devices.scanningFor", mapOf("role" to roleDisplayName(state.scanRole))),
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.accent,
                     )
@@ -162,12 +173,12 @@ fun DevicesScreen(
                         shape = shape,
                         border = BorderStroke(1.dp, colors.borderControl),
                     ) {
-                        Text("Stop", color = colors.ink)
+                        Text(daftString("kmp.devices.stop"), color = colors.ink)
                     }
                 }
                 if (state.discoveredDevices.isEmpty()) {
                     Text(
-                        text = "Wake your sensor and wait for it to appear.",
+                        text = daftString("kmp.devices.wakeYourSensorAnd"),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                         modifier = Modifier.padding(top = spacing.s2),
@@ -193,7 +204,7 @@ fun DevicesScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = ad.name ?: "Unnamed Sensor",
+                                        text = ad.name ?: daftString("kmp.devices.unnamedSensor"),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = colors.ink,
                                         maxLines = 1,
@@ -218,7 +229,7 @@ fun DevicesScreen(
         }
 
         // All 8 sensor role cards
-        DaftSectionHeader(title = "Sensor Roles")
+        DaftSectionHeader(title = daftString("kmp.devices.sensorRoles"))
         for (role in SensorRole.entries) {
             val rs = state.roles[role] ?: SensorRoleUiState(role = role)
             SensorRoleCard(
@@ -234,33 +245,18 @@ fun DevicesScreen(
             )
         }
 
+        DataSourcesCard(state, onIntent)
+
         // Power Match settings card
-        DaftSectionHeader(title = "Trainer Calibration & Power Match")
+        DaftSectionHeader(title = daftString("kmp.devices.trainerCalibrationPowerMatch"))
+        // The one Power Match switch in the app (Settings links here).
         DaftCard(accentStripeColor = if (state.powerMatchEnabled && state.powerMatchEligible) colors.good else null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Power Match",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.ink,
-                    )
-                    Text(
-                        text = state.powerMatchStatusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.muted,
-                    )
-                }
-                Spacer(Modifier.width(spacing.s2))
-                DaftPillToggle(
-                    label = if (state.powerMatchEnabled) "ON" else "OFF",
-                    selected = state.powerMatchEnabled,
-                    onClick = { onIntent(DevicesIntent.SetPowerMatchEnabled(!state.powerMatchEnabled)) },
-                )
-            }
+            DaftSwitchRow(
+                label = daftString("kmp.devices.powerMatch"),
+                checked = state.powerMatchEnabled,
+                onCheckedChange = { onIntent(DevicesIntent.SetPowerMatchEnabled(it)) },
+                supportingText = state.powerMatchStatusText.ifBlank { null },
+            )
         }
 
         // FTMS Spin-Down card
@@ -274,16 +270,17 @@ fun DevicesScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Spin-Down Calibration",
+                        text = daftString("kmp.devices.spinDownCalibration"),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.ink,
                     )
                     val subtitle = buildString {
-                        if (state.spinDown.reminderDue) append("Due now · ")
-                        val every = reminderEntry?.every ?: 0
-                        if (every > 0) append("Every $every rides (${reminderEntry?.rides ?: 0}/$every)")
-                        else append("Reminder off")
-                        reminderEntry?.at?.let { append(" · Last $it") }
+                        if (state.spinDown.reminderDue) append(daftString("kmp.devices.dueNow") + " · ")
+                        val rides = reminderEntry?.rides ?: 0
+                        val count = if (rides == 1) daftString("spin.rideOne") else daftString("spin.rides", mapOf("n" to rides))
+                        val at = reminderEntry?.at
+                        if (at != null) append(daftString("spin.since", mapOf("count" to count, "date" to at)))
+                        else append(daftString("spin.notMarked") + if (rides > 0) " · $count" else "")
                     }
                     Text(
                         text = subtitle,
@@ -292,14 +289,15 @@ fun DevicesScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = { onIntent(DevicesIntent.CycleSpinDownReminder) },
-                        shape = shape,
-                        border = BorderStroke(1.dp, colors.borderControl),
-                    ) {
-                        val every = reminderEntry?.every ?: 0
-                        Text(if (every > 0) "${every}r" else "Off", color = colors.ink)
-                    }
+                    val offLabel = daftString("common.off")
+                    val everyTpl = daftString("kmp.devices.everyRides")
+                    DaftChipSelect(
+                        options = SpinDown.STEPS,
+                        selected = (reminderEntry?.every ?: 0).let { e -> SpinDown.STEPS.firstOrNull { it == e } ?: 0 },
+                        onSelect = { onIntent(DevicesIntent.SetSpinDownReminder(it)) },
+                        labelOf = { if (it > 0) everyTpl.replace("{n}", it.toString()) else offLabel },
+                        contentDescription = daftString("kmp.devices.spinDownReminder"),
+                    )
                     Button(
                         onClick = { onIntent(DevicesIntent.OpenSpinDown) },
                         enabled = trainer?.supportsSpinDown == true,
@@ -309,9 +307,12 @@ fun DevicesScreen(
                             contentColor = colors.onAccentFill,
                         ),
                     ) {
-                        Text("Calibrate")
+                        Text(daftString("kmp.devices.calibrate"))
                     }
                 }
+            }
+            if (reminderEntry != null) {
+                TextButton(onClick = { onIntent(DevicesIntent.MarkSpinDownDone) }) { Text(daftString("dv.spinDone"), color = colors.accent) }
             }
         }
     }
@@ -397,27 +398,24 @@ private fun SensorRoleCard(
             }
         }
 
+        // Connect / Disconnect is the row action; Rescan and Forget (with confirm) sit in the overflow menu.
+        val connected = roleState.status == ConnectionStatus.CONNECTED || roleState.status == ConnectionStatus.CONNECTING
+        val saved = roleState.savedDeviceId != null
+        val name = roleDisplayName(roleState.role)
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = spacing.s2),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(
-                onClick = onScan,
-                shape = shape,
-                border = BorderStroke(1.dp, colors.borderControl),
-            ) {
-                Text("Scan", color = colors.ink)
-            }
-            if (roleState.status == ConnectionStatus.CONNECTED || roleState.status == ConnectionStatus.CONNECTING) {
-                OutlinedButton(
+            when {
+                connected -> OutlinedButton(
                     onClick = onDisconnect,
                     shape = shape,
                     border = BorderStroke(1.dp, colors.borderControl),
                 ) {
-                    Text("Disconnect", color = colors.ink)
+                    Text(daftString("sensor.disconnect"), color = colors.ink)
                 }
-            } else if (roleState.savedDeviceId != null) {
-                Button(
+                saved -> Button(
                     onClick = onConnectSaved,
                     shape = shape,
                     colors = ButtonDefaults.buttonColors(
@@ -425,17 +423,39 @@ private fun SensorRoleCard(
                         contentColor = colors.onAccentFill,
                     ),
                 ) {
-                    Text("Connect")
+                    Text(daftString("sensor.connect"))
+                }
+                else -> OutlinedButton(
+                    onClick = onScan,
+                    shape = shape,
+                    border = BorderStroke(1.dp, colors.borderControl),
+                ) {
+                    Text(daftString("kmp.devices.scan"), color = colors.ink)
                 }
             }
-            if (roleState.savedDeviceId != null) {
-                OutlinedButton(
-                    onClick = onForget,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.6f)),
-                ) {
-                    Text("Forget", color = colors.danger)
+            Spacer(Modifier.weight(1f))
+            if (connected || saved) {
+                val rescan = daftString("kmp.devices.rescan")
+                val forget = daftString("kmp.devices.forget")
+                val items = buildList {
+                    add(DaftMenuItem(label = rescan, onClick = onScan))
+                    if (saved) {
+                        add(
+                            DaftMenuItem(
+                                label = forget,
+                                destructive = true,
+                                confirm = DaftConfirm(
+                                    title = daftString("kmp.devices.forgetTitle", mapOf("name" to (roleState.savedDeviceName ?: name))),
+                                    message = daftString("kmp.devices.forgetMessage"),
+                                    confirmLabel = forget,
+                                    dismissLabel = daftString("common.cancel"),
+                                ),
+                                onClick = onForget,
+                            ),
+                        )
+                    }
                 }
+                DaftOverflowMenu(items = items, contentDescription = daftString("kmp.devices.more", mapOf("role" to name)))
             }
         }
     }

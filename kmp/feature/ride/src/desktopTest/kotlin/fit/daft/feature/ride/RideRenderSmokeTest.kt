@@ -1,5 +1,9 @@
 package fit.daft.feature.ride
 
+import fit.daft.training.history.KeyValueStore
+import fit.daft.feature.ride.layout.RideTilePlacement
+import fit.daft.feature.ride.layout.RideScreenConfig
+import fit.daft.feature.ride.layout.RideLayoutStore
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import fit.daft.domain.model.ControlMode
@@ -103,18 +107,38 @@ class RideRenderSmokeTest {
         }
     }
 
+    /** Every tile of the catalog draws, with a full sample state and with nothing connected. */
+    @Test
+    fun everyTileRenders() {
+        for (state in listOf(sampleState(), RideUiState())) {
+            for (tiles in RideTileCatalog.TILES.chunked(12)) {
+                render(1280, 1600) {
+                    RideScreen(
+                        state = state,
+                        layoutScreens = listOf(RideScreenConfig("all", "All", tiles.map { RideTilePlacement(it.id, it.defaultSize.wireName) })),
+                        windowSizeClass = DaftWindowSizeClass.EXPANDED,
+                        onIntent = {},
+                        preferNativeMap = false,
+                    )
+                }
+            }
+        }
+    }
+
+    private object NoKv : KeyValueStore {
+        override fun getString(key: String): String? = null
+        override fun putString(key: String, value: String) = Unit
+    }
+
     @Test
     fun rideDialogsRenderOffScreen() {
-        val screen = RideTileCatalog.defaultExpandedScreens().first()
         render(1280, 800) {
             LayoutEditorDialog(
-                screen = screen,
+                screens = RideTileCatalog.defaultExpandedScreens(),
+                index = 0,
                 sizeClass = DaftWindowSizeClass.EXPANDED,
-                onAddTile = {},
-                onRemoveTile = {},
-                onMoveTile = { _, _ -> },
-                onCycleTileSize = { _, _ -> },
-                onResetDefault = {},
+                actions = RideLayoutActions(RideLayoutStore(NoKv), DaftWindowSizeClass.EXPANDED, run = false),
+                onSelectScreen = {},
                 onDismiss = {},
             )
         }

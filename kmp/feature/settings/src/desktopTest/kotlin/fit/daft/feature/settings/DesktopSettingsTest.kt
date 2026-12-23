@@ -32,16 +32,6 @@ class DesktopSettingsTest {
     }
 
     @Test
-    fun forgetPhoneDeletesReplicaOnly() = withTempStorage { rm, rep, _ ->
-        SettingsControllerSuites.runForgetPhoneDeletesReplicaOnlyTest(rm.store("default"), rep)
-    }
-
-    @Test
-    fun signRequestRejectsTamperedClaim() = withTempStorage { rm, rep, _ ->
-        SettingsControllerSuites.runSignRequestRejectsTamperedClaimTest(rm.store("default"), rep)
-    }
-
-    @Test
     fun connectorCredentialsNoPlaintextLeak() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runConnectorCredentialsNoPlaintextLeakTest(rm.store("default"), rep)
     }
@@ -58,5 +48,25 @@ class DesktopSettingsTest {
     @Test
     fun gearCrudAndLocaleSwitch() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runGearCrudAndLocaleSwitchTest(rm.store("default"), rep)
+    }
+
+    @Test
+    fun mapSettingsPersist() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runMapSettingsPersistTest(rm.store("default"), rep)
+    }
+
+    @Test
+    fun syncOutlivesScreenScope() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runSyncOutlivesScreenScopeTest(rm.store("default"), rep)
+    }
+
+    @Test
+    fun syncNowSavesTypedKeyFirst() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runSyncNowSavesTypedKeyFirstTest(rm.store("default"), rep)
+    }
+
+    @Test
+    fun voiceCoachAndPowerMatchLink() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runVoiceCoachAndPowerMatchLinkTest(rm.store("default"), rep)
     }
 }

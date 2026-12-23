@@ -163,20 +163,28 @@ object SyncRoomSuites {
 
             // Public post strips GPS and HR.
             val posts = SharePosts(sharing, kv)
-            val pubOutcome = posts.sharePublic("r1", ride, samples, settings = settings)
+
+            // Every part of the settings survives a restart (audience, all category switches, zones, trim).
+            val saved = posts.setSettings(settings)
+            val reread = SharePosts(sharing, kv).getSettings()
+            assertEquals(saved, reread)
+            assertEquals(true, reread.categories.circle.gps)
+            assertEquals(listOf(homeZone), reread.zones)
+            val pubOutcome = posts.sharePublic("r1", ride, samples)
             assertNotNull(pubOutcome)
             assertNull(pubOutcome.redacted.summary.avgHrBpm)
             assertTrue(pubOutcome.redacted.samples.all { it["lat"] == null && it["lon"] == null && it["heartRate"] == null })
 
             // Circle post keeps interior points outside privacy zone & trims, strips start (inside Home zone) and end.
-            val circles = ShareCirclesManager(sharing, { id.secretKey.copyOf() }, { id.pubkey }, { settings })
-            val circle = circles.createCircle("Morning Club")
-            val circOutcome = circles.shareRideToCircle(circle.id, "00000000000000000000000000000002", ride, samples, settings = settings)
-            assertNotNull(circOutcome)
-            assertNull(circOutcome.redacted.samples[0]["lat"])
-            assertEquals(48.9, circOutcome.redacted.samples[1]["lat"])
-            assertEquals(48.91, circOutcome.redacted.samples[2]["lat"])
-            assertNull(circOutcome.redacted.samples[3]["lat"])
+            val circles = ShareCirclesManager(sharing, kv, { id.secretKey.copyOf() }, { id.pubkey }, { settings })
+            val circle = circles.create("Morning Club")
+            val redacted = circles.preview(circle.id, ride, samples)
+            assertNotNull(redacted)
+            assertNull(redacted.samples[0]["lat"])
+            assertEquals(48.9, redacted.samples[1]["lat"])
+            assertEquals(48.91, redacted.samples[2]["lat"])
+            assertNull(redacted.samples[3]["lat"])
+            circles.share(circle.id, "r1", ride, samples)
 
             assertEquals(2, published.size)
             sharing.close()
@@ -205,10 +213,18 @@ object SyncRoomSuites {
             sharing.setEndpoints(ShareEndpoints(relays = listOf("wss://relay.example")))
 
             var now = 1_700_000_000_000L
+            val circleInfo = LiveCircleInfo(
+                circle = Circles.newCircleId(),
+                epoch = Circles.newEpochId(),
+                key = Circles.newEpochKey(),
+                members = listOf(id.pubkey),
+            )
             val beacon = LiveBeaconController(
                 sharing = sharing,
                 getSecretKey = { id.secretKey.copyOf() },
                 getSettings = { SharePrivacy.defaultShareSettings() },
+                keyOf = { circleInfo.takeIf { c -> c.circle == it } },
+                categoriesOf = { SharePrivacy.defaultShareSettings().categories.circle },
                 nowMs = { now },
             )
 
@@ -218,13 +234,7 @@ object SyncRoomSuites {
             assertFalse(beacon.tick(now = now, force = true))
             assertEquals(0, published.size)
 
-            val circleInfo = LiveCircleInfo(
-                circle = Circles.newCircleId(),
-                epoch = Circles.newEpochId(),
-                key = Circles.newEpochKey(),
-                members = listOf(id.pubkey),
-            )
-            beacon.start(circleInfo)
+            beacon.start(circleInfo.circle)
             assertTrue(beacon.isActive)
 
             beacon.push(LiveBeaconSample(tMs = now.toDouble(), power = 260.0, hr = 152.0))
@@ -331,12 +341,14 @@ object SyncRoomSuites {
             val kv = InMemoryVaultKeyValue()
             kv.setItem("auuki:ftp", "265")
             val files = LinkedHashMap<String, ByteArray>()
+            var full = false
             val folder = object : BackupFolder {
                 override val kind: String = "mem"
                 override suspend fun label(): String = "mem"
                 override suspend fun ready(): Boolean = true
                 override suspend fun write(name: String, bytes: ByteArray) {
                     BackupFolder.requireValidName(name)
+                    check(!full) { "disk full" }
                     files[name] = bytes
                 }
                 override suspend fun list(): List<String> = files.keys.toList()
@@ -344,15 +356,18 @@ object SyncRoomSuites {
             }
 
             val id = Nip01.generateIdentity()
+            val ncryptsec = BackupFileCodec.makeNcryptsec(id.secretKey, "backup-passphrase-123", 16)
+            var now = 1_700_000_000_000L
+            var interval: Long? = 24L * 3_600_000L
             val coordinator = ScheduledBackupCoordinator(
                 localKv = kv,
                 store = store,
                 folder = folder,
                 getSecretKey = { id.secretKey.copyOf() },
-                getPassphrase = { "backup-passphrase-123" },
+                getNcryptsec = { ncryptsec },
                 getRiderName = { "Alice" },
-                nowMs = { 1_700_000_000_000L },
-                logN = 16,
+                nowMs = { now },
+                intervalMs = { interval },
             )
 
             val fileName = coordinator.runIfDue()
@@ -361,6 +376,33 @@ object SyncRoomSuites {
             val bytes = files[fileName]!!
             val opened = BackupFileCodec.openBackupFile(bytes, "backup-passphrase-123", maxLogN = 16)
             assertEquals(id.pubkey, opened.pubkey)
+
+            // Not due yet, also not after a restart (the time is kept in the store); off means off.
+            now += 3_600_000L
+            assertNull(coordinator.runIfDue())
+            now += 24L * 3_600_000L
+            interval = null
+            assertNull(coordinator.runIfDue())
+            interval = 24L * 3_600_000L
+            // The newest seven stay; another rider's file is never touched.
+            files["daft-bob-00000000-2020-01-01-000000.daftbackup"] = ByteArray(1)
+            repeat(8) {
+                assertNotNull(coordinator.runIfDue())
+                now += 25L * 3_600_000L
+            }
+            assertEquals(ScheduledBackupCoordinator.KEEP, files.keys.count { "-${id.pubkey.take(8)}-" in it })
+            assertTrue(fileName !in files.keys)
+            assertTrue("daft-bob-00000000-2020-01-01-000000.daftbackup" in files.keys)
+            // The size and a failure are remembered for Settings; a good one clears the failure.
+            assertEquals(files.getValue(files.keys.last()).size.toString(), store.kvGet(ScheduledBackupCoordinator.LAST_SIZE_KV_KEY))
+            full = true
+            assertTrue(runCatching { coordinator.writeNow() }.isFailure)
+            assertEquals("disk full", store.kvGet(ScheduledBackupCoordinator.LAST_ERROR_KV_KEY))
+            full = false
+            now += 1_000L
+            coordinator.writeNow()
+            assertNull(store.kvGet(ScheduledBackupCoordinator.LAST_ERROR_KV_KEY))
+            assertTrue("before-restore" in assertNotNull(coordinator.keepBeforeRestore()))
             dbMgr.closeAll()
         } finally {
             env.cleanup()

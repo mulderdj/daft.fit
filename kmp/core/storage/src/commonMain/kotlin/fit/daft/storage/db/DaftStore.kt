@@ -348,9 +348,24 @@ class DaftStore(
         writeCount += 1L
     }
 
+    /** What the ride files here take: those recorded here, and those that came from Garmin or intervals.icu. */
+    data class FileUsage(val recorded: Int, val recordedBytes: Long, val downloaded: Int, val downloadedBytes: Long)
+
+    private suspend fun filesByOrigin(): Pair<List<ActivitySize>, List<ActivitySize>> =
+        db.activityDao().sizesNewestFirst().partition { row ->
+            val source = runCatching { (Json.parseToJsonElement(row.payloadJson) as? JsonObject)?.get("source")?.jsonPrimitive?.contentOrNull }.getOrNull()
+            source !in DOWNLOADED_SOURCES && !row.id.startsWith("garmin-") && !row.id.startsWith("icu-")
+        }
+
+    suspend fun fileUsage(): FileUsage {
+        requireOpen()
+        val (own, other) = filesByOrigin()
+        return FileUsage(own.size, own.sumOf { it.sizeBytes }, other.size, other.sumOf { it.sizeBytes })
+    }
+
     /**
-     * Drops oldest rows from `activities` beyond [keepLatest] while strictly
-     * leaving `ride_summaries` untouched.
+     * Drops the oldest files recorded here beyond [keepLatest]; `ride_summaries` and files that came
+     * from Garmin or intervals.icu stay.
      */
     suspend fun trimActivityBlobs(keepLatest: Int): Int {
         requireOpen()
@@ -358,7 +373,7 @@ class DaftStore(
         var deleted = 0
         db.useWriterConnection { transactor ->
             transactor.immediateTransaction {
-                val ids = db.activityDao().idsNewestFirst()
+                val ids = filesByOrigin().first.map { it.id }
                 if (ids.size > keepLatest) {
                     val toDrop = ids.subList(keepLatest, ids.size)
                     db.activityDao().deleteByIds(toDrop)
@@ -457,6 +472,12 @@ class DaftStore(
     private suspend fun putRowInternal(storeName: String, record: JsonObject, fitBlobOverride: ByteArray?) {
         val id = record["id"]?.jsonPrimitive?.contentOrNull
             ?: throw DaftStorageException("Record in \"$storeName\" is missing string field \"id\"")
+        if (storeName == STORE_ACTIVITY && "blob" in record) {
+            // The web app's activity records and backups hold the .fit as `blob`: here it goes in its own column.
+            val file = fitBlobOverride ?: extractBinaryField(record["blob"])
+            putRowInternal(storeName, JsonObject(record - "blob"), file)
+            return
+        }
         val raw = json.encodeToString(JsonObject.serializer(), record)
         when (storeName) {
             STORE_SESSION -> db.sessionSampleDao().put(
@@ -547,6 +568,9 @@ class DaftStore(
         }
     }
 
+    /** The recording kept beside a cropped activity, or null when it wasn't cropped here. */
+    suspend fun getActivityOriginal(id: String): ByteArray? = extractBinaryField(get(STORE_ACTIVITY, id)?.get(FIELD_ORIGINAL))
+
     private fun JsonElement?.asEpochMsOrNull(): Long? {
         return when (this) {
             is JsonPrimitive -> longOrNull ?: doubleOrNull?.toLong()
@@ -568,6 +592,10 @@ class DaftStore(
     }
 
     companion object {
+        /** Fields of a cropped activity, named as in the web app: the first recording, and what was kept of it. */
+        const val FIELD_ORIGINAL = "original"
+        const val FIELD_CROPPED = "cropped"
+
         const val STORE_SESSION = "session"
         const val STORE_WORKOUTS = "workouts"
         const val STORE_ACTIVITY = "activity"
@@ -599,3 +627,6 @@ class DaftStore(
         )
     }
 }
+
+/** `source` of activities that were not recorded here (web: `isRecordedHere`). */
+private val DOWNLOADED_SOURCES = setOf("garmin-fit", "imported-fit", "intervals-fit")

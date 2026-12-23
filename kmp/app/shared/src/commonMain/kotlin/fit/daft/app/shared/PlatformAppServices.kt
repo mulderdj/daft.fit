@@ -1,5 +1,8 @@
 package fit.daft.app.shared
 
+import fit.daft.sync.relay.RelaySocketFactory
+import fit.daft.sync.relay.KtorRelaySocketFactory
+import fit.daft.sync.social.PhotoUpload
 import fit.daft.sync.background.NoNotificationSink
 import fit.daft.sync.background.NotificationSink
 import androidx.sqlite.SQLiteDriver
@@ -33,13 +36,35 @@ class PickedFile(
 interface PlatformAppServices {
     // --- Platform pickers / launchers ---
     suspend fun pickImportFile(): PickedFile?
+    /** Lets the rider choose any number of files; each is read when its turn comes (null: unreadable). */
+    suspend fun pickImportFiles(): List<suspend () -> PickedFile?> = listOfNotNull(pickImportFile()).map { file -> suspend { file } }
     suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean
     /** Lets the rider choose the backup folder; returns its label, or null if cancelled. */
     suspend fun pickBackupFolder(): String?
+    /** The app version shown in Settings > About ("" when unknown). */
+    val appVersion: String get() = ""
     suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean
     suspend fun importBackupFile(): PickedFile?
     suspend fun scanQrCode(): String?
+    /** Lets the rider choose a photo and returns it as a [RiderPhoto] data URL: null if cancelled, a failure if unreadable. */
+    suspend fun pickRiderPhoto(): Result<String>? = null
+    /** Lets the rider choose up to [max] photos for a post, each made small and without the camera's data. */
+    suspend fun pickPhotos(max: Int): List<PhotoUpload> = emptyList()
     fun openExternalUri(uri: String)
+    /** Hides or shows the system bars (Android), or makes the window fill the screen (desktop). */
+    fun setFullScreen(on: Boolean) {}
+
+    /** Asks the rider to allow notifications, where the platform asks. */
+    suspend fun requestNotifications() {}
+    /** The background interval or the reminder's time changed: plan the next runs again. */
+    fun backgroundSettingsChanged() {}
+    /** Background work also runs with the app closed. */
+    val runsWhenClosed: Boolean get() = false
+
+    /** The computer app: Ctrl+1–5 opens the pages too. */
+    val isDesktop: Boolean get() = false
+    /** Free space where the rides are kept, in bytes; null when unknown. */
+    fun freeSpace(): Long? = null
 
     // --- Storage ---
     val storageContext: PlatformStorageContext
@@ -58,6 +83,9 @@ interface PlatformAppServices {
 
     // --- Networking / AI / phone link ---
     fun httpClient(): HttpClient
+    /** How the rider's relays and file servers are reached. */
+    fun relaySockets(): RelaySocketFactory = KtorRelaySocketFactory()
+    fun fileServerClient(): HttpClient = HttpClient { followRedirects = false }
     val aiGrantStore: AiAccessGrantStore?
     /** Phone side: serves this device's data to paired computers (Android). */
     val phoneLinkServerFactory: (() -> NativePhoneLink)?

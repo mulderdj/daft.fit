@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.model.ControlMode
 import fit.daft.domain.model.Workout
 
@@ -26,10 +27,21 @@ sealed interface RideIntent {
     data class ToggleWorkoutPicker(val open: Boolean) : RideIntent
 
     data object ToggleOutdoorTheme : RideIntent
-    data class SetLiveBeacon(val enabled: Boolean) : RideIntent
+    /** Starts sharing live with [circleId] (null: the first active circle), or stops. */
+    data class SetLiveBeacon(val enabled: Boolean, val circleId: String? = null) : RideIntent
+    /** Re-reads the circles the rider can share live with (the Start button's hold menu is opening). */
+    data object RefreshBeaconChoices : RideIntent
+    /** Ride or run, indoors or out; fixed while an activity runs. */
+    data class SetActivityKind(val kind: ActivityKind) : RideIntent
+    data class SetTrainerModeLock(val locked: Boolean) : RideIntent
     data class SetPowerMatchEnabled(val enabled: Boolean) : RideIntent
 
     data class SelectScreen(val index: Int) : RideIntent
     data class ToggleLayoutEditor(val open: Boolean) : RideIntent
     data object DismissError : RideIntent
+    /** The next look of a gauge tile: bar, dial, meter. */
+    data class CycleIndicator(val kind: IndicatorKind) : RideIntent
+    /** Uses the result of the test just ridden: its FTP, or its CP and W′ for W′bal. */
+    data object ApplyTestResult : RideIntent
+    data object DismissTestResult : RideIntent
 }

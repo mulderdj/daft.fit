@@ -47,6 +47,8 @@ interface WorkoutDao {
     suspend fun clear()
 }
 
+class ActivitySize(val id: String, val sizeBytes: Long, val payloadJson: String)
+
 @Dao
 interface ActivityDao {
     @Query("SELECT * FROM activities")
@@ -67,8 +69,9 @@ interface ActivityDao {
     @Query("DELETE FROM activities")
     suspend fun clear()
 
-    @Query("SELECT id FROM activities ORDER BY COALESCE(createdAt, 0) DESC, id DESC")
-    suspend fun idsNewestFirst(): List<String>
+    /** Every activity without its file, newest first. */
+    @Query("SELECT id, sizeBytes, payloadJson FROM activities ORDER BY COALESCE(createdAt, 0) DESC, id DESC")
+    suspend fun sizesNewestFirst(): List<ActivitySize>
 
     @Query("DELETE FROM activities WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)

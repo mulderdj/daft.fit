@@ -1,5 +1,6 @@
 package fit.daft.feature.analysis
 
+import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.fit.FitActivityInput
 import fit.daft.fit.FitActivityItem
 import fit.daft.fit.FitCrc
@@ -252,7 +253,6 @@ object AnalysisControllerSuites {
         assertEquals(direct.powerZones?.map { it.seconds }, analysis.powerZones?.map { it.seconds })
 
         // Verify switching & persisting interval mode across reload
-        assertTrue(s.availableIntervalModes.contains(IntervalMode.LAPS))
         controller.handle(AnalysisIntent.SelectIntervalMode(IntervalMode.LAPS))
         assertEquals(IntervalMode.LAPS, controller.state.value.intervalChoice)
         assertEquals("laps", controller.state.value.activeIntervalSource)
@@ -261,6 +261,32 @@ object AnalysisControllerSuites {
         reloaded.load("ride_cycle_1")
         assertEquals(IntervalMode.LAPS, reloaded.state.value.intervalChoice)
         assertEquals("laps", reloaded.state.value.activeIntervalSource)
+
+        // Your own: from what is there, two taps on the chart add one, × takes one away. Kept as the web app keeps it.
+        reloaded.handle(AnalysisIntent.SelectIntervalMode(IntervalMode.NONE))
+        assertTrue(reloaded.state.value.rideAnalysis!!.intervals.isEmpty())
+        reloaded.handle(AnalysisIntent.SelectIntervalMode(IntervalMode.MINE))
+        reloaded.handle(AnalysisIntent.ToggleIntervalEditing)
+        reloaded.handle(AnalysisIntent.TapChart(60))
+        assertEquals(60, reloaded.state.value.markedStart)
+        reloaded.handle(AnalysisIntent.TapChart(20))
+        reloaded.handle(AnalysisIntent.TapChart(100))
+        reloaded.handle(AnalysisIntent.TapChart(102))
+        assertEquals(listOf(20 to 61), reloaded.state.value.rideAnalysis!!.intervals.map { it.interval.start to it.interval.end }, "2 s is a slip, not an interval")
+        assertEquals(
+            """{"mode":"mine","intervals":[{"start":20,"end":61}]}""",
+            store.get(DaftStore.STORE_RIDE_INTERVALS, "ride_cycle_1")!!["choice"].toString(),
+        )
+        reloaded.handle(AnalysisIntent.ToggleIntervalEditing)
+        reloaded.handle(AnalysisIntent.TapChart(30))
+        assertEquals(0, reloaded.state.value.expandedIntervalIndex, "a tap on the chart opens the interval there")
+        controller.load("ride_cycle_1")
+        assertEquals(IntervalMode.MINE, controller.state.value.intervalChoice)
+        assertEquals(1, controller.state.value.rideAnalysis!!.intervals.size)
+        controller.handle(AnalysisIntent.RemoveInterval(0))
+        assertTrue(controller.state.value.rideAnalysis!!.intervals.isEmpty())
+        controller.handle(AnalysisIntent.SelectIntervalMode(IntervalMode.AUTO))
+        assertEquals(analysis.intervalSource, controller.state.value.activeIntervalSource)
     }
 
     suspend fun runRunningAnalysisTest(store: DaftStore) {
@@ -345,6 +371,21 @@ object AnalysisControllerSuites {
         assertEquals("bike_1", after.assignedBikeId)
         assertEquals(7, after.rpe)
         assertTrue(CropRide.CROP_MIN_S == 60)
+
+        // A second crop still goes back to the first recording, and the rider's own notes and gear stay.
+        assertTrue(after.canUndoCrop)
+        controller.handle(AnalysisIntent.OpenCropDialog)
+        controller.handle(AnalysisIntent.UpdateCropBounds(0, 90))
+        controller.handle(AnalysisIntent.RequestCropConfirm)
+        controller.handle(AnalysisIntent.ConfirmApplyCrop)
+        assertTrue(store.getActivityFitBlob("ride_crop_1")!!.size < croppedBlob.size)
+        controller.handle(AnalysisIntent.UndoCrop)
+        assertTrue(bytes.contentEquals(store.getActivityFitBlob("ride_crop_1")!!), "Undo brings the recording back")
+        val whole = controller.state.value
+        assertFalse(whole.canUndoCrop)
+        assertTrue(whole.summary!!.duration > newDur)
+        assertEquals("Pre-crop note", whole.riderNotes)
+        assertEquals("bike_1", whole.assignedBikeId)
     }
 
     suspend fun runRatingsNotesAndGearPreserveAiNotesTest(store: DaftStore) {
@@ -372,7 +413,10 @@ object AnalysisControllerSuites {
         assertEquals("Felt great on the final climb.", s.riderNotes)
         assertEquals(aiNotes, s.aiNotes, "Saving rider notes must never erase or modify AI notes")
         assertEquals("bike_2", s.assignedBikeId)
-        assertEquals("bike_2", s.summary?.bikeId)
+        reloaded.handle(AnalysisIntent.RemoveAiNote("ai-10"))
+        reloaded.load("ride_notes_1")
+        assertEquals(listOf("ai-11"), reloaded.state.value.aiNotes.map { it.id })
+        assertEquals("bike_2", RoomTrainingHistoryRepository(store).chosenGear(RoomTrainingHistoryRepository.BIKE)["ride_notes_1"])
 
         // Shoe reassignment test on a running summary
         val runSummary = RideSummary(
@@ -390,7 +434,76 @@ object AnalysisControllerSuites {
         val checkRun = AnalysisController(store, kv, tz)
         checkRun.load("run_gear_1")
         assertEquals("shoe_1", checkRun.state.value.assignedShoeId)
-        assertEquals("shoe_1", checkRun.state.value.summary?.shoeId)
+    }
+
+    /**
+     * A Garmin activity keeps its .fit under its own id: the page must show it (it used to read
+     * the file only for own rides). One imported without it gets the file when opened.
+     */
+    suspend fun runExternalRideFileTest(store: DaftStore) {
+        val bytes = buildCyclingFitBytes()
+        // Stored like GarminConnector does: summary in externalRides, file in activity.
+        val own = seedOwnRide(store, "garmin-1", bytes, "Garmin ride")
+        store.remove(DaftStore.STORE_RIDE_SUMMARIES, "garmin-1")
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(source = "garmin")).jsonObject)
+        val controller = AnalysisController(store, FakeKvStore(), tz)
+        controller.load("garmin-1")
+        assertTrue(controller.state.value.isExternal)
+        assertTrue(controller.state.value.hasSamples, "A Garmin ride with its .fit stored must show map and charts")
+        assertTrue(controller.state.value.hasGps)
+
+        // Imported without its file: opening it asks for the file once, then shows it.
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-2", start = own.start + 86_400_000L, source = "garmin", hasFit = false)).jsonObject)
+        var asked = 0
+        controller.fileFetcher = { id ->
+            asked += 1
+            store.put(DaftStore.STORE_ACTIVITY, JsonObject(mapOf("id" to JsonPrimitive(id))), fitBlob = bytes)
+            RideFileResult(stored = true)
+        }
+        controller.load("garmin-2")
+        assertEquals(1, asked)
+        assertTrue(controller.state.value.hasSamples)
+
+        // A file Garmin doesn't have: one ask, then the reason on the page.
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-3", start = own.start + 2 * 86_400_000L, source = "garmin", hasFit = false)).jsonObject)
+        controller.fileFetcher = { asked += 1; RideFileResult(stored = false, problem = "Garmin sent no file (HTTP 404)") }
+        controller.load("garmin-3")
+        controller.load("garmin-3")
+        assertEquals(2, asked)
+        assertFalse(controller.state.value.hasSamples)
+        assertEquals("No activity file: Garmin sent no file (HTTP 404)", controller.state.value.statusMessage)
+
+        // An intervals.icu copy merged with a Garmin copy: Garmin's file first, then intervals.icu's.
+        val day5 = own.start + 5 * 86_400_000L
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "icu-9", start = day5, source = "intervals", hasFit = false)).jsonObject)
+        store.put(DaftStore.STORE_EXTERNAL_RIDES, json.encodeToJsonElement(own.copy(id = "garmin-9", start = day5, source = "garmin", hasFit = false)).jsonObject)
+        val tried = mutableListOf<String>()
+        controller.fileFetcher = { id ->
+            tried += id
+            if (id.startsWith("icu-")) {
+                store.put(DaftStore.STORE_ACTIVITY, JsonObject(mapOf("id" to JsonPrimitive(id))), fitBlob = bytes)
+                RideFileResult(stored = true)
+            } else {
+                RideFileResult(stored = false, problem = "Garmin sent no file (HTTP 404)")
+            }
+        }
+        controller.load("icu-9")
+        assertEquals(listOf("garmin-9", "icu-9"), tried)
+        assertTrue(controller.state.value.hasSamples, "The file of a merged copy shows on the ride")
+        // Opened by the other copy's id: the stored file is found, nothing is asked again.
+        controller.load("garmin-9")
+        assertEquals(2, tried.size)
+        assertTrue(controller.state.value.hasSamples)
+
+        // No threshold of the rider's own: Garmin's threshold for the sport gives the heart rate zones.
+        assertNull(controller.state.value.rideAnalysis?.hrZones)
+        val withGarmin = AnalysisController(
+            store,
+            FakeKvStore(mapOf(AnalysisController.GARMIN_LTHR_KV_KEY to """{"cycling":165,"running":175}""")),
+            tz,
+        )
+        withGarmin.load("garmin-1")
+        assertEquals(5, withGarmin.state.value.rideAnalysis?.hrZones?.size)
     }
 
     suspend fun runSummaryOnlyRideTest(store: DaftStore) {

@@ -1,5 +1,6 @@
 package fit.daft.app
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
 import android.app.Application
 import android.content.Intent
 import android.util.Log
@@ -36,20 +37,25 @@ open class DaftApplication : Application() {
         services.notifyLocale = { container.localeController.locale }
         checkLegacyCapacitorData()
         container.appScope.launch {
-            val rider = runCatching { container.boot() }.getOrElse {
-                Log.w(TAG, "boot failed: ${it::class.simpleName}")
-                return@launch
-            }
-            val bg = rider.backgroundSettings.getSettings()
-            runCatching {
-                if (bg.on) DaftBackgroundWorker.schedule(this@DaftApplication, bg.everyH) else DaftBackgroundWorker.cancel(this@DaftApplication)
-            }.onFailure { Log.w(TAG, "background work not scheduled: ${it::class.simpleName}") }
+            runCatching { container.boot() }.onFailure { Log.w(TAG, "boot failed: ${it::class.simpleName}") }
         }
-        // Each rider's reminder at their own time: re-scheduled whenever the active rider changes.
+        services.onBackgroundSettings = {
+            scheduleBackground()
+            scheduleReminder()
+        }
+        // Each rider's own interval and reminder time: planned again whenever the active rider changes.
         container.appScope.launch {
-            container.rider.filterNotNull().collect { scheduleReminder() }
+            container.rider.filterNotNull().collect { services.onBackgroundSettings() }
         }
         connectRideService()
+    }
+
+    /** Plans the background run at the active rider's interval, or takes it off. */
+    private fun scheduleBackground() {
+        val bg = container.rider.value?.backgroundSettings?.getSettings() ?: return
+        runCatching {
+            if (bg.on) DaftBackgroundWorker.schedule(this, bg.everyH) else DaftBackgroundWorker.cancel(this)
+        }.onFailure { Log.w(TAG, "background work not scheduled: ${it::class.simpleName}") }
     }
 
     /** Schedules the active rider's workout reminder at their reminder time (next occurrence). */
@@ -106,6 +112,11 @@ open class DaftApplication : Application() {
 
     private fun startRideService() {
         val intent = Intent(this, RideService::class.java).setAction(RideService.ACTION_START)
+        container.rider.value?.let { rider ->
+            for (k in listOf("title", "channel", "pause", "resume", "lap", "paused")) {
+                intent.putExtra(k, DaftStrings.t("rideSvc.$k", emptyMap(), rider.localeController.locale))
+            }
+        }
         runCatching { ContextCompat.startForegroundService(this, intent) }
             .onFailure { Log.w(TAG, "ride service not started: ${it::class.simpleName}") }
     }

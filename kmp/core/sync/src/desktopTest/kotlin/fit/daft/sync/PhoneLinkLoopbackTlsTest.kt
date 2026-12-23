@@ -240,7 +240,7 @@ class PhoneLinkLoopbackTlsTest {
             grants = grantStore,
         )
 
-        val uri = host.start(port = 0)!!
+        val uri = host.start()!!
         val parsed = PairingV2.parsePairingLinkV2(uri)
 
         val desktopKv = InMemoryVaultKeyValue()
@@ -311,7 +311,7 @@ class PhoneLinkLoopbackTlsTest {
                     CollectedPhoneData(emptyMap(), 0L)
             },
         )
-        val uri = host.start(port = 0)!!
+        val uri = host.start()!!
         val parsed = PairingV2.parsePairingLinkV2(uri)
         val tamperedFp = parsed.fingerprint.copyOf().also { it[0] = (it[0].toInt() xor 0xFF).toByte() }
 

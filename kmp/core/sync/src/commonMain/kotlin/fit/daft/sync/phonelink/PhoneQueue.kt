@@ -30,6 +30,9 @@ data class ConflictNotice(
     val id: String,
     val reason: String, // "conflict" | "deleted" | "invalid" | "restricted"
     val at: Long,
+    /** What it was called, and its day, when known. */
+    val name: String? = null,
+    val day: String? = null,
 )
 
 /**
@@ -71,6 +74,12 @@ class PhoneQueue(
         val list = loadNotices(rider)
         list.add(notice)
         kv.setItem(noticesKey(rider), json.encodeToString(list.takeLast(MAX_NOTICES)))
+        onNotice(notice)
+    }
+
+    /** Tells the rider about a change the phone didn't take. */
+    fun addNotice(rider: String, notice: ConflictNotice) {
+        kv.setItem(noticesKey(rider), json.encodeToString((loadNotices(rider) + notice).takeLast(MAX_NOTICES)))
         onNotice(notice)
     }
 

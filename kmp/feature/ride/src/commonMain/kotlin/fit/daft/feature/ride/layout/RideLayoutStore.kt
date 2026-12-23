@@ -18,16 +18,14 @@ class RideLayoutStore(
     private val _document = MutableStateFlow(loadOrDefault())
     val document: StateFlow<RideLayoutsDocument> = _document.asStateFlow()
 
-    fun screensFor(sizeClass: DaftWindowSizeClass): List<RideScreenConfig> = when (sizeClass) {
-        DaftWindowSizeClass.COMPACT -> _document.value.compact
-        DaftWindowSizeClass.MEDIUM -> _document.value.medium
-        DaftWindowSizeClass.EXPANDED -> _document.value.expanded
-    }
+    /** The screens of [sizeClass]: a run's when [run], else a ride's. */
+    fun screensFor(sizeClass: DaftWindowSizeClass, run: Boolean = false): List<RideScreenConfig> =
+        _document.value.screens(sizeClass, run)
 
-    fun addTile(sizeClass: DaftWindowSizeClass, screenId: String, tileId: String): Boolean {
+    fun addTile(sizeClass: DaftWindowSizeClass, screenId: String, tileId: String, run: Boolean = false): Boolean {
         val def = RideTileCatalog.find(tileId) ?: return false
         var changed = false
-        updateScreens(sizeClass) { screens ->
+        updateScreens(sizeClass, run) { screens ->
             screens.map { screen ->
                 if (screen.id != screenId || screen.tiles.any { it.id == tileId }) {
                     screen
@@ -53,9 +51,9 @@ class RideLayoutStore(
         return changed
     }
 
-    fun removeTile(sizeClass: DaftWindowSizeClass, screenId: String, tileId: String): Boolean {
+    fun removeTile(sizeClass: DaftWindowSizeClass, screenId: String, tileId: String, run: Boolean = false): Boolean {
         var changed = false
-        updateScreens(sizeClass) { screens ->
+        updateScreens(sizeClass, run) { screens ->
             screens.map { screen ->
                 if (screen.id != screenId) {
                     screen
@@ -69,9 +67,9 @@ class RideLayoutStore(
         return changed
     }
 
-    fun moveTile(sizeClass: DaftWindowSizeClass, screenId: String, fromIndex: Int, toIndex: Int): Boolean {
+    fun moveTile(sizeClass: DaftWindowSizeClass, screenId: String, fromIndex: Int, toIndex: Int, run: Boolean = false): Boolean {
         var changed = false
-        updateScreens(sizeClass) { screens ->
+        updateScreens(sizeClass, run) { screens ->
             screens.map { screen ->
                 if (screen.id != screenId) {
                     screen
@@ -96,11 +94,12 @@ class RideLayoutStore(
         size: RideTileSize,
         w: Int? = null,
         h: Int? = null,
+        run: Boolean = false,
     ): Boolean {
         val def = RideTileCatalog.find(tileId) ?: return false
         val safeSize = if (size in def.sizes) size else def.defaultSize
         var changed = false
-        updateScreens(sizeClass) { screens ->
+        updateScreens(sizeClass, run) { screens ->
             screens.map { screen ->
                 if (screen.id != screenId) {
                     screen
@@ -127,8 +126,8 @@ class RideLayoutStore(
         return changed
     }
 
-    fun addScreen(sizeClass: DaftWindowSizeClass, name: String): RideScreenConfig? {
-        val current = screensFor(sizeClass)
+    fun addScreen(sizeClass: DaftWindowSizeClass, name: String = "", run: Boolean = false): RideScreenConfig? {
+        val current = screensFor(sizeClass, run)
         if (current.size >= RideTileCatalog.MAX_SCREENS) return null
         val trimmed = name.trim().take(24).ifEmpty { "Screen ${current.size + 1}" }
         val existingIds = current.map { it.id }.toSet()
@@ -139,15 +138,15 @@ class RideLayoutStore(
             suffix++
         }
         val created = RideScreenConfig(id = candidate, name = trimmed, tiles = emptyList())
-        updateScreens(sizeClass) { it + created }
+        updateScreens(sizeClass, run) { it + created }
         return created
     }
 
-    fun removeScreen(sizeClass: DaftWindowSizeClass, screenId: String): Boolean {
-        val current = screensFor(sizeClass)
+    fun removeScreen(sizeClass: DaftWindowSizeClass, screenId: String, run: Boolean = false): Boolean {
+        val current = screensFor(sizeClass, run)
         if (current.size <= 1) return false
         var changed = false
-        updateScreens(sizeClass) { screens ->
+        updateScreens(sizeClass, run) { screens ->
             val next = screens.filterNot { it.id == screenId }
             changed = next.size != screens.size
             if (next.isEmpty()) screens else next
@@ -155,31 +154,66 @@ class RideLayoutStore(
         return changed
     }
 
-    fun reset(sizeClass: DaftWindowSizeClass? = null) {
-        val next = if (sizeClass == null) {
-            RideTileCatalog.defaultDocument()
-        } else {
-            when (sizeClass) {
-                DaftWindowSizeClass.COMPACT -> _document.value.copy(compact = RideTileCatalog.defaultCompactScreens())
-                DaftWindowSizeClass.MEDIUM -> _document.value.copy(medium = RideTileCatalog.defaultMediumScreens())
-                DaftWindowSizeClass.EXPANDED -> _document.value.copy(expanded = RideTileCatalog.defaultExpandedScreens())
+    fun renameScreen(sizeClass: DaftWindowSizeClass, screenId: String, name: String, run: Boolean = false) {
+        updateScreens(sizeClass, run) { screens -> screens.map { if (it.id == screenId) it.copy(name = name) else it } }
+    }
+
+    /** Moves the screen [by] places to the right (negative: left). */
+    fun moveScreen(sizeClass: DaftWindowSizeClass, screenId: String, by: Int, run: Boolean = false): Boolean {
+        val screens = screensFor(sizeClass, run)
+        val from = screens.indexOfFirst { it.id == screenId }
+        val to = from + by
+        if (from < 0 || to !in screens.indices || by == 0) return false
+        updateScreens(sizeClass, run) { list -> list.toMutableList().apply { add(to, removeAt(from)) } }
+        return true
+    }
+
+    /** Moves a tile to the end of another screen; false when that screen already shows it. */
+    fun moveTileToScreen(sizeClass: DaftWindowSizeClass, screenId: String, tileId: String, targetScreenId: String, run: Boolean = false): Boolean {
+        val screens = screensFor(sizeClass, run)
+        val tile = screens.firstOrNull { it.id == screenId }?.tiles?.firstOrNull { it.id == tileId } ?: return false
+        val target = screens.firstOrNull { it.id == targetScreenId } ?: return false
+        if (target.id == screenId || target.tiles.any { it.id == tileId }) return false
+        updateScreens(sizeClass, run) { list ->
+            list.map { s ->
+                when (s.id) {
+                    screenId -> s.copy(tiles = s.tiles.filterNot { it.id == tileId })
+                    targetScreenId -> s.copy(tiles = s.tiles + tile)
+                    else -> s
+                }
             }
         }
-        persist(next)
+        return true
+    }
+
+    fun reset(sizeClass: DaftWindowSizeClass, run: Boolean = false) {
+        persist(_document.value.with(sizeClass, run, defaults(sizeClass, run)))
     }
 
     private fun updateScreens(
         sizeClass: DaftWindowSizeClass,
+        run: Boolean,
         transform: (List<RideScreenConfig>) -> List<RideScreenConfig>,
     ) {
-        val cur = _document.value
-        val next = when (sizeClass) {
-            DaftWindowSizeClass.COMPACT -> cur.copy(compact = sanitizeScreens(transform(cur.compact), RideTileCatalog.defaultCompactScreens()))
-            DaftWindowSizeClass.MEDIUM -> cur.copy(medium = sanitizeScreens(transform(cur.medium), RideTileCatalog.defaultMediumScreens()))
-            DaftWindowSizeClass.EXPANDED -> cur.copy(expanded = sanitizeScreens(transform(cur.expanded), RideTileCatalog.defaultExpandedScreens()))
-        }
-        persist(next)
+        val next = sanitizeScreens(transform(screensFor(sizeClass, run)), defaults(sizeClass, run), keepEmpty = true)
+        persist(_document.value.with(sizeClass, run, next))
     }
+
+    private fun defaults(sizeClass: DaftWindowSizeClass, run: Boolean): List<RideScreenConfig> =
+        if (run) RideTileCatalog.defaultRunScreens(sizeClass) else RideTileCatalog.defaultScreensFor(sizeClass)
+
+    private fun RideLayoutsDocument.screens(sizeClass: DaftWindowSizeClass, run: Boolean): List<RideScreenConfig> = when (sizeClass) {
+        DaftWindowSizeClass.COMPACT -> if (run) runCompact else compact
+        DaftWindowSizeClass.MEDIUM -> if (run) runMedium else medium
+        DaftWindowSizeClass.EXPANDED -> if (run) runExpanded else expanded
+    } ?: defaults(sizeClass, run)
+
+    private fun RideLayoutsDocument.with(sizeClass: DaftWindowSizeClass, run: Boolean, screens: List<RideScreenConfig>): RideLayoutsDocument =
+        when (sizeClass) {
+            DaftWindowSizeClass.COMPACT -> if (run) copy(runCompact = screens) else copy(compact = screens)
+            DaftWindowSizeClass.MEDIUM -> if (run) copy(runMedium = screens) else copy(medium = screens)
+            DaftWindowSizeClass.EXPANDED -> if (run) copy(runExpanded = screens) else copy(expanded = screens)
+        }
 
     private fun persist(doc: RideLayoutsDocument) {
         _document.value = doc
@@ -189,19 +223,18 @@ class RideLayoutStore(
     private fun loadOrDefault(): RideLayoutsDocument {
         val raw = kvStore.getString(STORAGE_KEY) ?: return RideTileCatalog.defaultDocument()
         return runCatching {
-            val decoded = json.decodeFromString(RideLayoutsDocument.serializer(), raw)
-            RideLayoutsDocument(
-                version = RideTileCatalog.LAYOUT_VERSION,
-                compact = sanitizeScreens(decoded.compact, RideTileCatalog.defaultCompactScreens()),
-                medium = sanitizeScreens(decoded.medium, RideTileCatalog.defaultMediumScreens()),
-                expanded = sanitizeScreens(decoded.expanded, RideTileCatalog.defaultExpandedScreens()),
-            )
+            var doc = json.decodeFromString(RideLayoutsDocument.serializer(), raw).copy(version = RideTileCatalog.LAYOUT_VERSION)
+            for (sizeClass in DaftWindowSizeClass.entries) for (run in listOf(false, true)) {
+                doc = doc.with(sizeClass, run, sanitizeScreens(doc.screens(sizeClass, run), defaults(sizeClass, run)))
+            }
+            doc
         }.getOrElse { RideTileCatalog.defaultDocument() }
     }
 
     private fun sanitizeScreens(
         screens: List<RideScreenConfig>,
         fallback: List<RideScreenConfig>,
+        keepEmpty: Boolean = false,
     ): List<RideScreenConfig> {
         if (screens.isEmpty()) return fallback
         val ids = HashSet<String>()
@@ -223,7 +256,7 @@ class RideLayoutStore(
             RideScreenConfig(id = id, name = name, tiles = tiles)
         }
         val hadAnyTiles = screens.any { it.tiles.isNotEmpty() }
-        return if (hadAnyTiles && cleaned.all { it.tiles.isEmpty() }) fallback else cleaned
+        return if (!keepEmpty && hadAnyTiles && cleaned.all { it.tiles.isEmpty() }) fallback else cleaned
     }
 
     companion object {

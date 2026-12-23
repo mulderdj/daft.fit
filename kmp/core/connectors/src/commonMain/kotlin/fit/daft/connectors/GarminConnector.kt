@@ -1,11 +1,12 @@
 package fit.daft.connectors
 
+import kotlin.math.ceil
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
 import fit.daft.fit.FitCrc
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.vault.ConnectorVault
-import fit.daft.training.fit.FitRecords
+import fit.daft.training.fit.FileSummary
 import fit.daft.training.history.Summary
 import fit.daft.training.model.RideSummary
 import fit.daft.training.model.WellnessDay
@@ -17,7 +18,9 @@ import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.delay
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
+import kotlinx.datetime.minus
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
@@ -35,7 +38,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.math.floor
 import kotlin.math.round
 
 class GarminConnectorError(
@@ -63,11 +65,22 @@ data class GarminStatus(
     val lastError: String?,
 )
 
+data class GarminHistory(
+    val range: String?,
+    val from: String?,
+    val done: Boolean,
+    val activitiesOldest: String,
+    val healthOldest: String,
+)
+
 data class GarminSyncResult(
     val activitiesImported: Int,
     val activitiesSkipped: Int,
     val fitFilesImported: Int,
     val wellnessDaysSaved: Int,
+    /** Activities whose .fit could not be read this sync (no map or charts for them), and why. */
+    val fitFilesMissing: Int = 0,
+    val fitProblem: String? = null,
 )
 
 /**
@@ -261,6 +274,15 @@ object GarminMappers {
         )
     }
 
+    /** Threshold heart rate per sport from heartRateZones/v2 (the sport's own, else DEFAULT), as the web app. */
+    fun thresholdsFrom(zones: JsonElement?): Pair<Int?, Int?> {
+        val list = listOf(zones, "data")
+        fun of(sport: String) = firstNum(list.firstOrNull { str(it["sport"])?.uppercase() == sport }?.get("lactateThresholdHeartRateUsed"))
+            ?.takeIf { it in 80.0..230.0 }?.let { kotlin.math.round(it).toInt() }
+        val def = of("DEFAULT")
+        return (of("CYCLING") ?: def) to (of("RUNNING") ?: def)
+    }
+
     private fun listOf(res: JsonElement?, vararg keys: String): List<JsonObject> {
         if (res is JsonArray) return res.mapNotNull { it as? JsonObject }
         val obj = res as? JsonObject ?: return emptyList()
@@ -292,7 +314,10 @@ object GarminMappers {
         for (h in listOf(hrv, "hrvSummaries", "data")) {
             val day = dayOf(h["calendarDate"]) ?: dayOf(h["date"])
             val v = firstNum(h["lastNightAvg"], h["lastNight"], h["hrv"])
-            if (v != null) edit(day) { it.copy(hrv = v) }
+            val baseline = h["baseline"] as? JsonObject
+            val low = firstNum(baseline?.get("balancedLow"))
+            val high = firstNum(baseline?.get("balancedUpper"), baseline?.get("balancedHigh"))
+            if (v != null) edit(day) { it.copy(hrv = v, hrvBaselineLow = low, hrvBaselineHigh = high) }
         }
         for (d in listOf(daily, "data", "dailySummaries")) {
             val day = dayOf(d["calendarDate"]) ?: dayOf(d["date"])
@@ -387,8 +412,9 @@ object GarminMappers {
         val lastSyncAt = num(meta?.get("lastSyncAt"))?.toLong()
         val lastError = str(meta?.get("lastError"))
         val daysRemaining = expiresOn?.let {
-            val expMs = LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
-            floor((expMs - nowMs).toDouble() / DAY_MS.toDouble()).toInt()
+            // The key works through its last day, as the web app counts.
+            val expMs = LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() + DAY_MS - 1000L
+            ceil((expMs - nowMs).toDouble() / DAY_MS.toDouble()).toInt()
         }
         return when {
             revoked -> GarminStatus("revoked", false, daysRemaining, expiresOn, null, lastSyncAt, lastError ?: REVOKED_MESSAGE)
@@ -417,6 +443,10 @@ class GarminConnector(
     private val json: Json = GarminMappers.json,
 ) {
     private val base = baseUrl.trimEnd('/')
+    private val files = ActivityFiles(store)
+    /** The rider's FTP and weight on a day, which files are read with; the `ftp` and `weight` passed in without it. */
+    var profileOn: ((String) -> FileSummary.Profile)? = null
+    private var lastOptionalStatus: Int = 0
 
     suspend fun connect(apiKey: String, expiresOn: String? = null): GarminStatus {
         val trimmed = apiKey.trim()
@@ -555,51 +585,64 @@ class GarminConnector(
                     getBearer(force = true)
                     continue
                 }
-                if (optional) return null
+                if (optional) { lastOptionalStatus = code; return null }
                 throw GarminConnectorError("Garmin refused request ($code).", status = code)
             }
             if (code !in 200..299) {
-                if (optional) return null
+                if (optional) { lastOptionalStatus = code; return null }
                 throw GarminConnectorError("Garmin answered $code.", status = code)
             }
             return response
         }
     }
 
+    /** Downloads one activity's file: a `.zip` or raw `.fit`, unpacked via [ZipExtractor], its checksum verified. */
+    private suspend fun downloadFit(rideId: String): ActivityFiles.Download {
+        lastOptionalStatus = 0
+        val payload = try {
+            getBytes("/download-service/files/activity/${encodePathSegment(rideId.removePrefix("garmin-"))}", optional = true)
+        } catch (e: GarminConnectorError) {
+            if (e.rateLimited && e.retryAfterMs > 0L) {
+                vault.updateMeta(SERVICE, buildJsonObject { put("rateLimitedUntil", now() + e.retryAfterMs) })
+            }
+            return ActivityFiles.Download(null, if (e.rateLimited) "Garmin asks to wait a while (rate limit)" else e.message, stop = true)
+        } ?: return ActivityFiles.Download(null, "Garmin sent no file (HTTP $lastOptionalStatus)", none = lastOptionalStatus == 404)
+        val fitBytes = runCatching { ZipExtractor.extractFitPayload(payload, maxBytes = maxFitBytes) }
+            .getOrElse { e -> return ActivityFiles.Download(null, "could not unpack the file (${e.message})", none = true) }
+            ?: return ActivityFiles.Download(null, "no .fit inside the download (${payload.size} bytes)", none = true)
+        if (!FitCrc.checkIntegrity(fitBytes)) return ActivityFiles.Download(null, "the .fit checksum failed", none = true)
+        return ActivityFiles.Download(fitBytes)
+    }
+
+    private fun profile(ftp: Double, weight: Double): (String) -> FileSummary.Profile =
+        profileOn ?: { FileSummary.Profile(ftp, weight) }
+
     /**
-     * Downloads a Garmin activity `.zip` or raw `.fit`, extracts safely via [ZipExtractor],
-     * verifies the FIT CRC, decodes samples via [FitRecords], and computes a DAFT.fit [RideSummary].
+     * The .fit of one Garmin activity the rider opened, when it was imported without it
+     * (the Capacitor app's ensureGarminFile). First: stored or not; second: why not.
      */
-    suspend fun downloadAndDecodeFit(
-        activityId: String,
-        baseSummary: RideSummary,
+    suspend fun fetchActivityFile(rideId: String, ftp: Double = 200.0, weight: Double = 75.0): Pair<Boolean, String?> {
+        if (!rideId.startsWith("garmin-")) return false to null
+        if (!status().connected) return false to "Garmin is not connected"
+        val existing = files.row(rideId) ?: return false to null
+        val got = downloadFit(rideId)
+        val problem = if (got.bytes == null) got.problem else files.keep(existing, got.bytes, profile(ftp, weight))
+        return (got.bytes != null && problem == null) to problem
+    }
+
+    /** The .fit files still missing, also of activities imported earlier. */
+    suspend fun downloadMissingFiles(
+        max: Int = Int.MAX_VALUE,
         ftp: Double = 200.0,
         weight: Double = 75.0,
-    ): Pair<ByteArray, RideSummary>? {
-        val payload = getBytes("/download-service/files/activity/${encodePathSegment(activityId)}", optional = true)
-            ?: return null
-        val fitBytes = ZipExtractor.extractFitPayload(payload, maxBytes = maxFitBytes) ?: return null
-        if (!FitCrc.checkIntegrity(fitBytes)) return null
-        val samplesOut = FitRecords.fitToSamples(fitBytes)
-        if (samplesOut.samples.isEmpty()) return null
-        val summary = Summary.rideSummary(
-            samples = samplesOut.samples,
-            id = baseSummary.id,
-            start = samplesOut.start ?: baseSummary.start,
-            name = baseSummary.name,
-            workoutId = baseSummary.workoutId,
-            ftp = ftp.takeIf { it > 0.0 } ?: samplesOut.ftp ?: baseSummary.ftp ?: 200.0,
-            weight = weight.takeIf { it > 0.0 } ?: baseSummary.weight ?: 75.0,
-            distance = samplesOut.distance ?: baseSummary.distance,
-            sport = baseSummary.sport,
-            subSport = baseSummary.subSport,
-        ).copy(
-            source = "garmin",
-            hasFit = true,
-            day = baseSummary.day,
-            notes = baseSummary.notes,
-        )
-        return fitBytes to summary
+        onBatch: suspend () -> Unit = {},
+    ): FilesResult = files.downloadMissing(SERVICE, max, profile(ftp, weight), sleep ?: { delay(it) }, onBatch) { downloadFit(it.id) }
+
+    /** The first time a year of activities and 90 days of health, then from the newest ones here with a small overlap. */
+    suspend fun syncFrom(today: String): SyncFrom {
+        val m = vault.getMeta(SERVICE)
+        val backfilled = (m?.get("activitiesBackfilled") as? JsonPrimitive)?.contentOrNull == "true"
+        return syncFrom(store, SERVICE, today, backfilled)
     }
 
     suspend fun sync(
@@ -609,17 +652,29 @@ class GarminConnector(
         fetchFitFiles: Boolean = true,
         ftp: Double = 200.0,
         weight: Double = 75.0,
+        includeWellness: Boolean = true,
+        maxFitFiles: Int = Int.MAX_VALUE,
+        healthFromDay: String = fromDay,
     ): GarminSyncResult {
-        val ignored = store.read(DaftStore.STORE_IGNORED_EXTERNAL_IDS)
-            .mapNotNull { GarminMappers.str(it["id"]) }
-            .toSet()
+        val ignored = files.ignoredIds()
 
         var activitiesImported = 0
         var activitiesSkipped = 0
-        var fitFilesImported = 0
         var wellnessSaved = 0
 
         try {
+            // 0. Threshold heart rate per sport: heart rate zones on rides without a threshold of the rider's own.
+            val (lthrCycling, lthrRunning) = GarminMappers.thresholdsFrom(getJson("/biometric-service/heartRateZones/v2", optional = true))
+            if (lthrCycling != null || lthrRunning != null) {
+                store.kvPut(
+                    GARMIN_LTHR_KV_KEY,
+                    buildJsonObject {
+                        lthrCycling?.let { put("cycling", it) }
+                        lthrRunning?.let { put("running", it) }
+                    }.toString(),
+                )
+            }
+
             // 1. Activities
             var start = 0
             for (page in 0 until 50) {
@@ -633,40 +688,22 @@ class GarminConnector(
                 }
                 for (raw in list) {
                     val baseSummary = GarminMappers.activityToSummary(raw) ?: continue
-                    val rawId = baseSummary.id.removePrefix("garmin-")
-                    if (baseSummary.id in ignored || rawId in ignored) {
+                    if (baseSummary.id in ignored || baseSummary.id.removePrefix("garmin-") in ignored) {
                         activitiesSkipped += 1
                         continue
                     }
-                    val existing = store.get(DaftStore.STORE_EXTERNAL_RIDES, baseSummary.id)?.let {
-                        runCatching { json.decodeFromJsonElement(RideSummary.serializer(), it) }.getOrNull()
-                    }
-                    var toStore = if (existing?.hasFit == true) {
-                        existing.copy(name = baseSummary.name, notes = existing.notes ?: baseSummary.notes)
-                    } else {
-                        baseSummary.copy(
-                            notes = existing?.notes ?: baseSummary.notes,
-                            workoutId = existing?.workoutId ?: baseSummary.workoutId,
-                        )
-                    }
-                    if (fetchFitFiles && toStore.hasFit != true) {
-                        val decodedPair = downloadAndDecodeFit(rawId, toStore, ftp = ftp, weight = weight)
-                        if (decodedPair != null) {
-                            val (fitBytes, enriched) = decodedPair
-                            val activityRecord = buildJsonObject {
-                                put("id", enriched.id)
-                                put("start", enriched.start)
-                                put("day", enriched.day)
-                                put("source", "garmin")
-                            }
-                            store.put(DaftStore.STORE_ACTIVITY, activityRecord, fitBlob = fitBytes)
-                            toStore = enriched
-                            fitFilesImported += 1
-                        }
-                    }
-                    store.put(
-                        DaftStore.STORE_EXTERNAL_RIDES,
-                        json.encodeToJsonElement(RideSummary.serializer(), toStore).jsonObject,
+                    val existing = files.row(baseSummary.id)
+                    // figures read from the activity's own file stay; its name may change at Garmin
+                    files.save(
+                        if (existing?.hasFit == true) {
+                            existing.copy(name = baseSummary.name, notes = existing.notes ?: baseSummary.notes)
+                        } else {
+                            baseSummary.copy(
+                                notes = existing?.notes ?: baseSummary.notes,
+                                workoutId = existing?.workoutId ?: baseSummary.workoutId,
+                                fitStatus = existing?.fitStatus,
+                            )
+                        },
                     )
                     activitiesImported += 1
                 }
@@ -675,26 +712,8 @@ class GarminConnector(
             }
 
             // 2. Wellness windows (precedence: manual > garmin > intervals)
-            for ((a, b) in GarminMappers.buildDateWindows(fromDay, toDay)) {
-                val q = "startDate=$a&endDate=$b"
-                val daysMap = GarminMappers.wellnessFrom(
-                    rider = rider,
-                    hrv = getJson("/hrv-service/hrv/daily/$a/$b", optional = true),
-                    daily = getJson("/usersummary-service/v2/dailysummaries?$q", optional = true),
-                    sleep = getJson("/sleep-service/sleep/dailySleepSummariesByDate?$q", optional = true),
-                    bodyBattery = getJson("/wellness-service/wellness/bodyBattery/reports/daily?$q", optional = true),
-                    stress = getJson("/usersummary-service/stats/stress/daily/$a/$b", optional = true),
-                    spo2 = getJson("/wellness-service/wellness/dailySpo2/$a/$b", optional = true),
-                    weight = getJson("/weight-service/weight/range/$a/$b?includeAll=true", optional = true),
-                    vo2 = getJson("/metrics-service/metrics/maxmet/daily/$a/$b", optional = true),
-                )
-                val saved = wellnessStore.upsertBatch(
-                    rider = rider,
-                    source = "garmin",
-                    days = daysMap.values,
-                    now = now(),
-                )
-                wellnessSaved += saved.size
+            if (includeWellness) {
+                for ((a, b) in GarminMappers.buildDateWindows(healthFromDay, toDay)) wellnessSaved += wellnessWindow(rider, a, b)
             }
 
             vault.updateMeta(
@@ -718,12 +737,129 @@ class GarminConnector(
             throw e
         }
 
+        // 3. The .fit files still missing: what came in so far counts, whatever happens to them.
+        val got = if (fetchFitFiles) downloadMissingFiles(maxFitFiles, ftp, weight) else FilesResult()
         return GarminSyncResult(
             activitiesImported = activitiesImported,
             activitiesSkipped = activitiesSkipped,
-            fitFilesImported = fitFilesImported,
+            fitFilesImported = got.stored,
             wellnessDaysSaved = wellnessSaved,
+            fitFilesMissing = got.missing,
+            fitProblem = got.problem,
         )
+    }
+
+    /** Health data for one date window; returns how many days were saved. */
+    private suspend fun wellnessWindow(rider: String, a: String, b: String): Int {
+        val q = "startDate=$a&endDate=$b"
+        val daysMap = GarminMappers.wellnessFrom(
+            rider = rider,
+            hrv = getJson("/hrv-service/hrv/daily/$a/$b", optional = true),
+            daily = getJson("/usersummary-service/v2/dailysummaries?$q", optional = true),
+            sleep = getJson("/sleep-service/sleep/dailySleepSummariesByDate?$q", optional = true),
+            bodyBattery = getJson("/wellness-service/wellness/bodyBattery/reports/daily?$q", optional = true),
+            stress = getJson("/usersummary-service/stats/stress/daily/$a/$b", optional = true),
+            spo2 = getJson("/wellness-service/wellness/dailySpo2/$a/$b", optional = true),
+            weight = getJson("/weight-service/weight/range/$a/$b?includeAll=true", optional = true),
+            vo2 = getJson("/metrics-service/metrics/maxmet/daily/$a/$b", optional = true),
+        )
+        val saved = wellnessStore.upsertBatch(
+            rider = rider,
+            source = "garmin",
+            days = daysMap.values,
+            now = now(),
+        )
+        return saved.size
+    }
+
+    /** How far back the rider asked Garmin history to go, and how far it got. */
+    fun history(defaultOldest: String): GarminHistory {
+        val m = vault.getMeta(SERVICE)
+        fun str(k: String) = (m?.get(k) as? JsonPrimitive)?.contentOrNull
+        return GarminHistory(
+            range = str("historyRange"),
+            from = str("historyFrom"),
+            done = str("historyDone") == "true",
+            activitiesOldest = str("actOldest") ?: defaultOldest,
+            healthOldest = str("healthOldest") ?: defaultOldest,
+        )
+    }
+
+    /** Records how far back a regular sync reached, so history knows where to continue from; the next sync asks only for what is new. */
+    fun noteSyncedFrom(day: String, healthDay: String = day) {
+        val m = vault.getMeta(SERVICE)
+        fun str(k: String) = (m?.get(k) as? JsonPrimitive)?.contentOrNull
+        vault.updateMeta(
+            SERVICE,
+            buildJsonObject {
+                if (str("actOldest").let { it == null || it > day }) put("actOldest", day)
+                if (str("healthOldest").let { it == null || it > healthDay }) put("healthOldest", healthDay)
+                put("activitiesBackfilled", true)
+            },
+        )
+    }
+
+    /** Starts (or restarts) getting older history: `3m`, `6m`, `1y`, `2y` or `all`. */
+    fun setHistory(range: String, today: String) {
+        require(range in HISTORY_RANGES) { "Unknown history range" }
+        val days = HISTORY_RANGES.getValue(range)
+        val from = if (days == null) HISTORY_ALL_FROM else LocalDate.parse(today).minus(days, DateTimeUnit.DAY).toString()
+        vault.updateMeta(
+            SERVICE,
+            buildJsonObject {
+                put("historyRange", range)
+                put("historyFrom", from)
+                put("historyAll", days == null)
+                put("historyDone", false)
+                put("historyEmpty", 0)
+            },
+        )
+    }
+
+    /**
+     * One step of the history the rider asked for: activities back to that day at once, then health
+     * data a few 28-day windows at a time going back, with a pause between them so Garmin doesn't
+     * rate-limit the app. The rest continues with the next sync, the files with [downloadMissingFiles].
+     */
+    suspend fun backfillHistory(
+        rider: String,
+        defaultOldest: String,
+        manual: Boolean,
+    ): GarminSyncResult {
+        val m = vault.getMeta(SERVICE) ?: return GarminSyncResult(0, 0, 0, 0)
+        fun str(k: String) = (m[k] as? JsonPrimitive)?.contentOrNull
+        val from = str("historyFrom") ?: return GarminSyncResult(0, 0, 0, 0)
+        if (str("historyDone") == "true") return GarminSyncResult(0, 0, 0, 0)
+        val all = str("historyAll") == "true"
+        var activities = 0
+        var skipped = 0
+        val actOldest = str("actOldest") ?: defaultOldest
+        if (actOldest > from) {
+            val r = sync(rider, fromDay = from, toDay = actOldest, fetchFitFiles = false, includeWellness = false)
+            activities = r.activitiesImported
+            skipped = r.activitiesSkipped
+            vault.updateMeta(SERVICE, buildJsonObject { put("actOldest", from) })
+        }
+        var oldest = str("healthOldest") ?: defaultOldest
+        var empty = str("historyEmpty")?.toIntOrNull() ?: 0
+        var health = 0
+        val max = if (manual) HISTORY_WINDOWS_MANUAL else HISTORY_WINDOWS
+        var i = 0
+        while (i < max && oldest > from && !(all && empty >= HISTORY_EMPTY_STOP)) {
+            if (i > 0) (sleep ?: { ms -> delay(ms) })(HISTORY_PAUSE_MS)
+            val end = LocalDate.parse(oldest).minus(1, DateTimeUnit.DAY)
+            val start = maxOf(LocalDate.parse(from), end.minus(WINDOW_DAYS_HISTORY - 1, DateTimeUnit.DAY))
+            val saved = wellnessWindow(rider, start.toString(), end.toString())
+            health += saved
+            empty = if (saved > 0) 0 else empty + 1
+            oldest = start.toString()
+            vault.updateMeta(SERVICE, buildJsonObject { put("healthOldest", oldest); put("historyEmpty", empty) })
+            i++
+        }
+        if (oldest <= from || (all && empty >= HISTORY_EMPTY_STOP)) {
+            vault.updateMeta(SERVICE, buildJsonObject { put("historyDone", true) })
+        }
+        return GarminSyncResult(activities, skipped, 0, health)
     }
 
     private fun encodePathSegment(raw: String): String =
@@ -744,6 +880,18 @@ class GarminConnector(
 
     companion object {
         const val SERVICE: String = "garmin"
+        /** Garmin's threshold heart rate, JSON {"cycling":bpm,"running":bpm}; the rider's own setting wins. */
+        const val GARMIN_LTHR_KV_KEY: String = "daft.rider.garminLthr"
+        /** Days back per history range (null = everything since [HISTORY_ALL_FROM]); same as the Capacitor app. */
+        val HISTORY_RANGES: Map<String, Int?> = linkedMapOf("3m" to 91, "6m" to 182, "1y" to 365, "2y" to 730, "all" to null)
+        const val HISTORY_ALL_FROM: String = "2000-01-01"
+        /** .fit files per sync the rider didn't ask for; Sync now gets them all. */
+        const val FILES_BACKGROUND = 25
+        private const val HISTORY_WINDOWS = 3
+        private const val HISTORY_WINDOWS_MANUAL = 6
+        private const val HISTORY_EMPTY_STOP = 4
+        private const val HISTORY_PAUSE_MS = 1500L
+        private const val WINDOW_DAYS_HISTORY = 28
         private const val HEX = "0123456789ABCDEF"
     }
 }

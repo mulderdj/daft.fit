@@ -56,6 +56,10 @@ data class DevicesUiState(
     val powerMatchEligible: Boolean = false,
     val powerMatchStatusText: String = "Connect trainer and separate power meter",
     val dropoutRoles: List<SensorRole> = emptyList(),
+    /** What each connected sensor gives: its last value, by measurement and by the sensor's identifier. */
+    val provided: Map<String, Map<String, Double>> = emptyMap(),
+    /** The sensor that counts for each measurement. */
+    val sources: Map<String, String> = emptyMap(),
     val spinDown: SpinDownUiState = SpinDownUiState(),
     val showSpinDownDialog: Boolean = false,
     val errorMessage: String? = null,

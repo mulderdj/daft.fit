@@ -56,6 +56,9 @@ data class DaftNavDestination(
  * - `COMPACT` (`< 600 dp`, phone portrait): flat bottom bar.
  * - `MEDIUM` (`600..839 dp`, phone landscape / handlebar / tablet): narrow icon rail.
  * - `EXPANDED` (`>= 840 dp`, desktop): labelled side rail.
+ *
+ * [pinnedBottom] destinations sit at the bottom of the rail (Settings, as in the Capacitor app); they
+ * are not in the phone bottom bar, where they are reached from the page itself.
  */
 @Composable
 fun DaftNavigationShell(
@@ -65,6 +68,11 @@ fun DaftNavigationShell(
     modifier: Modifier = Modifier,
     forcedSizeClass: DaftWindowSizeClass? = null,
     headerContent: (@Composable () -> Unit)? = null,
+    pinnedBottom: List<DaftNavDestination> = emptyList(),
+    /** Full screen: the page alone, without the bar or rail. */
+    hideNavigation: Boolean = false,
+    /** Between the page and the bottom edge or bar. */
+    belowContent: @Composable () -> Unit = {},
     content: @Composable (DaftWindowSizeClass) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
@@ -76,7 +84,8 @@ fun DaftNavigationShell(
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         content(sizeClass)
                     }
-                    CompactBottomBar(
+                    belowContent()
+                    if (!hideNavigation) CompactBottomBar(
                         destinations = destinations,
                         selectedId = selectedId,
                         onSelect = onSelect,
@@ -86,30 +95,34 @@ fun DaftNavigationShell(
 
             DaftWindowSizeClass.MEDIUM -> {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    NavigationRail(
+                    if (!hideNavigation) NavigationRail(
                         destinations = destinations,
                         selectedId = selectedId,
                         onSelect = onSelect,
                         expanded = false,
                         headerContent = headerContent,
+                        pinnedBottom = pinnedBottom,
                     )
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        content(sizeClass)
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) { content(sizeClass) }
+                        belowContent()
                     }
                 }
             }
 
             DaftWindowSizeClass.EXPANDED -> {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    NavigationRail(
+                    if (!hideNavigation) NavigationRail(
                         destinations = destinations,
                         selectedId = selectedId,
                         onSelect = onSelect,
                         expanded = true,
                         headerContent = headerContent,
+                        pinnedBottom = pinnedBottom,
                     )
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        content(sizeClass)
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) { content(sizeClass) }
+                        belowContent()
                     }
                 }
             }
@@ -182,6 +195,7 @@ private fun NavigationRail(
     onSelect: (String) -> Unit,
     expanded: Boolean,
     headerContent: (@Composable () -> Unit)?,
+    pinnedBottom: List<DaftNavDestination>,
 ) {
     val colors = DaftThemeTokens.colors
     val railWidth = if (expanded) 208.dp else 72.dp
@@ -198,42 +212,49 @@ private fun NavigationRail(
                     headerContent()
                 }
             }
-            destinations.forEach { dest ->
-                val selected = dest.id == selectedId
-                val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-                val bg = if (selected) colors.band else Color.Transparent
-                val fg = if (selected) colors.accent else colors.muted
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(shape)
-                        .background(bg, shape)
-                        .then(if (selected) Modifier.border(1.dp, colors.accent.copy(alpha = 0.5f), shape) else Modifier)
-                        .clickable { onSelect(dest.id) }
-                        .padding(horizontal = if (expanded) 12.dp else 0.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = dest.icon,
-                        contentDescription = dest.label,
-                        tint = fg,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    if (expanded) {
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = dest.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) colors.ink else colors.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+            destinations.forEach { dest -> RailItem(dest, dest.id == selectedId, expanded, onSelect) }
+            if (pinnedBottom.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
+                pinnedBottom.forEach { dest -> RailItem(dest, dest.id == selectedId, expanded, onSelect) }
             }
         }
         Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(colors.line))
+    }
+}
+
+@Composable
+private fun RailItem(dest: DaftNavDestination, selected: Boolean, expanded: Boolean, onSelect: (String) -> Unit) {
+    val colors = DaftThemeTokens.colors
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val bg = if (selected) colors.band else Color.Transparent
+    val fg = if (selected) colors.accent else colors.muted
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(shape)
+            .background(bg, shape)
+            .then(if (selected) Modifier.border(1.dp, colors.accent.copy(alpha = 0.5f), shape) else Modifier)
+            .clickable { onSelect(dest.id) }
+            .padding(horizontal = if (expanded) 12.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = dest.icon,
+            contentDescription = dest.label,
+            tint = fg,
+            modifier = Modifier.size(22.dp),
+        )
+        if (expanded) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = dest.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) colors.ink else colors.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

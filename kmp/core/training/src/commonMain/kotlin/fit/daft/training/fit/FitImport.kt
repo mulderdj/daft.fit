@@ -16,7 +16,10 @@ object FitImport {
         val added: List<String> = emptyList(),
         val skipped: List<String> = emptyList(),
         val unreadable: List<String> = emptyList(),
-    )
+    ) {
+        operator fun plus(other: ImportResult): ImportResult =
+            ImportResult(added + other.added, skipped + other.skipped, unreadable + other.unreadable)
+    }
 
     fun baseName(fileName: String): String =
         fileName.replace(EXT_REGEX, "").ifEmpty { "Imported ride" }
@@ -34,12 +37,13 @@ object FitImport {
     fun isDuplicateStart(startMs: Long, existingStarts: Collection<Long>): Boolean =
         existingStarts.any { kotlin.math.abs(it - startMs) < SAME_START_MS }
 
-    fun importMessage(result: ImportResult): String {
+    /** What the import did; [text] gives the rider's language. */
+    fun importMessage(result: ImportResult, text: (String, Map<String, Any?>) -> String = { key, params -> TrainingStrings.get(key, params) }): String {
         fun plural(n: Int, one: String, many: String): String =
-            if (n == 1) TrainingStrings.get(one) else TrainingStrings.get(many, mapOf("n" to n))
+            if (n == 1) text(one, emptyMap()) else text(many, mapOf("n" to n))
 
         if (result.added.isEmpty() && result.skipped.isEmpty() && result.unreadable.isEmpty()) {
-            return TrainingStrings.get("imp.none")
+            return text("imp.none", emptyMap())
         }
         val parts = ArrayList<String>()
         if (result.added.isNotEmpty()) {
@@ -55,7 +59,7 @@ object FitImport {
             )
         }
         if (result.unreadable.isNotEmpty()) {
-            parts.add(TrainingStrings.get("imp.unreadable", mapOf("files" to result.unreadable.joinToString(", "))))
+            parts.add(text("imp.unreadable", mapOf("files" to result.unreadable.joinToString(", "))))
         }
         return parts.joinToString(" ")
     }

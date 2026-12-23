@@ -147,18 +147,29 @@ object MapProjection {
         return 2.0 * EARTH_RADIUS_M * atan2(sqrt(h), sqrt((1.0 - h).coerceAtLeast(0.0)))
     }
 
-    /** Estimates a Web-Mercator zoom level fitting [bounds] inside `[widthPx, heightPx]`. */
-    fun estimateZoomLevel(bounds: RouteBounds, widthPx: Float, heightPx: Float, paddingPx: Float = 48f): Double {
+    /**
+     * Estimates a Web-Mercator zoom level fitting [bounds] inside `[widthPx, heightPx]`, for a world of
+     * `tileSize * 2^zoom` units. MapLibre counts 512-unit tiles in dp: see [mapLibreFitZoom].
+     */
+    fun estimateZoomLevel(bounds: RouteBounds, widthPx: Float, heightPx: Float, paddingPx: Float = 48f, tileSize: Double = 256.0): Double {
         val nw = latLonToMercator(bounds.maxLat, bounds.minLon)
         val se = latLonToMercator(bounds.minLat, bounds.maxLon)
         val spanX = kotlin.math.abs(se.x - nw.x).takeIf { it > 1e-6 } ?: 0.0005
         val spanY = kotlin.math.abs(se.y - nw.y).takeIf { it > 1e-6 } ?: 0.0005
         val availW = (widthPx - paddingPx * 2f).coerceAtLeast(64f).toDouble()
         val availH = (heightPx - paddingPx * 2f).coerceAtLeast(64f).toDouble()
-        val zoomX = kotlin.math.log2(availW / (256.0 * spanX))
-        val zoomY = kotlin.math.log2(availH / (256.0 * spanY))
+        val zoomX = kotlin.math.log2(availW / (tileSize * spanX))
+        val zoomY = kotlin.math.log2(availH / (tileSize * spanY))
         return minOf(zoomX, zoomY).coerceIn(1.0, 17.5)
     }
+
+    /** MapLibre's zoom fitting [bounds] in a map of `[widthDp, heightDp]`: 512 dp tiles, 24 dp margin. */
+    fun mapLibreFitZoom(bounds: RouteBounds, widthDp: Float, heightDp: Float): Double =
+        estimateZoomLevel(bounds, widthDp, heightDp, paddingPx = 24f, tileSize = 512.0)
+
+    /** How many dp [meters] take on a MapLibre map at [zoom] (512 dp tiles). */
+    fun metersToDp(meters: Double, latitude: Double, zoom: Double): Double =
+        meters * 512.0 * 2.0.pow(zoom) / (40_075_016.686 * cos(latitude.coerceIn(-85.0, 85.0) * PI / 180.0))
 
     /** Picks a crisp metric scale bar length (`1`, `2`, `5` × `10^n`) fitting inside [maxWidthPx]. */
     fun niceScaleBarMeters(metersPerPixel: Double, maxWidthPx: Float = 120f): Pair<Double, Float> {
@@ -193,3 +204,6 @@ object MapProjection {
         return SegmentHandleState(s, e)
     }
 }
+
+internal const val CORRIDOR_ARGB = 0xFF4FA3FF
+internal const val CORRIDOR_ALPHA = 0.35f

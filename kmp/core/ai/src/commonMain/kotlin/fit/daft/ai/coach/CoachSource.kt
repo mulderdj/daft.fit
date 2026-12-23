@@ -8,6 +8,7 @@ import fit.daft.training.model.RideSummary
 import fit.daft.training.model.Shoe
 import fit.daft.training.model.SimpleWorkout
 import fit.daft.training.model.ThresholdValues
+import fit.daft.training.model.StoredRows
 import fit.daft.training.model.WellnessDay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -78,9 +79,9 @@ class RoomCoachSource(
 
     override suspend fun summaries(): List<RideSummary> {
         val own = store.read(DaftStore.STORE_RIDE_SUMMARIES)
-            .map { json.decodeFromJsonElement(RideSummary.serializer(), it) }
+            .mapNotNull(StoredRows::ride)
         val ext = store.read(DaftStore.STORE_EXTERNAL_RIDES)
-            .map { json.decodeFromJsonElement(RideSummary.serializer(), it) }
+            .mapNotNull(StoredRows::ride)
         return own + ext
     }
 
@@ -90,7 +91,7 @@ class RoomCoachSource(
 
     override suspend fun wellnessDays(rider: String): List<WellnessDay> =
         store.read(DaftStore.STORE_WELLNESS)
-            .map { json.decodeFromJsonElement(WellnessDay.serializer(), it) }
+            .mapNotNull(StoredRows::wellness)
             .filter { it.rider == rider.ifBlank { "default" } }
 
     override suspend fun library(): List<SimpleWorkout> {

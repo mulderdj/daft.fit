@@ -1,5 +1,9 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.training.model.Sports
+import fit.daft.training.analysis.RunAnalysis
+import fit.daft.training.history.Gear
 import fit.daft.fit.FitActivityInput
 import fit.daft.fit.FitActivityItem
 import fit.daft.fit.FitCrc
@@ -9,18 +13,19 @@ import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.training.fit.FitImport
 import fit.daft.training.fit.FitRecords
 import fit.daft.training.fit.TrackActivity
+import fit.daft.training.history.CountedRides
 import fit.daft.training.history.KeyValueStore
-import fit.daft.training.history.LoadSources
 import fit.daft.training.history.Merge
+import fit.daft.training.history.Plan
+import fit.daft.training.history.Progress
+import fit.daft.training.history.Season
+import fit.daft.training.analysis.Insights
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
+import fit.daft.training.history.RiderThresholds
 import fit.daft.training.history.Summary
-import fit.daft.training.history.ThresholdHistory
 import fit.daft.training.history.Wellness
-import fit.daft.training.model.Bike
 import fit.daft.training.model.RideSummary
-import fit.daft.training.model.Shoe
-import fit.daft.training.model.ThresholdValues
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -52,7 +58,10 @@ class FeedController(
     private val clockMs: () -> Long = { 0L },
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false },
 ) {
-    private val thresholdHistory = ThresholdHistory(store = kvStore, todayProvider = todayProvider)
+    /** The messages in the rider's language. */
+    var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
+
+    private val thresholds = RiderThresholds(kvStore, todayProvider)
     private val previewCache = HashMap<String, RidePreview.RidePreviewData>()
 
     private val _state = MutableStateFlow(FeedUiState(today = todayProvider()))
@@ -85,8 +94,27 @@ class FeedController(
             }
             is FeedIntent.DeleteRide -> deleteRide(intent.item)
             is FeedIntent.ImportActivityFile -> importActivityFile(intent.fileName, intent.bytes)
-            FeedIntent.DismissMessage -> _state.update { it.copy(importStatusMessage = null, errorMessage = null) }
+            FeedIntent.DismissMessage -> _state.update { it.copy(imported = null, errorMessage = null) }
         }
+    }
+
+    /** Next up as in Capacitor: the next 3 planned workouts from today, then the next goal event. */
+    private fun nextUpRows(plan: List<fit.daft.training.model.PlanEntry>, today: String, ftp: Double): List<FeedNextUp> {
+        val next = plan
+            .filter { !it.deleted && !Season.isGoalEvent(it) && it.day >= today && Plan.planStatus(it, today) == "planned" }
+            .sortedBy { it.day }
+            .take(3)
+            .map { e ->
+                FeedNextUp(
+                    day = e.day,
+                    title = e.workout?.meta?.name,
+                    tss = e.workout?.let { w -> Plan.plannedTss(w, ftp)?.roundToInt() },
+                )
+            }
+        val goal = runCatching { Season.goalEventsFromPlan(plan) }.getOrDefault(emptyList())
+            .filter { it.day >= today }
+            .minByOrNull { it.day }
+        return if (goal != null) next + FeedNextUp(goal.day, goal.name, goalPriority = goal.priority) else next
     }
 
     suspend fun refresh() {
@@ -102,31 +130,38 @@ class FeedController(
             val wellness = repo.wellnessDays()
             val bikes = repo.bikes()
             val shoes = repo.shoes()
+            val chosenBikes = repo.chosenGear(RoomTrainingHistoryRepository.BIKE)
+            val chosenShoes = repo.chosenGear(RoomTrainingHistoryRepository.SHOE)
 
             val ownIds = own.map { it.id }.toSet()
             val merged = Merge.mergeRides(own, external)
                 .sortedWith(compareByDescending<RideSummary> { it.day }.thenByDescending { it.start })
 
             val wellnessByDay = wellness.associateBy { it.day }
-            val visibleForReadiness = merged.filterNot { it.id in hiddenIds || it.hidden }
-            val verdict = Readiness.readiness(today = today, days = wellness, summaries = visibleForReadiness, ftp = ftp)
-            val todayPlanned = plan.firstOrNull { !it.deleted && it.day == today && it.workout != null }
+            // Every ride by its effective load, as Progress counts it (Capacitor: history.summaries)
+            val counted = CountedRides.withLoad(merged, repo.rideRatings(), thresholds.byDay(ftp), wellnessByDay)
+            val visibleForReadiness = counted.filterNot { it.id in hiddenIds || it.hidden }
+            val verdict = Readiness.readiness(today = today, days = wellness, summaries = visibleForReadiness)
+            val todayPlanned = plan.firstOrNull { !it.deleted && it.day == today && it.workout != null && Plan.planStatus(it, today) == "planned" }
+            val week = Progress.weekCompare(visibleForReadiness, today)
+            val weekNotes = runCatching {
+                Insights.weeklySummary(visibleForReadiness, plan, today, if (ftp > 0.0) ftp else 250.0).items
+            }.getOrDefault(emptyList())
+            val nextUp = nextUpRows(plan, today, ftp)
 
-            val items = merged.map { s ->
+            val items = merged.zip(counted) { s, load ->
                 val isHidden = s.id in hiddenIds || s.hidden
                 val isExternal = s.id !in ownIds && !s.source.isNullOrEmpty() && s.source != "fit"
-                val thr = LoadSources.mergeThresholds(
-                    thresholdHistory.on(s.day),
-                    ThresholdValues(ftp = ftp),
-                )
-                val rhr = LoadSources.restingHrOn(s.day, wellnessByDay)
-                val eff = LoadSources.effectiveLoad(s, rating = s.rating, thresholds = thr, restingHr = rhr)
                 val preview = previewCache[s.id] ?: loadPreviewIfAvailable(s.id)?.also { previewCache[s.id] = it }
-                val gear = gearLabelFor(s, bikes, shoes)
+                val gear = when {
+                    RunAnalysis.isRunSport(s.sport) -> Gear.shoeOf(s, shoes, chosenShoes)?.name
+                    Sports.familyOf(s) == "cycling" -> Gear.bikeOf(s, bikes, chosenBikes)?.name
+                    else -> null
+                }
                 FeedRideItem(
                     summary = s.copy(hidden = isHidden),
-                    effectiveTss = eff.tss,
-                    loadSource = eff.loadSource,
+                    effectiveTss = load.tss ?: 0.0,
+                    loadSource = load.loadSource.orEmpty(),
                     isExternal = isExternal,
                     isHidden = isHidden,
                     preview = preview,
@@ -139,14 +174,19 @@ class FeedController(
                 it.copy(
                     loading = false,
                     readiness = verdict,
+                    hasWellness = wellness.isNotEmpty(),
+                    todayHard = Readiness.isHard(todayPlanned?.workout, ftp),
                     todayPlanned = todayPlanned,
+                    week = week,
+                    weekNotes = weekNotes,
+                    nextUp = nextUp,
                     totalCount = items.size,
                     errorMessage = null,
                 )
             }
             applyFilters()
         } catch (t: Throwable) {
-            _state.update { it.copy(loading = false, errorMessage = "Failed to load feed: ${t.message}") }
+            _state.update { it.copy(loading = false, errorMessage = text("kmp.load.failed", mapOf("why" to t.message))) }
         }
     }
 
@@ -193,16 +233,30 @@ class FeedController(
         refresh()
     }
 
-    suspend fun importActivityFile(fileName: String, bytes: ByteArray): FitImport.ImportResult {
-        val ext = fileName.substringAfterLast('.', "").lowercase()
-        val existingStarts = (repo.ownSummaries() + repo.externalRides()).map { it.start }.filter { it > 0L }
-        val result = when (ext) {
-            "fit" -> importFitBytes(fileName, bytes, existingStarts)
-            "gpx", "tcx" -> importTrackText(fileName, bytes.decodeToString(), existingStarts)
-            else -> FitImport.ImportResult(unreadable = listOf(fileName))
+    suspend fun importActivityFile(fileName: String, bytes: ByteArray): FitImport.ImportResult =
+        importActivityFiles(listOf(suspend { fileName to bytes }))
+
+    /** Reads the files one by one (each is only opened when its turn comes), and says how far it is. */
+    suspend fun importActivityFiles(files: List<suspend () -> Pair<String, ByteArray>?>): FitImport.ImportResult {
+        val starts = (repo.ownSummaries() + repo.externalRides()).map { it.start }.filter { it > 0L }.toMutableList()
+        var result = FitImport.ImportResult()
+        try {
+            files.forEachIndexed { i, open ->
+                _state.update { it.copy(importing = i to files.size, imported = null) }
+                val (name, bytes) = open() ?: return@forEachIndexed
+                val one = when (name.substringAfterLast('.', "").lowercase()) {
+                    "fit" -> importFitBytes(name, bytes, starts)
+                    "gpx", "tcx" -> importTrackText(name, bytes.decodeToString(), starts)
+                    else -> FitImport.ImportResult(unreadable = listOf(name))
+                }
+                one.added.forEach { id -> id.removePrefix("imp_").toLongOrNull()?.let(starts::add) }
+                result += one
+            }
+        } finally {
+            _state.update { it.copy(importing = null) }
         }
         refresh()
-        _state.update { it.copy(importStatusMessage = FitImport.importMessage(result)) }
+        _state.update { it.copy(imported = result) }
         return result
     }
 
@@ -320,15 +374,5 @@ class FeedController(
             val ride = FitRecords.readRide(blob)
             if (ride.samples.isEmpty()) null else RidePreview.ridePreview(ride.samples)
         }.getOrNull()
-    }
-
-    private fun gearLabelFor(summary: RideSummary, bikes: List<Bike>, shoes: List<Shoe>): String? {
-        return if (summary.sport.lowercase().contains("run")) {
-            shoes.firstOrNull { it.isDefault && it.retiredAt == null }?.name
-                ?: shoes.firstOrNull { it.retiredAt == null }?.name
-        } else {
-            bikes.firstOrNull { it.isDefault && it.retiredAt == null }?.name
-                ?: bikes.firstOrNull { it.retiredAt == null }?.name
-        }
     }
 }

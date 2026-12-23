@@ -2,6 +2,7 @@ package fit.daft.ui.maps
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import fit.daft.ui.charts.ChartCursorState
@@ -35,7 +36,19 @@ fun RouteMap(
     segmentHandles: SegmentHandleState? = null,
     preferNativeMap: Boolean = true,
     styleUri: String? = null,
+    /** +, − and Fit from outside the map (full-screen view). */
+    controls: RouteMapControls? = null,
+    /** A planned course drawn thin and muted under the ride (Ride map). */
+    coursePoints: List<RouteMapPoint> = emptyList(),
+    /** The virtual partner's dot on the route. */
+    partnerPosition: RouteMapPoint? = null,
+    /** Metres either side of [coursePoints] that still count: the course is drawn as a band that wide. */
+    corridorM: Double? = null,
 ) {
+    val basemapSettings = LocalMapBasemap.current
+    val basemap = remember(styleUri, basemapSettings, style) {
+        if (!styleUri.isNullOrBlank()) BasemapSource.StyleUrl(styleUri) else MapBasemap.source(basemapSettings, style)
+    }
     if (preferNativeMap && isNativeMapLibreSupported()) {
         NativeMapLibreRouteMap(
             points = points,
@@ -45,7 +58,11 @@ fun RouteMap(
             cursorState = cursorState,
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
-            styleUri = styleUri,
+            basemap = basemap,
+            controls = controls,
+            coursePoints = coursePoints,
+            partnerPosition = partnerPosition,
+            corridorM = corridorM,
         )
     } else {
         CanvasRouteMapFallback(
@@ -56,6 +73,10 @@ fun RouteMap(
             cursorState = cursorState,
             liveBeaconPosition = liveBeaconPosition,
             segmentHandles = segmentHandles,
+            controls = controls,
+            coursePoints = coursePoints,
+            partnerPosition = partnerPosition,
+            corridorM = corridorM,
         )
     }
 }

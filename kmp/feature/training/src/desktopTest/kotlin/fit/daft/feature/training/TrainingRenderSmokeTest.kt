@@ -1,8 +1,9 @@
 package fit.daft.feature.training
 
+import fit.daft.feature.training.progress.HealthNight
+import fit.daft.feature.training.plan.CalendarMode
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
-import fit.daft.domain.date.LocalDates
 import fit.daft.domain.model.Workout
 import fit.daft.domain.model.WorkoutInterval
 import fit.daft.domain.model.WorkoutMeta
@@ -10,27 +11,22 @@ import fit.daft.domain.model.WorkoutStep
 import fit.daft.feature.training.feed.FeedRideItem
 import fit.daft.feature.training.feed.FeedScreen
 import fit.daft.feature.training.feed.FeedUiState
-import fit.daft.feature.training.plan.CalendarDayCell
 import fit.daft.feature.training.plan.LibraryWorkoutItem
 import fit.daft.feature.training.plan.PlanScreen
 import fit.daft.feature.training.plan.PlanTab
 import fit.daft.feature.training.plan.PlanUiState
-import fit.daft.feature.training.plan.SeasonWeekBar
 import fit.daft.feature.training.progress.ProgressScreen
 import fit.daft.feature.training.progress.ProgressUiState
 import fit.daft.training.history.PersonalBests
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
 import fit.daft.training.history.RiderModel
-import fit.daft.training.history.Season
 import fit.daft.training.model.GoalEvent
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
 import fit.daft.training.model.ThresholdEntry
-import fit.daft.ui.charts.CpModelOverlay
 import fit.daft.ui.charts.HealthTrendPoint
 import fit.daft.ui.charts.PmcPoint
-import fit.daft.ui.charts.PowerDurationPoint
 import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.DaftWindowSizeClass
@@ -66,7 +62,7 @@ class TrainingRenderSmokeTest {
         today = "2026-12-20",
         readiness = Readiness.ReadinessVerdict(
             state = "ready",
-            reasons = listOf("Form is balanced; HRV within baseline."),
+            reasons = listOf(Readiness.Reason("rd.form", mapOf("form" to "+2"))),
             signals = Readiness.ReadinessSignals(tsb = 2.0, hrvState = "normal", hrvStreak = 0, rhrDiff = 0.0, sleepSeconds = 27000.0, bodyBattery = 80.0),
             basis = "health",
         ),
@@ -93,42 +89,16 @@ class TrainingRenderSmokeTest {
 
     private val samplePlanStateBase = PlanUiState(
         today = "2026-12-20",
-        visibleMonthAnchor = "2026-12-01",
-        calendarCells = (0 until 42).map { i ->
-            val d = LocalDates.addDays("2026-11-30", i)
-            CalendarDayCell(
-                day = d,
-                inMonth = d.startsWith("2026-12"),
-                isToday = d == "2026-12-20",
-                entries = if (d == "2026-12-20") listOf(PlanEntry(id = "p_1", day = d, origin = "intervals", workout = TrainingConverters.toSimpleWorkout(sampleWorkout))) else emptyList(),
-                rides = emptyList(),
-                totalTss = if (d == "2026-12-20") 68.0 else 0.0,
-                status = if (d == "2026-12-20") "planned" else null,
-                hasGoalEvent = d == "2026-12-28",
-                hasIntervalsOrigin = d == "2026-12-20",
-            )
-        },
+        anchor = "2026-12-20",
+        planByDay = mapOf(
+            "2026-12-20" to listOf(PlanEntry(id = "p_1", day = "2026-12-20", origin = "intervals", workout = TrainingConverters.toSimpleWorkout(sampleWorkout))),
+        ),
+        ridesByDay = mapOf("2026-12-18" to listOf(RideSummary(id = "r_1", day = "2026-12-18", name = "Easy run", sport = "running", duration = 2400.0, tss = 35.0, loadSource = "estimate"))),
         libraryWorkouts = listOf(
             LibraryWorkoutItem("w_1", sampleWorkout, isBuiltIn = true, category = "Threshold", durationSec = 1200, estimatedTss = 28.0, blocks = TrainingConverters.buildProfileBlocks(sampleWorkout)),
         ),
-        categories = listOf("All", "Threshold"),
+        categories = listOf("Threshold"),
         goalEvents = listOf(GoalEvent(id = "g_1", day = "2027-02-14", name = "Spring Fondo", priority = "A")),
-        seasonWeeks = listOf(
-            SeasonWeekBar(
-                weekStart = "2026-12-14",
-                phase = Season.WeekPhase(
-                    week = "2026-12-14",
-                    phase = "base",
-                    label = "Base",
-                    targetGoal = null,
-                    weeksToGoal = 8,
-                    miniTaper = false,
-                    goals = emptyList(),
-                ),
-                plannedTss = 320.0,
-                actualTss = 280.0,
-            ),
-        ),
     )
 
     private val sampleProgressState = ProgressUiState(
@@ -149,9 +119,6 @@ class TrainingRenderSmokeTest {
         currentAtl = 52.0,
         currentTsb = -8.0,
         formLabel = "Neutral",
-        curve90Day = listOf(PowerDurationPoint(5, 850.0), PowerDurationPoint(60, 480.0), PowerDurationPoint(300, 325.0), PowerDurationPoint(1200, 276.0)),
-        allTimeCurve = listOf(PowerDurationPoint(5, 910.0), PowerDurationPoint(60, 510.0), PowerDurationPoint(300, 340.0), PowerDurationPoint(1200, 285.0)),
-        cpModelOverlay = CpModelOverlay(260.0, 20_000.0),
         riderModel = RiderModel.CurrentModelResult(
             fitted = RiderModel.CpFitResult(ok = true, cp = 260, wprime = 20_000, r2 = 0.99),
             effective = RiderModel.CpParams(250.0, 20_000.0),
@@ -159,7 +126,7 @@ class TrainingRenderSmokeTest {
             offer = true,
             trend = emptyList(),
         ),
-        showCpOffer = true,
+        night = HealthNight("2026-12-20", hrv = 59.0, hrvState = "in", hrvLow = 50.0, hrvHigh = 65.0, restingHr = 52.0, restingDiff = 1.0, sleepSeconds = 25_920.0, sleepScore = 81.0, bodyBattery = 74.0, readiness = "ready"),
         zoneSeconds = listOf(600.0, 2400.0, 1200.0, 900.0, 450.0, 180.0, 60.0),
         thresholdEntries = listOf(ThresholdEntry(day = "2026-12-01", ftp = 250)),
         runningThresholdPaceSec = 275,
@@ -189,10 +156,9 @@ class TrainingRenderSmokeTest {
                 render(w, h, theme) {
                     FeedScreen(sampleFeedState, sc, {}, {}, {}, {})
                 }
-                for (tab in PlanTab.entries) {
-                    render(w, h, theme) {
-                        PlanScreen(samplePlanStateBase.copy(activeTab = tab), sc, {}, {}, {})
-                    }
+                val planStates = PlanTab.entries.map { samplePlanStateBase.copy(activeTab = it) } + samplePlanStateBase.copy(calendarMode = CalendarMode.YEAR)
+                for (planState in planStates) {
+                    render(w, h, theme) { PlanScreen(planState, sc, {}, {}, {}) }
                 }
                 render(w, h, theme) {
                     ProgressScreen(sampleProgressState, sc, {})
@@ -205,7 +171,7 @@ class TrainingRenderSmokeTest {
     fun trainingDialogsRenderOffScreen() {
         render(1280, 800, DaftThemeMode.DARK) {
             PlanScreen(
-                state = samplePlanStateBase.copy(selectedDay = "2026-12-20", dayEntries = samplePlanStateBase.calendarCells.first { it.isToday }.entries),
+                state = samplePlanStateBase.copy(selectedDay = "2026-12-20", addingGoal = true, dayEntries = samplePlanStateBase.planByDay.getValue("2026-12-20"), dayRides = samplePlanStateBase.ridesByDay.values.flatten()),
                 windowSizeClass = DaftWindowSizeClass.EXPANDED,
                 onIntent = {},
                 onStartWorkout = {},

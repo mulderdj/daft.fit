@@ -228,6 +228,8 @@ class DaftBoundariesPlugin : Plugin<Project> {
                             ":core:connectors",
                             ":core:ai",
                             ":ui:designsystem",
+                            // Map style settings (Appearance) use the basemap model.
+                            ":ui:maps",
                         )
                         if (depPath !in allowed) {
                             violations += "$path ($cfgName): :feature:settings may only depend on ${allowed.joinToString()}, found $depPath"

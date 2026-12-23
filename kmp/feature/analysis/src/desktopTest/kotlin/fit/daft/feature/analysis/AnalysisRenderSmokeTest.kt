@@ -169,7 +169,7 @@ class AnalysisRenderSmokeTest {
             hasCadence = true,
             hasHr = true,
             activeIntervalSource = "detected",
-            availableIntervalModes = listOf(IntervalMode.AUTO, IntervalMode.LAPS, IntervalMode.DETECTED),
+            editingIntervals = true,
             expandedIntervalIndex = 0,
             selectedRange = SegmentHandleState(40, 80),
             rpe = 8,
@@ -193,9 +193,8 @@ class AnalysisRenderSmokeTest {
             routePoints = emptyList(),
             summary = base.summary?.copy(id = "ride_indoor_wo", name = "Sweet Spot 2x5", subSport = "indoor"),
             rideAnalysis = base.rideAnalysis?.copy(intervalSource = "workout", reps = reps, climbs = emptyList()),
-            intervalChoice = IntervalMode.WORKOUT,
+            intervalChoice = IntervalMode.LAPS,
             activeIntervalSource = "workout",
-            availableIntervalModes = listOf(IntervalMode.AUTO, IntervalMode.WORKOUT, IntervalMode.LAPS),
         )
     }
 
@@ -250,7 +249,7 @@ class AnalysisRenderSmokeTest {
             isRun = true,
             canCrop = true,
             runAnalysis = runAnalysis,
-            runRepSets = listOf(RunIntervals.RepSet(reps = 4, distanceM = 400, durationS = 95, restS = 60, avgSpeed = 4.2, start = 20, end = 80)),
+            runRepSets = listOf(RunIntervals.RepSet(reps = 4, label = "400 m", distanceM = 400, durationS = 95, restS = 60, avgSpeed = 4.2, fade = 2.6, start = 20, end = 80)),
             runPaceCurve = listOf(RunInsights.PaceCurvePoint(60, 4.1, 243.9, 4.0, true)),
             runDynamicsByGrade = listOf(RunInsights.GradeDynamicsBucket("uphill", 600, 179.0, null, null, null, 3.65, 166.0)),
             runThirds = listOf(

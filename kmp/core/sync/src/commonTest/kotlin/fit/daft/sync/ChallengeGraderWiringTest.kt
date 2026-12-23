@@ -8,10 +8,10 @@ import fit.daft.protocol.WorkoutStepV2
 import fit.daft.protocol.grading.GradeAthlete
 import fit.daft.protocol.grading.GradeRideInput
 import fit.daft.protocol.grading.GradeSample
-import fit.daft.protocol.grading.GradeTotalsEntry
 import fit.daft.protocol.grading.PlannedWorkout
 import fit.daft.protocol.grading.PlannedWorkoutInterval
 import fit.daft.sync.social.ChallengeGraderAdapters
+import fit.daft.sync.social.ChallengeRide
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -63,13 +63,7 @@ class ChallengeGraderWiringTest {
             ),
         )
 
-        val graded = ChallengeGraderAdapters.gradeRideV2(
-            ride = ride,
-            fitBytes = byteArrayOf(1, 2, 3, 4),
-            sport = "cycling",
-            spec = spec,
-            athlete = GradeAthlete(ftp = ftp),
-        )
+        val graded = ChallengeGraderAdapters.gradeV2(ChallengeRide("r", ride, byteArrayOf(1, 2, 3, 4), GradeAthlete(ftp = ftp)), "cycling", spec)
         assertTrue(graded.pass, "Expected pass, reasons=${graded.reasons}")
         assertEquals("gold", graded.medal)
         assertEquals(100, graded.proof?.compliancePct)
@@ -109,24 +103,18 @@ class ChallengeGraderWiringTest {
             ),
         )
 
-        val graded = ChallengeGraderAdapters.gradeRideV2(
-            ride = ride,
-            fitBytes = byteArrayOf(5, 6, 7, 8),
-            sport = "running",
-            spec = spec,
-            athlete = GradeAthlete(runningPace = thresholdPaceSpk),
-        )
+        val graded = ChallengeGraderAdapters.gradeV2(ChallengeRide("r", ride, byteArrayOf(5, 6, 7, 8), GradeAthlete(runningPace = thresholdPaceSpk)), "running", spec)
         assertTrue(graded.pass, "Expected running pace pass, reasons=${graded.reasons}")
         assertNotNull(graded.proof?.compliancePct)
         assertEquals("gold", graded.medal)
     }
 
     @Test
-    fun totalsTssChallengeUsesLoadSources() {
+    fun totalsTssChallengeCountsARunFromItsPace() {
         val samples = (0 until 3600).map { t ->
             GradeSample(t = t.toDouble(), speed = 4.0, distance = t * 4.0, heartRate = 155.0)
         }
-        val entry = GradeTotalsEntry(
+        val entry = ChallengeRide(
             rideId = "run-1",
             ride = GradeRideInput(samples = samples, startMs = 1_700_000_000_000L, sport = "running"),
             fitBytes = byteArrayOf(9, 10, 11),
@@ -138,11 +126,7 @@ class ChallengeGraderWiringTest {
                 medals = MedalThresholds(bronze = 50.0, silver = 80.0, gold = 100.0),
             ),
         )
-        val graded = ChallengeGraderAdapters.gradeTotalsV2(
-            sport = "running",
-            spec = spec,
-            entries = listOf(entry),
-        )
+        val graded = ChallengeGraderAdapters.Totals("running", spec).apply { add(entry) }.grade()
         assertTrue(graded.pass, "Expected totals TSS pass, reasons=${graded.reasons}")
         assertEquals("gold", graded.medal)
         assertNotNull(graded.value)

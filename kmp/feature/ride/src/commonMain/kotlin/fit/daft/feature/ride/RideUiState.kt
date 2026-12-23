@@ -1,5 +1,7 @@
 package fit.daft.feature.ride
 
+import fit.daft.domain.tests.TestResult
+import fit.daft.domain.analytics.PacingCue
 import fit.daft.domain.analytics.SessionSummary
 import fit.daft.domain.course.CourseProgress
 import fit.daft.domain.fuelling.FuellingTick
@@ -45,6 +47,8 @@ data class RideUiState(
     val ascentM: Double = 0.0,
     val gradePct: Double? = null,
     val smo2: Double? = null,
+    val thb: Double? = null,
+    val skinTempC: Double? = null,
     val coreTempC: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
@@ -56,8 +60,21 @@ data class RideUiState(
     val stepIndex: Int = 0,
     val lapCount: Int = 0,
     val summary: SessionSummary? = null,
+    val figures: RideFigures = RideFigures(),
+    val cues: List<PacingCue> = emptyList(),
+    /** Seconds left in the interval, or its time so far where it has no length (a free ride's lap). */
+    val intervalTimeSec: Int = 0,
+    /** The cadence the workout step asks for. */
+    val cadenceTarget: Double? = null,
+    /** The speed a run's step asks for. */
+    val speedTargetMps: Double? = null,
+    /** How each gauge is drawn ([IndicatorVariant] by gauge). */
+    val indicatorVariants: Map<IndicatorKind, IndicatorVariant> = emptyMap(),
     val fuelling: FuellingTick? = null,
     val partnerUpdate: PartnerUpdate? = null,
+    /** The route loaded, for the map under the ride's own line. */
+    val coursePoints: List<RouteMapPoint> = emptyList(),
+    val notice: RideNotice? = null,
     val courseProgress: CourseProgress? = null,
     // Workout
     val workout: Workout? = null,
@@ -73,11 +90,32 @@ data class RideUiState(
     // UI controls & status
     val outdoorHighContrast: Boolean = false,
     val liveBeaconActive: Boolean = false,
+    /** The circle the beacon shares with, while it is on. */
+    val beaconCircleName: String? = null,
+    val beaconCircles: List<RideBeaconCircle> = emptyList(),
+    /** False when the rider has no private area yet: the beacon menu then shows a tip. */
+    val hasPrivateArea: Boolean = true,
+    val trainerModeLocked: Boolean = false,
     val dropoutSensors: List<String> = emptyList(),
     val selectedScreenIndex: Int = 0,
     val showFinishDialog: Boolean = false,
     val showWorkoutPicker: Boolean = false,
     val showLayoutEditor: Boolean = false,
     val lastSavedActivityId: String? = null,
+    /** The result of a built-in test, until the rider closes it. */
+    val testOutcome: RideTestOutcome? = null,
     val errorMessage: String? = null,
 )
+
+/** What a built-in test came to. [applied] is set once the rider took it over. */
+data class RideTestOutcome(
+    val test: String,
+    val result: TestResult,
+    val ftp: Double,
+    val cp: Double,
+    val wprime: Double,
+    val applied: Boolean = false,
+)
+
+/** A short message over the ride, in the rider's language. */
+data class RideNotice(val key: String, val params: Map<String, Any?> = emptyMap())

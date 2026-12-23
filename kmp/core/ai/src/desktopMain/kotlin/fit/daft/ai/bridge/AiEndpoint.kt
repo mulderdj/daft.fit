@@ -21,6 +21,7 @@ import java.nio.file.attribute.PosixFilePermissions
  */
 object AiEndpoint {
     const val APP_NAME: String = "DAFT.fit"
+    private const val PIPES = "\\\\.\\pipe\\"
     const val MAX_SOCKET_PATH_BYTES: Int = 100
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -44,7 +45,7 @@ object AiEndpoint {
         return tmpDir.resolve("bridge.sock").toAbsolutePath().normalize()
     }
 
-    fun writeEndpoint(dataDir: Path, address: Path) {
+    fun writeEndpoint(dataDir: Path, address: String) {
         val file = endpointFile(dataDir)
         privateDir(file.parent)
         val tmp = file.resolveSibling("${file.fileName}.tmp")
@@ -53,7 +54,7 @@ object AiEndpoint {
             JsonObject.serializer(),
             buildJsonObject {
                 put("v", 1)
-                put("address", address.toAbsolutePath().normalize().toString())
+                put("address", address)
             },
         ) + "\n"
         Files.writeString(tmp, payload)
@@ -66,14 +67,28 @@ object AiEndpoint {
         applyPosixPermissions(file, "rw-------")
     }
 
-    fun readEndpoint(dataDir: Path): Path? = runCatching {
+    fun readEndpoint(dataDir: Path): String? = runCatching {
         val file = endpointFile(dataDir)
         if (!Files.exists(file)) return null
         val obj = json.parseToJsonElement(Files.readString(file)).jsonObject
         val v = (obj["v"] as? JsonPrimitive)?.intOrNull
         val addr = (obj["address"] as? JsonPrimitive)?.contentOrNull
-        if (v == 1 && addr != null && Path.of(addr).isAbsolute) Path.of(addr) else null
+        if (v == 1 && addr != null && (addr.startsWith(PIPES) || Path.of(addr).isAbsolute)) addr else null
     }.getOrNull()
+
+    /** Puts the MCP server's one file in the data folder, where an AI app starts it with Node. */
+    fun installMcp(dataDir: Path, code: ByteArray): Path {
+        val to = mcpFile(dataDir)
+        if (Files.exists(to) && Files.readAllBytes(to).contentEquals(code)) return to
+        privateDir(to.parent)
+        val tmp = to.resolveSibling("${to.fileName}.new")
+        Files.write(tmp, code)
+        applyPosixPermissions(tmp, "rw-------")
+        Files.move(tmp, to, StandardCopyOption.REPLACE_EXISTING)
+        return to
+    }
+
+    fun mcpFile(dataDir: Path): Path = dataDir.resolve("ai").resolve("daft-mcp.mjs")
 
     fun clearEndpoint(dataDir: Path) {
         runCatching { Files.deleteIfExists(endpointFile(dataDir)) }

@@ -54,7 +54,10 @@ data class DaftColorTokens(
     val brandIntervals: Color = Color(0xFF3A7BD5),
     val brandGarmin: Color = Color(0xFF4A4A4A),
     val onBrand: Color = Color(0xFFFFFFFF),
-)
+) {
+    /** Keyboard focus ring colour (see `Modifier.daftFocusRing`). */
+    val focusRing: Color get() = link
+}
 
 /** 7-power-zone palette (Z1 Recovery .. Z7 Anaerobic) with separate text and chart-fill tokens. */
 @Immutable
@@ -129,6 +132,8 @@ data class DaftSizeTokens(
     val focus: Dp = 2.dp,
     val stripe: Dp = 3.dp,
     val contentMax: Dp = 1280.dp,
+    /** Max width of a single-column form or button stack on wide screens. */
+    val formMax: Dp = 720.dp,
 )
 
 object DaftDefaultPalettes {

@@ -36,6 +36,18 @@ class DesktopConnectorsTest {
     )
 
     @Test
+    fun garminHistoryBackfill() = ConnectorsHttpAndRoomSuites.runGarminHistoryBackfill(::openTempDb)
+
+    @Test
+    fun intervalsActivityFiles() = ConnectorsHttpAndRoomSuites.runIntervalsActivityFiles(::openTempDb)
+
+    @Test
+    fun garminFilePacing() = ConnectorsHttpAndRoomSuites.runGarminFilePacing(::openTempDb)
+
+    @Test
+    fun garminFilesForOldActivities() = ConnectorsHttpAndRoomSuites.runGarminFilesForOldActivities(::openTempDb)
+
+    @Test
     fun intervalsTwoWayPlanAndRetryAfterHttpDate() = ConnectorsHttpAndRoomSuites.runIntervalsTwoWayPlanAndRetryAfterHttpDate(::openTempDb)
 
     @Test

@@ -2,6 +2,7 @@ package fit.daft.ui.maps
 
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -9,6 +10,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MapProjectionTest {
+
+    @Test
+    fun mapLibreFitZoomKeepsA7kmLoopInView() {
+        // 7 km wide at 45° N: 0.089° of longitude.
+        val b = RouteBounds(minLat = 44.98, maxLat = 45.02, minLon = 6.0, maxLon = 6.089)
+        val z = MapProjection.mapLibreFitZoom(b, 360f, 240f)
+        // MapLibre's world is 512 dp × 2^zoom: the loop must fit the map less its margins, and not be tiny.
+        val nw = MapProjection.latLonToMercator(b.maxLat, b.minLon)
+        val se = MapProjection.latLonToMercator(b.minLat, b.maxLon)
+        val world = 512.0 * 2.0.pow(z)
+        val w = (se.x - nw.x) * world
+        val h = (se.y - nw.y) * world
+        assertTrue(w <= 312.0 + 0.5 && h <= 192.0 + 0.5, "w=$w h=$h at zoom $z")
+        assertTrue(w >= 300.0 || h >= 180.0, "w=$w h=$h at zoom $z")
+    }
 
     @Test
     fun webMercatorRoundTripIsAccurate() {

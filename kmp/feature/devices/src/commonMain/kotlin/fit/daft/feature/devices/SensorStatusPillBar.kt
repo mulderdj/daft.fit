@@ -1,11 +1,14 @@
 package fit.daft.feature.devices
 
+import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import fit.daft.hardware.ble.ConnectionStatus
 import fit.daft.hardware.ble.SensorRole
@@ -31,7 +35,7 @@ import fit.daft.ui.designsystem.icons.DaftIcons
 @Composable
 fun SensorStatusPillBar(
     state: DevicesUiState,
-    onOpenDevices: () -> Unit,
+    onOpenSensor: (SensorRole) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -58,8 +62,7 @@ fun SensorStatusPillBar(
 
     Row(
         modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .clickable(onClick = onOpenDevices),
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -80,6 +83,13 @@ fun SensorStatusPillBar(
                 append(roleShortLabel(roleState.role))
                 roleState.batteryPercent?.let { append(" $it%") }
             }
+            // Each pill opens its sensor's own panel; the 48dp touch target reaches past the slim pill.
+            Box(
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(role = Role.Button) { onOpenSensor(roleState.role) },
+                contentAlignment = Alignment.Center,
+            ) {
             Row(
                 modifier = Modifier
                     .clip(shape)
@@ -91,7 +101,7 @@ fun SensorStatusPillBar(
             ) {
                 Icon(
                     imageVector = roleIcon(roleState.role),
-                    contentDescription = roleState.role.key,
+                    contentDescription = roleDisplayName(roleState.role),
                     tint = iconTint,
                     modifier = Modifier.size(14.dp),
                 )
@@ -101,6 +111,7 @@ fun SensorStatusPillBar(
                     color = if (roleState.isDroppedOut) colors.danger else colors.ink,
                     maxLines = 1,
                 )
+            }
             }
         }
     }
@@ -128,13 +139,14 @@ internal fun roleShortLabel(role: SensorRole): String = when (role) {
     SensorRole.FOOT_POD -> "POD"
 }
 
+@Composable
 internal fun roleDisplayName(role: SensorRole): String = when (role) {
-    SensorRole.CONTROLLABLE -> "Smart Trainer"
-    SensorRole.POWER_METER -> "Power Meter"
-    SensorRole.SPEED_CADENCE_SENSOR -> "Speed / Cadence"
-    SensorRole.HEART_RATE_MONITOR -> "Heart Rate Monitor"
+    SensorRole.CONTROLLABLE -> daftString("kmp.devices.smartTrainer")
+    SensorRole.POWER_METER -> daftString("kmp.devices.powerMeter")
+    SensorRole.SPEED_CADENCE_SENSOR -> daftString("kmp.devices.speedCadence")
+    SensorRole.HEART_RATE_MONITOR -> daftString("kmp.devices.heartRateMonitor")
     SensorRole.SMO2 -> "Muscle O2 (SmO2)"
-    SensorRole.CORE_TEMP -> "Core Body Temp"
-    SensorRole.OPEN_BIKE_CONTROL -> "Bike Controls"
-    SensorRole.FOOT_POD -> "Foot Pod"
+    SensorRole.CORE_TEMP -> daftString("kmp.devices.coreBodyTemp")
+    SensorRole.OPEN_BIKE_CONTROL -> daftString("kmp.devices.bikeControls")
+    SensorRole.FOOT_POD -> daftString("kmp.devices.footPod")
 }

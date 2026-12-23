@@ -609,8 +609,9 @@ object ChallengeGrader {
         workoutScoreProvider: ((GradeRideInput, PlannedWorkout, Double) -> Pair<Int?, Int?>)? = null,
         paceScoreProvider: ((GradeRideInput, List<WorkoutStepV2>, Double?) -> Pair<Int?, Int?>)? = null,
         gapProvider: ((GradeRideInput) -> List<Double?>?)? = null,
+        driftOverride: Double? = null,
     ): GradedV2 {
-        val base = evaluateRideBaseV2(ride, fitBytes, sport, spec, athlete, summary, joinedAt)
+        val base = evaluateRideBaseV2(ride, fitBytes, sport, spec, athlete, summary, joinedAt, driftOverride)
         return when (val block = spec.block) {
             is BlockSpec.Segment -> {
                 val segIn = SegmentInput(
@@ -810,113 +811,123 @@ object ChallengeGrader {
         return GradedV2(true, medal, counted.size.toDouble(), null, emptyList(), proof, progressDone = earnedParts.size, progressOf = need)
     }
 
-    fun gradeTotalsV2(
-        sport: String,
-        spec: ChallengeSpecV2,
-        entries: List<GradeTotalsEntry>,
-        joinedAt: Long? = null,
-        tssProvider: ((GradeTotalsEntry) -> Double)? = null,
-    ): GradedV2 {
-        val block = spec.block as? BlockSpec.Totals ?: throw IllegalArgumentException("Not a totals challenge")
-        data class Qual(
+    /**
+     * Totals over many rides, given one by one: only each ride's figures are kept, so the rides themselves need not all
+     * be in memory.
+     */
+    class TotalsV2(
+        private val sport: String,
+        private val spec: ChallengeSpecV2,
+        private val joinedAt: Long? = null,
+        private val tssProvider: ((GradeTotalsEntry) -> Double)? = null,
+        private val driftProvider: ((GradeTotalsEntry) -> Double?)? = null,
+    ) {
+        private val block = spec.block as? BlockSpec.Totals ?: throw IllegalArgumentException("Not a totals challenge")
+
+        private class Qual(
             val base: BaseEvalV2,
+            val durationS: Int,
             val rideId: String?,
             val distanceM: Int,
             val climbM: Int,
             val workKj: Int,
             val tss: Int,
         )
-        val qualified = ArrayList<Qual>()
-        val seenHashes = HashSet<String>()
-        for (item in entries) {
-            val base = evaluateRideBaseV2(item.ride, item.fitBytes, sport, spec, item.athlete, item.summary, joinedAt)
-            if (base.reasons.isNotEmpty()) continue
-            if (block.minSessionS != null && base.active.size < block.minSessionS) continue
-            if (!seenHashes.add(base.fitSha256)) continue
+        private val qualified = ArrayList<Qual>()
+        private val seenHashes = HashSet<String>()
+
+        fun add(item: GradeTotalsEntry) {
+            val base = evaluateRideBaseV2(item.ride, item.fitBytes, sport, spec, item.athlete, item.summary, joinedAt, driftProvider?.invoke(item))
+            if (base.reasons.isNotEmpty()) return
+            if (block.minSessionS != null && base.active.size < block.minSessionS) return
+            if (!seenHashes.add(base.fitSha256)) return
             val distM = distanceOf(base.active) ?: item.summary?.distanceM?.takeIf(Double::isFinite)?.let { SharePrivacy.jsRound(it).toInt() } ?: 0
             val climbM = despikedClimbOf(base.active) ?: 0
             val workKj = workKjOf(base.active).takeIf { it > 0 } ?: item.summary?.kj?.takeIf(Double::isFinite)?.let { SharePrivacy.jsRound(it).toInt() } ?: 0
             val tss = item.summary?.tss?.takeIf { it.isFinite() && it > 0.0 }?.let { SharePrivacy.jsRound(it).toInt() }
                 ?: tssProvider?.invoke(item)?.let { SharePrivacy.jsRound(it).toInt() } ?: 0
-            qualified.add(Qual(base, item.rideId ?: item.summary?.id, distM, climbM, workKj, tss))
+            qualified.add(Qual(base.copy(active = emptyList()), base.active.size, item.rideId ?: item.summary?.id, distM, climbM, workKj, tss))
         }
-        qualified.sortBy { it.base.endMs }
 
-        fun scoreWindow(slice: List<Qual>): Pair<Int, List<Qual>> {
-            if (slice.isEmpty()) return 0 to emptyList()
-            if (block.metric == "streak_days") {
-                val (count, days) = longestStreakDays(slice.map { it.base.day })
-                val daySet = days.toSet()
-                return count to slice.filter { it.base.day in daySet }
-            }
-            var total = 0
-            for (s in slice) {
-                total += when (block.metric) {
-                    "distance_m" -> s.distanceM
-                    "duration_s" -> s.base.active.size
-                    "climb_m" -> s.climbM
-                    "work_kj" -> s.workKj
-                    "tss" -> s.tss
-                    "sessions" -> 1
-                    else -> 0
+        fun grade(): GradedV2 {
+            qualified.sortBy { it.base.endMs }
+
+            fun scoreWindow(slice: List<Qual>): Pair<Int, List<Qual>> {
+                if (slice.isEmpty()) return 0 to emptyList()
+                if (block.metric == "streak_days") {
+                    val (count, days) = longestStreakDays(slice.map { it.base.day })
+                    val daySet = days.toSet()
+                    return count to slice.filter { it.base.day in daySet }
                 }
+                var total = 0
+                for (s in slice) {
+                    total += when (block.metric) {
+                        "distance_m" -> s.distanceM
+                        "duration_s" -> s.durationS
+                        "climb_m" -> s.climbM
+                        "work_kj" -> s.workKj
+                        "tss" -> s.tss
+                        "sessions" -> 1
+                        else -> 0
+                    }
+                }
+                return total to slice
             }
-            return total to slice
-        }
 
-        var best = 0 to emptyList<Qual>()
-        val w = spec.window
-        if (w is DateWindow.Rolling) {
-            val spanMs = w.days * DAY_MS
-            for (anchor in qualified) {
-                val slice = qualified.filter { it.base.endMs <= anchor.base.endMs && anchor.base.endMs - it.base.endMs < spanMs }
-                val scored = scoreWindow(slice)
-                if (scored.first >= best.first) best = scored
+            var best = 0 to emptyList<Qual>()
+            val w = spec.window
+            if (w is DateWindow.Rolling) {
+                val spanMs = w.days * DAY_MS
+                for (anchor in qualified) {
+                    val slice = qualified.filter { it.base.endMs <= anchor.base.endMs && anchor.base.endMs - it.base.endMs < spanMs }
+                    val scored = scoreWindow(slice)
+                    if (scored.first >= best.first) best = scored
+                }
+            } else {
+                best = scoreWindow(qualified)
             }
-        } else {
-            best = scoreWindow(qualified)
-        }
-        val medal = earnedMedalOf(block.medals, best.first.toDouble(), lowerIsBetter = false)
-        val next = nextMedalTargetOf(block.medals, medal)
-        if (medal == null || best.second.isEmpty()) {
-            return GradedV2(
-                pass = false,
-                medal = null,
-                value = best.first.toDouble(),
-                next = next,
-                reasons = listOf(if (qualified.isEmpty()) "no-qualifying-rides" else "medals"),
-                proof = null,
-                rideIds = best.second.mapNotNull { it.rideId },
+            val medal = earnedMedalOf(block.medals, best.first.toDouble(), lowerIsBetter = false)
+            val next = nextMedalTargetOf(block.medals, medal)
+            if (medal == null || best.second.isEmpty()) {
+                return GradedV2(
+                    pass = false,
+                    medal = null,
+                    value = best.first.toDouble(),
+                    next = next,
+                    reasons = listOf(if (qualified.isEmpty()) "no-qualifying-rides" else "medals"),
+                    proof = null,
+                    rideIds = best.second.mapNotNull { it.rideId },
+                )
+            }
+            val used = best.second
+            val last = used.last()
+            val combinedHash = if (used.size == 1) used[0].base.fitSha256.take(12) else {
+                sha256Hex(used.map { it.base.fitSha256 }.sorted().joinToString("\n").encodeToByteArray()).take(12)
+            }
+            val drift = if (used.any { it.base.cardiacDriftPct == null }) null else used.maxOf { it.base.cardiacDriftPct!! }
+            val wbal = if (used.any { it.base.minWbal == null }) null else used.minOf { it.base.minWbal!! }
+            val avgHr = if (used.any { it.base.avgHr == null }) null else SharePrivacy.jsRound(used.sumOf { it.base.avgHr!! }.toDouble() / used.size).toInt()
+            val proof = Proof(
+                v = Challenges.PROOF_V2,
+                gv = Challenges.GRADER_V2,
+                medal = medal,
+                fitSha256Prefix = combinedHash,
+                completedAt = last.base.completedAt,
+                durationS = minOf(60 * 86_400, used.sumOf { it.durationS }),
+                compliancePct = null,
+                cardiacDriftPct = drift,
+                minWbalPct = wbal,
+                distanceM = if (block.metric == "distance_m") best.first else null,
+                distancePresent = block.metric == "distance_m",
+                climbM = if (block.metric == "climb_m") best.first else null,
+                climbPresent = block.metric == "climb_m",
+                sessions = minOf(365, used.size),
+                totalValue = best.first.toDouble(),
+                avgHrBpm = if (used[0].base.hasHrLimit) avgHr else null,
+                sessionHashes = used.take(60).map { it.base.fitSha256.take(12) },
             )
+            Challenges.canonicalProof(proof)
+            return GradedV2(true, medal, best.first.toDouble(), next, emptyList(), proof, rideIds = used.mapNotNull { it.rideId })
         }
-        val used = best.second
-        val last = used.last()
-        val combinedHash = if (used.size == 1) used[0].base.fitSha256.take(12) else {
-            sha256Hex(used.map { it.base.fitSha256 }.sorted().joinToString("\n").encodeToByteArray()).take(12)
-        }
-        val drift = if (used.any { it.base.cardiacDriftPct == null }) null else used.maxOf { it.base.cardiacDriftPct!! }
-        val wbal = if (used.any { it.base.minWbal == null }) null else used.minOf { it.base.minWbal!! }
-        val avgHr = if (used.any { it.base.avgHr == null }) null else SharePrivacy.jsRound(used.sumOf { it.base.avgHr!! }.toDouble() / used.size).toInt()
-        val proof = Proof(
-            v = Challenges.PROOF_V2,
-            gv = Challenges.GRADER_V2,
-            medal = medal,
-            fitSha256Prefix = combinedHash,
-            completedAt = last.base.completedAt,
-            durationS = minOf(60 * 86_400, used.sumOf { it.base.active.size }),
-            compliancePct = null,
-            cardiacDriftPct = drift,
-            minWbalPct = wbal,
-            distanceM = if (block.metric == "distance_m") best.first else null,
-            distancePresent = block.metric == "distance_m",
-            climbM = if (block.metric == "climb_m") best.first else null,
-            climbPresent = block.metric == "climb_m",
-            sessions = minOf(365, used.size),
-            totalValue = best.first.toDouble(),
-            avgHrBpm = if (used[0].base.hasHrLimit) avgHr else null,
-            sessionHashes = used.take(60).map { it.base.fitSha256.take(12) },
-        )
-        Challenges.canonicalProof(proof)
-        return GradedV2(true, medal, best.first.toDouble(), next, emptyList(), proof, rideIds = used.mapNotNull { it.rideId })
     }
 }

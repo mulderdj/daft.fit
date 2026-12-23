@@ -1,5 +1,7 @@
 package fit.daft.domain.tests
 
+import fit.daft.domain.text.Words
+import fit.daft.domain.text.EnglishWords
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
 import fit.daft.domain.model.TextCue
@@ -68,15 +70,15 @@ object FitnessTests {
         return out
     }
 
-    private fun erg(duration: Double, power: Double, start: String? = null, end: String? = null) =
-        WorkoutStep(duration = duration, power = power, messages = cues(duration, start ?: "Easy ${fmt(duration.toInt())}", end))
+    private fun Words.erg(duration: Double, power: Double, start: String? = null, end: String? = null) =
+        WorkoutStep(duration = duration, power = power, messages = cues(duration, start ?: this("test.easy", mapOf("d" to fmt(duration.toInt()))), end))
 
-    private fun allOut(duration: Double, effort: String? = null, start: String? = null, end: String? = null) =
+    private fun Words.allOut(duration: Double, effort: String? = null, start: String? = null, end: String? = null) =
         WorkoutStep(
             duration = duration,
             slope = 1.0,
             effort = effort,
-            messages = cues(duration, start ?: "All out ${fmt(duration.toInt())}", end ?: "Empty the tank"),
+            messages = cues(duration, start ?: this("test.allOut", mapOf("d" to fmt(duration.toInt()))), end ?: this("test.emptyTank", emptyMap())),
         )
 
     private fun single(step: WorkoutStep) = WorkoutInterval(duration = step.duration, steps = listOf(step))
@@ -97,34 +99,34 @@ object FitnessTests {
             intervals = intervals,
         )
 
-    private fun warmup() = erg(600.0, 0.55, "Warm up ${fmt(600)}", "Warm-up ending")
-    private fun primers(): List<WorkoutInterval> = (1..3).flatMap { n ->
-        listOf(single(erg(60.0, 1.0, "Primer $n")), single(erg(60.0, 0.5)))
+    private fun Words.warmup() = erg(600.0, 0.55, this("test.warmup", mapOf("d" to fmt(600))), this("test.warmupEnds", emptyMap()))
+    private fun Words.primers(): List<WorkoutInterval> = (1..3).flatMap { n ->
+        listOf(single(erg(60.0, 1.0, this("test.primer", mapOf("n" to n)))), single(erg(60.0, 0.5)))
     }
 
-    fun threeTwelve(): Workout = buildWorkout(
+    fun threeTwelve(say: Words = EnglishWords): Workout = buildWorkout(
         test = "3-12",
         name = "3 + 12 min Test",
         sub = "CP and W′",
         desc = "Two all-out efforts, 3 and 12 minutes, 30 minutes apart: CP and W′ from one session.",
         intervals = buildList {
-            add(single(warmup()))
+            add(single(say.warmup()))
             for (n in 1..2) {
-                add(single(allOut(10.0, null, "Opener $n")))
-                add(single(erg(170.0, 0.5, "Easy", if (n == 2) "Next: 3 min steady" else "Next: opener 2")))
+                add(single(say.allOut(10.0, null, say("test.opener", mapOf("n" to n)))))
+                add(single(say.erg(170.0, 0.5, say("ride.speedEasy", emptyMap()), say("test.next", mapOf("what" to say(if (n == 2) "test.steady3" else "test.opener2", emptyMap()))))))
             }
-            add(single(erg(180.0, 0.6, "3 min steady", "Next: 3 min all out")))
-            add(single(allOut(180.0, "p3", "3 min all out: start hard, hold on", "10 s left: everything")))
-            add(single(erg(1800.0, 0.5, "30 min easy recovery", "Next: 12 min all out")))
-            add(single(allOut(720.0, "p12", "12 min all out: start a little below your limit, build", "10 s left: everything")))
-            add(single(erg(600.0, 0.45, "Cool down ${fmt(600)}")))
+            add(single(say.erg(180.0, 0.6, say("test.steady3", emptyMap()), say("test.next", mapOf("what" to say("test.allOut3", emptyMap()))))))
+            add(single(say.allOut(180.0, "p3", "3 min all out: start hard, hold on", say("test.tenLeftAll", emptyMap()))))
+            add(single(say.erg(1800.0, 0.5, say("test.recover30", emptyMap()), say("test.next", mapOf("what" to say("test.allOut12", emptyMap()))))))
+            add(single(say.allOut(720.0, "p12", "12 min all out: start a little below your limit, build", say("test.tenLeftAll", emptyMap()))))
+            add(single(say.erg(600.0, 0.45, say("test.cooldown", mapOf("d" to fmt(600))))))
         },
     )
 
-    fun ramp(): Workout {
+    fun ramp(say: Words = EnglishWords): Workout {
         val steps = (0..25).map { k ->
             val p = jsRoundDecimals(0.52 + 0.06 * k, 2)
-            WorkoutStep(duration = 60.0, power = p, messages = listOf(TextCue(0.0, "Step ${k + 1}: ${jsRoundInt(p * 100.0)}%")))
+            WorkoutStep(duration = 60.0, power = p, messages = listOf(TextCue(0.0, say("test.rampStep", mapOf("n" to k + 1, "pct" to jsRoundInt(p * 100.0))))))
         }
         return buildWorkout(
             test = "ramp",
@@ -132,68 +134,68 @@ object FitnessTests {
             sub = "FTP",
             desc = "A 1-minute step up of 6 % FTP until you can't hold the target. FTP = 75 % of your best minute.",
             intervals = listOf(
-                single(erg(300.0, 0.46, "Warm up ${fmt(300)}", "Ramp starts")),
+                single(say.erg(300.0, 0.46, say("test.warmup", mapOf("d" to fmt(300))), say("test.rampStarts", emptyMap()))),
                 WorkoutInterval(duration = steps.sumOf { it.duration ?: 0.0 }, ramp = true, steps = steps),
-                single(erg(600.0, 0.4, "Cool down ${fmt(600)}")),
+                single(say.erg(600.0, 0.4, say("test.cooldown", mapOf("d" to fmt(600))))),
             ),
         )
     }
 
-    fun twentyMin(): Workout = buildWorkout(
+    fun twentyMin(say: Words = EnglishWords): Workout = buildWorkout(
         test = "20min",
         name = "20 min Test",
         sub = "FTP",
         desc = "A 5 min effort to open up, then 20 minutes all out. FTP = 95 % of the 20 min average.",
         intervals = buildList {
-            add(single(warmup()))
-            addAll(primers())
-            add(single(erg(300.0, 0.5, null, "Next: 5 min hard")))
-            add(single(allOut(300.0, null, "5 min hard: opens you up", "10 s left")))
-            add(single(erg(600.0, 0.5, null, "Next: 20 min all out")))
-            add(single(allOut(1200.0, "p20", "20 min all out: pace evenly", "10 s left: everything")))
-            add(single(erg(600.0, 0.45, "Cool down ${fmt(600)}")))
+            add(single(say.warmup()))
+            addAll(say.primers())
+            add(single(say.erg(300.0, 0.5, null, say("test.next", mapOf("what" to say("test.hard5", emptyMap()))))))
+            add(single(say.allOut(300.0, null, "5 min hard: opens you up", say("test.tenLeft", emptyMap()))))
+            add(single(say.erg(600.0, 0.5, null, say("test.next", mapOf("what" to say("test.allOut20", emptyMap()))))))
+            add(single(say.allOut(1200.0, "p20", "20 min all out: pace evenly", say("test.tenLeftAll", emptyMap()))))
+            add(single(say.erg(600.0, 0.45, say("test.cooldown", mapOf("d" to fmt(600))))))
         },
     )
 
-    fun twoEight(): Workout = buildWorkout(
+    fun twoEight(say: Words = EnglishWords): Workout = buildWorkout(
         test = "2x8",
         name = "2 × 8 min Test",
         sub = "FTP",
         desc = "Two 8-minute all-out efforts with 10 minutes between. FTP = 90 % of the mean of the two.",
         intervals = buildList {
-            add(single(warmup()))
-            addAll(primers())
-            add(single(erg(300.0, 0.5, null, "Next: 8 min all out")))
-            add(single(allOut(480.0, "p8a", "Effort 1", "10 s left")))
-            add(single(erg(600.0, 0.5, null, "Next: effort 2")))
-            add(single(allOut(480.0, "p8b", "Effort 2", "10 s left: everything")))
-            add(single(erg(600.0, 0.45, "Cool down ${fmt(600)}")))
+            add(single(say.warmup()))
+            addAll(say.primers())
+            add(single(say.erg(300.0, 0.5, null, say("test.next", mapOf("what" to say("test.allOut8", emptyMap()))))))
+            add(single(say.allOut(480.0, "p8a", say("test.effort", mapOf("n" to 1)), say("test.tenLeft", emptyMap()))))
+            add(single(say.erg(600.0, 0.5, null, say("test.next", mapOf("what" to say("test.effort2", emptyMap()))))))
+            add(single(say.allOut(480.0, "p8b", say("test.effort", mapOf("n" to 2)), say("test.tenLeftAll", emptyMap()))))
+            add(single(say.erg(600.0, 0.45, say("test.cooldown", mapOf("d" to fmt(600))))))
         },
     )
 
-    fun sprint(): Workout = buildWorkout(
+    fun sprint(say: Words = EnglishWords): Workout = buildWorkout(
         test = "sprint",
         name = "Sprint Test",
         sub = "Peak power",
         desc = "Three 10-second sprints with 3 minutes between, in sim mode at 1 %.",
         intervals = buildList {
-            add(single(warmup()))
+            add(single(say.warmup()))
             for (n in 1..3) {
-                add(single(allOut(10.0, "sprint", "Sprint $n")))
-                add(single(erg(180.0, 0.45, null, if (n < 3) "Next: sprint ${n + 1}" else null)))
+                add(single(say.allOut(10.0, "sprint", say("test.sprint", mapOf("n" to n)))))
+                add(single(say.erg(180.0, 0.45, null, if (n < 3) say("test.next", mapOf("what" to say("test.sprintNext", mapOf("n" to n + 1)))) else null)))
             }
-            add(single(erg(300.0, 0.45, "Cool down ${fmt(300)}")))
+            add(single(say.erg(300.0, 0.45, say("test.cooldown", mapOf("d" to fmt(300))))))
         },
     )
 
-    fun protocols(): List<Workout> = listOf(threeTwelve(), ramp(), twentyMin(), twoEight(), sprint())
+    fun protocols(say: Words = EnglishWords): List<Workout> = listOf(threeTwelve(say), ramp(say), twentyMin(say), twoEight(say), sprint(say))
 
-    fun protocol(test: String): Workout? = when (test) {
-        "3-12" -> threeTwelve()
-        "ramp" -> ramp()
-        "20min" -> twentyMin()
-        "2x8" -> twoEight()
-        "sprint" -> sprint()
+    fun protocol(test: String, say: Words = EnglishWords): Workout? = when (test) {
+        "3-12" -> threeTwelve(say)
+        "ramp" -> ramp(say)
+        "20min" -> twentyMin(say)
+        "2x8" -> twoEight(say)
+        "sprint" -> sprint(say)
         else -> null
     }
 
@@ -231,56 +233,57 @@ object FitnessTests {
 
     private data class MeasuredEffort(val avg: Double = 0.0, val samples: List<Double> = emptyList(), val reason: String? = null, val missing: Boolean = false)
 
-    private fun measure(effort: TestEffort, log: List<TestLogEntry>): MeasuredEffort {
+    private fun measure(effort: TestEffort, log: List<TestLogEntry>, say: Words): MeasuredEffort {
+        fun named(key: String) = say(key, mapOf("effort" to say("testr.${effort.effort}", emptyMap())))
         val entries = log.filter { it.i == effort.i && it.s == effort.s }
-        if (entries.isEmpty()) return MeasuredEffort(reason = "Stopped before ${effort.effort}", missing = true)
+        if (entries.isEmpty()) return MeasuredEffort(reason = named("testr.stoppedBefore"), missing = true)
         val validEntries = entries.mapNotNull { e -> e.power?.takeIf { validPower(it) } }
         val hasPositive = validEntries.any { it > 0.0 }
         val last = log.last()
         val stoppedIn = last.i == effort.i && last.s == effort.s && entries.size < effort.duration * COVER
-        if (stoppedIn) return MeasuredEffort(reason = "Stopped during ${effort.effort}")
-        if (validEntries.size < effort.duration * COVER || !hasPositive) return MeasuredEffort(reason = "No power data")
+        if (stoppedIn) return MeasuredEffort(reason = named("testr.stoppedDuring"))
+        if (validEntries.size < effort.duration * COVER || !hasPositive) return MeasuredEffort(reason = say("testr.noPower", emptyMap()))
         return MeasuredEffort(
             avg = validEntries.average(),
             samples = entries.map { e -> e.power?.takeIf { validPower(it) } ?: 0.0 },
         )
     }
 
-    private fun cpTest(log: List<TestLogEntry>, workout: Workout): TestResult {
+    private fun cpTest(log: List<TestLogEntry>, workout: Workout, say: Words): TestResult {
         val effs = efforts(workout)
         val e3 = effs.first { it.effort == "p3" }
         val e12 = effs.first { it.effort == "p12" }
-        val m3 = measure(e3, log); if (m3.reason != null) return TestResult(false, reason = m3.reason)
-        val m12 = measure(e12, log); if (m12.reason != null) return TestResult(false, reason = m12.reason)
+        val m3 = measure(e3, log, say); if (m3.reason != null) return TestResult(false, reason = m3.reason)
+        val m12 = measure(e12, log, say); if (m12.reason != null) return TestResult(false, reason = m12.reason)
         val p3 = jsRoundInt(m3.avg)
         val p12 = jsRoundInt(m12.avg)
-        if (p3 <= p12) return TestResult(false, TestResultValues(p3 = p3, p12 = p12), "3 min power must exceed 12 min power")
+        if (p3 <= p12) return TestResult(false, TestResultValues(p3 = p3, p12 = p12), say("testr.notAllOut", emptyMap()))
         val cp = (m12.avg * 720.0 - m3.avg * 180.0) / 540.0
         val wprime = (m3.avg - cp) * 180.0
         val values = TestResultValues(p3 = p3, p12 = p12, cp = jsRoundInt(cp), wprime = jsRoundInt(wprime / 10.0) * 10)
         return when {
-            !(cp > 0.0) -> TestResult(false, values, "Efforts were too uneven")
-            wprime < 5_000.0 -> TestResult(false, values, "W′ too low (${jsRoundDecimals(wprime / 1000.0, 1)} kJ)")
-            wprime > 60_000.0 -> TestResult(false, values, "W′ too high (${jsRoundDecimals(wprime / 1000.0, 1)} kJ)")
+            !(cp > 0.0) -> TestResult(false, values, say("testr.uneven", emptyMap()))
+            wprime < 5_000.0 -> TestResult(false, values, say("testr.wLow", mapOf("w" to "${jsRoundDecimals(wprime / 1000.0, 1)} kJ")))
+            wprime > 60_000.0 -> TestResult(false, values, say("testr.wHigh", mapOf("w" to "${jsRoundDecimals(wprime / 1000.0, 1)} kJ")))
             else -> TestResult(true, values)
         }
     }
 
-    private fun rampTest(log: List<TestLogEntry>, workout: Workout): TestResult {
+    private fun rampTest(log: List<TestLogEntry>, workout: Workout, say: Words): TestResult {
         val r = rampIndex(workout)
         val entries = log.filter { it.i == r }
-        if (entries.isEmpty()) return TestResult(false, reason = "Stopped before the ramp")
-        if (entries.count { hasPower(it.power) } < entries.size * COVER) return TestResult(false, reason = "No power data")
+        if (entries.isEmpty()) return TestResult(false, reason = say("testr.beforeRamp", emptyMap()))
+        if (entries.count { hasPower(it.power) } < entries.size * COVER) return TestResult(false, reason = say("testr.noPower", emptyMap()))
         val best = bestAverage(entries.map { e -> e.power?.takeIf { hasPower(it) } ?: 0.0 }, 60)
-            ?: return TestResult(false, reason = "Ramp too short")
+            ?: return TestResult(false, reason = say("testr.rampShort", emptyMap()))
         return TestResult(true, TestResultValues(best60 = jsRoundInt(best), ftp = jsRoundInt(best * 0.75)))
     }
 
-    private fun ftpTest(names: List<String>, factor: Double, log: List<TestLogEntry>, workout: Workout): TestResult {
+    private fun ftpTest(names: List<String>, factor: Double, log: List<TestLogEntry>, workout: Workout, say: Words): TestResult {
         val all = efforts(workout)
         val avgs = LinkedHashMap<String, Int>()
         for (name in names) {
-            val m = measure(all.first { it.effort == name }, log)
+            val m = measure(all.first { it.effort == name }, log, say)
             if (m.reason != null) return TestResult(false, reason = m.reason)
             avgs[name] = jsRoundInt(m.avg)
         }
@@ -296,9 +299,9 @@ object FitnessTests {
         )
     }
 
-    private fun sprintTest(log: List<TestLogEntry>, workout: Workout, weight: Double?): TestResult {
-        val done = efforts(workout).map { e -> e to measure(e, log) }.filter { !it.second.missing }
-        if (done.isEmpty()) return TestResult(false, reason = "Stopped before sprint")
+    private fun sprintTest(log: List<TestLogEntry>, workout: Workout, weight: Double?, say: Words): TestResult {
+        val done = efforts(workout).map { e -> e to measure(e, log, say) }.filter { !it.second.missing }
+        if (done.isEmpty()) return TestResult(false, reason = say("testr.stoppedBefore", mapOf("effort" to say("testr.sprint", emptyMap()))))
         val usable = done.filter { it.second.reason == null }
         if (usable.isEmpty()) return TestResult(false, reason = done.first().second.reason)
         val peak = jsRoundInt(usable.flatMap { it.second.samples }.maxOrNull() ?: 0.0)
@@ -308,15 +311,15 @@ object FitnessTests {
         return TestResult(true, TestResultValues(peak = peak, best5 = best5, sprints = usable.size, peakWkg = peakWkg, best5Wkg = best5Wkg))
     }
 
-    fun testResult(test: String, log: List<TestLogEntry>, workout: Workout, weight: Double? = null): TestResult {
-        if (log.isEmpty()) return TestResult(false, reason = "Stopped before start")
+    fun testResult(test: String, log: List<TestLogEntry>, workout: Workout, weight: Double? = null, say: Words = EnglishWords): TestResult {
+        if (log.isEmpty()) return TestResult(false, reason = say("testr.beforeStart", emptyMap()))
         return when (test) {
-            "3-12" -> cpTest(log, workout)
-            "ramp" -> rampTest(log, workout)
-            "20min" -> ftpTest(listOf("p20"), 0.95, log, workout)
-            "2x8" -> ftpTest(listOf("p8a", "p8b"), 0.90, log, workout)
-            "sprint" -> sprintTest(log, workout, weight)
-            else -> TestResult(false, reason = "Not a test workout")
+            "3-12" -> cpTest(log, workout, say)
+            "ramp" -> rampTest(log, workout, say)
+            "20min" -> ftpTest(listOf("p20"), 0.95, log, workout, say)
+            "2x8" -> ftpTest(listOf("p8a", "p8b"), 0.90, log, workout, say)
+            "sprint" -> sprintTest(log, workout, weight, say)
+            else -> TestResult(false, reason = say("testr.notTest", emptyMap()))
         }
     }
 
@@ -340,6 +343,7 @@ object FitnessTests {
 class TestSession(
     private val workout: Workout,
     private val weight: Double? = null,
+    private val say: Words = EnglishWords,
 ) {
     val test: String? = workout.meta.test
     private val log = ArrayList<TestLogEntry>()
@@ -377,6 +381,6 @@ class TestSession(
         if (shown) return null
         if (stopped && !FitnessTests.reachedEffort(activeTest, log, workout)) return null
         shown = true
-        return FitnessTests.testResult(activeTest, log, workout, overrideWeight ?: weight)
+        return FitnessTests.testResult(activeTest, log, workout, overrideWeight ?: weight, say)
     }
 }

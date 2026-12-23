@@ -15,7 +15,7 @@ class RuntimeGatedPhoneLink(
     private val askPermission: suspend (String) -> Boolean,
 ) : NativePhoneLink by host {
     override suspend fun start(port: Int, awake: Boolean, ask: Boolean): StartedPhoneLink {
-        if (Build.VERSION.SDK_INT >= LocalNetworkAccess.SINCE_SDK && host.localNetworkNeed() == LocalNetworkAccess.Need.ASK) {
+        if (ask && Build.VERSION.SDK_INT >= LocalNetworkAccess.SINCE_SDK && host.localNetworkNeed() == LocalNetworkAccess.Need.ASK) {
             askPermission(LocalNetworkAccess.PERMISSION)
         }
         return host.start(port, awake, ask)

@@ -244,6 +244,19 @@ class DevicesControllerTest {
         assertEquals("2026-12-20", done.reminderEntry.at)
         assertFalse(done.reminderDue)
 
+        // 6. Ten counted rides bring the reminder at the next connect; short rides don't count
+        val said = mutableListOf<String>()
+        controller.onMessage = { said += it }
+        controller.rideSaved(300.0)
+        repeat(10) { controller.rideSaved(3600.0) }
+        assertEquals(10, controller.state.value.spinDown.reminderEntry?.rides)
+        assertTrue(controller.state.value.spinDown.reminderDue)
+        assertTrue(controller.connectDevice(SensorRole.CONTROLLABLE, "trn-1", "Wahoo Kickr"))
+        assertTrue(said.single().startsWith("10 rides since"), said.toString())
+        // marked as done in the maker's app
+        controller.handleIntent(DevicesIntent.MarkSpinDownDone)
+        assertEquals(0, controller.state.value.spinDown.reminderEntry?.rides)
+
         controller.dispose()
     }
 }

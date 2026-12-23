@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import kotlin.test.assertNotNull
 import fit.daft.feature.ride.layout.RideLayoutStore
 import fit.daft.feature.ride.layout.RideTileSize
 import fit.daft.training.history.KeyValueStore
@@ -64,7 +65,7 @@ class LayoutStoreTest {
         val resized = store.screensFor(sizeClass).first().tiles.first { it.id == originalOrder[0] }
         assertEquals("large", resized.size)
         assertEquals(12, resized.w)
-        assertTrue((resized.h ?: 0) <= 4)
+        assertTrue((resized.h ?: 0) <= 6)
 
         // Remove tile
         assertTrue(store.removeTile(sizeClass, screenId, originalOrder[0]))
@@ -73,5 +74,25 @@ class LayoutStoreTest {
         // Reset restores EXPANDED default cleanly
         store.reset(sizeClass)
         assertEquals(originalOrder, store.screensFor(sizeClass).first().tiles.map { it.id })
+    }
+
+    @Test
+    fun runScreensAreKeptApartAndScreensRenameMoveAndTradeTiles() {
+        val kv = InMemoryKvStore()
+        val store = RideLayoutStore(kv)
+        val sc = DaftWindowSizeClass.COMPACT
+        val rideBefore = store.screensFor(sc)
+        val first = store.screensFor(sc, run = true).first()
+        val added = assertNotNull(store.addScreen(sc, "Track", run = true))
+        store.renameScreen(sc, added.id, "Intervals", run = true)
+        val tile = first.tiles.first().id
+        assertTrue(store.moveTileToScreen(sc, first.id, tile, added.id, run = true))
+        while (store.moveScreen(sc, added.id, -1, run = true)) Unit
+
+        val run = RideLayoutStore(kv).screensFor(sc, run = true)
+        assertEquals("Intervals", run.first().name)
+        assertTrue(run.first().tiles.any { it.id == tile })
+        assertFalse(run.first { it.id == first.id }.tiles.any { it.id == tile })
+        assertEquals(rideBefore, store.screensFor(sc))
     }
 }

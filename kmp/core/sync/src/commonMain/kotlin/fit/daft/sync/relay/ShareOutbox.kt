@@ -76,8 +76,8 @@ class ShareOutbox(
         if (existing != null) {
             return json.decodeFromString(OutboxEntry.serializer(), existing.payloadJson)
         }
+        // Without a relay yet it waits for the first one the rider adds.
         val cleanRelays = relays.distinct()
-        require(cleanRelays.isNotEmpty()) { "At least one target relay is required" }
 
         val all = loadAll()
         if (all.size >= MAX_ENTRIES) {
@@ -143,7 +143,9 @@ class ShareOutbox(
         relayRests[url] = RelayRest(untilMs = nowMs + duration, strikes = strikes)
     }
 
+    /** [relays]: the rider's relays now; what still waits goes there too. */
     suspend fun flush(
+        relays: List<String> = emptyList(),
         publishFn: suspend (List<String>, NostrEvent) -> List<PublishResult>,
     ): OutboxFlushReport {
         val now = clockMs()
@@ -156,7 +158,8 @@ class ShareOutbox(
         var delivered = 0
         var failedCount = 0
 
-        for ((idx, entry) in due.withIndex()) {
+        for ((idx, kept) in due.withIndex()) {
+            val entry = kept.copy(relays = relays.associateWith { RELAY_PENDING } + kept.relays)
             val targets = entry.relays
                 .filter { (url, state) -> state == RELAY_PENDING && !isRelayResting(url, clockMs()) }
                 .keys

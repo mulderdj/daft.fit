@@ -241,51 +241,105 @@ class ScheduledBackupCoordinator(
     private val store: DaftStore,
     private val folder: BackupFolder,
     private val getSecretKey: () -> ByteArray,
-    private val getPassphrase: () -> String?,
+    /** The account key locked with the rider's backup passphrase; null until they set one. */
+    private val getNcryptsec: () -> String?,
     private val getRiderName: () -> String = { "Rider" },
+    private val getRiderAvatar: () -> String? = { null },
     private val riderId: String = "default",
     private val connectorVault: ConnectorVault? = null,
     private val nowMs: () -> Long = { fit.daft.sync.identity.currentTimeMillisCompat() },
-    private val minIntervalMs: Long = 24L * 3600L * 1000L,
-    private val logN: Int = fit.daft.protocol.crypto.Nip49.DEFAULT_LOG_N,
+    /** Time between backups; null when the rider turned them off. */
+    private val intervalMs: suspend () -> Long? = { 24L * 3600L * 1000L },
 ) {
-    private var lastBackupMs: Long = 0L
 
     suspend fun runIfDue(force: Boolean = false): String? {
         val now = nowMs()
-        if (!force && lastBackupMs > 0L && now - lastBackupMs < minIntervalMs) return null
-        if (!folder.ready()) return null
-        val password = getPassphrase()?.takeIf { it.length >= fit.daft.protocol.crypto.Nip49.MIN_BACKUP_PASSWORD_LENGTH }
-            ?: return null
+        if (!force) {
+            val interval = intervalMs() ?: return null
+            val last = store.kvGet(LAST_AT_KV_KEY)?.toLongOrNull() ?: 0L
+            if (last > 0L && now - last in 0 until interval) return null
+        }
+        if (getNcryptsec() == null || !folder.ready()) return null
+        return writeNow()
+    }
+
+    /** Whether a backup can be written without asking: a passphrase was set and the folder is there. */
+    suspend fun ready(): Boolean = getNcryptsec() != null && folder.ready()
+
+    /** Writes a backup to the folder and remembers it, or why it failed. */
+    suspend fun writeNow(): String {
+        try {
+            val (name, bytes) = create()
+            folder.write(name, bytes)
+            noteWritten(bytes.size)
+            prune(name)
+            return name
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            store.kvPut(LAST_ERROR_KV_KEY, t.message ?: t::class.simpleName.orEmpty())
+            throw t
+        }
+    }
+
+    /** A copy of what is here before a restore replaces it; its name, or null without a passphrase or folder. */
+    suspend fun keepBeforeRestore(): String? {
+        if (!ready()) return null
+        val (name, bytes) = create(suffix = "before-restore")
+        folder.write(name, bytes)
+        return name
+    }
+
+    suspend fun noteWritten(size: Int) {
+        store.kvPut(LAST_AT_KV_KEY, nowMs().toString())
+        store.kvPut(LAST_SIZE_KV_KEY, size.toString())
+        store.kvDelete(LAST_ERROR_KV_KEY)
+    }
+
+    /** An encrypted backup of the rider as it is now: its file name and bytes. */
+    suspend fun create(suffix: String = ""): Pair<String, ByteArray> {
+        val ncryptsec = checkNotNull(getNcryptsec()) { "No backup passphrase set" }
         val payload: JsonObject = RiderBackupData.collectRider(
             local = localKv,
             store = store,
             connectorVault = connectorVault,
             riderId = riderId,
             riderName = getRiderName(),
+            riderAvatar = getRiderAvatar(),
         )
         val sk = getSecretKey()
-        val pubkey: String
-        val written = try {
-            pubkey = fit.daft.protocol.crypto.Nip01.derivePublicKey(sk)
-            val ncryptsec = BackupFileCodec.makeNcryptsec(sk, password, logN)
-            BackupFileCodec.writeBackupFile(
+        try {
+            val pubkey = fit.daft.protocol.crypto.Nip01.derivePublicKey(sk)
+            val written = BackupFileCodec.writeBackupFile(
                 secretKey = sk,
                 pubkey = pubkey,
                 ncryptsec = ncryptsec,
                 payload = payload,
                 riderName = getRiderName(),
             )
+            return BackupFileCodec.backupFileName(riderName = getRiderName(), pubkey = pubkey, epochMs = nowMs(), suffix = suffix) to written.bytes
         } finally {
             sk.fill(0)
         }
-        val fileName = BackupFileCodec.backupFileName(
-            riderName = getRiderName(),
-            pubkey = pubkey,
-            epochMs = now,
-        )
-        folder.write(fileName, written.bytes)
-        lastBackupMs = now
-        return fileName
+    }
+
+    /** Keeps this rider's newest [KEEP] backups, as the web app; other riders' and before-restore files stay. */
+    private suspend fun prune(written: String) {
+        val key = Regex("-([0-9a-f]{8})-\\d{4}-").find(written)?.groupValues?.get(1) ?: return
+        val mine = Regex("-$key-(\\d{4}-\\d{2}-\\d{2}-\\d{6})\\.daftbackup$")
+        runCatching {
+            folder.list().filter { BackupFileCodec.BACKUP_NAME.matches(it) }
+                .mapNotNull { name -> mine.find(name)?.let { it.groupValues[1] to name } }
+                .sortedByDescending { it.first }
+                .drop(KEEP)
+                .forEach { (_, name) -> runCatching { folder.remove(name) } }
+        }
+    }
+
+    companion object {
+        const val KEEP: Int = 7
+        const val LAST_AT_KV_KEY: String = "daft.backup.lastAt"
+        const val LAST_SIZE_KV_KEY: String = "daft.backup.lastSize"
+        const val LAST_ERROR_KV_KEY: String = "daft.backup.lastError"
     }
 }

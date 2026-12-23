@@ -197,6 +197,9 @@ class PhoneReplicaStore(
         return if (idxRow != null && !idxRow.deleted) "available" else "missing"
     }
 
+    /** The computer keeps the file with its own rides from here on. */
+    suspend fun dropRideFile(phoneId: String, rideId: String) = removeRideFile(phoneId, rideId)
+
     private suspend fun removeRideFile(phoneId: String, rideId: String) {
         val d = dao(phoneId)
         val idxRow = d.getRecord(BLOB_INDEX_SCOPE, rideId) ?: return

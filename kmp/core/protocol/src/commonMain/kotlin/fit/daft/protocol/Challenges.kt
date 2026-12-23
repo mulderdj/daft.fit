@@ -476,10 +476,11 @@ object Challenges {
         append('}')
     }
 
-    fun workoutStepsSha256(steps: List<WorkoutStepV2>): String {
-        val json = "[" + steps.joinToString(",") { workoutStepJson(it) } + "]"
-        return ByteEncoding.bytesToHex(CryptoPrimitives.sha256(json.encodeToByteArray()))
-    }
+    /** Workout steps as they are hashed and stored as a file. */
+    fun workoutStepsJson(steps: List<WorkoutStepV2>): String = "[" + steps.joinToString(",") { workoutStepJson(it) } + "]"
+
+    fun workoutStepsSha256(steps: List<WorkoutStepV2>): String =
+        ByteEncoding.bytesToHex(CryptoPrimitives.sha256(workoutStepsJson(steps).encodeToByteArray()))
 
     private fun canonicalMedals(m: MedalThresholds, lowerIsBetter: Boolean = false, scale: Double = 1.0): MedalThresholds {
         val lo = if (scale == 1.0) 1.0 else 1.0 / scale
@@ -797,7 +798,8 @@ object Challenges {
         return MedalThresholds(d("bronze"), d("silver"), d("gold"), d("signature"))
     }
 
-    private fun parseSpecV2(jsonText: String): ChallengeSpecV2 {
+    /** A v2 spec from its JSON; throws when it isn't one. Values are checked by [checkSpecV2]. */
+    fun parseSpecV2(jsonText: String): ChallengeSpecV2 {
         val obj = Nip01.json.parseToJsonElement(jsonText) as? JsonObject ?: bad("Bad v2 spec")
         val allowed = setOf("v", "gv", "env", "window", "limits", "block")
         for (k in obj.keys) if (k !in allowed) bad("Unknown spec field: $k")

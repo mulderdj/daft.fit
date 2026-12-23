@@ -1,5 +1,23 @@
 package fit.daft.feature.ride
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.CancellationException
+import kotlin.time.TimeSource
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import fit.daft.domain.partner.VirtualPartner
+import fit.daft.domain.partner.PartnerMode
+import fit.daft.domain.course.CoursePosition
+import fit.daft.domain.model.WorkoutStep
+import fit.daft.domain.tests.TestTickAction
+import fit.daft.domain.tests.TestSession
+import fit.daft.domain.analytics.AnalyticsConstants
+import fit.daft.domain.watch.AutoPauseMode
 import fit.daft.domain.powermatch.PowerMatchPrefs
 import fit.daft.domain.analytics.SessionStats
 import fit.daft.domain.analytics.TelemetrySample
@@ -82,7 +100,8 @@ import fit.daft.hardware.ble.ControlMode as BleControlMode
  *
  * Key invariants:
  * - Power Match NEVER mutates `powerTarget` (only sends an offset to the trainer).
- * - Live Beacon is strictly OFF by default every ride and auto-stops on ride stop/finish/discard.
+ * - Live Beacon only starts when the rider turns it on (before or during a ride) and auto-stops on
+ *   ride stop/finish/discard, so it is OFF for every next ride.
  * - Missing sensor readings remain `null` (never coerced to `0` for absent HR/cadence averages).
  */
 class RideController(
@@ -98,30 +117,89 @@ class RideController(
     phraseProvider: PhraseProvider = LocalizedPhraseProvider(DaftLocale.EN),
     ftp: Double = 250.0,
     weightKg: Double = 75.0,
+    wprime: Double = AnalyticsConstants.DEFAULT_WPRIME,
+    /** The power W′bal drains above, when it is not the FTP (a 3 + 12 min test's CP). */
+    cp: Double? = null,
+    /** The rider took over a test's result: a new FTP, or CP and W′ for W′bal. */
+    private val onTestResult: (ftp: Double?, cp: Double?, wprime: Double?) -> Unit = { _, _, _ -> },
+    /** A ride was recorded: its activity id. */
+    private val onRideSaved: suspend (activityId: String) -> Unit = {},
     riderBikeMassKg: Double = 85.0,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),
     private val clockMs: () -> Long = { 0L },
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = false },
 ) {
-    private val watch = SessionWatch(ftp = ftp, activityKind = ActivityKind.RIDE_INDOOR)
-    private var stats = SessionStats(ftp = ftp, weight = weightKg)
+    /** The messages in the rider's language. */
+    var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
+
+    private val initialKind = ActivityKind.fromWire(kvStore.getString(ACTIVITY_KIND_KV_KEY)) ?: ActivityKind.RIDE_INDOOR
+    private val watch = SessionWatch(ftp = ftp, activityKind = initialKind)
+    private var wprime: Double = wprime
+    private var cp: Double? = cp
+    private var stats = SessionStats(ftp = ftp, weight = weightKg, wprime = wprime, cp = cp)
+    private val figures = RideFiguresTracker()
+    private var testSession: TestSession? = null
+    /** FTP and weight changed during a ride: they count from the next one. */
+    private var pendingAthlete: Pair<Double, Double>? = null
     private val physics = PhysicsModel(PhysicsOptions(mass = riderBikeMassKg))
     private val powerMatcher = PowerMatcher()
     private val courseFollower = CourseFollower()
     private val partnerTracker = PartnerTracker()
+    private var coursePosition: CoursePosition? = null
     private val fuellingTracker = FuellingTracker(ftp = ftp)
     private val voiceCoach = VoiceCoach(chattiness = 0, tone = 3, provider = phraseProvider)
+    private var coachVoiceId: String = ""
+
+    /**
+     * Applies the rider's Voice Coach and auto-pause settings (Settings > Ride behaviour).
+     * Not a [RideIntent]: the app shell calls it at start-up and whenever the settings change.
+     * [autoPause] is "off" or an [AutoPauseMode] wire name.
+     */
+    fun applyRideBehaviour(chattiness: Int, tone: Int, voiceId: String, autoPause: String) {
+        voiceCoach.configure(chattiness = chattiness, tone = tone)
+        coachVoiceId = voiceId
+        val mode = AutoPauseMode.fromWire(autoPause)
+        watch.configure(autoPauseEnabled = autoPause != "off", autoPauseMode = mode)
+    }
+
+    /** Take the trainer's or a speed sensor's own speed; off, a ride on the trainer goes as fast as its power says. */
+    private var sensorSpeedWins = false
+
+    fun applyStartAndSpeed(autoStart: Boolean, autoPauseKmh: Double, sensorSpeed: Boolean) {
+        watch.configure(autoStartEnabled = autoStart, autoPauseKmh = autoPauseKmh)
+        sensorSpeedWins = sensorSpeed
+    }
+
+    /** The rider's FTP and weight after a change in their profile. A running activity keeps the ones it started with. */
+    fun applyAthlete(ftp: Double, weightKg: Double, wprime: Double = this.wprime, cp: Double? = this.cp) {
+        this.wprime = wprime
+        this.cp = cp
+        if (!watch.isStopped()) {
+            pendingAthlete = ftp to weightKg
+            return
+        }
+        watch.configure(ftp = ftp)
+        stats = SessionStats(ftp = ftp, weight = weightKg, wprime = wprime, cp = cp)
+        _state.update { it.copy(ftp = ftp, weightKg = weightKg) }
+    }
 
     private val _state = MutableStateFlow(
         RideUiState(
             ftp = ftp,
             weightKg = weightKg,
+            activityKind = initialKind,
             powerMatchEnabled = kvStore.getString(POWER_MATCH_KV_KEY) == "true",
             availableWorkouts = BuiltInWorkouts.all(),
+            selectedScreenIndex = savedScreen(initialKind),
+            indicatorVariants = IndicatorKind.entries.associateWith { IndicatorVariant.of(kvStore.getString(INDICATOR_KV_PREFIX + it.id)) },
             liveBeaconActive = false,
         ),
     )
     val state: StateFlow<RideUiState> = _state.asStateFlow()
+
+    private val _laps = MutableSharedFlow<Pair<Int, Int>>(extraBufferCapacity = 4)
+    /** Each lap the rider marks: its number, and its seconds (in a workout, those the interval ran). */
+    val laps: SharedFlow<Pair<Int, Int>> = _laps.asSharedFlow()
 
     private val recordedSamples = ArrayList<RideSample>()
     private val fitRecords = ArrayList<FitActivityItem>()
@@ -135,6 +213,15 @@ class RideController(
     private var lapStartMs: Long = 0L
     private var sampleSeq: Int = 0
     private var latestSensorPower: Double? = null
+
+    /** Which sensor each number came from, so that a sensor that is gone does not go on giving its last one. */
+    private val readBy = HashMap<String, String>()
+
+    private fun forgetReadings(identifier: String) {
+        if (readBy["power"] == identifier) latestSensorPower = null
+        if (readBy["heartRate"] == identifier) latestHeartRate = null
+        if (readBy["cadence"] == identifier) latestCadence = null
+    }
     private var latestTrainerPower: Double? = null
     private var latestTrainerPowerMs: Long? = null
     private var latestHeartRate: Double? = null
@@ -142,6 +229,8 @@ class RideController(
     private var latestSpeedMps: Double? = null
     private var latestSmo2: Double? = null
     private var latestCoreTemp: Double? = null
+    private var latestThb: Double? = null
+    private var latestSkinTemp: Double? = null
     private var lastSensorSpeedMs: Long = Long.MIN_VALUE / 2
     private var lastDispatchedOffset: Int? = null
     private var lastDispatchMs: Long = Long.MIN_VALUE / 2
@@ -160,12 +249,31 @@ class RideController(
         }
     }
 
+    private var runIncline: Double = 0.0
+
+    /** The rider's running threshold pace, seconds per km: a run's steps are a share of it. The app sets it. */
+    var thresholdPace: () -> Double? = { null }
+
+    /** The ride's clock, a tick per second. The app starts it once, for as long as the rider's graph lives. */
     fun startTickLoop() {
         if (tickJob?.isActive == true) return
         tickJob = scope.launch {
+            val clock = TimeSource.Monotonic.markNow()
+            var next = 0L
             while (isActive) {
-                delay(1_000L)
-                tickOneSecond()
+                // one tick per second of real time: what a tick takes itself must not slow the ride's clock
+                next += 1_000L
+                val wait = next - clock.elapsedNow().inWholeMilliseconds
+                if (wait < -MAX_CATCH_UP_MS) next = clock.elapsedNow().inWholeMilliseconds
+                delay(wait.coerceIn(0L, 1_000L))
+                try {
+                    tickOneSecond()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // one bad second (a full disk, a closing store) must not stop the ride's clock
+                    println("RideController: tick failed: ${e::class.simpleName}")
+                }
             }
         }
     }
@@ -185,7 +293,10 @@ class RideController(
         scope.launch { handleIntent(intent) }
     }
 
-    suspend fun handleIntent(intent: RideIntent) {
+    /** One thing at a time: a tick must not write a sample while the ride is being saved. */
+    private val turn = Mutex()
+
+    suspend fun handleIntent(intent: RideIntent): Unit = turn.withLock {
         when (intent) {
             RideIntent.Start -> startRide()
             RideIntent.Pause -> pauseRide()
@@ -206,9 +317,23 @@ class RideController(
             RideIntent.PreviousInterval -> applyWatchEffects(watch.back())
             is RideIntent.ToggleWorkoutPicker -> _state.update { it.copy(showWorkoutPicker = intent.open) }
             RideIntent.ToggleOutdoorTheme -> _state.update { it.copy(outdoorHighContrast = !it.outdoorHighContrast) }
-            is RideIntent.SetLiveBeacon -> setLiveBeacon(intent.enabled)
+            is RideIntent.SetLiveBeacon -> setLiveBeacon(intent.enabled, intent.circleId)
+            RideIntent.RefreshBeaconChoices -> refreshBeaconChoices()
+            is RideIntent.SetActivityKind -> setActivityKind(intent.kind)
+            is RideIntent.SetTrainerModeLock -> _state.update { it.copy(trainerModeLocked = intent.locked) }
             is RideIntent.SetPowerMatchEnabled -> setPowerMatchEnabled(intent.enabled)
-            is RideIntent.SelectScreen -> _state.update { it.copy(selectedScreenIndex = intent.index.coerceAtLeast(0)) }
+            is RideIntent.SelectScreen -> {
+                val index = intent.index.coerceAtLeast(0)
+                kvStore.putString(screenKey(_state.value.activityKind), index.toString())
+                _state.update { it.copy(selectedScreenIndex = index) }
+            }
+            is RideIntent.CycleIndicator -> {
+                val next = IndicatorVariant.of(_state.value.indicatorVariants[intent.kind]?.id).next()
+                kvStore.putString(INDICATOR_KV_PREFIX + intent.kind.id, next.id)
+                _state.update { it.copy(indicatorVariants = it.indicatorVariants + (intent.kind to next)) }
+            }
+            RideIntent.ApplyTestResult -> applyTestResult()
+            RideIntent.DismissTestResult -> _state.update { it.copy(testOutcome = null) }
             is RideIntent.ToggleLayoutEditor -> _state.update { it.copy(showLayoutEditor = intent.open) }
             RideIntent.DismissError -> _state.update { it.copy(errorMessage = null) }
         }
@@ -216,23 +341,30 @@ class RideController(
 
     private suspend fun startRide() {
         val now = clockMs()
-        if (watch.isStopped()) {
-            resetRideBuffers(now)
-            // Live Beacon is strictly OFF by default every ride.
-            if (beaconBridge.active.value || _state.value.liveBeaconActive) {
-                beaconBridge.stop()
-            }
-            _state.update { it.copy(liveBeaconActive = false, lastSavedActivityId = null) }
-        }
-        val effects = watch.start()
+        if (watch.isStopped()) newRide(now)
+        begin(now, watch.start())
+    }
+
+    private fun newRide(now: Long) {
+        resetRideBuffers(now)
+        // A beacon that is on here was started by the rider for this ride (the last one's stopped with it).
+        _state.update { it.copy(lastSavedActivityId = null) }
+    }
+
+    /** Everything that starts with the clock, whether the rider tapped Start or the first watts did. */
+    private suspend fun begin(now: Long, effects: List<WatchEffect>) {
         fitEvents.add(FitEventInput(timestamp = now, event = "timer", eventType = "start", startTime = now))
         gpsTracker?.setRecording(true)
         gpsTracker?.start()
         wakeLock?.onWatchStatus("started")
         applyWatchEffects(effects)
-        if (_state.value.workout != null && !watch.isWorkoutStarted()) {
+        val workout = _state.value.workout
+        if (workout?.meta?.test != null && testSession == null) testSession = TestSession(workout, _state.value.weightKg, text)
+        if (workout != null && !watch.isWorkoutStarted()) {
             applyWatchEffects(watch.startWorkout())
         }
+        // The route's own height, not 0 m: a new ride just reset it.
+        workout?.points?.firstOrNull()?.takeIf { watch.elapsed <= 0.0 }?.let { virtualAltitudeM = it.y }
         partnerTracker.start(watch.elapsed)
         courseFollower.start().forEach { applyCourseEffect(it) }
         bleManager.controllable.setControlMode(_state.value.controlMode.toBle())
@@ -260,6 +392,8 @@ class RideController(
 
     private suspend fun recordLap() {
         val now = clockMs()
+        val length = if (watch.isWorkoutStarted()) _state.value.workout?.intervals?.getOrNull(watch.intervalIndex)?.duration?.toInt() ?: 0 else 0
+        val split = if (length > 0) length - watch.lapTime.toInt() else watch.lapTime.toInt()
         if (watch.isStarted() || watch.isPaused()) {
             fitLaps.add(
                 FitLapInput(
@@ -274,6 +408,10 @@ class RideController(
         applyWatchEffects(effects)
         _state.update { it.copy(lapCount = fitLaps.size) }
         syncStateFromWatch()
+        if (watch.isStarted()) {
+            _laps.tryEmit(fitLaps.size to split.coerceAtLeast(0))
+            soundController?.lap()
+        }
     }
 
     private fun setControlMode(mode: ControlMode) {
@@ -340,10 +478,24 @@ class RideController(
         _state.update { it.copy(slopeTarget = clamped, gradePct = clamped) }
     }
 
+    /** Kept for the next visit; ignored while an activity runs. */
+    private fun setActivityKind(kind: ActivityKind) {
+        if (!watch.isStopped() || _state.value.watchStatus != TimerStatus.STOPPED) return
+        kvStore.putString(ACTIVITY_KIND_KV_KEY, kind.wireName)
+        watch.configure(activityKind = kind)
+        // A ride and a run each open on the screen last in view.
+        _state.update { it.copy(activityKind = kind, selectedScreenIndex = savedScreen(kind)) }
+    }
+
     private suspend fun selectWorkout(workout: Workout?) {
+        // A run's workout asks for a run; a ride's changes nothing.
+        val kind = ActivityKind.kindForWorkout(workout, _state.value.activityKind)
+        if (kind != _state.value.activityKind) setActivityKind(kind)
         val effects = watch.loadWorkout(workout)
+        testSession = null
         courseFollower.loadWorkout(workout).forEach { applyCourseEffect(it) }
-        partnerTracker.loadWorkout(workout)
+        partnerTracker.loadWorkout(workout, PartnerStore.attempts(kvStore, VirtualPartner.routeKey(workout)))
+        coursePosition = null
         val totalDur = workout?.intervals?.sumOf { iv ->
             iv.duration ?: iv.steps.sumOf { s -> s.duration ?: 0.0 }
         } ?: 0.0
@@ -353,6 +505,13 @@ class RideController(
             it.copy(
                 workout = workout,
                 workoutBlocks = blocks,
+                coursePoints = workout?.points.orEmpty().mapNotNull { p ->
+                    val lat = p.positionLat
+                    val lon = p.positionLon
+                    if (lat != null && lon != null && (lat != 0.0 || lon != 0.0)) RouteMapPoint(lat, lon) else null
+                },
+                courseProgress = null,
+                partnerUpdate = null,
                 workoutPlayheadSec = 0.0,
                 workoutScalePercent = 100,
                 showWorkoutPicker = false,
@@ -362,14 +521,27 @@ class RideController(
         syncStateFromWatch()
     }
 
-    private suspend fun setLiveBeacon(enabled: Boolean) {
+    private suspend fun setLiveBeacon(enabled: Boolean, circleId: String?) {
         if (enabled) {
-            val ok = beaconBridge.start()
-            _state.update { it.copy(liveBeaconActive = ok) }
+            refreshBeaconChoices()
+            val ok = beaconBridge.start(circleId)
+            _state.update { s ->
+                val circle = s.beaconCircles.firstOrNull { circleId == null || it.id == circleId }
+                s.copy(
+                    liveBeaconActive = ok,
+                    beaconCircleName = if (ok) circle?.name else null,
+                    errorMessage = if (ok) s.errorMessage else "Live Beacon couldn't start",
+                )
+            }
         } else {
             beaconBridge.stop()
-            _state.update { it.copy(liveBeaconActive = false) }
+            _state.update { it.copy(liveBeaconActive = false, beaconCircleName = null) }
         }
+    }
+
+    private fun refreshBeaconChoices() {
+        val choices = beaconBridge.choices()
+        _state.update { it.copy(beaconCircles = choices.circles, hasPrivateArea = choices.hasPrivateArea) }
     }
 
     private fun setPowerMatchEnabled(enabled: Boolean) {
@@ -393,7 +565,9 @@ class RideController(
      * Drives one 1 Hz telemetry/clock/analytics/persistence cycle.
      * Directly callable from deterministic tests.
      */
-    suspend fun tickOneSecond() {
+    suspend fun tickOneSecond(): Unit = turn.withLock { tick() }
+
+    private suspend fun tick() {
         val now = clockMs()
         val power = latestSensorPower
         val hr = latestHeartRate
@@ -402,15 +576,32 @@ class RideController(
         // Feed auto-start / auto-pause signals into SessionWatch
         if (cad != null) watch.onCadence(cad)
         latestSpeedMps?.let { watch.onSpeed(it) }
-        val autoEffects = watch.onPower1s(watts = power ?: 0.0)
-        if (autoEffects.isNotEmpty()) {
-            applyWatchEffects(autoEffects)
+        val before = watch.watchStatus
+        val autoEffects = watch.onPower1s(watts = power ?: 0.0, editingLayout = _state.value.showLayoutEditor)
+        val after = watch.watchStatus
+        when {
+            before != TimerStatus.STARTED && before != TimerStatus.PAUSED && after == TimerStatus.STARTED -> {
+                newRide(now)
+                begin(now, autoEffects)
+            }
+            else -> {
+                if (before != after) {
+                    fitEvents.add(FitEventInput(timestamp = now, event = "timer", eventType = if (after == TimerStatus.STARTED) "start" else "stop"))
+                    wakeLock?.onWatchStatus(if (after == TimerStatus.STARTED) "started" else "paused")
+                }
+                if (autoEffects.isNotEmpty()) applyWatchEffects(autoEffects)
+            }
         }
 
         val wasStarted = watch.isStarted()
         if (wasStarted) {
             val tickEffects = watch.tick()
             applyWatchEffects(tickEffects)
+            // A ramp test ends its ramp when the rider can no longer hold half the target.
+            if (watch.isWorkoutStarted()) {
+                val action = testSession?.tick(watch.intervalIndex, watch.stepIndex, power, _state.value.ftp)
+                if (action == TestTickAction.LAP) applyWatchEffects(watch.lap())
+            }
         }
 
         // Power Match runs closed-loop without EVER mutating `powerTarget`.
@@ -424,7 +615,9 @@ class RideController(
                     heartRate = hr,
                     cadence = cad,
                     smo2 = latestSmo2,
+                    thb = latestThb,
                     coreTempC = latestCoreTemp,
+                    skinTempC = latestSkinTemp,
                     watchStatus = watch.watchStatus,
                 )
             }
@@ -432,12 +625,14 @@ class RideController(
         }
 
         val gps = gpsTracker?.snapshot?.value
-        val hasFreshSensorSpeed = (now - lastSensorSpeedMs) <= 3_500L && latestSpeedMps != null
+        val kind = _state.value.activityKind
+        val speedFromPower = !sensorSpeedWins && kind.isIndoor && !kind.isRun && power != null
+        val hasFreshSensorSpeed = !speedFromPower && (now - lastSensorSpeedMs) <= 3_500L && latestSpeedMps != null
         val speedMps: Double
         val distanceM: Double
         val altitudeM: Double?
-        val lat: Double? = gps?.lat
-        val lon: Double? = gps?.lon
+        val lat: Double? = gps?.lat ?: coursePosition?.positionLat
+        val lon: Double? = gps?.lon ?: coursePosition?.positionLon
 
         if (gps != null && gps.status == ConnectionStatus.CONNECTED && !hasFreshSensorSpeed && gps.lat != null && gps.lon != null) {
             speedMps = gps.speed ?: 0.0
@@ -464,6 +659,12 @@ class RideController(
             virtualAscentM = res.ascent
             distanceM = res.distance
             altitudeM = res.altitude
+        } else if (_state.value.activityKind.isRun) {
+            // A run's distance is the speed measured (treadmill, foot pod, GPS), never one from power.
+            virtualSpeedMps = 0.0
+            speedMps = 0.0
+            distanceM = virtualDistanceM
+            altitudeM = virtualAltitudeM
         } else {
             val res = physics.virtualSpeedCF(
                 power = power ?: 0.0,
@@ -492,6 +693,10 @@ class RideController(
         val fuelTick = fuellingTracker.tick(power = power ?: 0.0, elapsedSec = watch.elapsed, dt = 1.0)
         if (fuelTick.reminder != null) {
             soundController?.fuel()
+            // As Fuelling's own reminder text: a serving for the time between two reminders.
+            val minutes = fuellingTracker.reminderMinutes.coerceAtLeast(1)
+            val rate = fuelTick.intake.targetGh.takeIf { it > 0 } ?: 45
+            tell("kmp.ride.fuelCheck", mapOf("g" to maxOf(15, (rate * minutes / 60.0).roundToInt()), "min" to (watch.elapsed / 60.0).roundToInt()))
         }
 
         // Advance VoiceCoach
@@ -514,7 +719,7 @@ class RideController(
                     "low" -> TtsPriority.LOW
                     else -> TtsPriority.NORMAL
                 }
-                ttsEngine?.say(line.text, TtsSpeakOptions(priority = prio))
+                ttsEngine?.say(line.text, TtsSpeakOptions(priority = prio, voice = coachVoiceId, tone = voiceCoach.tone))
             }
         }
 
@@ -529,6 +734,7 @@ class RideController(
         )
         stats.push(sample)
         val summary = stats.summary()
+        val live = figures.push(watch.elapsed, distanceM, altitudeM, power, hr, cad)
 
         // Rolling 3s / 10s / 30s power averages
         if (power != null) {
@@ -610,7 +816,7 @@ class RideController(
                 intervalIndex = watch.intervalIndex,
                 stepIndex = watch.stepIndex,
                 stepDuration = watch.stepDuration.takeIf { it > 0.0 },
-                stepTimeRemaining = (watch.stepDuration - watch.stepTime).coerceAtLeast(0.0),
+                stepTimeRemaining = watch.stepTime.coerceAtLeast(0.0),
             )
         } else {
             0.0
@@ -631,11 +837,17 @@ class RideController(
                 altitudeM = altitudeM,
                 ascentM = virtualAscentM,
                 smo2 = latestSmo2,
+                thb = latestThb,
                 coreTempC = latestCoreTemp,
+                skinTempC = latestSkinTemp,
+                figures = live,
+                cues = stats.cues(it.powerTarget.takeIf { _ -> it.controlMode == ControlMode.ERG } ?: 0.0, text),
                 lat = lat,
                 lon = lon,
                 elapsedSec = watch.elapsed.toInt(),
                 lapTimeSec = watch.lapTime.toInt(),
+                intervalTimeSec = watch.lapTime.toInt(),
+                cadenceTarget = stepNow()?.cadence?.takeIf { c -> c > 0.0 },
                 stepTimeSec = watch.stepTime.toInt(),
                 intervalIndex = watch.intervalIndex,
                 stepIndex = watch.stepIndex,
@@ -660,11 +872,26 @@ class RideController(
                     cadence = cad,
                     speedMps = speedMps,
                     distanceM = distanceM,
-                    lat = lat,
-                    lon = lon,
+                    sport = if (_state.value.activityKind.isRun) "running" else "cycling",
+                    // A fix that stopped coming says nothing about where the rider is now.
+                    lat = lat.takeUnless { gps?.lat != null && now - (gps.timestampMs ?: now) > BEACON_FIX_MAX_AGE_MS },
+                    lon = lon.takeUnless { gps?.lat != null && now - (gps.timestampMs ?: now) > BEACON_FIX_MAX_AGE_MS },
+                    ascentM = virtualAscentM,
+                    step = beaconStep(),
                 ),
             )
         }
+    }
+
+    private fun beaconStep(): RideBeaconStep? {
+        val n = _state.value.workout?.intervals?.size?.takeIf { it > 0 && watch.isWorkoutStarted() } ?: return null
+        return RideBeaconStep(
+            i = (watch.intervalIndex + 1).coerceIn(1, n),
+            n = n,
+            leftSec = watch.lapTime.toInt().coerceAtLeast(0),
+            power = _state.value.powerTarget.takeIf { it > 0.0 },
+            cadence = stepNow()?.cadence?.takeIf { it > 0.0 },
+        )
     }
 
     /**
@@ -682,7 +909,8 @@ class RideController(
         )
         val curFtp = _state.value.ftp
         val curWeight = _state.value.weightKg
-        stats = SessionStats(ftp = curFtp, weight = curWeight)
+        stats = SessionStats(ftp = curFtp, weight = curWeight, wprime = wprime, cp = cp)
+        figures.reset()
         recordedSamples.clear()
         fitRecords.clear()
         liveChartBuffer.clear()
@@ -788,6 +1016,7 @@ class RideController(
                 routePoints = routeBuffer.toList(),
                 livePosition = routeBuffer.lastOrNull(),
                 liveBeaconActive = false,
+                beaconCircleName = null,
             )
         }
         return true
@@ -801,6 +1030,7 @@ class RideController(
     suspend fun finishAndSave(rideName: String? = null): String? {
         val now = clockMs()
         stopBeaconAndHardware()
+        showTestResult(stopped = true)
         val workoutRan = watch.workoutRan
         val activeWorkout = _state.value.workout
         watch.stop()
@@ -815,14 +1045,17 @@ class RideController(
                     workoutStatus = TimerStatus.STOPPED,
                     showFinishDialog = false,
                     liveBeaconActive = false,
+                    beaconCircleName = null,
                 )
             }
             return null
         }
 
+        val kind = _state.value.activityKind
+        val (kindSport, kindSubSport) = ActivityKind.fitSportOf(kind)
         val activityId = "ride_${rideStartMs.takeIf { it > 0L } ?: now}"
         val startMs = rideStartMs.takeIf { it > 0L } ?: now
-        val finalName = rideName?.takeIf { it.isNotBlank() } ?: activeWorkout?.meta?.name?.takeIf { it.isNotBlank() } ?: "Ride"
+        val finalName = rideName?.takeIf { it.isNotBlank() } ?: activeWorkout?.meta?.name?.takeIf { it.isNotBlank() } ?: if (kind.isRun) "Run" else "Ride"
 
         val fitWorkout = if (workoutRan && activeWorkout != null) toFitWorkoutInput(activeWorkout) else null
         val lapsToWrite = if (fitLaps.isNotEmpty()) {
@@ -838,7 +1071,8 @@ class RideController(
                 ftp = _state.value.ftp,
                 workout = fitWorkout,
                 workoutRan = workoutRan,
-                sport = "cycling",
+                sport = kindSport ?: "cycling",
+                subSport = kindSubSport,
                 fallbackNowMs = now,
             ),
         )
@@ -848,11 +1082,12 @@ class RideController(
             id = activityId,
             start = startMs,
             name = finalName,
-            workoutId = if (workoutRan) activeWorkout?.meta?.name else null,
+            workoutId = if (workoutRan) activeWorkout?.let { it.id ?: it.meta.name } else null,
             ftp = _state.value.ftp,
             weight = _state.value.weightKg,
             distance = virtualDistanceM.takeIf { it > 0.0 },
-            sport = "cycling",
+            sport = kindSport ?: "cycling",
+            subSport = kindSubSport,
             timeZone = timeZone,
         )
 
@@ -877,6 +1112,7 @@ class RideController(
                     workoutStatus = TimerStatus.STOPPED,
                     showFinishDialog = false,
                     liveBeaconActive = false,
+                    beaconCircleName = null,
                     powerMatchActive = false,
                     powerMatchOffset = 0,
                     effectiveErgSetpoint = jsRoundInt(it.powerTarget),
@@ -892,9 +1128,10 @@ class RideController(
                     lastSavedActivityId = activityId,
                 )
             }
+            scope.launch { onRideSaved(activityId) }
             activityId
         } catch (t: Throwable) {
-            _state.update { it.copy(errorMessage = "Failed to save ride: ${t.message}", showFinishDialog = false) }
+            _state.update { it.copy(errorMessage = text("kmp.ride.saveFailed", mapOf("why" to t.message)), showFinishDialog = false) }
             null
         }
     }
@@ -910,6 +1147,7 @@ class RideController(
                 workoutStatus = TimerStatus.STOPPED,
                 showFinishDialog = false,
                 liveBeaconActive = false,
+                beaconCircleName = null,
                 powerMatchActive = false,
                 powerMatchOffset = 0,
                 effectiveErgSetpoint = jsRoundInt(it.powerTarget),
@@ -941,6 +1179,13 @@ class RideController(
     }
 
     private fun resetRideBuffers(nowMs: Long) {
+        watch.configure(thresholdPaceSecPerKm = thresholdPace())
+        _state.update { it.copy(speedTargetMps = null) }
+        pendingAthlete?.let { (ftp, weight) ->
+            pendingAthlete = null
+            watch.configure(ftp = ftp)
+            _state.update { it.copy(ftp = ftp, weightKg = weight) }
+        }
         rideStartMs = nowMs
         lapStartMs = nowMs
         sampleSeq = 0
@@ -955,7 +1200,9 @@ class RideController(
         virtualDistanceM = 0.0
         virtualAltitudeM = 0.0
         virtualAscentM = 0.0
-        stats = SessionStats(ftp = _state.value.ftp, weight = _state.value.weightKg)
+        stats = SessionStats(ftp = _state.value.ftp, weight = _state.value.weightKg, wprime = wprime, cp = cp)
+        figures.reset()
+        testSession = null
         fuellingTracker.reset()
         voiceCoach.reset()
         powerMatcher.reset()
@@ -1037,13 +1284,16 @@ class RideController(
                 }
                 if (event.isPrimary) {
                     latestSensorPower = event.watts.toDouble()
+                    readBy["power"] = event.identifier
                 }
             }
             is SensorEvent.HeartRate -> if (event.isPrimary) {
                 latestHeartRate = event.bpm.toDouble()
+                readBy["heartRate"] = event.identifier
             }
             is SensorEvent.Cadence -> if (event.isPrimary) {
                 latestCadence = event.rpm.toDouble()
+                readBy["cadence"] = event.identifier
             }
             is SensorEvent.Speed -> if (event.isPrimary) {
                 latestSpeedMps = event.mps
@@ -1052,15 +1302,19 @@ class RideController(
             }
             is SensorEvent.Metric -> {
                 if (event.name == "smo2" && event.isPrimary) latestSmo2 = event.value
+                if (event.name == "thb" && event.isPrimary) latestThb = event.value
+                if (event.name == "skinTemperature" && event.isPrimary) latestSkinTemp = event.value
                 if (event.name == "coreBodyTemperature" && event.isPrimary) latestCoreTemp = event.value
             }
             is SensorEvent.Lost -> {
+                forgetReadings(event.identifier)
                 _state.update { cur ->
                     if (event.identifier in cur.dropoutSensors) cur
                     else cur.copy(dropoutSensors = cur.dropoutSensors + event.identifier)
                 }
             }
             is SensorEvent.StatusChanged -> {
+                if (event.status == ConnectionStatus.DISCONNECTED) forgetReadings(event.identifier)
                 if (event.status == ConnectionStatus.CONNECTED) {
                     _state.update { cur ->
                         cur.copy(dropoutSensors = cur.dropoutSensors.filterNot { it == event.identifier })
@@ -1095,16 +1349,61 @@ class RideController(
                     }
                 }
                 is WatchEffect.SetSlopeTarget -> setSlopeTarget(effect.slope)
+                is WatchEffect.SetInclineTarget -> runIncline = effect.percent
+                // comes after the step's incline: a treadmill gets both
+                is WatchEffect.SetSpeedTarget -> {
+                    _state.update { it.copy(speedTargetMps = effect.mps.takeIf { v -> v > 0.0 }) }
+                    bleManager.controllable.setTreadmillTargets(effect.mps, runIncline)
+                }
                 is WatchEffect.TextCueChanged -> _state.update { it.copy(activeTextCue = effect.message) }
                 WatchEffect.BeepInterval -> soundController?.interval()
-                WatchEffect.LapRecorded -> soundController?.lap()
+                WatchEffect.LapRecorded -> {
+                    figures.markLap()
+                    soundController?.lap()
+                }
                 is WatchEffect.SetWatchStatus -> _state.update { it.copy(watchStatus = effect.status) }
                 is WatchEffect.SetWorkoutStatus -> _state.update { it.copy(workoutStatus = effect.status) }
-                WatchEffect.WorkoutDone -> _state.update { it.copy(workoutStatus = TimerStatus.DONE) }
+                WatchEffect.WorkoutDone -> {
+                    _state.update { it.copy(workoutStatus = TimerStatus.DONE, speedTargetMps = null) }
+                    showTestResult(stopped = false)
+                }
                 else -> Unit
             }
         }
     }
+
+    /** The result of the built-in test, when it ends or is stopped after its first effort. */
+    private fun showTestResult(stopped: Boolean) {
+        val session = testSession ?: return
+        val test = session.test ?: return
+        val result = session.finish(stopped = stopped) ?: return
+        val s = _state.value
+        _state.update { it.copy(testOutcome = RideTestOutcome(test, result, s.ftp, cp ?: s.ftp, wprime)) }
+    }
+
+    private fun applyTestResult() {
+        val outcome = _state.value.testOutcome ?: return
+        val v = outcome.result.values ?: return
+        if (outcome.test == "3-12") {
+            val newCp = v.cp?.toDouble() ?: return
+            val newWprime = v.wprime?.toDouble() ?: return
+            cp = newCp
+            wprime = newWprime
+            // The ride goes on after the test: W′bal follows the new numbers at once.
+            stats.setCp(newCp)
+            stats.setWprime(newWprime)
+            onTestResult(null, newCp, newWprime)
+        } else {
+            val newFtp = v.ftp?.toDouble() ?: return
+            onTestResult(newFtp, null, null)
+            applyAthlete(newFtp, _state.value.weightKg)
+        }
+        _state.update { it.copy(testOutcome = outcome.copy(applied = true)) }
+    }
+
+    private fun screenKey(kind: ActivityKind): String = if (kind.isRun) RUN_SCREEN_KV_KEY else RIDE_SCREEN_KV_KEY
+
+    private fun savedScreen(kind: ActivityKind): Int = kvStore.getString(screenKey(kind))?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
     private fun applyCourseEffect(effect: CourseEffect) {
         when (effect) {
@@ -1112,9 +1411,52 @@ class RideController(
             is CourseEffect.ProgressChanged -> _state.update { it.copy(courseProgress = effect.progress) }
             is CourseEffect.ControlModeChanged -> setControlMode(effect.mode)
             is CourseEffect.InitialAltitude -> virtualAltitudeM = effect.altitude
+            is CourseEffect.PositionChanged -> coursePosition = effect.position
+            is CourseEffect.Finished -> finishRoute()
             else -> Unit
         }
     }
+
+    private fun finishRoute() {
+        val result = partnerTracker.onFinished(watch.elapsed, clockMs()) ?: return
+        PartnerStore.save(kvStore, result)
+        val time = clockText(result.attempt.time)
+        val previous = result.previous
+        if (previous == null) {
+            tell("kmp.ride.routeDone", mapOf("time" to time))
+        } else {
+            tell(if (result.best) "kmp.ride.routeDoneFaster" else "kmp.ride.routeDoneSlower", mapOf("time" to time, "diff" to clockText(abs(result.attempt.time - previous))))
+        }
+    }
+
+    private fun clockText(sec: Double): String {
+        val s = sec.roundToInt().coerceAtLeast(0)
+        return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    }
+
+    private var noticeJob: Job? = null
+
+    /** A short message over the ride, gone after a moment. */
+    private fun tell(key: String, params: Map<String, Any?>) {
+        _state.update { it.copy(notice = RideNotice(key, params)) }
+        noticeJob?.cancel()
+        noticeJob = scope.launch {
+            delay(NOTICE_MS)
+            _state.update { it.copy(notice = null) }
+        }
+    }
+
+    /** Settings > Ride & Trainer: the virtual partner and the fuelling reminder. */
+    fun applyRouteAndFuel(partnerMode: String, partnerSpeedKmh: Double, fuelReminderMin: Int) {
+        partnerTracker.configure(PartnerMode.fromWire(partnerMode), partnerSpeedKmh)
+        fuellingTracker.setReminderMinutes(fuelReminderMin)
+    }
+
+    /** The workouts and routes the workout picker offers: the whole library. */
+    fun setAvailableWorkouts(workouts: List<Workout>) = _state.update { it.copy(availableWorkouts = workouts) }
+
+    private fun stepNow(): WorkoutStep? =
+        if (watch.isWorkoutStarted()) _state.value.workout?.intervals?.getOrNull(watch.intervalIndex)?.steps?.getOrNull(watch.stepIndex) else null
 
     private fun syncStateFromWatch() {
         _state.update {
@@ -1124,6 +1466,8 @@ class RideController(
                 workoutRan = watch.workoutRan,
                 elapsedSec = watch.elapsed.toInt(),
                 lapTimeSec = watch.lapTime.toInt(),
+                intervalTimeSec = watch.lapTime.toInt(),
+                cadenceTarget = stepNow()?.cadence?.takeIf { c -> c > 0.0 },
                 stepTimeSec = watch.stepTime.toInt(),
                 intervalIndex = watch.intervalIndex,
                 stepIndex = watch.stepIndex,
@@ -1161,6 +1505,15 @@ class RideController(
 
     companion object {
         const val POWER_MATCH_KV_KEY: String = PowerMatchPrefs.KV_KEY
+        /** Same key as the web app (`src/activity-kind.js`). */
+        const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
+        private const val NOTICE_MS = 6_000L
+        /** Seconds a stalled app makes up for; after a longer gap the clock goes on from now. */
+        private const val MAX_CATCH_UP_MS = 30_000L
+        private const val BEACON_FIX_MAX_AGE_MS = 10_000L
+        const val RIDE_SCREEN_KV_KEY: String = "daft.ride.screen"
+        const val RUN_SCREEN_KV_KEY: String = "daft.run.screen"
+        const val INDICATOR_KV_PREFIX: String = "daft.ride.indicator."
         const val MAX_LIVE_CHART_POINTS: Int = 600
 
         fun buildWorkoutBlocks(workout: Workout?, ftp: Double = 250.0): List<WorkoutProfileBlock> {

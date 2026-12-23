@@ -40,6 +40,11 @@ class DesktopAnalysisTest {
     }
 
     @Test
+    fun externalRideFileOnDesktopRoom() = withTempManager { mgr ->
+        AnalysisControllerSuites.runExternalRideFileTest(mgr.store("default"))
+    }
+
+    @Test
     fun summaryOnlyRideOnDesktopRoom() = withTempManager { mgr ->
         AnalysisControllerSuites.runSummaryOnlyRideTest(mgr.store("default"))
     }

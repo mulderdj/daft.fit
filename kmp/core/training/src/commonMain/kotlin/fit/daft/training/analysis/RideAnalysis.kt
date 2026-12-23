@@ -3,6 +3,8 @@ package fit.daft.training.analysis
 import fit.daft.domain.analytics.AnalyticsConstants
 import fit.daft.domain.analytics.SessionStats
 import fit.daft.domain.analytics.TelemetrySample
+import fit.daft.domain.date.LocalDates
+import fit.daft.training.history.Summary
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
 import fit.daft.training.model.LapRange
@@ -22,7 +24,7 @@ import kotlin.math.pow
  */
 object RideAnalysis {
     val HR_ZONES: DoubleArray = doubleArrayOf(0.81, 0.90, 0.94, 1.00, Double.POSITIVE_INFINITY)
-    val DURABILITY_KJ: IntArray = intArrayOf(1000, 1500, 2000, 2500)
+    val DURABILITY_KJ: IntArray = Summary.DURABILITY_KJ
     private const val SHORT: Int = 20
     private const val RECENT_DAYS: Int = 42
     private const val ON_TARGET: Double = 0.05
@@ -43,6 +45,16 @@ object RideAnalysis {
         val vi: Double?,
         val adherence: Int?,
         val avgSpeed: Double?,
+        /** Average power as % of FTP. */
+        val pctFtp: Double? = null,
+        /** Second half's power against the first's (0.05 = 5 % up); 20 s or longer. */
+        val fade: Double? = null,
+        /** Second half's heart rate minus the first's, bpm; 20 s or longer. */
+        val hrDrift: Double? = null,
+        /** Average target watts over the seconds that had one. */
+        val avgTarget: Int? = null,
+        /** A run's pace, s/km, from the distance covered (RunCards.withPace). */
+        val pace: Double? = null,
     )
 
     data class AnalysedInterval(
@@ -85,8 +97,12 @@ object RideAnalysis {
 
     data class DurabilityEntry(
         val kj: Int,
-        val seconds: Int,
-        val watts: Int,
+        /** Sample index where the mark was reached. */
+        val at: Int,
+        val best5: Int?,
+        val best20: Int?,
+        val fresh5: Int?,
+        val fresh20: Int?,
     )
 
     data class AnalysedClimb(
@@ -191,6 +207,14 @@ object RideAnalysis {
         val ifVal = if (np != null && ftp > 0.0) np / ftp else null
         val vi = if (np != null && avgP != null && avgP > 0.0) np / avgP else null
         val adh = if (targetCount > 0) jsRoundInt(onTarget.toDouble() / targetCount * 100.0) else null
+        val long = duration >= SHORT
+        fun halves(list: List<Double>): Pair<Double?, Double?> {
+            val h = list.size / 2
+            return meanOf(list.subList(0, h)) to meanOf(list.subList(h, list.size))
+        }
+        val (p1, p2) = halves(powers)
+        val (h1, h2) = halves(hrs)
+        val hasPower = powers.any { it > 0.0 }
 
         return IntervalMetrics(
             duration = duration,
@@ -204,6 +228,10 @@ object RideAnalysis {
             vi = roundNullable(vi, 2),
             adherence = adh,
             avgSpeed = roundNullable(meanOf(speeds), 2),
+            pctFtp = if (hasPower && avgP != null && ftp > 0.0) roundNullable(avgP / ftp * 100.0, 1) else null,
+            fade = if (long && hasPower && p1 != null && p2 != null && p1 > 0.0) roundNullable(p2 / p1 - 1.0, 3) else null,
+            hrDrift = if (long && h1 != null && h2 != null) roundNullable(h2 - h1, 1) else null,
+            avgTarget = if (targetCount > 0 && effTarget != null) jsRoundInt(effTarget) else null,
         )
     }
 
@@ -289,39 +317,37 @@ object RideAnalysis {
         return jsRoundDecimals((1.0 - e2 / e1) * 100.0, 1)
     }
 
+    /** Best 5 and 20 min after each kJ mark against the same before it ("fresh"), as the web app. */
     private fun durabilityOf(active: List<RideSample>): List<DurabilityEntry> {
-        val out = ArrayList<DurabilityEntry>()
-        val durations = intArrayOf(60, 300, 1200)
-        var cumJ = 0.0
-        val startIdx = HashMap<Int, Int>()
-        for (i in active.indices) {
-            val p = active[i].power
-            if (p != null && p.isFinite() && p > 0.0) cumJ += p
-            val kj = cumJ / 1000.0
-            for (mark in DURABILITY_KJ) {
-                if (!startIdx.containsKey(mark) && kj >= mark) {
-                    startIdx[mark] = i
-                }
+        val powers = active.map { it.power?.takeIf { p -> p.isFinite() } ?: 0.0 }
+        fun bestAvg(list: List<Double>, seconds: Int): Int? {
+            if (list.size < seconds) return null
+            var sum = 0.0
+            var best = Double.NEGATIVE_INFINITY
+            for (i in list.indices) {
+                sum += list[i]
+                if (i >= seconds) sum -= list[i - seconds]
+                if (i >= seconds - 1 && sum > best) best = sum
             }
+            return jsRoundInt(best / seconds)
         }
-        for (mark in DURABILITY_KJ) {
-            val s = startIdx[mark] ?: continue
-            val tail = active.subList(s, active.size)
-            for (dur in durations) {
-                if (tail.size < dur) continue
-                var sum = 0.0
-                var best = 0.0
-                for (i in tail.indices) {
-                    sum += tail[i].power?.takeIf { it.isFinite() } ?: 0.0
-                    if (i >= dur) sum -= tail[i - dur].power?.takeIf { it.isFinite() } ?: 0.0
-                    if (i + 1 >= dur) {
-                        val avg = sum / dur
-                        if (avg > best) best = avg
-                    }
-                }
-                if (best > 0.0) {
-                    out.add(DurabilityEntry(kj = mark, seconds = dur, watts = jsRoundInt(best)))
-                }
+        val out = ArrayList<DurabilityEntry>()
+        var kj = 0.0
+        var next = 0
+        for (i in powers.indices) {
+            if (next >= DURABILITY_KJ.size) break
+            kj += powers[i] / 1000.0
+            if (kj >= DURABILITY_KJ[next]) {
+                val before = powers.subList(0, i + 1)
+                val after = powers.subList(i + 1, powers.size)
+                out.add(
+                    DurabilityEntry(
+                        kj = DURABILITY_KJ[next], at = i,
+                        best5 = bestAvg(after, 300), best20 = bestAvg(after, 1200),
+                        fresh5 = bestAvg(before, 300), fresh20 = bestAvg(before, 1200),
+                    ),
+                )
+                next++
             }
         }
         return out
@@ -341,7 +367,7 @@ object RideAnalysis {
         day: String? = null,
         id: String? = null,
         gap: List<Double?>? = null,
-        choice: String? = null,
+        choice: Intervals.IntervalChoice? = null,
     ): RideAnalysisResult {
         val pausedAt = BooleanArray(samples.size)
         for (p in pauses) {
@@ -470,7 +496,7 @@ object RideAnalysis {
             hasPower = hasPower,
             hasHr = hasHr,
             intervalSource = picked.source,
-            intervalChoice = choice,
+            intervalChoice = choice?.mode,
             intervals = analysedIntervals,
             reps = reps,
             sets = sets,
@@ -499,14 +525,15 @@ object RideAnalysis {
         day: String?,
         id: String?,
     ): String? {
-        if (summaries.isEmpty()) return null
-        val others = summaries.filter { !it.hidden && it.id != id && (day == null || it.day <= day) }
+        // As the web app: "all" beats every other ride, "recent" every ride of the 6 weeks up to this one.
+        val others = summaries.filter { !it.hidden && it.id != id && it.best[seconds]?.isFinite() == true }
         if (others.isEmpty()) return null
-        var bestEver = 0.0
-        for (s in others) {
-            val v = s.best[seconds]
-            if (v != null && v > bestEver) bestEver = v
+        if (watts > others.maxOf { it.best.getValue(seconds) }) return "all"
+        if (day != null) {
+            val from = LocalDates.addDays(day, -(RECENT_DAYS - 1))
+            val recent = others.filter { it.day in from..day }
+            if (recent.isNotEmpty() && watts > recent.maxOf { it.best.getValue(seconds) }) return "recent"
         }
-        return if (bestEver > 0.0 && watts > bestEver) "all-time" else null
+        return null
     }
 }

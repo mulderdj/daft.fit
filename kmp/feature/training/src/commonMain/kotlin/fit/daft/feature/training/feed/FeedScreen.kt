@@ -1,28 +1,42 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.ui.designsystem.DaftConfirm
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.training.fit.FitImport
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.training.model.RideSummary
+import fit.daft.ui.designsystem.LocalDaftUnits
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +45,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -41,17 +57,45 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fit.daft.domain.model.Workout
 import fit.daft.feature.training.TrainingConverters
+import fit.daft.training.history.Progress
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RidePreview
+import fit.daft.ui.designsystem.DaftFilterChips
+import fit.daft.ui.designsystem.DaftMenuItem
+import fit.daft.ui.designsystem.DaftOverflowMenu
+import fit.daft.ui.designsystem.i18n.DaftLocale
+import fit.daft.ui.designsystem.i18n.LocalDaftLocale
+import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftEmptyState
 import fit.daft.ui.designsystem.DaftNumericStyles
-import fit.daft.ui.designsystem.DaftPillToggle
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftThemeTokens
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlin.math.roundToInt
+
+/**
+ * Who the rider's activities were shared with. [of]: ride id to short audience names with their key;
+ * [audiences]: filter key to its label.
+ */
+class FeedShares(
+    val of: Map<String, List<Pair<String, String>>> = emptyMap(),
+    val audiences: Map<String, String> = emptyMap(),
+    filter: String = "",
+    val onFilter: (String) -> Unit = {},
+) {
+    /** A filter for an audience that is gone shows everything. */
+    val filter: String = filter.takeIf { it in audiences || (it == ANY && audiences.isNotEmpty()) }.orEmpty()
+
+    private fun list(s: RideSummary) = (listOf(s.id) + s.mergedIds).flatMap { of[it].orEmpty() }.distinct()
+    internal fun with(s: RideSummary): List<String> = list(s).map { it.second }
+    internal fun passes(s: RideSummary): Boolean = list(s).any { filter == ANY || it.first == filter }
+
+    companion object {
+        const val ANY: String = "any"
+    }
+}
 
 /**
  * Adaptive Feed screen showing readiness banner, today's planned workout quick-launch,
@@ -66,12 +110,22 @@ fun FeedScreen(
     onOpenRide: (rideId: String) -> Unit,
     onStartWorkout: (Workout) -> Unit,
     onImportFileRequest: () -> Unit,
-    onOpenSettings: () -> Unit = {},
+    /** Slot before the page title: the app shell puts the photo pill (opens You) here. */
+    headerLeading: (@Composable () -> Unit)? = null,
+    /** Cards the shell puts first in My feed (Live Now). */
+    topContent: (@Composable () -> Unit)? = null,
+    /** A Next up row opens its day (in Plan), as Capacitor's day-open event. */
+    onOpenDay: ((day: String) -> Unit)? = null,
+    /** Who the rider's activities were shared with, and showing only those. */
+    shares: FeedShares = FeedShares(),
+    /** Settings, where Garmin is connected: health data comes from there. */
+    onOpenConnectors: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val rides = if (shares.filter.isEmpty()) state.rides else state.rides.filter { shares.passes(it.summary) }
 
     Column(
         modifier = modifier
@@ -86,11 +140,14 @@ fun FeedScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Feed",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                headerLeading?.invoke()
+                Text(
+                    text = daftString("nav.feed"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
                     onClick = onImportFileRequest,
@@ -99,22 +156,29 @@ fun FeedScreen(
                 ) {
                     Icon(DaftIcons.UploadFile, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Import", color = colors.ink)
+                    Text(daftString("kmp.training.import"), color = colors.ink)
                 }
-                OutlinedButton(
-                    onClick = onOpenSettings,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
-                ) {
-                    Icon(DaftIcons.Settings, contentDescription = "Settings", tint = colors.ink, modifier = Modifier.size(16.dp))
-                }
+                // Settings now live in You; the header keeps Import plus an overflow for the rarer view options.
+                DaftOverflowMenu(
+                    contentDescription = daftString("kmp.feed.more"),
+                    items = listOf(
+                        DaftMenuItem(
+                            label = daftString("kmp.feed.showHidden"),
+                            icon = if (state.showHidden) DaftIcons.Check else null,
+                            onClick = { onIntent(FeedIntent.ToggleShowHidden) },
+                        ),
+                    ),
+                )
             }
         }
 
         // Status / error banners
-        val msg = state.importStatusMessage ?: state.errorMessage
+        val locale = LocalDaftLocale.current
+        val msg = state.importing?.let { (done, total) -> if (total == 1) daftString("tp.readingFile") else daftString("tp.reading", mapOf("done" to done, "total" to total)) }
+            ?: state.imported?.let { FitImport.importMessage(it) { key, params -> DaftStrings.t(key, params, locale) } }
+            ?: state.errorMessage
         if (msg != null) {
-            val isErr = state.errorMessage != null
+            val isErr = state.errorMessage != null && state.importing == null && state.imported == null
             DaftCard(accentStripeColor = if (isErr) colors.danger else colors.accent) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -127,8 +191,8 @@ fun FeedScreen(
                         color = if (isErr) colors.danger else colors.ink,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = "Dismiss",
+                    if (state.importing == null) Text(
+                        text = daftString("kmp.common.dismiss"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.accent,
                         modifier = Modifier.clickable { onIntent(FeedIntent.DismissMessage) }.padding(spacing.s1),
@@ -138,47 +202,49 @@ fun FeedScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.Start).widthIn(max = DaftThemeTokens.sizes.formMax),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
+            topContent?.let { top -> item("top") { top() } }
             // Readiness banner
             state.readiness?.let { verdict ->
                 item("readiness") {
                     ReadinessBanner(
                         verdict = verdict,
                         todayWorkout = state.todayPlanned?.workout?.let { TrainingConverters.fromSimpleWorkout(it) },
+                        hard = state.todayHard,
+                        hasWellness = state.hasWellness,
+                        onOpenConnectors = onOpenConnectors,
                         onStartWorkout = onStartWorkout,
                     )
                 }
             }
 
+            // Next up, then this week (Capacitor Feed order)
+            item("next-up") { NextUpCard(state.nextUp, state.today, onOpenDay) }
+            state.week?.let { week -> item("week") { WeekCard(week, state.weekNotes) } }
+
             // Filter & search bar
             item("filters") {
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        for (filter in FeedSportFilter.entries) {
-                            DaftPillToggle(
-                                label = filter.label,
-                                selected = state.sportFilter == filter,
-                                onClick = { onIntent(FeedIntent.SetSportFilter(filter)) },
-                            )
-                        }
-                        DaftPillToggle(
-                            label = if (state.showHidden) "Showing Hidden" else "Show Hidden",
-                            selected = state.showHidden,
-                            onClick = { onIntent(FeedIntent.ToggleShowHidden) },
-                        )
-                    }
+                    val sportLabels = mapOf(
+                        FeedSportFilter.ALL to daftString("common.all"),
+                        FeedSportFilter.CYCLING to daftString("ch.sport.cycling"),
+                        FeedSportFilter.RUNNING to daftString("ch.sport.running"),
+                        FeedSportFilter.OTHER to daftString("sport.other"),
+                    )
+                    DaftFilterChips(
+                        options = FeedSportFilter.entries,
+                        isSelected = { state.sportFilter == it },
+                        onToggle = { onIntent(FeedIntent.SetSportFilter(it)) },
+                        labelOf = { sportLabels.getValue(it) },
+                        multiSelect = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = { onIntent(FeedIntent.SetSearchQuery(it)) },
-                        placeholder = { Text("Search activities, date, gear...", color = colors.muted) },
+                        placeholder = { Text(daftString("kmp.training.searchActivitiesDateGear"), color = colors.muted) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -186,23 +252,41 @@ fun FeedScreen(
             }
 
             item("section-header") {
-                DaftSectionHeader(title = "Activities (${state.rides.size})")
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
+                    DaftSectionHeader(title = daftString("kmp.feed.activitiesN", mapOf("n" to "${rides.size}")))
+                    if (shares.audiences.isNotEmpty()) {
+                        val names = mapOf("" to daftString("feed.allActivities"), FeedShares.ANY to daftString("feed.allShared", mapOf("n" to "${shares.of.size}"))) + shares.audiences
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+                            Text(daftString("feed.sharedFilter"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                            DaftChipSelect(
+                                options = names.keys.toList(),
+                                selected = shares.filter,
+                                onSelect = shares.onFilter,
+                                labelOf = { names[it].orEmpty() },
+                                contentDescription = daftString("feed.sharedFilter"),
+                            )
+                        }
+                    }
+                }
             }
 
-            if (state.rides.isEmpty()) {
+            if (rides.isEmpty() && state.rides.isNotEmpty()) {
+                item("none-shared") { Text(daftString("feed.noneShared"), style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
+            } else if (state.rides.isEmpty()) {
                 item("empty") {
                     DaftEmptyState(
-                        title = "No activities yet",
-                        message = "Complete a ride or import a .fit, .gpx, or .tcx file to build your training feed.",
+                        title = daftString("training.emptyTitle"),
+                        message = daftString("kmp.training.completeARideOr"),
                         icon = DaftIcons.DirectionsBike,
-                        actionLabel = "Import Activity",
+                        actionLabel = daftString("kmp.training.importActivity"),
                         onAction = onImportFileRequest,
                     )
                 }
             } else {
-                items(state.rides, key = { it.summary.id }) { item ->
+                items(rides, key = { it.summary.id }) { item ->
                     FeedRideCard(
                         item = item,
+                        sharedWith = shares.with(item.summary),
                         compact = windowSizeClass == DaftWindowSizeClass.COMPACT,
                         onOpen = { onOpenRide(item.summary.id) },
                         onToggleHide = { onIntent(FeedIntent.HideRide(item.summary.id, !item.isHidden)) },
@@ -214,83 +298,78 @@ fun FeedScreen(
     }
 }
 
+/** Today's readiness: what to do, every reason for it, and what it means for the workout planned today. */
 @Composable
 private fun ReadinessBanner(
     verdict: Readiness.ReadinessVerdict,
     todayWorkout: Workout?,
+    hard: Boolean,
+    hasWellness: Boolean,
+    onOpenConnectors: (() -> Unit)?,
     onStartWorkout: (Workout) -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.pill)
-    val accent = when (verdict.state.lowercase()) {
-        "hard", "ready", "fresh", "go" -> colors.good
-        "easy", "rest", "recover" -> colors.warn
-        "tired", "fatigued" -> colors.danger
-        else -> colors.accent
+    val (accent, word, advice) = when (verdict.state) {
+        "ready" -> Triple(colors.good, "training.ready", "training.adviceReady")
+        "rest" -> Triple(colors.danger, "training.rest", "training.adviceRest")
+        else -> Triple(colors.warn, "training.takeCare", "training.adviceTakeCare")
     }
+    val muted = MaterialTheme.typography.bodySmall.copy(color = colors.muted)
     DaftCard(accentStripeColor = accent) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Readiness · ${verdict.state.replaceFirstChar { it.uppercase() }}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.ink,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .background(colors.surface2, shape)
-                            .border(1.dp, colors.line, shape)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = verdict.basis.uppercase(),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                            color = colors.muted,
-                        )
-                    }
-                }
-                val advice = verdict.reasons.firstOrNull().orEmpty()
-                if (advice.isNotBlank()) {
-                    Text(
-                        text = advice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.muted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(daftString("kmp.feed.readiness", mapOf("state" to daftString(word))), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+            Text(
+                daftString(advice) + if (verdict.basis == "form") " " + daftString("rd.loadOnly") else "",
+                style = MaterialTheme.typography.bodyMedium, color = colors.ink,
+            )
+            verdict.reasons.forEach { r ->
+                // French and Dutch write "2e", English "2nd"
+                val nth = if (r.key == "rd.hrvNights" && LocalDaftLocale.current != DaftLocale.EN) mapOf("nth" to "${verdict.signals.hrvStreak}e") else emptyMap()
+                Text("• " + daftString(r.key, r.params + nth), style = muted)
             }
             if (todayWorkout != null) {
-                Spacer(Modifier.width(spacing.s2))
-                Button(
-                    onClick = { onStartWorkout(todayWorkout) },
-                    shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accentFill,
-                        contentColor = colors.onAccentFill,
-                    ),
-                ) {
-                    Icon(DaftIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(todayWorkout.meta.name.take(12), maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+                    Text(
+                        "${daftString("rd.plannedToday")} ${todayWorkout.meta.name}" + (if (hard) " · ${daftString("rd.hard")}" else "") +
+                            if (hard && verdict.state != "ready") " · ${daftString("rd.easierOffer")}" else "",
+                        style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f),
+                    )
+                    val start = daftString("kmp.feed.startWorkout", mapOf("name" to todayWorkout.meta.name))
+                    IconButton(onClick = { onStartWorkout(todayWorkout) }) {
+                        Icon(DaftIcons.PlayArrow, contentDescription = start, tint = colors.accent)
+                    }
                 }
+            }
+            if (!hasWellness) {
+                val (before, after) = daftString("place.garminHealth").split("{link}").let { it.first() to it.getOrElse(1) { "" } }
+                val link = daftString("connectors.title")
+                Text(
+                    buildAnnotatedString {
+                        append(before)
+                        if (onOpenConnectors == null) append(link) else {
+                            withLink(LinkAnnotation.Clickable("connectors", TextLinkStyles(SpanStyle(color = colors.accent))) { onOpenConnectors() }) { append(link) }
+                        }
+                        append(after)
+                    },
+                    style = muted,
+                )
             }
         }
     }
 }
 
+/** Where a load comes from, when it isn't from power. */
+private val LOAD_TAGS = mapOf(
+    "pace" to "load.tagPace", "hr" to "load.tagHr", "rpe" to "load.tagRpe", "estimate" to "load.tagEstimate",
+    "garmin" to "load.tagGarmin", "intervals" to "load.tagIntervals",
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeedRideCard(
     item: FeedRideItem,
+    sharedWith: List<String>,
     compact: Boolean,
     onOpen: () -> Unit,
     onToggleHide: () -> Unit,
@@ -331,16 +410,26 @@ private fun FeedRideCard(
                         style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
                         color = colors.muted,
                     )
-                    Box(
+                    LOAD_TAGS[item.loadSource]?.let { tag -> Box(
                         modifier = Modifier
                             .background(colors.surface2, shape)
                             .border(1.dp, colors.line, shape)
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     ) {
                         Text(
-                            text = item.loadSource.uppercase(),
+                            text = daftString(tag),
                             style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
                             color = colors.muted,
+                        )
+                    } }
+                    sharedWith.forEach { who ->
+                        Text(
+                            text = who,
+                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            color = colors.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).border(1.dp, colors.line, shape).padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     }
                     item.gearLabel?.let { gear ->
@@ -357,7 +446,7 @@ private fun FeedRideCard(
             if (!compact && item.preview != null) {
                 RidePreviewThumbnail(
                     preview = item.preview,
-                    modifier = Modifier.width(120.dp).height(44.dp),
+                    modifier = Modifier.width(180.dp).height(if (item.preview.track.size >= 2) 90.dp else 44.dp),
                 )
             }
         }
@@ -366,8 +455,13 @@ private fun FeedRideCard(
             Spacer(Modifier.height(spacing.s2))
             RidePreviewThumbnail(
                 preview = item.preview,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().height(if (item.preview.track.size >= 2) 90.dp else 44.dp),
             )
+        }
+
+        if (s.zoneSeconds.any { it > 0.0 }) {
+            Spacer(Modifier.height(spacing.s2))
+            ZoneBar(s.zoneSeconds, Modifier.fillMaxWidth().height(6.dp))
         }
 
         Spacer(Modifier.height(spacing.s2))
@@ -376,29 +470,149 @@ private fun FeedRideCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s3)) {
-                MetricChip("TIME", TrainingConverters.formatDuration(s.duration.roundToInt()))
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(spacing.s3), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                MetricChip(daftString("kmp.feed.time"), TrainingConverters.formatDuration(s.duration.roundToInt()))
                 MetricChip("TSS", item.effectiveTss.roundToInt().toString())
                 s.distance?.takeIf { it > 0.0 }?.let { d ->
-                    MetricChip("DIST", "${TrainingConverters.formatOneDec(d / 1000.0)} km")
+                    MetricChip(daftString("kmp.feed.dist"), "${TrainingConverters.formatOneDec(LocalDaftUnits.current.ofMeters(d))} ${LocalDaftUnits.current.distance}")
                 }
                 s.kj?.takeIf { it > 0.0 }?.let { kj ->
-                    MetricChip("WORK", "${kj.roundToInt()} kJ")
+                    MetricChip(daftString("kmp.feed.work"), "${kj.roundToInt()} kJ")
+                }
+                s.np?.takeIf { it > 0.0 }?.let { MetricChip("NP", "${it.roundToInt()} W") }
+                s.avgHr?.takeIf { it > 0.0 }?.let { MetricChip(daftString("analysis.hr"), "${it.roundToInt()} bpm") }
+            }
+            DaftOverflowMenu(
+                contentDescription = daftString("kmp.feed.rowActions"),
+                items = listOf(
+                    DaftMenuItem(daftString(if (item.isHidden) "kmp.feed.unhide" else "kmp.feed.hide"), onClick = onToggleHide),
+                    DaftMenuItem(
+                        daftString("common.delete"), DaftIcons.Delete, destructive = true,
+                        confirm = DaftConfirm(
+                            title = daftString("kmp.analysis.deleteThisRide"),
+                            message = daftString("kmp.analysis.theRideAndIts"),
+                            confirmLabel = daftString("common.delete"), dismissLabel = daftString("common.cancel"),
+                        ),
+                        onClick = onDelete,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+/** Time in power zones as one stacked bar, like Capacitor's df-zone-bar on activity rows. */
+@Composable
+internal fun ZoneBar(seconds: List<Double>, modifier: Modifier = Modifier) {
+    val c = DaftThemeTokens.colors
+    val zones = DaftThemeTokens.zones
+    val total = seconds.sumOf { if (it > 0.0) it else 0.0 }
+    if (total <= 0.0) return
+    Row(modifier.clip(RoundedCornerShape(3.dp)).background(c.surface2)) {
+        seconds.forEachIndexed { i, v ->
+            if (v > 0.0) {
+                Box(Modifier.weight((v / total).toFloat()).fillMaxHeight().background(zones.fillColor((i + 1).coerceAtMost(7))))
+            }
+        }
+    }
+}
+
+private fun fmtHours(hours: Double): String =
+    if (hours >= 10) hours.roundToInt().toString() else TrainingConverters.formatOneDec(hours)
+
+/** Capacitor week-card: this week so far vs the same days of last week, plus the weekly notes. */
+@Composable
+internal fun WeekCard(week: Progress.WeekCompare, notes: List<String>) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val c = week.current
+    val p = week.previous
+    val same = daftString("progress.sameAsLastWeek")
+    val vsTemplate = daftString("progress.vsLastWeek", mapOf("delta" to "\u0000"))
+    fun delta(now: Double, before: Double, fmt: (Double) -> String = { it.roundToInt().toString() }): Pair<String, Int> {
+        val d = now - before
+        if (kotlin.math.abs(d) < 0.05) return same to 0
+        val diff = (if (d > 0) "+" else "\u2212") + fmt(kotlin.math.abs(d))
+        return vsTemplate.replace("\u0000", diff) to (if (d > 0) 1 else -1)
+    }
+    val stats = listOf(
+        Triple(daftString("progress.activities"), c.rides.toString(), delta(c.rides.toDouble(), p.rides.toDouble())),
+        Triple(daftString("progress.hours"), fmtHours(c.hours), delta(c.hours, p.hours, ::fmtHours)),
+        Triple(daftString("progress.tss"), c.tss.roundToInt().toString(), delta(c.tss, p.tss)),
+        Triple(daftString("progress.kj"), c.kj.roundToInt().toString(), delta(c.kj, p.kj)),
+    )
+    val cyclingNote = daftString("progress.cycling")
+    DaftCard {
+        Text(daftString("progress.thisWeek"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+        Spacer(Modifier.height(spacing.s2))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            stats.forEachIndexed { i, (label, value, d) ->
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                    Text(
+                        d.first,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (d.second) { 1 -> colors.good; -1 -> colors.warn; else -> colors.muted },
+                    )
+                    if (i == 3) Text(cyclingNote, style = MaterialTheme.typography.labelSmall, color = colors.muted)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = if (item.isHidden) "Unhide" else "Hide",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.muted,
-                    modifier = Modifier.clickable(onClick = onToggleHide).padding(4.dp),
-                )
-                Text(
-                    text = "Delete",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.danger,
-                    modifier = Modifier.clickable(onClick = onDelete).padding(4.dp),
-                )
+        }
+        if (notes.isNotEmpty()) {
+            Spacer(Modifier.height(spacing.s2))
+            notes.forEach { n -> Text("\u2022 $n", style = MaterialTheme.typography.bodySmall, color = colors.ink) }
+        }
+    }
+}
+
+/** Capacitor next-up: the next planned workouts and the next goal event. */
+@Composable
+internal fun NextUpCard(rows: List<FeedNextUp>, today: String, onOpenDay: ((String) -> Unit)? = null) {
+    val colors = DaftThemeTokens.colors
+    val spacing = DaftThemeTokens.spacing
+    val todayLabel = daftString("feed.today")
+    val workoutLabel = daftString("feed.workout")
+    val goalLabel = daftString("feed.goalEvent")
+    val dayNames = (1..7).map { daftString("kmp.wd.$it") }
+    fun whenLabel(day: String): String {
+        if (day == today) return todayLabel
+        val date = runCatching { kotlinx.datetime.LocalDate.parse(day) }.getOrNull() ?: return day
+        return "${dayNames[date.dayOfWeek.ordinal]} ${date.dayOfMonth}/${date.monthNumber}"
+    }
+    DaftCard {
+        Text(daftString("feed.nextUp"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+        Spacer(Modifier.height(spacing.s2))
+        if (rows.isEmpty()) {
+            Text(daftString("feed.nothingPlanned"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        } else {
+            Column {
+                rows.forEach { r ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .then(if (onOpenDay != null) Modifier.clickable { onOpenDay(r.day) } else Modifier),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            whenLabel(r.day),
+                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            color = colors.muted,
+                            modifier = Modifier.width(84.dp),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                (r.goalPriority?.let { "$it  " } ?: "") + (r.title ?: workoutLabel),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val meta = if (r.goalPriority != null) goalLabel else r.tss?.let { "$it TSS" }
+                            meta?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.muted) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -421,61 +635,84 @@ private fun MetricChip(label: String, value: String) {
     }
 }
 
+/**
+ * A feed card's figure as in the Capacitor app (ride-thumb.js): the route on a true-to-shape map,
+ * fitted above its foot, with the power line (else height, else heart rate) laid over the bottom
+ * 38 %; without GPS the line alone.
+ */
 @Composable
-private fun RidePreviewThumbnail(
+internal fun RidePreviewThumbnail(
     preview: RidePreview.RidePreviewData,
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
+    val plot: Pair<List<Double?>, Color>? = remember(preview) {
+        when {
+            preview.power.count { it != null } >= 2 -> preview.power.map { it?.toDouble() } to colors.accent
+            preview.altitude.count { it != null } >= 2 -> preview.altitude to colors.good
+            preview.heartRate.count { it != null } >= 2 -> preview.heartRate.map { it?.toDouble() } to colors.chartHr
+            else -> null
+        }
+    }
+    val isAltitude = plot != null && plot.first === preview.altitude
     Canvas(
         modifier = modifier
             .clip(shape)
-            .background(colors.recessed)
+            .background(colors.surface2)
             .border(1.dp, colors.line, shape),
     ) {
-        val pad = 4f
-        val drawW = (size.width - pad * 2f).coerceAtLeast(1f)
-        val drawH = (size.height - pad * 2f).coerceAtLeast(1f)
-        if (preview.track.size >= 2) {
-            val minLat = preview.track.minOf { it.first }
-            val maxLat = preview.track.maxOf { it.first }
-            val minLon = preview.track.minOf { it.second }
-            val maxLon = preview.track.maxOf { it.second }
-            val spanLat = (maxLat - minLat).coerceAtLeast(1e-6)
-            val spanLon = (maxLon - minLon).coerceAtLeast(1e-6)
+        val hasMap = preview.track.size >= 2
+        val footH = if (hasMap) size.height * 0.38f else size.height
+        if (hasMap) {
+            // Web Mercator, so the route keeps its shape; fitted in the space above the line
+            fun mx(lon: Double) = (lon + 180.0) / 360.0
+            fun my(lat: Double): Double {
+                val r = kotlin.math.sin(lat.coerceIn(-85.0, 85.0) * kotlin.math.PI / 180.0)
+                return 0.5 - kotlin.math.ln((1 + r) / (1 - r)) / (4 * kotlin.math.PI)
+            }
+            val xs = preview.track.map { mx(it.second) }
+            val ys = preview.track.map { my(it.first) }
+            val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
+            val pad = 6.dp.toPx()
+            val availW = (size.width - 2 * pad).coerceAtLeast(1f)
+            val availH = (size.height - (if (plot != null) footH else 0f) - 2 * pad).coerceAtLeast(1f)
+            val scale = minOf(availW / (maxX - minX).coerceAtLeast(1e-9), availH / (maxY - minY).coerceAtLeast(1e-9))
+            val ox = pad + (availW - ((maxX - minX) * scale).toFloat()) / 2f
+            val oy = pad + (availH - ((maxY - minY) * scale).toFloat()) / 2f
             val path = Path()
-            preview.track.forEachIndexed { idx, (lat, lon) ->
-                val x = pad + ((lon - minLon) / spanLon).toFloat() * drawW
-                val y = pad + (1f - ((lat - minLat) / spanLat).toFloat()) * drawH
-                if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            xs.indices.forEach { i ->
+                val x = ox + ((xs[i] - minX) * scale).toFloat()
+                val y = oy + ((ys[i] - minY) * scale).toFloat()
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
-            drawPath(path, color = colors.accent, style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        } else {
-            val pts = preview.power.filterNotNull()
-            if (pts.size >= 2) {
-                val maxP = (pts.maxOrNull() ?: 1).coerceAtLeast(1).toFloat()
-                val step = drawW / (preview.power.size - 1).coerceAtLeast(1).toFloat()
-                val path = Path()
-                var started = false
-                preview.power.forEachIndexed { idx, w ->
-                    if (w != null) {
-                        val x = pad + idx * step
-                        val y = pad + (1f - (w / maxP).coerceIn(0f, 1f)) * drawH
-                        if (!started) {
-                            path.moveTo(x, y)
-                            started = true
-                        } else {
-                            path.lineTo(x, y)
-                        }
-                    }
-                }
-                if (started) {
-                    drawPath(path, color = colors.accent, style = Stroke(width = 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                }
-            } else {
-                drawLine(colors.line, Offset(pad, size.height / 2f), Offset(size.width - pad, size.height / 2f), 1f)
+            drawPath(path, color = colors.accent, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        if (plot != null) {
+            val (values, color) = plot
+            val nums = values.filterNotNull()
+            val lo = if (isAltitude) nums.min() else 0.0
+            val span = (nums.max() - lo).coerceAtLeast(1.0)
+            val top = size.height - footH
+            val step = size.width / (values.size - 1).coerceAtLeast(1).toFloat()
+            val line = Path()
+            val area = Path()
+            var started = false
+            var lastX = 0f
+            values.forEachIndexed { i, v ->
+                if (v == null) return@forEachIndexed
+                val x = i * step
+                val y = top + (1f - ((v - lo) / span).toFloat().coerceIn(0f, 1f)) * (footH - 2f) + 1f
+                if (!started) { line.moveTo(x, y); area.moveTo(x, size.height); area.lineTo(x, y); started = true } else { line.lineTo(x, y); area.lineTo(x, y) }
+                lastX = x
             }
+            if (started) {
+                area.lineTo(lastX, size.height); area.close()
+                drawPath(area, color.copy(alpha = 0.18f))
+                drawPath(line, color, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        } else if (!hasMap) {
+            drawLine(colors.line, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
         }
     }
 }

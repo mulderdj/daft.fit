@@ -59,8 +59,11 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
         val desktopTest by getting {
+            kotlin.srcDir(rootProject.file("core/sync/src/testNetwork/kotlin"))
             dependencies {
+                implementation(libs.ktor.client.okhttp)
                 implementation(compose.desktop.currentOs)
+                implementation(compose.desktop.uiTestJUnit4)
                 implementation(libs.sqlite.bundled)
                 implementation(libs.junit)
             }

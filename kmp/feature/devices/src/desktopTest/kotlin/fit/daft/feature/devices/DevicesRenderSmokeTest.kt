@@ -86,7 +86,7 @@ class DevicesRenderSmokeTest {
             DevicesScreen(state = sampleState(scanning = true, dropout = true), onIntent = {})
         }
         render(width = 480, height = 64, mode = DaftThemeMode.DARK) {
-            SensorStatusPillBar(state = sampleState(dropout = true), onOpenDevices = {})
+            SensorStatusPillBar(state = sampleState(dropout = true), onOpenSensor = {})
         }
         for (phase in SpinDownPhase.entries) {
             render(width = 600, height = 600, mode = DaftThemeMode.DARK) {

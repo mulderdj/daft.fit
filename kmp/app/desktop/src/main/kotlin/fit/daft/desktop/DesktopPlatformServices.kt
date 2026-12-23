@@ -1,11 +1,19 @@
 package fit.daft.desktop
 
+import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.sync.social.PhotoUpload
+import fit.daft.app.shared.PostPhoto
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import fit.daft.sync.background.NotificationSink
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import fit.daft.ai.bridge.AiGrants
 import fit.daft.app.shared.PickedFile
 import fit.daft.app.shared.PlatformAppServices
+import fit.daft.app.shared.RiderPhoto
 import fit.daft.feature.settings.AiAccessGrantStore
 import fit.daft.feature.settings.DesktopAiAccessGrantStore
 import fit.daft.hardware.audio.AudioOutput
@@ -32,6 +40,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Color
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Surface
 import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
@@ -52,16 +66,23 @@ class DesktopPlatformServices(
     private val sealerProvider: suspend () -> List<PlatformSealer> = { PlatformSealers.available() },
 ) : PlatformAppServices {
     val headless: Boolean = GraphicsEnvironment.isHeadless()
+    override val appVersion: String = System.getProperty("jpackage.app-version").orEmpty()
     val aiGrants: AiGrants = AiGrants(File(dataDir, "ai/grants.json").toPath())
 
-    private suspend fun chooseFile(title: String, save: Boolean, suggested: String? = null): File? =
-        if (headless) null else withContext(Dispatchers.Main) {
-            val dialog = FileDialog(null as Frame?, title, if (save) FileDialog.SAVE else FileDialog.LOAD)
+    /** Texts of the file dialogs, in the rider's language once the app runs. */
+    var text: (String) -> String = { DaftStrings.t(it) }
+
+    private suspend fun chooseFiles(titleKey: String, save: Boolean = false, suggested: String? = null, many: Boolean = false): List<File> =
+        if (headless) emptyList() else withContext(Dispatchers.Main) {
+            val dialog = FileDialog(null as Frame?, text(titleKey), if (save) FileDialog.SAVE else FileDialog.LOAD)
             if (suggested != null) dialog.file = suggested
+            dialog.isMultipleMode = many
             dialog.isVisible = true
-            val name = dialog.file ?: return@withContext null
-            File(dialog.directory, name)
+            dialog.files.toList()
         }
+
+    private suspend fun chooseFile(titleKey: String, save: Boolean = false, suggested: String? = null): File? =
+        chooseFiles(titleKey, save, suggested).firstOrNull()
 
     private suspend fun readPicked(file: File?): PickedFile? = withContext(Dispatchers.IO) {
         file?.takeIf { it.isFile && it.length() <= MAX_IMPORT_BYTES }?.let { PickedFile(it.name, it.readBytes()) }
@@ -72,17 +93,20 @@ class DesktopPlatformServices(
         runCatching { file.writeBytes(bytes); true }.getOrDefault(false)
     }
 
-    override suspend fun pickImportFile(): PickedFile? = readPicked(chooseFile("Import activity or workout", save = false))
+    override suspend fun pickImportFile(): PickedFile? = readPicked(chooseFile("kmp.desktop.import"))
+
+    override suspend fun pickImportFiles(): List<suspend () -> PickedFile?> =
+        chooseFiles("kmp.desktop.import", many = true).map { file -> suspend { readPicked(file) } }
 
     override suspend fun exportFile(suggestedName: String, mimeType: String, bytes: ByteArray): Boolean =
-        writeTo(chooseFile("Export", save = true, suggested = suggestedName), bytes)
+        writeTo(chooseFile("kmp.desktop.save", save = true, suggested = suggestedName), bytes)
 
     override suspend fun pickBackupFolder(): String? {
         if (headless) return null
         val dir = withContext(Dispatchers.Main) {
             val chooser = JFileChooser().apply {
                 fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                dialogTitle = "Choose backup folder"
+                dialogTitle = text("kmp.desktop.backupFolder")
             }
             if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
         } ?: return null
@@ -93,10 +117,52 @@ class DesktopPlatformServices(
     override suspend fun exportBackupFile(suggestedName: String, bytes: ByteArray): Boolean =
         exportFile(suggestedName, "application/octet-stream", bytes)
 
-    override suspend fun importBackupFile(): PickedFile? = readPicked(chooseFile("Restore backup", save = false))
+    override suspend fun importBackupFile(): PickedFile? = readPicked(chooseFile("kmp.desktop.restore"))
+
+    override suspend fun pickRiderPhoto(): Result<String>? {
+        val file = chooseFile("kmp.desktop.photo") ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                require(file.length() <= MAX_IMPORT_BYTES)
+                val img = Image.makeFromEncoded(file.readBytes())
+                val side = minOf(img.width, img.height).toFloat()
+                val px = RiderPhoto.SIZE_PX
+                val surface = Surface.makeRasterN32Premul(px, px)
+                surface.canvas.clear(Color.WHITE)
+                surface.canvas.drawImageRect(
+                    img,
+                    Rect.makeXYWH((img.width - side) / 2f, (img.height - side) / 2f, side, side),
+                    Rect.makeWH(px.toFloat(), px.toFloat()),
+                    SamplingMode.MITCHELL,
+                    null,
+                    true,
+                )
+                val square = surface.makeImageSnapshot()
+                checkNotNull(RiderPhoto.toDataUrl { q -> square.encodeToData(EncodedImageFormat.JPEG, q)?.bytes })
+            }
+        }
+    }
+
+    override suspend fun pickPhotos(max: Int): List<PhotoUpload> {
+        val files = if (headless) emptyList() else withContext(Dispatchers.Main) {
+            FileDialog(null as Frame?, text("kmp.desktop.photo"), FileDialog.LOAD).apply { isMultipleMode = true; isVisible = true }.files.toList()
+        }
+        return withContext(Dispatchers.IO) { files.take(max).mapNotNull { f -> runCatching { shrinkPhoto(f) }.getOrNull() } }
+    }
+
+    private fun shrinkPhoto(file: File): PhotoUpload? {
+        require(file.length() <= MAX_IMPORT_BYTES)
+        val img = Image.makeFromEncoded(file.readBytes())
+        return PostPhoto.shrink(img.width, img.height) { w, h, q ->
+            val surface = Surface.makeRasterN32Premul(w, h)
+            surface.canvas.clear(Color.WHITE)
+            surface.canvas.drawImageRect(img, Rect.makeWH(img.width.toFloat(), img.height.toFloat()), Rect.makeWH(w.toFloat(), h.toFloat()), SamplingMode.MITCHELL, null, true)
+            surface.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, q)?.bytes
+        }
+    }
 
     override suspend fun scanQrCode(): String? {
-        val file = chooseFile("Open a QR code image", save = false) ?: return null
+        val file = chooseFile("kmp.desktop.qr") ?: return null
         return withContext(Dispatchers.Default) {
             runCatching {
                 val img = ImageIO.read(file) ?: return@runCatching null
@@ -106,12 +172,24 @@ class DesktopPlatformServices(
         }
     }
 
+    /** The app window, so that Ride can fill the screen. */
+    val windowState: WindowState = WindowState(size = DpSize(1280.dp, 800.dp))
+    private var placementBefore = WindowPlacement.Floating
+
+    override fun setFullScreen(on: Boolean) {
+        val full = windowState.placement == WindowPlacement.Fullscreen
+        if (on == full) return
+        if (on) placementBefore = windowState.placement
+        windowState.placement = if (on) WindowPlacement.Fullscreen else placementBefore
+    }
+
     override fun openExternalUri(uri: String) {
         val parsed = runCatching { URI(uri) }.getOrNull() ?: return
         if (parsed.scheme != "https" || headless) return
         runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop().browse(parsed) }
     }
 
+    override val isDesktop: Boolean get() = true
     override val storageContext: PlatformStorageContext = PlatformStorageContext(File(dataDir, "db"))
     override val sqliteDriver: SQLiteDriver = BundledSQLiteDriver()
     override suspend fun sealers(): List<PlatformSealer> = runCatching { sealerProvider() }.getOrDefault(emptyList())
@@ -126,8 +204,9 @@ class DesktopPlatformServices(
     override fun wakeLock(): PlatformWakeLock? = PlatformWakeLocks.create()
 
     override fun httpClient(): HttpClient = HttpClient(OkHttp) { followRedirects = false }
-    override val aiGrantStore: AiAccessGrantStore = DesktopAiAccessGrantStore(aiGrants)
+    override val aiGrantStore: AiAccessGrantStore = DesktopAiAccessGrantStore(aiGrants, dataDir.toPath())
     override val phoneLinkClient: (suspend (CertificatePin) -> PhoneTransport) = { pin -> PinnedWssClient().connect(pin) }
+    override fun freeSpace(): Long? = dataDir.usableSpace.takeIf { it > 0 }
     override val deviceName: String = "DAFT.fit on ${System.getProperty("os.name") ?: "desktop"}"
     /** Tray balloons where there is a tray; an in-app queue otherwise (headless included). */
     val notifications: DesktopNotificationSink = DesktopNotificationSink(onOpen = { open -> notificationOpened(open) })

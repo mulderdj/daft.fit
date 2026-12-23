@@ -57438,6 +57438,3752 @@
         "guidance": "Projected form -10 is fatigued (< −5) — trim load in the final 4–5 days so fatigue clears before race day."
       }
     },
+    "raceForecastCases": [
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 1,
+          "projected": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 58.57142857142857,
+            "atl": 72.85714285714286,
+            "tsb": -25
+          },
+          "withoutTaper": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 58.57142857142857,
+            "atl": 72.85714285714286,
+            "tsb": -25
+          },
+          "withIdealTaper": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 58.57142857142857,
+            "atl": 72.85714285714286,
+            "tsb": -25
+          },
+          "taperGain": 0,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 0
+          },
+          "status": "fatigued",
+          "level": "warn",
+          "guidance": "Projected form -25 carries residual fatigue — keep any pre-race spin very easy.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 1,
+          "projected": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 60.23809523809524,
+            "atl": 82.85714285714286,
+            "tsb": -25
+          },
+          "withoutTaper": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 60.23809523809524,
+            "atl": 82.85714285714286,
+            "tsb": -25
+          },
+          "withIdealTaper": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 60.23809523809524,
+            "atl": 82.85714285714286,
+            "tsb": -25
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70
+          },
+          "status": "fatigued",
+          "level": "warn",
+          "guidance": "Projected form -25 carries residual fatigue — keep any pre-race spin very easy.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 2,
+          "projected": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 57.664965986394556,
+            "atl": 65.02040816326532,
+            "tsb": -16.785714285714292
+          },
+          "withoutTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 58.57142857142857,
+            "atl": 69.79591836734694,
+            "tsb": -21.42857142857143
+          },
+          "withIdealTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 57.664965986394556,
+            "atl": 65.02040816326532,
+            "tsb": -16.785714285714292
+          },
+          "taperGain": 5,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 21,
+            "2026-04-07": 0
+          },
+          "status": "fatigued",
+          "level": "warn",
+          "guidance": "Projected form -17 is fatigued (< −5) — trim load in the final 4–5 days so fatigue clears before race day.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 2,
+          "projected": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 58.80385487528345,
+            "atl": 71.02040816326532,
+            "tsb": -22.61904761904762
+          },
+          "withoutTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 58.57142857142857,
+            "atl": 69.79591836734694,
+            "tsb": -21.42857142857143
+          },
+          "withIdealTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 57.664965986394556,
+            "atl": 65.02040816326532,
+            "tsb": -16.785714285714292
+          },
+          "taperGain": -1,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0
+          },
+          "status": "fatigued",
+          "level": "warn",
+          "guidance": "Projected form -23 is fatigued (< −5) — trim load in the final 4–5 days so fatigue clears before race day (a ~45% taper would lift form to about -17).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 10,
+          "projected": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 55.56336370424168,
+            "atl": 43.88953301179318,
+            "tsb": 5.7141125166026825
+          },
+          "withoutTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 58.57142857142857,
+            "atl": 56.78002931860412,
+            "tsb": -6.243367538371473
+          },
+          "withIdealTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 55.56336370424168,
+            "atl": 43.88953301179318,
+            "tsb": 5.7141125166026825
+          },
+          "taperGain": 12,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 60,
+            "2026-04-07": 60,
+            "2026-04-08": 60,
+            "2026-04-09": 60,
+            "2026-04-10": 36,
+            "2026-04-11": 36,
+            "2026-04-12": 36,
+            "2026-04-13": 36,
+            "2026-04-14": 21,
+            "2026-04-15": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 10,
+          "projected": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 55.34368269394815,
+            "atl": 44.947399550747896,
+            "tsb": 4.254895804106866
+          },
+          "withoutTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 57.35443983924332,
+            "atl": 53.66825565662215,
+            "tsb": -3.859636316915612
+          },
+          "withIdealTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 51.972351203247996,
+            "atl": 31.38126639194501,
+            "tsb": 16.62849206800925
+          },
+          "taperGain": 8,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0
+          },
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Close to ideal race freshness — easing the final 3–5 days slightly lifts form into +5 to +15.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 21,
+          "projected": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 51.05771604329032,
+            "atl": 29.175720158668835,
+            "tsb": 18.264686005574006
+          },
+          "withoutTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 58.57142857142857,
+            "atl": 52.41044919595862,
+            "tsb": -1.1455240619517255
+          },
+          "withIdealTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 51.05771604329032,
+            "atl": 29.175720158668835,
+            "tsb": 18.264686005574006
+          },
+          "taperGain": 19,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 60,
+            "2026-04-07": 60,
+            "2026-04-08": 60,
+            "2026-04-09": 60,
+            "2026-04-10": 60,
+            "2026-04-11": 60,
+            "2026-04-12": 42,
+            "2026-04-13": 42,
+            "2026-04-14": 42,
+            "2026-04-15": 42,
+            "2026-04-16": 42,
+            "2026-04-17": 42,
+            "2026-04-18": 42,
+            "2026-04-19": 27,
+            "2026-04-20": 27,
+            "2026-04-21": 27,
+            "2026-04-22": 27,
+            "2026-04-23": 27,
+            "2026-04-24": 27,
+            "2026-04-25": 18,
+            "2026-04-26": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 21,
+          "projected": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 45.79588665453843,
+            "atl": 21.10995002097489,
+            "tsb": 22.28458447530037
+          },
+          "withoutTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 58.15912314065537,
+            "atl": 52.38522039221326,
+            "tsb": -1.5384521183742024
+          },
+          "withIdealTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 45.474936188554494,
+            "atl": 20.70554830520332,
+            "tsb": 22.427607950903987
+          },
+          "taperGain": 24,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0,
+            "2026-04-16": 0,
+            "2026-04-17": 0,
+            "2026-04-18": 0,
+            "2026-04-19": 0,
+            "2026-04-20": 27,
+            "2026-04-21": 27,
+            "2026-04-22": 27,
+            "2026-04-23": 27,
+            "2026-04-24": 27,
+            "2026-04-25": 18,
+            "2026-04-26": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gB30",
+            "day": "2026-05-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gC12",
+            "day": "2026-04-17",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 60,
+          "projected": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 52.35659180712853,
+            "atl": 28.3127124518483,
+            "tsb": 20.60208399071516
+          },
+          "withoutTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 60.677847854072134,
+            "atl": 53.73752462900038,
+            "tsb": -0.5359833711257451
+          },
+          "withIdealTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 52.802363981986474,
+            "atl": 29.384086415841086,
+            "tsb": 19.80879236631789
+          },
+          "taperGain": 21,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 60,
+            "2026-04-07": 60,
+            "2026-04-08": 60,
+            "2026-04-09": 60,
+            "2026-04-10": 60,
+            "2026-04-11": 60,
+            "2026-04-12": 60,
+            "2026-04-13": 60,
+            "2026-04-14": 60,
+            "2026-04-15": 60,
+            "2026-04-16": 60,
+            "2026-04-17": 110,
+            "2026-04-18": 60,
+            "2026-04-19": 60,
+            "2026-04-20": 60,
+            "2026-04-21": 60,
+            "2026-04-22": 60,
+            "2026-04-23": 60,
+            "2026-04-24": 60,
+            "2026-04-25": 60,
+            "2026-04-26": 60,
+            "2026-04-27": 60,
+            "2026-04-28": 60,
+            "2026-04-29": 60,
+            "2026-04-30": 60,
+            "2026-05-01": 60,
+            "2026-05-02": 60,
+            "2026-05-03": 60,
+            "2026-05-04": 60,
+            "2026-05-05": 140,
+            "2026-05-06": 60,
+            "2026-05-07": 60,
+            "2026-05-08": 60,
+            "2026-05-09": 60,
+            "2026-05-10": 60,
+            "2026-05-11": 60,
+            "2026-05-12": 60,
+            "2026-05-13": 60,
+            "2026-05-14": 60,
+            "2026-05-15": 60,
+            "2026-05-16": 60,
+            "2026-05-17": 60,
+            "2026-05-18": 60,
+            "2026-05-19": 60,
+            "2026-05-20": 60,
+            "2026-05-21": 42,
+            "2026-05-22": 42,
+            "2026-05-23": 42,
+            "2026-05-24": 42,
+            "2026-05-25": 42,
+            "2026-05-26": 42,
+            "2026-05-27": 42,
+            "2026-05-28": 27,
+            "2026-05-29": 27,
+            "2026-05-30": 27,
+            "2026-05-31": 27,
+            "2026-06-01": 27,
+            "2026-06-02": 27,
+            "2026-06-03": 18,
+            "2026-06-04": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": {
+            "goal": {
+              "id": "gB30",
+              "day": "2026-05-05",
+              "origin": "auuki",
+              "name": "Goal B",
+              "priority": "B",
+              "eventType": null,
+              "targetDurationS": 7200,
+              "targetTss": null,
+              "notes": null
+            },
+            "daysToGoal": 30,
+            "projected": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 56.33487609918358,
+              "atl": 39.22876565259054,
+              "tsb": 11.942004206100727
+            },
+            "withoutTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 59.57379386666601,
+              "atl": 53.07878987719083,
+              "tsb": -0.8984416274550213
+            },
+            "withIdealTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 56.4612823027018,
+              "atl": 39.74070689306007,
+              "tsb": 11.47422870720574
+            },
+            "taperGain": 13,
+            "assumedUnplanned": true,
+            "forecastByDay": {
+              "2026-04-06": 60,
+              "2026-04-07": 60,
+              "2026-04-08": 60,
+              "2026-04-09": 60,
+              "2026-04-10": 60,
+              "2026-04-11": 60,
+              "2026-04-12": 60,
+              "2026-04-13": 60,
+              "2026-04-14": 60,
+              "2026-04-15": 60,
+              "2026-04-16": 60,
+              "2026-04-17": 110,
+              "2026-04-18": 60,
+              "2026-04-19": 60,
+              "2026-04-20": 60,
+              "2026-04-21": 60,
+              "2026-04-22": 60,
+              "2026-04-23": 60,
+              "2026-04-24": 60,
+              "2026-04-25": 60,
+              "2026-04-26": 60,
+              "2026-04-27": 60,
+              "2026-04-28": 60,
+              "2026-04-29": 60,
+              "2026-04-30": 36,
+              "2026-05-01": 36,
+              "2026-05-02": 36,
+              "2026-05-03": 36,
+              "2026-05-04": 21,
+              "2026-05-05": 0
+            },
+            "status": "ready",
+            "level": "good",
+            "guidance": "On track for fresh legs on race day (sweet spot +5 to +20)."
+          }
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gB30",
+            "day": "2026-05-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gC12",
+            "day": "2026-04-17",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 60,
+          "projected": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 49.590536629546065,
+            "atl": 28.285794027766713,
+            "tsb": 17.799968880799035
+          },
+          "withoutTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 57.10424915768432,
+            "atl": 51.52052306505651,
+            "tsb": -1.6102411867266966
+          },
+          "withIdealTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 49.590536629546065,
+            "atl": 28.285794027766713,
+            "tsb": 17.799968880799035
+          },
+          "taperGain": 19,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0,
+            "2026-04-16": 0,
+            "2026-04-17": 110,
+            "2026-04-18": 0,
+            "2026-04-19": 0,
+            "2026-04-20": 60,
+            "2026-04-21": 60,
+            "2026-04-22": 60,
+            "2026-04-23": 60,
+            "2026-04-24": 60,
+            "2026-04-25": 60,
+            "2026-04-26": 60,
+            "2026-04-27": 60,
+            "2026-04-28": 60,
+            "2026-04-29": 60,
+            "2026-04-30": 60,
+            "2026-05-01": 60,
+            "2026-05-02": 60,
+            "2026-05-03": 60,
+            "2026-05-04": 60,
+            "2026-05-05": 140,
+            "2026-05-06": 60,
+            "2026-05-07": 60,
+            "2026-05-08": 60,
+            "2026-05-09": 60,
+            "2026-05-10": 60,
+            "2026-05-11": 60,
+            "2026-05-12": 60,
+            "2026-05-13": 60,
+            "2026-05-14": 60,
+            "2026-05-15": 60,
+            "2026-05-16": 60,
+            "2026-05-17": 60,
+            "2026-05-18": 60,
+            "2026-05-19": 60,
+            "2026-05-20": 60,
+            "2026-05-21": 42,
+            "2026-05-22": 42,
+            "2026-05-23": 42,
+            "2026-05-24": 42,
+            "2026-05-25": 42,
+            "2026-05-26": 42,
+            "2026-05-27": 42,
+            "2026-05-28": 27,
+            "2026-05-29": 27,
+            "2026-05-30": 27,
+            "2026-05-31": 27,
+            "2026-06-01": 27,
+            "2026-06-02": 27,
+            "2026-06-03": 18,
+            "2026-06-04": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": {
+            "goal": {
+              "id": "gB30",
+              "day": "2026-05-05",
+              "origin": "auuki",
+              "name": "Goal B",
+              "priority": "B",
+              "eventType": null,
+              "targetDurationS": 7200,
+              "targetTss": null,
+              "notes": null
+            },
+            "daysToGoal": 30,
+            "projected": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 50.63554550158171,
+              "atl": 36.484328311313206,
+              "tsb": 9.305509109966266
+            },
+            "withoutTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 53.6436103687686,
+              "atl": 49.374824618124144,
+              "tsb": -2.6519709450078963
+            },
+            "withIdealTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 50.63554550158171,
+              "atl": 36.484328311313206,
+              "tsb": 9.305509109966266
+            },
+            "taperGain": 12,
+            "assumedUnplanned": true,
+            "forecastByDay": {
+              "2026-04-06": 70,
+              "2026-04-07": 0,
+              "2026-04-08": 110,
+              "2026-04-09": 0,
+              "2026-04-10": 0,
+              "2026-04-11": 150,
+              "2026-04-12": 0,
+              "2026-04-13": 0,
+              "2026-04-14": 60,
+              "2026-04-15": 0,
+              "2026-04-16": 0,
+              "2026-04-17": 110,
+              "2026-04-18": 0,
+              "2026-04-19": 0,
+              "2026-04-20": 60,
+              "2026-04-21": 60,
+              "2026-04-22": 60,
+              "2026-04-23": 60,
+              "2026-04-24": 60,
+              "2026-04-25": 60,
+              "2026-04-26": 60,
+              "2026-04-27": 60,
+              "2026-04-28": 60,
+              "2026-04-29": 60,
+              "2026-04-30": 36,
+              "2026-05-01": 36,
+              "2026-05-02": 36,
+              "2026-05-03": 36,
+              "2026-05-04": 21,
+              "2026-05-05": 0
+            },
+            "status": "ready",
+            "level": "good",
+            "guidance": "On track for fresh legs on race day (sweet spot +5 to +20)."
+          }
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 0,
+          "projected": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 60,
+            "atl": 85,
+            "tsb": -25
+          },
+          "withoutTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 60,
+            "atl": 85,
+            "tsb": -25
+          },
+          "withIdealTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 60,
+            "atl": 85,
+            "tsb": -25
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {},
+          "status": "fatigued",
+          "level": "warn",
+          "guidance": "Projected form -25 carries residual fatigue — keep any pre-race spin very easy.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 0,
+          "projected": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 60,
+            "atl": 85,
+            "tsb": -25
+          },
+          "withoutTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 60,
+            "atl": 85,
+            "tsb": -25
+          },
+          "withIdealTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 60,
+            "atl": 85,
+            "tsb": -25
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {},
+          "status": "fatigued",
+          "level": "warn",
+          "guidance": "Projected form -25 carries residual fatigue — keep any pre-race spin very easy.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA120",
+            "day": "2026-08-03",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA120",
+            "day": "2026-08-03",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gC5",
+            "day": "2026-04-10",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 60,
+          "atl": 85,
+          "tsb": -25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gC5",
+            "day": "2026-04-10",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 1,
+          "projected": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 43.92857142857143,
+            "atl": 17.142857142857142,
+            "tsb": 25
+          },
+          "withoutTaper": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 43.92857142857143,
+            "atl": 17.142857142857142,
+            "tsb": 25
+          },
+          "withIdealTaper": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 43.92857142857143,
+            "atl": 17.142857142857142,
+            "tsb": 25
+          },
+          "taperGain": 0,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 1,
+          "projected": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 45.595238095238095,
+            "atl": 27.142857142857142,
+            "tsb": 25
+          },
+          "withoutTaper": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 45.595238095238095,
+            "atl": 27.142857142857142,
+            "tsb": 25
+          },
+          "withIdealTaper": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 45.595238095238095,
+            "atl": 27.142857142857142,
+            "tsb": 25
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 2,
+          "projected": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 43.24872448979592,
+            "atl": 16.622448979591837,
+            "tsb": 24.91071428571429
+          },
+          "withoutTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 43.92857142857143,
+            "atl": 20.20408163265306,
+            "tsb": 21.428571428571427
+          },
+          "withIdealTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 43.24872448979592,
+            "atl": 16.622448979591837,
+            "tsb": 24.91071428571429
+          },
+          "taperGain": 3,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 15.749999999999998,
+            "2026-04-07": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 2,
+          "projected": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 44.509637188208615,
+            "atl": 23.26530612244898,
+            "tsb": 18.452380952380953
+          },
+          "withoutTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 43.92857142857143,
+            "atl": 20.20408163265306,
+            "tsb": 21.428571428571427
+          },
+          "withIdealTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 43.24872448979592,
+            "atl": 16.622448979591837,
+            "tsb": 24.91071428571429
+          },
+          "taperGain": -3,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 10,
+          "projected": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 41.67252277818125,
+            "atl": 23.552098451287673,
+            "tsb": 15.21147757960209
+          },
+          "withoutTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 43.92857142857143,
+            "atl": 33.21997068139587,
+            "tsb": 6.24336753837148
+          },
+          "withIdealTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 41.67252277818125,
+            "atl": 23.552098451287673,
+            "tsb": 15.21147757960209
+          },
+          "taperGain": 9,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 45,
+            "2026-04-07": 45,
+            "2026-04-08": 45,
+            "2026-04-09": 45,
+            "2026-04-10": 27,
+            "2026-04-11": 27,
+            "2026-04-12": 27,
+            "2026-04-13": 27,
+            "2026-04-14": 15.749999999999998,
+            "2026-04-15": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 10,
+          "projected": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 43.55576968392575,
+            "atl": 31.03360903666289,
+            "tsb": 8.41222832043512
+          },
+          "withoutTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 43.90438594709306,
+            "atl": 32.845864134453784,
+            "tsb": 6.655049805200065
+          },
+          "withIdealTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 39.86781947009657,
+            "atl": 16.130622185945928,
+            "tsb": 22.02114609389372
+          },
+          "taperGain": 2,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 21,
+          "projected": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 38.293287032467745,
+            "atl": 20.16350402607403,
+            "tsb": 15.703181612596037
+          },
+          "withoutTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 43.92857142857143,
+            "atl": 37.58955080404138,
+            "tsb": 1.1455240619517255
+          },
+          "withIdealTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 38.293287032467745,
+            "atl": 20.16350402607403,
+            "tsb": 15.703181612596037
+          },
+          "taperGain": 15,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 45,
+            "2026-04-07": 45,
+            "2026-04-08": 45,
+            "2026-04-09": 45,
+            "2026-04-10": 45,
+            "2026-04-11": 45,
+            "2026-04-12": 31.499999999999996,
+            "2026-04-13": 31.499999999999996,
+            "2026-04-14": 31.499999999999996,
+            "2026-04-15": 31.499999999999996,
+            "2026-04-16": 31.499999999999996,
+            "2026-04-17": 31.499999999999996,
+            "2026-04-18": 31.499999999999996,
+            "2026-04-19": 20.25,
+            "2026-04-20": 20.25,
+            "2026-04-21": 20.25,
+            "2026-04-22": 20.25,
+            "2026-04-23": 20.25,
+            "2026-04-24": 20.25,
+            "2026-04-25": 13.5,
+            "2026-04-26": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 21,
+          "projected": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 35.91804385346255,
+            "atl": 15.341301314487048,
+            "tsb": 18.895908836645443
+          },
+          "withoutTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 47.718355446107786,
+            "atl": 46.041809685706426,
+            "tsb": -4.833226859262524
+          },
+          "withIdealTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 36.09118407334867,
+            "atl": 17.00211027261399,
+            "tsb": 17.135661537575814
+          },
+          "taperGain": 24,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0,
+            "2026-04-16": 0,
+            "2026-04-17": 0,
+            "2026-04-18": 0,
+            "2026-04-19": 0,
+            "2026-04-20": 20.25,
+            "2026-04-21": 20.25,
+            "2026-04-22": 20.25,
+            "2026-04-23": 20.25,
+            "2026-04-24": 20.25,
+            "2026-04-25": 13.5,
+            "2026-04-26": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gB30",
+            "day": "2026-05-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gC12",
+            "day": "2026-04-17",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 60,
+          "projected": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 39.87782627513644,
+            "atl": 21.28177040260103,
+            "tsb": 16.02172404791824
+          },
+          "withoutTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 46.50701038669286,
+            "atl": 41.40330412193735,
+            "tsb": -0.6625270957293452
+          },
+          "withIdealTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 40.42646895188468,
+            "atl": 22.600384512130606,
+            "tsb": 15.045365125583153
+          },
+          "taperGain": 17,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 45,
+            "2026-04-07": 45,
+            "2026-04-08": 45,
+            "2026-04-09": 45,
+            "2026-04-10": 45,
+            "2026-04-11": 45,
+            "2026-04-12": 45,
+            "2026-04-13": 45,
+            "2026-04-14": 45,
+            "2026-04-15": 45,
+            "2026-04-16": 45,
+            "2026-04-17": 110,
+            "2026-04-18": 45,
+            "2026-04-19": 45,
+            "2026-04-20": 45,
+            "2026-04-21": 45,
+            "2026-04-22": 45,
+            "2026-04-23": 45,
+            "2026-04-24": 45,
+            "2026-04-25": 45,
+            "2026-04-26": 45,
+            "2026-04-27": 45,
+            "2026-04-28": 45,
+            "2026-04-29": 45,
+            "2026-04-30": 45,
+            "2026-05-01": 45,
+            "2026-05-02": 45,
+            "2026-05-03": 45,
+            "2026-05-04": 45,
+            "2026-05-05": 140,
+            "2026-05-06": 45,
+            "2026-05-07": 45,
+            "2026-05-08": 45,
+            "2026-05-09": 45,
+            "2026-05-10": 45,
+            "2026-05-11": 45,
+            "2026-05-12": 45,
+            "2026-05-13": 45,
+            "2026-05-14": 45,
+            "2026-05-15": 45,
+            "2026-05-16": 45,
+            "2026-05-17": 45,
+            "2026-05-18": 45,
+            "2026-05-19": 45,
+            "2026-05-20": 45,
+            "2026-05-21": 31.499999999999996,
+            "2026-05-22": 31.499999999999996,
+            "2026-05-23": 31.499999999999996,
+            "2026-05-24": 31.499999999999996,
+            "2026-05-25": 31.499999999999996,
+            "2026-05-26": 31.499999999999996,
+            "2026-05-27": 31.499999999999996,
+            "2026-05-28": 20.25,
+            "2026-05-29": 20.25,
+            "2026-05-30": 20.25,
+            "2026-05-31": 20.25,
+            "2026-06-01": 20.25,
+            "2026-06-02": 20.25,
+            "2026-06-03": 13.5,
+            "2026-06-04": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": {
+            "goal": {
+              "id": "gB30",
+              "day": "2026-05-05",
+              "origin": "auuki",
+              "name": "Goal B",
+              "priority": "B",
+              "eventType": null,
+              "targetDurationS": 7200,
+              "targetTss": null,
+              "notes": null
+            },
+            "daysToGoal": 30,
+            "projected": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 42.67548889160572,
+              "atl": 29.237473443680475,
+              "tsb": 9.60596879003392
+            },
+            "withoutTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 45.231646312380086,
+              "atl": 40.15273196691484,
+              "tsb": -0.5099967633527598
+            },
+            "withIdealTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 42.8398169561794,
+              "atl": 29.902997056290864,
+              "tsb": 8.997860641470446
+            },
+            "taperGain": 10,
+            "assumedUnplanned": true,
+            "forecastByDay": {
+              "2026-04-06": 45,
+              "2026-04-07": 45,
+              "2026-04-08": 45,
+              "2026-04-09": 45,
+              "2026-04-10": 45,
+              "2026-04-11": 45,
+              "2026-04-12": 45,
+              "2026-04-13": 45,
+              "2026-04-14": 45,
+              "2026-04-15": 45,
+              "2026-04-16": 45,
+              "2026-04-17": 110,
+              "2026-04-18": 45,
+              "2026-04-19": 45,
+              "2026-04-20": 45,
+              "2026-04-21": 45,
+              "2026-04-22": 45,
+              "2026-04-23": 45,
+              "2026-04-24": 45,
+              "2026-04-25": 45,
+              "2026-04-26": 45,
+              "2026-04-27": 45,
+              "2026-04-28": 45,
+              "2026-04-29": 45,
+              "2026-04-30": 27,
+              "2026-05-01": 27,
+              "2026-05-02": 27,
+              "2026-05-03": 27,
+              "2026-05-04": 15.749999999999998,
+              "2026-05-05": 0
+            },
+            "status": "ready",
+            "level": "good",
+            "guidance": "On track for fresh legs on race day (sweet spot +5 to +20)."
+          }
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gB30",
+            "day": "2026-05-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gC12",
+            "day": "2026-04-17",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 60,
+          "projected": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 38.417131546782294,
+            "atl": 21.264587411462795,
+            "tsb": 14.545449441867135
+          },
+          "withoutTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 44.052415942885965,
+            "atl": 38.69063418943014,
+            "tsb": -0.012208108777180371
+          },
+          "withIdealTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 38.417131546782294,
+            "atl": 21.264587411462795,
+            "tsb": 14.545449441867135
+          },
+          "taperGain": 15,
+          "assumedUnplanned": true,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0,
+            "2026-04-16": 0,
+            "2026-04-17": 110,
+            "2026-04-18": 0,
+            "2026-04-19": 0,
+            "2026-04-20": 45,
+            "2026-04-21": 45,
+            "2026-04-22": 45,
+            "2026-04-23": 45,
+            "2026-04-24": 45,
+            "2026-04-25": 45,
+            "2026-04-26": 45,
+            "2026-04-27": 45,
+            "2026-04-28": 45,
+            "2026-04-29": 45,
+            "2026-04-30": 45,
+            "2026-05-01": 45,
+            "2026-05-02": 45,
+            "2026-05-03": 45,
+            "2026-05-04": 45,
+            "2026-05-05": 140,
+            "2026-05-06": 45,
+            "2026-05-07": 45,
+            "2026-05-08": 45,
+            "2026-05-09": 45,
+            "2026-05-10": 45,
+            "2026-05-11": 45,
+            "2026-05-12": 45,
+            "2026-05-13": 45,
+            "2026-05-14": 45,
+            "2026-05-15": 45,
+            "2026-05-16": 45,
+            "2026-05-17": 45,
+            "2026-05-18": 45,
+            "2026-05-19": 45,
+            "2026-05-20": 45,
+            "2026-05-21": 31.499999999999996,
+            "2026-05-22": 31.499999999999996,
+            "2026-05-23": 31.499999999999996,
+            "2026-05-24": 31.499999999999996,
+            "2026-05-25": 31.499999999999996,
+            "2026-05-26": 31.499999999999996,
+            "2026-05-27": 31.499999999999996,
+            "2026-05-28": 20.25,
+            "2026-05-29": 20.25,
+            "2026-05-30": 20.25,
+            "2026-05-31": 20.25,
+            "2026-06-01": 20.25,
+            "2026-06-02": 20.25,
+            "2026-06-03": 13.5,
+            "2026-06-04": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": {
+            "goal": {
+              "id": "gB30",
+              "day": "2026-05-05",
+              "origin": "auuki",
+              "name": "Goal B",
+              "priority": "B",
+              "eventType": null,
+              "targetDurationS": 7200,
+              "targetTss": null,
+              "notes": null
+            },
+            "daysToGoal": 30,
+            "projected": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 39.66579399233743,
+              "atl": 27.48560110629304,
+              "tsb": 8.566717758385892
+            },
+            "withoutTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 41.9218426427276,
+              "atl": 37.15347333640124,
+              "tsb": -0.40139228284471784
+            },
+            "withIdealTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 39.66579399233743,
+              "atl": 27.48560110629304,
+              "tsb": 8.566717758385892
+            },
+            "taperGain": 9,
+            "assumedUnplanned": true,
+            "forecastByDay": {
+              "2026-04-06": 70,
+              "2026-04-07": 0,
+              "2026-04-08": 110,
+              "2026-04-09": 0,
+              "2026-04-10": 0,
+              "2026-04-11": 150,
+              "2026-04-12": 0,
+              "2026-04-13": 0,
+              "2026-04-14": 60,
+              "2026-04-15": 0,
+              "2026-04-16": 0,
+              "2026-04-17": 110,
+              "2026-04-18": 0,
+              "2026-04-19": 0,
+              "2026-04-20": 45,
+              "2026-04-21": 45,
+              "2026-04-22": 45,
+              "2026-04-23": 45,
+              "2026-04-24": 45,
+              "2026-04-25": 45,
+              "2026-04-26": 45,
+              "2026-04-27": 45,
+              "2026-04-28": 45,
+              "2026-04-29": 45,
+              "2026-04-30": 27,
+              "2026-05-01": 27,
+              "2026-05-02": 27,
+              "2026-05-03": 27,
+              "2026-05-04": 15.749999999999998,
+              "2026-05-05": 0
+            },
+            "status": "ready",
+            "level": "good",
+            "guidance": "On track for fresh legs on race day (sweet spot +5 to +20)."
+          }
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 0,
+          "projected": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 45,
+            "atl": 20,
+            "tsb": 25
+          },
+          "withoutTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 45,
+            "atl": 20,
+            "tsb": 25
+          },
+          "withIdealTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 45,
+            "atl": 20,
+            "tsb": 25
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {},
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 0,
+          "projected": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 45,
+            "atl": 20,
+            "tsb": 25
+          },
+          "withoutTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 45,
+            "atl": 20,
+            "tsb": 25
+          },
+          "withIdealTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 45,
+            "atl": 20,
+            "tsb": 25
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {},
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA120",
+            "day": "2026-08-03",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA120",
+            "day": "2026-08-03",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gC5",
+            "day": "2026-04-10",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 45,
+          "atl": 20,
+          "tsb": 25
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gC5",
+            "day": "2026-04-10",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 1,
+          "projected": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 2.9285714285714284,
+            "atl": 1.7142857142857144,
+            "tsb": 1
+          },
+          "withoutTaper": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 2.9285714285714284,
+            "atl": 1.7142857142857144,
+            "tsb": 1
+          },
+          "withIdealTaper": {
+            "day": "2026-04-06",
+            "tss": 0,
+            "ctl": 2.9285714285714284,
+            "atl": 1.7142857142857144,
+            "tsb": 1
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 0
+          },
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Balanced form (+1) for race day — rest or spin easy beforehand.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA1",
+            "day": "2026-04-06",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 1,
+          "projected": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 4.595238095238095,
+            "atl": 11.714285714285714,
+            "tsb": 1
+          },
+          "withoutTaper": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 4.595238095238095,
+            "atl": 11.714285714285714,
+            "tsb": 1
+          },
+          "withIdealTaper": {
+            "day": "2026-04-06",
+            "tss": 70,
+            "ctl": 4.595238095238095,
+            "atl": 11.714285714285714,
+            "tsb": 1
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70
+          },
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Balanced form (+1) for race day — rest or spin easy beforehand.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 2,
+          "projected": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 2.8588435374149657,
+            "atl": 1.469387755102041,
+            "tsb": 1.214285714285714
+          },
+          "withoutTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 2.8588435374149657,
+            "atl": 1.469387755102041,
+            "tsb": 1.214285714285714
+          },
+          "withIdealTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 2.8588435374149657,
+            "atl": 1.469387755102041,
+            "tsb": 1.214285714285714
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 0,
+            "2026-04-07": 0
+          },
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Balanced form (+1) for race day — rest or spin easy beforehand.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB2",
+            "day": "2026-04-07",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 2,
+          "projected": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 4.485827664399093,
+            "atl": 10.040816326530612,
+            "tsb": -7.119047619047619
+          },
+          "withoutTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 4.485827664399093,
+            "atl": 10.040816326530612,
+            "tsb": -7.119047619047619
+          },
+          "withIdealTaper": {
+            "day": "2026-04-07",
+            "tss": 0,
+            "ctl": 3.4282879818594103,
+            "atl": 4.469387755102041,
+            "tsb": -1.7023809523809526
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0
+          },
+          "status": "fatigued",
+          "level": "warn",
+          "guidance": "Projected form -7 is fatigued (< −5) — trim load in the final 4–5 days so fatigue clears before race day (a ~45% taper would lift form to about -2).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 10,
+          "projected": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 2.357582602004478,
+            "atl": 0.4281166312026155,
+            "tsb": 1.9156152136177962
+          },
+          "withoutTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 2.357582602004478,
+            "atl": 0.4281166312026155,
+            "tsb": 1.9156152136177962
+          },
+          "withIdealTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 2.357582602004478,
+            "atl": 0.4281166312026155,
+            "tsb": 1.9156152136177962
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 0,
+            "2026-04-07": 0,
+            "2026-04-08": 0,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 0,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 0,
+            "2026-04-15": 0
+          },
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Close to ideal race freshness — easing the final 3–5 days slightly lifts form into +5 to +15.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gB10",
+            "day": "2026-04-15",
+            "origin": "auuki",
+            "name": "Goal B",
+            "priority": "B",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 10,
+          "projected": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 10.54961325586307,
+            "atl": 27.18055935583935,
+            "tsb": -20.9037316855626
+          },
+          "withoutTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 10.898229519030377,
+            "atl": 28.992814453630235,
+            "tsb": -22.66091020079765
+          },
+          "withIdealTaper": {
+            "day": "2026-04-15",
+            "tss": 0,
+            "ctl": 6.861663042033881,
+            "atl": 12.277572505122388,
+            "tsb": -7.294813912104013
+          },
+          "taperGain": 2,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0
+          },
+          "status": "fatigued",
+          "level": "warn",
+          "guidance": "Projected form -21 is fatigued (< −5) — trim load in the final 4–5 days so fatigue clears before race day (a ~45% taper would lift form to about -7).",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 21,
+          "projected": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 1.8086192439384317,
+            "atl": 0.07855022139097556,
+            "tsb": 1.7610899834685967
+          },
+          "withoutTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 1.8086192439384317,
+            "atl": 0.07855022139097556,
+            "tsb": 1.7610899834685967
+          },
+          "withIdealTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 1.8086192439384317,
+            "atl": 0.07855022139097556,
+            "tsb": 1.7610899834685967
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 0,
+            "2026-04-07": 0,
+            "2026-04-08": 0,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 0,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 0,
+            "2026-04-15": 0,
+            "2026-04-16": 0,
+            "2026-04-17": 0,
+            "2026-04-18": 0,
+            "2026-04-19": 0,
+            "2026-04-20": 0,
+            "2026-04-21": 0,
+            "2026-04-22": 0,
+            "2026-04-23": 0,
+            "2026-04-24": 0,
+            "2026-04-25": 0,
+            "2026-04-26": 0
+          },
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Close to ideal race freshness — easing the final 3–5 days slightly lifts form into +5 to +15.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA21",
+            "day": "2026-04-26",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 21,
+          "projected": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 8.093134694173349,
+            "atl": 4.987049788124861,
+            "tsb": 2.47230347048719
+          },
+          "withoutTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 22.39768603096975,
+            "atl": 45.33485769318766,
+            "tsb": -29.946696252603576
+          },
+          "withIdealTaper": {
+            "day": "2026-04-26",
+            "tss": 0,
+            "ctl": 7.709777193136993,
+            "atl": 4.5040144053977125,
+            "tsb": 2.6431370663470686
+          },
+          "taperGain": 32,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0,
+            "2026-04-16": 0,
+            "2026-04-17": 0,
+            "2026-04-18": 0,
+            "2026-04-19": 0,
+            "2026-04-20": 0,
+            "2026-04-21": 0,
+            "2026-04-22": 0,
+            "2026-04-23": 0,
+            "2026-04-24": 0,
+            "2026-04-25": 0,
+            "2026-04-26": 0
+          },
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Close to ideal race freshness — easing the final 3–5 days slightly lifts form into +5 to +15.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gB30",
+            "day": "2026-05-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gC12",
+            "day": "2026-04-17",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 60,
+          "projected": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 3.148164824891975,
+            "atl": 0.2059723429615371,
+            "tsb": 2.98464826602771
+          },
+          "withoutTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 4.701133130286874,
+            "atl": 4.417670688850561,
+            "tsb": -0.33815422303991394
+          },
+          "withIdealTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 3.148164824891975,
+            "atl": 0.2059723429615371,
+            "tsb": 2.98464826602771
+          },
+          "taperGain": 3,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 0,
+            "2026-04-07": 0,
+            "2026-04-08": 0,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 0,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 0,
+            "2026-04-15": 0,
+            "2026-04-16": 0,
+            "2026-04-17": 110,
+            "2026-04-18": 0,
+            "2026-04-19": 0,
+            "2026-04-20": 0,
+            "2026-04-21": 0,
+            "2026-04-22": 0,
+            "2026-04-23": 0,
+            "2026-04-24": 0,
+            "2026-04-25": 0,
+            "2026-04-26": 0,
+            "2026-04-27": 0,
+            "2026-04-28": 0,
+            "2026-04-29": 0,
+            "2026-04-30": 0,
+            "2026-05-01": 0,
+            "2026-05-02": 0,
+            "2026-05-03": 0,
+            "2026-05-04": 0,
+            "2026-05-05": 140,
+            "2026-05-06": 0,
+            "2026-05-07": 0,
+            "2026-05-08": 0,
+            "2026-05-09": 0,
+            "2026-05-10": 0,
+            "2026-05-11": 0,
+            "2026-05-12": 0,
+            "2026-05-13": 0,
+            "2026-05-14": 0,
+            "2026-05-15": 0,
+            "2026-05-16": 0,
+            "2026-05-17": 0,
+            "2026-05-18": 0,
+            "2026-05-19": 0,
+            "2026-05-20": 0,
+            "2026-05-21": 0,
+            "2026-05-22": 0,
+            "2026-05-23": 0,
+            "2026-05-24": 0,
+            "2026-05-25": 0,
+            "2026-05-26": 0,
+            "2026-05-27": 0,
+            "2026-05-28": 0,
+            "2026-05-29": 0,
+            "2026-05-30": 0,
+            "2026-05-31": 0,
+            "2026-06-01": 0,
+            "2026-06-02": 0,
+            "2026-06-03": 0,
+            "2026-06-04": 0
+          },
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Close to ideal race freshness — easing the final 3–5 days slightly lifts form into +5 to +15.",
+          "tuneUp": {
+            "goal": {
+              "id": "gB30",
+              "day": "2026-05-05",
+              "origin": "auuki",
+              "name": "Goal B",
+              "priority": "B",
+              "eventType": null,
+              "targetDurationS": 7200,
+              "targetTss": null,
+              "notes": null
+            },
+            "daysToGoal": 30,
+            "projected": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 3.153316773365725,
+              "atl": 0.9996761913199388,
+              "tsb": 2.0639380486965053
+            },
+            "withoutTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 3.6611931540159057,
+              "atl": 3.110637610456523,
+              "tsb": 0.12141333581701685
+            },
+            "withIdealTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 3.153316773365725,
+              "atl": 0.9996761913199388,
+              "tsb": 2.0639380486965053
+            },
+            "taperGain": 2,
+            "assumedUnplanned": false,
+            "forecastByDay": {
+              "2026-04-06": 0,
+              "2026-04-07": 0,
+              "2026-04-08": 0,
+              "2026-04-09": 0,
+              "2026-04-10": 0,
+              "2026-04-11": 0,
+              "2026-04-12": 0,
+              "2026-04-13": 0,
+              "2026-04-14": 0,
+              "2026-04-15": 0,
+              "2026-04-16": 0,
+              "2026-04-17": 110,
+              "2026-04-18": 0,
+              "2026-04-19": 0,
+              "2026-04-20": 0,
+              "2026-04-21": 0,
+              "2026-04-22": 0,
+              "2026-04-23": 0,
+              "2026-04-24": 0,
+              "2026-04-25": 0,
+              "2026-04-26": 0,
+              "2026-04-27": 0,
+              "2026-04-28": 0,
+              "2026-04-29": 0,
+              "2026-04-30": 0,
+              "2026-05-01": 0,
+              "2026-05-02": 0,
+              "2026-05-03": 0,
+              "2026-05-04": 0,
+              "2026-05-05": 0
+            },
+            "status": "ready",
+            "level": "ok",
+            "guidance": "Close to ideal race freshness — easing the final 3–5 days slightly lifts form into +5 to +15."
+          }
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gB30",
+            "day": "2026-05-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal B",
+              "priority": "B",
+              "targetDurationS": 7200
+            }
+          },
+          {
+            "id": "gC12",
+            "day": "2026-04-17",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA60",
+            "day": "2026-06-04",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 60,
+          "projected": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 5.603551444222746,
+            "atl": 0.21799565065337972,
+            "tsb": 5.485895171571594
+          },
+          "withoutTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 9.579150306033682,
+            "atl": 10.999943416129282,
+            "tsb": -3.020479200441528
+          },
+          "withIdealTaper": {
+            "day": "2026-06-04",
+            "tss": 0,
+            "ctl": 5.603551444222746,
+            "atl": 0.21799565065337972,
+            "tsb": 5.485895171571594
+          },
+          "taperGain": 9,
+          "assumedUnplanned": false,
+          "forecastByDay": {
+            "2026-04-06": 70,
+            "2026-04-07": 0,
+            "2026-04-08": 110,
+            "2026-04-09": 0,
+            "2026-04-10": 0,
+            "2026-04-11": 150,
+            "2026-04-12": 0,
+            "2026-04-13": 0,
+            "2026-04-14": 60,
+            "2026-04-15": 0,
+            "2026-04-16": 0,
+            "2026-04-17": 110,
+            "2026-04-18": 0,
+            "2026-04-19": 0,
+            "2026-04-20": 0,
+            "2026-04-21": 0,
+            "2026-04-22": 0,
+            "2026-04-23": 0,
+            "2026-04-24": 0,
+            "2026-04-25": 0,
+            "2026-04-26": 0,
+            "2026-04-27": 0,
+            "2026-04-28": 0,
+            "2026-04-29": 0,
+            "2026-04-30": 0,
+            "2026-05-01": 0,
+            "2026-05-02": 0,
+            "2026-05-03": 0,
+            "2026-05-04": 0,
+            "2026-05-05": 140,
+            "2026-05-06": 0,
+            "2026-05-07": 0,
+            "2026-05-08": 0,
+            "2026-05-09": 0,
+            "2026-05-10": 0,
+            "2026-05-11": 0,
+            "2026-05-12": 0,
+            "2026-05-13": 0,
+            "2026-05-14": 0,
+            "2026-05-15": 0,
+            "2026-05-16": 0,
+            "2026-05-17": 0,
+            "2026-05-18": 0,
+            "2026-05-19": 0,
+            "2026-05-20": 0,
+            "2026-05-21": 0,
+            "2026-05-22": 0,
+            "2026-05-23": 0,
+            "2026-05-24": 0,
+            "2026-05-25": 0,
+            "2026-05-26": 0,
+            "2026-05-27": 0,
+            "2026-05-28": 0,
+            "2026-05-29": 0,
+            "2026-05-30": 0,
+            "2026-05-31": 0,
+            "2026-06-01": 0,
+            "2026-06-02": 0,
+            "2026-06-03": 0,
+            "2026-06-04": 0
+          },
+          "status": "ready",
+          "level": "good",
+          "guidance": "On track for fresh legs on race day (sweet spot +5 to +20).",
+          "tuneUp": {
+            "goal": {
+              "id": "gB30",
+              "day": "2026-05-05",
+              "origin": "auuki",
+              "name": "Goal B",
+              "priority": "B",
+              "eventType": null,
+              "targetDurationS": 7200,
+              "targetTss": null,
+              "notes": null
+            },
+            "daysToGoal": 30,
+            "projected": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 8.212528969098173,
+              "atl": 2.2254988656022108,
+              "tsb": 5.816419210507744
+            },
+            "withoutTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 10.52105797205354,
+              "atl": 11.820778043495773,
+              "tsb": -3.01323857530811
+            },
+            "withIdealTaper": {
+              "day": "2026-05-05",
+              "tss": 0,
+              "ctl": 8.212528969098173,
+              "atl": 2.2254988656022108,
+              "tsb": 5.816419210507744
+            },
+            "taperGain": 9,
+            "assumedUnplanned": false,
+            "forecastByDay": {
+              "2026-04-06": 70,
+              "2026-04-07": 0,
+              "2026-04-08": 110,
+              "2026-04-09": 0,
+              "2026-04-10": 0,
+              "2026-04-11": 150,
+              "2026-04-12": 0,
+              "2026-04-13": 0,
+              "2026-04-14": 60,
+              "2026-04-15": 0,
+              "2026-04-16": 0,
+              "2026-04-17": 110,
+              "2026-04-18": 0,
+              "2026-04-19": 0,
+              "2026-04-20": 0,
+              "2026-04-21": 0,
+              "2026-04-22": 0,
+              "2026-04-23": 0,
+              "2026-04-24": 0,
+              "2026-04-25": 0,
+              "2026-04-26": 0,
+              "2026-04-27": 0,
+              "2026-04-28": 0,
+              "2026-04-29": 0,
+              "2026-04-30": 0,
+              "2026-05-01": 0,
+              "2026-05-02": 0,
+              "2026-05-03": 0,
+              "2026-05-04": 0,
+              "2026-05-05": 0
+            },
+            "status": "ready",
+            "level": "good",
+            "guidance": "On track for fresh legs on race day (sweet spot +5 to +20)."
+          }
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 0,
+          "projected": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 3,
+            "atl": 2,
+            "tsb": 1
+          },
+          "withoutTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 3,
+            "atl": 2,
+            "tsb": 1
+          },
+          "withIdealTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 3,
+            "atl": 2,
+            "tsb": 1
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {},
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Balanced form (+1) for race day — rest or spin easy beforehand.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": {
+          "goal": {
+            "id": "gA0",
+            "day": "2026-04-05",
+            "origin": "auuki",
+            "name": "Goal A",
+            "priority": "A",
+            "eventType": null,
+            "targetDurationS": 7200,
+            "targetTss": null,
+            "notes": null
+          },
+          "daysToGoal": 0,
+          "projected": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 3,
+            "atl": 2,
+            "tsb": 1
+          },
+          "withoutTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 3,
+            "atl": 2,
+            "tsb": 1
+          },
+          "withIdealTaper": {
+            "day": "2026-04-05",
+            "tss": 0,
+            "ctl": 3,
+            "atl": 2,
+            "tsb": 1
+          },
+          "taperGain": 0,
+          "assumedUnplanned": false,
+          "forecastByDay": {},
+          "status": "ready",
+          "level": "ok",
+          "guidance": "Balanced form (+1) for race day — rest or spin easy beforehand.",
+          "tuneUp": null
+        }
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gA120",
+            "day": "2026-08-03",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gA120",
+            "day": "2026-08-03",
+            "kind": "event",
+            "event": {
+              "name": "Goal A",
+              "priority": "A",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {},
+        "plan": [
+          {
+            "id": "gC5",
+            "day": "2026-04-10",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      },
+      {
+        "now": {
+          "ctl": 3,
+          "atl": 2,
+          "tsb": 1
+        },
+        "planned": {
+          "2026-04-06": 70,
+          "2026-04-08": 110,
+          "2026-04-11": 150,
+          "2026-04-14": 60
+        },
+        "plan": [
+          {
+            "id": "gC5",
+            "day": "2026-04-10",
+            "kind": "event",
+            "event": {
+              "name": "Goal C",
+              "priority": "C",
+              "targetDurationS": 7200
+            }
+          }
+        ],
+        "result": null
+      }
+    ],
     "rampRate": 4.015473393683495,
     "rampStatus": {
       "level": "ok",
@@ -58471,6 +62217,7 @@
         "day": "2026-03-01",
         "hrv": 60,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58478,6 +62225,7 @@
         "day": "2026-03-02",
         "hrv": 68,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58485,6 +62233,7 @@
         "day": "2026-03-03",
         "hrv": 66,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58492,6 +62241,7 @@
         "day": "2026-03-04",
         "hrv": 64,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58499,6 +62249,7 @@
         "day": "2026-03-05",
         "hrv": 62,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58506,6 +62257,7 @@
         "day": "2026-03-06",
         "hrv": 60,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58513,6 +62265,7 @@
         "day": "2026-03-07",
         "hrv": 68,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58520,6 +62273,7 @@
         "day": "2026-03-08",
         "hrv": 66,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58527,6 +62281,7 @@
         "day": "2026-03-09",
         "hrv": 64,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58534,6 +62289,7 @@
         "day": "2026-03-10",
         "hrv": 62,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58541,6 +62297,7 @@
         "day": "2026-03-11",
         "hrv": 60,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58548,6 +62305,7 @@
         "day": "2026-03-12",
         "hrv": 68,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58555,6 +62313,7 @@
         "day": "2026-03-13",
         "hrv": 66,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58562,6 +62321,7 @@
         "day": "2026-03-14",
         "hrv": 64,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58569,6 +62329,7 @@
         "day": "2026-03-15",
         "hrv": 62,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58576,6 +62337,7 @@
         "day": "2026-03-16",
         "hrv": 60,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58583,6 +62345,7 @@
         "day": "2026-03-17",
         "hrv": 68,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58590,6 +62353,7 @@
         "day": "2026-03-18",
         "hrv": 66,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58597,6 +62361,7 @@
         "day": "2026-03-19",
         "hrv": 64,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58604,6 +62369,7 @@
         "day": "2026-03-20",
         "hrv": 62,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58611,6 +62377,7 @@
         "day": "2026-03-21",
         "hrv": 60,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58618,6 +62385,7 @@
         "day": "2026-03-22",
         "hrv": 68,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58625,6 +62393,7 @@
         "day": "2026-03-23",
         "hrv": 66,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58632,6 +62401,7 @@
         "day": "2026-03-24",
         "hrv": 64,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58639,6 +62409,7 @@
         "day": "2026-03-25",
         "hrv": 62,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58646,6 +62417,7 @@
         "day": "2026-03-26",
         "hrv": 60,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58653,6 +62425,7 @@
         "day": "2026-03-27",
         "hrv": 68,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58660,6 +62433,7 @@
         "day": "2026-03-28",
         "hrv": 66,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58667,6 +62441,7 @@
         "day": "2026-03-29",
         "hrv": 64,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58674,6 +62449,7 @@
         "day": "2026-03-30",
         "hrv": 62,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58681,6 +62457,7 @@
         "day": "2026-03-31",
         "hrv": 60,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58688,6 +62465,7 @@
         "day": "2026-04-01",
         "hrv": 68,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58695,6 +62473,7 @@
         "day": "2026-04-02",
         "hrv": 66,
         "rhr": 50,
+        "restingHr": 50,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58702,6 +62481,7 @@
         "day": "2026-04-03",
         "hrv": 64,
         "rhr": 52,
+        "restingHr": 52,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58709,6 +62489,7 @@
         "day": "2026-04-04",
         "hrv": 62,
         "rhr": 51,
+        "restingHr": 51,
         "sleepSeconds": 27000,
         "bodyBattery": 75
       },
@@ -58716,6 +62497,7 @@
         "day": "2026-04-04",
         "hrv": 44,
         "rhr": 56,
+        "restingHr": 56,
         "sleepSeconds": 19800,
         "bodyBattery": 32
       },
@@ -58723,15 +62505,17 @@
         "day": "2026-04-05",
         "hrv": 42,
         "rhr": 58,
+        "restingHr": 58,
         "sleepSeconds": 18720,
         "bodyBattery": 28
       }
     ],
     "today": "2026-04-05",
     "readiness": {
-      "state": "take-care",
+      "state": "rest",
       "reasons": [
         "HRV 42 ms, below your range (59–68)",
+        "Resting heart rate +7 bpm against your 30-day average",
         "Short night: slept 5:12",
         "Body Battery 28 this morning",
         "Form −19"
@@ -58746,15 +62530,17 @@
           "source": "own"
         },
         "nightsBelow": 1,
+        "restingDiff": 7,
         "sleep": 18720,
         "bodyBattery": 28
       },
       "basis": "health"
     },
     "readinessNoNight": {
-      "state": "take-care",
+      "state": "rest",
       "reasons": [
         "HRV 42 ms, below your range (59–68)",
+        "Resting heart rate +7 bpm against your 30-day average",
         "Short night: slept 5:12",
         "Body Battery 28 this morning",
         "Form −24"
@@ -58769,6 +62555,7 @@
           "source": "own"
         },
         "nightsBelow": 1,
+        "restingDiff": 7,
         "sleep": 18720,
         "bodyBattery": 28
       },
@@ -58784,10 +62571,15 @@
       "day": "2026-04-05",
       "hrv": 42,
       "rhr": 58,
+      "restingHr": 58,
       "sleepSeconds": 18720,
       "bodyBattery": 28
     },
-    "restingTrend": null,
+    "restingTrend": {
+      "value": 58,
+      "average": 51,
+      "day": "2026-04-05"
+    },
     "nextFreeDay": "2026-04-07",
     "isHardCheck": true,
     "easierCheck": {

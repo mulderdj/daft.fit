@@ -56,6 +56,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
 
+        // A relay and a file server in memory, also used by the tests of :app:shared.
+        getByName("desktopTest").kotlin.srcDir("src/testNetwork/kotlin")
         getByName("desktopTest").dependencies {
             implementation(libs.junit)
             implementation(libs.kotlinx.coroutines.test)

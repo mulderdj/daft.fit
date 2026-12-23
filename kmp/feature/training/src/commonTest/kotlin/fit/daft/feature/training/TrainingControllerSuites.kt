@@ -1,5 +1,9 @@
 package fit.daft.feature.training
 
+import fit.daft.training.history.RiderModelStore
+import fit.daft.training.history.RiderModel
+import kotlin.test.assertNull
+import fit.daft.feature.training.plan.LibraryKind
 import fit.daft.domain.model.Workout
 import fit.daft.domain.model.WorkoutInterval
 import fit.daft.domain.model.WorkoutMeta
@@ -11,6 +15,7 @@ import fit.daft.feature.training.plan.PlanIntent
 import fit.daft.feature.training.progress.ManualWellnessInput
 import fit.daft.feature.training.progress.ProgressController
 import fit.daft.feature.training.progress.ProgressIntent
+import fit.daft.feature.training.progress.ProgressRange
 import fit.daft.fit.FitActivityInput
 import fit.daft.fit.FitActivityItem
 import fit.daft.fit.FitLapInput
@@ -21,6 +26,8 @@ import fit.daft.storage.db.RoomTrainingHistoryRepository
 import fit.daft.training.model.GoalEventData
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
+import fit.daft.training.model.SimpleWorkout
+import fit.daft.training.model.SimpleWorkoutMeta
 import fit.daft.training.model.WellnessDay
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
@@ -74,6 +81,9 @@ object TrainingControllerSuites {
         repo.saveSummary(ownCycling)
         repo.saveExternalRide(garminDup)
         repo.saveExternalRide(extRun)
+        repo.savePlanEntry(PlanEntry(id = "p_next", day = "2026-12-21", workout = SimpleWorkout(meta = SimpleWorkoutMeta(name = "Sweet spot"))))
+        repo.savePlanEntry(PlanEntry(id = "p_done", day = "2026-12-22", workout = SimpleWorkout(), rideId = "own_1"))
+        repo.savePlanEntry(PlanEntry(id = "p_goal", day = "2027-03-01", kind = "event", event = GoalEventData(name = "Gran Fondo", priority = "A")))
 
         val controller = FeedController(
             scope = backgroundScope,
@@ -86,6 +96,13 @@ object TrainingControllerSuites {
             clockMs = { startMs + 5_000_000L },
         )
         controller.refresh()
+
+        // Next up: open workouts from today on, then the next goal event; week card counts this week
+        val next = controller.state.value.nextUp
+        assertEquals(listOf("2026-12-21", "2027-03-01"), next.map { it.day })
+        assertEquals("Sweet spot", next[0].title)
+        assertEquals("A", next[1].goalPriority)
+        assertEquals(2, controller.state.value.week?.current?.rides)
 
         // Deduplicated: own_1 wins over garmin_dup_1; extRun kept
         val afterMerge = controller.state.value.rides
@@ -172,8 +189,7 @@ object TrainingControllerSuites {
         assertTrue(initialCount >= 22, "Expected >= 22 built-in workouts, got $initialCount")
 
         // Verify origin == "intervals" preserved in calendar cell & across reschedule
-        val cell21 = controller.state.value.calendarCells.first { it.day == "2026-12-21" }
-        assertTrue(cell21.hasIntervalsOrigin)
+        assertEquals("intervals", controller.state.value.planByDay.getValue("2026-12-21").single().origin)
         assertTrue(controller.rescheduleEntry("iv_plan_1", "2026-12-23"))
         val moved = repo.planEntries().first { it.id == "iv_plan_1" }
         assertEquals("2026-12-23", moved.day)
@@ -218,6 +234,11 @@ object TrainingControllerSuites {
         assertNotNull(controller.importWorkoutFile("zwo_import.zwo", zwo.encodeToByteArray()))
         assertNotNull(controller.importWorkoutFile("mrc_import.mrc", mrc.encodeToByteArray()))
         assertNotNull(controller.importWorkoutFile("icu_import.txt", txt.encodeToByteArray()))
+        // Watts without an FTP in the file: a share of the rider's FTP, not hundreds of times it.
+        val erg = "[COURSE HEADER]\nMINUTES WATTS\n[END COURSE HEADER]\n[COURSE DATA]\n0 200\n5 200\n[END COURSE DATA]"
+        val ergWorkout = assertNotNull(controller.importWorkoutFile("watts.erg", erg.encodeToByteArray()))
+        assertTrue(ergWorkout.intervals.flatMap { it.steps }.all { (it.power ?: 0.0) in 0.3..2.0 }, "$ergWorkout")
+        controller.deleteCustomWorkout(ergWorkout.id!!)
         assertEquals(initialCount + 3, controller.state.value.libraryWorkouts.size)
         assertEquals(3, store.read(DaftStore.STORE_WORKOUTS).size)
 
@@ -228,7 +249,32 @@ object TrainingControllerSuites {
         )
         assertEquals(1, controller.state.value.goalEvents.size)
         assertEquals("Spring Gran Fondo", controller.state.value.goalEvents.first().name)
-        assertEquals(12, controller.state.value.seasonWeeks.size)
+
+        // Moving an entry can be undone from the message.
+        controller.handleIntent(PlanIntent.RescheduleEntry("iv_plan_1", "2026-12-30"))
+        controller.handleIntent(assertNotNull(controller.state.value.notice?.undo))
+        assertEquals("2026-12-23", repo.planEntries().first { it.id == "iv_plan_1" }.day)
+
+        // A .gpx is a route to ride, kept with its points.
+        val gpx = """<gpx><trk><name>Hill</name><trkseg>""" + (0..20).joinToString("") {
+            """<trkpt lat="${52.0 + it * 0.001}" lon="4.9"><ele>${it * 2}</ele></trkpt>"""
+        } + "</trkseg></trk></gpx>"
+        assertNotNull(controller.importWorkoutFile("hill.gpx", gpx.encodeToByteArray()))
+        val route = controller.state.value.libraryWorkouts.single()
+        assertEquals(LibraryKind.ROUTES, controller.state.value.libraryKind)
+        assertTrue(route.isRoute && route.workout.points!!.size > 10 && route.workout.points!!.all { it.positionLat != null }, "$route")
+        assertTrue(controller.state.value.allWorkouts.none { it.isRoute })
+
+        // Hiding and rating an activity from the day window.
+        repo.saveSummary(RideSummary(id = "own_9", day = today, sport = "running", duration = 3600.0))
+        controller.refresh()
+        controller.handleIntent(PlanIntent.RateRide("own_9", 7))
+        assertEquals(7, controller.state.value.ridesByDay.getValue(today).single().rating)
+        controller.handleIntent(PlanIntent.SetRideHidden("own_9", true))
+        assertNull(controller.state.value.ridesByDay[today])
+        controller.handleIntent(assertNotNull(controller.state.value.notice?.undo))
+        controller.handleIntent(PlanIntent.DeleteRide("own_9"))
+        assertTrue(repo.ownSummaries().none { it.id == "own_9" })
     }
 
     suspend fun runProgressControllerTest(store: DaftStore) = runTest {
@@ -271,6 +317,9 @@ object TrainingControllerSuites {
         )
         repo.saveSummary(cycling1)
         repo.saveSummary(running1)
+        // Only heart rate, no power and no TSS: its load comes from the threshold heart rate
+        repo.saveSummary(RideSummary(id = "hr_1", day = today, start = 1_797_740_000_000L, sport = "cycling", duration = 3600.0, avgHr = 150.0))
+        kv.putString("daft.rider.lthr", "165")
 
         // Seed existing Garmin wellness day using canonical Wellness.wellnessRecordId
         repo.upsertWellnessDay(
@@ -286,7 +335,7 @@ object TrainingControllerSuites {
             ),
         )
 
-        var acceptedCp: Int? = null
+        var athleteChanged = 0
         val controller = ProgressController(
             scope = backgroundScope,
             repo = repo,
@@ -295,26 +344,46 @@ object TrainingControllerSuites {
             initialFtp = 200.0,
             initialWprime = 20_000.0,
             clockMs = { 1_797_750_000_000L },
-            onThresholdsAccepted = { cp, _ -> acceptedCp = cp },
+            onAthleteChanged = { athleteChanged++ },
         )
         controller.refresh()
 
         val st = controller.state.value
         // PMC includes BOTH cycling (90 TSS) and running (80 TSS)
         assertTrue(st.currentCtl > 3.0, "Expected all-sport CTL > 3.0, got ${st.currentCtl}")
+        assertTrue((st.cycling.volume.last().totals.sports["cycling"]?.tss ?: 0.0) > 50.0, "A heart-rate-only ride must count in the weekly load")
+        assertEquals(7, st.healthSmoothDays, "90 days of health data show a 7-day average")
+        assertEquals(today, st.healthPoints.last().day, "Health ends today, without the form forecast")
+        controller.handleIntent(ProgressIntent.SetHealthRange(ProgressRange.Y1))
+        assertEquals(365, controller.state.value.healthPoints.size)
+        assertEquals(14, controller.state.value.healthSmoothDays)
+        assertEquals(st.pmcPoints.size, controller.state.value.pmcPoints.size, "The form graph keeps its own range")
         assertTrue(st.pmcPoints.any { it.isForecast }, "PMC should include 28-day forecast")
 
         // Cycling-only power curve MUST ignore the 999 W running entry
-        val best120 = st.curve90Day.firstOrNull { it.seconds == 120 }?.watts
-        assertEquals(427.0, best120, "Power curve must be cycling-only")
+        val curve = assertNotNull(st.cycling.curves["90d:all"])
+        assertEquals(427.0, curve.recent.watts[curve.windows.indexOf(120)], "Power curve must be cycling-only")
+        assertEquals("ready", st.night?.readiness)
+        assertEquals(52.0, st.night?.restingHr)
 
-        // CP/W' offer triggers and Accept records ThresholdHistory
-        assertTrue(st.showCpOffer, "Expected CP offer banner when fitted CP (~260 W) > 200 W")
-        assertTrue(controller.acceptCpOffer())
-        assertNotNull(acceptedCp)
-        assertTrue(abs(acceptedCp - 260.0) <= 2.0)
-        assertFalse(controller.state.value.showCpOffer)
-        assertTrue(controller.state.value.thresholdEntries.any { it.day == today && it.ftp == acceptedCp })
+        // The fitted CP and W' are offered for W'bal; taking them never touches the FTP
+        val store = RiderModelStore(kv)
+        val fitted = assertNotNull(st.riderModel).fitted
+        assertTrue(abs(fitted.cp!! - 260.0) <= 2.0)
+        assertTrue(st.riderModel!!.offer, "Expected an offer when the fitted CP (~260 W) is above the FTP of 200 W")
+        assertNull(store.inUse())
+        controller.handleIntent(ProgressIntent.SetModel(st.modelSettings.copy(use = RiderModel.CpParams(fitted.cp!!.toDouble(), fitted.wprime!!.toDouble()))))
+        assertEquals(fitted.cp!!.toDouble(), store.inUse()?.cp)
+        assertEquals(1, athleteChanged)
+        controller.state.value.let {
+            assertFalse(it.riderModel!!.offer)
+            assertEquals("accepted", it.riderModel!!.source)
+            assertEquals(200.0, it.cycling.ftp)
+        }
+        controller.handleIntent(ProgressIntent.SetModel(st.modelSettings.copy(mode = "auto", use = null)))
+        assertEquals(fitted.wprime!!.toDouble(), store.inUse()?.wprime)
+        controller.handleIntent(ProgressIntent.SetModel(st.modelSettings))
+        assertNull(store.inUse())
 
         // Manual wellness entry overrides hrv & adds weight while preserving Garmin rhr & sleepSeconds
         controller.handleIntent(
