@@ -1,5 +1,12 @@
 package fit.daft.feature.training.plan
 
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.daftGroupShape
+import fit.daft.ui.designsystem.DaftTone
+import fit.daft.ui.designsystem.DaftGroupGap
+import fit.daft.ui.designsystem.DaftDateBadge
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -141,16 +148,16 @@ internal fun CalendarTabContent(state: PlanUiState, windowSizeClass: DaftWindowS
             )
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onIntent(PlanIntent.SelectDay(maxOf(state.anchor, state.today), addGoal = true)) }) {
+            FilledTonalButton(onClick = { onIntent(PlanIntent.SelectDay(maxOf(state.anchor, state.today), addGoal = true)) }) {
                 Text(daftString("calendar.addGoal"), color = colors.ink)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { onIntent(PlanIntent.JumpToDay(stepDay(state.anchor, -1, state.calendarMode, weekList))) }) {
-                    Icon(DaftIcons.ChevronLeft, contentDescription = daftString(stepKeys.first), tint = colors.ink, modifier = Modifier.size(16.dp))
+                    Icon(DaftIcons.ChevronLeft, contentDescription = daftString(stepKeys.first), tint = colors.ink, modifier = Modifier.size(24.dp))
                 }
-                TextButton(onClick = { onIntent(PlanIntent.JumpToDay(state.today)) }) { Text(daftString("calendar.today"), color = colors.ink) }
+                FilledTonalButton(onClick = { onIntent(PlanIntent.JumpToDay(state.today)) }) { Text(daftString("calendar.today"), color = colors.ink) }
                 IconButton(onClick = { onIntent(PlanIntent.JumpToDay(stepDay(state.anchor, 1, state.calendarMode, weekList))) }) {
-                    Icon(DaftIcons.ChevronRight, contentDescription = daftString(stepKeys.second), tint = colors.ink, modifier = Modifier.size(16.dp))
+                    Icon(DaftIcons.ChevronRight, contentDescription = daftString(stepKeys.second), tint = colors.ink, modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -202,27 +209,21 @@ private fun WeekList(state: PlanUiState, names: DayNames, onIntent: (PlanIntent)
                 for (i in 0..6) {
                     val day = LocalDates.addDays(monday, i)
                     val today = day == state.today
-                    val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
-                    val colors = DaftThemeTokens.colors
+                    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 52.dp)
                             .clip(shape)
-                            .background(colors.surface)
-                            .border(if (today) 2.dp else 1.dp, if (today) colors.accent else colors.line, shape)
                             .daftFocusRing(shape)
-                            .clickable { onIntent(PlanIntent.SelectDay(day)) }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .clickable(onClickLabel = names.day(day)) { onIntent(PlanIntent.SelectDay(day)) },
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            names.day(day),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (today) colors.accent else colors.muted,
-                            modifier = Modifier.width(84.dp).padding(top = 2.dp),
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { DayItems(state, day) }
+                        val (weekday, number) = names.leaf(day)
+                        DaftDateBadge(weekday, number, today = today, tone = if (today) null else DaftTone(Color.Transparent, DaftThemeTokens.colors.ink))
+                        Column(Modifier.weight(1f).heightIn(min = 52.dp), verticalArrangement = Arrangement.spacedBy(DaftGroupGap)) {
+                            DayItems(state, day, list = true)
+                        }
                     }
                 }
             }
@@ -243,15 +244,17 @@ private fun PhaseRow(goals: List<GoalEvent>, monday: String) {
         target != null -> daftString("calendar.weeksTo", mapOf("n" to phase.weeksToGoal, "name" to target.name))
         else -> phase.goals.firstOrNull { it.priority == "B" }?.let { daftString("calendar.tuneUp", mapOf("name" to it.name)) }
     }
+    val tone = colors.tone(phase.phase?.let { phaseColor(it) } ?: colors.good)
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 6.dp),
+        modifier = Modifier.padding(top = 8.dp).fillMaxWidth()
+            .background(tone.container, RoundedCornerShape(DaftThemeTokens.radii.medium)).padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        phase.phase?.let { Tag(daftString("season.phase.$it"), phaseColor(it)) }
-        if (phase.miniTaper) Tag(daftString("calendar.miniTaper"), colors.good)
-        meta?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        phase.phase?.let { Text(daftString("season.phase.$it"), style = MaterialTheme.typography.titleSmall, color = tone.content) }
+        if (phase.miniTaper) Text(daftString("calendar.miniTaper"), style = MaterialTheme.typography.titleSmall, color = tone.content)
+        meta?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = tone.content, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -274,28 +277,37 @@ internal fun priorityColor(priority: String): Color = with(DaftThemeTokens.color
     }
 }
 
-/** A small outlined word: a status, a sport, where something came from. */
+/** A small filled word: a status, a sport, where something came from. */
 @Composable
 internal fun Tag(text: String, color: Color = DaftThemeTokens.colors.muted) {
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
+    val colors = DaftThemeTokens.colors
+    val tone = if (color == colors.muted) DaftTone(colors.surface2, colors.muted) else colors.tone(color)
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
-        color = color,
+        color = tone.content,
         maxLines = 1,
-        modifier = Modifier.border(1.dp, color.copy(alpha = 0.6f), shape).padding(horizontal = 5.dp, vertical = 1.dp),
+        modifier = Modifier.background(tone.container, shape).padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
 
 /** A day's goals, planned workouts (with the activity that did them) and other activities. */
 @Composable
-private fun DayItems(state: PlanUiState, day: String) {
+private fun DayItems(state: PlanUiState, day: String, list: Boolean = false) {
     val colors = DaftThemeTokens.colors
     val entries = state.planByDay[day].orEmpty().filterNot(Season::isGoalEvent)
     val rides = state.ridesByDay[day].orEmpty()
+    val goals = state.goalEvents.filter { it.day == day }
     val done = entries.mapNotNullTo(HashSet()) { it.rideId }
-    for (goal in state.goalEvents.filter { it.day == day }) {
-        DayItem(name = "${goal.priority} · ${goal.name}", accent = priorityColor(goal.priority), meta = goalMeta(goal).ifEmpty { daftString("calendar.goalEvent") })
+    val others = rides.filter { it.id !in done }
+    val count = goals.size + entries.size + others.size
+    var at = 0
+    if (list && count == 0) Box(Modifier.fillMaxWidth().height(52.dp).background(colors.surface.copy(alpha = 0.5f), RoundedCornerShape(DaftThemeTokens.radii.medium)))
+    // In the list each item is a filled row of the day's group; in a month cell only a mark and its text.
+    val shapes = if (list) List(count) { daftGroupShape(it, count) } else emptyList()
+    for (goal in goals) {
+        DayItem(name = "${goal.priority} · ${goal.name}", accent = priorityColor(goal.priority), meta = goalMeta(goal).ifEmpty { daftString("calendar.goalEvent") }, shape = shapes.getOrNull(at++), filled = true)
     }
     for (entry in entries) {
         val status = Plan.planStatus(entry, state.today)
@@ -310,13 +322,17 @@ private fun DayItems(state: PlanUiState, day: String) {
             name = entryName(entry),
             accent = statusColor(status),
             meta = listOfNotNull(daftString("calendar.status.$status"), load, originName(entry.origin)).joinToString(" · "),
+            shape = shapes.getOrNull(at++),
+            filled = status != "planned" && status != "upcoming",
         )
     }
-    for (ride in rides.filter { it.id !in done }) {
+    for (ride in others) {
         DayItem(
             name = ride.name ?: daftString("feed.workout"),
             accent = colors.good,
             meta = "${durationText(ride.duration)} · ${(ride.tss ?: 0.0).roundToInt()} TSS",
+            shape = shapes.getOrNull(at++),
+            filled = true,
         )
     }
 }
@@ -348,8 +364,17 @@ internal fun goalMeta(goal: GoalEvent): String = listOfNotNull(
 ).joinToString(" · ")
 
 @Composable
-private fun DayItem(name: String, accent: Color, meta: String) {
+private fun DayItem(name: String, accent: Color, meta: String, shape: Shape?, filled: Boolean) {
     val colors = DaftThemeTokens.colors
+    if (shape != null) {
+        // Done, missed and goal days take their colour; what is still planned stays quiet.
+        val tone = if (filled) colors.tone(accent) else DaftTone(colors.surface, colors.ink)
+        Column(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(tone.container, shape).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+            Text(name, style = MaterialTheme.typography.titleSmall, color = tone.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta, style = MaterialTheme.typography.bodySmall, color = if (filled) tone.content else colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        return
+    }
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(accent, RoundedCornerShape(2.dp)))
         Column {
@@ -399,7 +424,7 @@ private fun MonthCell(state: PlanUiState, names: DayNames, day: String, month: S
             .heightIn(min = 84.dp)
             .clip(shape)
             .background(if (inMonth) colors.surface else colors.recessed)
-            .border(if (today) 2.dp else 1.dp, if (today) colors.accent else colors.line, shape)
+            .then(if (today) Modifier.border(2.dp, colors.accent, shape) else Modifier)
             .daftFocusRing(shape)
             .clickable(onClickLabel = label) { onIntent(PlanIntent.SelectDay(day)) }
             .padding(6.dp),
@@ -570,7 +595,7 @@ private fun MonthPicker(state: PlanUiState, names: DayNames, onPick: (String) ->
                                 .heightIn(min = 56.dp)
                                 .clip(shape)
                                 .background(colors.surface2)
-                                .border(if (current) 2.dp else 1.dp, if (current) colors.accent else colors.line, shape)
+                                .then(if (current) Modifier.border(2.dp, colors.accent, shape) else Modifier)
                                 .daftFocusRing(shape)
                                 .clickable { onPick("$month-01") }
                                 .padding(6.dp),

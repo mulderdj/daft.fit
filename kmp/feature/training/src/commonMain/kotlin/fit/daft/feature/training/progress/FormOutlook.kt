@@ -1,5 +1,7 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.DaftTone
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -58,12 +60,12 @@ private fun RaceDayForm(race: Load.RaceForecastResult, onOpenDay: ((String) -> U
     val colors = DaftThemeTokens.colors
     val locale = LocalDaftLocale.current
     val p = race.primary
-    val border = when (p.advice.level) { "warn" -> colors.warn; "good" -> colors.good; else -> colors.line }
-    DaftCard(borderColor = border, backgroundColor = colors.surface2) {
+    val tone = when (p.advice.level) { "warn" -> colors.tone(colors.warn); "good" -> colors.tone(colors.good); else -> DaftTone(colors.surface2, colors.ink) }
+    DaftCard(backgroundColor = tone.container) {
         val type = p.goal.eventType?.takeIf { it.isNotBlank() }?.let { " · ${eventType(it)}" }.orEmpty()
         Column(Modifier.fillMaxWidth().opens(p.goal.day, onOpenDay)) {
-            Text("${p.goal.priority}  ${p.goal.name}", style = MaterialTheme.typography.titleSmall, color = colors.ink)
-            Text("${daysAway(p.daysToGoal)} · ${dayText(p.goal.day)}$type", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+            Text("${p.goal.priority}  ${p.goal.name}", style = MaterialTheme.typography.titleSmall, color = tone.content)
+            Text("${daysAway(p.daysToGoal)} · ${dayText(p.goal.day)}$type", style = MaterialTheme.typography.bodySmall, color = tone.content)
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -74,20 +76,20 @@ private fun RaceDayForm(race: Load.RaceForecastResult, onOpenDay: ((String) -> U
                 if (p.assumedUnplanned) append(daftString("fc.assumed"))
             },
             style = MaterialTheme.typography.bodyMedium,
-            color = colors.ink,
+            color = tone.content,
         )
         Spacer(Modifier.height(4.dp))
         Text(
             Load.guidanceText(p.advice.guidance) { key, params -> DaftStrings.t(key, params, locale) },
             style = MaterialTheme.typography.bodySmall,
-            color = colors.muted,
+            color = tone.content,
         )
         race.tuneUp?.let { b ->
             Text(
                 "${daftString("fc.tuneUp")} B ${b.goal.name} ${daysAway(b.daysToGoal)} (${dayText(b.goal.day)}) · " +
                     daftString("fc.formN", mapOf("tsb" to Load.signed(b.projected.tsb))),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.ink,
+                color = tone.content,
                 modifier = Modifier.fillMaxWidth().opens(b.goal.day, onOpenDay),
             )
         }

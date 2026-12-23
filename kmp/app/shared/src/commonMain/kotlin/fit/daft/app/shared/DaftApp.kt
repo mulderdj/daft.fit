@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.settings.SettingsController
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.Key
@@ -148,7 +149,7 @@ fun DaftApp(
     DaftTheme(
         mode = theme.mode,
         palette = theme.palette,
-        seedColor = if (theme.palette == DaftPalette.MATERIAL) theme.seedColorArgb?.let { Color(it.toInt()) } ?: DaftDefaultMaterialSeed else null,
+        seedColor = if (theme.palette == DaftPalette.MATERIAL) seedOf(theme.seedColorArgb, container.services) else null,
         locale = container.localeController.locale,
     ) {
         val scope = rider
@@ -475,6 +476,7 @@ private fun DaftAppContent(
                     windowSizeClass = sizeClass,
                     backupActions = backupActions,
                     accountNotice = { VaultBanner(rider, onRecover = null) },
+                    wallpaperColour = remember { services.wallpaperColour() },
                     onColourFromPicture = { services.pickPhotos(1).firstOrNull()?.let { colourOf(it.bytes) } },
                     onSwitchRider = { id -> ui.launch { container.switchRider(id) } },
                     onScanQrRequest = scanQr,
@@ -665,6 +667,11 @@ private fun DaftAppContent(
         )
     }
     }
+}
+
+private fun seedOf(saved: Long?, services: PlatformAppServices): Color {
+    val argb = if (saved == SettingsController.SEED_FROM_WALLPAPER) services.wallpaperColour() else saved
+    return argb?.let { Color(it.toInt()) } ?: DaftDefaultMaterialSeed
 }
 
 /** Text that scrolls behind the status bar fades out there, so that the clock stays readable. */

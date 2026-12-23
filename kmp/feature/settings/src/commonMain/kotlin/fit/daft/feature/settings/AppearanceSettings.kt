@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.ui.designsystem.DaftSwitchRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -40,13 +41,23 @@ import kotlinx.coroutines.launch
 /** The palette, and for Material You the colour everything is made from: a preset, any hue, or one out of a picture. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PaletteSettings(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, onColourFromPicture: (suspend () -> Long?)?) {
+internal fun PaletteSettings(state: SettingsUiState, onIntent: (SettingsIntent) -> Unit, onColourFromPicture: (suspend () -> Long?)?, wallpaperColour: Long?) {
     val scope = rememberCoroutineScope()
     SettingRow(daftString("settings.palette")) {
         DaftChipSelect(DaftPalette.entries, state.palette, { onIntent(SettingsIntent.SelectPalette(it)) }, { it.label }, daftString("settings.palette"))
     }
     if (state.palette != DaftPalette.MATERIAL) return
     val setSeed: (Long) -> Unit = { onIntent(SettingsIntent.SelectSeedColor(it)) }
+    if (wallpaperColour != null) {
+        val follows = state.seedColorArgb == SettingsController.SEED_FROM_WALLPAPER
+        DaftSwitchRow(
+            label = daftString("kmp.settings.wallpaperColour"),
+            supportingText = daftString("kmp.settings.wallpaperColourHint"),
+            checked = follows,
+            onCheckedChange = { setSeed(if (it) SettingsController.SEED_FROM_WALLPAPER else wallpaperColour) },
+        )
+        if (follows) return
+    }
     Text(daftString("dv.seed"), style = MaterialTheme.typography.labelLarge, color = DaftThemeTokens.colors.ink)
     FlowRow(Modifier.selectableGroup()) {
         SettingsController.SEED_COLOR_PRESETS.forEach { (key, argb) -> Swatch(daftString(key), argb, state.seedColorArgb == argb) { setSeed(argb) } }

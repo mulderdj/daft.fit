@@ -247,10 +247,10 @@ private fun FormCard(state: ProgressUiState, cursor: ChartCursorState, onIntent:
     val colors = DaftThemeTokens.colors
     DaftCard {
         CardHead(daftString("training.form"), state.range) { onIntent(ProgressIntent.SetRange(it)) }
-        FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Fact(daftString("training.fitness"), "${state.currentCtl.roundToInt()}")
-            Fact(daftString("training.fatigue"), "${state.currentAtl.roundToInt()}")
-            Fact(daftString("training.form"), Load.signed(state.currentTsb), if (state.formLabel.isBlank()) null else daftString(Load.formLabelKey(state.currentTsb)))
+        FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Fact(daftString("training.fitness"), "${state.currentCtl.roundToInt()}", dot = colors.accentFill)
+            Fact(daftString("training.fatigue"), "${state.currentAtl.roundToInt()}", dot = colors.dangerFill)
+            Fact(daftString("training.form"), Load.signed(state.currentTsb), if (state.formLabel.isBlank()) null else daftString(Load.formLabelKey(state.currentTsb)), dot = if (state.currentTsb >= 0) colors.goodFill else colors.warnFill)
         }
         PmcChart(points = state.pmcPoints, cursorState = cursor, modifier = Modifier.fillMaxWidth().height(180.dp))
         Text(daftString("kmp.progress.formNote"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted)
@@ -274,12 +274,12 @@ private fun HealthCard(state: ProgressUiState, cursor: ChartCursorState, onInten
                     "rest" -> Text(daftString("training.rest"), style = MaterialTheme.typography.labelMedium, color = colors.danger)
                 }
             }
-            FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 night.hrv?.let {
                     val note = if (night.hrvState != null) {
                         "${daftString("hc.${night.hrvState}")} (${night.hrvLow?.roundToInt()}–${night.hrvHigh?.roundToInt()})"
                     } else daftString("hc.rangeAfter")
-                    Fact(daftString("training.hrv"), "${it.roundToInt()} ms", note)
+                    Fact(daftString("training.hrv"), "${it.roundToInt()} ms", note, warn = night.hrvState == "below")
                 }
                 night.restingHr?.let {
                     Fact(daftString("training.restingHr"), "${it.roundToInt()} bpm", night.restingDiff?.let { d ->

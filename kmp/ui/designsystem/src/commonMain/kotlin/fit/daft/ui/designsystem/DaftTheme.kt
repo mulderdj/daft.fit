@@ -60,8 +60,8 @@ internal fun colorSchemeOf(t: DaftColorTokens): ColorScheme {
         inversePrimary = main.container,
         secondary = t.accent,
         onSecondary = t.onAccent,
-        secondaryContainer = main.container,
-        onSecondaryContainer = main.content,
+        secondaryContainer = t.surface2,
+        onSecondaryContainer = t.ink,
         tertiary = t.warn,
         onTertiary = t.onWarn,
         tertiaryContainer = attention.container,
@@ -159,6 +159,9 @@ fun materialSchemeToDaftTokens(scheme: ColorScheme, isDark: Boolean): DaftColorT
  * Builds tabular-numeral display and mono text styles used for live telemetry.
  */
 object DaftNumericStyles {
+    /** The day number in a date badge. */
+    val DATE = 20.sp
+
     fun hero(displayFont: FontFamily): TextStyle = TextStyle(
         fontFamily = displayFont,
         fontWeight = FontWeight.ExtraBold,

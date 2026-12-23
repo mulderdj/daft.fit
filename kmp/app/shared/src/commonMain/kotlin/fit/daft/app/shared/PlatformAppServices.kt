@@ -65,6 +65,8 @@ interface PlatformAppServices {
     val isDesktop: Boolean get() = false
     /** Free space where the rides are kept, in bytes; null when unknown. */
     fun freeSpace(): Long? = null
+    /** The main colour of the phone's wallpaper (Android 12 and up); null elsewhere. */
+    fun wallpaperColour(): Long? = null
 
     // --- Storage ---
     val storageContext: PlatformStorageContext

@@ -1,5 +1,11 @@
 package fit.daft.feature.settings
 
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.DaftTone
+import fit.daft.ui.designsystem.DaftGroupRow
+import fit.daft.ui.designsystem.DaftGroupGap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.shape.CircleShape
 import fit.daft.ui.designsystem.DaftDialog
 import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.ui.designsystem.DaftFold
@@ -94,6 +100,8 @@ fun SettingsScreen(
     /** Above Account & backup: the notice that the account key is locked. */
     accountNotice: @Composable () -> Unit = {},
     onColourFromPicture: (suspend () -> Long?)? = null,
+    /** The colour of the phone's wallpaper, where the phone gives one. */
+    wallpaperColour: Long? = null,
     onSwitchRider: (String) -> Unit = {},
     onScanQrRequest: () -> Unit = {},
     onOpenExternalUri: (String) -> Unit = {},
@@ -119,6 +127,7 @@ fun SettingsScreen(
         backupActions = backupActions,
         accountNotice = accountNotice,
         onColourFromPicture = onColourFromPicture,
+        wallpaperColour = wallpaperColour,
         onSwitchRider = onSwitchRider,
         onScanQrRequest = onScanQrRequest,
         onOpenExternalUri = onOpenExternalUri,
@@ -145,6 +154,8 @@ fun SettingsContent(
     /** Above Account & backup: the notice that the account key is locked. */
     accountNotice: @Composable () -> Unit = {},
     onColourFromPicture: (suspend () -> Long?)? = null,
+    /** The colour of the phone's wallpaper, where the phone gives one. */
+    wallpaperColour: Long? = null,
     onSwitchRider: (String) -> Unit = {},
     onScanQrRequest: () -> Unit = {},
     onOpenExternalUri: (String) -> Unit = {},
@@ -200,7 +211,7 @@ fun SettingsContent(
                 accountNotice()
                 AccountAndBackupsSection(state, onIntent, backupActions)
             }
-            SettingsSection.APPEARANCE -> AppearanceSection(state, onIntent, onColourFromPicture)
+            SettingsSection.APPEARANCE -> AppearanceSection(state, onIntent, onColourFromPicture, wallpaperColour)
             SettingsSection.STORAGE -> storageContent()
             SettingsSection.ABOUT -> AboutSection(appVersion, onShowWelcome, onSetUpAgain)
         }
@@ -225,7 +236,6 @@ fun SettingsContent(
                         SettingsSectionRow(
                             section = section,
                             selected = state.activeSection == section,
-                            showHint = false,
                             onClick = { onIntent(SettingsIntent.SelectSection(section)) },
                         )
                     }
@@ -253,17 +263,9 @@ fun SettingsContent(
                 Text(daftString("nav.settings"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
             }
             SettingsStatusBanner(state, onIntent)
-            DaftCard {
-                Column {
-                    SettingsSection.entries.forEachIndexed { idx, section ->
-                        SettingsSectionRow(
-                            section = section,
-                            selected = false,
-                            showHint = true,
-                            onClick = { onIntent(SettingsIntent.SelectSection(section)) },
-                        )
-                        if (idx < SettingsSection.entries.lastIndex) HorizontalDivider(color = colors.line)
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(DaftGroupGap)) {
+                SettingsSection.entries.forEachIndexed { i, section ->
+                    DaftGroupRow(daftString(section.labelKey), daftString(section.hintKey), section.icon, i, SettingsSection.entries.size, onClick = { onIntent(SettingsIntent.SelectSection(section)) })
                 }
             }
         }
@@ -318,37 +320,44 @@ private fun SettingsStatusBanner(state: SettingsUiState, onIntent: (SettingsInte
 private fun SettingsSectionRow(
     section: SettingsSection,
     selected: Boolean,
-    showHint: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val tone = if (selected) colors.tone(colors.accent) else DaftTone(Color.Transparent, colors.ink)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (showHint) 56.dp else 48.dp)
-            .clip(shape)
-            .background(if (selected) colors.surface2 else Color.Transparent, shape)
-            .daftFocusRing(shape)
-            .selectable(selected = selected, role = if (showHint) Role.Button else Role.Tab, onClick = onClick)
-            .padding(horizontal = DaftThemeTokens.spacing.s2, vertical = 6.dp),
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(tone.container)
+            .daftFocusRing(CircleShape)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                daftString(section.labelKey),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (selected) colors.accent else colors.ink,
-                fontWeight = if (selected) FontWeight.Bold else null,
-            )
-            if (showHint) {
-                Text(daftString(section.hintKey), style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 2)
-            }
-        }
-        if (showHint) Icon(DaftIcons.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
+        Icon(section.icon, contentDescription = null, tint = tone.content, modifier = Modifier.size(20.dp))
+        Text(
+            daftString(section.labelKey),
+            style = MaterialTheme.typography.titleSmall,
+            color = tone.content,
+            fontWeight = if (selected) FontWeight.Bold else null,
+        )
     }
 }
+
+private val SettingsSection.icon: ImageVector
+    get() = when (this) {
+        SettingsSection.CONNECTORS -> DaftIcons.Share
+        SettingsSection.DEVICES -> DaftIcons.Bluetooth
+        SettingsSection.RIDE -> DaftIcons.DirectionsBike
+        SettingsSection.NOTIFICATIONS -> DaftIcons.ChatBubble
+        SettingsSection.SHARING -> DaftIcons.Lock
+        SettingsSection.ACCOUNT -> DaftIcons.Save
+        SettingsSection.APPEARANCE -> DaftIcons.Edit
+        SettingsSection.STORAGE -> DaftIcons.Memory
+        SettingsSection.ABOUT -> DaftIcons.Description
+    }
 
 @Composable
 private fun AccountAndBackupsSection(
@@ -607,6 +616,7 @@ private fun AppearanceSection(
     state: SettingsUiState,
     onIntent: (SettingsIntent) -> Unit,
     onColourFromPicture: (suspend () -> Long?)?,
+    wallpaperColour: Long?,
 ) {
     val colors = DaftThemeTokens.colors
     val behaviour = state.rideBehaviour
@@ -669,7 +679,7 @@ private fun AppearanceSection(
     // The palette and the maps are Advanced in the web app too.
     DaftCard {
         DaftFold(daftString("settings.advanced"), startOpen = state.palette == DaftPalette.MATERIAL) {
-            PaletteSettings(state, onIntent, onColourFromPicture)
+            PaletteSettings(state, onIntent, onColourFromPicture, wallpaperColour)
             MapSettings(state, onIntent)
         }
     }

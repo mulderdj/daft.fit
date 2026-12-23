@@ -578,6 +578,8 @@ class SettingsController(
         const val LOCALE_KV_KEY = "daft.ui.locale"
         const val THEME_MODE_KV_KEY = "daft.ui.themeMode"
         const val PALETTE_KV_KEY = "daft.ui.palette"
+        /** Saved instead of a colour: take the one of the phone's wallpaper, whatever it becomes. */
+        const val SEED_FROM_WALLPAPER = 0L
         const val SEED_COLOR_KV_KEY = "daft.ui.seedColor"
 
         /** The rider's palette. Earlier versions had only the seed colour, so a stored one means Material You. */

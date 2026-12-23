@@ -238,6 +238,9 @@ class AndroidPlatformServices(
 
     override fun freeSpace(): Long? = context.filesDir.usableSpace.takeIf { it > 0 }
 
+    override fun wallpaperColour(): Long? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getColor(android.R.color.system_accent1_500).toLong() and 0xFFFFFFFFL else null
+
     override fun openExternalUri(uri: String) {
         val parsed = Uri.parse(uri)
         if (parsed.scheme != "https") return

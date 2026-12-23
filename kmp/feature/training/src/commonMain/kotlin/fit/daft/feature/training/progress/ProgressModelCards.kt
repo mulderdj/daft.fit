@@ -1,6 +1,15 @@
 package fit.daft.feature.training.progress
 
-import androidx.compose.material3.LocalTextStyle
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.DaftTone
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import fit.daft.ui.designsystem.rememberTerm
 import fit.daft.ui.designsystem.explains
 import fit.daft.ui.designsystem.DaftTermLabel
@@ -224,13 +233,20 @@ private fun Small(text: String, ink: Boolean = false) =
 
 /** A number with its name above and, when there is something to compare it with, a line below. */
 @Composable
-internal fun Fact(label: String, value: String, note: String? = null) {
+internal fun Fact(label: String, value: String, note: String? = null, dot: Color? = null, warn: Boolean = false) {
     val colors = DaftThemeTokens.colors
     val term = rememberTerm(label)
-    Column(Modifier.widthIn(min = 72.dp, max = 180.dp).explains(term)) {
-        DaftTermLabel(label, term, LocalTextStyle.current.copy(fontSize = 11.sp), colors.muted)
-        Text(value, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-        if (note != null) Text(note, fontSize = 11.sp, color = colors.muted)
+    val tone = if (warn) colors.tone(colors.warn) else DaftTone(colors.surface2, colors.ink)
+    val quiet = if (warn) tone.content else colors.muted
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    Column(Modifier.widthIn(min = 88.dp, max = 200.dp).clip(shape).background(tone.container).explains(term).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The colour of its line in the chart.
+            if (dot != null) Box(Modifier.size(8.dp).background(dot, CircleShape))
+            DaftTermLabel(label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), quiet)
+        }
+        Text(value, style = DaftNumericStyles.tile(DaftThemeTokens.displayFont).copy(fontSize = 26.sp, lineHeight = 30.sp), color = tone.content)
+        if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = quiet)
     }
 }
 

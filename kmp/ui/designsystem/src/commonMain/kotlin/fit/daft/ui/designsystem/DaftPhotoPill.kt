@@ -54,8 +54,7 @@ fun DaftPhotoPill(
 
 /** A square rider photo, or the first letter of their name while there is none. */
 @Composable
-fun DaftPhoto(name: String, photo: ImageBitmap?, size: Dp, modifier: Modifier = Modifier) {
-    val tone = DaftThemeTokens.colors.let { it.tone(it.accent) }
+fun DaftPhoto(name: String, photo: ImageBitmap?, size: Dp, modifier: Modifier = Modifier, tone: DaftTone = DaftThemeTokens.colors.let { it.tone(it.accent) }) {
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier

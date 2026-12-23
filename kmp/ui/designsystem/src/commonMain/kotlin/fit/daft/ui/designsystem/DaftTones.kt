@@ -35,7 +35,9 @@ fun readableOn(color: Color, on: Color): Color = readableOn(color, listOf(on))
  */
 fun DaftColorTokens.tone(base: Color): DaftTone {
     val (h, s) = hueAndSaturation(base)
-    val container = Color.hsl(h, s * if (isDark) 0.6f else 0.85f, if (isDark) 0.21f else 0.87f)
+    // Deep reds and purples glow at a strength where blue, green and amber still look dull.
+    val strength = if (isDark && h !in 25f..215f) 0.6f else 0.85f
+    val container = Color.hsl(h, s * strength, if (isDark) 0.20f else 0.87f)
     val content = Color.hsl(h, min(1f, s), if (isDark) 0.90f else 0.15f)
     return DaftTone(container, readableOn(content, container))
 }

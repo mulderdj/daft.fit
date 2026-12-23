@@ -1,5 +1,18 @@
 package fit.daft.feature.training.feed
 
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.readableOn
+import fit.daft.ui.designsystem.daftGroupShape
+import fit.daft.ui.designsystem.daftFocusRing
+import fit.daft.ui.designsystem.DaftTone
+import fit.daft.ui.designsystem.DaftMetricTile
+import fit.daft.ui.designsystem.DaftIconBadge
+import fit.daft.ui.designsystem.DaftGroupTitle
+import fit.daft.ui.designsystem.DaftGroupGap
+import fit.daft.ui.designsystem.DaftDateBadge
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.style.TextDecoration
 import fit.daft.ui.designsystem.DaftConfirm
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.training.fit.FitImport
@@ -312,13 +325,14 @@ private fun ReadinessBanner(
         "rest" -> Triple(colors.danger, "training.rest", "training.adviceRest")
         else -> Triple(colors.warn, "training.takeCare", "training.adviceTakeCare")
     }
-    val muted = MaterialTheme.typography.bodySmall.copy(color = colors.muted)
-    DaftCard(accentStripeColor = accent) {
+    val tone = colors.tone(accent)
+    val muted = MaterialTheme.typography.bodySmall.copy(color = tone.content)
+    DaftCard(backgroundColor = tone.container) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(daftString("kmp.feed.readiness", mapOf("state" to daftString(word))), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+            Text(daftString("kmp.feed.readiness", mapOf("state" to daftString(word))), style = MaterialTheme.typography.titleLarge, color = readableOn(accent, tone.container))
             Text(
                 daftString(advice) + if (verdict.basis == "form") " " + daftString("rd.loadOnly") else "",
-                style = MaterialTheme.typography.bodyMedium, color = colors.ink,
+                style = MaterialTheme.typography.bodyMedium, color = tone.content,
             )
             verdict.reasons.forEach { r ->
                 // French and Dutch write "2e", English "2nd"
@@ -330,11 +344,11 @@ private fun ReadinessBanner(
                     Text(
                         "${daftString("rd.plannedToday")} ${todayWorkout.meta.name}" + (if (hard) " · ${daftString("rd.hard")}" else "") +
                             if (hard && verdict.state != "ready") " · ${daftString("rd.easierOffer")}" else "",
-                        style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall, color = tone.content, modifier = Modifier.weight(1f),
                     )
                     val start = daftString("kmp.feed.startWorkout", mapOf("name" to todayWorkout.meta.name))
                     IconButton(onClick = { onStartWorkout(todayWorkout) }) {
-                        Icon(DaftIcons.PlayArrow, contentDescription = start, tint = colors.accent)
+                        Icon(DaftIcons.PlayArrow, contentDescription = start, tint = tone.content)
                     }
                 }
             }
@@ -345,7 +359,7 @@ private fun ReadinessBanner(
                     buildAnnotatedString {
                         append(before)
                         if (onOpenConnectors == null) append(link) else {
-                            withLink(LinkAnnotation.Clickable("connectors", TextLinkStyles(SpanStyle(color = colors.accent))) { onOpenConnectors() }) { append(link) }
+                            withLink(LinkAnnotation.Clickable("connectors", TextLinkStyles(SpanStyle(color = tone.content, textDecoration = TextDecoration.Underline))) { onOpenConnectors() }) { append(link) }
                         }
                         append(after)
                     },
@@ -379,7 +393,6 @@ private fun FeedRideCard(
     val shape = RoundedCornerShape(DaftThemeTokens.radii.pill)
 
     DaftCard(
-        accentStripeColor = if (item.isHidden) colors.muted else if (isRun) colors.good else colors.accent,
         modifier = Modifier.clickable(onClick = onOpen),
     ) {
         Row(
@@ -387,11 +400,10 @@ private fun FeedRideCard(
             horizontalArrangement = Arrangement.spacedBy(spacing.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = if (isRun) DaftIcons.DirectionsRun else DaftIcons.DirectionsBike,
+            DaftIconBadge(
+                if (isRun) DaftIcons.DirectionsRun else DaftIcons.DirectionsBike,
+                tone = if (item.isHidden) DaftTone(colors.surface2, colors.muted) else colors.tone(if (isRun) colors.good else colors.accent),
                 contentDescription = s.sport,
-                tint = if (item.isHidden) colors.muted else colors.ink,
-                modifier = Modifier.size(20.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -457,7 +469,7 @@ private fun FeedRideCard(
 
         if (s.zoneSeconds.any { it > 0.0 }) {
             Spacer(Modifier.height(spacing.s2))
-            ZoneBar(s.zoneSeconds, Modifier.fillMaxWidth().height(6.dp))
+            ZoneBar(s.zoneSeconds, Modifier.fillMaxWidth().height(8.dp))
         }
 
         Spacer(Modifier.height(spacing.s2))
@@ -504,7 +516,7 @@ internal fun ZoneBar(seconds: List<Double>, modifier: Modifier = Modifier) {
     val zones = DaftThemeTokens.zones
     val total = seconds.sumOf { if (it > 0.0) it else 0.0 }
     if (total <= 0.0) return
-    Row(modifier.clip(RoundedCornerShape(3.dp)).background(c.surface2)) {
+    Row(modifier.clip(RoundedCornerShape(4.dp)).background(c.surface2)) {
         seconds.forEachIndexed { i, v ->
             if (v > 0.0) {
                 Box(Modifier.weight((v / total).toFloat()).fillMaxHeight().background(zones.fillColor((i + 1).coerceAtMost(7))))
@@ -538,26 +550,24 @@ internal fun WeekCard(week: Progress.WeekCompare, notes: List<String>) {
         Triple(daftString("progress.kj"), c.kj.roundToInt().toString(), delta(c.kj, p.kj)),
     )
     val cyclingNote = daftString("progress.cycling")
-    DaftCard {
-        Text(daftString("progress.thisWeek"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
-        Spacer(Modifier.height(spacing.s2))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
-            stats.forEachIndexed { i, (label, value, d) ->
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(value, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
-                    Text(
-                        d.first,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = when (d.second) { 1 -> colors.good; -1 -> colors.warn; else -> colors.muted },
-                    )
-                    if (i == 3) Text(cyclingNote, style = MaterialTheme.typography.labelSmall, color = colors.muted)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth < 560.dp) 2 else 4
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            DaftGroupTitle(daftString("progress.thisWeek"))
+            stats.withIndex().chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+                    row.forEach { (i, stat) ->
+                        val (label, value, d) = stat
+                        DaftMetricTile(
+                            label = if (i == 3) "$label ($cyclingNote)" else label,
+                            value = value,
+                            subtext = d.first,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
                 }
             }
-        }
-        if (notes.isNotEmpty()) {
-            Spacer(Modifier.height(spacing.s2))
-            notes.forEach { n -> Text("\u2022 $n", style = MaterialTheme.typography.bodySmall, color = colors.ink) }
+            notes.forEach { n -> Text(n, style = MaterialTheme.typography.bodySmall, color = colors.muted, modifier = Modifier.padding(horizontal = 4.dp)) }
         }
     }
 }
@@ -571,44 +581,41 @@ internal fun NextUpCard(rows: List<FeedNextUp>, today: String, onOpenDay: ((Stri
     val workoutLabel = daftString("feed.workout")
     val goalLabel = daftString("feed.goalEvent")
     val dayNames = (1..7).map { daftString("kmp.wd.$it") }
-    fun whenLabel(day: String): String {
-        if (day == today) return todayLabel
-        val date = runCatching { kotlinx.datetime.LocalDate.parse(day) }.getOrNull() ?: return day
-        return "${dayNames[date.dayOfWeek.ordinal]} ${date.dayOfMonth}/${date.monthNumber}"
-    }
-    DaftCard {
-        Text(daftString("feed.nextUp"), style = MaterialTheme.typography.titleSmall, color = colors.ink)
-        Spacer(Modifier.height(spacing.s2))
-        if (rows.isEmpty()) {
-            Text(daftString("feed.nothingPlanned"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-        } else {
-            Column {
-                rows.forEach { r ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .then(if (onOpenDay != null) Modifier.clickable { onOpenDay(r.day) } else Modifier),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            whenLabel(r.day),
-                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
-                            color = colors.muted,
-                            modifier = Modifier.width(84.dp),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                (r.goalPriority?.let { "$it  " } ?: "") + (r.title ?: workoutLabel),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val meta = if (r.goalPriority != null) goalLabel else r.tss?.let { "$it TSS" }
-                            meta?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.muted) }
-                        }
-                    }
+    Column(verticalArrangement = Arrangement.spacedBy(DaftGroupGap)) {
+        DaftGroupTitle(daftString("feed.nextUp"))
+        if (rows.isEmpty()) DaftCard { Text(daftString("feed.nothingPlanned"), style = MaterialTheme.typography.bodySmall, color = colors.muted) }
+        rows.forEachIndexed { i, r ->
+            val shape = daftGroupShape(i, rows.size)
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).background(colors.surface)
+                    .then(if (onOpenDay != null) Modifier.daftFocusRing(shape).clickable { onOpenDay(r.day) } else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val date = remember(r.day) { runCatching { kotlinx.datetime.LocalDate.parse(r.day) }.getOrNull() }
+                if (date != null) {
+                    // A goal further away than this month says its month instead of its weekday.
+                    val far = !r.day.startsWith(today.take(7))
+                    DaftDateBadge(
+                        top = dayNames[date.dayOfWeek.ordinal],
+                        bottom = if (far) "${date.dayOfMonth}/${date.monthNumber}" else "${date.dayOfMonth}",
+                        today = r.day == today,
+                        tone = if (r.goalPriority != null) colors.tone(colors.warn) else null,
+                    )
                 }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        (r.goalPriority?.let { "$it  " } ?: "") + (r.title ?: workoutLabel),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = listOfNotNull(todayLabel.takeIf { r.day == today }, if (r.goalPriority != null) goalLabel else r.tss?.let { "$it TSS" })
+                    if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                }
+                if (onOpenDay != null) Icon(DaftIcons.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
             }
         }
     }
