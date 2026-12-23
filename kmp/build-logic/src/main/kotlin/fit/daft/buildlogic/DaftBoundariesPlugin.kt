@@ -181,6 +181,8 @@ class DaftBoundariesPlugin : Plugin<Project> {
                             ":core:storage",
                             ":ui:designsystem",
                             ":ui:charts",
+                            // The map on the feed's cards.
+                            ":ui:maps",
                         )
                         if (depPath !in allowed) {
                             violations += "$path ($cfgName): :feature:training may only depend on ${allowed.joinToString()}, found $depPath"

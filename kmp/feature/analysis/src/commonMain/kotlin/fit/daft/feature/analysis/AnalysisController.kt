@@ -442,6 +442,10 @@ class AnalysisController(
                 wbal = it.wbal.takeIf { ftp > 0.0 },
                 hrZones = it.hrZones.takeIf { lthr != null },
             )
+        }.let {
+            // The FTP is the bike's: against it a run's power (a watch's or a pod's) reads as anaerobic all the way.
+            // So a run has no power zones, W′ or best powers; the web app leaves them out too.
+            if (isRun) it.copy(wbal = null, powerZones = null, bests = emptyList(), durability = emptyList(), decoupling = null, ef = null) else it
         } }
         this.analyse = analyse
         val rideAnalysis = analyse(savedChoice)
@@ -583,11 +587,7 @@ class AnalysisController(
         _state.value = analysed(
             ride.id, summary, decoded, emptyList(), null, ride.ftp ?: 0.0, 0.0, ride.wprime ?: DEFAULT_WPRIME_J,
             ride.cp, ride.lthr, ride.runPaceSecPerKm?.let { 1000.0 / it }, chartXMode(), emptyList(), emptyList(), null,
-        ).let {
-            // A run has no power zones, W′ or best powers; the web app leaves them out too.
-            val a = if (it.isRun) it.rideAnalysis?.copy(wbal = null, powerZones = null, bests = emptyList(), durability = emptyList(), decoupling = null, ef = null) else it.rideAnalysis
-            it.copy(readOnly = true, rideAnalysis = a)
-        }
+        ).copy(readOnly = true)
         return true
     }
 

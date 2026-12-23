@@ -15,7 +15,9 @@ import fit.daft.ui.designsystem.explains
 import fit.daft.ui.designsystem.DaftTermLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -233,13 +235,15 @@ private fun Small(text: String, ink: Boolean = false) =
 
 /** A number with its name above and, when there is something to compare it with, a line below. */
 @Composable
-internal fun Fact(label: String, value: String, note: String? = null, dot: Color? = null, warn: Boolean = false) {
+@OptIn(ExperimentalLayoutApi::class)
+internal fun FlowRowScope.Fact(label: String, value: String, note: String? = null, dot: Color? = null, warn: Boolean = false) {
     val colors = DaftThemeTokens.colors
     val term = rememberTerm(label)
     val tone = if (warn) colors.tone(colors.warn) else DaftTone(colors.surface2, colors.ink)
     val quiet = if (warn) tone.content else colors.muted
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    Column(Modifier.widthIn(min = 88.dp, max = 200.dp).clip(shape).background(tone.container).explains(term).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    // As high as the highest one in its row.
+    Column(Modifier.widthIn(min = 88.dp, max = 200.dp).fillMaxRowHeight().clip(shape).background(tone.container).explains(term).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // The colour of its line in the chart.
             if (dot != null) Box(Modifier.size(8.dp).background(dot, CircleShape))

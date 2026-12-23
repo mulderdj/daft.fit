@@ -1,6 +1,9 @@
 package fit.daft.feature.training.feed
 
 import fit.daft.ui.designsystem.tone
+import fit.daft.ui.maps.RouteMapPoint
+import fit.daft.ui.maps.RouteMapStyle
+import fit.daft.ui.maps.RouteStillMap
 import fit.daft.ui.designsystem.readableOn
 import fit.daft.ui.designsystem.daftGroupShape
 import fit.daft.ui.designsystem.daftFocusRing
@@ -454,7 +457,7 @@ private fun FeedRideCard(
             if (!compact && item.preview != null) {
                 RidePreviewThumbnail(
                     preview = item.preview,
-                    modifier = Modifier.width(180.dp).height(if (item.preview.track.size >= 2) 90.dp else 44.dp),
+                    modifier = Modifier.width(240.dp).height(if (item.preview.track.size >= 2) 150.dp else 44.dp),
                 )
             }
         }
@@ -463,7 +466,7 @@ private fun FeedRideCard(
             Spacer(Modifier.height(spacing.s2))
             RidePreviewThumbnail(
                 preview = item.preview,
-                modifier = Modifier.fillMaxWidth().height(if (item.preview.track.size >= 2) 90.dp else 44.dp),
+                modifier = Modifier.fillMaxWidth().height(if (item.preview.track.size >= 2) 160.dp else 44.dp),
             )
         }
 
@@ -659,62 +662,48 @@ internal fun RidePreviewThumbnail(
         }
     }
     val isAltitude = plot != null && plot.first === preview.altitude
-    Canvas(
-        modifier = modifier
-            .clip(shape)
-            .background(colors.surface2),
-    ) {
-        val hasMap = preview.track.size >= 2
-        val footH = if (hasMap) size.height * 0.38f else size.height
+    val hasMap = preview.track.size >= 2
+    Box(modifier.clip(shape).background(colors.surface2)) {
         if (hasMap) {
-            // Web Mercator, so the route keeps its shape; fitted in the space above the line
-            fun mx(lon: Double) = (lon + 180.0) / 360.0
-            fun my(lat: Double): Double {
-                val r = kotlin.math.sin(lat.coerceIn(-85.0, 85.0) * kotlin.math.PI / 180.0)
-                return 0.5 - kotlin.math.ln((1 + r) / (1 - r)) / (4 * kotlin.math.PI)
-            }
-            val xs = preview.track.map { mx(it.second) }
-            val ys = preview.track.map { my(it.first) }
-            val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
-            val pad = 6.dp.toPx()
-            val availW = (size.width - 2 * pad).coerceAtLeast(1f)
-            val availH = (size.height - (if (plot != null) footH else 0f) - 2 * pad).coerceAtLeast(1f)
-            val scale = minOf(availW / (maxX - minX).coerceAtLeast(1e-9), availH / (maxY - minY).coerceAtLeast(1e-9))
-            val ox = pad + (availW - ((maxX - minX) * scale).toFloat()) / 2f
-            val oy = pad + (availH - ((maxY - minY) * scale).toFloat()) / 2f
-            val path = Path()
-            xs.indices.forEach { i ->
-                val x = ox + ((xs[i] - minX) * scale).toFloat()
-                val y = oy + ((ys[i] - minY) * scale).toFloat()
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            drawPath(path, color = colors.accent, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            RouteStillMap(
+                points = remember(preview) { preview.track.map { RouteMapPoint(it.first, it.second) } },
+                style = if (colors.isDark) RouteMapStyle.DARK else RouteMapStyle.LIGHT,
+                strokeColor = colors.accent,
+                modifier = Modifier.fillMaxSize(),
+                foot = if (plot != null) MAP_FOOT else 0f,
+            )
         }
-        if (plot != null) {
-            val (values, color) = plot
-            val nums = values.filterNotNull()
-            val lo = if (isAltitude) nums.min() else 0.0
-            val span = (nums.max() - lo).coerceAtLeast(1.0)
-            val top = size.height - footH
-            val step = size.width / (values.size - 1).coerceAtLeast(1).toFloat()
-            val line = Path()
-            val area = Path()
-            var started = false
-            var lastX = 0f
-            values.forEachIndexed { i, v ->
-                if (v == null) return@forEachIndexed
-                val x = i * step
-                val y = top + (1f - ((v - lo) / span).toFloat().coerceIn(0f, 1f)) * (footH - 2f) + 1f
-                if (!started) { line.moveTo(x, y); area.moveTo(x, size.height); area.lineTo(x, y); started = true } else { line.lineTo(x, y); area.lineTo(x, y) }
-                lastX = x
+        Canvas(Modifier.fillMaxSize()) {
+            val footH = if (hasMap) size.height * MAP_FOOT else size.height
+            if (plot != null) {
+                val (values, color) = plot
+                val nums = values.filterNotNull()
+                val lo = if (isAltitude) nums.min() else 0.0
+                val span = (nums.max() - lo).coerceAtLeast(1.0)
+                val top = size.height - footH
+                val step = size.width / (values.size - 1).coerceAtLeast(1).toFloat()
+                val line = Path()
+                val area = Path()
+                var started = false
+                var lastX = 0f
+                values.forEachIndexed { i, v ->
+                    if (v == null) return@forEachIndexed
+                    val x = i * step
+                    val y = top + (1f - ((v - lo) / span).toFloat().coerceIn(0f, 1f)) * (footH - 2f) + 1f
+                    if (!started) { line.moveTo(x, y); area.moveTo(x, size.height); area.lineTo(x, y); started = true } else { line.lineTo(x, y); area.lineTo(x, y) }
+                    lastX = x
+                }
+                if (started) {
+                    area.lineTo(lastX, size.height); area.close()
+                    drawPath(area, color.copy(alpha = 0.18f))
+                    drawPath(line, color, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+            } else if (!hasMap) {
+                drawLine(colors.line, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
             }
-            if (started) {
-                area.lineTo(lastX, size.height); area.close()
-                drawPath(area, color.copy(alpha = 0.18f))
-                drawPath(line, color, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-        } else if (!hasMap) {
-            drawLine(colors.line, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
         }
     }
 }
+
+/** How much of a card's map the line over its foot takes. */
+private const val MAP_FOOT = 0.38f

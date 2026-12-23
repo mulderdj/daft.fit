@@ -145,6 +145,7 @@ object AnalysisControllerSuites {
                     cadence = if (isFast) 92.0 else 86.0,
                     speed = speed,
                     distance = dist,
+                    power = if (isFast) 380.0 else 318.0,
                 ),
             )
         }
@@ -293,7 +294,7 @@ object AnalysisControllerSuites {
         seedBikeAndShoe(store)
         val bytes = buildRunningFitBytes()
         seedOwnRide(store, "ride_run_1", bytes, "River Tempo Run", shoeId = "shoe_1")
-        val kv = FakeKvStore(mapOf(AnalysisController.RUNNING_PACE_KV_KEY to "250"))
+        val kv = FakeKvStore(mapOf(AnalysisController.RUNNING_PACE_KV_KEY to "250", AnalysisController.FTP_KV_KEY to "250"))
 
         val controller = AnalysisController(store, kv, tz)
         controller.load("ride_run_1")
@@ -306,6 +307,11 @@ object AnalysisControllerSuites {
         assertTrue(s.hasGps)
         val run = assertNotNull(s.runAnalysis)
         assertNotNull(run.pace)
+        assertNotNull(run.avgPower)
+        // The watch's power isn't measured against the bike's FTP.
+        val cards = assertNotNull(s.rideAnalysis)
+        assertNull(cards.powerZones)
+        assertTrue(cards.bests.isEmpty())
         assertNotNull(run.gapPace)
         assertTrue(run.splits.isNotEmpty(), "Expected km splits")
         assertTrue(s.runThirds.size == 3, "Expected thirds summary")

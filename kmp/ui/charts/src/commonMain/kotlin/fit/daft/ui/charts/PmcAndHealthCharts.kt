@@ -91,7 +91,7 @@ fun PmcChart(
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(LABELS_KEPT)
     val fitnessL = daftString("training.fitness")
     val fatigueL = daftString("training.fatigue")
     val formL = daftString("training.form")
@@ -211,17 +211,17 @@ fun HealthTrendChart(
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(LABELS_KEPT)
     val hrvL = daftString("training.hrv")
     val rhrL = daftString("training.restingHr")
     fun hrvLine(p: HealthTrendPoint) = if (smoothDays > 1) p.hrvSmooth else p.hrv
     fun rhrLine(p: HealthTrendPoint) = if (smoothDays > 1) p.restingHrSmooth else p.restingHr
-    val average = cursorState.activeIndex?.let(points::getOrNull)?.takeIf { smoothDays > 1 }?.let { p ->
-        listOfNotNull(
-            p.hrvSmooth?.let { "$hrvL ${it.roundToInt()} ms" },
-            p.restingHrSmooth?.let { "$rhrL ${it.roundToInt()} bpm" },
-        ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
-    }?.let { daftString("chart.avgLine", mapOf("n" to smoothDays, "what" to it)) }
+    // Filled in while drawing: the cursor is read there only, so moving it doesn't compose the card again.
+    val averageLine = daftString("chart.avgLine", mapOf("n" to smoothDays, "what" to "{what}"))
+    fun average(p: HealthTrendPoint): String? = listOfNotNull(
+        p.hrvSmooth?.let { "$hrvL ${it.roundToInt()} ms" },
+        p.restingHrSmooth?.let { "$rhrL ${it.roundToInt()} bpm" },
+    ).takeIf { smoothDays > 1 && it.isNotEmpty() }?.let { averageLine.replace("{what}", it.joinToString(" · ")) }
 
     Canvas(
         modifier = modifier
@@ -230,6 +230,13 @@ fun HealthTrendChart(
                 detectTapGestures { offset ->
                     if (points.isNotEmpty() && size.width > 0) {
                         cursorState.setFromFraction(((offset.x - AXIS_L.toPx()) / (size.width - 2 * AXIS_L.toPx())).coerceIn(0f, 1f), points.size)
+                    }
+                }
+            }
+            .pointerInput(points.size) {
+                detectHorizontalDragGestures { change, _ ->
+                    if (points.isNotEmpty() && size.width > 0) {
+                        cursorState.setFromFraction(((change.position.x - AXIS_L.toPx()) / (size.width - 2 * AXIS_L.toPx())).coerceIn(0f, 1f), points.size)
                     }
                 }
             },
@@ -329,12 +336,15 @@ fun HealthTrendChart(
                 p.restingHr?.let { add("$rhrL ${ChartFrame.format(it)} bpm") }
             }
             with(ChartFrame) { label(measurer, parts.joinToString(" · "), padL, padT / 2f, colors.ink, 11f, align = -1) }
-            if (average != null) with(ChartFrame) { label(measurer, average, padL + 2.dp.toPx(), padT + 7.dp.toPx(), colors.muted, 10f, align = -1) }
+            average(p)?.let { with(ChartFrame) { label(measurer, it, padL + 2.dp.toPx(), padT + 7.dp.toPx(), colors.muted, 10f, align = -1) } }
         }
     }
 }
 
 private val AXIS_L = 30.dp
+
+/** More than a chart has labels, so moving the cursor doesn't measure them all again. */
+private const val LABELS_KEPT = 32
 
 /** "2026-12-21" as "21/12" for a narrow axis. */
 fun shortDay(day: String): String = if (day.length >= 10) "${day.substring(8, 10).trimStart('0')}/${day.substring(5, 7)}" else day

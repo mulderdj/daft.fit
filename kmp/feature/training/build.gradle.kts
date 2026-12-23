@@ -35,6 +35,7 @@ kotlin {
             implementation(project(":core:storage"))
             implementation(project(":ui:designsystem"))
             implementation(project(":ui:charts"))
+            implementation(project(":ui:maps"))
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

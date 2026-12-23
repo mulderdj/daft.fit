@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -339,14 +341,14 @@ internal fun EnduranceCard(ef: Double?, decoupling: Double?) {
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             CardTitle(daftString("analysis.endurance"))
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
                 if (hasDec) {
                     Fact(
                         daftString("analysis.decoupling"), AnalysisFormatters.formatOneDec(decoupling!!), "%",
-                        daftString(if (decoupling < 5) "rcd.steadyPower" else "rcd.driftPower"), Modifier.weight(1f),
+                        daftString(if (decoupling < 5) "rcd.steadyPower" else "rcd.driftPower"), Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
-                if (hasEf) Fact(daftString("analysis.efficiencyFactor"), AnalysisFormatters.formatTwoDec(ef!!), null, daftString("rcd.efNote"), Modifier.weight(1f))
+                if (hasEf) Fact(daftString("analysis.efficiencyFactor"), AnalysisFormatters.formatTwoDec(ef!!), null, daftString("rcd.efNote"), Modifier.weight(1f).fillMaxHeight())
             }
             if (hasDec) CardNote(daftString("rcd.decNote"))
         }
@@ -368,12 +370,12 @@ internal fun WbalCard(wbal: RideAnalysis.WbalResult?, ftp: Double, onFocus: (Int
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             CardTitle(daftString("analysis.wbalMatches"))
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
                 Fact(
                     daftString("analysis.lowest"), kj(wbal.min), "kJ",
-                    daftString("rcd.ofWprime", mapOf("pct" to pct, "time" to AnalysisFormatters.clock(lowAt))), Modifier.weight(1f),
+                    daftString("rcd.ofWprime", mapOf("pct" to pct, "time" to AnalysisFormatters.clock(lowAt))), Modifier.weight(1f).fillMaxHeight(),
                 )
-                Fact(daftString("analysis.matches"), "${wbal.matches.size}", null, null, Modifier.weight(1f))
+                Fact(daftString("analysis.matches"), "${wbal.matches.size}", null, null, Modifier.weight(1f).fillMaxHeight())
             }
             if (wbal.matches.isEmpty()) {
                 CardNote(daftString("rcd.noMatches", mapOf("basis" to if (fromFtp) "FTP" else "CP")))
@@ -590,8 +592,8 @@ internal fun DurabilityCard(durability: List<RideAnalysis.DurabilityEntry>) {
 @Composable
 private fun FactGrid(items: List<Triple<String, Pair<String, String?>, String?>>) {
     items.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            row.forEach { (label, value, note) -> Fact(label, value.first, value.second, note, Modifier.weight(1f)) }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            row.forEach { (label, value, note) -> Fact(label, value.first, value.second, note, Modifier.weight(1f).fillMaxHeight()) }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }

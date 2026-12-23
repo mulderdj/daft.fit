@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -602,7 +604,7 @@ private fun KpiGrid(
     Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
         items.chunked(columns).forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
             ) {
                 row.forEach { (label, value, unit) ->
@@ -610,7 +612,7 @@ private fun KpiGrid(
                         label = label,
                         value = value,
                         unit = unit,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         explain = true,
                     )
                 }
