@@ -12,8 +12,8 @@ android {
         applicationId = "fit.daft.app"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 203
-        versionName = "0.2.3"
+        versionCode = 300
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

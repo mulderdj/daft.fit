@@ -14,7 +14,7 @@ name: Builds
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    tags: ['v0.2.*']   # the old app only; 0.3 and up is the new app in kmp/, released by hand
 
 permissions:
   contents: read
