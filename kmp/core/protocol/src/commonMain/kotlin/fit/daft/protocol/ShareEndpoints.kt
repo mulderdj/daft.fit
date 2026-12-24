@@ -37,10 +37,25 @@ object ShareEndpointRules {
         "wss://nos.lol",
         "wss://relay.primal.net",
     )
+
+    /** File servers that take encrypted files (`application/octet-stream`) for free. */
     val SUGGESTED_BLOSSOM: List<String> = listOf(
+        "https://blossom.yakihonne.com",
+        "https://blossom.ditto.pub",
+    )
+
+    /** Suggested before: Primal refuses encrypted files (415), Satellite wants prepaid storage (401). */
+    private val RETIRED_BLOSSOM: List<String> = listOf(
         "https://blossom.primal.net",
         "https://cdn.satellite.earth",
     )
+
+    /**
+     * Swaps the pair suggested before for [SUGGESTED_BLOSSOM]. Only when both are there, which is how
+     * the app added them; a rider who chose just one of them keeps it.
+     */
+    fun replaceRetiredBlossom(blossom: List<String>): List<String> =
+        if (blossom.containsAll(RETIRED_BLOSSOM)) (SUGGESTED_BLOSSOM + (blossom - RETIRED_BLOSSOM.toSet())).distinct() else blossom
 
     fun emptyShareEndpoints(): ShareEndpoints = ShareEndpoints()
 

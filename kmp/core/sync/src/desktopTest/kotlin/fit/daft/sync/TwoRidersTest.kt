@@ -9,6 +9,7 @@ import fit.daft.storage.db.RiderDatabaseManager
 import fit.daft.storage.vault.InMemoryVaultKeyValue
 import fit.daft.sync.beacon.LiveBeaconController
 import fit.daft.sync.beacon.LiveBeaconSample
+import fit.daft.sync.relay.BlossomException
 import fit.daft.sync.relay.PeerRelays
 import fit.daft.sync.relay.ShareOutbox
 import fit.daft.sync.relay.SharingController
@@ -83,6 +84,37 @@ class TwoRidersTest {
 
     private val ride = RideToShare(sport = "cycling", name = "Loop", startMs = 1_699_999_000_000.0, durationS = 120.0, avgPowerW = 210.0, avgHrBpm = 140.0)
     private val samples = (0..20).map { SampleToShare(t = it.toDouble(), power = 200.0 + it, heartRate = 140.0, distance = it * 300.0) }
+
+    /** What the servers suggested before answer to an encrypted file. */
+    private fun oldServersRefuse() {
+        net.refusing["blossom.primal.net"] = 415 to "unsupported media type"
+        net.refusing["cdn.satellite.earth"] = 401 to ""
+    }
+
+    @Test
+    fun aRiderWithTheServersSuggestedBeforeCanShareAFile() = runBlocking<Unit> {
+        oldServersRefuse()
+        val anna = Rider("Anna")
+        val bram = Rider("Bram")
+        val id = together(anna, bram)
+        val old = ShareEndpoints(relays = listOf("wss://relay.example"), blossom = listOf("https://blossom.primal.net", "https://cdn.satellite.earth"))
+        listOf(anna, bram).forEach { it.sharing.setEndpoints(old) }
+
+        anna.circles.share(id, "r1", ride, samples, withFile = true)
+        bram.circles.refresh()
+        assertTrue(bram.circles.rides().single().file!!.let { bram.circles.fetchFile(it.sha256, it.key) }.isNotEmpty())
+    }
+
+    @Test
+    fun aRefusedFileNamesEachServerAndItsReason() = runBlocking<Unit> {
+        oldServersRefuse()
+        net.refusing["files.example"] = 413 to "too large"
+        val anna = Rider("Anna")
+        // One of the old pair was the rider's own choice, so it stays.
+        anna.sharing.setEndpoints(ShareEndpoints(blossom = listOf("https://files.example", "https://cdn.satellite.earth")))
+        val e = assertFailsWith<BlossomException> { anna.sharing.uploadBlob(byteArrayOf(1)) }
+        assertEquals("files.example refused the file (413 too large), cdn.satellite.earth refused the file (401)", e.message)
+    }
 
     @Test
     fun aCircleSharesRidesPostsCommentsAndAnswers() = runBlocking<Unit> {
