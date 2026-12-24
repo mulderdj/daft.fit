@@ -236,7 +236,7 @@ private fun SegmentFields(controller: ChallengesController, actions: ChallengeAc
                         scope.launch {
                             val track = runCatching { controller.trackOf(r.id) }.getOrDefault(emptyList())
                             // a first stretch to move from: the first 2 km, or all of a shorter one
-                            change { it.withCrop(StudioCrop(r.id, r.name, track, 0.0, minOf(track.lastOrNull()?.d ?: 0.0, 2000.0))) }
+                            change { it.ofActivity(r.sport).withCrop(StudioCrop(r.id, r.name, track, 0.0, minOf(track.lastOrNull()?.d ?: 0.0, 2000.0))) }
                         }
                     }
                 },

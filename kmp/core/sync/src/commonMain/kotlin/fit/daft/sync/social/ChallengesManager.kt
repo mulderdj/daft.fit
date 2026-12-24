@@ -91,7 +91,8 @@ internal data class ChallengesState(
 
 data class JoinedChallenge(val challenge: Challenge, val joinedAt: Long)
 
-data class ChallengeProgressNow(val value: Double?, val medal: String?, val next: NextMedalTarget?)
+/** [otherSport]: activities that pass a segment, but in another sport than the challenge counts. */
+data class ChallengeProgressNow(val value: Double?, val medal: String?, val next: NextMedalTarget?, val otherSport: Int = 0)
 
 data class EarnedMedal(
     val completion: EarnedCompletion,
@@ -400,6 +401,7 @@ class ChallengesManager(
         private val sessions = ArrayList<Pair<String, Graded>>()
         private val found = ArrayList<ChallengeEffort>()
         private var best: Double? = null
+        private var otherSport = 0
 
         fun add(e: ChallengeRide) {
             if (totals != null) return totals.add(e)
@@ -415,10 +417,12 @@ class ChallengesManager(
             }
             val g = ChallengeGraderAdapters.gradeV2(e, rules.sport, spec, joinedAt, files)
             val v = g.value
-            if (v != null && v.isFinite()) {
+            if (v != null && v.isFinite() && "sport" in g.reasons) {
+                if (spec.block is BlockSpec.Segment) otherSport++
+            } else if (v != null && v.isFinite()) {
                 if (best.let { it == null || (if (lower) v < it else v > it) }) best = v
-                // a try of the rider's own, also before joining or outside the dates; not another sport's
-                if ("sport" !in g.reasons && "env" !in g.reasons) found += ChallengeEffort(e.rideId, e.startMs, v, e.summary?.day)
+                // a try of the rider's own, also before joining or outside the dates
+                if ("env" !in g.reasons) found += ChallengeEffort(e.rideId, e.startMs, v, e.summary?.day)
             }
             if (g.pass && g.medal != null && g.proof != null) hits += Hit(g.medal!!, g.proof!!, listOf(e.rideId)) else reasons += g.reasons
         }
@@ -431,7 +435,7 @@ class ChallengesManager(
             }
             if (spec != null) {
                 if (found.isNotEmpty()) logEfforts(c.coordinate, found)
-                return GradedChallenge(hits, true, ChallengeProgressNow(best, null, null), reasons.toList())
+                return GradedChallenge(hits, true, ChallengeProgressNow(best, null, null, otherSport), reasons.toList())
             }
             val need = rules.minSessions ?: return GradedChallenge(hits, false, ChallengeProgressNow(null, rules.tier.takeIf { hits.isNotEmpty() }, null), reasons.toList())
             val b = ChallengeGrader.gradeBlock(rules, sessions.map { it.second })
@@ -479,7 +483,7 @@ class ChallengesManager(
             for (h in g.hits) recordEarned(c.coordinate, h)?.let { new += it }
             val medal = cell.get().earned[c.coordinate]?.medal
             progress[c.coordinate] = if (g.perRide) {
-                ChallengeProgressNow(g.progress.value, medal, medalsOf(c.spec!!.block)?.let { ChallengeGrader.nextMedalTargetOf(it, medal) })
+                ChallengeProgressNow(g.progress.value, medal, medalsOf(c.spec!!.block)?.let { ChallengeGrader.nextMedalTargetOf(it, medal) }, g.progress.otherSport)
             } else {
                 g.progress
             }

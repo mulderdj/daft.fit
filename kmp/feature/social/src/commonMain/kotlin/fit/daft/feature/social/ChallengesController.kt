@@ -17,6 +17,7 @@ import fit.daft.protocol.LatLon
 import fit.daft.protocol.WorkoutStepV2
 import fit.daft.protocol.crypto.ByteEncoding
 import fit.daft.protocol.crypto.CryptoPrimitives
+import fit.daft.protocol.grading.ChallengeGrader
 import fit.daft.protocol.grading.CropSample
 import fit.daft.protocol.grading.GradeAssetsV2
 import fit.daft.protocol.grading.GradeQuestPart
@@ -116,7 +117,7 @@ interface ChallengesHost {
 data class VerifiablePost(val post: CircleRide, val result: WitnessCheck, val done: Boolean = false)
 
 /** An activity a segment can be cut from. */
-data class CropCandidate(val id: String, val name: String, val day: String, val km: Double)
+data class CropCandidate(val id: String, val name: String, val day: String, val km: Double, val sport: String = "cycling")
 
 /** A ride of the rider that passes both ends of a segment. */
 data class SegmentRide(val id: String, val name: String, val day: String, val samples: List<TrackSample>)
@@ -181,7 +182,8 @@ class ChallengesController(
 
     // --- the rides to grade ----------------------------------------------------------------------
 
-    private fun ofSport(s: RideSummary, sport: String) = sport == "multisport" || Sports.familyOf(s) == sport
+    private fun ofSport(s: RideSummary, sport: String) =
+        sport == "multisport" || Sports.familyOf(s) == sport || (sport == "running" && ChallengeGrader.isOnFoot(s.sport))
 
     /** The rides that can count, newest first; the newest earlier one when none can, so there is still a zero to show. */
     private suspend fun candidates(sport: String = "multisport", window: DateWindow? = null, max: Int = 120, from: Long = 0L): List<RideSummary> {
@@ -275,6 +277,7 @@ class ChallengesController(
                         buildJsonObject {
                             put("value", p.value)
                             put("medal", p.medal)
+                            put("otherSport", p.otherSport)
                             put("next", p.next?.let { n -> buildJsonObject { put("medal", n.medal); put("target", n.target) } } ?: JsonNull)
                         }
                     },
@@ -291,7 +294,7 @@ class ChallengesController(
         o.text("key")!! to (o["progress"] as JsonObject).mapValues { (_, v) ->
             v as JsonObject
             val next = v["next"] as? JsonObject
-            ChallengeProgressNow(v.number("value"), v.text("medal"), next?.let { NextMedalTarget(it.text("medal")!!, it.number("target")!!) })
+            ChallengeProgressNow(v.number("value"), v.text("medal"), next?.let { NextMedalTarget(it.text("medal")!!, it.number("target")!!) }, v.number("otherSport")?.toInt() ?: 0)
         }
     }.getOrNull()
 
@@ -545,7 +548,7 @@ class ChallengesController(
         return rides.mapNotNull { s ->
             yield()
             val gps = withGps.getOrPut(s.id) { host.load(s)?.let { located(it).isNotEmpty() } == true }
-            if (gps) CropCandidate(s.id, s.name.orEmpty(), s.day, (s.distance!! / 100).roundToInt() / 10.0) else null
+            if (gps) CropCandidate(s.id, s.name.orEmpty(), s.day, (s.distance!! / 100).roundToInt() / 10.0, Sports.familyOf(s)) else null
         }
     }
 
@@ -566,7 +569,7 @@ class ChallengesController(
         val track = trackOf(s.id)
         val from = track.firstOrNull { (it.t ?: -1.0) >= fromS }?.d ?: 0.0
         val to = track.lastOrNull { (it.t ?: Double.MAX_VALUE) <= toS }?.d ?: 0.0
-        val sport = Sports.familyOf(s).takeIf { it == "running" } ?: "cycling"
+        val sport = if (ChallengeGrader.isOnFoot(s.sport)) "running" else "cycling"
         _cut.value = StudioState.new(host.today(), sport).copy(kind = "segment")
             .withCrop(StudioCrop(s.id, s.name.orEmpty(), track, from, maxOf(to, from)))
     }
@@ -737,7 +740,7 @@ class ChallengesController(
 
     companion object {
         /** Raise when grading changes: progress kept from before is then not used. */
-        private const val GRADING_VERSION = 1
+        private const val GRADING_VERSION = 2
         const val KEPT_KEY: String = "daft:challenge-grading"
         private const val GRADE_AFTER_MS = 400L
         private const val GRADED_RIDES = 100

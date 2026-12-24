@@ -156,6 +156,9 @@ data class StudioState(
         )
     }
 
+    /** Takes over the sport of the activity a segment is cut from; one for both sports stays so. */
+    fun ofActivity(sport: String): StudioState = if (this.sport == "multisport") this else ofSport(sport)
+
     fun ofEffort(metric: String): StudioState = copy(effortMetric = metric, effortWindow = "5", medals = effortMedals(metric))
 
     /** Moves an end of the cropped stretch, never closer than the shortest segment. */
