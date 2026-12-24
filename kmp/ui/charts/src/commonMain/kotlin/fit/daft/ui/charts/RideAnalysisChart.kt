@@ -1,5 +1,9 @@
 package fit.daft.ui.charts
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -101,7 +105,7 @@ private class ChartLine(
 /**
  * The activity chart as in the Capacitor app (ride-chart.js): stacked panes (Power and Target on
  * top, heart rate and the rest below) sharing one x axis, cursor and zoom, or one combined pane;
- * axes with units, a read-out over the top pane, power as a line coloured by zone, a rolling mean
+ * axes with units, a read-out above the chart, power as a line coloured by zone, a rolling mean
  * that sharpens as you zoom, work intervals and climbs shaded. Pinch or long-press and drag to zoom,
  * drag or tap to read, double-tap to reset. x is time or distance.
  */
@@ -152,9 +156,14 @@ fun RideAnalysisChart(
     val split = !combined && topLines.isNotEmpty() && otherLines.isNotEmpty()
     var selection by remember { mutableStateOf<Pair<Float, Float>?>(null) }
 
+    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // What can be seen above the chart: up to the edge of the page, or of the card it is in.
+    fun roomAbove(): Float = place?.takeIf { it.isAttached }?.let { roomAbove(it) } ?: 0f
+
     BoxWithConstraints(
         modifier
             .fillMaxSize()
+            .onGloballyPositioned { place = it }
             .background(colors.recessed, shape)
             .pointerInput(n, viewportState, xMode) {
                 detectTapGestures(
@@ -341,9 +350,9 @@ fun RideAnalysisChart(
             }
         }
 
-        // the read-out, over the top pane at the cursor
+        // the read-out above the chart, so it covers no data; beside the cursor where there is no room (tooltip.js)
         val ci = cursorState.activeIndex
-        if (ci != null && ci in 0 until n) {
+        if (ci != null && ci in 0 until n && cursorState.readOut) {
             val plotWdp = maxWidth - with(density) { (leftG + rightG).toDp() }
             val cxDp = with(density) { leftG.toDp() } + plotWdp * viewportState.dataFractionToViewFraction(fracOf(ci))
             val rows = lines.filter { it.raw[ci] != null }
@@ -355,9 +364,15 @@ fun RideAnalysisChart(
                     .layout { m, c ->
                         val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
                         val cx = cxDp.roundToPx()
-                        layout(c.maxWidth, p.height) { p.place((cx - p.width / 2).coerceIn(0, (c.maxWidth - p.width).coerceAtLeast(0)), 0) }
+                        val maxX = (c.maxWidth - p.width).coerceAtLeast(0)
+                        val gap = 8.dp.roundToPx()
+                        layout(c.maxWidth, 0) {
+                            if (roomAbove() >= p.height + gap) p.place((cx - p.width / 2).coerceIn(0, maxX), -p.height - gap)
+                            else p.place((if (cx + gap + p.width > c.maxWidth) cx - gap - p.width else cx + gap).coerceIn(0, maxX), gap)
+                        }
                     }
-                    .background(colors.surface.copy(alpha = 0.94f), RoundedCornerShape(6.dp))
+                    .shadow(6.dp, RoundedCornerShape(6.dp))
+                    .background(colors.surface2, RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -365,17 +380,28 @@ fun RideAnalysisChart(
                     if (avg != null) Text("  $avg", fontSize = 12.sp, color = colors.muted)
                 }
                 if (rows.isEmpty()) Text(pausedLabel, fontSize = 12.sp, color = colors.muted)
-                rows.forEach { l ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.size(7.dp).background(l.color, CircleShape))
-                        Text(l.label, fontSize = 12.sp, color = colors.muted)
-                        Text("${ChartFrame.format(l.raw[ci]!!, l.digits)} ${l.unit}", fontSize = 12.sp, color = colors.ink)
+                // Two columns once one would be too high for the space above the chart.
+                val columns = if (rows.size > 3) rows.chunked((rows.size + 1) / 2) else listOf(rows)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    columns.forEach { column ->
+                        Column {
+                            column.forEach { l ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Box(Modifier.size(7.dp).background(l.color, CircleShape))
+                                    Text(l.label, fontSize = 12.sp, color = colors.muted, maxLines = 1)
+                                    Text("${ChartFrame.format(l.raw[ci]!!, l.digits)} ${l.unit}", fontSize = 12.sp, color = colors.ink, maxLines = 1)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** From the top of the window to the chart, in pixels. */
+private fun roomAbove(chart: LayoutCoordinates): Float = chart.positionInWindow().y
 
 private data class ChartNames(
     val power: String, val target: String, val hr: String, val cadence: String, val speed: String,

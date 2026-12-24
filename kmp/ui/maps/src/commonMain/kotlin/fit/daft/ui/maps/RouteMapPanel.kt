@@ -1,5 +1,22 @@
 package fit.daft.ui.maps
 
+import fit.daft.ui.designsystem.dismissOnEscape
+import fit.daft.ui.designsystem.DaftFullScreen
+import fit.daft.ui.designsystem.DaftFilterChips
+import androidx.compose.ui.semantics.role
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,10 +63,10 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import fit.daft.ui.charts.ChartCursorState
 import fit.daft.ui.designsystem.DaftChipSelect
 import fit.daft.ui.designsystem.DaftThemeTokens
@@ -62,7 +79,8 @@ val LocalMapBasemapChange = staticCompositionLocalOf<((MapBasemapSettings) -> Un
 /**
  * The activity's Route map as in the Capacitor app: the trace coloured by a metric, the metric and
  * map style pickers and Full screen over its top right, the colour scale at its bottom left.
- * Full screen adds +, − and Fit and the height and metric along the distance at the foot.
+ * The map stays still on the page; full screen can be panned and zoomed, with +, − and Fit, and has
+ * the heights and the chosen series along the distance at the foot.
  */
 @Composable
 fun RouteMapPanel(
@@ -79,6 +97,8 @@ fun RouteMapPanel(
     val metric = track.resolve(RouteMetric.of(choice))
     val setMetric: (RouteMetric) -> Unit = { choice = it.id; onMetricChange(it) }
     var full by rememberSaveable { mutableStateOf(false) }
+    // The chart's own series, by id; null = heights and what the trace is coloured by.
+    var series by rememberSaveable { mutableStateOf<String?>(null) }
     val points = remember(track, metric) { track.colored(metric) }
     val cursor = rememberTrackCursor(track, cursorState)
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
@@ -91,6 +111,7 @@ fun RouteMapPanel(
             cursorState = cursor,
             segmentHandles = segmentHandles,
             preferNativeMap = preferNativeMap,
+            interactive = false,
         )
         MapToolbar(track, metric, setMetric, Modifier.align(Alignment.TopEnd).padding(4.dp)) {
             IconButton(onClick = { full = true }) {
@@ -100,7 +121,11 @@ fun RouteMapPanel(
         MetricLegend(track, metric, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 28.dp))
     }
     if (full) {
-        RouteMapFullScreen(track, style, metric, setMetric, preferNativeMap) { full = false }
+        RouteMapFullScreen(
+            track, style, metric, setMetric, preferNativeMap,
+            series = series?.split(",")?.mapNotNull(RouteMetric::of)?.toSet() ?: setOf(RouteMetric.ELEVATION, metric),
+            onSeries = { s -> series = s.joinToString(",") { it.id } },
+        ) { full = false }
     }
 }
 
@@ -183,13 +208,17 @@ fun RouteMapFullScreen(
     metric: RouteMetric,
     onMetric: (RouteMetric) -> Unit,
     preferNativeMap: Boolean,
+    series: Set<RouteMetric>,
+    onSeries: (Set<RouteMetric>) -> Unit,
     onClose: () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
     val controls = remember { RouteMapControls() }
     val cursor = remember { ChartCursorState() }
     val points = remember(track, metric) { track.colored(metric) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // The map goes on behind the system bars; what is on it, and the chart, stay clear of them.
+    val clear = WindowInsets.safeDrawing
+    DaftFullScreen(onClose) {
         Column(Modifier.fillMaxSize().background(colors.bg)) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 RouteMap(
@@ -201,18 +230,19 @@ fun RouteMapFullScreen(
                     preferNativeMap = preferNativeMap,
                     controls = controls,
                 )
-                MapToolbar(track, metric, onMetric, Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                MapToolbar(track, metric, onMetric, Modifier.align(Alignment.TopEnd).windowInsetsPadding(clear.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(4.dp)) {
                     IconButton(onClick = onClose) {
                         Icon(DaftIcons.Close, contentDescription = daftString("rc.closeFull"), tint = colors.ink)
                     }
                 }
-                ZoomButtons(controls, Modifier.align(Alignment.BottomEnd).padding(8.dp))
-                MetricLegend(track, metric, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 28.dp))
+                ZoomButtons(controls, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(clear.only(WindowInsetsSides.Horizontal)).padding(8.dp))
+                MetricLegend(track, metric, Modifier.align(Alignment.BottomStart).windowInsetsPadding(clear.only(WindowInsetsSides.Horizontal)).padding(start = 8.dp, bottom = 28.dp))
             }
             RouteProfileChart(
                 track = track,
-                metric = metric,
-                modifier = Modifier.fillMaxWidth().height(170.dp).background(colors.surface),
+                shown = series,
+                onShown = onSeries,
+                modifier = Modifier.fillMaxWidth().background(colors.surface).windowInsetsPadding(clear.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                 onPick = { i -> if (i == null) cursor.clear() else cursor.setFromFraction(i.toFloat() / maxOf(1, track.points.size - 1), track.points.size) },
             )
         }
@@ -261,61 +291,117 @@ private fun rememberTrackCursor(track: RouteTrack, external: ChartCursorState?):
     return local
 }
 
-/**
- * The chart along the foot of the full-screen map (map-chart.js): the height profile filled in grey
- * on its own scale (left), the metric the trace is coloured by as a line on its scale (right),
- * the distance along the foot. A finger or the mouse on it puts the marker on the map.
- */
+/** The colour of a series on the chart, as on the activity's own chart. */
 @Composable
-fun RouteProfileChart(
-    track: RouteTrack,
-    metric: RouteMetric,
-    modifier: Modifier = Modifier,
-    onPick: (Int?) -> Unit = {},
-) {
+private fun seriesColor(metric: RouteMetric): Color {
     val colors = DaftThemeTokens.colors
-    val measurer = rememberTextMeasurer()
-    val alt = remember(track) { track.values(RouteMetric.ELEVATION) }
-    val met = remember(track, metric) { if (metric == RouteMetric.NONE || metric == RouteMetric.ELEVATION) null else track.values(metric) }
-    var at by remember(track) { mutableStateOf<Int?>(null) }
-    val label = daftString("rmap.chart")
-    val title = if (metric == RouteMetric.NONE) "" else daftString(metric.labelKey)
-    val metricColor = when (metric) {
+    return when (metric) {
         RouteMetric.HEART_RATE -> Color(0xFFE5484D)
         RouteMetric.CADENCE -> Color(0xFFB38CFF)
         RouteMetric.SPEED -> DaftThemeTokens.zones.zone2
         RouteMetric.GRADE -> colors.warn
+        RouteMetric.ELEVATION -> colors.muted
         else -> colors.accent
     }
+}
+
+/**
+ * The chart along the foot of the full-screen map (map-chart.js): the height profile filled in grey
+ * on its own scale (left), the other series [shown] as lines, each on its own scale (the first one's
+ * on the right), the distance along the foot. The menu above it picks the series; beside it their
+ * names, or their values where the finger is. A finger or the mouse on it puts the marker on the map.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RouteProfileChart(
+    track: RouteTrack,
+    shown: Set<RouteMetric>,
+    modifier: Modifier = Modifier,
+    height: Dp = 130.dp,
+    /** The menu's choice; null = no menu. */
+    onShown: ((Set<RouteMetric>) -> Unit)? = null,
+    onPick: (Int?) -> Unit = {},
+) {
+    val colors = DaftThemeTokens.colors
+    val measurer = rememberTextMeasurer()
+    val options = remember(track) { track.availableMetrics.filter { it != RouteMetric.NONE } }
+    val names = options.associateWith { daftString(it.labelKey) }
+    val picked = options.filter { it in shown }
+    val values = remember(track, picked) { picked.associateWith(track::values) }
+    val lines = picked.filter { it != RouteMetric.ELEVATION }.map { SeriesLine(it, values.getValue(it), seriesColor(it)) }
+    var at by remember(track) { mutableStateOf<Int?>(null) }
+    val label = daftString("rmap.chart")
     fun pick(x: Float, w: Float, pad: Float) {
         val frac = ((x - pad) / (w - 2 * pad)).coerceIn(0f, 1f)
         val i = track.indexAt(frac * track.totalM)
         at = i; onPick(i)
     }
-    Canvas(
-        modifier
-            .semantics { contentDescription = label }
-            .pointerInput(track) { detectTapGestures { pick(it.x, size.width.toFloat(), PAD.toPx()) } }
-            .pointerInput(track) {
-                detectDragGestures(
-                    onDragStart = { pick(it.x, size.width.toFloat(), PAD.toPx()) },
-                    onDragEnd = { },
-                ) { change, _ -> pick(change.position.x, size.width.toFloat(), PAD.toPx()) }
-            },
-    ) {
-        drawProfile(track, alt, met, metric, title, metricColor, colors.muted, colors.ink, at, measurer)
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (onShown != null) 48.dp else 20.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onShown != null) SeriesPicker(options, names, shown, onShown) else Spacer(Modifier.width(PAD))
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val i = at
+                if (i != null) Text(kmLabel(track.distance[i] - track.distance.first()), fontSize = 12.sp, color = colors.ink)
+                picked.forEach { m ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(7.dp).background(seriesColor(m), CircleShape))
+                        val v = i?.let { values.getValue(m)[it] }
+                        val unit = if (m.unit.isNotEmpty() && m != RouteMetric.GRADE) " ${m.unit}" else ""
+                        Text(if (i == null) names.getValue(m) else v?.let { m.format(it) + unit } ?: "--", fontSize = 12.sp, color = if (i == null) colors.muted else colors.ink)
+                    }
+                }
+            }
+        }
+        Canvas(
+            Modifier.fillMaxWidth().height(height)
+                .semantics { contentDescription = label }
+                .pointerInput(track) { detectTapGestures { pick(it.x, size.width.toFloat(), PAD.toPx()) } }
+                .pointerInput(track) {
+                    detectDragGestures(
+                        onDragStart = { pick(it.x, size.width.toFloat(), PAD.toPx()) },
+                        onDragEnd = { },
+                    ) { change, _ -> pick(change.position.x, size.width.toFloat(), PAD.toPx()) }
+                },
+        ) {
+            drawProfile(track, values[RouteMetric.ELEVATION], lines, colors.muted, colors.ink, at, measurer)
+        }
     }
 }
 
-private val PAD = 40.dp
+/** "Series · n/m", as on the activity's own chart. */
+@Composable
+private fun SeriesPicker(options: List<RouteMetric>, names: Map<RouteMetric, String>, shown: Set<RouteMetric>, onShown: (Set<RouteMetric>) -> Unit) {
+    val colors = DaftThemeTokens.colors
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.DropdownList }) {
+            Text(
+                daftString("kmp.analysis.series", mapOf("n" to options.count { it in shown }, "total" to options.size)),
+                color = colors.ink, style = MaterialTheme.typography.labelMedium,
+            )
+            Icon(DaftIcons.KeyboardArrowDown, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface, modifier = Modifier.dismissOnEscape { open = false }) {
+            DaftFilterChips(
+                options = options,
+                isSelected = { it in shown },
+                onToggle = { m -> onShown(options.filter { (it in shown) != (it == m) }.toSet()) },
+                labelOf = { names.getValue(it) },
+                wrap = true,
+                modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+private class SeriesLine(val metric: RouteMetric, val values: List<Double?>, val color: Color)
+
+private val PAD = 46.dp
 
 private fun DrawScope.drawProfile(
     track: RouteTrack,
-    alt: List<Double?>,
-    met: List<Double?>?,
-    metric: RouteMetric,
-    title: String,
-    metricColor: Color,
+    alt: List<Double?>?,
+    lines: List<SeriesLine>,
     muted: Color,
     ink: Color,
     at: Int?,
@@ -323,11 +409,11 @@ private fun DrawScope.drawProfile(
 ) {
     val n = track.points.size
     if (n < 2) return
-    val l = PAD.toPx(); val r = PAD.toPx()
-    val t = 26.dp.toPx(); val b = 22.dp.toPx()
+    val left = PAD.toPx(); val r = PAD.toPx()
+    val t = 8.dp.toPx(); val b = 22.dp.toPx()
     val w = size.width; val h = size.height
     val d0 = track.distance.first(); val d1 = track.distance.last()
-    fun x(i: Int) = l + ((track.distance[i] - d0) / maxOf(1.0, d1 - d0)).toFloat() * (w - l - r)
+    fun x(i: Int) = left + ((track.distance[i] - d0) / maxOf(1.0, d1 - d0)).toFloat() * (w - left - r)
     fun scale(vs: List<Double?>, minSpan: Double): ((Double) -> Float)? {
         val nums = vs.filterNotNull()
         if (nums.isEmpty()) return null
@@ -340,12 +426,8 @@ private fun DrawScope.drawProfile(
         val m = measurer.measure(s, style)
         drawText(m, topLeft = Offset(if (alignRight) x - m.size.width else x, y - m.size.height / 2f))
     }
-    if (title.isNotEmpty()) {
-        val m = measurer.measure(title, TextStyle(fontSize = 13.sp, color = ink))
-        drawText(m, topLeft = Offset((w - m.size.width) / 2f, 4.dp.toPx()))
-    }
     // the height profile, filled from the foot, on its own scale (left)
-    scale(alt, 20.0)?.let { y ->
+    if (alt != null) scale(alt, 20.0)?.let { y ->
         val path = Path(); val line = Path()
         var first = -1; var last = -1
         for (i in 0 until n) {
@@ -358,26 +440,29 @@ private fun DrawScope.drawProfile(
             drawPath(path, muted.copy(alpha = 0.2f))
             drawPath(line, muted, style = Stroke(1f))
             val nums = alt.filterNotNull()
-            text("${nums.max().toInt()} m", l - 6.dp.toPx(), t + 4.dp.toPx(), alignRight = true)
-            text("${nums.min().toInt()} m", l - 6.dp.toPx(), h - b - 4.dp.toPx(), alignRight = true)
+            text("${nums.max().toInt()} m", left - 6.dp.toPx(), t + 4.dp.toPx(), alignRight = true)
+            text("${nums.min().toInt()} m", left - 6.dp.toPx(), h - b - 4.dp.toPx(), alignRight = true)
         }
     }
-    // the metric the trace is coloured by, on its own scale (right)
-    if (met != null) scale(met, 1.0)?.let { y ->
+    // the other series, each on its own scale; the first one's on the right
+    lines.forEachIndexed { k, l ->
+        val y = scale(l.values, 1.0) ?: return@forEachIndexed
         val line = Path(); var pen = false
         for (i in 0 until n) {
-            val v = met[i]
+            val v = l.values[i]
             if (v == null) { pen = false; continue }
             if (pen) line.lineTo(x(i), y(v)) else line.moveTo(x(i), y(v))
             pen = true
         }
-        drawPath(line, metricColor, style = Stroke(1.5.dp.toPx()))
-        val nums = met.filterNotNull()
-        text(metric.format(nums.max()), w - r + 6.dp.toPx(), t + 4.dp.toPx())
-        text(metric.format(nums.min()), w - r + 6.dp.toPx(), h - b - 4.dp.toPx())
+        drawPath(line, l.color, style = Stroke(1.5.dp.toPx()))
+        if (k == 0) {
+            val nums = l.values.filterNotNull()
+            text(l.metric.format(nums.max()), w - r + 6.dp.toPx(), t + 4.dp.toPx())
+            text(l.metric.format(nums.min()), w - r + 6.dp.toPx(), h - b - 4.dp.toPx())
+        }
     }
     // the distance along the foot
-    text("0", l, h - b / 2)
+    text("0", left, h - b / 2)
     val km = (d1 - d0) / 1000.0
     val kmText = if (d1 - d0 < 10_000) "${(km * 100).toInt() / 100.0} km" else "${(km * 10).toInt() / 10.0} km"
     text(kmText, w - r, h - b / 2, alignRight = true)
@@ -385,14 +470,6 @@ private fun DrawScope.drawProfile(
     if (at != null && at in 0 until n) {
         val px = x(at)
         drawLine(ink, Offset(px, t), Offset(px, h - b), strokeWidth = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f)))
-        val parts = buildList {
-            add(kmLabel(track.distance[at] - d0))
-            alt[at]?.let { add("${it.toInt()} m") }
-            met?.get(at)?.let { add(metric.format(it) + if (metric.unit.isNotEmpty() && metric != RouteMetric.GRADE) " ${metric.unit}" else "") }
-        }
-        val m = measurer.measure(parts.joinToString(" · "), TextStyle(fontSize = 12.sp, color = ink))
-        val tx = (px - m.size.width / 2f).coerceIn(0f, w - m.size.width)
-        drawText(m, topLeft = Offset(tx, t - m.size.height - 1f))
     }
 }
 

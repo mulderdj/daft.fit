@@ -59,6 +59,7 @@ actual fun NativeMapLibreRouteMap(
     coursePoints: List<RouteMapPoint>,
     partnerPosition: RouteMapPoint?,
     corridorM: Double?,
+    interactive: Boolean,
 ) {
     if (!desktopMapLibreAvailable) {
         CanvasRouteMapFallback(
@@ -73,6 +74,7 @@ actual fun NativeMapLibreRouteMap(
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
             corridorM = corridorM,
+            interactive = interactive,
         )
         return
     }
@@ -91,6 +93,7 @@ actual fun NativeMapLibreRouteMap(
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
             corridorM = corridorM,
+            interactive = interactive,
         )
         return
     }

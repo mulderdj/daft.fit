@@ -1,5 +1,10 @@
 package fit.daft.feature.analysis
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
+import fit.daft.ui.charts.hidesReadOut
+import fit.daft.ui.designsystem.DaftFullScreen
 import fit.daft.ui.designsystem.tone
 import kotlin.math.abs
 import androidx.compose.ui.text.font.FontWeight
@@ -20,8 +25,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -200,6 +203,7 @@ fun AnalysisContent(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg)
+            .hidesReadOut(cursorState)
             .verticalScroll(rememberScrollState())
             .daftPageInsets()
             .padding(if (isCompact) DaftThemeTokens.spacing.s3 else DaftThemeTokens.spacing.s4),
@@ -722,8 +726,8 @@ private fun TelemetrySection(
                 }
             }
             if (fullScreen) {
-                Dialog(onDismissRequest = { fullScreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                    Column(Modifier.fillMaxSize().background(colors.bg).padding(DaftThemeTokens.spacing.s2)) {
+                DaftFullScreen(onClose = { fullScreen = false }) {
+                    Column(Modifier.fillMaxSize().background(colors.bg).hidesReadOut(cursorState).windowInsetsPadding(WindowInsets.safeDrawing).padding(DaftThemeTokens.spacing.s2)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(state.summary?.name.orEmpty(), style = MaterialTheme.typography.titleMedium, color = colors.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             SeriesMenu(series, toggles, onIntent)

@@ -232,7 +232,7 @@ private fun NoteBody(controller: CirclesController, n: CircleNote, preferNativeM
                         preferNativeMap = preferNativeMap,
                     )
                     if (points.any { it.altitude != null && it.altitude != points.first().altitude }) {
-                        RouteProfileChart(line, RouteMetric.NONE, Modifier.fillMaxWidth().height(110.dp))
+                        RouteProfileChart(line, setOf(RouteMetric.ELEVATION), Modifier.fillMaxWidth(), height = 90.dp)
                     }
                 }
             }

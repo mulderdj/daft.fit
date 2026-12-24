@@ -32,6 +32,9 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.core.ktx)
+        }
         getByName("desktopTest").dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.junit)

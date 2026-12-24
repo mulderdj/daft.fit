@@ -139,7 +139,7 @@ internal fun SegmentProfile(line: List<LatLon>, heights: List<Int>, lengthM: Int
             },
         )
     }
-    RouteProfileChart(track, RouteMetric.NONE, Modifier.fillMaxWidth().semantics { contentDescription = label })
+    RouteProfileChart(track, setOf(RouteMetric.ELEVATION), Modifier.fillMaxWidth().semantics { contentDescription = label })
 }
 
 /** What a rider wants to know before joining: goal, medals, when, limits, the segment, the steps or the stages. */

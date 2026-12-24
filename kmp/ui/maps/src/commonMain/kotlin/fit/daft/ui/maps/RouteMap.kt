@@ -44,6 +44,8 @@ fun RouteMap(
     partnerPosition: RouteMapPoint? = null,
     /** Metres either side of [coursePoints] that still count: the course is drawn as a band that wide. */
     corridorM: Double? = null,
+    /** False on a page that scrolls: the map doesn't move, so a finger on it scrolls the page. */
+    interactive: Boolean = true,
 ) {
     val basemapSettings = LocalMapBasemap.current
     val basemap = remember(styleUri, basemapSettings, style) {
@@ -63,6 +65,7 @@ fun RouteMap(
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
             corridorM = corridorM,
+            interactive = interactive,
         )
     } else {
         CanvasRouteMapFallback(
@@ -77,6 +80,7 @@ fun RouteMap(
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
             corridorM = corridorM,
+            interactive = interactive,
         )
     }
 }

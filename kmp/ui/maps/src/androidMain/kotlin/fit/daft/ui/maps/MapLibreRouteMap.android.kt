@@ -1,5 +1,6 @@
 package fit.daft.ui.maps
 
+import org.maplibre.compose.map.GestureOptions
 import org.maplibre.compose.map.OrnamentOptions
 import org.maplibre.compose.map.MapOptions
 import androidx.compose.ui.BiasAlignment
@@ -52,6 +53,7 @@ actual fun NativeMapLibreRouteMap(
     coursePoints: List<RouteMapPoint>,
     partnerPosition: RouteMapPoint?,
     corridorM: Double?,
+    interactive: Boolean,
 ) {
     if (LocalInspectionMode.current) {
         CanvasRouteMapFallback(
@@ -66,6 +68,7 @@ actual fun NativeMapLibreRouteMap(
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
             corridorM = corridorM,
+            interactive = interactive,
         )
         return
     }
@@ -84,6 +87,7 @@ actual fun NativeMapLibreRouteMap(
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
             corridorM = corridorM,
+            interactive = interactive,
         )
         return
     }
@@ -142,7 +146,10 @@ actual fun NativeMapLibreRouteMap(
         cameraState = cameraState,
         onMapLoadFailed = { failed = true },
         // At the bottom between the logo and the info button: the colour and map-style pickers sit at the top.
-        options = MapOptions(ornamentOptions = OrnamentOptions(scaleBarAlignment = BiasAlignment(0.5f, 1f))),
+        options = MapOptions(
+            gestureOptions = if (interactive) GestureOptions.Standard else GestureOptions.AllDisabled,
+            ornamentOptions = OrnamentOptions(scaleBarAlignment = BiasAlignment(0.5f, 1f)),
+        ),
     ) {
         if (coursePoints.size >= 2) {
             val courseSource = rememberGeoJsonSource(data = GeoJsonData.JsonString(RouteGeoJson.routeLinesJson(coursePoints, Color(0xFF8C98A8))))
