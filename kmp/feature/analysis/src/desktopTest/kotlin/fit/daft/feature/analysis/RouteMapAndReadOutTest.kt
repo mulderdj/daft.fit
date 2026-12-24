@@ -111,4 +111,28 @@ class RouteMapAndReadOutTest {
         mainClock.advanceTimeBy(500)
         onAllNodesWithText("150 bpm").assertCountEquals(0)
     }
+
+    @Test
+    fun aRunShowsPaceOnTheChartAndTheMap() = runComposeUiTest {
+        val cursor = ChartCursorState()
+        val samples = List(600) { i -> RideAnalysisSample(heartRate = 150.0, speedMps = if (i < 300) 2.5 else 4.0, gapSpeedMps = 3.0, distanceM = i * 3.0) }
+        val run = RouteTrack(List(200) { i -> RouteTrackPoint(48.0 + i * 1e-4, 7.0, i * 10.0, speedMps = if (i < 100) 2.5 else 4.0, sampleIndex = i) }, isRun = true)
+        setContent {
+            DaftTheme {
+                Column(Modifier.size(390.dp, 700.dp)) {
+                    RouteMapPanel(run, RouteMapStyle.DARK, Modifier.fillMaxWidth().height(280.dp), preferNativeMap = false)
+                    Spacer(Modifier.height(100.dp))
+                    RideAnalysisChart(samples, 200.0, Modifier.height(250.dp).testTag("chart"), RideSeriesToggles(power = false, heartRate = true, speed = true, gap = true, elevation = false), cursorState = cursor, isRun = true)
+                }
+            }
+        }
+        onNodeWithTag("chart").performTouchInput { click(Offset(width * 0.75f, height / 2f)) }
+        mainClock.advanceTimeBy(500)
+        // the read-out, and the fast end of the map's colour scale
+        onAllNodesWithText("4:10 /km").assertCountEquals(2)
+        onNodeWithText("5:33 /km").assertExists()
+        // slowest first
+        onNodeWithContentDescription("6:40 – 4:10 /km").assertExists()
+        onAllNodesWithText("Speed").assertCountEquals(0)
+    }
 }

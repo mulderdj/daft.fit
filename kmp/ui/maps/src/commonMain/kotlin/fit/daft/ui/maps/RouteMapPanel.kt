@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import fit.daft.ui.charts.ChartCursorState
 import fit.daft.ui.designsystem.DaftChipSelect
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.DaftUnits
+import fit.daft.ui.designsystem.LocalDaftUnits
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
 
@@ -190,19 +192,22 @@ fun MetricLegend(track: RouteTrack, metric: RouteMetric, modifier: Modifier = Mo
         metric == RouteMetric.ELEVATION -> RouteRamps.ELEVATION.map { Color(it) }
         else -> RouteRamps.HEAT.map { Color(it) }
     }
-    val unit = if (metric.unit.isNotEmpty() && metric != RouteMetric.GRADE) " ${metric.unit}" else ""
+    val units = LocalDaftUnits.current
+    val unit = metric.suffix(units)
+    // the cold end first: for a pace that is the slowest
+    val (low, high) = (range.min to range.max).let { (a, b) -> if (metric == RouteMetric.PACE) b to a else a to b }
     val style = TextStyle(fontSize = 12.sp, color = colors.ink)
     Row(
         modifier
             .background(colors.surface.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
             .padding(horizontal = 7.dp, vertical = 3.dp)
-            .semantics { contentDescription = "${metric.format(range.min)} – ${metric.format(range.max)}$unit" },
+            .semantics { contentDescription = "${metric.format(low, units)} – ${metric.format(high, units)}$unit" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(metric.format(range.min), style = style)
+        Text(metric.format(low, units), style = style)
         Box(Modifier.width(72.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Brush.horizontalGradient(ramp)))
-        Text(metric.format(range.max) + unit, style = style)
+        Text(metric.format(high, units) + unit, style = style)
     }
 }
 
@@ -304,7 +309,7 @@ private fun seriesColor(metric: RouteMetric): Color {
     return when (metric) {
         RouteMetric.HEART_RATE -> Color(0xFFE5484D)
         RouteMetric.CADENCE -> Color(0xFFB38CFF)
-        RouteMetric.SPEED -> DaftThemeTokens.zones.zone2
+        RouteMetric.SPEED, RouteMetric.PACE -> DaftThemeTokens.zones.zone2
         RouteMetric.GRADE -> colors.warn
         RouteMetric.ELEVATION -> colors.muted
         else -> colors.accent
@@ -335,6 +340,7 @@ fun RouteProfileChart(
     val picked = options.filter { it in shown }
     val values = remember(track, picked) { picked.associateWith(track::values) }
     val lines = picked.filter { it != RouteMetric.ELEVATION }.map { SeriesLine(it, values.getValue(it), seriesColor(it)) }
+    val units = LocalDaftUnits.current
     var at by remember(track) { mutableStateOf<Int?>(null) }
     val label = daftString("rmap.chart")
     fun pick(x: Float, w: Float, pad: Float) {
@@ -352,8 +358,7 @@ fun RouteProfileChart(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(Modifier.size(7.dp).background(seriesColor(m), CircleShape))
                         val v = i?.let { values.getValue(m)[it] }
-                        val unit = if (m.unit.isNotEmpty() && m != RouteMetric.GRADE) " ${m.unit}" else ""
-                        Text(if (i == null) names.getValue(m) else v?.let { m.format(it) + unit } ?: "--", fontSize = 12.sp, color = if (i == null) colors.muted else colors.ink)
+                        Text(if (i == null) names.getValue(m) else v?.let { m.format(it, units) + m.suffix(units) } ?: "--", fontSize = 12.sp, color = if (i == null) colors.muted else colors.ink)
                     }
                 }
             }
@@ -369,7 +374,7 @@ fun RouteProfileChart(
                     ) { change, _ -> pick(change.position.x, size.width.toFloat(), PAD.toPx()) }
                 },
         ) {
-            drawProfile(track, values[RouteMetric.ELEVATION], lines, colors.muted, colors.ink, at, measurer)
+            drawProfile(track, values[RouteMetric.ELEVATION], lines, colors.muted, colors.ink, at, measurer, units)
         }
     }
 }
@@ -412,6 +417,7 @@ private fun DrawScope.drawProfile(
     ink: Color,
     at: Int?,
     measurer: TextMeasurer,
+    units: DaftUnits,
 ) {
     val n = track.points.size
     if (n < 2) return
@@ -452,19 +458,24 @@ private fun DrawScope.drawProfile(
     }
     // the other series, each on its own scale; the first one's on the right
     lines.forEachIndexed { k, l ->
-        val y = scale(l.values, 1.0) ?: return@forEachIndexed
+        // a pace has the faster end up, and steps walked at a stop stay at the foot instead of setting the scale
+        val pace = if (l.metric == RouteMetric.PACE) track.range(l.metric) else null
+        val vs = if (pace != null) l.values.map { it?.coerceIn(pace.min, pace.max) } else l.values
+        val up = scale(vs, if (pace != null) 10.0 else 1.0) ?: return@forEachIndexed
+        val y = { v: Double -> if (pace != null) t + (h - b) - up(v) else up(v) }
         val line = Path(); var pen = false
         for (i in 0 until n) {
-            val v = l.values[i]
+            val v = vs[i]
             if (v == null) { pen = false; continue }
             if (pen) line.lineTo(x(i), y(v)) else line.moveTo(x(i), y(v))
             pen = true
         }
         drawPath(line, l.color, style = Stroke(1.5.dp.toPx()))
         if (k == 0) {
-            val nums = l.values.filterNotNull()
-            text(l.metric.format(nums.max()), w - r + 6.dp.toPx(), t + 4.dp.toPx())
-            text(l.metric.format(nums.min()), w - r + 6.dp.toPx(), h - b - 4.dp.toPx())
+            val nums = vs.filterNotNull()
+            val (top, foot) = if (pace != null) nums.min() to nums.max() else nums.max() to nums.min()
+            text(l.metric.format(top, units), w - r + 6.dp.toPx(), t + 4.dp.toPx())
+            text(l.metric.format(foot, units), w - r + 6.dp.toPx(), h - b - 4.dp.toPx())
         }
     }
     // the distance along the foot

@@ -634,7 +634,7 @@ internal data class SeriesOption(val key: String, val label: String, val toggle:
 /** The series this ride has data for, in the Capacitor order (run: pace + GAP; ride: power, target, W'bal, speed), then HR, cadence, elevation, SmO2, core temp. */
 internal fun availableSeries(state: AnalysisUiState): List<SeriesOption> = buildList {
     if (state.isRun) {
-        add(SeriesOption("speed", "Pace/Speed", { it.copy(speed = !it.speed) }, { it.speed }))
+        add(SeriesOption("speed", "Pace", { it.copy(speed = !it.speed) }, { it.speed }))
         add(SeriesOption("gap", "GAP", { it.copy(gap = !it.gap) }, { it.gap }))
     } else {
         add(SeriesOption("power", "Power", { it.copy(power = !it.power) }, { it.power }))
@@ -663,7 +663,7 @@ internal fun SeriesMenu(
     val label = daftString("kmp.analysis.series", mapOf("n" to count, "total" to series.size))
     // Series names stay English on the option (tests, files) and are shown in the rider's language here.
     val seriesText = mapOf(
-        "Pace/Speed" to daftString("kmp.analysis.paceSpeed"),
+        "Pace" to daftString("analysis.pace"),
         "Power" to daftString("analysis.power"),
         "Target" to daftString("ride.target"),
         "W'bal" to daftString("kmp.ride.wBal"),
@@ -721,6 +721,7 @@ private fun TelemetrySection(
                         climbBands = state.climbBands,
                         xMode = state.chartX,
                         combined = state.chartCombined,
+                        isRun = state.isRun,
                         onPick = { onIntent(AnalysisIntent.TapChart(it)) },
                     )
                 }

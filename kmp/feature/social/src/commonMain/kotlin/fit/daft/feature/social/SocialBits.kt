@@ -1,5 +1,16 @@
 package fit.daft.feature.social
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import fit.daft.ui.designsystem.icons.DaftIcons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -83,6 +94,37 @@ internal fun SecondaryAction(text: String, modifier: Modifier = Modifier, enable
         onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
     ) { Text(text, color = if (enabled) colors.ink else colors.muted) }
 }
+
+/** A "New …" button of the circle feed: its full name, and a shorter one behind a plus. */
+internal class NewAction(val name: String, val short: String, val onClick: () -> Unit)
+
+/** The feed's "New …" buttons on one line: by their full names where those fit, else "+ Post", "+ Group ride". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NewActions(actions: List<NewAction>, modifier: Modifier = Modifier) {
+    val colors = DaftThemeTokens.colors
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    BoxWithConstraints(modifier) {
+        val names = with(LocalDensity.current) { actions.sumOf { measurer.measure(it.name, style, maxLines = 1).size.width }.toDp() }
+        val full = names + NEW_PAD * 2 * actions.size + 8.dp * (actions.size - 1) <= maxWidth
+        // More than one line only for text enlarged so far that the short names don't fit either.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            actions.forEach { a ->
+                FilledTonalButton(
+                    onClick = a.onClick,
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { if (!full) contentDescription = a.name },
+                    contentPadding = PaddingValues(horizontal = NEW_PAD),
+                ) {
+                    if (!full) Icon(DaftIcons.Add, contentDescription = null, tint = colors.ink, modifier = Modifier.padding(end = 4.dp).size(16.dp))
+                    Text(if (full) a.name else a.short, color = colors.ink, style = style, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private val NEW_PAD = 12.dp
 
 @Composable
 internal fun QuietAction(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {

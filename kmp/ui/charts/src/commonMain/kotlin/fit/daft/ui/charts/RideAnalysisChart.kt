@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.DaftUnits
+import fit.daft.ui.designsystem.LocalDaftUnits
 
 /** 1 Hz sample rendered in [RideAnalysisChart]. Null means missing sensor reading. */
 data class RideAnalysisSample(
@@ -108,7 +110,22 @@ private class ChartLine(
     val smooth: Boolean = false,
     val zoned: Boolean = false,
     val digits: Int = 0,
-)
+    /** For a pace: turns a speed (m/s) into what is drawn. It is smoothed as speed, so [raw] is kept as speed too. */
+    val fromSpeed: ((Double) -> Double?)? = null,
+) {
+    val isPace: Boolean get() = scale == PACE
+
+    /** The values to draw, averaged over [win] samples. */
+    fun drawn(win: Int): List<Double?> {
+        val v = if (smooth) ChartFrame.smooth(raw, win) else raw
+        return fromSpeed?.let { f -> v.map { it?.let(f) } } ?: v
+    }
+
+    fun at(i: Int): Double? = raw[i]?.let { v -> if (fromSpeed != null) fromSpeed.invoke(v) else v }
+    fun text(v: Double): String = if (isPace) "${ChartFrame.pace(v)} $unit" else "${ChartFrame.format(v, digits)} $unit"
+}
+
+private const val PACE = "pace"
 
 /**
  * The activity chart as in the Capacitor app (ride-chart.js): stacked panes (Power and Target on
@@ -129,6 +146,8 @@ fun RideAnalysisChart(
     climbBands: List<IntervalHighlightBand> = emptyList(),
     xMode: ChartXMode = ChartXMode.TIME,
     combined: Boolean = false,
+    /** A run: pace and GAP on top, faster up, in place of speed. */
+    isRun: Boolean = false,
     /** A tap on the chart, with the sample under it. */
     onPick: ((Int) -> Unit)? = null,
 ) {
@@ -140,12 +159,13 @@ fun RideAnalysisChart(
     val safeFtp = ftp.takeIf { it.isFinite() && it > 0.0 } ?: 250.0
     val names = ChartNames(
         power = daftString("analysis.power"), target = daftString("ride.target"), hr = daftString("analysis.heartRate"),
-        cadence = daftString("analysis.cadence"), speed = daftString("rc.speed"), elevation = daftString("analysis.elevation"),
+        cadence = daftString("analysis.cadence"), speed = daftString(if (isRun) "analysis.pace" else "rc.speed"), elevation = daftString("analysis.elevation"),
         wbal = daftString("rc.wbal"), coreTemp = daftString("kmp.analysis.coreTemp"), gap = daftString("analysis.gap"),
     )
     val avgLabel = daftString("rc.avgS", mapOf("n" to "{n}"))
     val pausedLabel = daftString("rc.paused")
-    val lines = remember(samples, toggles, names, colors) { chartLines(samples, toggles, names, colors) }
+    val units = LocalDaftUnits.current
+    val lines = remember(samples, toggles, names, colors, isRun, units) { chartLines(samples, toggles, names, colors, units.takeIf { isRun }) }
     val xs = remember(samples, xMode) { xValues(samples, xMode) }
     val n = samples.size
     val x0 = xs.firstOrNull() ?: 0.0
@@ -213,14 +233,19 @@ fun RideAnalysisChart(
     ) {
         val narrow = maxWidth < 600.dp
         val density = LocalDensity.current
-        val gutter = with(density) { (if (narrow) 26.dp else 32.dp).toPx() }
+        val gutter = with(density) { ((if (narrow) 26.dp else 32.dp) + if (lines.any { it.isPace }) 6.dp else 0.dp).toPx() }
         // the visible window, and the smoothing for it
         val pan = viewportState.panOffset
         val span = viewportState.visibleSpan
         val visStart = if (n == 0) 0 else (indexAtFrac(pan) - 1).coerceAtLeast(0)
         val visEnd = if (n == 0) 0 else (indexAtFrac(pan + span) + 2).coerceAtMost(n)
         val win = ChartFrame.smoothWindow((visEnd - visStart).toDouble())
-        val shown = remember(lines, win) { lines.associateWith { if (it.smooth) ChartFrame.smooth(it.raw, win) else it.raw } }
+        val shown = remember(lines, win) { lines.associateWith { it.drawn(win) } }
+        val slowEnd = remember(shown, visStart, visEnd) {
+            lines.filter { it.isPace }.associateWith { l ->
+                shown.getValue(l).subList(visStart, visEnd).filterNotNull().sorted().let { it.getOrNull(((it.size - 1) * 0.97).toInt()) }
+            }
+        }
         val panes: List<List<ChartLine>> = if (split) listOf(topLines, otherLines) else listOf(lines)
         val anyRight = panes.any { rightLineOf(it, split) != null }
         val rightG = if (anyRight) gutter else with(density) { 4.dp.toPx() }
@@ -261,28 +286,32 @@ fun RideAnalysisChart(
                     val vs = shown.getValue(l)
                     for (i in visStart until visEnd) { val v = vs[i] ?: continue; if (v < lo) lo = v; if (v > hi) hi = v }
                     if (lo > hi) continue
+                    // a few steps walked at a stop leave through the foot; the running keeps the height
+                    slowEnd[l]?.let { hi = it }
                     val prev = ranges[l.scale]
                     if (prev != null) { lo = minOf(lo, prev.first); hi = maxOf(hi, prev.second) }
                     ranges[l.scale] = lo to hi
                 }
                 val scaled = ranges.mapValues { (k, r) ->
                     if (k == "w") 0.0 to (maxOf(r.second, 1.0) * 1.05)
-                    else { val pad = maxOf((r.second - r.first) * 0.05, 0.5); (r.first - pad) to (r.second + pad) }
+                    else { val pad = maxOf((r.second - r.first) * 0.05, if (k == PACE) 5.0 else 0.5); (r.first - pad) to (r.second + pad) }
                 }
                 fun yOf(scale: String, v: Double): Float {
                     val (lo, hi) = scaled[scale] ?: return paneBottom
-                    return paneBottom - ((v - lo) / (hi - lo).coerceAtLeast(1e-9)).toFloat() * ph
+                    val up = ((v - lo) / (hi - lo).coerceAtLeast(1e-9)).toFloat()
+                    return if (scale == PACE) paneTop + up * ph else paneBottom - up * ph
                 }
                 val left = leftLineOf(pane)
                 val right = rightLineOf(pane, split)
                 // left axis with grid
                 left?.let { l ->
                     scaled[l.scale]?.let { (lo, hi) ->
-                        for (t in ChartFrame.ticks(lo, hi, if (ph < 120.dp.toPx()) 3 else 4)) {
+                        val target = if (ph < 120.dp.toPx()) 3 else 4
+                        for (t in if (l.isPace) ChartFrame.timeTicks(lo, hi, target) else ChartFrame.ticks(lo, hi, target)) {
                             val y = yOf(l.scale, t)
                             if (y < paneTop - 1 || y > paneBottom + 1) continue
                             drawLine(gridColor, Offset(leftG, y), Offset(leftG + plotW, y), 1f)
-                            with(ChartFrame) { label(measurer, ChartFrame.format(t, if (hi - lo < 5) 1 else 0), leftG - 4.dp.toPx(), y, colors.muted, if (narrow) 10f else 11f, align = 1) }
+                            with(ChartFrame) { label(measurer, if (l.isPace) ChartFrame.pace(t) else ChartFrame.format(t, if (hi - lo < 5) 1 else 0), leftG - 4.dp.toPx(), y, colors.muted, if (narrow) 10f else 11f, align = 1) }
                         }
                     }
                     with(ChartFrame) { label(measurer, "${l.label} (${l.unit})", leftG, top + titleH / 2f, colors.muted, 11f, align = -1) }
@@ -363,7 +392,7 @@ fun RideAnalysisChart(
         if (ci != null && ci in 0 until n && cursorState.readOut) {
             val plotWdp = maxWidth - with(density) { (leftG + rightG).toDp() }
             val cxDp = with(density) { leftG.toDp() } + plotWdp * viewportState.dataFractionToViewFraction(fracOf(ci))
-            val rows = lines.filter { it.raw[ci] != null }
+            val rows = lines.filter { it.at(ci) != null }
             val dist = samples[ci].distanceM
             val title = ChartFrame.exactClock(ci.toDouble()) + (dist?.let { " · ${ChartFrame.format(it / 1000.0, 1)} km" } ?: "")
             val avg = if (win > 1) avgLabel.replace("{n}", win.toString()) else null
@@ -397,7 +426,7 @@ fun RideAnalysisChart(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Box(Modifier.size(7.dp).background(l.color, CircleShape))
                                     Text(l.label, fontSize = 12.sp, color = colors.muted, maxLines = 1)
-                                    Text("${ChartFrame.format(l.raw[ci]!!, l.digits)} ${l.unit}", fontSize = 12.sp, color = colors.ink, maxLines = 1)
+                                    Text(l.text(l.at(ci)!!), fontSize = 12.sp, color = colors.ink, maxLines = 1)
                                 }
                             }
                         }
@@ -443,7 +472,7 @@ private data class ChartNames(
     val elevation: String, val wbal: String, val coreTemp: String, val gap: String,
 )
 
-private fun chartLines(samples: List<RideAnalysisSample>, t: RideSeriesToggles, n: ChartNames, c: fit.daft.ui.designsystem.DaftColorTokens): List<ChartLine> {
+private fun chartLines(samples: List<RideAnalysisSample>, t: RideSeriesToggles, n: ChartNames, c: fit.daft.ui.designsystem.DaftColorTokens, paceIn: DaftUnits?): List<ChartLine> {
     fun has(f: (RideAnalysisSample) -> Double?) = samples.count { f(it) != null } >= 2
     val out = ArrayList<ChartLine>()
     if (t.power && has { it.power }) out += ChartLine("power", n.power, "W", samples.map { it.power }, c.accent, top = true, scale = "w", width = 1.5f, smooth = true, zoned = true)
@@ -451,17 +480,20 @@ private fun chartLines(samples: List<RideAnalysisSample>, t: RideSeriesToggles, 
     if (t.heartRate && has { it.heartRate?.takeIf { v -> v > 0 } }) out += ChartLine("hr", n.hr, "bpm", samples.map { it.heartRate?.takeIf { v -> v > 0 } }, c.chartHr, top = false, scale = "bpm")
     if (t.cadence && has { it.cadence?.takeIf { v -> v > 0 } }) out += ChartLine("cadence", n.cadence, "rpm", samples.map { it.cadence?.takeIf { v -> v > 0 } }, c.chartCadence, top = false, scale = "rpm", width = 1f, smooth = true)
     if (t.wbal && has { it.wbalJ }) out += ChartLine("wbal", n.wbal, "kJ", samples.map { it.wbalJ?.div(1000.0) }, c.chartWbal, top = false, scale = "kj", digits = 1)
-    if (t.speed && has { it.speedMps }) out += ChartLine("speed", n.speed, "km/h", samples.map { it.speedMps?.times(3.6) }, Color(0xFF4C9AFF), top = false, scale = "kmh", width = 1f, smooth = true, digits = 1)
-    if (t.gap && has { it.gapSpeedMps }) out += ChartLine("gap", n.gap, "km/h", samples.map { it.gapSpeedMps?.times(3.6) }, c.muted, top = false, scale = "kmh", width = 1f, dashed = true, smooth = true, digits = 1)
+    if (paceIn != null) {
+        val pace = { mps: Double -> ChartFrame.paceOf(mps)?.let(paceIn::ofSecPerKm) }
+        if (t.speed && has { it.speedMps }) out += ChartLine("speed", n.speed, paceIn.pace, samples.map { it.speedMps }, c.accent, top = true, scale = PACE, smooth = true, fromSpeed = pace)
+        if (t.gap && has { it.gapSpeedMps }) out += ChartLine("gap", n.gap, paceIn.pace, samples.map { it.gapSpeedMps }, c.muted, top = true, scale = PACE, width = 1f, dashed = true, smooth = true, fromSpeed = pace)
+    } else if (t.speed && has { it.speedMps }) out += ChartLine("speed", n.speed, "km/h", samples.map { it.speedMps?.times(3.6) }, Color(0xFF4C9AFF), top = false, scale = "kmh", width = 1f, smooth = true, digits = 1)
     if (t.smo2 && has { it.smo2Pct }) out += ChartLine("smo2", "SmO2", "%", samples.map { it.smo2Pct }, c.goodFill, top = false, scale = "pct", width = 1.25f, smooth = true)
     if (t.coreTemp && has { it.coreTempC }) out += ChartLine("core", n.coreTemp, "°C", samples.map { it.coreTempC }, c.warnFill, top = false, scale = "degc", width = 1.25f, digits = 1)
     if (t.elevation && has { it.elevationM }) out += ChartLine("alt", n.elevation, "m", samples.map { it.elevationM }, c.muted, top = false, scale = "m", width = 1f, fill = true)
     return out
 }
 
-/** Left scale of a pane: power, else heart rate, else its first line. */
+/** Left scale of a pane: pace, else power, else heart rate, else its first line. */
 private fun leftLineOf(pane: List<ChartLine>): ChartLine? =
-    pane.firstOrNull { it.scale == "w" } ?: pane.firstOrNull { it.scale == "bpm" } ?: pane.firstOrNull()
+    pane.firstOrNull { it.isPace } ?: pane.firstOrNull { it.scale == "w" } ?: pane.firstOrNull { it.scale == "bpm" } ?: pane.firstOrNull()
 
 /** Right scale: heart rate beside power in one pane; W′bal (kJ) in the lower pane. */
 private fun rightLineOf(pane: List<ChartLine>, split: Boolean): ChartLine? {

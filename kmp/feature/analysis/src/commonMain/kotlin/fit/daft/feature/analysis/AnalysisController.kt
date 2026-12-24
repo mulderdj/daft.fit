@@ -462,7 +462,7 @@ class AnalysisController(
 
         val routePoints = buildRoutePoints(samples, ftp, isRun)
         val hasGps = routePoints.size >= 2
-        val routeTrack = if (hasGps) buildRouteTrack(samples, ftp, isRun) else null
+        val routeTrack = if (hasGps) buildRouteTrack(samples, ftp, isRun, runAnalysis?.series?.speed) else null
         val elevations = samples.map { it.altitude }
         val hasSmo2 = samples.any { it.smo2 != null }
         val hasCoreTemp = samples.any { it.coreTemperature != null }
@@ -1074,15 +1074,15 @@ class AnalysisController(
     }
 
     /** The GPS track with what was measured at each point, for the Route map's colouring and zoom view. */
-    private fun buildRouteTrack(samples: List<RideSample>, ftp: Double, isRun: Boolean): RouteTrack {
+    private fun buildRouteTrack(samples: List<RideSample>, ftp: Double, isRun: Boolean, runSpeed: List<Double?>?): RouteTrack {
         val pts = ArrayList<RouteTrackPoint>()
         samples.forEachIndexed { i, s ->
             val lat = s.lat ?: return@forEachIndexed
             val lon = s.lon ?: return@forEachIndexed
             if (!lat.isFinite() || !lon.isFinite()) return@forEachIndexed
-            pts.add(RouteTrackPoint(lat, lon, s.distance, s.altitude, if (isRun) null else s.power, s.heartRate, s.speed, s.cadence, sampleIndex = i))
+            pts.add(RouteTrackPoint(lat, lon, s.distance, s.altitude, if (isRun) null else s.power, s.heartRate, runSpeed?.getOrNull(i) ?: s.speed, s.cadence, sampleIndex = i))
         }
-        return RouteTrack(pts, ftp.takeIf { it > 0 && !isRun })
+        return RouteTrack(pts, ftp.takeIf { it > 0 && !isRun }, isRun)
     }
 
     private fun buildRoutePoints(samples: List<RideSample>, ftp: Double, isRun: Boolean): List<RouteMapPoint> {

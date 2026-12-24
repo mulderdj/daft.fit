@@ -1,6 +1,8 @@
 package fit.daft.ui.maps
 
+import fit.daft.ui.charts.ChartFrame
 import fit.daft.ui.charts.ChartMath
+import fit.daft.ui.designsystem.DaftUnits
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
@@ -17,16 +19,26 @@ enum class RouteMetric(val id: String, val unit: String, val labelKey: String) {
     POWER("power", "W", "analysis.power"),
     HEART_RATE("heartRate", "bpm", "analysis.heartRate"),
     SPEED("speed", "km/h", "rc.speed"),
+    /** Seconds per km: a run has this in place of speed. Lower is faster. */
+    PACE("pace", "/km", "analysis.pace"),
     GRADE("grade", "%", "rmap.grade"),
     ELEVATION("elevation", "m", "analysis.elevation"),
     CADENCE("cadence", "rpm", "analysis.cadence"),
     NONE("none", "", "rmap.solid"),
     ;
 
-    /** A legend or scale value: whole numbers, grade signed with %. */
-    fun format(v: Double): String = when (this) {
+    /** A legend or scale value: whole numbers, a pace as m:ss in the rider's units, grade signed with %. */
+    fun format(v: Double, units: DaftUnits = DaftUnits.METRIC): String = when (this) {
+        PACE -> ChartFrame.pace(units.ofSecPerKm(v))
         GRADE -> "${if (v > 0) "+" else ""}${v.roundToInt()}%"
         else -> "${v.roundToInt()}"
+    }
+
+    /** What follows a value, with its space; "" for grade, which has its % already. */
+    fun suffix(units: DaftUnits): String = when (this) {
+        PACE -> " ${units.pace}"
+        GRADE, NONE -> ""
+        else -> " $unit"
     }
 
     companion object {
@@ -74,7 +86,7 @@ data class MetricRange(val min: Double, val max: Double)
  * An activity's GPS track with its measurements: the cumulative distance, the grade, each metric's
  * values and robust range, and the trace coloured by a metric (route-map.js).
  */
-class RouteTrack(val points: List<RouteTrackPoint>, val ftp: Double? = null) {
+class RouteTrack(val points: List<RouteTrackPoint>, val ftp: Double? = null, val isRun: Boolean = false) {
     /** Metres along the route at each point (recorded distance when it rises, else great-circle). */
     val distance: DoubleArray = DoubleArray(points.size).also { d ->
         for (i in 1 until points.size) {
@@ -103,7 +115,8 @@ class RouteTrack(val points: List<RouteTrackPoint>, val ftp: Double? = null) {
     fun values(metric: RouteMetric): List<Double?> = when (metric) {
         RouteMetric.POWER -> points.map { it.power?.takeIf { v -> v.isFinite() } }
         RouteMetric.HEART_RATE -> points.map { it.heartRate?.takeIf { v -> v.isFinite() && v > 0 } }
-        RouteMetric.SPEED -> points.map { it.speedMps?.takeIf { v -> v.isFinite() && v >= 0 }?.times(3.6) }
+        RouteMetric.SPEED -> if (isRun) points.map { null } else points.map { it.speedMps?.takeIf { v -> v.isFinite() && v >= 0 }?.times(3.6) }
+        RouteMetric.PACE -> if (isRun) points.map { ChartFrame.paceOf(it.speedMps) } else points.map { null }
         RouteMetric.GRADE -> grades
         RouteMetric.ELEVATION -> points.map { it.altitudeM?.takeIf { v -> v.isFinite() } }
         RouteMetric.CADENCE -> points.map { it.cadence?.takeIf { v -> v.isFinite() && v > 0 } }
@@ -140,7 +153,8 @@ class RouteTrack(val points: List<RouteTrackPoint>, val ftp: Double? = null) {
         if (metric == RouteMetric.GRADE) return RouteRamps.sample(RouteRamps.GRADE, (v.coerceIn(-12.0, 12.0) + 12.0) / 24.0)
         val r = range ?: return null
         // In steps too small to see, so neighbouring points share a colour and the map gets fewer, longer pieces.
-        val t = ((v - r.min) / maxOf(1e-6, r.max - r.min) * COLOR_STEPS).roundToInt() / COLOR_STEPS
+        val up = (v - r.min) / maxOf(1e-6, r.max - r.min)
+        val t = ((if (metric == RouteMetric.PACE) 1 - up else up) * COLOR_STEPS).roundToInt() / COLOR_STEPS
         return RouteRamps.sample(if (metric == RouteMetric.ELEVATION) RouteRamps.ELEVATION else RouteRamps.HEAT, t)
     }
 
