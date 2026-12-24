@@ -2,11 +2,11 @@
 
 An AI app on your computer (Claude Code, Gemini CLI, LM Studio) can read your training in DAFT.fit and, if you allow it, plan workouts. DAFT.fit does the calculating and the checking; the AI explains and proposes. It needs no account and no AI key in DAFT.fit.
 
-**You need** the DAFT.fit desktop app, open, with your data on this computer, and [Node.js](https://nodejs.org) 20 or newer.
+**You need** the DAFT.fit desktop app (0.3 or newer), open, with your data on this computer, and [Node.js](https://nodejs.org) 20 or newer.
 
 ## 1. Create a key
 
-In the desktop app: **Account**, **AI access**. Give the key a name and choose what it may do:
+In the desktop app: **Settings**, **Connectors**, **AI Access**. Give the key a name and choose what it may do:
 
 | Allow | The AI can |
 | --- | --- |
@@ -25,17 +25,18 @@ No key can delete or change rides, your FTP, settings or connections, or read yo
 
 The desktop app puts the MCP server in its data folder when you create a key:
 
-| | File |
-| --- | --- |
-| Linux | `~/.config/DAFT.fit/ai/daft-mcp.mjs` |
-| Windows | `%APPDATA%\DAFT.fit\ai\daft-mcp.mjs` |
+| | Data folder | File in it |
+| --- | --- | --- |
+| Linux | `~/.local/share/daft-fit` | `ai/daft-mcp.mjs` |
+| Windows | `%APPDATA%\DAFT.fit` | `ai\daft-mcp.mjs` |
+| macOS | `~/Library/Application Support/DAFT.fit` | `ai/daft-mcp.mjs` |
 
-Write the path in full in the settings below. From a checkout of this repository, `server/mcp/index.mjs` works too (after `npm install`).
+The app shows the finished command with your key when you create one. `DAFT_DATA_DIR` is the data folder. Write both paths in full in the settings below. This was tried on Linux only. From a checkout of this repository, `server/mcp/index.mjs` works too (after `npm install`).
 
 **Claude Code**
 
 ```sh
-claude mcp add daft-fit -e DAFT_MCP_TOKEN=dft_your_key -- node /home/you/.config/DAFT.fit/ai/daft-mcp.mjs
+claude mcp add daft-fit -e DAFT_MCP_TOKEN=dft_your_key -e DAFT_DATA_DIR=/home/you/.local/share/daft-fit -- node /home/you/.local/share/daft-fit/ai/daft-mcp.mjs
 ```
 
 **Gemini CLI** (`~/.gemini/settings.json`) and **LM Studio** (`mcp.json`)
@@ -45,14 +46,14 @@ claude mcp add daft-fit -e DAFT_MCP_TOKEN=dft_your_key -- node /home/you/.config
   "mcpServers": {
     "daft-fit": {
       "command": "node",
-      "args": ["/home/you/.config/DAFT.fit/ai/daft-mcp.mjs"],
-      "env": { "DAFT_MCP_TOKEN": "dft_your_key" }
+      "args": ["/home/you/.local/share/daft-fit/ai/daft-mcp.mjs"],
+      "env": { "DAFT_MCP_TOKEN": "dft_your_key", "DAFT_DATA_DIR": "/home/you/.local/share/daft-fit" }
     }
   }
 }
 ```
 
-The AI app keeps the key in its own settings file, so don't share or commit that file. `DAFT_DATA_DIR` is only needed when the desktop app uses another data folder.
+The AI app keeps the key in its own settings file, so don't share or commit that file.
 
 Web versions of AI apps can't connect: the server works only on this computer.
 
@@ -109,7 +110,7 @@ Removing a workout is not checked against the training rules. These rules catch 
 
 | Message | Do |
 | --- | --- |
-| DAFT.fit is not open on this computer, or it has no AI access key | Open the desktop app and look at **Account**, **AI access** |
+| DAFT.fit is not open on this computer, or it has no AI access key | Open the desktop app and look at **Settings**, **Connectors**, **AI Access** |
 | This key may not read health data, may not change the plan, or may not write notes | Create a key that may |
 | Another rider is open | Switch to the key's rider in the app |
 | The file of a ride is not on this computer | Only the summary is known here |
