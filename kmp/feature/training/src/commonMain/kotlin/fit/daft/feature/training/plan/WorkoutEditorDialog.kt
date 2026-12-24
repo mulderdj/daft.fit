@@ -12,9 +12,7 @@ import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,10 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,7 +79,6 @@ fun WorkoutEditorDialog(
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
 
     var meta by remember(initialWorkout) { mutableStateOf(initialWorkout.meta) }
     var nextId by remember(initialWorkout) { mutableIntStateOf(0) }
@@ -133,7 +130,7 @@ fun WorkoutEditorDialog(
                 trailing = {
                     Text(
                         "${TrainingConverters.formatDuration(seconds)} · ${tss.roundToInt()} TSS",
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.muted,
                     )
                 },
@@ -160,24 +157,20 @@ fun WorkoutEditorDialog(
             }
             for (state in rows) key(state.id) { EditorRowFields(state) }
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = {
                         // Copies of the selected rows, else a new one.
                         val copies = rows.filter { it.selected }.map { it.row }.ifEmpty { listOf(EditorRow()) }
                         rows.forEach { it.selected = false }
                         copies.forEach { rows.add(RowState(nextId++, it)) }
                     },
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(DaftIcons.Add, contentDescription = daftString("workouts.addInterval"), tint = colors.ink, modifier = Modifier.size(18.dp))
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { rows.removeAt(rows.lastIndex) },
                     enabled = rows.isNotEmpty(),
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(DaftIcons.Remove, contentDescription = daftString("workouts.removeLastInterval"), tint = colors.ink, modifier = Modifier.size(18.dp))
@@ -246,7 +239,7 @@ private fun CellField(value: String, label: String, modifier: Modifier, onInput:
             onInput(it)
         },
         singleLine = true,
-        textStyle = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont).copy(color = colors.ink, textAlign = TextAlign.Center),
+        textStyle = DaftNumericStyles.value(DaftThemeTokens.labelFont).copy(color = colors.ink, textAlign = TextAlign.Center),
         cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(keyboardType = if (':' in value) KeyboardType.Text else KeyboardType.Decimal),
         modifier = modifier
@@ -255,7 +248,7 @@ private fun CellField(value: String, label: String, modifier: Modifier, onInput:
             .onFocusChanged { if (it.isFocused) typing = value.trimEnd('%').takeIf { v -> v != "-" }.orEmpty() else typing = null },
         decorationBox = { inner ->
             Box(
-                Modifier.padding(vertical = 4.dp).fillMaxWidth().height(40.dp).background(colors.surface2, shape).border(1.dp, colors.borderControl, shape).padding(horizontal = 2.dp),
+                Modifier.padding(vertical = 4.dp).fillMaxWidth().height(40.dp).background(colors.surface2, shape).padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
             ) { inner() }
         },

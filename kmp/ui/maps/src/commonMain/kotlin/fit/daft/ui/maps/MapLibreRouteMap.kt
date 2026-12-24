@@ -24,6 +24,7 @@ expect fun NativeMapLibreRouteMap(
     coursePoints: List<RouteMapPoint>,
     partnerPosition: RouteMapPoint?,
     corridorM: Double?,
+    interactive: Boolean,
 )
 
 expect fun isNativeMapLibreSupported(): Boolean

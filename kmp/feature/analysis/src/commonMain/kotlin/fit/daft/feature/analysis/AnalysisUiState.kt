@@ -3,6 +3,7 @@ package fit.daft.feature.analysis
 import fit.daft.training.analysis.Insights
 import fit.daft.training.analysis.RideAnalysis
 import fit.daft.training.analysis.RunAnalysis
+import fit.daft.training.history.RunPower
 import fit.daft.training.analysis.RunInsights
 import fit.daft.training.analysis.RunIntervals
 import fit.daft.training.fit.CropRide
@@ -95,6 +96,8 @@ data class AnalysisUiState(
     val weightKg: Double = 75.0,
     val rideAnalysis: RideAnalysis.RideAnalysisResult? = null,
     val runAnalysis: RunAnalysis.RunAnalysisResult? = null,
+    /** What the run's power zones are measured against; null when it isn't known. */
+    val runPowerThreshold: RunPower.Threshold? = null,
     val runRepSets: List<RunIntervals.RepSet> = emptyList(),
     val runPaceCurve: List<RunInsights.PaceCurvePoint> = emptyList(),
     val runDynamicsByGrade: List<RunInsights.GradeDynamicsBucket> = emptyList(),

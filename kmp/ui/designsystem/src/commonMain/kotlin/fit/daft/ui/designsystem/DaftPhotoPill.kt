@@ -2,7 +2,6 @@ package fit.daft.ui.designsystem
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -26,7 +25,7 @@ import androidx.compose.ui.unit.sp
 /**
  * The rider's photo pill: a square with their photo, or the first letter of their name. It sits at the top
  * left of every page (in the ride header on Ride) and opens You, as in the Capacitor app. The tile
- * is 32dp inside a 48dp touch box.
+ * is 36dp inside a 48dp touch box.
  */
 @Composable
 fun DaftPhotoPill(
@@ -34,10 +33,10 @@ fun DaftPhotoPill(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 32.dp,
+    size: Dp = 36.dp,
     photo: ImageBitmap? = null,
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .size(48.dp)
@@ -55,15 +54,13 @@ fun DaftPhotoPill(
 
 /** A square rider photo, or the first letter of their name while there is none. */
 @Composable
-fun DaftPhoto(name: String, photo: ImageBitmap?, size: Dp, modifier: Modifier = Modifier) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(6.dp)
+fun DaftPhoto(name: String, photo: ImageBitmap?, size: Dp, modifier: Modifier = Modifier, tone: DaftTone = DaftThemeTokens.colors.let { it.tone(it.accent) }) {
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(colors.surface2)
-            .border(1.dp, colors.line, shape),
+            .background(tone.container),
         contentAlignment = Alignment.Center,
     ) {
         if (photo != null) {
@@ -71,7 +68,7 @@ fun DaftPhoto(name: String, photo: ImageBitmap?, size: Dp, modifier: Modifier = 
         } else {
             Text(
                 text = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                color = colors.ink,
+                color = tone.content,
                 fontWeight = FontWeight.Bold,
                 fontSize = (size.value * 0.5f).sp,
             )

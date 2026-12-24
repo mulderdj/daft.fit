@@ -1,8 +1,5 @@
 package fit.daft.feature.settings
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import fit.daft.ui.designsystem.DaftChipSelect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -246,11 +244,9 @@ private fun GarminHistoryBlock(status: ConnectorUiStatus, onIntent: (SettingsInt
                 labelOf = { labels.getValue(it) },
                 contentDescription = daftString("connectors.historyLabel"),
             )
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { onIntent(SettingsIntent.GetGarminHistory(range)) },
                 enabled = !status.syncing,
-                shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
-                border = BorderStroke(1.dp, colors.borderControl),
             ) { Text(daftString("connectors.historyGet"), color = colors.ink) }
         }
         val health = h.healthOldest

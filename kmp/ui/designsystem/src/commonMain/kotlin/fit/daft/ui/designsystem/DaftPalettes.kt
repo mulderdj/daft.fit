@@ -18,7 +18,9 @@ enum class DaftPalette(val id: String, val label: String) {
     ;
 
     /** The palette's colours; [MATERIAL] has none of its own (they come from the seed). */
-    fun tokens(dark: Boolean, outdoor: Boolean): DaftColorTokens = when (this) {
+    fun tokens(dark: Boolean, outdoor: Boolean): DaftColorTokens = colours(dark, outdoor).forTonalSurfaces(outdoor)
+
+    private fun colours(dark: Boolean, outdoor: Boolean): DaftColorTokens = when (this) {
         DEFAULT, MATERIAL -> pick(dark, outdoor, DaftDefaultPalettes.Dark, DaftDefaultPalettes.Light, DaftDefaultPalettes.Outdoor)
         SLATE -> pick(dark, outdoor, Colours.SLATE_DARK, Colours.SLATE_LIGHT, Colours.SLATE_OUTDOOR)
         ABRICOT -> pick(dark, outdoor, Colours.ABRICOT_DARK, Colours.ABRICOT_LIGHT, Colours.ABRICOT_OUTDOOR)

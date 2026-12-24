@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -224,7 +223,6 @@ private fun EditorTileRow(
             .fillMaxWidth()
             .clip(shape)
             .background(colors.surface2, shape)
-            .border(1.dp, colors.line, shape)
             .padding(start = DaftThemeTokens.spacing.s2, bottom = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

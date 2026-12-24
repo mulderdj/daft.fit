@@ -1,15 +1,17 @@
 package fit.daft.feature.training.progress
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import kotlin.math.abs
 import fit.daft.ui.designsystem.icons.DaftIcons
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import fit.daft.ui.designsystem.i18n.daftString
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,9 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.OnBack
 import kotlin.math.roundToInt
@@ -73,7 +74,6 @@ fun ProgressScreen(
     val colors = DaftThemeTokens.colors
     val zones = DaftThemeTokens.zones
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val formCursor = rememberChartCursorState()
     val healthCursor = rememberChartCursorState()
     val formDays = remember(state.pmcPoints) { state.pmcPoints.map { it.day } }
@@ -88,6 +88,7 @@ fun ProgressScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg)
+            .daftPageInsets()
             .padding(spacing.s3),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
@@ -108,12 +109,10 @@ fun ProgressScreen(
             if (layout != null) IconButton(onClick = { editing = !editing }) {
                 Icon(DaftIcons.Dashboard, daftString("layout.editLayout"), tint = if (editing) colors.accent else colors.ink)
             }
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { onIntent(ProgressIntent.OpenWellnessDialog) },
-                shape = shape,
-                border = BorderStroke(1.dp, colors.borderControl),
             ) {
-                Text(daftString("kmp.training.logWellness"), color = colors.ink)
+                Text(daftString("kmp.training.logWellness"), color = colors.ink, textAlign = TextAlign.Center, maxLines = 2, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize))
             }
             }
         }
@@ -250,11 +249,15 @@ private fun FormCard(state: ProgressUiState, cursor: ChartCursorState, onIntent:
     val colors = DaftThemeTokens.colors
     DaftCard {
         CardHead(daftString("training.form"), state.range) { onIntent(ProgressIntent.SetRange(it)) }
-        FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Fact(daftString("training.fitness"), "${state.currentCtl.roundToInt()}")
-            Fact(daftString("training.fatigue"), "${state.currentAtl.roundToInt()}")
-            Fact(daftString("training.form"), Load.signed(state.currentTsb), if (state.formLabel.isBlank()) null else daftString(Load.formLabelKey(state.currentTsb)))
-        }
+        FactTiles(
+            listOf(
+                Fact(daftString("training.fitness"), "${state.currentCtl.roundToInt()}", dot = colors.accentFill),
+                Fact(daftString("training.fatigue"), "${state.currentAtl.roundToInt()}", dot = colors.dangerFill),
+                Fact(daftString("training.form"), Load.signed(state.currentTsb), if (state.formLabel.isBlank()) null else daftString(Load.formLabelKey(state.currentTsb)), dot = if (state.currentTsb >= 0) colors.goodFill else colors.warnFill),
+            ),
+            Modifier.padding(vertical = 8.dp),
+            minWidth = 88.dp,
+        )
         PmcChart(points = state.pmcPoints, cursorState = cursor, modifier = Modifier.fillMaxWidth().height(180.dp))
         Text(daftString("kmp.progress.formNote"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted)
         FormOutlook(state, onOpenDay)
@@ -277,25 +280,26 @@ private fun HealthCard(state: ProgressUiState, cursor: ChartCursorState, onInten
                     "rest" -> Text(daftString("training.rest"), style = MaterialTheme.typography.labelMedium, color = colors.danger)
                 }
             }
-            FlowRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val facts = buildList {
                 night.hrv?.let {
                     val note = if (night.hrvState != null) {
                         "${daftString("hc.${night.hrvState}")} (${night.hrvLow?.roundToInt()}–${night.hrvHigh?.roundToInt()})"
                     } else daftString("hc.rangeAfter")
-                    Fact(daftString("training.hrv"), "${it.roundToInt()} ms", note)
+                    add(Fact(daftString("training.hrv"), "${it.roundToInt()} ms", note, warn = night.hrvState == "below"))
                 }
                 night.restingHr?.let {
-                    Fact(daftString("training.restingHr"), "${it.roundToInt()} bpm", night.restingDiff?.let { d ->
+                    add(Fact(daftString("training.restingHr"), "${it.roundToInt()} bpm", night.restingDiff?.let { d ->
                         val n = d.roundToInt()
                         "${if (n > 0) "+" else if (n < 0) "−" else "±"}${abs(n)} ${daftString("hc.vs30")}"
-                    })
+                    }))
                 }
                 night.sleepSeconds?.let { s ->
                     val min = (s / 60).roundToInt()
-                    Fact(daftString("training.sleep"), "${min / 60}:${(min % 60).toString().padStart(2, '0')}", night.sleepScore?.let { daftString("hc.score", mapOf("n" to it.roundToInt())) })
+                    add(Fact(daftString("training.sleep"), "${min / 60}:${(min % 60).toString().padStart(2, '0')}", night.sleepScore?.let { daftString("hc.score", mapOf("n" to it.roundToInt())) }))
                 }
-                night.bodyBattery?.let { Fact(daftString("training.bodyBattery"), "${it.roundToInt()}") }
+                night.bodyBattery?.let { add(Fact(daftString("training.bodyBattery"), "${it.roundToInt()}")) }
             }
+            FactTiles(facts, Modifier.padding(vertical = 8.dp))
         }
         HealthTrendPanel(points = state.healthPoints, cursorState = cursor, smoothDays = state.healthSmoothDays)
     }

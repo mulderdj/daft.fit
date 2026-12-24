@@ -31,6 +31,18 @@ import fit.daft.ui.designsystem.DaftTheme
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import org.junit.Assert.assertEquals
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import fit.daft.feature.training.progress.Fact
+import fit.daft.feature.training.progress.FactTiles
+import java.io.File
+import org.jetbrains.skia.EncodedImageFormat
+import org.junit.Assert.assertTrue
+import fit.daft.ui.designsystem.i18n.DaftLocale
 import org.junit.Test
 
 class TrainingRenderSmokeTest {
@@ -193,6 +205,34 @@ class TrainingRenderSmokeTest {
                 windowSizeClass = DaftWindowSizeClass.EXPANDED,
                 onIntent = {},
             )
+        }
+    }
+
+    /** Health's four tiles go two by two on a phone, each as high as its text needs. */
+    @Test
+    fun progressTilesFitTheirText() {
+        val night = sampleProgressState.night!!.copy(hrv = 29.0, hrvState = "below", hrvLow = 31.0, hrvHigh = 43.0)
+        for (locale in listOf(DaftLocale.EN, DaftLocale.FR)) {
+            var size = IntSize.Zero
+            val scene = ImageComposeScene(width = 411, height = 5200) {
+                DaftTheme(mode = DaftThemeMode.LIGHT, locale = locale) {
+                    Column {
+                        FactTiles(
+                            listOf(Fact("HRV", "29 ms", "below your normal range (31–43)", warn = true), Fact("Resting HR", "59 bpm", "±0 vs 30 days"), Fact("Sleep", "7:12", "score 81"), Fact("Body Battery", "74")),
+                            Modifier.width(347.dp).onSizeChanged { size = it },
+                        )
+                        ProgressScreen(sampleProgressState.copy(night = night), DaftWindowSizeClass.COMPACT, {})
+                    }
+                }
+            }
+            try {
+                repeat(5) { scene.render(nanoTime = it * 16_000_000L) }
+                val image = scene.render(nanoTime = 1_000_000_000L)
+                File("build/progress-tiles-${locale.name.lowercase()}.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                assertTrue("two rows of tiles, not $size", size.height in 120..190)
+            } finally {
+                scene.close()
+            }
         }
     }
 }

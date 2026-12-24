@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -85,7 +84,6 @@ fun SpinDownDialog(
                 OutlinedButton(
                     onClick = onCancel,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
                     border = BorderStroke(1.dp, colors.danger),
                 ) {
                     Text(daftString("kmp.devices.cancelCalibration"), color = colors.danger)

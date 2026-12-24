@@ -2,7 +2,6 @@ package fit.daft.feature.devices
 
 import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +24,10 @@ import androidx.compose.ui.unit.dp
 import fit.daft.hardware.ble.ConnectionStatus
 import fit.daft.hardware.ble.SensorRole
 import fit.daft.ui.designsystem.DaftNumericStyles
+import androidx.compose.foundation.layout.heightIn
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.DaftTone
+import fit.daft.ui.designsystem.tone
 import fit.daft.ui.designsystem.icons.DaftIcons
 
 /**
@@ -67,17 +69,11 @@ fun SensorStatusPillBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (roleState in visible) {
-            val borderColor = when {
-                roleState.isDroppedOut -> colors.danger
-                roleState.status == ConnectionStatus.CONNECTED -> colors.good
-                roleState.status == ConnectionStatus.CONNECTING -> colors.warn
-                else -> colors.line
-            }
-            val iconTint = when {
-                roleState.isDroppedOut -> colors.danger
-                roleState.status == ConnectionStatus.CONNECTED -> colors.good
-                roleState.status == ConnectionStatus.CONNECTING -> colors.warn
-                else -> colors.muted
+            val tone = when {
+                roleState.isDroppedOut -> colors.tone(colors.danger)
+                roleState.status == ConnectionStatus.CONNECTED -> colors.tone(colors.good)
+                roleState.status == ConnectionStatus.CONNECTING -> colors.tone(colors.warn)
+                else -> DaftTone(colors.surface2, colors.muted)
             }
             val text = buildString {
                 append(roleShortLabel(roleState.role))
@@ -93,22 +89,22 @@ fun SensorStatusPillBar(
             Row(
                 modifier = Modifier
                     .clip(shape)
-                    .background(colors.surface2, shape)
-                    .border(1.dp, borderColor, shape)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .background(tone.container, shape)
+                    .heightIn(min = 32.dp)
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
                     imageVector = roleIcon(roleState.role),
                     contentDescription = roleDisplayName(roleState.role),
-                    tint = iconTint,
-                    modifier = Modifier.size(14.dp),
+                    tint = tone.content,
+                    modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = text,
-                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
-                    color = if (roleState.isDroppedOut) colors.danger else colors.ink,
+                    style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
+                    color = tone.content,
                     maxLines = 1,
                 )
             }

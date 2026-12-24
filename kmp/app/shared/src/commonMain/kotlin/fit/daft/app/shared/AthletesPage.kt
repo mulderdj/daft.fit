@@ -94,7 +94,6 @@ internal fun AthletesPanel(doc: RiderRegistryDoc, message: String?, actions: Rid
                 Button(
                     onClick = add,
                     enabled = newName.isNotBlank(),
-                    shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) { Text(daftString("rider.addAthlete")) }
             }

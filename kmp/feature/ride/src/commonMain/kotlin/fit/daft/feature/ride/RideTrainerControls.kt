@@ -1,7 +1,6 @@
 package fit.daft.feature.ride
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,13 +42,12 @@ internal fun RideTrainerTile(state: RideUiState, onIntent: (RideIntent) -> Unit,
     Column(
         modifier = modifier
             .background(colors.surface, shape)
-            .border(1.dp, colors.line, shape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalArrangement = if (tall) Arrangement.SpaceEvenly else Arrangement.SpaceBetween,
     ) {
         Text(
-            text = "${daftString("sensor.trainer")} · ${modeLabel(state.controlMode)}".uppercase(),
-            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+            text = "${daftString("sensor.trainer")} · ${modeLabel(state.controlMode)}",
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
             color = colors.muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

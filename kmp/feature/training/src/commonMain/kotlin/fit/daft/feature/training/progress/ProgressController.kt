@@ -1,5 +1,7 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.training.history.LoadSources
+import fit.daft.training.history.RunPower
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import fit.daft.training.model.RideSummary
 import fit.daft.training.history.Readiness
@@ -215,6 +217,10 @@ class ProgressController(
 
             // 4. Cycling Progress cards (volume, profile, trends, zones, compliance, weight)
             val cycling = CyclingCardsData.build(merged, wellness, plan, today, ftp, initialWeight)
+            val runLthr = kvStore.getString("daft.rider.lthrRunning")?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: nowThresholds.running
+            val runPower = RunPower.estimate(merged, runLthr, { LoadSources.restingHrOn(it, wellnessByDay) }, today)
+            // For the threshold's field on the profile.
+            kvStore.putString(RunPower.ESTIMATE_KEY, runPower?.encoded().orEmpty())
             val running = RunningCardsData.build(merged, today).withThresholdPace(nowThresholds.runningPace, paceEstimate)
 
             _state.update {

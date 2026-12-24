@@ -1,10 +1,19 @@
 package fit.daft.feature.social
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import fit.daft.ui.designsystem.icons.DaftIcons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -74,7 +83,6 @@ internal fun PrimaryAction(text: String, modifier: Modifier = Modifier, enabled:
     val colors = DaftThemeTokens.colors
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
     ) { Text(text) }
 }
@@ -82,11 +90,41 @@ internal fun PrimaryAction(text: String, modifier: Modifier = Modifier, enabled:
 @Composable
 internal fun SecondaryAction(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = DaftThemeTokens.colors
-    OutlinedButton(
+    FilledTonalButton(
         onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium), border = BorderStroke(1.dp, colors.borderControl),
     ) { Text(text, color = if (enabled) colors.ink else colors.muted) }
 }
+
+/** A "New …" button of the circle feed: its full name, and a shorter one behind a plus. */
+internal class NewAction(val name: String, val short: String, val onClick: () -> Unit)
+
+/** The feed's "New …" buttons on one line: by their full names where those fit, else "+ Post", "+ Group ride". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NewActions(actions: List<NewAction>, modifier: Modifier = Modifier) {
+    val colors = DaftThemeTokens.colors
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    BoxWithConstraints(modifier) {
+        val names = with(LocalDensity.current) { actions.sumOf { measurer.measure(it.name, style, maxLines = 1).size.width }.toDp() }
+        val full = names + NEW_PAD * 2 * actions.size + 8.dp * (actions.size - 1) <= maxWidth
+        // More than one line only for text enlarged so far that the short names don't fit either.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            actions.forEach { a ->
+                FilledTonalButton(
+                    onClick = a.onClick,
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { if (!full) contentDescription = a.name },
+                    contentPadding = PaddingValues(horizontal = NEW_PAD),
+                ) {
+                    if (!full) Icon(DaftIcons.Add, contentDescription = null, tint = colors.ink, modifier = Modifier.padding(end = 4.dp).size(16.dp))
+                    Text(if (full) a.name else a.short, color = colors.ink, style = style, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private val NEW_PAD = 12.dp
 
 @Composable
 internal fun QuietAction(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
@@ -106,7 +144,7 @@ internal fun Tag(text: String) {
     val colors = DaftThemeTokens.colors
     Text(
         text, style = MaterialTheme.typography.labelSmall, color = colors.ink, maxLines = 1,
-        modifier = Modifier.background(colors.surface2, CircleShape).border(1.dp, colors.line, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier = Modifier.background(colors.surface2, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
 
@@ -152,7 +190,7 @@ internal fun MemberAvatar(controller: CirclesController, author: String, who: St
     val mine = author == controller.myKey()
     val file = controller.reading(author) { if (mine) null else avatarOf(author) }
     val photo = if (mine) ownPhoto else rememberPicture(controller, file?.sha256, file?.key)
-    Box(Modifier.size(size).clip(CircleShape).background(colors.surface2).border(1.dp, colors.line, CircleShape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(colors.surface2), contentAlignment = Alignment.Center) {
         if (photo != null) {
             Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
@@ -274,7 +312,7 @@ internal fun MentionField(
             label = { Text(label) }, minLines = minLines, colors = fieldColors(),
         )
         if (offered.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().border(1.dp, colors.line, RoundedCornerShape(DaftThemeTokens.radii.small)).background(colors.surface2)) {
+            Column(Modifier.fillMaxWidth().background(colors.surface2)) {
                 offered.forEach { m ->
                     Text(
                         m.name, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,

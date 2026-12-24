@@ -24,6 +24,8 @@ data class RideUiState(
     val controlMode: ControlMode = ControlMode.ERG,
     val activityKind: ActivityKind = ActivityKind.RIDE_INDOOR,
     val ftp: Double = 250.0,
+    /** What a run's power is measured against, instead of the [ftp]; null when it isn't known. */
+    val runThresholdPower: Int? = null,
     val weightKg: Double = 75.0,
     // Rider/workout target — NEVER mutated by Power Match.
     val powerTarget: Double = 0.0,

@@ -1,5 +1,10 @@
 package fit.daft.ui.charts
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,7 +26,14 @@ class ChartCursorState {
     var activeIndex: Int? by mutableStateOf(null)
         private set
 
+    /** Whether the values at the cursor are shown: from a touch of the chart until one elsewhere. */
+    var readOut: Boolean by mutableStateOf(true)
+        private set
+
+    fun hideReadOut() { readOut = false }
+
     fun setFromFraction(fraction: Float, sampleCount: Int) {
+        readOut = true
         val clamped = fraction.coerceIn(0f, 1f)
         activeFraction = clamped
         activeIndex = if (sampleCount <= 0) {
@@ -39,6 +51,7 @@ class ChartCursorState {
             return
         }
         val clamped = index.coerceIn(0, sampleCount - 1)
+        readOut = true
         activeIndex = clamped
         activeFraction = if (sampleCount == 1) 0f else clamped.toFloat() / (sampleCount - 1).toFloat()
     }
@@ -51,6 +64,14 @@ class ChartCursorState {
 
 @Composable
 fun rememberChartCursorState(): ChartCursorState = remember { ChartCursorState() }
+
+/** Any touch in here puts the read-out away; one on the chart brings it back. */
+fun Modifier.hidesReadOut(cursor: ChartCursorState): Modifier = pointerInput(cursor) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        cursor.hideReadOut()
+    }
+}
 
 /**
  * Pinch-zoom and horizontal pan state with strict clamping to `[0f, 1f - 1f/zoom]`.

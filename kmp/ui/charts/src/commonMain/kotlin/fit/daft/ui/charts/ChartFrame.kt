@@ -96,6 +96,17 @@ object ChartFrame {
         else -> 15
     }
 
+    /** Seconds per km at a speed; null at a stop or slower than 20:00 (run.js paceOf). */
+    fun paceOf(mps: Double?): Double? = mps?.takeIf { it.isFinite() && it >= SLOWEST_MPS }?.let { 1000.0 / it }
+
+    /** Seconds as a pace: "4:52". */
+    fun pace(seconds: Double): String {
+        val t = seconds.roundToInt()
+        return "${t / 60}:${(t % 60).toString().padStart(2, '0')}"
+    }
+
+    private const val SLOWEST_MPS = 1000.0 / (20 * 60)
+
     /** Trailing rolling mean that keeps null gaps (pauses). */
     fun smooth(values: List<Double?>, win: Int): List<Double?> {
         if (win <= 1 || values.size <= win) return values

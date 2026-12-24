@@ -258,7 +258,7 @@ fun ChartLegend(items: List<Pair<Color, String>>) {
         items.forEach { (c, label) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(8.dp).background(c))
-                Text(label, fontSize = 11.sp, color = colors.muted)
+                Text(label, fontSize = 12.sp, color = colors.muted)
             }
         }
     }

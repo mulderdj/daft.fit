@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import fit.daft.training.history.RunPower
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.CancellationException
@@ -180,12 +181,13 @@ class RideController(
         }
         watch.configure(ftp = ftp)
         stats = SessionStats(ftp = ftp, weight = weightKg, wprime = wprime, cp = cp)
-        _state.update { it.copy(ftp = ftp, weightKg = weightKg) }
+        _state.update { it.copy(ftp = ftp, weightKg = weightKg, runThresholdPower = RunPower.inUse(kvStore)) }
     }
 
     private val _state = MutableStateFlow(
         RideUiState(
             ftp = ftp,
+            runThresholdPower = RunPower.inUse(kvStore),
             weightKg = weightKg,
             activityKind = initialKind,
             powerMatchEnabled = kvStore.getString(POWER_MATCH_KV_KEY) == "true",
@@ -484,7 +486,7 @@ class RideController(
         kvStore.putString(ACTIVITY_KIND_KV_KEY, kind.wireName)
         watch.configure(activityKind = kind)
         // A ride and a run each open on the screen last in view.
-        _state.update { it.copy(activityKind = kind, selectedScreenIndex = savedScreen(kind)) }
+        _state.update { it.copy(activityKind = kind, selectedScreenIndex = savedScreen(kind), runThresholdPower = RunPower.inUse(kvStore)) }
     }
 
     private suspend fun selectWorkout(workout: Workout?) {
@@ -909,7 +911,7 @@ class RideController(
         )
         val curFtp = _state.value.ftp
         val curWeight = _state.value.weightKg
-        stats = SessionStats(ftp = curFtp, weight = curWeight, wprime = wprime, cp = cp)
+        stats = SessionStats(ftp = curFtp, weight = curWeight, percentages = zoneTops(), wprime = wprime, cp = cp)
         figures.reset()
         recordedSamples.clear()
         fitRecords.clear()
@@ -1063,9 +1065,11 @@ class RideController(
         } else {
             listOf(FitLapInput(startTime = startMs, timestamp = now))
         }
+        // A run's file keeps strides per minute, as FIT does: half the steps a foot pod counts.
+        fun kept(cadence: Double?): Double? = if (kind.isRun) cadence?.let { jsRoundInt(it / 2).toDouble() } else cadence
         val fitBytes = LocalActivity.encode(
             FitActivityInput(
-                records = fitRecords.toList(),
+                records = fitRecords.map { if (it is FitActivityItem.Record) it.copy(cadence = kept(it.cadence)) else it },
                 laps = lapsToWrite,
                 events = fitEvents.toList(),
                 ftp = _state.value.ftp,
@@ -1078,7 +1082,7 @@ class RideController(
         )
 
         val rideSummary = Summary.rideSummary(
-            samples = recordedSamples.toList(),
+            samples = recordedSamples.map { it.copy(cadence = kept(it.cadence)) },
             id = activityId,
             start = startMs,
             name = finalName,
@@ -1178,9 +1182,16 @@ class RideController(
         bleManager.controllable.onRideStopped()
     }
 
+    /** Where the power zones end, as shares of the FTP; a run has its own five, from its own threshold. */
+    private fun zoneTops(): DoubleArray {
+        val s = _state.value
+        val threshold = s.runThresholdPower?.takeIf { s.activityKind.isRun && s.ftp > 0.0 } ?: return AnalyticsConstants.DEFAULT_PERCENTAGES
+        return DoubleArray(RunPower.TOPS.size) { RunPower.TOPS[it] * threshold / s.ftp }
+    }
+
     private fun resetRideBuffers(nowMs: Long) {
         watch.configure(thresholdPaceSecPerKm = thresholdPace())
-        _state.update { it.copy(speedTargetMps = null) }
+        _state.update { it.copy(speedTargetMps = null, runThresholdPower = RunPower.inUse(kvStore)) }
         pendingAthlete?.let { (ftp, weight) ->
             pendingAthlete = null
             watch.configure(ftp = ftp)
@@ -1200,7 +1211,7 @@ class RideController(
         virtualDistanceM = 0.0
         virtualAltitudeM = 0.0
         virtualAscentM = 0.0
-        stats = SessionStats(ftp = _state.value.ftp, weight = _state.value.weightKg, wprime = wprime, cp = cp)
+        stats = SessionStats(ftp = _state.value.ftp, weight = _state.value.weightKg, percentages = zoneTops(), wprime = wprime, cp = cp)
         figures.reset()
         testSession = null
         fuellingTracker.reset()

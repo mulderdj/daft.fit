@@ -1,12 +1,24 @@
 package fit.daft.feature.training.progress
 
-import androidx.compose.material3.LocalTextStyle
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.DaftTone
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import fit.daft.ui.designsystem.rememberTerm
 import fit.daft.ui.designsystem.explains
 import fit.daft.ui.designsystem.DaftTermLabel
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -167,11 +179,13 @@ internal fun ModelCard(state: ProgressUiState, onIntent: (ProgressIntent) -> Uni
         val m = state.riderModel ?: run { Empty(daftString("mc.working")); return@ProgressCard }
         val fit = m.fitted
         if (fit.ok) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Fact("CP", "${fit.cp} W")
-                Fact("W′", kj(fit.wprime!!.toDouble()))
-                Fact(daftString("training.fit"), "R² ${fmt(fit.r2 ?: 0.0, 3)}", daftString("mc.fitTitle"))
-            }
+            FactTiles(
+                listOf(
+                    Fact("CP", "${fit.cp} W"),
+                    Fact("W′", kj(fit.wprime!!.toDouble())),
+                    Fact(daftString("training.fit"), "R² ${fmt(fit.r2 ?: 0.0, 3)}", daftString("mc.fitTitle")),
+                ),
+            )
             val ftp = state.cycling.ftp
             if (ftp > 0) Small(daftString("mc.ofFtp", mapOf("pct" to (fit.cp!! / ftp * 100).roundToInt(), "ftp" to ftp.roundToInt())), ink = true)
             DaftFold(daftString("mc.fromBest")) {
@@ -187,11 +201,11 @@ internal fun ModelCard(state: ProgressUiState, onIntent: (ProgressIntent) -> Uni
             val why = fit.whyKey?.let { daftString(it, fit.whyParams) } ?: fit.missing.orEmpty()
             Small(daftString("mc.notEnough", mapOf("what" to why)), ink = true)
             Small(daftString("mc.oneSession"))
-            if (onRideTest != null) OutlinedButton(onClick = onRideTest) { Text(daftString("mc.rideTest")) }
+            if (onRideTest != null) FilledTonalButton(onClick = onRideTest) { Text(daftString("mc.rideTest")) }
         }
         if (m.offer) {
             Small(daftString("mc.suggest", mapOf("cp" to fit.cp, "wp" to kj(fit.wprime!!.toDouble()))), ink = true)
-            OutlinedButton(onClick = {
+            FilledTonalButton(onClick = {
                 onIntent(ProgressIntent.SetModel(settings.copy(use = RiderModel.CpParams(fit.cp!!.toDouble(), fit.wprime!!.toDouble()))))
             }) { Text(daftString("mc.useWbal")) }
         }
@@ -201,16 +215,16 @@ internal fun ModelCard(state: ProgressUiState, onIntent: (ProgressIntent) -> Uni
         } else {
             Small(daftString("mc.usesModel", values))
             if (settings.mode == "ask") {
-                OutlinedButton(onClick = { onIntent(ProgressIntent.SetModel(settings.copy(use = null))) }) { Text(daftString("mc.backToMine")) }
+                FilledTonalButton(onClick = { onIntent(ProgressIntent.SetModel(settings.copy(use = null))) }) { Text(daftString("mc.backToMine")) }
             }
         }
         if (state.thresholdEntries.isNotEmpty()) DaftFold(daftString("kmp.training.thresholdHistory")) {
             for (entry in state.thresholdEntries.takeLast(6).reversed()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(entry.day, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
+                    Text(entry.day, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.muted)
                     Text(
                         listOfNotNull(entry.ftp?.let { "FTP $it W" }, entry.runningPace?.let { TrainingConverters.formatPace(it) }).joinToString(" · ").ifEmpty { "–" },
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink,
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink,
                     )
                 }
             }
@@ -223,14 +237,40 @@ private fun Small(text: String, ink: Boolean = false) =
     Text(text, Modifier.padding(vertical = 4.dp), fontSize = 12.sp, color = if (ink) DaftThemeTokens.colors.ink else DaftThemeTokens.colors.muted)
 
 /** A number with its name above and, when there is something to compare it with, a line below. */
+internal data class Fact(val label: String, val value: String, val note: String? = null, val dot: Color? = null, val warn: Boolean = false)
+
+/** Tiles of one width, as many to a row as fit at [minWidth]; those in a row are as high as the highest one needs. */
 @Composable
-internal fun Fact(label: String, value: String, note: String? = null) {
+internal fun FactTiles(facts: List<Fact>, modifier: Modifier = Modifier, minWidth: Dp = 136.dp) {
+    val gap = 6.dp
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = ((maxWidth + gap) / (minWidth + gap)).toInt().coerceIn(1, facts.size.coerceAtLeast(1))
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            facts.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    // What is left over for the last row is shared by its tiles.
+                    row.forEach { FactTile(it, Modifier.weight(1f).fillMaxHeight()) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FactTile(fact: Fact, modifier: Modifier) {
     val colors = DaftThemeTokens.colors
-    val term = rememberTerm(label)
-    Column(Modifier.widthIn(min = 72.dp, max = 180.dp).explains(term)) {
-        DaftTermLabel(label, term, LocalTextStyle.current.copy(fontSize = 11.sp), colors.muted)
-        Text(value, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-        if (note != null) Text(note, fontSize = 11.sp, color = colors.muted)
+    val term = rememberTerm(fact.label)
+    val tone = if (fact.warn) colors.tone(colors.warn) else DaftTone(colors.surface2, colors.ink)
+    val quiet = if (fact.warn) tone.content else colors.muted
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    Column(modifier.clip(shape).background(tone.container).explains(term).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The colour of its line in the chart.
+            if (fact.dot != null) Box(Modifier.size(8.dp).background(fact.dot, CircleShape))
+            DaftTermLabel(fact.label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), quiet)
+        }
+        Text(fact.value, style = DaftNumericStyles.tile(DaftThemeTokens.displayFont).copy(fontSize = 26.sp, lineHeight = 30.sp), color = tone.content)
+        if (fact.note != null) Text(fact.note, style = MaterialTheme.typography.labelSmall, color = quiet)
     }
 }
 

@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import fit.daft.domain.model.ActivityKind
 import fit.daft.ui.designsystem.DaftUnits
 import kotlin.math.abs
 import kotlin.test.Test
@@ -31,5 +32,20 @@ class RideFiguresTest {
         assertEquals("250", r.value)
         assertEquals("ride.zoneThreshold", r.zoneKey)
         assertEquals("--", indicatorReading(IndicatorKind.HR, RideUiState(), DaftUnits.of("metric")).value)
+    }
+
+    @Test
+    fun aRunsPowerIsReadAgainstItsOwnThreshold() {
+        val run = RideUiState(power = 318.0, ftp = 200.0, activityKind = ActivityKind.RUN_OUTDOOR, runThresholdPower = 385)
+        val r = indicatorReading(IndicatorKind.POWER, run, DaftUnits.of("metric"))
+        assertEquals("kmp.run.zone2", r.zoneKey)
+        assertEquals(83, r.subParams["pct"])
+        assertEquals(2, run.powerHue(318.0))
+        assertEquals(6, run.powerHue(500.0))
+        // Not known: watts without a zone, never the bike's.
+        val unknown = run.copy(runThresholdPower = null)
+        assertEquals("kmp.run.noThreshold", indicatorReading(IndicatorKind.POWER, unknown, DaftUnits.of("metric")).zoneKey)
+        assertEquals(null, unknown.powerHue(318.0))
+        assertEquals(7, run.copy(activityKind = ActivityKind.RIDE_OUTDOOR).powerHue(318.0))
     }
 }

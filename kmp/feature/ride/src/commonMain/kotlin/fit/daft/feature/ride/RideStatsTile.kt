@@ -1,7 +1,6 @@
 package fit.daft.feature.ride
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -81,10 +80,10 @@ internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier) {
                 ),
             )
         },
-        StatsPanel("analysis.timeInZones") { ZonesPanel(s) },
+        StatsPanel("analysis.timeInZones") { ZonesPanel(s, state) },
         StatsPanel("analysis.bestEfforts") { BestPanel(s) },
     )
-    BoxWithConstraints(modifier.clip(shape).background(colors.surface, shape).border(1.dp, colors.line, shape)) {
+    BoxWithConstraints(modifier.clip(shape).background(colors.surface, shape)) {
         if (maxWidth >= PANEL_WIDTH * 2) {
             Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                 panels.forEachIndexed { i, p ->
@@ -117,7 +116,7 @@ internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier) {
 @Composable
 private fun PanelView(panel: StatsPanel, modifier: Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(DaftThemeTokens.spacing.s2), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(daftString(panel.titleKey).uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = DaftThemeTokens.colors.muted)
+        Text(daftString(panel.titleKey), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = DaftThemeTokens.colors.muted)
         panel.content()
     }
 }
@@ -193,14 +192,19 @@ private fun LoadPanel(s: SessionSummary?) {
 }
 
 @Composable
-private fun ZonesPanel(s: SessionSummary?) {
+private fun ZonesPanel(s: SessionSummary?, state: RideUiState) {
     val zones = DaftThemeTokens.zones
-    val names = listOf("ride.zoneRecovery", "ride.zoneEndurance", "ride.zoneTempo", "ride.zoneSweetSpot", "ride.zoneThreshold", "ride.zoneVo2Max", "ride.zoneAnaerobic")
+    val run = state.activityKind.isRun
+    if (run && state.runThresholdPower == null) {
+        Note(daftString("kmp.run.zones.none", mapOf("link" to daftString("settings.profileThresholds"))))
+        return
+    }
+    val names = if (run) RUN_ZONE_KEYS else POWER_ZONE_KEYS
     names.forEachIndexed { i, key ->
         val z = s?.zones?.getOrNull(i)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Z${i + 1} ${daftString(key)}", style = MaterialTheme.typography.labelSmall, color = DaftThemeTokens.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(92.dp))
-            Box(Modifier.weight(1f)) { Meter(z?.fraction?.toFloat() ?: 0f, zones.fillColor(i + 1)) }
+            Box(Modifier.weight(1f)) { Meter(z?.fraction?.toFloat() ?: 0f, zones.fillColor(if (run && i == 4) 6 else i + 1)) }
             Text(clock(z?.seconds ?: 0), style = MaterialTheme.typography.labelSmall, color = DaftThemeTokens.colors.muted)
         }
     }
@@ -213,7 +217,7 @@ private fun BestPanel(s: SessionSummary?) {
     for (b in best) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Note(b.label)
-            Text("${b.watts.roundToInt()} W · ${two(b.wkg)} W/kg", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = DaftThemeTokens.colors.ink)
+            Text("${b.watts.roundToInt()} W · ${two(b.wkg)} W/kg", style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = DaftThemeTokens.colors.ink)
         }
     }
 }
@@ -229,7 +233,7 @@ private fun KpiGrid(items: List<Kpi>, columns: Int = 2) {
                 Column(Modifier.weight(1f)) {
                     Text(k.label, style = MaterialTheme.typography.labelSmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(k.value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink, maxLines = 1)
+                        Text(k.value, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink, maxLines = 1)
                         if (k.unit.isNotEmpty() && k.value != "--") Text(k.unit, style = MaterialTheme.typography.labelSmall, color = colors.muted)
                     }
                 }

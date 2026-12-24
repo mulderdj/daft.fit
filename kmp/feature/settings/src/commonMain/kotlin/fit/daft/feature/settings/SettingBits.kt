@@ -1,13 +1,10 @@
 package fit.daft.feature.settings
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -35,7 +32,6 @@ internal fun PrimaryAction(text: String, enabled: Boolean = true, onClick: () ->
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
         modifier = Modifier.heightIn(min = 48.dp),
     ) { Text(text, maxLines = 1) }
@@ -44,11 +40,9 @@ internal fun PrimaryAction(text: String, enabled: Boolean = true, onClick: () ->
 @Composable
 internal fun SecondaryAction(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = DaftThemeTokens.colors
-    OutlinedButton(
+    FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
-        border = BorderStroke(1.dp, colors.borderControl),
         modifier = Modifier.heightIn(min = 48.dp),
     ) { Text(text, color = if (enabled) colors.ink else colors.muted, maxLines = 1) }
 }

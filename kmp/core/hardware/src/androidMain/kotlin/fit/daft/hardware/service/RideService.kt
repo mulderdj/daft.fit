@@ -13,7 +13,9 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -21,7 +23,9 @@ import fit.daft.core.hardware.R
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import java.time.Duration
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -52,10 +56,14 @@ class RideService : Service() {
     var resumeLabel: String = "Resume"
     var lapLabel: String = "Lap"
     var pausedLabel: String = "Paused"
+    var timeLabel: String = "Time"
+    var powerLabel: String = "Power"
+    var heartRateLabel: String = "Heart rate"
     var elapsed: Long = 0L
     var power: Int = -1
     var heartRate: Int = -1
     var paused: Boolean = false
+    private var clockZero: Long = 0L
 
     private fun granted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
@@ -86,6 +94,9 @@ class RideService : Service() {
                 resumeLabel = intent.getStringExtra("resume")?.takeIf { it.isNotEmpty() } ?: resumeLabel
                 lapLabel = intent.getStringExtra("lap")?.takeIf { it.isNotEmpty() } ?: lapLabel
                 pausedLabel = intent.getStringExtra("paused")?.takeIf { it.isNotEmpty() } ?: pausedLabel
+                timeLabel = intent.getStringExtra("time")?.takeIf { it.isNotEmpty() } ?: timeLabel
+                powerLabel = intent.getStringExtra("power")?.takeIf { it.isNotEmpty() } ?: powerLabel
+                heartRateLabel = intent.getStringExtra("heartRate")?.takeIf { it.isNotEmpty() } ?: heartRateLabel
                 promote()
             }
             ACTION_PAUSE -> RideServiceBus.emit("pause")
@@ -171,6 +182,15 @@ class RideService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (tap != null) builder.setContentIntent(tap)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            // Live Update: the lock screen, the top of the shade and a chip in the status bar.
+            builder.setRequestPromotedOngoing(true)
+            if (Build.VERSION.SDK_INT >= METRICS_SDK) {
+                builder.setStyle(rideMetrics())
+            } else {
+                builder.setShortCriticalText(if (paused) pausedLabel else formatElapsed(elapsed))
+            }
+        }
         if (paused) {
             builder.addAction(0, resumeLabel, actionIntent(ACTION_RESUME, 2))
         } else {
@@ -178,6 +198,27 @@ class RideService : Service() {
             builder.addAction(0, lapLabel, actionIntent(ACTION_LAP, 3))
         }
         return builder.build()
+    }
+
+    /** Android 17's Live Update layout: time (the system keeps it ticking), power and heart rate. */
+    @RequiresApi(METRICS_SDK)
+    private fun rideMetrics(): NotificationCompat.MetricStyle {
+        val chronometer = NotificationCompat.Metric.TimeDifference.FORMAT_CHRONOMETER
+        val time = if (paused) {
+            NotificationCompat.Metric.TimeDifference.forPausedStopwatch(Duration.ofSeconds(elapsed), chronometer)
+        } else {
+            clockZero = stopwatchZero(clockZero, SystemClock.elapsedRealtime(), elapsed)
+            NotificationCompat.Metric.TimeDifference.forStopwatch(clockZero, chronometer)
+        }
+        val style = NotificationCompat.MetricStyle()
+            .addMetric(NotificationCompat.Metric(time, if (paused) pausedLabel else timeLabel))
+        if (power >= 0) {
+            style.addMetric(NotificationCompat.Metric(NotificationCompat.Metric.FixedInt(power, "W"), powerLabel))
+        }
+        if (heartRate > 0) {
+            style.addMetric(NotificationCompat.Metric(NotificationCompat.Metric.FixedInt(heartRate, "bpm"), heartRateLabel))
+        }
+        return style.setCriticalMetric(0)
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -205,10 +246,18 @@ class RideService : Service() {
         const val ACTION_LAP = "fit.daft.app.ride.LAP"
         private const val WAKE_LOCK_MS = 24L * 60 * 60 * 1000
         private const val TAG = "RideService"
+        private const val METRICS_SDK = 37
+        private const val CLOCK_SLACK_MS = 1_500L
 
         @Volatile
         var current: RideService? = null
             private set
+
+        /** Where the stopwatch started. Kept while it still fits the ride clock, so the seconds don't jump. */
+        fun stopwatchZero(previous: Long, now: Long, elapsedSec: Long): Long {
+            val exact = now - elapsedSec * 1000L
+            return if (abs(exact - previous) <= CLOCK_SLACK_MS) previous else exact
+        }
 
         fun formatElapsed(seconds: Long): String {
             val s = max(0L, seconds)

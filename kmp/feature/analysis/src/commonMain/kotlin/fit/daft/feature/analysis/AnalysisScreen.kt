@@ -1,5 +1,11 @@
 package fit.daft.feature.analysis
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
+import fit.daft.ui.charts.hidesReadOut
+import fit.daft.ui.designsystem.DaftFullScreen
+import fit.daft.ui.designsystem.tone
 import kotlin.math.abs
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,8 +25,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fit.daft.training.analysis.Insights
@@ -88,6 +93,7 @@ import kotlin.math.roundToInt
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.icons.DaftIcons
 import fit.daft.ui.charts.ChartXMode
@@ -197,7 +203,9 @@ fun AnalysisContent(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg)
+            .hidesReadOut(cursorState)
             .verticalScroll(rememberScrollState())
+            .daftPageInsets()
             .padding(if (isCompact) DaftThemeTokens.spacing.s3 else DaftThemeTokens.spacing.s4),
         verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
     ) {
@@ -368,6 +376,30 @@ internal fun activityHeaderLine(state: AnalysisUiState): String {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+/** When, what sport and where the activity came from. */
+@Composable
+private fun HeaderDetails(state: AnalysisUiState, source: String) {
+    val colors = DaftThemeTokens.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = activityHeaderLine(state),
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
+            color = colors.muted,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            text = source,
+            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
+            color = colors.ink,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(colors.surface2)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
 @Composable
 private fun HeaderBar(
     state: AnalysisUiState,
@@ -384,12 +416,12 @@ private fun HeaderBar(
     val colors = DaftThemeTokens.colors
     val summary = state.summary
     val title = summary?.name?.takeIf { it.isNotBlank() } ?: if (state.isRun) "Run" else "Ride"
-    val source = if (state.isExternal) (summary?.source?.uppercase() ?: "EXTERNAL") else "DAFT.FIT"
+    val source = if (state.isExternal) (summary?.source ?: "External") else "DAFT.fit"
     var confirmDelete by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = if (isCompact) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),
     ) {
         IconButton(onClick = onBack) {
@@ -399,7 +431,7 @@ private fun HeaderBar(
                 tint = colors.ink,
             )
         }
-        Column(modifier = Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(top = if (isCompact) 0.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
@@ -408,20 +440,7 @@ private fun HeaderBar(
                 overflow = TextOverflow.Ellipsis,
             )
             if (summary != null) {
-                Text(
-                    text = activityHeaderLine(state),
-                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                    color = colors.muted,
-                )
-                Text(
-                    text = source,
-                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                    color = colors.ink,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(colors.recessed)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                if (!isCompact) HeaderDetails(state, source)
             }
         }
         if (headerLeading != null) {
@@ -442,6 +461,10 @@ private fun HeaderBar(
                 )
             }
         }
+    }
+    // On a phone the buttons leave too little room beside them.
+    if (isCompact && summary != null) {
+        Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { HeaderDetails(state, source) }
     }
     if (confirmDelete) {
         DaftDialog(
@@ -477,33 +500,29 @@ internal fun analysisMenuItems(
 
 @Composable
 private fun StatusBanner(message: String, onDismiss: () -> Unit) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val tone = DaftThemeTokens.colors.let { it.tone(it.accent) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface2, shape)
-            .border(1.dp, colors.accent, shape)
+            .background(tone.container, RoundedCornerShape(DaftThemeTokens.radii.medium))
             .padding(start = DaftThemeTokens.spacing.s3),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = message, style = MaterialTheme.typography.bodySmall, color = colors.ink)
+        Text(text = message, style = MaterialTheme.typography.bodySmall, color = tone.content, modifier = Modifier.weight(1f))
         IconButton(onClick = onDismiss) {
-            Icon(DaftIcons.Close, contentDescription = daftString("kmp.common.dismiss"), tint = colors.muted, modifier = Modifier.size(16.dp))
+            Icon(DaftIcons.Close, contentDescription = daftString("kmp.common.dismiss"), tint = tone.content, modifier = Modifier.size(16.dp))
         }
     }
 }
 
 @Composable
 private fun SummaryOnlyBanner() {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val tone = DaftThemeTokens.colors.let { it.tone(it.warn) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface2, shape)
-            .border(1.dp, colors.warnFill, shape)
+            .background(tone.container, RoundedCornerShape(DaftThemeTokens.radii.medium))
             .padding(DaftThemeTokens.spacing.s3),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
@@ -511,13 +530,13 @@ private fun SummaryOnlyBanner() {
         Icon(
             imageVector = DaftIcons.Description,
             contentDescription = null,
-            tint = colors.warnFill,
+            tint = tone.content,
             modifier = Modifier.size(18.dp),
         )
         Text(
             text = daftString("kmp.analysis.rawTelemetryUnavailableShowing"),
             style = MaterialTheme.typography.bodySmall,
-            color = colors.ink,
+            color = tone.content,
         )
     }
 }
@@ -589,7 +608,7 @@ private fun KpiGrid(
     Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
         items.chunked(columns).forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
             ) {
                 row.forEach { (label, value, unit) ->
@@ -597,7 +616,7 @@ private fun KpiGrid(
                         label = label,
                         value = value,
                         unit = unit,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         explain = true,
                     )
                 }
@@ -615,7 +634,7 @@ internal data class SeriesOption(val key: String, val label: String, val toggle:
 /** The series this ride has data for, in the Capacitor order (run: pace + GAP; ride: power, target, W'bal, speed), then HR, cadence, elevation, SmO2, core temp. */
 internal fun availableSeries(state: AnalysisUiState): List<SeriesOption> = buildList {
     if (state.isRun) {
-        add(SeriesOption("speed", "Pace/Speed", { it.copy(speed = !it.speed) }, { it.speed }))
+        add(SeriesOption("speed", "Pace", { it.copy(speed = !it.speed) }, { it.speed }))
         add(SeriesOption("gap", "GAP", { it.copy(gap = !it.gap) }, { it.gap }))
     } else {
         add(SeriesOption("power", "Power", { it.copy(power = !it.power) }, { it.power }))
@@ -644,7 +663,7 @@ internal fun SeriesMenu(
     val label = daftString("kmp.analysis.series", mapOf("n" to count, "total" to series.size))
     // Series names stay English on the option (tests, files) and are shown in the rider's language here.
     val seriesText = mapOf(
-        "Pace/Speed" to daftString("kmp.analysis.paceSpeed"),
+        "Pace" to daftString("analysis.pace"),
         "Power" to daftString("analysis.power"),
         "Target" to daftString("ride.target"),
         "W'bal" to daftString("kmp.ride.wBal"),
@@ -702,13 +721,14 @@ private fun TelemetrySection(
                         climbBands = state.climbBands,
                         xMode = state.chartX,
                         combined = state.chartCombined,
+                        isRun = state.isRun,
                         onPick = { onIntent(AnalysisIntent.TapChart(it)) },
                     )
                 }
             }
             if (fullScreen) {
-                Dialog(onDismissRequest = { fullScreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                    Column(Modifier.fillMaxSize().background(colors.bg).padding(DaftThemeTokens.spacing.s2)) {
+                DaftFullScreen(onClose = { fullScreen = false }) {
+                    Column(Modifier.fillMaxSize().background(colors.bg).hidesReadOut(cursorState).windowInsetsPadding(WindowInsets.safeDrawing).padding(DaftThemeTokens.spacing.s2)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(state.summary?.name.orEmpty(), style = MaterialTheme.typography.titleMedium, color = colors.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             SeriesMenu(series, toggles, onIntent)
@@ -832,7 +852,7 @@ private fun PowerDurationCard(
                     if (state.cpModel != null) {
                         Text(
                             text = daftString("kmp.analysis.cpW", mapOf("w" to "${state.cpModel.cpWatts.roundToInt()}")),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                             color = colors.accent,
                         )
                     }
@@ -870,23 +890,23 @@ private fun PlannedVsActualCard(reps: List<RideAnalysis.PlannedRepComparison>) {
                 ) {
                     Text(
                         text = daftString("kmp.analysis.rep", mapOf("n" to "${rep.rep ?: (idx + 1)}")),
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.ink,
                         modifier = Modifier.width(64.dp),
                     )
                     Text(
                         text = daftString("kmp.analysis.planW", mapOf("w" to "${rep.planned.roundToInt()}")),
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.muted,
                     )
                     Text(
                         text = daftString("kmp.analysis.actualW", mapOf("w" to "${rep.actual ?: "--"}")),
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.ink,
                     )
                     Text(
                         text = rep.delta?.let { "${if (it >= 0) "+" else ""}$it W" } ?: "--",
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = statusColor,
                     )
                 }
@@ -920,8 +940,8 @@ private fun ClimbsCard(
                         .fillMaxWidth()
                         .bringIntoViewOnChartTap(selected, chartTaps)
                         .clip(shape)
-                        .background(if (selected) colors.surface2 else Color.Transparent, shape)
-                        .border(1.dp, if (selected) colors.accent else colors.line, shape)
+                        .background(colors.surface2, shape)
+                        .then(if (selected) Modifier.border(2.dp, colors.accent, shape) else Modifier)
                         .clickable { onSelectClimb(idx) }
                         .padding(DaftThemeTokens.spacing.s2),
                 ) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -933,14 +953,14 @@ private fun ClimbsCard(
                         )
                         Text(
                             text = "${AnalysisFormatters.formatKm(c.length.toDouble())}  |  +${c.gain} m  |  ${AnalysisFormatters.formatOneDec(c.grade)}%",
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.muted,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = ac.stats?.avgPower?.let { "$it W" } ?: AnalysisFormatters.formatDuration(c.seconds),
-                            style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                            style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                             color = colors.ink,
                         )
                     }
@@ -1015,7 +1035,7 @@ private fun RunAnalysisSections(
     RunGradeCard(state.runGrade)
     RunThirdsCard(state.runThirdsRows)
     if (run != null) {
-        RunPaceCard(run)
+        RunPaceCard(run, state.runPowerThreshold?.watts)
         RunDynamicsCard(run.dynamics)
         RunSplitsCard(run, onFocusRange)
     }
@@ -1023,7 +1043,7 @@ private fun RunAnalysisSections(
     WbalCard(ride?.wbal, state.ftp, onFocusRange)
     DurabilityCard(ride?.durability.orEmpty())
     BestEffortsCard(ride?.bests.orEmpty())
-    TimeInZonesCard(ride?.powerZones, ride?.hrZones)
+    TimeInZonesCard(ride?.powerZones, ride?.hrZones, runPower = state.runPowerThreshold, isRun = true, hasRunPower = run?.avgPower != null)
 }
 
 private val INTERVAL_SOURCES = mapOf(
@@ -1138,8 +1158,8 @@ private fun IntervalAccordionCard(state: AnalysisUiState, onIntent: (AnalysisInt
                             .fillMaxWidth()
                             .bringIntoViewOnChartTap(expanded, state.chartTaps)
                             .clip(shape)
-                            .background(if (expanded) colors.surface2 else Color.Transparent, shape)
-                            .border(1.dp, if (expanded) colors.accent else colors.line, shape)
+                            .background(colors.surface2, shape)
+                            .then(if (expanded) Modifier.border(2.dp, colors.accent, shape) else Modifier)
                             .clickable { onIntent(AnalysisIntent.ToggleIntervalExpanded(idx)) }
                             .padding(DaftThemeTokens.spacing.s2),
                         verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),
@@ -1170,13 +1190,13 @@ private fun IntervalAccordionCard(state: AnalysisUiState, onIntent: (AnalysisInt
                             if (rep != null && rep.status != "done") {
                                 Text(
                                     daftString(if (rep.status == "skipped") "analysis.statusSkipped" else "analysis.statusCutShort").uppercase(),
-                                    style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.warn,
+                                    style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.warn,
                                     modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.recessed).padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
                             Text(
                                 text = st?.duration?.let { AnalysisFormatters.formatDuration(it) } ?: "--",
-                                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                                 color = colors.muted,
                             )
                             // The headline: a run's pace, else watts (against the target), else heart rate.
@@ -1188,7 +1208,7 @@ private fun IntervalAccordionCard(state: AnalysisUiState, onIntent: (AnalysisInt
                                     hasPower -> (st?.avgPower?.toString() ?: "–") + (target?.let { " / ${it.roundToInt()}" } ?: "") + " W"
                                     else -> "${st?.avgHr ?: "–"} bpm"
                                 },
-                                style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                                 color = colors.ink,
                             )
                             if (marking && iv.kind == "work") {
@@ -1246,8 +1266,8 @@ private fun RatingsAndGearCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(daftString("kmp.analysis.rpe110"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
-                    Text(state.rpe?.toString() ?: "–", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                    Text(daftString("kmp.analysis.rpe110"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.weight(1f))
+                    Text(state.rpe?.toString() ?: "–", style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                     if (state.rpe != null) {
                         TextButton(onClick = { onSetRpe(null) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(daftString("picker.clear"), color = colors.muted)
@@ -1272,7 +1292,7 @@ private fun RatingsAndGearCard(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
-                Text(daftString("kmp.analysis.feel15"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(daftString("kmp.analysis.feel15"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted)
                 // 0 = not rated yet; tapping the chosen step again clears it.
                 DaftSegmentedControl(
                     options = (1..5).toList(),
@@ -1321,7 +1341,7 @@ private fun GearPicker(
 ) {
     val colors = DaftThemeTokens.colors
     Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.weight(1f))
+        Text(label, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.weight(1f))
         if (items.isEmpty()) {
             Text(empty, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         } else {
@@ -1372,7 +1392,6 @@ private fun NotesCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Button(
                     onClick = { onSaveNotes(draft) },
-                    shape = shape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accentFill,
                         contentColor = colors.onAccentFill,
@@ -1391,7 +1410,6 @@ private fun NotesCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(colors.recessed, shape)
-                            .border(1.dp, colors.line, shape)
                             .padding(horizontal = DaftThemeTokens.spacing.s3)
                             .padding(bottom = DaftThemeTokens.spacing.s3),
                     ) {

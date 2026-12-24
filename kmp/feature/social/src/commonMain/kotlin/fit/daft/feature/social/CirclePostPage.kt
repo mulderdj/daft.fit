@@ -46,6 +46,7 @@ import fit.daft.training.model.TrackCoord
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftSectionHeader
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.LocalDaftUnits
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
@@ -84,7 +85,7 @@ fun CirclePostPage(
     LaunchedEffect(id) { controller.refresh() }
     LaunchedEffect(x) { x?.let { controller.seen(it) } }
     Column(
-        modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).padding(DaftThemeTokens.spacing.s3),
+        modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).daftPageInsets().padding(DaftThemeTokens.spacing.s3),
         verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3),
     ) {
         PostHead(controller, x, onBack)
@@ -231,7 +232,7 @@ private fun NoteBody(controller: CirclesController, n: CircleNote, preferNativeM
                         preferNativeMap = preferNativeMap,
                     )
                     if (points.any { it.altitude != null && it.altitude != points.first().altitude }) {
-                        RouteProfileChart(line, RouteMetric.NONE, Modifier.fillMaxWidth().height(110.dp))
+                        RouteProfileChart(line, setOf(RouteMetric.ELEVATION), Modifier.fillMaxWidth(), height = 90.dp)
                     }
                 }
             }

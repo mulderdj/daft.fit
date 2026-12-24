@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fit.daft.training.analysis.Insights
 import fit.daft.training.analysis.RideAnalysis
+import fit.daft.training.history.RunPower
 import fit.daft.training.analysis.RunAnalysis
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftNumericStyles
@@ -94,12 +97,12 @@ private fun Fact(label: String, value: String, unit: String?, note: String?, mod
     Column(
         modifier
             .clip(RoundedCornerShape(DaftThemeTokens.radii.medium))
-            .background(colors.recessed)
+            .background(colors.surface2)
             .explains(term)
-            .padding(DaftThemeTokens.spacing.s2),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        DaftTermLabel(label.uppercase(), term, DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), colors.muted)
+        DaftTermLabel(label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), colors.muted)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(value, style = DaftNumericStyles.hero(DaftThemeTokens.displayFont).copy(fontSize = MaterialTheme.typography.headlineSmall.fontSize), color = colors.ink)
             if (unit != null) Text(unit, style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.padding(bottom = 3.dp))
@@ -339,14 +342,14 @@ internal fun EnduranceCard(ef: Double?, decoupling: Double?) {
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             CardTitle(daftString("analysis.endurance"))
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
                 if (hasDec) {
                     Fact(
                         daftString("analysis.decoupling"), AnalysisFormatters.formatOneDec(decoupling!!), "%",
-                        daftString(if (decoupling < 5) "rcd.steadyPower" else "rcd.driftPower"), Modifier.weight(1f),
+                        daftString(if (decoupling < 5) "rcd.steadyPower" else "rcd.driftPower"), Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
-                if (hasEf) Fact(daftString("analysis.efficiencyFactor"), AnalysisFormatters.formatTwoDec(ef!!), null, daftString("rcd.efNote"), Modifier.weight(1f))
+                if (hasEf) Fact(daftString("analysis.efficiencyFactor"), AnalysisFormatters.formatTwoDec(ef!!), null, daftString("rcd.efNote"), Modifier.weight(1f).fillMaxHeight())
             }
             if (hasDec) CardNote(daftString("rcd.decNote"))
         }
@@ -368,12 +371,12 @@ internal fun WbalCard(wbal: RideAnalysis.WbalResult?, ftp: Double, onFocus: (Int
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             CardTitle(daftString("analysis.wbalMatches"))
-            Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
                 Fact(
                     daftString("analysis.lowest"), kj(wbal.min), "kJ",
-                    daftString("rcd.ofWprime", mapOf("pct" to pct, "time" to AnalysisFormatters.clock(lowAt))), Modifier.weight(1f),
+                    daftString("rcd.ofWprime", mapOf("pct" to pct, "time" to AnalysisFormatters.clock(lowAt))), Modifier.weight(1f).fillMaxHeight(),
                 )
-                Fact(daftString("analysis.matches"), "${wbal.matches.size}", null, null, Modifier.weight(1f))
+                Fact(daftString("analysis.matches"), "${wbal.matches.size}", null, null, Modifier.weight(1f).fillMaxHeight())
             }
             if (wbal.matches.isEmpty()) {
                 CardNote(daftString("rcd.noMatches", mapOf("basis" to if (fromFtp) "FTP" else "CP")))
@@ -389,8 +392,8 @@ internal fun WbalCard(wbal: RideAnalysis.WbalResult?, ftp: Double, onFocus: (Int
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(daftString("rcd.match", mapOf("n" to i + 1)), style = MaterialTheme.typography.bodyMedium, color = colors.ink, modifier = Modifier.weight(1f))
-                    Text(AnalysisFormatters.clock(m.start), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink, modifier = Modifier.width(72.dp))
-                    Text("${kj(m.cost)} kJ", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                    Text(AnalysisFormatters.clock(m.start), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink, modifier = Modifier.width(72.dp))
+                    Text("${kj(m.cost)} kJ", style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                 }
             }
             CardNote(
@@ -414,9 +417,9 @@ internal fun BestEffortsCard(bests: List<RideAnalysis.BestEffortEntry>) {
                 Row(Modifier.fillMaxWidth().padding(vertical = DaftThemeTokens.spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         b.label.ifBlank { AnalysisFormatters.formatBestDuration(b.seconds) },
-                        style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.width(72.dp),
+                        style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.width(72.dp),
                     )
-                    Text("${b.watts}", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont).copy(fontSize = MaterialTheme.typography.titleLarge.fontSize), color = colors.ink)
+                    Text("${b.watts}", style = DaftNumericStyles.value(DaftThemeTokens.labelFont).copy(fontSize = MaterialTheme.typography.titleLarge.fontSize), color = colors.ink)
                     Text(" W", style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.weight(1f))
                     val badge = when (b.record) {
                         "all" -> daftString("analysis.bestEver")
@@ -425,8 +428,8 @@ internal fun BestEffortsCard(bests: List<RideAnalysis.BestEffortEntry>) {
                     }
                     if (badge != null) {
                         Text(
-                            badge.uppercase(),
-                            style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.good,
+                            badge,
+                            style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.good,
                             modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.recessed).padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
@@ -438,14 +441,14 @@ internal fun BestEffortsCard(bests: List<RideAnalysis.BestEffortEntry>) {
 
 /** Time in zones: power, then heart rate. */
 @Composable
-internal fun TimeInZonesCard(power: List<RideAnalysis.ZoneBucket>?, hr: List<RideAnalysis.ZoneBucket>?, modifier: Modifier = Modifier) {
-    if (power.isNullOrEmpty() && hr.isNullOrEmpty()) return
+internal fun TimeInZonesCard(power: List<RideAnalysis.ZoneBucket>?, hr: List<RideAnalysis.ZoneBucket>?, modifier: Modifier = Modifier, runPower: RunPower.Threshold? = null, isRun: Boolean = false, hasRunPower: Boolean = false) {
+    if (power.isNullOrEmpty() && hr.isNullOrEmpty() && !hasRunPower) return
     val colors = DaftThemeTokens.colors
     val palette = DaftThemeTokens.zones
     @Composable
     fun block(title: String, zones: List<RideAnalysis.ZoneBucket>, hrScale: Boolean) {
         val total = zones.sumOf { it.seconds }.coerceAtLeast(1)
-        Text(title.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, modifier = Modifier.padding(top = DaftThemeTokens.spacing.s2))
+        Text(title, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, modifier = Modifier.padding(top = DaftThemeTokens.spacing.s2))
         zones.forEachIndexed { i, z ->
             Row(Modifier.fillMaxWidth().heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
                 Text("${z.short} ${z.name}", style = MaterialTheme.typography.bodySmall, color = colors.ink, maxLines = 1, modifier = Modifier.width(128.dp))
@@ -454,14 +457,20 @@ internal fun TimeInZonesCard(power: List<RideAnalysis.ZoneBucket>?, hr: List<Rid
                     val zone = if (hrScale) listOf(1, 2, 3, 4, 6).getOrElse(i) { 7 } else i + 1
                     Box(Modifier.fillMaxWidth((z.seconds.toFloat() / total).coerceIn(0f, 1f)).height(10.dp).background(palette.fillColor(zone)))
                 }
-                Text(AnalysisFormatters.clock(z.seconds), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink, modifier = Modifier.width(56.dp))
+                Text(AnalysisFormatters.clock(z.seconds), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink, modifier = Modifier.width(56.dp))
             }
         }
     }
     DaftCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CardTitle(daftString("analysis.timeInZones"))
-            if (!power.isNullOrEmpty()) block(daftString("analysis.power"), power, hrScale = false)
+            // A run has five power zones, as its heart rate.
+            if (!power.isNullOrEmpty()) block(daftString("analysis.power"), power, hrScale = isRun)
+            if (hasRunPower) {
+                val profile = daftString("settings.profileThresholds")
+                val key = if (runPower == null) "none" else runPower.source.name.lowercase()
+                CardNote(daftString("kmp.run.zones.$key", mapOf("w" to runPower?.watts, "n" to runPower?.runs, "link" to profile)))
+            }
             if (!hr.isNullOrEmpty()) block(daftString("analysis.heartRate"), hr, hrScale = true)
         }
     }
@@ -536,8 +545,8 @@ internal fun IntervalDetails(items: List<Pair<String, String>>) {
                 pair.forEach { (label, value) ->
                     val term = rememberTerm(label)
                     Column(Modifier.weight(1f).explains(term)) {
-                        DaftTermLabel(label.uppercase(), term, DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), colors.muted, maxLines = 1)
-                        Text(value, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+                        DaftTermLabel(label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), colors.muted, maxLines = 1)
+                        Text(value, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
                     }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -561,7 +570,7 @@ private fun signedPct(now: Int?, fresh: Int?): String {
 internal fun DurabilityCard(durability: List<RideAnalysis.DurabilityEntry>) {
     if (durability.isEmpty()) return
     val colors = DaftThemeTokens.colors
-    val mono = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont)
+    val mono = DaftNumericStyles.value(DaftThemeTokens.labelFont)
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             CardTitle(daftString("analysis.durability"))
@@ -590,8 +599,8 @@ internal fun DurabilityCard(durability: List<RideAnalysis.DurabilityEntry>) {
 @Composable
 private fun FactGrid(items: List<Triple<String, Pair<String, String?>, String?>>) {
     items.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
-            row.forEach { (label, value, note) -> Fact(label, value.first, value.second, note, Modifier.weight(1f)) }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
+            row.forEach { (label, value, note) -> Fact(label, value.first, value.second, note, Modifier.weight(1f).fillMaxHeight()) }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
@@ -599,7 +608,7 @@ private fun FactGrid(items: List<Triple<String, Pair<String, String?>, String?>>
 
 /** A run's pace card: pace, GAP, NGP, rTSS (with a threshold pace), elevation, decoupling, run power. */
 @Composable
-internal fun RunPaceCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisResult) {
+internal fun RunPaceCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisResult, thresholdPower: Int? = null) {
     val items = buildList<Triple<String, Pair<String, String?>, String?>> {
         add(Triple(daftString("analysis.pace"), AnalysisFormatters.formatPaceFromSeconds(r.pace) to "/km",
             daftString("rcr.kmIn", mapOf("km" to AnalysisFormatters.formatTwoDec(r.distance / 1000.0), "time" to AnalysisFormatters.clock(r.movingSeconds)))))
@@ -608,7 +617,7 @@ internal fun RunPaceCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisRe
         r.rtss?.let { add(Triple(daftString("analysis.rtss"), AnalysisFormatters.formatOneDec(it) to null, daftString("rcr.intensity", mapOf("n" to AnalysisFormatters.formatTwoDec(r.intensity ?: 0.0))))) }
         if (r.gain > 0 || r.loss > 0) add(Triple(daftString("analysis.elevation"), "+${r.gain} −${r.loss}" to "m", null))
         r.decoupling?.let { add(Triple(daftString("analysis.decoupling"), AnalysisFormatters.formatOneDec(it) to "%", daftString(if (it < 5) "rcr.steadyPace" else "rcr.driftPace"))) }
-        r.avgPower?.let { add(Triple(daftString("analysis.power"), "$it" to "W", daftString("rcr.runPower"))) }
+        r.avgPower?.let { add(Triple(daftString("analysis.power"), "$it" to "W", thresholdPower?.let { t -> daftString("kmp.run.ofThreshold", mapOf("pct" to (it * 100.0 / t).roundToInt())) } ?: daftString("rcr.runPower"))) }
     }
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
@@ -649,7 +658,7 @@ internal fun RunSplitsCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysis
     val splits = if (mile) r.mileSplits else r.splits
     if (r.splits.isEmpty()) return
     val colors = DaftThemeTokens.colors
-    val mono = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont)
+    val mono = DaftNumericStyles.value(DaftThemeTokens.labelFont)
     val f = if (mile) fit.daft.training.analysis.RunAnalysis.MILE / 1000.0 else 1.0
     val full = if (mile) 1609.0 else 1000.0
     val u = if (mile) "mi" else "km"
@@ -791,7 +800,7 @@ internal fun RunGradeCard(grade: fit.daft.training.analysis.RunCards.GradeResult
 internal fun RunThirdsCard(rows: List<fit.daft.training.analysis.RunCards.ThirdsRow>) {
     if (rows.size < 2) return
     val colors = DaftThemeTokens.colors
-    val mono = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont)
+    val mono = DaftNumericStyles.value(DaftThemeTokens.labelFont)
     val labels = rows.associate { r ->
         r.key to when (r.key) {
             "gap", "hr", "ef" -> daftString("ri.row.${r.key}")

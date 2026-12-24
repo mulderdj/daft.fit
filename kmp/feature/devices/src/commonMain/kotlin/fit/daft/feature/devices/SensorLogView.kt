@@ -60,7 +60,7 @@ internal fun SensorLogView(log: BleLog, role: SensorRole, onSaveFile: (name: Str
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (lines.isEmpty()) Text(daftString("sensor.logEmpty"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
-            for (line in lines) Text(line, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+            for (line in lines) Text(line, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
         }
         FlowRow {
             TextButton(onClick = { packets = !packets }) { Text(daftString("ride.packets"), color = if (packets) colors.accent else colors.ink) }

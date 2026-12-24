@@ -3,7 +3,6 @@ package fit.daft.ui.maps
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -47,6 +46,7 @@ fun CanvasRouteMapFallback(
     coursePoints: List<RouteMapPoint> = emptyList(),
     partnerPosition: RouteMapPoint? = null,
     corridorM: Double? = null,
+    interactive: Boolean = true,
 ) {
     val bgColor = when (style) {
         RouteMapStyle.DARK -> Color(0xFF101318)
@@ -81,35 +81,35 @@ fun CanvasRouteMapFallback(
 
     Box(
         modifier = modifier
-            .background(bgColor, shape)
-            .border(1.dp, DaftThemeTokens.colors.line, shape),
+            .background(bgColor, shape),
     ) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(bounds) {
-                    detectTapGestures(
-                        onDoubleTap = {
-                            zoom = 1f
-                            panX = 0f
-                            panY = 0f
-                        },
-                    )
-                }
-                .pointerInput(bounds) {
-                    detectTransformGestures { _, pan, zoomChange, _ ->
-                        if (zoomChange != 1f) {
-                            zoom = (zoom * zoomChange).coerceIn(1f, 32f)
-                        }
-                        if (zoom > 1f) {
-                            panX += pan.x
-                            panY += pan.y
-                        } else {
-                            panX = 0f
-                            panY = 0f
-                        }
+                .then(if (!interactive) Modifier else Modifier
+                    .pointerInput(bounds) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                zoom = 1f
+                                panX = 0f
+                                panY = 0f
+                            },
+                        )
                     }
-                },
+                    .pointerInput(bounds) {
+                        detectTransformGestures { _, pan, zoomChange, _ ->
+                            if (zoomChange != 1f) {
+                                zoom = (zoom * zoomChange).coerceIn(1f, 32f)
+                            }
+                            if (zoom > 1f) {
+                                panX += pan.x
+                                panY += pan.y
+                            } else {
+                                panX = 0f
+                                panY = 0f
+                            }
+                        }
+                    }),
         ) {
             // Subtle background graticule grid
             val step = 64f

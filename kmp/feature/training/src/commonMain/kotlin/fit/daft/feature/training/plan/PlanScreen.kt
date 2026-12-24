@@ -6,9 +6,7 @@ import fit.daft.ui.designsystem.DaftMenuItem
 import fit.daft.ui.designsystem.DaftConfirm
 import fit.daft.ui.charts.CourseProfileGraph
 import fit.daft.domain.workouts.ZwoWriter
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +40,7 @@ import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.icons.DaftIcons
 import kotlin.math.roundToInt
@@ -78,6 +76,7 @@ fun PlanScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bg)
+            .daftPageInsets()
             .padding(spacing.s3),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
@@ -178,7 +177,6 @@ private fun LibraryTabContent(
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val routes = state.libraryKind == LibraryKind.ROUTES
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s2), modifier = Modifier.fillMaxSize()) {
@@ -202,10 +200,8 @@ private fun LibraryTabContent(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onImportWorkoutRequest,
-                shape = shape,
-                border = BorderStroke(1.dp, colors.borderControl),
             ) {
                 Icon(DaftIcons.UploadFile, contentDescription = daftString("workouts.importTooltip"), tint = colors.ink, modifier = Modifier.size(16.dp))
             }
@@ -213,7 +209,6 @@ private fun LibraryTabContent(
                 val newWorkout = WorkoutMeta(name = daftString("ed.newName"), author = "DAFT.fit", category = "Custom")
                 Button(
                     onClick = { onIntent(PlanIntent.OpenWorkoutEditor(Workout(meta = newWorkout))) },
-                    shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
                     Icon(DaftIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -284,7 +279,7 @@ private fun LibraryCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(item.workout.meta.name, style = MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(figures.joinToString(" · "), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(figures.joinToString(" · "), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.muted)
             }
             val confirmDelete = DaftConfirm(
                 title = daftString("wl.deleteTitle"),
@@ -304,7 +299,6 @@ private fun LibraryCard(
             }
             Button(
                 onClick = { onStartWorkout(item.workout) },
-                shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
             ) { Text(daftString("nav.ride")) }
             DaftOverflowMenu(items = menu, contentDescription = daftString("workouts.optionsFor", mapOf("name" to item.workout.meta.name)))

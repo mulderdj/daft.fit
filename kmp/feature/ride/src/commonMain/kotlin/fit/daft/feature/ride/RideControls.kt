@@ -1,32 +1,33 @@
 package fit.daft.feature.ride
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.InputMode
@@ -59,6 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.model.TimerStatus
@@ -74,10 +77,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** How long the ride controls stay after the last touch, as in the Capacitor app (`app-bar.js`). */
 internal const val CONTROLS_AWAY_MS: Long = 2_000L
 
-private const val CONTROLS_FADE_MS = 150
-
 /** Room under the last tile, so it can be scrolled clear of the floating controls. */
-internal val CONTROLS_CLEARANCE = 76.dp
+internal val CONTROLS_CLEARANCE = 112.dp
 
 /** Wakes the floating controls: any touch, mouse move or key on the Ride page. */
 internal class RideControlsWaker {
@@ -117,6 +118,7 @@ internal fun RideFloatingControls(
     waker: RideControlsWaker,
     modifier: Modifier = Modifier,
     onOpenPrivacy: (() -> Unit)? = null,
+    heroSize: Dp = 88.dp,
 ) {
     val spacing = DaftThemeTokens.spacing
     val haptics = LocalHapticFeedback.current
@@ -147,12 +149,13 @@ internal fun RideFloatingControls(
         onIntent(intent)
     }
     val hasWorkout = state.workout != null
+    val motion = MaterialTheme.motionScheme
 
     AnimatedVisibility(
         visible = shown,
         modifier = modifier,
-        enter = fadeIn(tween(CONTROLS_FADE_MS)) + slideInVertically(tween(CONTROLS_FADE_MS)) { it / 4 },
-        exit = fadeOut(tween(CONTROLS_FADE_MS)) + slideOutVertically(tween(CONTROLS_FADE_MS)) { it / 4 },
+        enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 4 },
+        exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { it / 4 },
     ) {
         Row(
             modifier = Modifier
@@ -163,7 +166,7 @@ internal fun RideFloatingControls(
         ) {
             when (state.watchStatus) {
                 TimerStatus.STARTED -> {
-                    RoundControl(DaftIcons.Pause, daftString("ride.pauseRide"), onClick = { send(RideIntent.Pause) })
+                    RoundControl(DaftIcons.Pause, daftString("ride.pauseRide"), hero = heroSize, onClick = { send(RideIntent.Pause) })
                     if (hasWorkout) {
                         RoundControl(DaftIcons.SkipPrevious, daftString("ride.prevInterval"), onClick = { onIntent(RideIntent.PreviousInterval) })
                     }
@@ -174,7 +177,7 @@ internal fun RideFloatingControls(
                     )
                 }
                 TimerStatus.PAUSED -> {
-                    StartControl(state, menuOpen, { menuOpen = it }, { send(RideIntent.Resume) }, onIntent, onOpenPrivacy)
+                    StartControl(state, heroSize, menuOpen, { menuOpen = it }, { send(RideIntent.Resume) }, onIntent, onOpenPrivacy)
                     if (hasWorkout) {
                         RoundControl(DaftIcons.SkipPrevious, daftString("ride.prevInterval"), onClick = { onIntent(RideIntent.PreviousInterval) })
                     }
@@ -187,7 +190,7 @@ internal fun RideFloatingControls(
                         onClick = { onIntent(RideIntent.RequestFinish) },
                     )
                 }
-                else -> StartControl(state, menuOpen, { menuOpen = it }, { send(RideIntent.Start) }, onIntent, onOpenPrivacy)
+                else -> StartControl(state, heroSize, menuOpen, { menuOpen = it }, { send(RideIntent.Start) }, onIntent, onOpenPrivacy)
             }
         }
     }
@@ -199,20 +202,22 @@ private fun RoundControl(
     label: String,
     onClick: () -> Unit,
     tint: Color = DaftThemeTokens.colors.ink,
+    /** Set for the main button: its size, in the shape and colour only that button has. */
+    hero: Dp? = null,
 ) {
     val colors = DaftThemeTokens.colors
+    val shape = if (hero != null) heroShape() else CircleShape
     Box(
         modifier = Modifier
-            .size(52.dp)
-            .daftFocusRing(CircleShape)
-            .clip(CircleShape)
-            .background(colors.surface2, CircleShape)
-            .border(1.dp, colors.line, CircleShape)
+            .size(hero ?: 56.dp)
+            .daftFocusRing(shape)
+            .clip(shape)
+            .background(if (hero != null) colors.accentFill else colors.surface3, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = null, tint = if (hero != null) colors.onAccentFill else tint, modifier = Modifier.size(if (hero != null) 36.dp else 26.dp))
     }
 }
 
@@ -225,6 +230,7 @@ private fun RoundControl(
 @Composable
 private fun StartControl(
     state: RideUiState,
+    size: Dp,
     menuOpen: Boolean,
     onMenuOpen: (Boolean) -> Unit,
     onStart: () -> Unit,
@@ -232,6 +238,7 @@ private fun StartControl(
     onOpenPrivacy: (() -> Unit)?,
 ) {
     val colors = DaftThemeTokens.colors
+    val shape = heroShape()
     val paused = state.watchStatus == TimerStatus.PAUSED
     // The activity type is fixed once the ride runs; Live Beacon stays open during a pause.
     val canOpen = !paused || state.liveBeaconActive || state.beaconCircles.isNotEmpty()
@@ -244,7 +251,7 @@ private fun StartControl(
     Box {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(size)
                 .onPreviewKeyEvent { e ->
                     val menuKey = e.key == Key.Menu || (e.key == Key.F10 && e.isShiftPressed)
                     if (canOpen && menuKey && e.type == KeyEventType.KeyDown) {
@@ -265,9 +272,9 @@ private fun StartControl(
                         }
                     }
                 }
-                .daftFocusRing(CircleShape)
-                .clip(CircleShape)
-                .background(colors.ink, CircleShape)
+                .daftFocusRing(shape)
+                .clip(shape)
+                .background(colors.accentFill, shape)
                 .combinedClickable(
                     role = Role.Button,
                     onLongClickLabel = if (canOpen) daftString("activityKind.holdHint") else null,
@@ -280,33 +287,40 @@ private fun StartControl(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(DaftIcons.PlayArrow, contentDescription = null, tint = colors.bg, modifier = Modifier.size(28.dp))
+            Icon(DaftIcons.PlayArrow, contentDescription = null, tint = colors.onAccentFill, modifier = Modifier.size(40.dp))
         }
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 4.dp, y = 4.dp)
-                .size(22.dp)
-                .background(if (state.liveBeaconActive) colors.dangerFill else colors.surface, CircleShape)
-                .border(1.dp, if (state.liveBeaconActive) colors.dangerFill else colors.line, CircleShape),
+                .size(30.dp)
+                .background(colors.bg, CircleShape)
+                .padding(3.dp)
+                .background(if (state.liveBeaconActive) colors.dangerFill else colors.surface3, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 activityIcon(state.activityKind),
                 contentDescription = null,
                 tint = if (state.liveBeaconActive) colors.onDanger else colors.ink,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
         DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { onMenuOpen(false) },
             modifier = Modifier.dismissOnEscape { onMenuOpen(false) },
+            shape = RoundedCornerShape(DaftThemeTokens.radii.card),
+            containerColor = colors.surface2,
         ) {
             StartMenuContent(state, kinds = !paused, onIntent = onIntent, onOpenPrivacy = onOpenPrivacy, onClose = { onMenuOpen(false) })
         }
     }
 }
+
+/** The scalloped shape of the ride's main button; nothing else on the page has it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun heroShape(): Shape = MaterialShapes.Cookie9Sided.toShape()
 
 /** What the hold menu offers: the four activity types (before a ride), then the circles to share live with. */
 @Composable

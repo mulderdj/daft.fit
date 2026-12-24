@@ -23,6 +23,7 @@ import fit.daft.storage.db.DaftStore
 import fit.daft.sync.deeplink.DeepLinkKind
 import fit.daft.sync.deeplink.DeepLinkPreview
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -326,5 +327,16 @@ class AppContainerTest {
         assertEquals(YouView.CHALLENGES, youViewForTarget("challenges"))
         assertNull(youViewForTarget("settings/account"))
         assertNull(container.openRequest.value)
+    }
+
+    /** A read still in SQLite when its database closes takes the whole process down. */
+    @Test
+    fun closingAnAthleteWaitsForWhatStillReads() = runBlocking {
+        repeat(25) { round ->
+            val rider = container.reopenRider()
+            repeat(8) { n -> rider.scope.launch { while (true) rider.store.kvGet("key-$round-$n") } }
+            delay(20)
+        }
+        assertNull(container.reopenRider().store.kvGet("missing"))
     }
 }

@@ -3,9 +3,7 @@ package fit.daft.feature.devices
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,9 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -59,7 +57,6 @@ fun DevicesScreen(
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
 
     Column(
         modifier = modifier
@@ -123,7 +120,6 @@ fun DevicesScreen(
                     }
                     Button(
                         onClick = { onIntent(DevicesIntent.ReconnectSaved) },
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.dangerFill,
                             contentColor = colors.onDanger,
@@ -168,10 +164,8 @@ fun DevicesScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.accent,
                     )
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { onIntent(DevicesIntent.StopScan) },
-                        shape = shape,
-                        border = BorderStroke(1.dp, colors.borderControl),
                     ) {
                         Text(daftString("kmp.devices.stop"), color = colors.ink)
                     }
@@ -194,7 +188,6 @@ fun DevicesScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(DaftThemeTokens.radii.small))
                                     .background(colors.surface2)
-                                    .border(1.dp, colors.line, RoundedCornerShape(DaftThemeTokens.radii.small))
                                     .clickable {
                                         onIntent(DevicesIntent.ConnectDevice(state.scanRole, ad.id, ad.name))
                                     }
@@ -212,13 +205,13 @@ fun DevicesScreen(
                                     )
                                     Text(
                                         text = ad.id,
-                                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                                         color = colors.muted,
                                     )
                                 }
                                 Text(
                                     text = "${ad.rssi} dBm",
-                                    style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                                    style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                                     color = colors.muted,
                                 )
                             }
@@ -301,7 +294,6 @@ fun DevicesScreen(
                     Button(
                         onClick = { onIntent(DevicesIntent.OpenSpinDown) },
                         enabled = trainer?.supportsSpinDown == true,
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accentFill,
                             contentColor = colors.onAccentFill,
@@ -337,7 +329,6 @@ private fun SensorRoleCard(
 ) {
     val colors = DaftThemeTokens.colors
     val spacing = DaftThemeTokens.spacing
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val accent = when {
         roleState.isDroppedOut -> colors.danger
         roleState.status == ConnectionStatus.CONNECTED -> colors.good
@@ -384,14 +375,14 @@ private fun SensorRoleCard(
                 roleState.liveValueText?.let { live ->
                     Text(
                         text = live,
-                        style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.ink,
                     )
                 }
                 roleState.batteryPercent?.let { pct ->
                     Text(
                         text = "$pct% BAT",
-                        style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
+                        style = DaftNumericStyles.label(DaftThemeTokens.labelFont),
                         color = if (pct < 20) colors.warn else colors.muted,
                     )
                 }
@@ -408,16 +399,13 @@ private fun SensorRoleCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
-                connected -> OutlinedButton(
+                connected -> FilledTonalButton(
                     onClick = onDisconnect,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
                 ) {
                     Text(daftString("sensor.disconnect"), color = colors.ink)
                 }
                 saved -> Button(
                     onClick = onConnectSaved,
-                    shape = shape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accentFill,
                         contentColor = colors.onAccentFill,
@@ -425,10 +413,8 @@ private fun SensorRoleCard(
                 ) {
                     Text(daftString("sensor.connect"))
                 }
-                else -> OutlinedButton(
+                else -> FilledTonalButton(
                     onClick = onScan,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
                 ) {
                     Text(daftString("kmp.devices.scan"), color = colors.ink)
                 }

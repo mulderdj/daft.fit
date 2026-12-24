@@ -23,7 +23,7 @@ kotlin {
         commonMain.dependencies {
             api(compose.runtime)
             api(compose.foundation)
-            api(compose.material3)
+            api(libs.compose.material3)
             api(compose.ui)
             api(compose.components.resources)
             implementation(project(":core:domain"))
@@ -31,6 +31,9 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        androidMain.dependencies {
+            implementation(libs.androidx.core.ktx)
         }
         getByName("desktopTest").dependencies {
             implementation(compose.desktop.currentOs)

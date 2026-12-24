@@ -213,7 +213,6 @@ private fun <T> GearSection(
                 Button(
                     onClick = onAdd,
                     modifier = Modifier.heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) { Text(addLabel) }
             }
@@ -447,7 +446,6 @@ private fun GearForm(
                 onClick = onSave,
                 enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp),
-                shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
             ) { Text(saveLabel) }
             GearButton(cancelLabel, onCancel)

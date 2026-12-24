@@ -35,7 +35,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -409,9 +408,9 @@ class AppContainer(
     fun close() {
         _rider.value?.close()
         _rider.value = null
+        appScope.cancelAndWait()
         replicaManager.closeAll()
         dbManager.closeAll()
-        appScope.cancel()
     }
 
     companion object {

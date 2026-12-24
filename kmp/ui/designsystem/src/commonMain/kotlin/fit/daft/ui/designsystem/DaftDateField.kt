@@ -2,18 +2,16 @@ package fit.daft.ui.designsystem
 
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.TimeInput
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,10 +45,8 @@ fun DaftDateField(
     var open by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.Start) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = colors.muted)
-        OutlinedButton(
+        FilledTonalButton(
             onClick = { open = true },
-            shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
-            border = BorderStroke(1.dp, colors.borderControl),
             modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $shown" },
         ) {
             Icon(DaftIcons.CalendarMonth, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
@@ -85,11 +81,9 @@ private const val DAY_MS: Long = 86_400_000L
 fun DaftTimeField(label: String, value: String, onPick: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = DaftThemeTokens.colors
     var open by remember { mutableStateOf(false) }
-    OutlinedButton(
+    FilledTonalButton(
         onClick = { open = true },
         enabled = enabled,
-        shape = RoundedCornerShape(DaftThemeTokens.radii.medium),
-        border = BorderStroke(1.dp, colors.borderControl),
         modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $value" },
     ) { Text(value, color = if (enabled) colors.ink else colors.muted, maxLines = 1) }
     if (open) {

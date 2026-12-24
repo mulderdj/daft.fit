@@ -15,8 +15,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Owns the process-wide [AppContainer]; activities and workers attach to it. */
 open class DaftApplication : Application() {
@@ -86,13 +86,17 @@ open class DaftApplication : Application() {
         scope.launch {
             container.rider.filterNotNull()
                 .flatMapLatest { it.ride.state }
-                .map { it.watchStatus to it.elapsedSec }
-                .distinctUntilChanged()
-                .collect { (status, elapsed) ->
-                    when (status) {
+                .distinctUntilChanged { a, b -> a.watchStatus == b.watchStatus && a.elapsedSec == b.elapsedSec }
+                .collect { ride ->
+                    when (ride.watchStatus) {
                         TimerStatus.STARTED, TimerStatus.PAUSED -> {
                             if (RideService.current == null) startRideService()
-                            RideService.current?.update(elapsedSec = elapsed.toLong(), isPaused = status == TimerStatus.PAUSED)
+                            RideService.current?.update(
+                                elapsedSec = ride.elapsedSec.toLong(),
+                                watts = ride.power?.roundToInt() ?: -1,
+                                bpm = ride.heartRate?.roundToInt() ?: -1,
+                                isPaused = ride.watchStatus == TimerStatus.PAUSED,
+                            )
                         }
                         TimerStatus.STOPPED, TimerStatus.DONE -> stopService(Intent(this@DaftApplication, RideService::class.java))
                     }
@@ -115,6 +119,9 @@ open class DaftApplication : Application() {
         container.rider.value?.let { rider ->
             for (k in listOf("title", "channel", "pause", "resume", "lap", "paused")) {
                 intent.putExtra(k, DaftStrings.t("rideSvc.$k", emptyMap(), rider.localeController.locale))
+            }
+            for ((k, key) in listOf("time" to "analysis.time", "power" to "ride.power", "heartRate" to "sensor.hr")) {
+                intent.putExtra(k, DaftStrings.t(key, emptyMap(), rider.localeController.locale))
             }
         }
         runCatching { ContextCompat.startForegroundService(this, intent) }

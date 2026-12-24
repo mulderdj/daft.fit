@@ -63,7 +63,7 @@ fun CirclesPanel(controller: CirclesController) {
         DaftDialog(title = daftString("kmp.social.circleInviteQr"), onDismissRequest = { link = null }, dismissLabel = daftString("common.close")) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s3)) {
                 DaftQrMatrix(remember(url) { runCatching { qrModules(QrCode.qrMatrix(url)) }.getOrNull() }, daftString("kmp.social.circleInviteQrCode"))
-                Text(url, style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(url, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -116,7 +116,7 @@ fun CirclesPanel(controller: CirclesController) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Note(daftString("rider.daftPubkey"))
-                    Text("${key.take(16)}…${key.takeLast(8)}", style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink, maxLines = 1)
+                    Text("${key.take(16)}…${key.takeLast(8)}", style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink, maxLines = 1)
                 }
                 QuietAction(daftString("rider.copyFullHex")) {
                     clipboard.setText(AnnotatedString(key))

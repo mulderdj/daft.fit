@@ -1,8 +1,9 @@
 package fit.daft.feature.ride
 
+import fit.daft.ui.charts.ChartMath
+import fit.daft.training.history.RunPower
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,27 +97,44 @@ private fun segments(bounds: List<Double>, colors: List<GaugeColor>): List<Gauge
 private fun clamp01(v: Double): Float = v.coerceIn(0.0, 1.0).toFloat()
 
 private val ZONE_COLORS = listOf(GaugeColor.GRAY, GaugeColor.BLUE, GaugeColor.TEAL, GaugeColor.GREEN, GaugeColor.YELLOW, GaugeColor.ORANGE, GaugeColor.RED)
-private val POWER_ZONE_KEYS = listOf("ride.zoneRecovery", "ride.zoneEndurance", "ride.zoneTempo", "ride.zoneSweetSpot", "ride.zoneThreshold", "ride.zoneVo2Max", "ride.zoneAnaerobic")
+/** A run's five zones take the hues of the five heart-rate zones, as on its activity page. */
+private val RUN_ZONE_COLORS = listOf(GaugeColor.GRAY, GaugeColor.BLUE, GaugeColor.TEAL, GaugeColor.GREEN, GaugeColor.ORANGE)
+internal val RUN_ZONE_KEYS = List(5) { "kmp.run.zone${it + 1}" }
+
+/** Palette zone (1 to 7) of [watts]: against the FTP on a ride, the running threshold on a run; null when that isn't known. */
+internal fun RideUiState.powerHue(watts: Double?): Int? = when {
+    watts == null -> null
+    !activityKind.isRun -> ChartMath.powerZoneFor(watts, ftp)
+    else -> runThresholdPower?.let { RUN_ZONE_COLORS[RunPower.zoneIndex(watts, it.toDouble())].zone }
+}
+
+internal val POWER_ZONE_KEYS = listOf("ride.zoneRecovery", "ride.zoneEndurance", "ride.zoneTempo", "ride.zoneSweetSpot", "ride.zoneThreshold", "ride.zoneVo2Max", "ride.zoneAnaerobic")
 private const val MAX_HR = 190.0
 
 /** Port of `computeIndicator` (`src/views/ride-indicator.js`). */
 internal fun indicatorReading(kind: IndicatorKind, s: RideUiState, units: DaftUnits): IndicatorReading = when (kind) {
     IndicatorKind.POWER, IndicatorKind.POWER_3S -> {
-        val ftp = s.ftp.takeIf { it > 0.0 } ?: 200.0
+        val run = s.activityKind.isRun
+        // A run without a threshold power has watts but no zone.
+        val known = !run || s.runThresholdPower != null
+        val ftp = (if (run) s.runThresholdPower?.toDouble() else s.ftp.takeIf { it > 0.0 }) ?: 200.0
         val p = (if (kind == IndicatorKind.POWER) s.power else s.power3s)?.takeIf { it.isFinite() }?.coerceAtLeast(0.0)
-        val zone = p?.let { AnalyticsConstants.zoneIndex(it, ftp) } ?: 0
+        val zone = p?.let { if (run) RunPower.zoneIndex(it, ftp) else AnalyticsConstants.zoneIndex(it, ftp) } ?: 0
+        val zoned = p != null && known
+        val zoneColors = if (run) RUN_ZONE_COLORS else ZONE_COLORS
+        val keys = if (run) RUN_ZONE_KEYS else POWER_ZONE_KEYS
         IndicatorReading(
             labelKey = if (kind == IndicatorKind.POWER) "ride.powerZone" else "ride.power3sZone",
             value = p?.roundToInt()?.toString() ?: "--",
             unit = "W",
-            zoneKey = if (p != null) POWER_ZONE_KEYS[zone] else "ride.idle",
-            zonePrefix = if (p != null) "Z${zone + 1}" else "",
-            subKey = if (p != null) "ride.pctFtp" else "ride.ftpW",
+            zoneKey = if (zoned) keys[zone] else if (p != null) "kmp.run.noThreshold" else "ride.idle",
+            zonePrefix = if (zoned) "Z${zone + 1}" else "",
+            subKey = if (!known) null else if (run) (if (p != null) "kmp.run.pctThreshold" else "kmp.run.thresholdW") else if (p != null) "ride.pctFtp" else "ride.ftpW",
             subParams = if (p != null) mapOf("pct" to (p / ftp * 100).roundToInt()) else mapOf("w" to ftp.roundToInt()),
-            color = if (p != null) ZONE_COLORS[zone] else GaugeColor.MUTED,
+            color = if (zoned) zoneColors[zone] else GaugeColor.MUTED,
             ratio = clamp01((p ?: 0.0) / (ftp * 1.4)),
             target = s.powerTarget.takeIf { it > 0.0 }?.let { clamp01(it / (ftp * 1.4)) },
-            segments = segments(listOf(0.0) + AnalyticsConstants.DEFAULT_PERCENTAGES.toList() + 1.4, ZONE_COLORS),
+            segments = segments(listOf(0.0) + (if (run) RunPower.TOPS else AnalyticsConstants.DEFAULT_PERCENTAGES).toList() + 1.4, zoneColors),
         )
     }
     IndicatorKind.HR -> {
@@ -232,7 +250,6 @@ internal fun RideIndicatorTile(kind: IndicatorKind, state: RideUiState, onIntent
             .daftFocusRing(shape)
             .clip(shape)
             .background(colors.surface, shape)
-            .border(1.dp, colors.line, shape)
             .clickable(onClick = cycle)
             .clearAndSetSemantics {
                 contentDescription = aria
@@ -251,7 +268,7 @@ internal fun RideIndicatorTile(kind: IndicatorKind, state: RideUiState, onIntent
             val roomy = maxHeight >= 78.dp
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(label.uppercase(), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(label, style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (variant != IndicatorVariant.PILL) Text(zone, style = MaterialTheme.typography.labelSmall, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (variant == IndicatorVariant.ARC) {

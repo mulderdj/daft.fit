@@ -2,7 +2,6 @@ package fit.daft.feature.social
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -138,11 +137,17 @@ fun CircleFeed(
         item("compose") {
             Column(Modifier.feedWidth()) {
                 when (val w = writing) {
-                    null -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryAction(daftString("cpost.new")) { writing = Compose.Post }
+                    null -> {
                         val here = controller.reading(chosen) { active().filter { chosen == CirclesController.ALL || it.id == chosen } }
-                        if (controller.reading(here) { mayIn("rides", here) }.isNotEmpty()) SecondaryAction(daftString("cgroup.new")) { writing = Compose.Ride }
-                        if (kit != null && controller.reading(here) { mayIn("challenges", here) }.isNotEmpty()) SecondaryAction(daftString("ccha.new")) { writing = Compose.NewChallenge }
+                        val rides = controller.reading(here) { mayIn("rides", here) }.isNotEmpty()
+                        val challenges = kit != null && controller.reading(here) { mayIn("challenges", here) }.isNotEmpty()
+                        NewActions(
+                            buildList {
+                                add(NewAction(daftString("cpost.new"), daftString("kmp.social.post")) { writing = Compose.Post })
+                                if (rides) add(NewAction(daftString("cgroup.new"), daftString("kmp.social.groupRide")) { writing = Compose.Ride })
+                                if (challenges) add(NewAction(daftString("ccha.new"), daftString("kmp.social.challenge")) { writing = Compose.NewChallenge })
+                            },
+                        )
                     }
                     Compose.NewChallenge -> kit?.let { k -> ChallengePostBox(k, onStudio = { writing = Compose.Studio(null) }) { writing = null } }
                     is Compose.Studio -> kit?.let { k ->
@@ -387,7 +392,7 @@ internal fun MediaSquare(controller: CirclesController, x: CircleItem, onOpen: (
     var viewing by remember { mutableStateOf<Int?>(null) }
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
     val pictures = x.pictures
-    Box(modifier.clip(shape).background(colors.surface2).border(1.dp, colors.line, shape)) {
+    Box(modifier.clip(shape).background(colors.surface2)) {
         Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
             pictures.forEachIndexed { i, p ->
                 PhotoBox(controller, p, daftString("media.photoOf", mapOf("n" to "${i + 1}", "of" to "${pictures.size}")), Modifier.size(120.dp).clickable { viewing = i }, ContentScale.Crop)

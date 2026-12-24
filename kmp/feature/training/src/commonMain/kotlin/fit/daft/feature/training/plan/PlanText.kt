@@ -30,6 +30,9 @@ internal class DayNames(private val weekdays: List<String>, val months: List<Str
     /** "December 2026". */
     fun monthYear(day: String): String = template.replace("{month}", month(day)).replace("{year}", day.take(4))
 
+    /** "Thu" and "24", for a date badge. */
+    fun leaf(day: String): Pair<String, String> = weekdays[weekday(day)] to "${dayOfMonth(day)}"
+
     /** "Thu 24 Dec". */
     fun day(day: String): String = "${weekdays[weekday(day)]} ${dayOfMonth(day)} ${monthShort(day)}"
 

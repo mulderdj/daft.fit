@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -60,7 +60,7 @@ fun RecoverAccountDialogContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.large)
     var ncryptsec by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
 
@@ -68,7 +68,6 @@ fun RecoverAccountDialogContent(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
         shape = shape,
-        border = BorderStroke(1.dp, colors.borderControl),
     ) {
         Column(
             modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
@@ -115,10 +114,8 @@ fun RecoverAccountDialogContent(
                 ),
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onDismiss,
-                    shape = shape,
-                    border = BorderStroke(1.dp, colors.borderControl),
                 ) {
                     Text(daftString("common.cancel"), color = colors.ink)
                 }
@@ -126,7 +123,6 @@ fun RecoverAccountDialogContent(
                 Button(
                     onClick = { onConfirm(ncryptsec, passphrase) },
                     enabled = ncryptsec.isNotBlank() && passphrase.isNotEmpty(),
-                    shape = shape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                 ) {
                     Text(daftString("kmp.settings.recoverArchiveOld"))
@@ -163,7 +159,7 @@ fun AiGrantRevealDialogContent(
     connectCommand: String? = null,
 ) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
+    val shape = RoundedCornerShape(DaftThemeTokens.radii.large)
     var name by remember { mutableStateOf("") }
     var selectedScopes by remember { mutableStateOf(setOf("read")) }
 
@@ -171,7 +167,7 @@ fun AiGrantRevealDialogContent(
         modifier = modifier.fillMaxWidth(),
         color = colors.surface,
         shape = shape,
-        border = BorderStroke(1.dp, if (oneTimeToken != null) colors.warnFill else colors.borderControl),
+        border = if (oneTimeToken != null) BorderStroke(1.dp, colors.warnFill) else null,
     ) {
         Column(
             modifier = Modifier.padding(DaftThemeTokens.spacing.s5),
@@ -193,7 +189,6 @@ fun AiGrantRevealDialogContent(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Button(
                         onClick = onDismiss,
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
                         Text(daftString("aiAccess.done"))
@@ -215,7 +210,7 @@ fun AiGrantRevealDialogContent(
                         unfocusedBorderColor = colors.borderControl,
                     ),
                 )
-                Text(daftString("kmp.settings.scopes"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(daftString("kmp.settings.scopes"), style = DaftNumericStyles.label(DaftThemeTokens.labelFont), color = colors.muted)
                 val scopeLabels = CoachContract.SCOPES.associateWith { aiScopeLabel(it) }
                 DaftFilterChips(
                     options = CoachContract.SCOPES,
@@ -225,10 +220,8 @@ fun AiGrantRevealDialogContent(
                     multiSelect = true,
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onDismiss,
-                        shape = shape,
-                        border = BorderStroke(1.dp, colors.borderControl),
                     ) {
                         Text(daftString("common.cancel"), color = colors.ink)
                     }
@@ -236,7 +229,6 @@ fun AiGrantRevealDialogContent(
                     Button(
                         onClick = { onCreate(name, selectedScopes.toList()) },
                         enabled = name.isNotBlank() && selectedScopes.isNotEmpty(),
-                        shape = shape,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
                     ) {
                         Text(daftString("aiAccess.create"))
@@ -258,10 +250,9 @@ private fun CopyBox(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.recessed, shape)
-            .border(1.dp, colors.accent, shape)
             .padding(DaftThemeTokens.spacing.s3),
     ) {
-        Text(text = text, style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.ink)
+        Text(text = text, style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.ink)
         TextButton(onClick = { clipboard.setText(AnnotatedString(text)); copied = true }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
             Text(daftString(if (copied) "aiAccess.copied" else "aiAccess.copy"), color = colors.accent)
         }

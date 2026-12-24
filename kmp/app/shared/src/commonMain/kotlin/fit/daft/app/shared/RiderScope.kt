@@ -111,7 +111,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -928,7 +929,7 @@ class RiderScope internal constructor(
         runCatching { ride.dispose() }
         runCatching { devices.dispose() }
         runCatching { phoneHost?.let { runBlocking { it.stop() } } }
-        scope.cancel()
+        scope.cancelAndWait()
         dbManager.close(riderId)
     }
 
@@ -963,4 +964,14 @@ class RiderScope internal constructor(
         /** RideController's key for the last chosen activity. */
         const val ACTIVITY_KIND_KV_KEY: String = "activityKind"
     }
+}
+
+/** Longest wait for work that doesn't stop when it is cancelled, or needs the thread that is closing. */
+private const val CLOSE_WAIT_MS = 2_000L
+
+/** Cancels everything in the scope and waits for it: closing a database that is still being read crashes the app. */
+internal fun CoroutineScope.cancelAndWait() {
+    val job = coroutineContext.job
+    job.cancel()
+    runBlocking { withTimeoutOrNull(CLOSE_WAIT_MS) { job.join() } }
 }

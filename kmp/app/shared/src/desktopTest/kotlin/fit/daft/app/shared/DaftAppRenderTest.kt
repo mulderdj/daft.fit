@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.Density
 import fit.daft.domain.model.TimerStatus
 import fit.daft.feature.ride.RideScreen
 import fit.daft.feature.ride.RideUiState
+import fit.daft.ui.charts.WorkoutProfileBlock
 import fit.daft.feature.ride.layout.RideTileCatalog
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.SimpleWorkout
@@ -107,6 +108,9 @@ class DaftAppRenderTest {
 
         val riding = RideUiState(
             watchStatus = TimerStatus.STARTED, workoutStatus = TimerStatus.STARTED,
+            workoutBlocks = listOf(600 to 0.55).plus(List(4) { listOf(240 to 1.1, 180 to 0.5) }.flatten()).plus(600 to 0.5)
+                .map { (sec, pct) -> WorkoutProfileBlock(sec, pct, pct) },
+            workoutPlayheadSec = 1500.0,
             power = 231.0, heartRate = 148.0, cadence = 91.0, speedMps = 9.4, distanceM = 18_400.0,
             elapsedSec = 2710, lapTimeSec = 312, powerTarget = 230.0, effectiveErgSetpoint = 230,
         )

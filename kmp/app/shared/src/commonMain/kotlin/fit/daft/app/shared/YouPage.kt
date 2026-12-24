@@ -1,12 +1,18 @@
 package fit.daft.app.shared
 
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.DaftTone
+import fit.daft.ui.designsystem.DaftGroupRow
+import fit.daft.ui.designsystem.DaftGroupGap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,22 +26,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftPhoto
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.daftFocusRing
 import fit.daft.ui.designsystem.i18n.daftString
@@ -75,7 +78,7 @@ internal fun YouHub(
     val clipboard = LocalClipboardManager.current
     val pad = if (windowSizeClass == DaftWindowSizeClass.COMPACT) spacing.s3 else spacing.s4
     Column(
-        modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).padding(pad)
+        modifier = modifier.fillMaxSize().background(colors.bg).verticalScroll(rememberScrollState()).daftPageInsets().padding(pad)
             .wrapContentWidth(Alignment.Start).widthIn(max = 960.dp),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
@@ -86,26 +89,33 @@ internal fun YouHub(
             }
         }
         // Rider card
-        Row(
-            modifier = Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.line, shape).padding(spacing.s3),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-            verticalAlignment = Alignment.CenterVertically,
+        val tone = colors.tone(colors.accent)
+        Column(
+            Modifier.fillMaxWidth().background(tone.container, RoundedCornerShape(DaftThemeTokens.radii.card)).padding(spacing.s4),
+            verticalArrangement = Arrangement.spacedBy(spacing.s3),
         ) {
-            DaftPhoto(name, photo, size = 56.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(daftString("rider.thisDeviceOnly"), style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont), color = colors.muted)
-                if (npub.isNotBlank()) {
-                    Text(
-                        daftString("kmp.you.idLine", mapOf("id" to "${npub.take(12)}…${npub.takeLast(4)}")),
-                        style = DaftNumericStyles.microLabel(DaftThemeTokens.monoFont),
-                        color = colors.muted,
-                        maxLines = 1,
-                    )
-                    TextButton(onClick = { clipboard.setText(AnnotatedString(npub)) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(daftString("kmp.you.copyId"), color = colors.accent)
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s3), verticalAlignment = Alignment.CenterVertically) {
+                DaftPhoto(name, photo, size = 64.dp, tone = DaftTone(colors.accentFill, colors.onAccentFill))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name, style = MaterialTheme.typography.titleLarge, color = tone.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(daftString("rider.thisDeviceOnly"), style = MaterialTheme.typography.bodySmall, color = tone.content)
+                    if (npub.isNotBlank()) {
+                        Text(
+                            daftString("kmp.you.idLine", mapOf("id" to "${npub.take(12)}…${npub.takeLast(4)}")),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tone.content,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
+            }
+            if (npub.isNotBlank()) {
+                Button(
+                    onClick = { clipboard.setText(AnnotatedString(npub)) },
+                    modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = tone.content, contentColor = tone.container),
+                ) { Text(daftString("kmp.you.copyId")) }
             }
         }
         if (requests > 0) {
@@ -116,42 +126,28 @@ internal fun YouHub(
             ) { Text(daftString("you.requests", mapOf("count" to "$requests")), color = colors.ink) }
         }
         val rows = YouView.entries
-        if (windowSizeClass == DaftWindowSizeClass.EXPANDED) {
-            for (pair in rows.chunked(2)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                    for (v in pair) YouRow(v, hints[v].orEmpty(), { onOpen(v) }, Modifier.weight(1f))
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+        val columns = if (windowSizeClass == DaftWindowSizeClass.EXPANDED) 2 else 1
+        Row(Modifier.fillMaxWidth().padding(top = spacing.s2), horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            // Two columns still read row by row, as before.
+            repeat(columns) { column ->
+                val here = rows.filterIndexed { i, _ -> i % columns == column }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DaftGroupGap)) {
+                    here.forEachIndexed { i, v -> DaftGroupRow(daftString(v.titleKey), hints[v].orEmpty(), v.icon, i, here.size, onClick = { onOpen(v) }) }
                 }
             }
-        } else {
-            rows.forEach { v -> YouRow(v, hints[v].orEmpty(), { onOpen(v) }, Modifier.fillMaxWidth()) }
         }
     }
 }
 
-@Composable
-private fun YouRow(view: YouView, hint: String, onClick: () -> Unit, modifier: Modifier) {
-    val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    Row(
-        modifier = modifier
-            .heightIn(min = 64.dp)
-            .clip(shape)
-            .background(colors.surface)
-            .border(1.dp, colors.line, shape)
-            .daftFocusRing(shape)
-            .clickable(onClick = onClick)
-            .semantics { role = Role.Button }
-            .padding(horizontal = DaftThemeTokens.spacing.s3, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(daftString(view.titleKey), style = MaterialTheme.typography.titleMedium, color = colors.accent)
-            if (hint.isNotBlank()) Text(hint, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 2)
-        }
-        Icon(DaftIcons.ChevronRight, contentDescription = null, tint = colors.muted)
+private val YouView.icon: ImageVector
+    get() = when (this) {
+        YouView.PROFILE -> DaftIcons.Bolt
+        YouView.EQUIPMENT -> DaftIcons.DirectionsBike
+        YouView.CHALLENGES -> DaftIcons.StarFill
+        YouView.FOLLOWING -> DaftIcons.ThumbUp
+        YouView.CIRCLES -> DaftIcons.ChatBubble
+        YouView.ATHLETES -> DaftIcons.DirectionsRun
     }
-}
 
 /** Header of a You view: Back to You, the view's title, and an optional action on the right. */
 @Composable

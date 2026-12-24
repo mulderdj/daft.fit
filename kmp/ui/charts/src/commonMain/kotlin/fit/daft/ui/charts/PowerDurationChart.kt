@@ -15,7 +15,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import fit.daft.ui.designsystem.i18n.daftString
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,7 +73,7 @@ fun PowerDurationChart(
         Triple(daftString("kmp.curve.cpModel"), colors.goodFill, cpModel != null),
     ).filter { it.third }
 
-    Column(modifier.fillMaxSize().background(colors.recessed, shape).border(1.dp, colors.line, shape).padding(bottom = 4.dp)) {
+    Column(modifier.fillMaxSize().background(colors.recessed, shape).padding(bottom = 4.dp)) {
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -197,7 +196,7 @@ fun PowerDurationChart(
         names.forEach { (label, color, _) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(width = 10.dp, height = 2.dp).background(color))
-                Text(label, fontSize = 10.sp, color = colors.muted, maxLines = 1)
+                Text(label, fontSize = 12.sp, color = colors.muted, maxLines = 1)
             }
         }
     }

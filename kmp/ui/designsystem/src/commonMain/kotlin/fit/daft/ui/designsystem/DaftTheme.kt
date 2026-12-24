@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -45,24 +47,58 @@ import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.LocalDaftLocale
 import org.jetbrains.compose.resources.Font
 
-/** The Material roles of a palette's colours. */
-private fun colorSchemeOf(t: DaftColorTokens): ColorScheme = (if (t.isDark) darkColorScheme() else lightColorScheme()).copy(
-    primary = t.accent,
-    onPrimary = t.onAccent,
-    background = t.bg,
-    onBackground = t.ink,
-    surface = t.surface,
-    onSurface = t.ink,
-    inverseSurface = t.ink,
-    inverseOnSurface = t.bg,
-    surfaceVariant = t.surface2,
-    onSurfaceVariant = t.muted,
-    outline = t.borderControl,
-    outlineVariant = t.line,
-    error = t.danger,
-    onError = t.onDanger,
-    tertiary = t.warn,
-    onTertiary = t.onWarn,
+/** Every Material role of a palette, so that no Material part falls back to its default purple. */
+internal fun colorSchemeOf(t: DaftColorTokens): ColorScheme {
+    val main = t.tone(t.accent)
+    val attention = t.tone(t.warn)
+    val problem = t.tone(t.danger)
+    return (if (t.isDark) darkColorScheme() else lightColorScheme()).copy(
+        primary = t.accent,
+        onPrimary = t.onAccent,
+        primaryContainer = main.container,
+        onPrimaryContainer = main.content,
+        inversePrimary = main.container,
+        secondary = t.accent,
+        onSecondary = t.onAccent,
+        secondaryContainer = t.surface2,
+        onSecondaryContainer = t.ink,
+        tertiary = t.warn,
+        onTertiary = t.onWarn,
+        tertiaryContainer = attention.container,
+        onTertiaryContainer = attention.content,
+        background = t.bg,
+        onBackground = t.ink,
+        surface = t.surface,
+        onSurface = t.ink,
+        surfaceVariant = t.surface2,
+        onSurfaceVariant = t.muted,
+        surfaceTint = t.accent,
+        inverseSurface = t.ink,
+        inverseOnSurface = t.bg,
+        error = t.danger,
+        onError = readableOn(t.onDanger, t.danger),
+        errorContainer = problem.container,
+        onErrorContainer = problem.content,
+        outline = t.borderControl,
+        outlineVariant = t.line,
+        scrim = Color.Black,
+        surfaceBright = t.surface2,
+        surfaceDim = t.bg,
+        surfaceContainerLowest = t.bg,
+        surfaceContainerLow = t.surface,
+        surfaceContainer = t.surface,
+        surfaceContainerHigh = t.surface2,
+        surfaceContainerHighest = t.surface3,
+    )
+}
+
+/** Corner scale of Material parts, in step with [DaftRadiiTokens]. */
+private val DaftShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 /** Default Material You seed hex from `src/theme-material.js`. */
@@ -103,8 +139,8 @@ fun materialSchemeToDaftTokens(scheme: ColorScheme, isDark: Boolean): DaftColorT
     return base.copy(
         isDark = isDark,
         bg = scheme.background,
-        surface = scheme.surfaceContainerLow,
-        surface2 = scheme.surfaceContainer,
+        surface = scheme.surfaceContainer,
+        surface2 = scheme.surfaceContainerHighest,
         recessed = scheme.background,
         line = scheme.outlineVariant,
         borderControl = scheme.outline,
@@ -116,13 +152,16 @@ fun materialSchemeToDaftTokens(scheme: ColorScheme, isDark: Boolean): DaftColorT
         onAccentFill = scheme.onPrimary,
         link = scheme.primary,
         band = scheme.primary.copy(alpha = if (isDark) 0.16f else 0.12f),
-    )
+    ).forTonalSurfaces(outdoor = false)
 }
 
 /**
  * Builds tabular-numeral display and mono text styles used for live telemetry.
  */
 object DaftNumericStyles {
+    /** The day number in a date badge. */
+    val DATE = 20.sp
+
     fun hero(displayFont: FontFamily): TextStyle = TextStyle(
         fontFamily = displayFont,
         fontWeight = FontWeight.ExtraBold,
@@ -141,20 +180,21 @@ object DaftNumericStyles {
         fontFeatureSettings = "tnum",
     )
 
-    fun monoValue(monoFont: FontFamily): TextStyle = TextStyle(
-        fontFamily = monoFont,
+    /** A short value beside its label: badges, steppers, read-outs. */
+    fun value(labelFont: FontFamily): TextStyle = TextStyle(
+        fontFamily = labelFont,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         fontFeatureSettings = "tnum",
     )
 
-    fun microLabel(monoFont: FontFamily): TextStyle = TextStyle(
-        fontFamily = monoFont,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.88.sp,
+    /** The label over a number, in sentence case. */
+    fun label(labelFont: FontFamily): TextStyle = TextStyle(
+        fontFamily = labelFont,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         fontFeatureSettings = "tnum",
     )
 }
@@ -206,7 +246,7 @@ fun DaftTheme(
     val daftTokens = remember(dynamicScheme, isDark, isOutdoor, palette) {
         dynamicScheme?.let { materialSchemeToDaftTokens(it, isDark) } ?: palette.tokens(isDark, isOutdoor)
     }
-    val colorScheme = remember(dynamicScheme, daftTokens) { dynamicScheme ?: colorSchemeOf(daftTokens) }
+    val colorScheme = remember(daftTokens) { colorSchemeOf(daftTokens) }
 
     val zonePalette = if (isDark) DaftDefaultPalettes.DarkZones else DaftDefaultPalettes.LightZones
 
@@ -214,22 +254,30 @@ fun DaftTheme(
     val bodyFont = rememberLexendDeca()
     val monoFont = rememberJetBrainsMono()
 
-    val typography = remember(displayFont, bodyFont, monoFont) {
+    val typography = remember(displayFont, bodyFont) {
         Typography(
             displayLarge = TextStyle(
                 fontFamily = displayFont,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 48.sp,
-                lineHeight = 52.sp,
-                letterSpacing = (-0.48).sp,
+                fontSize = 56.sp,
+                lineHeight = 58.sp,
+                letterSpacing = (-0.5).sp,
                 fontFeatureSettings = "tnum",
             ),
             displayMedium = TextStyle(
                 fontFamily = displayFont,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 40.sp,
-                lineHeight = 44.sp,
+                fontSize = 44.sp,
+                lineHeight = 46.sp,
                 letterSpacing = (-0.4).sp,
+                fontFeatureSettings = "tnum",
+            ),
+            displaySmall = TextStyle(
+                fontFamily = displayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 36.sp,
+                lineHeight = 38.sp,
+                letterSpacing = (-0.3).sp,
                 fontFeatureSettings = "tnum",
             ),
             headlineLarge = TextStyle(
@@ -241,23 +289,37 @@ fun DaftTheme(
                 fontFeatureSettings = "tnum",
             ),
             headlineMedium = TextStyle(
-                fontFamily = displayFont,
-                fontWeight = FontWeight.Bold,
+                fontFamily = bodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                letterSpacing = (-0.5).sp,
+            ),
+            headlineSmall = TextStyle(
+                fontFamily = bodyFont,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 24.sp,
-                lineHeight = 28.sp,
-                fontFeatureSettings = "tnum",
+                lineHeight = 30.sp,
+                letterSpacing = (-0.3).sp,
             ),
             titleLarge = TextStyle(
                 fontFamily = bodyFont,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 20.sp,
                 lineHeight = 26.sp,
+                letterSpacing = (-0.2).sp,
             ),
             titleMedium = TextStyle(
                 fontFamily = bodyFont,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
                 lineHeight = 22.sp,
+            ),
+            titleSmall = TextStyle(
+                fontFamily = bodyFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
             ),
             bodyLarge = TextStyle(
                 fontFamily = bodyFont,
@@ -278,27 +340,24 @@ fun DaftTheme(
                 lineHeight = 16.sp,
             ),
             labelLarge = TextStyle(
-                fontFamily = monoFont,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.6.sp,
+                fontFamily = bodyFont,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
                 fontFeatureSettings = "tnum",
             ),
             labelMedium = TextStyle(
-                fontFamily = monoFont,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.4.sp,
+                fontFamily = bodyFont,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
                 fontFeatureSettings = "tnum",
             ),
             labelSmall = TextStyle(
-                fontFamily = monoFont,
+                fontFamily = bodyFont,
                 fontWeight = FontWeight.Medium,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                letterSpacing = 0.88.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontFeatureSettings = "tnum",
             ),
         )
@@ -311,11 +370,15 @@ fun DaftTheme(
         LocalDaftRadii provides DaftRadiiTokens(),
         LocalDaftSizes provides DaftSizeTokens(),
         LocalDaftDisplayFont provides displayFont,
+        LocalDaftBodyFont provides bodyFont,
         LocalDaftMonoFont provides monoFont,
         LocalDaftLocale provides locale,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
+            // Springs for movement and separate ones for colour. Ride swaps in the standard scheme.
+            motionScheme = MotionScheme.expressive(),
+            shapes = DaftShapes,
             typography = typography,
             content = content,
         )
@@ -387,7 +450,6 @@ fun SmokeCheckScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colors.surface, RoundedCornerShape(DaftThemeTokens.radii.medium))
-                        .border(1.dp, colors.line, RoundedCornerShape(DaftThemeTokens.radii.medium))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

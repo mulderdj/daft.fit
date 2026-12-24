@@ -1,5 +1,9 @@
 package fit.daft.ui.maps
 
+import org.maplibre.compose.map.GestureOptions
+import org.maplibre.compose.map.OrnamentOptions
+import org.maplibre.compose.map.MapOptions
+import androidx.compose.ui.BiasAlignment
 import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.expressions.value.LineCap
 import org.maplibre.compose.expressions.dsl.zoom
@@ -28,6 +32,7 @@ import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.sources.GeoJsonData
+import org.maplibre.compose.sources.GeoJsonOptions
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.spatialk.geojson.Position
@@ -48,6 +53,7 @@ actual fun NativeMapLibreRouteMap(
     coursePoints: List<RouteMapPoint>,
     partnerPosition: RouteMapPoint?,
     corridorM: Double?,
+    interactive: Boolean,
 ) {
     if (LocalInspectionMode.current) {
         CanvasRouteMapFallback(
@@ -62,6 +68,7 @@ actual fun NativeMapLibreRouteMap(
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
             corridorM = corridorM,
+            interactive = interactive,
         )
         return
     }
@@ -80,6 +87,7 @@ actual fun NativeMapLibreRouteMap(
             coursePoints = coursePoints,
             partnerPosition = partnerPosition,
             corridorM = corridorM,
+            interactive = interactive,
         )
         return
     }
@@ -137,6 +145,11 @@ actual fun NativeMapLibreRouteMap(
         baseStyle = baseStyle,
         cameraState = cameraState,
         onMapLoadFailed = { failed = true },
+        // At the bottom between the logo and the info button: the colour and map-style pickers sit at the top.
+        options = MapOptions(
+            gestureOptions = if (interactive) GestureOptions.Standard else GestureOptions.AllDisabled,
+            ornamentOptions = OrnamentOptions(scaleBarAlignment = BiasAlignment(0.5f, 1f)),
+        ),
     ) {
         if (coursePoints.size >= 2) {
             val courseSource = rememberGeoJsonSource(data = GeoJsonData.JsonString(RouteGeoJson.routeLinesJson(coursePoints, Color(0xFF8C98A8))))
@@ -161,13 +174,17 @@ actual fun NativeMapLibreRouteMap(
                 LineLayer(id = "daft-course-line", source = courseSource, color = const(Color(0xFF8C98A8)), width = const(3.dp), opacity = const(0.7f))
             }
         }
-        val lineSource = rememberGeoJsonSource(data = lineData)
+        // The line is many short pieces, one per colour. Simplifying drops the pieces that are small on
+        // screen, which left gaps when zoomed out, so it is off.
+        val lineSource = rememberGeoJsonSource(data = lineData, options = GeoJsonOptions(tolerance = 0f))
         LineLayer(
             id = "daft-route-line",
             source = lineSource,
             // each segment in its own metric colour (RouteGeoJson writes it per feature)
             color = feature.get("color").convertToColor(),
             width = const(4.dp),
+            cap = const(LineCap.Round),
+            join = const(LineJoin.Round),
         )
         val markerSource = rememberGeoJsonSource(data = markerData)
         CircleLayer(

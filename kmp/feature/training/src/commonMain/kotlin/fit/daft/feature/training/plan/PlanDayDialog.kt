@@ -1,8 +1,9 @@
 package fit.daft.feature.training.plan
 
-import androidx.compose.foundation.BorderStroke
+import fit.daft.ui.designsystem.tone
+import fit.daft.ui.designsystem.DaftTone
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -170,13 +170,13 @@ private fun ItemCard(accent: Color, title: String, meta: String, body: @Composab
 @Composable
 private fun ActionButton(label: String, danger: Boolean = false, primary: Boolean = false, onClick: () -> Unit) {
     val colors = DaftThemeTokens.colors
-    val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val modifier = Modifier.heightIn(min = 48.dp)
     if (primary) {
-        Button(onClick, modifier, shape = shape, colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill)) { Text(label) }
+        Button(onClick, modifier, colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill)) { Text(label) }
     } else {
-        OutlinedButton(onClick, modifier, shape = shape, border = BorderStroke(1.dp, if (danger) colors.danger.copy(alpha = 0.6f) else colors.borderControl)) {
-            Text(label, color = if (danger) colors.danger else colors.ink)
+        val tone = if (danger) colors.tone(colors.danger) else DaftTone(colors.surface3, colors.ink)
+        FilledTonalButton(onClick, modifier, colors = ButtonDefaults.filledTonalButtonColors(containerColor = tone.container, contentColor = tone.content)) {
+            Text(label)
         }
     }
 }
@@ -263,7 +263,6 @@ private fun Rating(ride: RideSummary, onRate: (Int?) -> Unit) {
                     Box(
                         Modifier.weight(1f).height(48.dp).clip(shape)
                             .background(if (on) colors.accentFill else colors.surface2)
-                            .border(1.dp, colors.borderControl, shape)
                             .clickable { onRate(if (on) null else n) }
                             .semantics { contentDescription = label; selected = on },
                         contentAlignment = Alignment.Center,
@@ -325,14 +324,13 @@ private fun WorkoutPicker(workouts: List<LibraryWorkoutItem>, onPick: (Workout) 
                     .heightIn(min = 48.dp)
                     .clip(shape)
                     .background(colors.surface2)
-                    .border(1.dp, colors.line, shape)
                     .clickable { onPick(item.workout) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(item.workout.meta.name, style = MaterialTheme.typography.bodySmall, color = colors.ink, modifier = Modifier.weight(1f))
-                Text(TrainingConverters.formatDuration(item.durationSec), style = DaftNumericStyles.monoValue(DaftThemeTokens.monoFont), color = colors.muted)
+                Text(TrainingConverters.formatDuration(item.durationSec), style = DaftNumericStyles.value(DaftThemeTokens.labelFont), color = colors.muted)
             }
         }
     }
