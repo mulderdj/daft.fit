@@ -80,7 +80,7 @@ internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier) {
                 ),
             )
         },
-        StatsPanel("analysis.timeInZones") { ZonesPanel(s) },
+        StatsPanel("analysis.timeInZones") { ZonesPanel(s, state) },
         StatsPanel("analysis.bestEfforts") { BestPanel(s) },
     )
     BoxWithConstraints(modifier.clip(shape).background(colors.surface, shape)) {
@@ -192,14 +192,19 @@ private fun LoadPanel(s: SessionSummary?) {
 }
 
 @Composable
-private fun ZonesPanel(s: SessionSummary?) {
+private fun ZonesPanel(s: SessionSummary?, state: RideUiState) {
     val zones = DaftThemeTokens.zones
-    val names = listOf("ride.zoneRecovery", "ride.zoneEndurance", "ride.zoneTempo", "ride.zoneSweetSpot", "ride.zoneThreshold", "ride.zoneVo2Max", "ride.zoneAnaerobic")
+    val run = state.activityKind.isRun
+    if (run && state.runThresholdPower == null) {
+        Note(daftString("kmp.run.zones.none", mapOf("link" to daftString("settings.profileThresholds"))))
+        return
+    }
+    val names = if (run) RUN_ZONE_KEYS else POWER_ZONE_KEYS
     names.forEachIndexed { i, key ->
         val z = s?.zones?.getOrNull(i)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Z${i + 1} ${daftString(key)}", style = MaterialTheme.typography.labelSmall, color = DaftThemeTokens.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(92.dp))
-            Box(Modifier.weight(1f)) { Meter(z?.fraction?.toFloat() ?: 0f, zones.fillColor(i + 1)) }
+            Box(Modifier.weight(1f)) { Meter(z?.fraction?.toFloat() ?: 0f, zones.fillColor(if (run && i == 4) 6 else i + 1)) }
             Text(clock(z?.seconds ?: 0), style = MaterialTheme.typography.labelSmall, color = DaftThemeTokens.colors.muted)
         }
     }

@@ -8,6 +8,14 @@ package fit.daft.ui.designsystem.i18n
 internal object LocaleKmp {
     val en: Map<String, String> by lazy {
         mapOf(
+            "kmp.run.zone1" to "Easy",
+            "kmp.run.zone2" to "Moderate",
+            "kmp.run.zone3" to "Threshold",
+            "kmp.run.zone4" to "Interval",
+            "kmp.run.zone5" to "Repetition",
+            "kmp.run.noThreshold" to "No threshold",
+            "kmp.run.pctThreshold" to "{pct}% threshold",
+            "kmp.run.thresholdW" to "Threshold {w} W",
             "kmp.run.zones.typed" to "Measured against your running threshold power of {w} W, not your cycling FTP. Change it in {link}.",
             "kmp.run.zones.efforts" to "Measured against a running threshold power of {w} W, not your cycling FTP. Estimated from the hard efforts in your runs of the last 90 days. Set your own in {link}.",
             "kmp.run.zones.heart" to "Measured against a running threshold power of {w} W, not your cycling FTP. Estimated from power and heart rate in {n} runs. Set your own in {link}.",
@@ -384,6 +392,14 @@ internal object LocaleKmp {
 
     val fr: Map<String, String> by lazy {
         mapOf(
+            "kmp.run.zone1" to "Facile",
+            "kmp.run.zone2" to "Modérée",
+            "kmp.run.zone3" to "Seuil",
+            "kmp.run.zone4" to "Intervalle",
+            "kmp.run.zone5" to "Répétition",
+            "kmp.run.noThreshold" to "Pas de seuil",
+            "kmp.run.pctThreshold" to "{pct} % du seuil",
+            "kmp.run.thresholdW" to "Seuil {w} W",
             "kmp.run.zones.typed" to "Par rapport à votre puissance au seuil en course de {w} W, pas à votre FTP vélo. Modifiable dans {link}.",
             "kmp.run.zones.efforts" to "Par rapport à une puissance au seuil en course de {w} W, pas à votre FTP vélo. Estimée d’après les efforts intenses de vos courses des 90 derniers jours. Indiquez la vôtre dans {link}.",
             "kmp.run.zones.heart" to "Par rapport à une puissance au seuil en course de {w} W, pas à votre FTP vélo. Estimée d’après la puissance et la fréquence cardiaque de {n} courses. Indiquez la vôtre dans {link}.",
@@ -760,6 +776,14 @@ internal object LocaleKmp {
 
     val nl: Map<String, String> by lazy {
         mapOf(
+            "kmp.run.zone1" to "Rustig",
+            "kmp.run.zone2" to "Matig",
+            "kmp.run.zone3" to "Drempel",
+            "kmp.run.zone4" to "Interval",
+            "kmp.run.zone5" to "Herhaling",
+            "kmp.run.noThreshold" to "Geen drempel",
+            "kmp.run.pctThreshold" to "{pct}% drempel",
+            "kmp.run.thresholdW" to "Drempel {w} W",
             "kmp.run.zones.typed" to "Gemeten tegen je loopdrempelvermogen van {w} W, niet tegen je fiets-FTP. Aan te passen in {link}.",
             "kmp.run.zones.efforts" to "Gemeten tegen een loopdrempelvermogen van {w} W, niet tegen je fiets-FTP. Geschat uit de zware inspanningen in je looptrainingen van de laatste 90 dagen. Stel je eigen waarde in bij {link}.",
             "kmp.run.zones.heart" to "Gemeten tegen een loopdrempelvermogen van {w} W, niet tegen je fiets-FTP. Geschat uit vermogen en hartslag in {n} looptrainingen. Stel je eigen waarde in bij {link}.",

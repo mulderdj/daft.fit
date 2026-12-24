@@ -29,6 +29,10 @@ object RunPower {
         return Threshold(p[0].toIntOrNull() ?: return null, Source.entries.firstOrNull { it.name == p[1] } ?: return null, p[2].toIntOrNull() ?: 0)
     }
 
+    /** The threshold in use now: the rider's own, else the last estimate. */
+    fun inUse(kv: KeyValueStore): Int? =
+        kv.getString(KEY)?.toIntOrNull()?.takeIf { it in RANGE } ?: decode(kv.getString(ESTIMATE_KEY))?.watts
+
     private const val DAYS = 90
     private const val MIN_RUNS = 3
     private const val MIN_SECONDS = 1200.0
@@ -71,15 +75,19 @@ object RunPower {
     }
 
     /** Stryd's five zones, as shares of the threshold; anything below the easy zone counts as easy. */
-    private val TOPS = doubleArrayOf(0.80, 0.90, 1.00, 1.15)
+    val TOPS: DoubleArray = doubleArrayOf(0.80, 0.90, 1.00, 1.15)
     private val NAMES = listOf("Easy", "Moderate", "Threshold", "Interval", "Repetition")
+
+    /** Zone of [watts], 0 to 4. */
+    fun zoneIndex(watts: Double, threshold: Double): Int =
+        TOPS.indexOfFirst { watts / threshold < it }.let { if (it < 0) NAMES.lastIndex else it }
 
     fun zones(samples: List<RideSample>, pauses: List<PauseRange>, threshold: Int): List<RideAnalysis.ZoneBucket>? {
         val counts = IntArray(NAMES.size)
         samples.forEachIndexed { i, s ->
             val p = s.power?.takeIf { it.isFinite() && it > 0.0 } ?: return@forEachIndexed
             if (pauses.any { i >= it.start && i < it.end }) return@forEachIndexed
-            counts[TOPS.indexOfFirst { p / threshold < it }.let { if (it < 0) NAMES.lastIndex else it }]++
+            counts[zoneIndex(p, threshold.toDouble())]++
         }
         return if (counts.sum() == 0) null else NAMES.mapIndexed { i, n -> RideAnalysis.ZoneBucket("Z${i + 1}", n, counts[i]) }
     }

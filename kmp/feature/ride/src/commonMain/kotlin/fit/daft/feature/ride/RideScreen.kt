@@ -585,15 +585,16 @@ private fun RideTileView(
 ) {
     val colors = DaftThemeTokens.colors
     val zones = DaftThemeTokens.zones
-    val powerZone = state.power?.let { ChartMath.powerZoneFor(it, state.ftp) }
+    val powerZone = state.powerHue(state.power)
     val powerAccent: Color? = powerZone?.let { zones.textColor(it) }
-    val zoneNames = POWER_ZONE_KEYS.map { daftString(it) }
+    val run = state.activityKind.isRun
+    val zoneNames = (if (run) RUN_ZONE_KEYS else POWER_ZONE_KEYS).map { daftString(it) }
     val isHero = placement.id == "power" && (placement.h ?: 1) >= 2
 
     when (placement.id) {
         "chart" -> LiveTelemetryChart(
             samples = state.liveChartSamples,
-            ftp = state.ftp,
+            ftp = if (run) state.runThresholdPower?.toDouble() ?: state.ftp else state.ftp,
             modifier = modifier,
         )
         "workout" -> if ((state.workout?.points?.size ?: 0) > 1) CourseProfileGraph(
@@ -619,9 +620,13 @@ private fun RideTileView(
         )
         "stats" -> RideStatsTile(state = state, modifier = modifier)
         "power" -> {
-            fun zoneText(z: Int?): String? = z?.takeIf { isHero }?.let { "Z$it ${zoneNames[it - 1]}" }
+            fun zoneText(z: Int?): String? = z?.takeIf { isHero }?.let {
+                // The fifth zone of a run has the sixth hue.
+                val n = if (run && it == 6) 5 else it
+                "Z$n ${zoneNames[n - 1]}"
+            }
             fun solid(z: Int?): Color? = z?.takeIf { isHero }?.let { zones.fillColor(it) }
-            val zone3s = state.power3s?.let { ChartMath.powerZoneFor(it, state.ftp) }
+            val zone3s = state.powerHue(state.power3s)
             val wkg = state.power?.takeIf { isHero && state.weightKg > 0 }?.let { "${formatOneDecimal(it / state.weightKg)} W/kg" }
             FacesTile(
                 placement.id,
@@ -758,7 +763,7 @@ private fun metricFaces(id: String, state: RideUiState): List<Face> {
     fun metres(m: Double?): String = m?.let { units.ofHeight(max(0.0, it)).roundToInt().toString() } ?: "--"
     val course = state.courseProgress
     return when (id) {
-        "power-3s" -> listOf(Face(name, whole(state.power3s), "W", state.power3s?.let { DaftThemeTokens.zones.textColor(ChartMath.powerZoneFor(it, state.ftp)) }))
+        "power-3s" -> listOf(Face(name, whole(state.power3s), "W", state.powerHue(state.power3s)?.let { DaftThemeTokens.zones.textColor(it) }))
         "power-10s" -> listOf(Face(name, whole(state.power10s), "W"))
         "power-30s" -> listOf(Face(name, whole(state.power30s), "W"))
         "power-lap" -> listOf(Face(name, whole(f.lapPower), "W"))
