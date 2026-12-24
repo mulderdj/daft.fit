@@ -138,6 +138,38 @@ class ChallengesTest {
     }
 
     @Test
+    fun aTryInAnotherSportIsSaidAndCountsOnceTheSportIsChanged() = runBlocking<Unit> {
+        val anna = Rider("Anna")
+        val track = (0..100).map { LatLon(45.0 + it * 10 / 111_195.0, 5.7) }
+        val seg = SegmentMatcher.segmentFromTrack(track)
+        fun segment(sport: String) = ChallengeV2Input(
+            id = "00000000000000bb", title = "The fort", sport = sport,
+            spec = ChallengeSpecV2(
+                block = BlockSpec.Segment(
+                    polyline = seg.polyline, lengthM = seg.lengthM, startBearingDeg = seg.startBearingDeg, finishBearingDeg = seg.finishBearingDeg,
+                    gateM = seg.gateM, corridorM = seg.corridorM, minCoveragePct = seg.minCoveragePct, medals = MedalThresholds(bronze = 900.0),
+                ),
+            ),
+        )
+        val run = ChallengeRide(
+            "run", GradeRideInput(startMs = start - 5_000_000, sport = "running", samples = track.mapIndexed { t, p -> GradeSample(t * 4.0, lat = p.lat, lon = p.lon) }),
+            "run".encodeToByteArray(), GradeAthlete(),
+        )
+        val c = anna.challenges.createV2(segment("cycling"))
+        val before = anna.challenges.autoGrade(flowOf(run)).progress.getValue(c.coordinate)
+        assertNull(before.value, "a run is no best on a cycling challenge")
+        assertEquals(1, before.otherSport)
+        assertTrue(anna.challenges.efforts(c.coordinate)!!.list.isEmpty())
+
+        now += 1000
+        anna.challenges.createV2(segment("running"))
+        val after = anna.challenges.autoGrade(flowOf(run)).progress.getValue(c.coordinate)
+        assertEquals(400.0, after.value!!, 5.0)
+        assertEquals(0, after.otherSport)
+        assertEquals(listOf("run"), anna.challenges.efforts(c.coordinate)!!.list.map { it.rideId })
+    }
+
+    @Test
     fun anEditedChallengeKeepsItsIdAndMarksOldMedals() = runBlocking<Unit> {
         val anna = Rider("Anna")
         val bram = Rider("Bram")

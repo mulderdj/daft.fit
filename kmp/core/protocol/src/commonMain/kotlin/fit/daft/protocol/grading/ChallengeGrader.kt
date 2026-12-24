@@ -164,7 +164,8 @@ object ChallengeGrader {
         return null
     }
 
-    private fun isOnFoot(sport: String?): Boolean {
+    /** Runs, walks and hikes: what a running challenge counts. */
+    fun isOnFoot(sport: String?): Boolean {
         val s = (sport ?: "").lowercase()
         return s.contains("run") || s.contains("walk") || s.contains("hik")
     }

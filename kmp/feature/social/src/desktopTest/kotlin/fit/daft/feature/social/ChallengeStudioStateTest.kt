@@ -45,6 +45,12 @@ class ChallengeStudioStateTest {
     }
 
     @Test
+    fun aSegmentTakesTheSportOfItsActivity() {
+        assertEquals("running", new().copy(kind = "segment").ofActivity("running").sport)
+        assertEquals("multisport", new().copy(kind = "segment", sport = "multisport").ofActivity("running").sport)
+    }
+
+    @Test
     fun aStretchOfAnActivityBecomesASegment() {
         val s = new().copy(kind = "segment", title = "", medals = mapOf("bronze" to "10:00")).withCrop(StudioCrop("r", "Dunes", track, 0.0, 2000.0))
         assertEquals("Dunes", s.title)

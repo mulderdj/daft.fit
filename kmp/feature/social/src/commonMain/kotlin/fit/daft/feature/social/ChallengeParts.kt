@@ -197,7 +197,17 @@ internal fun ChallengeEffortsList(controller: ChallengesController, coordinate: 
     fun date(x: ChallengeEffort) = if (x.start > 0) controller.ui.dates.date(x.start) else x.day.orEmpty()
     Column(Modifier.fillMaxWidth()) {
         Text(daftString("ch.eff.title"), style = MaterialTheme.typography.titleSmall, color = colors.ink, fontWeight = FontWeight.SemiBold)
-        if (e.list.isEmpty()) Note(daftString("ch.eff.none"))
+        if (e.list.isEmpty()) {
+            val progress by controller.progress.collectAsState()
+            val c = controller.challenges.definition(coordinate)
+            val others = progress[coordinate]?.otherSport ?: 0
+            if (c != null && others > 0) {
+                Note(daftString("kmp.ch.otherSport", mapOf("n" to others, "sport" to daftString("ch.sport.${c.rules.sport}"))))
+                if (c.issuer == controller.myKey()) Note(daftString("kmp.ch.otherSportEdit"))
+            } else {
+                Note(daftString("ch.eff.none"))
+            }
+        }
         if (e.list.size > 1) EffortTrend(e.list, e.best, e.lowerIsBetter)
         e.list.forEach { x ->
             val best = e.best?.rideId == x.rideId
