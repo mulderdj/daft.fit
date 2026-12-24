@@ -113,6 +113,12 @@ fun RouteMapPanel(
             preferNativeMap = preferNativeMap,
             interactive = false,
         )
+        // Android's map view keeps a touch to itself even with its gestures off, so this takes it instead and
+        // leaves it to the page. The corner with the map's credits button stays free.
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().weight(1f).pointerInput(Unit) { })
+            Box(Modifier.fillMaxWidth().height(48.dp).padding(end = 48.dp).pointerInput(Unit) { })
+        }
         MapToolbar(track, metric, setMetric, Modifier.align(Alignment.TopEnd).padding(4.dp)) {
             IconButton(onClick = { full = true }) {
                 Icon(DaftIcons.Fullscreen, contentDescription = daftString("layout.fullScreen"), tint = DaftThemeTokens.colors.ink)

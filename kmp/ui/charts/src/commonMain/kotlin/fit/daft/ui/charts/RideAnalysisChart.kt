@@ -30,7 +30,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import fit.daft.ui.designsystem.i18n.daftString
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.geometry.takeOrElse
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.positionChanged
+import kotlin.math.abs
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -192,8 +200,8 @@ fun RideAnalysisChart(
                 ) { change, _ -> selection = selection?.let { it.first to (change.position.x / size.width).coerceIn(0f, 1f) } }
             }
             .pointerInput(n, viewportState, xMode) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    if (size.width <= 0) return@detectTransformGestures
+                detectChartGestures { centroid, pan, zoom ->
+                    if (size.width <= 0) return@detectChartGestures
                     if (zoom != 1f) viewportState.zoomAt(zoom, (centroid.x / size.width).coerceIn(0f, 1f))
                     if (pan.x != 0f && viewportState.zoom > 1f) {
                         viewportState.panBy((-pan.x / size.width) * viewportState.visibleSpan)
@@ -396,6 +404,33 @@ fun RideAnalysisChart(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Pinch, and drags that start sideways. One finger that starts up or down is left to the page, which
+ * would otherwise stop scrolling on every chart.
+ */
+private suspend fun PointerInputScope.detectChartGestures(onGesture: (centroid: Offset, pan: Offset, zoom: Float) -> Unit) = awaitEachGesture {
+    val first = awaitFirstDown(requireUnconsumed = false)
+    var ours = false
+    while (true) {
+        val event = awaitPointerEvent()
+        if (event.changes.any { it.isConsumed }) break
+        val down = event.changes.filter { it.pressed }
+        if (down.isEmpty()) break
+        if (!ours) {
+            val moved = down.first().position - first.position
+            if (down.size > 1) ours = true
+            else if (moved.getDistance() > viewConfiguration.touchSlop) {
+                if (abs(moved.y) > abs(moved.x)) break
+                ours = true
+            }
+        }
+        if (ours) {
+            onGesture(event.calculateCentroid(useCurrent = true).takeOrElse { down.first().position }, event.calculatePan(), event.calculateZoom())
+            event.changes.forEach { if (it.positionChanged()) it.consume() }
         }
     }
 }

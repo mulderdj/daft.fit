@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import fit.daft.ui.charts.ChartCursorState
@@ -55,6 +56,28 @@ class RouteMapAndReadOutTest {
         onNodeWithTag("map").performTouchInput { swipeUp() }
         waitForIdle()
         assertTrue(scroll.value > 100, "scrolled ${scroll.value}")
+    }
+
+    @Test
+    fun aFingerDownTheChartScrollsThePageAndOneAlongItReads() = runComposeUiTest {
+        val scroll = ScrollState(0)
+        val cursor = ChartCursorState()
+        setContent {
+            DaftTheme {
+                Column(Modifier.size(390.dp, 600.dp).verticalScroll(scroll)) {
+                    Spacer(Modifier.height(200.dp))
+                    RideAnalysisChart(List(600) { RideAnalysisSample(heartRate = 150.0) }, 200.0, Modifier.height(190.dp).testTag("chart"), cursorState = cursor)
+                    Spacer(Modifier.height(900.dp))
+                }
+            }
+        }
+        onNodeWithTag("chart").performTouchInput { swipe(Offset(50f, 100f), Offset(300f, 110f)) }
+        waitForIdle()
+        assertTrue(cursor.activeIndex!! > 300 && scroll.value == 0, "${cursor.activeIndex} ${scroll.value}")
+        cursor.clear()
+        onNodeWithTag("chart").performTouchInput { swipeUp() }
+        waitForIdle()
+        assertTrue(scroll.value > 100 && cursor.activeIndex == null, "${scroll.value} ${cursor.activeIndex}")
     }
 
     @Test
