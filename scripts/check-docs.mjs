@@ -27,8 +27,6 @@ const LEGACY = [
     'docs/developer-guide.md',
     'docs/mcp-coach.md',
     'docs/superpowers/',
-    'docs/user-guide.md',
-    'docs/walkthrough/',
     'DOCS_AUDIT.md',
     'DOCS_PLAN.md',
 ];

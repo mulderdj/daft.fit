@@ -1,454 +1,339 @@
+<!-- audience: user | sources: kmp/feature/, kmp/app/shared/src/commonMain/, kmp/ui/designsystem/src/commonMain/ | checked: 2026-12-24 -->
 # DAFT.fit: user guide
 
-DAFT.fit is a cycling and training app that runs in your browser, on Android and on your desktop. You ride structured workouts on a smart trainer, record outdoor rides, analyse every ride and plan your training. Everything stays on your own device: there is no sign-up and no account server.
+This guide is for version 0.3, the new app for Android and the desktop. Names in **bold** are the ones you see on the screen. The pictures show an invented rider. In the app a real map lies under the routes; it is left out here.
 
-This guide covers everything you can do in the app. For screenshots of every page, see the [walkthrough](walkthrough/README.md). To serve the web app yourself, see [Self-hosting](#self-hosting) below and the [developer guide](developer-guide.md).
+The app speaks English, French and Dutch.
 
 **Contents**
 
-1. [Before you start](#1-before-you-start)
-2. [Riders and your account](#2-riders-and-your-account)
-3. [Connecting sensors](#3-connecting-sensors)
-4. [The Ride page](#4-the-ride-page)
-5. [Workouts](#5-workouts)
-6. [Feed, Plan and Progress](#6-feed-plan-and-progress)
-7. [Ride analysis](#7-ride-analysis)
-8. [Rides from other apps](#8-rides-from-other-apps)
-9. [Settings](#9-settings)
-10. [Phones, tablets and TV](#10-phones-tablets-and-tv)
-11. [Self-hosting](#self-hosting)
-12. [Troubleshooting](#troubleshooting)
-13. [Glossary](#glossary)
+1. [Install and first start](#1-install-and-first-start)
+2. [Find your way](#2-find-your-way)
+3. [Connect your sensors](#3-connect-your-sensors)
+4. [Ride](#4-ride)
+5. [Feed](#5-feed)
+6. [Look at a ride or run](#6-look-at-a-ride-or-run)
+7. [Plan and workouts](#7-plan-and-workouts)
+8. [Progress](#8-progress)
+9. [Garmin and intervals.icu](#9-garmin-and-intervalsicu)
+10. [Share with others](#10-share-with-others)
+11. [Your account and backup](#11-your-account-and-backup)
+12. [Your phone and your computer](#your-phone-and-your-computer)
+13. [Other settings](#13-other-settings)
+14. [When something doesn't work](#14-when-something-doesnt-work)
+15. [Words used in the app](#15-words-used-in-the-app)
 
 ---
 
-## 1. Before you start
+## 1. Install and first start
 
-**Browser.** Bluetooth in the browser needs a Chromium browser: Chrome, Edge, Opera, Samsung Internet or Brave (turn Bluetooth on in Brave's settings first). These work on Windows, macOS, Linux and Android. Firefox, Safari and every browser on iOS have no Web Bluetooth. On Linux, Chrome may need `chrome://flags/#enable-experimental-web-platform-features`.
+**You need** a phone or tablet with Android 8 or newer, or a computer with Bluetooth. Nearly every phone takes the `arm64-v8a` file. Only old 32-bit phones need `armeabi-v7a`. On the computer the app is built from source for now; the [README](../README.md#build-it-yourself) says how.
 
-**Secure page.** The browser only allows Bluetooth and USB on `https://…` or `http://localhost`. On the computer that serves the app, open `http://localhost:8080`. On any other device, open `https://<address>:8443`, after installing its certificate once (see [Self-hosting](#self-hosting)). The Android and desktop apps need none of this.
+**If you have an older DAFT.fit on the phone**, Android won't install 0.3 over it. First make a backup file and a backup of your key in the old app. Then uninstall the old app, install 0.3, tap **Recover Account** and restore your backup file. Uninstalling deletes everything the old app kept on the phone, so check that you have both backups somewhere else.
 
-**Install as an app.** In Chrome's menu, choose *Install app*. The app then opens in its own window and also works offline.
+<img src="img/welcome.png" alt="The welcome screen with the buttons Start and Recover Account" width="240"> <img src="img/setup-numbers.png" alt="Step 3 of the setup: weight, FTP, threshold pace and threshold heart rate" width="240">
 
-**What does a figure mean?** Tap any label with a dotted underline, such as TSS or IF, for a short explanation (see the [Glossary](#glossary)).
+There is no sign-up. **Start** takes you through five short steps:
 
-**Offline.** After the first visit the app is stored on the device. Rides, plan changes, ratings and settings live on the device, so everything works the same without a connection.
+1. **About you**: name, photo, language and units.
+2. **Your sport**: cycling, running or both. With one sport, the other one's cards are hidden.
+3. **Your numbers**: weight, FTP, threshold pace and threshold heart rate. They set your zones and training load. Leave out what you don't know.
+4. **Privacy and sharing**: who sees a ride when you share it, and how much of the start and end of a route is hidden.
+5. **How it looks**: light or dark, and the colours of the map.
 
-## 2. Riders and your account
+**Later** skips the setup. You can do it again with **Set up again** in **Settings**, **About**.
 
-Click the **rider pill** (top left) to open the rider menu. It has three tabs:
+If you used DAFT.fit before, tap **Recover Account**. You can bring back your key, or everything from a backup file. See [Your account and backup](#11-your-account-and-backup).
 
-- **Profile.** Your FTP, weight, W′, threshold heart rates and photo.
-- **Account.** Your daft.fit account. It is a key made on this device the first time you open the app; there is no password and nothing to sign up for. Here you find:
-  - **Backup.** Choose a passphrase, and DAFT.fit gives you your key protected by it: a text that starts with `ncryptsec1`. Keep the text and the passphrase somewhere safe, apart from each other. Nobody can recover them for you.
-  - **Recover Account.** On a new device (or after clearing the browser), paste the backup and type its passphrase to get your account back. The welcome screen offers this too. A key that was already on the device is kept aside, not lost.
-  - **Backup file.** Everything in one encrypted `.daftbackup` file: rides and their `.fit` files, plan, wellness, gear, settings, your key and your Garmin and intervals.icu sign-ins. Set a backup passphrase once (at least 12 characters; four or more words work best). The file holds your key protected by that passphrase, so the file and the passphrase are all you need, and backups never ask for it again.
-    - **Where it goes.** Desktop app: *Documents/DAFT.fit Backups* unless you choose another folder. Android: a folder you choose once (Documents, an SD card, or a folder a sync app copies elsewhere). Chrome and Edge: a folder you choose; the browser asks again for permission the first time in a session. Other browsers download the file.
-    - **When.** *Back up now*, and automatically every day or week (weekly at first) while DAFT.fit is open: a minute after it starts and after each ride you save. The last 7 files of each rider are kept; older ones are removed.
-    - **Restore.** Here or on the welcome screen: pick the file, type its passphrase. It replaces this rider's data on this device; what was there is first kept as a `…-before-restore.daftbackup` file in the backup folder. Pair your phone and computer again afterwards.
-    - On Android, the system's own app backup is off: the backup file is the one to keep.
-  - **Connected computers** (Android app) and **Your phone** (desktop app): see [Your phone and your computer](#your-phone-and-your-computer).
-  - **Relays and Blossom servers** (optional): where your account publishes, if you want it to.
-- **Users.** You can keep several riders on one device. Each has their own FTP, weight, W′, workouts, rides, saved sensors and account. Switching riders reloads the app with that rider's data.
+## 2. Find your way
 
-**How your key is kept.** On Android the key is sealed by the Android Keystore, in the desktop app by the computer's keychain, and in the browser by a key the browser keeps but never lets out. A device without any of these keeps it as before, in the app's storage.
+<img src="img/feed.png" alt="The Feed page with today's readiness, the next workouts and this week" width="240"> <img src="img/you.png" alt="The You page" width="240">
 
-![The rider menu: profile](img/rider-profile.png)
-*The rider menu: profile*
-
-**Your numbers.** Set your FTP, weight and W′ in the rider menu. FTP drives the power zones, targets and training load. DAFT.fit never changes your FTP by itself; it only offers an update when your rides show a clearly different value.
-
-## 3. Connecting sensors
-
-Open **Settings → Devices**, or tap a sensor icon in the slim header on the Ride page.
-
-- **Smart trainer.** Bluetooth FTMS trainers, Tacx trainers over FE-C on Bluetooth, and ANT+ FE-C trainers through a USB stick (WebUSB).
-- **Power meter, heart-rate strap, speed and cadence sensors.**
-- **Extra sensors.** Moxy (SmO2 and THb), CORE body temperature, OpenBikeControl buttons, and the phone's GPS for outdoor rides.
-
-Pick the device from the browser's list. DAFT.fit remembers it per rider. If you enable Chrome's persistent Bluetooth permissions (`chrome://flags/#enable-web-bluetooth-new-permissions-backend`), saved sensors reconnect on their own when the app opens.
-
-**Power Match.** If you have both a power meter and a smart trainer, Power Match adjusts the trainer so that your power meter's reading matches the target. Turn it on in *Settings → Ride & Trainer*.
-
-**Spin-down reminder.** Trainers whose brake drifts (Tacx Flux, Flow, Vortex, older Wahoo KICKRs) need a regular spin-down. DAFT.fit counts rides per trainer and reminds you, by default after 10 rides. You can change the count on the Smart Trainer card. You do the spin-down itself in the trainer maker's app.
-
-**No trainer?** On a development copy, add `?simulate` to the address to get a simulated rider. Never upload rides recorded that way.
-
-## 4. The Ride page
-
-The Ride page is what you look at while riding.
-
-- **Power tile.** A large tile that takes the colour of your current power zone, with the zone name and live W/kg.
-- **Other tiles.** A grid with heart rate, cadence, speed, time, load and more (see the [tile list](#tiles) below).
-- **Bottom bar.** The ride controls, plus the pages: Ride, Feed, Plan and Progress. The ⚙ button opens Settings.
-
-![The Ride page during a workout, on a desktop](img/ride-desktop.png)
-*The Ride page during a workout, on a desktop*
-
-### Control modes
-
-| Mode | What the trainer does | Key |
-|---|---|---|
-| **ERG** | Holds a target power, whatever your cadence | `E` |
-| **Resistance** | Fixed brake level | `R` |
-| **Slope (Sim)** | Simulates a gradient; your power is your own | `S` |
-
-Use the ↑ / ↓ keys or the on-screen buttons to change the target.
-
-### Starting, pausing, laps
-
-- **Start or pause.** Press the play button or `Space`. With *Auto Start* on, the ride starts when you begin pedalling. *Auto Pause* pauses it when you stop.
-- **Lap or next interval.** Press `L` during a ride.
-- **Stop and save.** When you stop, the ride is saved as a `.fit` file on the device. The `.fit` also contains the workout you rode, so its analysis can later compare planned against actual.
-
-### Screens
-
-Swipe between Ride screens (or use the dots, or ← →). Three screens come ready-made:
-
-![The Big numbers screen](img/ride-big-numbers.png)
-*The Big numbers screen*
-
-- **Ride:** power, target and the main tiles.
-- **Big numbers:** a few large tiles.
-- **Chart:** power and target with a large live chart.
-
-**Edit layout** lets you add, remove, move and resize tiles, and add more screens. Phones and larger screens each keep their own layout, and both sync through your account.
-
-### Tiles
-
-| Group | Tiles |
+| Where | What |
 |---|---|
-| Power | Power, 3s Power, Lap Power, Power Lap / Avg, Normalized Power, Max Power, W/kg, Target |
-| Heart rate | Heart Rate, Avg HR, Lap HR, Max HR |
-| Cadence | Cadence, Avg Cadence, Lap Cadence |
-| Speed and distance | Speed, Avg Speed, Distance, Slope |
-| Time and load | Interval Time, Elapsed Time, TSS, IF, Work (kJ), Carbs |
-| Sensors | SmO2, THb, Core and Skin temperature |
-| Indicators | Power Zone, 3s Power Zone, HR Zone, Cadence Gauge, Speed Gauge, W′ Balance, Grade Gauge |
-| Graphs and map | Live chart, Workout, Statistics, Map |
+| **Ride** | Ride or run, with live numbers |
+| **Feed** | Today, this week and all your activities |
+| **Plan** | Your calendar, workouts and routes |
+| **Progress** | Form, health, power and running over time |
+| **You** (your photo or initial, top left) | Profile, equipment, challenges, circles, the people you follow, and the athletes on this device |
+| **Settings** (the gear on **You**; bottom left on a computer) | Everything else |
 
-- **Live chart.** Power coloured by zone, target power, heart rate and cadence, over 5 min, 20 min or the whole ride.
-- **Workout.** The workout's profile, with a red cursor showing where you are.
-- **Statistics.** Panels for:
-  - *This interval*: average against target, time on target, and pacing cues.
-  - *Training load*: TSS, IF, NP, kJ, BikeScore, xPower.
-  - *Power* and *Heart*: averages, maximums, efficiency and decoupling.
-  - *Time in zone*.
-  - *Best efforts*.
-  - *Anaerobic reserve*: live W′bal, time until W′ runs out, and matches burned.
+A label with a dotted line under it, such as TSS, explains itself when you tap it.
 
-![The Ride page on a phone](img/ride-phone.png)
-*The Ride page on a phone*
+Several people can use one device. Add them in **You**, **Athletes on this device**. Everyone has their own activities, settings and key. Deleting an athlete deletes all of that, for good.
 
-### Fuelling
+Enter your bikes and shoes in **You**, **Equipment**. The app counts their distance and tells you when a bike needs service or shoes are worn. You can have one default bike for indoors and one for outdoors.
 
-DAFT.fit estimates how many carbohydrates you burn from your work and intensity. It suggests an intake band (0–30, 30–60 or 60–90 g/h), shows it on the **Carbs** tile, and reminds you to eat every 15, 20 or 30 minutes if you turn on *Fuelling Reminder* in Settings.
+## 3. Connect your sensors
 
-### Voice coach
+Tap a sensor in the bar at the top of **Ride**, or open **Settings**, **Devices & sync**, **Open Devices**. Scan and pick the sensor. The app remembers it and connects again next time.
 
-A spoken coach for workouts. In *Settings → Ride & Trainer* you choose:
-
-- **How chatty it is:** off; at intervals; with a recap; or also during intervals.
-- **Its tone:** from cheerleader to roast.
-- **Its voice.**
-
-Its volume follows the app's sound volume.
-
-### Readiness on the Ride page
-
-If today's plan has a hard workout but your readiness says *Take care* or *Rest*, the Ride page offers three options: ride it easier, swap it for a recovery spin, or move it. Each comes with Undo.
-
-### Keyboard shortcuts
-
-Press `?` in the app to see this list.
-
-| Key | Action |
+| Sensor | Which ones |
 |---|---|
-| `Space` | Start or pause the ride |
-| `↑` / `↓` | Raise or lower the target |
-| `E` / `R` / `S` | ERG / Resistance / Slope mode |
-| `L` | Mark a lap, or skip to the next interval |
-| `?` | Show or close the shortcuts |
-| `Esc` | Close dialogs or full screen |
+| Smart trainer | Bluetooth trainers with FTMS, and Tacx trainers with FE-C over Bluetooth |
+| Power, heart rate, speed and cadence | Bluetooth power meters, straps, and speed and cadence sensors |
+| Running | Bluetooth foot pods |
+| Others | Moxy muscle oxygen, CORE body temperature, OpenBikeControl buttons |
+| Position | The phone's GPS |
 
-## 5. Workouts
+ANT+ doesn't work in this app.
 
-Your workouts are under **Plan → Library**, together with your rides and the file loader.
+- **Power Match** makes the trainer follow your power meter, so indoor and outdoor numbers agree.
+- If you have two sensors for the same number, choose in Devices which one counts.
+- A trainer that supports it can be calibrated with a spin-down. The app can remind you.
 
-### Built-in library
+## 4. Ride
 
-All workouts are named after French pastries and sorted by type:
+<img src="img/ride.png" alt="A workout while riding: power in the colour of its zone, target, heart rate and the live chart" width="240"> <img src="img/ride-start.png" alt="Holding the start button opens a menu with indoors, outdoors, treadmill and running outdoors" width="240"> <img src="img/trainer.png" alt="The trainer panel with ERG, resistance and slope" width="240">
 
-| Type | Workouts |
+### Start, pause and finish
+
+1. Tap the start button. **Hold it** to choose **Ride indoors**, **Ride outdoors**, **Run on a treadmill** or **Run outdoors**. The app remembers your choice.
+2. The buttons disappear after about two seconds. Touch the screen to see them again.
+3. While you ride you have pause, the previous interval, and lap. In a workout, lap goes to the next interval.
+4. To stop, pause first and tap **End ride**. Then choose **Finish & save**, **Keep riding** or **Discard**.
+
+The app keeps recording outdoors with the screen off. On Android 16 and newer, the lock screen shows the ride live.
+
+### Ride a workout
+
+If your plan has a workout today, it is ready on the Ride page. To pick another one, open the ⋮ menu and choose a workout, or **Free ride**.
+
+If your readiness is low and the workout is hard, the app offers to make it easier, swap it for a recovery spin, or move it. You can undo that.
+
+### Control the trainer
+
+Tap **TRN** at the top.
+
+| Mode | What the trainer does |
 |---|---|
-| Recovery | Crème Brûlée Tranquille, Guimauve Douce |
-| Endurance | Croissant Régulier, Far Breton Tenace, Kouign-Amann Généreux |
-| Sweet Spot | Paris-Brest Grimpant, Pain au Chocolat Fondant |
-| Threshold | Opéra Implacable, Brioche Patiente, Tarte Tatin Têtue |
-| Over-Unders | Religieuse Rebelle |
-| VO2max | Saint-Honoré Ardent, Profiterole Nerveuse, Mille-feuille Robuste, Macaron Vif, Éclair Foudroyant, Madeleine Pressée |
-| Anaerobic | Chausson Furieux, Financier Fougueux |
-| Sprint | Chouquette Explosive, Praline Pétillante |
-| Strength | Canelé Costaud |
+| **ERG** | Holds a target power, whatever your cadence |
+| **Res.** | Holds a fixed resistance |
+| **Slope** | Feels like a climb of the slope you set |
 
-All targets are a percentage of your FTP, so the same workout fits every rider.
+The lock keeps a workout from changing the mode. Use − and + to change the target.
 
-### Built-in tests
+### Screens and tiles
 
-- **3 + 12 min:** estimates CP and W′.
-- **Ramp**, **20 min** and **2 × 8 min:** estimate FTP.
-- **Sprint:** peak and 5-second power.
+You start with three screens: **Ride**, **Big numbers** and **Chart**. Swipe between them. The layout button at the top opens the editor, where you add, move, resize and remove tiles. You can have up to eight screens. Phones, larger screens and runs each have their own layout.
 
-All-out efforts run in Slope mode at 1 %, so the power is all yours. The Ramp test ends by itself when you can no longer hold the target. At the end, a result screen offers *Use for W′bal* or *Use as FTP*. Nothing changes unless you tap one of them.
+<img src="img/ride-layout.png" alt="The layout editor with a size and buttons to move and delete each tile" width="240"> <img src="img/ride-outdoor.png" alt="The outdoor look with dark numbers on a light background" width="240">
 
-### Loading your own workouts
+In bright sun, choose **Outdoor look (high contrast)** in the ⋮ menu.
 
-Click **Load workouts** and pick one or more files:
+<img src="img/ride-desktop.png" alt="The Ride page on a computer" width="720">
 
-- `.zwo` (Zwift; also when saved as `.xml`)
-- `.erg` (watts) and `.mrc` (percent of FTP), including `[COURSE TEXT]` cues
-- `.txt` in the intervals.icu workout text format, for example `- 10m ramp 50-75% 85rpm`, `Main set 5x`, `200w`, `Z2`
-- `.fit` courses, for routes with a gradient
+### Voice, drinks and automatic pause
 
-If a file can't be read, it is listed in an error message and the other files still load. Imported workouts sync to your account.
+You find these in **Settings**, **Ride behaviour**.
 
-![Plan → Library: the workout library and file loader](img/library-desktop.png)
-*Plan → Library: the workout library and file loader*
+- **Voice coach** announces intervals. If you like, it also gives a recap and talks during the interval. It has five tones, from Cheerleader to Roast.
+- **Fuelling Reminder** tells you when to eat and drink.
+- **Virtual Partner** rides along at your best or at a steady speed.
+- **Auto Start** and **Auto Pause** start and pause the ride for you.
 
-## 6. Feed, Plan and Progress
+### Keys on a computer
 
-Three pages in the bottom bar show your training: **Feed**, **Plan** and **Progress**. The ⚙ button in each page header opens Settings.
-
-### Feed
-
-The Feed opens with two cards:
-
-- **Readiness:** each morning *Ready*, *Take care* or *Rest*, with the reasons (form, and HRV, resting heart rate, sleep and Body Battery where the device has health data).
-- **Next up:** your next planned workouts and your next goal event.
-
-Below them are your rides, newest first. Each card shows:
-
-- **Who rode it:** your avatar and name.
-- **The ride:** its name, date and main numbers.
-- **A preview:** the route map with the power line over it, or the height profile when there is no power.
-- **A zone bar** across the bottom.
-
-![The Feed on a desktop: readiness, next up and your rides](img/feed-desktop.png)
-*The Feed on a desktop: readiness, next up and your rides*
-
-![The Feed on a phone](img/feed-phone.png)
-*The Feed on a phone*
-
-Tap a card to open the [ride analysis](#7-ride-analysis). On a wide screen the preview sits next to the text.
-
-**Import .fit files** (the upload icon next to the gear on Feed) adds rides from files, several at a time. Files already in the app are skipped. See [Rides from other apps](#8-rides-from-other-apps).
-
-### Plan
-
-The Plan page has two views, switched at the top:
-
-- **Calendar:** your rides and planned workouts per week (on a phone) or per month, plus a **This week** card comparing this week so far with the same days of last week and your 4-week norm.
-- **Library:** your workouts (see [section 5](#5-workouts)).
-
-Tap a day in the calendar to:
-
-- see its rides and planned workouts;
-- plan a workout from your library;
-- move or remove a planned workout;
-- rate how hard a ride felt (1–10);
-- hide a ride that was counted twice (undo with *Show*);
-- read and write comments for that day.
-
-Planned workouts show as planned, done (planned against actual TSS) or missed.
-
-![Plan → Calendar](img/plan-desktop.png)
-*Plan → Calendar*
-
-![A day in the calendar](walkthrough/img/day-dialog.png)
-*A day: its rides, plan and comments*
-
-**Riding the plan.** On a day with a planned workout, the Ride page selects that workout when the app opens. It won't replace a workout you picked yourself that day, and it never changes the workout during a ride. A saved ride is matched to that day's plan.
-
-### Progress
-
-Progress shows your long-term trends as cards. Use the chips at the top (*All*, *Cycling*, *Running*, *Load*, *Health*) to filter them. Each card carries a coloured tag saying what it covers: *Cycling* (blue), *Running* (green) or *All sports* (grey). The same colours mark activities on the Feed and the calendar. **Edit layout** lets you move, resize, add or remove cards.
-
-**Kinds of rides and runs.** DAFT.fit keeps the kind of each activity from its `.fit` file (road, gravel, mountain bike, cyclo-cross, track, virtual or indoor ride; road, trail, track, treadmill or virtual run) and shows it on the Feed, the calendar and the activity page. Rides recorded in DAFT.fit are indoor rides. Models and load treat all rides as cycling and all runs as running (your CP, FTP and thresholds don't change with the bike), but where the kind changes what can be compared, it is used: the power curve can show *All rides*, *Outdoor* or *Indoor*, and running best times and the threshold-pace estimate leave trail, treadmill and virtual runs out (their pace doesn't compare with road pace).
-
-| Card | What it shows |
+| Key | Does |
 |---|---|
-| **Form** | Fitness (42 days), fatigue (7 days) and form over 3 months, a year or all your history, plus a 4-week forecast from your plan. All sports count; the read-out splits a day's load by sport |
-| **Weekly volume** | Hours or TSS per week for all sports (stacked: cycling, running, other) or one sport, and kJ (cycling). The read-out lists the kinds of activity that week |
-| **FTP trend** | FTP estimated from your best 20 and 60 minutes, with an *Update FTP* button when it is more than 5 % off |
-| **Time in zones** | Per week or month |
-| **Power curve** | Your best power from 1 s to 2 h for a chosen period (for example 90 days or the previous one), with an all-time-best line, in W or W/kg |
-| **CP and W′** | Your rider model, fitted from your best 2–20 minute efforts of the last 90 days |
-| **Power profile** | 5 s, 1 min, 5 min and FTP in W/kg, each with a category |
-| **Durability** | How well your power holds up late in long rides |
-| **Health** | Last night's HRV against your range, resting heart rate, sleep and Body Battery, with 60-day trends |
-| **Readiness and rides** | How your rides went on *Ready*, *Take care* and *Rest* days |
-| **Weight & W/kg** | Weight and power-to-weight over time |
-| **Running** | Kilometres or hours of running per week, your fastest 1 km, 5 km, 10 km and half marathon (last 90 days and ever, from runs you have opened), and your threshold pace. The *Running* chip shows it on its own |
-| **Aerobic efficiency**, **Aerobic decoupling** | How your aerobic engine develops |
-| **Plan compliance** | Planned against done |
+| Space | Start, pause, resume |
+| ↑ ↓ | Target up or down: 5 W, 5 % resistance or 0.5 % slope |
+| E, R, S | ERG, resistance, slope |
+| L | Lap or next interval |
+| ← → | Other Ride screen |
+| Alt+1 to Alt+5 (or Ctrl+1 to Ctrl+5) | Ride, Feed, Plan, Progress, You |
+| Ctrl+comma | Settings |
+| ? | Show all keys |
+| Esc | Close a window or leave full screen |
 
-![The Progress page](img/progress-desktop.png)
-*The Progress page*
+## 5. Feed
 
-![The power curve with the all-time-best line](img/progress-curve.png)
-*The power curve with the all-time-best line*
+<img src="img/feed-activities.png" alt="Activities in the Feed with the route, the power line and the time in zones" width="240">
 
-![Edit layout on the Progress page](img/progress-edit.png)
-*Edit layout on the Progress page*
+- **Readiness** says **Ready**, **Take care** or **Rest**, and why. It looks at your training load and, if the app has them, your heart rate variability, resting heart rate, sleep and Body Battery.
+- **Next up** and **This week** show what is planned and what you did.
+- Below are your activities. Filter them by sport or search for one. Tap one to open it.
+- The ⋮ menu of an activity hides or deletes it. A hidden one doesn't count for your training load.
 
-Hover over or touch a chart to see the values and the ride behind them. Drag to zoom, and click a day to open it. The Form and Health charts share one cursor.
+**Import** adds files from other apps and devices: `.fit`, `.fit.gz`, `.gpx` and `.tcx`, several at once. This is also how to bring in rides from Strava, because the app can't connect to Strava directly.
 
-### Training load for every activity
+## 6. Look at a ride or run
 
-Each activity gets a load from the first source that is available:
+<img src="img/activity.png" alt="The top of a ride with duration, distance, power and training load" width="240"> <img src="img/activity-map.png" alt="The route coloured by power, with the power and heart rate chart below" width="240"> <img src="img/activity-power.png" alt="Heart rate recovery, the power curve, and power against heart rate" width="240">
 
-1. Power.
-2. For runs, pace against your running threshold pace (rTSS): the run's normalized graded pace once you have opened it, otherwise its average pace when the run is flat enough (at most 10 m up per km). Set the threshold pace under Settings (*Threshold pace, running*, as minutes:seconds per km); after five runs with heart rate, Settings suggests one, worked out from your heart rate against grade-adjusted pace at your running threshold heart rate.
-3. Heart rate against your threshold heart rate for that sport. Set it under Settings (or the Garmin value an earlier version brought in is used).
-4. Your rating of how hard it felt (1–10).
-5. An estimate from the sport and the duration.
+An activity only shows the cards it has data for.
 
-The calendar marks loads that don't come from power with **HR**, **RPE** or **est.**
+- **Route**: choose what colours the line, such as power, heart rate or slope. Open it full screen to zoom.
+- **Chart**: choose the lines, time or distance, and one chart or separate ones. Tap an interval to see it in the chart.
+- **Intervals** come from the workout or your laps. If there are none, the app looks for hard parts. **Edit** changes them.
+- **Rep by rep**, heart rate recovery, climbs, **Durability** and W′ show how you held up.
+- **Best efforts** and the power curve compare the ride with your last 90 days and all time.
+- **Ratings & Gear**: say how hard it was and how you felt, and pick the bike or shoes.
 
-## 7. Ride analysis
+The ⋮ menu makes a segment, saves the activity as a FIT file, or crops the start and end. A crop can be undone.
 
-Open any ride (recorded in DAFT.fit or imported from a `.fit`) from the feed or the calendar.
+<img src="img/run.png" alt="A run with pace, grade adjusted pace and climbing" width="240">
 
-- **Header.** Name, date, sport, source and the main facts (time, distance, TSS, IF, NP, average HR). The bin icon deletes the ride.
-- **Chart.** The whole ride. Drag to zoom. The dashed line is the workout target. Climbs are marked with a light band and a line along the top. Click a point to open the interval or climb that holds it in the table right below. *Time* / *Distance* picks what the chart runs along (seconds or km); the choice is remembered on this device, and *Distance* only shows for rides with distance.
-- **Intervals.** One compact line per interval: time, average against target, and a status (*On target*, *Cut short*, *Skipped*, …). Tap a line for its details: NP, % of FTP, difference from target, time on target, fade, heart rate, HR drift and cadence. Tap the magnifier to zoom the chart to that interval. Recoveries are hidden until you tap *Show recoveries*. Without a workout, DAFT.fit finds the intervals from your power, or uses your laps.
-- **Runs.** A run's page knows it is a run. The facts show moving time, distance, pace, grade-adjusted pace (GAP) and the load. The chart shows pace (faster at the top) instead of speed, with GAP, cadence in steps per minute, ground contact, vertical oscillation and step length to switch on. Below the intervals: a **Pace** card (pace, GAP, NGP, rTSS against your threshold pace, metres up and down, pace:HR decoupling on runs of 30 minutes or more, running power if your watch or pod records it), **Running dynamics** (cadence, step length, ground contact time and balance, vertical oscillation and ratio, where the watch or strap recorded them) and **Splits** per km (pace, GAP, heart rate, cadence, metres up and down; tap a km to zoom the chart to it). Intervals and climbs show their pace. Heart-rate zones use your running threshold heart rate.
-- **Climbs.** Under the intervals, every climb DAFT.fit finds from the ride's altitude: at least 500 m long, 25 m up and 3 % on average, with short dips inside a climb counted as part of it. Each line shows the climb's category (*Cat 4* to *HC*, from length × gradient), time, average power and length · gradient. Tap it for the same details as an interval plus height, average and maximum gradient, VAM (metres climbed per hour) and W/kg, and the chart zooms to it.
-- **Route.** The map. Moving over the chart moves a marker along the route.
-- **Insights and cards.** Decoupling, efficiency, W′bal with each match, durability, best efforts and time in zones.
+**Runs** show pace instead of speed. They have splits, pace adjusted for hills (GAP), a pace curve and, with the right sensor, running dynamics such as cadence and ground contact.
 
-![Ride analysis: header, facts and the whole ride](img/analysis-desktop.png)
-*Ride analysis: header, facts and the whole ride*
+## 7. Plan and workouts
 
-![The compact interval table, one interval opened](img/analysis-intervals.png)
-*The compact interval table, one interval opened*
+<img src="img/plan-desktop.png" alt="A month in the calendar on a computer, with training phases, rides and planned workouts" width="720">
 
-**Which workout is compared?** The workout stored in the ride's own `.fit` file wins. Otherwise DAFT.fit uses the plan entry linked to the ride, or the library workout with the same id or name. This keeps the target line right even if you stopped the workout early.
+### Calendar
 
-## 8. Rides from other apps
+Tap a day to plan a workout, open what you did, or move or remove what was planned. A ride on the same day counts for the plan.
 
-DAFT.fit doesn't connect to Garmin, intervals.icu or Strava. To add rides and runs recorded elsewhere, export their `.fit` files there (Garmin Connect: *Export Original*; intervals.icu and Strava: *Download original*) and use **Import .fit files** on the Feed. You can pick several files at once; files already in the app are skipped.
+**+ Goal** adds an event with its date, length and priority. The app then shows the training phases up to that day and the form you can expect.
 
-- All sports count for form and weekly volume. The power curve, FTP and zones use cycling only.
-- A ride you recorded in DAFT.fit and also imported counts once. If one still counts twice, open the day and use *Hide this ride*.
-- Rides and health data that an earlier version brought in from Garmin or intervals.icu stay on the device and keep counting. Their files were never on the device, so their analysis page shows the summary only.
+### Library
 
-## 9. Settings
+<img src="img/plan.png" alt="A week in the calendar on a phone" width="240"> <img src="img/library.png" alt="The workout library with a filter for category and duration" width="240">
 
-| Section | Contains |
+The built-in workouts are named after French pastries. You can also:
+
+- make your own with **New**;
+- import workouts from `.zwo`, `.erg`, `.mrc` and intervals.icu `.txt` files;
+- import routes from `.fit`, `.gpx` and `.tcx` files, to ride indoors or follow outdoors.
+
+### Tests
+
+Five tests are in the library.
+
+| Test | Gives you |
 |---|---|
-| **Devices** | Trainer, power meter, heart rate, speed and cadence, Moxy, CORE, controls; per-trainer spin-down count |
-| **Ride & Trainer** | Sound volume, Power Match, Fuelling Reminder (off / 15 / 20 / 30 min), Auto Start, Auto Pause, simulation, voice coach (chattiness, tone, voice), threshold heart rate per sport, running threshold pace (with an estimate from your runs) |
-| **Appearance** | Theme (dark, light), palette (default or Material You), map style, units (metric or imperial) |
-| **About** | Version and licence |
+| 3 + 12 min | CP and W′ |
+| Ramp, 20 min, 2 × 8 min | FTP |
+| Sprint | Your peak power |
 
-![Settings](img/settings-desktop.png)
-*Settings*
+After a test the app shows the result. Your numbers only change when you tap **Use as FTP** or **Use for W′bal**.
 
-## 10. Phones, tablets and TV
+## 8. Progress
 
-The app uses one layout that adapts to the screen.
+<img src="img/progress-desktop.png" alt="Progress on a computer with form and weekly volume" width="720">
 
-- **Phone, portrait.** The statistics panels are swiped one at a time. During a ride, the bottom bar shows only the ride controls; the pages are behind the menu button.
-- **Phone, landscape** (on the handlebars). The tiles that fit, plus the ERG, resistance and slope controls. Swipe for the next screen.
-- **Tablet, desktop and TV.** More columns and statistics side by side, scaled up on large screens.
+Choose **All**, **Cycling**, **Running**, **Load** or **Health** at the top. You can add, move and remove cards.
 
-### Your phone and your computer
+- **Form** shows fitness, fatigue and form, and where your plan takes them.
+- **Health** shows heart rate variability, resting heart rate, sleep and weight. **Log Wellness** adds a day by hand.
+- **Cycling** has your power curve, power profile, FTP over time, efficiency and time in zones.
+- **Running** has your pace curve, predicted race times, running load and running form.
+- **Personal bests** lists your records.
 
-The Android app and the desktop app (Windows, Linux) can keep each other up to date, directly, without a server in between.
+The app never changes your FTP by itself. If your rides suggest another one, you see a button to use it.
 
-**Connect.** On the phone, open **Account**, **Connect a computer**, **Show code**. On the computer, open **Account**, **Connect to your phone**, and scan the code or paste its link. Check that both show the same numbers and tap **Allow**. You do this once. The phone belongs to the rider that is open on the computer at that moment.
+Training load comes from power if there is any. Otherwise the app uses pace or heart rate, then how hard you said it was, then an estimate. The numbers are a guide, not medical advice.
 
-**What the computer may do.** A new computer can only read. On the phone, under **Connected computers**, you turn on the rest for each computer:
+## 9. Garmin and intervals.icu
 
-| Switch | The computer may |
+Go to **Settings**, **Connectors**. You need a key from the service; the page explains how to get one.
+
+- **Garmin** brings in your activities and health data. Your key can expire, so enter its end date and the app shows when a new one is due.
+- **intervals.icu** brings in activities. With **Two-way plan sync**, your plan is the same in both.
+
+**Get history** fetches earlier activities, from three months to everything. **Disconnect / Wipe Key** removes the key from this device.
+
+New data comes in by itself every few hours. You choose how often in **Settings**, **Notifications**. On Android this also works with the app closed.
+
+On a computer, an AI app such as Claude Code can read your training and help you plan. See [AI coach](mcp-coach.md).
+
+## 10. Share with others
+
+Nothing leaves your device until you share it. There is no DAFT.fit server: shared things go through servers you choose in **Settings**, **Sharing & privacy**. **Use suggested servers** fills in a set to start with.
+
+> Someone who has received a ride can keep a copy. Taking it back asks the servers to delete it, but can't undo that.
+
+### Share a ride
+
+<img src="img/share.png" alt="The share window: who sees the ride and which data goes along" width="240">
+
+Open the ride and tap the share button. Choose who sees it and which data goes along. A shared route is cut at both ends. You can add **Privacy zones** around places such as your home.
+
+You choose what each group normally sees in **Settings**, **Sharing & privacy**.
+
+### Circles and following
+
+<img src="img/circle-feed.png" alt="The circle feed with a group ride, a challenge and a shared ride" width="240"> <img src="img/circles.png" alt="A circle with its members and what it may see" width="240"> <img src="img/challenges.png" alt="A segment challenge with medals" width="240">
+
+A **circle** is a closed group, such as your club. Create one in **You**, **Circles**, and send the invite link. If **I let each member in** is on, you approve everyone. In the circle feed you share rides, write posts, plan group rides and start challenges.
+
+**Following** is for public rides. Send someone your link or QR code, or add theirs.
+
+### Challenges
+
+A challenge is a single ride, a segment, a workout or a longer quest. Your device checks your rides against it. Nothing is published until you confirm.
+
+### Live Beacon
+
+Hold the start button on **Ride** and turn on **Share Live Beacon** to let a circle follow your ride live. You need a circle for this.
+
+## 11. Your account and backup
+
+Your account is a key that lives on your device. Nobody can reset it for you, so make a backup. Go to **Settings**, **Account & backup**.
+
+| Backup | What is in it |
 |---|---|
-| Read (always on) | See your rides with their files, workouts, plan and ratings |
-| Sync rides | Add rides recorded on it, and set ratings and notes |
-| Edit plan | Add, change and remove planned workouts, events and its own workouts. Not what you already rode, or what came from intervals.icu |
-| Sync health data | Read and add HRV, sleep, weight and so on. Your own entries go before Garmin, and Garmin before intervals.icu |
+| Your key | Only your identity: who you are to your circles and followers. Protected by a passphrase |
+| **Backup file** | Your activities, plan, settings and keys, in one encrypted file. The passphrase needs at least 12 characters |
 
-A computer can never delete a ride on the phone, change your FTP or settings, or get your account key.
+The app can write the backup file daily or weekly to a folder you choose. It keeps the last seven. **Without the passphrase, nobody can open the file, and that includes you.**
 
-**When it syncs.** While DAFT.fit is open on both, on the same Wi-Fi, on the phone's hotspot, or with [Tailscale](https://tailscale.com) on both. For Tailscale, sync once with it turned on, so the computer learns that address. What you do on the computer without the phone waits, and is sent when the phone is back. **Your phone** on the computer shows how many changes wait.
+Restoring replaces the data of that athlete. Activities from Garmin and intervals.icu are downloaded again after a restore, and a paired computer has to be connected again.
 
-**Changed on both?** The phone's version stays, and the computer tells you.
+## Your phone and your computer
 
-**What isn't sent.** Rides and planned workouts the computer had before you connected it, and rides you imported there from a file.
+<img src="img/connect-computer.png" alt="The phone shows a code that the computer reads" width="240">
 
-**Stop.** On the phone, **Revoke** cuts a computer off at once. Its app removes the copy the next time it reaches the phone; a computer that never does keeps what it copied. On the computer, **Forget phone** removes the phone's data from that computer.
+You can work with your phone's data on the computer. The two talk directly to each other over your own network.
 
----
+1. On the phone, open **Settings**, **Devices & sync** and tap **Show code**. Android 17 asks if the app may use the local network.
+2. On the computer, open **Settings**, **Devices & sync** and choose **Connect to your phone**. Paste the link, or open a picture of the code.
+3. Check that both show the same number, and allow it on the phone.
 
-## Self-hosting
+The computer can always read. On the phone you decide whether it may also **Sync rides**, **Edit plan**, **Sync health data** and **Share rides**. If both changed the same thing, the phone wins. **Revoke** ends the access.
 
-You need Docker with Docker Compose. In the project folder:
+## 13. Other settings
 
-```sh
-docker compose up -d --build
-```
+- **Appearance**: language, light or dark, units, colours, and the style of the map. Some map styles need your own key from the provider.
+- **Notifications**: a reminder in the morning of a planned workout, and news from circles and challenges.
+- **Storage**: how many activities stay on the device. You can also save or delete files here.
+- **About**: the version, and the setup again.
 
-This starts one container, `daft-fit`, which serves the app (Caddy). It holds no rider data: every rider's data stays in their own browser or app.
+**Privacy.** There is no tracking. The app only contacts Garmin and intervals.icu if you connect them. The map comes from the provider you choose, so that provider can see which area you look at.
 
-**Riding on the same machine.** Open `http://localhost:8080`. You don't need a certificate.
+## 14. When something doesn't work
 
-**Riding on other devices** (phone, tablet, another PC):
-
-1. Put the machine's address in a file named `.env` next to `docker-compose.yml`, for example `DAFT_HOST=192.168.1.20`. Rebuild with `docker compose up -d --build`.
-2. On each riding device, install the root certificate once:
-   - **Android:** in Chrome, open `http://<address>:8080/daft-root.crt`. Then go to *Settings → Security → Encryption & credentials → Install a certificate →* **CA certificate**. Afterwards, *Force stop* Chrome.
-   - **Windows:** double-click the file, then *Install Certificate → Local Machine →* **Trusted Root Certification Authorities**.
-3. Open `https://<address>:8443`.
-
-**Options** (in `.env`):
-
-| Setting | Effect |
+| Problem | Try this |
 |---|---|
-| `DAFT_HOST` | The address other devices use (required for HTTPS from other devices) |
-| `DAFT_EXTRA_HOSTS` | More names with port, comma separated (for example a Tailscale name) |
+| Android won't install the app | An older DAFT.fit is still there. Make your backups, then uninstall it. See [Install](#1-install-and-first-start) |
+| A sensor isn't found | Wake it up, and close other apps that use it. On Android, allow nearby devices |
+| The trainer doesn't react | Tap **TRN** and check that it is connected and in the right mode |
+| No position outdoors | Allow location for the app and wait for GPS under open sky |
+| An activity has no chart or map | Its file isn't on this device. Open it while you are online, or import the file |
+| Garmin stopped bringing in data | The key may have expired. Enter a new one in **Connectors** |
+| Sharing doesn't work | Check that there are servers in **Sharing & privacy** |
+| The phone and computer don't find each other | Put both on the same network and keep the code open on the phone. It works for about three minutes |
+| The backup doesn't open | Use the passphrase from when that file was made |
 
-**Updating.** Run `git pull`, then `docker compose build`, then `docker compose up -d --force-recreate`. The certificate stays in the `caddy-data` volume.
+Found a mistake? [Open an issue](https://github.com/mulderdj/daft.fit/issues) and leave out personal data: everyone can read it.
 
-**Backup.** Each rider backs up their own data with *Settings → Account & backup → Backup file* (see above), and can export single rides as `.fit` files.
+## 15. Words used in the app
 
-## Troubleshooting
-
-| Problem | What to do |
+| Word | Meaning |
 |---|---|
-| Bluetooth button does nothing, or "not supported" | Use Chrome or Edge on a secure page: `http://localhost` or `https` with a trusted certificate |
-| Address shows "not secure", the app can't be installed, or *ERR_SSL_PROTOCOL_ERROR* | Set `DAFT_HOST` and rebuild; install `daft-root.crt` as a **CA** certificate; restart the browser |
-| It worked before, now the certificate is refused | The local certificate may have expired; restart the `web` container so Caddy renews it |
-| A ride brought in from Garmin or intervals.icu shows no chart | Its file isn't on this device; import its `.fit` file |
-| Recover Account says the backup and passphrase don't match | Check the whole `ncryptsec1…` text was pasted, and the passphrase's exact spelling |
-| Restore says the passphrase does not open the backup | Use the backup passphrase that was set when that file was made; changing it later doesn't change older files |
-| Automatic backups stopped (Chrome/Edge) | The browser wants permission for the folder again: use *Back up now* once |
-| A ride counts twice | Open the day and use *Hide this ride* |
-| The workout target line doesn't match the ride | Rides recorded now carry their workout in the `.fit`; for older rides, check the planned workout on that day |
-| Saved sensors don't reconnect | Enable Chrome's persistent Bluetooth permissions flag (see [section 3](#3-connecting-sensors)) |
+| **FTP** | The power you can hold for about an hour. Your zones and load are based on it |
+| **CP and W′** | Critical power, and the amount of work you can do above it before you have to ease off |
+| **W′bal** | How much of W′ is left |
+| **Match** | A hard effort that uses at least 2 kJ of W′ |
+| **NP** | The steady power that would have cost you as much as this uneven ride |
+| **IF** | NP divided by FTP |
+| **TSS** | Training load. One hour at FTP is 100 |
+| **Fitness, fatigue, form** | Your load over 6 weeks, over 1 week, and the difference |
+| **Decoupling** | How far your heart rate drifts up at the same power |
+| **EF** | NP divided by average heart rate. Higher means fitter |
+| **GAP** | Your running pace as if the road were flat |
+| **NGP** | Like NP, but for running pace |
+| **HRV** | Variation between heartbeats, a sign of how rested you are |
+| **RPE** | How hard it felt, from 1 to 10 |
 
-## Glossary
-
-**In the app:** a figure's label with a dotted underline (TSS, IF, NP, Form, VAM, …) explains itself. Tap or click it, or focus it and press Enter, for a short popup; tap elsewhere or press Escape to close it.
-
-| Term | Meaning |
-|---|---|
-| **FTP** | Functional Threshold Power: roughly the power you can hold for an hour. Zones and load are based on it |
-| **CP / W′** | Critical Power, and the energy you can spend above it (in kJ) before you have to slow down |
-| **W′bal** | How much of W′ is left, live |
-| **Match** | An effort above FTP that costs at least 2 kJ of W′ |
-| **NP** | Normalized Power: the steady power that would cost the same as this varied ride |
-| **IF** | Intensity Factor: NP ÷ FTP |
-| **TSS** | Training Stress Score: load from duration and intensity (an hour at FTP = 100) |
-| **Fitness / fatigue / form** | 42-day and 7-day average load; form = fitness − fatigue |
-| **Decoupling** | How much heart rate drifts against power over a steady ride |
-| **ERG** | Trainer mode that holds a target power |
+The power zones are: Z1 Recovery, Z2 Endurance, Z3 Tempo, Z4 Sweet Spot, Z5 Threshold, Z6 VO2 Max and Z7 Anaerobic.

@@ -1,5 +1,7 @@
 # DAFT.fit: developer guide
 
+> This guide describes the older web, Electron and Capacitor app in `src/`, last released as 0.2. The new app is in `kmp/` and has no developer guide yet.
+
 This guide is for people who work on DAFT.fit's code. It explains how the app is built, where things live, how data flows, and how to build, test and deploy it. For what the app does from a rider's point of view, see the [user guide](user-guide.md).
 
 **Contents**
@@ -41,7 +43,7 @@ This guide is for people who work on DAFT.fit's code. It explains how the app is
  Docker (optional): Caddy serves dist/ over HTTPS, no rider data
 ```
 
-![The Ride page: tiles from tiles.js, the live chart and the workout graph](img/ride-desktop.png)
+![The Ride page: tiles from tiles.js, the live chart and the workout graph](img/old-app/ride-desktop.png)
 *The Ride page: tiles from tiles.js, the live chart and the workout graph*
 
 - **Frontend.** Plain JavaScript (ES modules, partly `// @ts-check`) with custom elements. There is no framework. Charts use [uPlot](https://github.com/leeoniya/uPlot). Vite 8 (rolldown) builds it.
@@ -102,7 +104,7 @@ src/                     the app (Vite root)
   sw.js                  service worker (template; filled in at build time)
 android/  electron/        the Capacitor app (KeyVaultPlugin.java) and the Electron app
 test/                    Jest tests, mirroring src/; test/visual/ is the Playwright check
-docs/                    these guides and the walkthrough
+docs/                    these guides
 Dockerfile  Caddyfile  docker-compose.yml  .dockerignore
 ```
 
@@ -247,10 +249,10 @@ On save, `models.js` encodes the ride with `localActivity.encode()` (`src/fit/lo
    - `ride-notes.js`.
    - `ride-insights.js` and `ride-cards.js`.
 
-![ride-chart.js: power with the workout target, heart rate and W′bal](img/analysis-chart.png)
+![ride-chart.js: power with the workout target, heart rate and W′bal](img/old-app/analysis-chart.png)
 *ride-chart.js: power with the workout target, heart rate and W′bal*
 
-![interval-table.js: compact rows, one opened](img/analysis-intervals.png)
+![interval-table.js: compact rows, one opened](img/old-app/analysis-intervals.png)
 *interval-table.js: compact rows, one opened*
 
 ## 10. Layouts, tiles and pages
@@ -268,7 +270,7 @@ On save, `models.js` encodes the ride with `localActivity.encode()` (`src/fit/lo
 
 Each page saves only its own section. The editor is `views/layout-editor.js`.
 
-![Edit layout (training-layout.js) on the Progress page](img/progress-edit.png)
+![Edit layout (training-layout.js) on the Progress page](img/old-app/progress-edit.png)
 *Edit layout (training-layout.js) on the Progress page*
 
 Ride indicators (`views/ride-indicator.js`) are zone bars and gauges with a `category` (`power`, `power3s`, `hr`, `cadence`, `speed`, `wbal`, `grade`), each subscribed to its own `db:*` event.
