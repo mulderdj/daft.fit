@@ -1,0 +1,515 @@
+{
+  "schema": "daft.fixture.daft-protocol.v1",
+  "constants": {
+    "ACTIVITY_EVENT_KIND": 1301,
+    "KEY_GRANT_EVENT_KIND": 1303,
+    "GIFT_WRAP_EVENT_KIND": 1059,
+    "MANIFEST_TARGET_BYTES": 4096,
+    "MANIFEST_MAX_BYTES": 8192
+  },
+  "keys": {
+    "aliceSecretHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "alicePubkey": "84bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b0",
+    "bobSecretHex": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+    "bobPubkey": "207bba70bc66309baa582a6ac120fd52d68026c51f6326f8ccedcbd2c1b7eb82",
+    "deviceSecretHex": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+    "devicePubkey": "7c3f0429768437a942f1818ef1616c609b7a6d8a8dd245e179c8c0838e7d169d",
+    "fixedDekHex": "a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+    "fixedEpochKeyHex": "c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0"
+  },
+  "activityEvent": {
+    "manifest": {
+      "type": "activity.v1",
+      "sport": "cycling",
+      "start_time": 1800000000,
+      "end_time": 1800003600,
+      "duration_s": 3600,
+      "distance_m": 32500,
+      "elevation_gain_m": 410,
+      "preview": {
+        "segments": [
+          [
+            [
+              48.8566,
+              2.3522
+            ],
+            [
+              48.861,
+              2.36
+            ]
+          ]
+        ],
+        "bbox": [
+          48.8566,
+          2.3522,
+          48.861,
+          2.36
+        ]
+      },
+      "extensions": {
+        "cycling": {
+          "avg_power_w": 220,
+          "avg_hr_bpm": 148,
+          "avg_cadence_rpm": 89
+        }
+      },
+      "blob": {
+        "hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "size_bytes": 2048,
+        "encoding": "gzip",
+        "schema": "telemetry.v1",
+        "encryption": null
+      },
+      "privacy": {
+        "mode": "public",
+        "redacted": true
+      }
+    },
+    "event": {
+      "kind": 1301,
+      "created_at": 1800000000,
+      "tags": [
+        [
+          "t",
+          "activity.v1"
+        ],
+        [
+          "sport",
+          "cycling"
+        ],
+        [
+          "x",
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      ],
+      "content": "{\"type\":\"activity.v1\",\"sport\":\"cycling\",\"start_time\":1800000000,\"end_time\":1800003600,\"duration_s\":3600,\"distance_m\":32500,\"elevation_gain_m\":410,\"preview\":{\"segments\":[[[48.8566,2.3522],[48.861,2.36]]],\"bbox\":[48.8566,2.3522,48.861,2.36]},\"extensions\":{\"cycling\":{\"avg_power_w\":220,\"avg_hr_bpm\":148,\"avg_cadence_rpm\":89}},\"blob\":{\"hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"size_bytes\":2048,\"encoding\":\"gzip\",\"schema\":\"telemetry.v1\",\"encryption\":null},\"privacy\":{\"mode\":\"public\",\"redacted\":true}}",
+      "pubkey": "84bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b0",
+      "id": "b637395962e3cc8b16feb33fe66e4a82dd219cd1074ea2261b1e48cbe7fe3af3",
+      "sig": "d3fa749c3bfecb388338430b71b51306a47e0b8dab32e660c7bde035e3a9ac284dfb84f98ab4e630830f25a95d9985a6c4fe80cc957afc51762b87f9d178f342"
+    },
+    "verifiedOk": true,
+    "verifySignedEventOk": true,
+    "oversizedErrorCode": "MANIFEST_TOO_LARGE"
+  },
+  "telemetryEncryption": {
+    "plaintext": {
+      "schema": "telemetry.v1",
+      "sport": "cycling",
+      "start_time": 1800000000,
+      "segments": [
+        [
+          {
+            "t": 0,
+            "lat": 48.8566,
+            "lon": 2.3522,
+            "alt_m": 35,
+            "dist_m": 0,
+            "pwr_w": 210,
+            "hr_bpm": 138,
+            "cad_rpm": 88
+          },
+          {
+            "t": 1,
+            "lat": 48.8567,
+            "lon": 2.3523,
+            "alt_m": 35.2,
+            "dist_m": 8.5,
+            "pwr_w": 220,
+            "hr_bpm": 139,
+            "cad_rpm": 89
+          }
+        ]
+      ]
+    },
+    "wireB64": "AdCiyAWqc7WsKItWNVw+xv+1FwUgkquNDYo/xG+AGS2L/Wr0LpoijDbdwhFhRGIWosID0wrZiBWoBe9I7uQLQuboNaeTI/8sjFSFdDkgakKbhT9DhcvL0bgMYlvPyQnd2+7sesdQvlcyGE1KSd6RYiexLD9nhGSRfiyekPwCVJK1EYKgWtHQOVe6fD7XalLmiD+YNhN19GATp9m4maPX0sEt7NhasZ9x9I4PYW7brrUh8vk6yzmMRgBAiO1yZ92iqLbMC0mmVrpefDsIZvz85ofo6I8=",
+    "wireSha256": "81e60ddc0ac144bfe7014f879bedaabfc2e6fc0593da62ddad58cb2d97b6311a",
+    "decryptedMatches": true
+  },
+  "encryptedActivityEnvelope": {
+    "manifest": {
+      "type": "activity.v1",
+      "sport": "cycling",
+      "start_time": 1800000000,
+      "end_time": 1800003600,
+      "duration_s": 3600,
+      "distance_m": 32500,
+      "elevation_gain_m": 410,
+      "preview": {
+        "segments": [
+          [
+            [
+              48.8566,
+              2.3522
+            ],
+            [
+              48.861,
+              2.36
+            ]
+          ]
+        ],
+        "bbox": [
+          48.8566,
+          2.3522,
+          48.861,
+          2.36
+        ]
+      },
+      "extensions": {
+        "cycling": {
+          "avg_power_w": 220,
+          "avg_hr_bpm": 148,
+          "avg_cadence_rpm": 89
+        }
+      },
+      "blob": {
+        "hash": "81e60ddc0ac144bfe7014f879bedaabfc2e6fc0593da62ddad58cb2d97b6311a",
+        "size_bytes": 212,
+        "encoding": "gzip",
+        "schema": "telemetry.v1",
+        "encryption": {
+          "scheme": "aes-256-gcm.v1",
+          "dek_b64": "oaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2+v8A="
+        }
+      },
+      "privacy": {
+        "mode": "followers",
+        "redacted": true
+      }
+    },
+    "event": {
+      "kind": 1301,
+      "created_at": 1800000000,
+      "tags": [
+        [
+          "t",
+          "activity.enc.v1"
+        ],
+        [
+          "x",
+          "81e60ddc0ac144bfe7014f879bedaabfc2e6fc0593da62ddad58cb2d97b6311a"
+        ],
+        [
+          "epoch",
+          "epoch-2026-06"
+        ]
+      ],
+      "content": "{\"type\":\"activity.enc.v1\",\"scheme\":\"aes-256-gcm.v1\",\"audience\":\"followers\",\"key_wrap\":{\"scheme\":\"epoch-aes-256-gcm.v1\",\"epoch_id\":\"epoch-2026-06\",\"nonce_b64\":\"U1UKMDtRMXrgNiJs\",\"wrapped_dek_b64\":\"s8HaLCi/7FHK3ldzuJ+woIh9zl53LNnucLQe6gXG2Cc/0S1wk5W+LVdduCQqXsSH\"},\"manifest_nonce_b64\":\"gYRMK0w7MNO/iMv2\",\"manifest_ciphertext_b64\":\"4/Vtq3aRcRnJSrgv2y5YeYjEt1PN1Z+w81/z8mVR2ZYt+93okYhBox0yvjRkqx1bggh/c73cfZ6Ha1oRM5P/iYPAFcRx8yQApjz9+fddmkoLc6dbrS46aI6JB5WsFhHt4lpYIoDvdvIBCvOHyTjbHkXHq3nCegryDJBX2ZHDAEqssi7+5OMeF1i1ubOtamFhHqMpO2B/aQwsnvGWvUo+2o26HXYO1gAdtX/9/IM8VqFy64Lq9tYOjEMHQEJS6eU8nkhsCZSm94XymY8zDjzmCghmHMtbZ1eTaCest29SXyZaTzZMSzjVjSnkMrUfYr0wpWfhiw33kW389n8FxegdBlz2UZ2GWXUy/UwE/l7DznAg8gr3YAWpWgqEiFm/dRebhDkdCJuYlNZgw6Cb/A3AQU8BHet8EY4gUcGnTyLUNPkqWVWczdLfm8tYl8fQI9yTLP4z0lMBofVfDlVHarQk7pD8lhTEG+lSB6qYFiohTsTjBKWF2yTvPpLe54ZBrszH6J9NorR3nuQ7nOXAqWT/YRsOvKKRXA4Bx4ACXVqksKH0w+Xez17IDLvqvK7CsS2fD1Aad2ZAO3i/NbtvDMZeL1ZxMjG3BPyz18bEsHKWNVEoQO+xfigxTxb+yK2rLkibnOHtn8PgsToiaYy4mB43q5e9GuM2ymnK2KY/qUIT1jkQOemsdn63IzVHSXCv5klGWEz3x1k2hm/gETUVWtlOFq2GGDjgVZuTxl3PS/LD5XzJbMtJclvG+ii3PA81AeBXPBX4sT+v8dhPHbS3gms2ZJ663KDj+aw5a8198qvst9R+Ffugzt79dOa1A4+vUX5jS8E=\"}",
+      "pubkey": "84bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b0",
+      "id": "cc00cd77a0cc81a4a5d2cb2228782cb1df9733934506adfec6ee1c3c13b5c60b",
+      "sig": "81c21f809317081dcbf09d1186192e89f707247b787cc57b168fa2b3a1a06e75e86f815731ed923855d1fa69f04eb9ac73166b5a7fac8d15367fe37f318fb768"
+    },
+    "envelopeValid": true,
+    "decryptedMatches": true
+  },
+  "nip49": {
+    "passphrase": "correct-horse-battery-staple-slice0",
+    "logN": 16,
+    "ncryptsec": "ncryptsec1qggpxm085wtrkfysmpkgv3h7ng7vs4kzk5csd8fy7l2w390hpryjlr3ur79my98awp4s9ylms758yzcr9l4jzgxvuy55q6yvc0ukswkmsdpahmz7kn6awfl5ffvl9k33t0n9hq9ucfsygq9gwy5z76xs",
+    "header": {
+      "version": 2,
+      "logN": 16
+    },
+    "roundTripSecretMatches": true
+  },
+  "nip44EpochGrant": {
+    "event": {
+      "kind": 1303,
+      "created_at": 1800000000,
+      "tags": [
+        [
+          "t",
+          "epoch-key.v1"
+        ],
+        [
+          "p",
+          "207bba70bc66309baa582a6ac120fd52d68026c51f6326f8ccedcbd2c1b7eb82"
+        ],
+        [
+          "epoch",
+          "epoch-2026-06"
+        ]
+      ],
+      "content": "Aq5U8W58iprMjA39q10D8QvwjZtORU9lsLSNKBnkLWJaxl987Ll1L6mE8oduSoePhgbDe7LWTTuAt2+rboBvvi9siuEAnbO98KCGmvLmmGkCNoI5V2eoRlsrh/BfjDsXVyP/Pl1so8WrlywVWNs+k7MyJt605bPP0wE5XCO795Nh3KJZ9YjejhSfjs08Bh5PRKvd8HJgkNHILbyv7XmJ5CFphP/nYuSN/Cd71f4RSn5SNigDYqxmAMbFxGwr5gfVob12xat9k+Zo5HssNngJZuoy/bMkDOfB4mCvL7nJkW1Tc5E=",
+      "pubkey": "84bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b0",
+      "id": "e4bd6ecb5fe4dbef3902dd0f3baafab2bedf17b86ddca32b146ba686d76f15d9",
+      "sig": "cc0152266381ea14760310d793d449507bff149e4824fc84615759c558808d06aedc1f39d6f2ceb2b24a7726ac18f718e321cb960bacfe07edf2bc6e3fae7b55"
+    },
+    "decrypted": {
+      "kind": "epoch",
+      "grantEventId": "e4bd6ecb5fe4dbef3902dd0f3baafab2bedf17b86ddca32b146ba686d76f15d9",
+      "ownerPubkey": "84bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b0",
+      "epochId": "epoch-2026-06",
+      "version": 1,
+      "keyBytes": {
+        "0": 193,
+        "1": 194,
+        "2": 195,
+        "3": 196,
+        "4": 197,
+        "5": 198,
+        "6": 199,
+        "7": 200,
+        "8": 201,
+        "9": 202,
+        "10": 203,
+        "11": 204,
+        "12": 205,
+        "13": 206,
+        "14": 207,
+        "15": 208,
+        "16": 209,
+        "17": 210,
+        "18": 211,
+        "19": 212,
+        "20": 213,
+        "21": 214,
+        "22": 215,
+        "23": 216,
+        "24": 217,
+        "25": 218,
+        "26": 219,
+        "27": 220,
+        "28": 221,
+        "29": 222,
+        "30": 223,
+        "31": 224
+      },
+      "createdAt": 1800000000,
+      "keyBytesHex": "c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0"
+    }
+  },
+  "nip59GiftWrap": {
+    "event": {
+      "kind": 1059,
+      "content": "As9qQX5JIptqZ4gqAYDHETM4KgkDc180N9sOnixcteMfRRMVTjlEjHHGvMC+V3ZOY5TsEVzvmejq6WuCe6xeW1pBOpejx5OrfZ5YEO/ZS5cP92PmE4GluU0aMpQzW+PoosOC6iecCnrOVO78/BleAXBLuJd/zH36gFTuPMwTkTc5YZhtdYrgoBqosE1FoE2UDmUh9UX39i8RXC5LIlcM0AQj1qILHXluoBYPrJms4+SvDWOXAKd5pnxHbAALzPk5NtUpr3mCUGyGw0+FiUg9UDaKrAIUW3zPq/lT4KDfjd5IidLPS4Ugp4IiORcst0ENMrXfMN3Zijgh9zSX0WdFQedXahi7bh3kgwMeNjtGCTv5lWf5kDqXalXpUvpn9DkRvNBt7dqW21+WZ8lk1Sl8ANx4VnhvKxzMKybviFN+O800pdAxMJIowQHUQuHu4rrxTX9LyFi0fJKqoLxMs5cXtMogikW1vCvb/wPmBPcck2JIW1/74qkP+Hy/8QxkDo4ar47Urb1M123AGrkj3FfX8ZbSxByth/V0qFdiwHSJrihHJ7IkjIDrzfpo1uR64giQGFg5QMSpork0awAhB5MHZh/wzkc12zOOF/oj28qc7Ht+jsaJvHyZM9aTkX25OUQVlT7XawIHwr6ByaOaEbfrGeoD7tlhgi2ZA+5BtFIYKIe7qvgOf3ZISF85z9Ulp/sMDxU5W+w0oYVUOLBkw4yonsPyrVE2IbxaeyO5qOvxXEAnaN7usKoFz2ds9Uj0y4srEYpxfPH35yQhPRFQW3h1CtbRNmXX5TJWvaiRl63QGPx+kfn0/QW6UXLDiL3et4moIVzIaOJzyULtPSTjr7yfO10mlFZ3XSzw0PaaMuNYWKmC5RPc6SY+63WSnaSJHoxK825gjBUnVX/QW2X8yWF7QujLWWZUdv1C1QAPSfy6UBFLQ9SXAmGIML3MKTpzUTIuuZVl/Mc6+Yl3D5aaYJ/9iX5oqIrTLJxWo7s7GWfgOusQhqX1O4wHEIM/Orqu7S7GgmEZNA3VGzrYHxU4aIJbieazTnuP8EYiHRiL16dOcBSD/CdhpRpSrcrRjDqJm5vD+Hk/DIYSxXRSWjziJBPWKWjY8R2WO0JyoBTtxDp7YDNKcxo/KzGEqpV2MpHgXq7rVwZQcnPVSQlw4Bd6RhQ84KotJZ8z6Fc2Xzq+lx5xFiRgD82C3j0Dip5lu+BXT61Wkx5tSbEYLxFGHl6Ki4dEoHNbx3PkUCeRocRm3XYn6vl4gt6c1BVP1uIa8ERuuHDbvAOP1DuIVe5VeGxxSqozt5V1SSKEvhg3QbP51b3cI7zsapXUK18ImQQUA8rNct2N1kis8lrx39DHliqqRpmVtJa2e/zRT149C23Ahe4bj7lYbcjak0knD2WmJNbvK4Wu5dvOvVprgnBqINvVPGPPweB4JHc6X/4uO8I1BBNoBWDMBlWpUmQPnBVzT7OuXBWW3Za2rhGMEvsxL1Ax+FvMW0CR2kpdbJu8bdMRsOYOTeOW/zVRJhPcRcWo2tcmhpaAM8M2r7dhj0No4QqOvDHroFlhNAjrIB7AxoVe13WzbeGV+W55xfW8lJDxICDCMT0NAlehhQ5HB+p910qrLGhxW/FE23DKiI6TXneJGHEmD0sGKUpIjVYxRNyGbh3Z3zGwc8EDbvdfFbRwKLzUw9wvWdyianNhbUSaF9S8nYtizEVa+sXmyHihjh0J7uOt+P2V0CwHLx/ik7qOOkqgMhYVxORp3zBe4C2wc+oH1xWQgZn1J8CbjYf6EAbwgDOdn8D2Xv7J",
+      "created_at": 1797672413,
+      "tags": [
+        [
+          "p",
+          "207bba70bc66309baa582a6ac120fd52d68026c51f6326f8ccedcbd2c1b7eb82"
+        ]
+      ],
+      "pubkey": "78d101637fd839a9ccea59af3d978c9c23e62ac10655cd0c1f13d37a9b33037a",
+      "id": "1b6b9116cbd0a42d4ef4a6cf948ecdf519c76692bfeb24cd76363a6f872cc590",
+      "sig": "fb91688bcb79cc1783edc4ef3a7e6a4f6c924bfa86c98686287f65e1e9f640735d25bbe7c0a41279791040c522696100acc8a7443b9c85512d1f98e16c8ef87d"
+    },
+    "decryptedOk": true
+  },
+  "redactForShare": {
+    "settings": {
+      "defaultAudience": "private",
+      "categories": {
+        "circle": {
+          "power": true,
+          "hr": true,
+          "load": true,
+          "gps": false,
+          "file": true,
+          "notes": false,
+          "wellness": false,
+          "plan": false,
+          "cadence": true,
+          "speed": true,
+          "elevation": false,
+          "laps": true,
+          "dynamics": true,
+          "sensors": false,
+          "thresholds": false,
+          "gear": false
+        },
+        "mutual": {
+          "power": true,
+          "hr": true,
+          "load": true,
+          "gps": false,
+          "file": true,
+          "notes": false,
+          "wellness": false,
+          "plan": false,
+          "cadence": true,
+          "speed": true,
+          "elevation": false,
+          "laps": false,
+          "dynamics": false,
+          "sensors": false,
+          "thresholds": false,
+          "gear": false
+        },
+        "public": {
+          "power": false,
+          "hr": false,
+          "load": false,
+          "gps": false,
+          "file": false,
+          "notes": false,
+          "wellness": false,
+          "plan": false,
+          "cadence": true,
+          "speed": true,
+          "elevation": false,
+          "laps": false,
+          "dynamics": false,
+          "sensors": false,
+          "thresholds": false,
+          "gear": false
+        }
+      },
+      "zones": [],
+      "trimM": 300,
+      "homeZones": [
+        {
+          "lat": 48.8566,
+          "lon": 2.3522,
+          "radiusM": 500
+        }
+      ]
+    },
+    "ride": {
+      "sport": "cycling",
+      "name": "Morning Seine Loop",
+      "startMs": 1800000000000,
+      "durationS": 1800,
+      "distanceM": 15000,
+      "elevationGainM": 120,
+      "avgPowerW": 215,
+      "normalizedPowerW": 230,
+      "avgHrBpm": 145,
+      "maxHrBpm": 172,
+      "tss": 42,
+      "avgCadenceRpm": 88
+    },
+    "samples": [
+      {
+        "t": 0,
+        "lat": 48.8566,
+        "lon": 2.3522,
+        "alt": 35,
+        "pwr": 180,
+        "hr": 120,
+        "cad": 85
+      },
+      {
+        "t": 600,
+        "lat": 48.865,
+        "lon": 2.365,
+        "alt": 42,
+        "pwr": 240,
+        "hr": 155,
+        "cad": 90
+      },
+      {
+        "t": 1200,
+        "lat": 48.87,
+        "lon": 2.37,
+        "alt": 50,
+        "pwr": 225,
+        "hr": 152,
+        "cad": 88
+      }
+    ],
+    "expected": {
+      "private": null,
+      "circle": {
+        "audience": "circle",
+        "summary": {
+          "sport": "cycling",
+          "name": "Morning Seine Loop",
+          "startMs": 1800000000000,
+          "durationS": 1800,
+          "distanceM": 15000,
+          "elevationGainM": 120,
+          "avgPowerW": 215,
+          "normalizedPowerW": 230,
+          "avgHrBpm": 145,
+          "maxHrBpm": 172,
+          "tss": 42
+        },
+        "samples": [
+          {
+            "t": 0
+          },
+          {
+            "t": 600
+          },
+          {
+            "t": 1200
+          }
+        ],
+        "hasRoute": false,
+        "laps": [],
+        "pauses": []
+      },
+      "public": {
+        "audience": "public",
+        "summary": {
+          "sport": "cycling",
+          "name": "Morning Seine Loop",
+          "startMs": 1800000000000,
+          "durationS": 1800,
+          "distanceM": 15000,
+          "elevationGainM": 120
+        },
+        "samples": [
+          {
+            "t": 0
+          },
+          {
+            "t": 600
+          },
+          {
+            "t": 1200
+          }
+        ],
+        "hasRoute": false,
+        "laps": [],
+        "pauses": []
+      }
+    }
+  },
+  "pairingV2": {
+    "now": 1800000000,
+    "uri": "daftfit://pair?v=2&h=192.168.1.20%2C100.64.0.10&p=48731&fp=4eLj5OXm5-jp6uvs7e7v8PHy8_T19vf4-fr7_P3-_wA&pk=F8YrsRKJBIlzbe3zK2ut5lGuhCYM-hT-ZqzxblhsBUY&t=lHCBDEojzI6SBPLmLWIBWA&exp=1800000180&m=view",
+    "reEncodedMatches": true,
+    "certFingerprintHex": "e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00",
+    "verificationCode": "787121",
+    "phoneShownCode": "787121",
+    "hello": {
+      "type": "hello",
+      "epk": "5dd9aa7a59edac37d348c00b3f1285c9aa539f27361a298872ccc4ec41338245",
+      "device": "7c3f0429768437a942f1818ef1616c609b7a6d8a8dd245e179c8c0838e7d169d",
+      "name": "Linux Workstation",
+      "mac": "e81d5cbfe81d8ac296be3e3108d85ddda5b23131c2fbf6e146bd53296a2a18cd",
+      "sig": "b3b4a9ff2bdce1d2a3d4dc2fcf9ed128bb875092eeea3c72071f41dccb21ce8d42d838299a13a4f7ee28f305e91168b2486bf9e3b3323d6d1c889b6bfaaf1ef6"
+    },
+    "transcriptHex": "6bec528110cffb905e8a84d9a3665db21b63d6ffbdffe80b4bf5fee4dba7654a",
+    "sampleDerivedKeysFromFill55": {
+      "computerToPhoneHex": "a425dc783e697f7d8458d63df84a8c52f27e84a911a58169c815ed6c7fda7e9a",
+      "phoneToComputerHex": "cb5869b29b421297659c8f8c869aa9716171bf08296c0ebc26e2abd89ed0b81b",
+      "confirmHex": "10c7379355bbc0b2baa575e24097e7aacca70a3c9df0e44e36a96753f996348b",
+      "code": "262725"
+    },
+    "grant": {
+      "id": "cdc8c8869f6fe2d3399100cad39042cf",
+      "device": "7c3f0429768437a942f1818ef1616c609b7a6d8a8dd245e179c8c0838e7d169d",
+      "name": "Linux Workstation",
+      "scope": "read",
+      "scopes": [
+        "read"
+      ],
+      "rider": "84bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b0",
+      "issuedAt": 1800000002
+    },
+    "approvalFrame": {
+      "seq": 0,
+      "ct": "R830qFOCjxTODoZAoWlMjqu8m6EtBxPF7ukXX-5LvlyAcbPzmkHCcntqC13kiTMWLN1nJcaiB2qbgnPOpxRMeoFoeEpJjFTuGhWFM4mSsTs8e8eSlTPhIzNw-mWMkMSXwuhaMmFedpa8Nv57qYd8h6vnC40IUw7Nf7hx4Vx5Sjc1Lf7Yo1cU1HgfkG_PYIqhrpy2dSvUFJR9e0n0oVPj8xxg4CmYPyA9cBrMn-tfBPl_TyTjJPEYxYt26ZbB2t69W-ZjSzw1ryI23gZi0OjOTt21-didj9QyJwW0-WlT1J63_3FgJa8tvZbG_FHq87LlIcsH3mgsfWFv9gXJcpWIPDxmI4VtRHFr_DUwPhyapnyC8HrxkHQMjiqEnvZNFhZN-G_9T-rvLiXcbF6ozrig_5mYQ9JpVaK9DYO8PdoEQ-KGHhO32lwQOTZ52bPHCuu6EjX3PQyj29iuwF6ILO7F7YK0X5NQtEGQyfVQw_lKBk3zLDePW1EKntXDL0V7sc5huRl29ZLGYAMw4jDGvw"
+    },
+    "probeFrame": {
+      "seq": 1,
+      "ct": "UCXWn3AtCS-kb3ABVWigx5LTpB1_3cV4zbKTQdcnlwj2NTqEjh_U"
+    },
+    "probeDecoded": {
+      "type": "ping",
+      "seq": 1
+    }
+  }
+}

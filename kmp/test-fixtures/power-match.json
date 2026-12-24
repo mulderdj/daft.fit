@@ -1,0 +1,643 @@
+{
+  "schema": "daft.fixture.power-match.v1",
+  "defaults": {
+    "tauSec": 6,
+    "deadbandWatts": 2,
+    "maxOffsetWatts": 40,
+    "minPowerWatts": 30,
+    "targetJumpWatts": 50
+  },
+  "trace": [
+    {
+      "step": 0,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 2,
+        "ewma": 2.3027741266407897,
+        "setpoint": 252,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 1,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 4,
+        "ewma": 4.252030341393162,
+        "setpoint": 254,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 2,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 6,
+        "ewma": 5.9020401043105,
+        "setpoint": 256,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 3,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 7,
+        "ewma": 7.298743214511122,
+        "setpoint": 257,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 4,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 8,
+        "ewma": 8.481026872393828,
+        "setpoint": 258,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 5,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 9,
+        "ewma": 9.481808382428367,
+        "setpoint": 259,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 6,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 10,
+        "ewma": 10.328951641281037,
+        "setpoint": 260,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 7,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 11,
+        "ewma": 11.0460429282641,
+        "setpoint": 261,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 8,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 12,
+        "ewma": 11.653047597773554,
+        "setpoint": 262,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 9,
+      "input": {
+        "target": 250,
+        "meterPower": 235,
+        "trainerPower": 250,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 12,
+        "ewma": 12.166865957436574,
+        "setpoint": 262,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 10,
+      "input": {
+        "target": 250,
+        "meterPower": 249,
+        "trainerPower": 265,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 13,
+        "ewma": 12.75532208391398,
+        "setpoint": 263,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 11,
+      "input": {
+        "target": 250,
+        "meterPower": 251,
+        "trainerPower": 265,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 13,
+        "ewma": 12.94640289065825,
+        "setpoint": 263,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 12,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 20,
+        "ewma": 20.169989956576387,
+        "setpoint": 270,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 13,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 26,
+        "ewma": 26.2846243960323,
+        "setpoint": 276,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 14,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 31,
+        "ewma": 31.460550703418495,
+        "setpoint": 281,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 15,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 36,
+        "ewma": 35.841877732001464,
+        "setpoint": 286,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 16,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 39.55059099246625,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 17,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 18,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 19,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 20,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 21,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 22,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 23,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 24,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 25,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 26,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 27,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 28,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 29,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 30,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 31,
+      "input": {
+        "target": 250,
+        "meterPower": 180,
+        "trainerPower": 290,
+        "cadence": 90,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 40,
+        "ewma": 40,
+        "setpoint": 290,
+        "active": true,
+        "paused": false
+      }
+    },
+    {
+      "step": 32,
+      "input": {
+        "target": 320,
+        "meterPower": 318,
+        "trainerPower": 320,
+        "cadence": 95,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 0,
+        "ewma": 0,
+        "setpoint": 320,
+        "active": true,
+        "paused": false,
+        "reset": true
+      }
+    },
+    {
+      "step": 33,
+      "input": {
+        "target": 320,
+        "meterPower": 15,
+        "trainerPower": 20,
+        "cadence": 0,
+        "dt": 1,
+        "active": true
+      },
+      "expected": {
+        "offset": 0,
+        "ewma": 0,
+        "setpoint": 320,
+        "active": true,
+        "paused": true
+      }
+    },
+    {
+      "step": 34,
+      "input": {
+        "target": 0,
+        "meterPower": 0,
+        "trainerPower": 0,
+        "cadence": 0,
+        "dt": 1,
+        "active": false
+      },
+      "expected": {
+        "offset": 0,
+        "ewma": 0,
+        "setpoint": 0,
+        "active": false,
+        "paused": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+package fit.daft.app.shared
+
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import fit.daft.domain.date.LocalDates
+import fit.daft.feature.training.progress.ProgressLayoutStore
+import fit.daft.training.model.RideSummary
+import fit.daft.training.model.WellnessDay
+import fit.daft.ui.designsystem.DaftWindowSizeClass
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Progress in the whole app, with half a year of rides, runs and nights. */
+@OptIn(ExperimentalTestApi::class)
+class ProgressPageTest {
+    private lateinit var dir: File
+    private lateinit var container: AppContainer
+    private val out = File("build/progress").apply { mkdirs() }
+
+    @BeforeTest
+    fun setUp() = runBlocking {
+        dir = Files.createTempDirectory("daft-progress").toFile()
+        container = AppContainer(TestPlatformServices(dir))
+        val rider = container.boot()
+        rider.vault.setItem("setup:done", "1")
+        val today = rider.todayIso()
+        for (i in 0 until 180 step 2) {
+            val day = LocalDates.addDays(today, -i)
+            val run = i % 8 == 4
+            val up = 1.0 + (180 - i) / 1800.0
+            rider.repo.saveSummary(
+                RideSummary(
+                    id = "r$i", day = day, start = 1_766_000_000_000L - i * 86_400_000L, name = if (run) "Easy run" else "Ride $i", sport = if (run) "running" else "cycling",
+                    subSport = if (run) null else if (i % 6 == 0) "virtual" else "road",
+                    duration = 3600.0, distance = if (run) 11_000.0 else 32_000.0, tss = 50.0 + i % 40, avgPower = if (run) null else 200.0, avgHr = 142.0,
+                    best = if (run) emptyMap() else mapOf(5 to 820 * up, 60 to 450 * up, 120 to 350 * up, 300 to 292 * up, 600 to 275 * up, 1200 to 262 * up, 3600 to 240 * up),
+                    zoneSeconds = listOf(600.0, 1500.0, 700.0, 500.0, 200.0, 80.0, 20.0),
+                ),
+            )
+        }
+        for (i in 0 until 90) {
+            rider.repo.upsertWellnessDay(
+                WellnessDay(
+                    day = LocalDates.addDays(today, -i), rider = "default", hrv = 55.0 + i % 7, rhr = 50.0 + i % 3, sleepSeconds = 26_000.0, sleepScore = 82.0,
+                    bodyBattery = 71.0, weight = 72.0, source = "garmin",
+                ),
+            )
+        }
+        rider.progress.refresh()
+    }
+
+    @AfterTest
+    fun tearDown() {
+        container.close()
+        dir.deleteRecursively()
+    }
+
+    private fun SkikoComposeUiTest.shot(name: String) =
+        File(out, "$name.png").writeBytes(Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+
+    @Test
+    fun theCardsAndTheEditorOnEveryScreen() {
+        for ((name, w, h, cls) in listOf(
+            Screen("phone", 390, 9000, DaftWindowSizeClass.COMPACT),
+            Screen("landscape", 844, 5000, DaftWindowSizeClass.MEDIUM),
+            Screen("desktop", 1280, 8000, DaftWindowSizeClass.EXPANDED),
+        )) runDesktopComposeUiTest(width = w, height = h) {
+            setContent { DaftApp(container = container, initialTab = DaftTabs.PROGRESS, forcedSizeClass = cls, preferNativeMap = false) }
+            waitForIdle()
+            for (title in listOf("Form", "Health", "Power curve", "CP and W′", "Running fitness", "Personal bests")) {
+                assertTrue(onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty(), "$title on $name")
+            }
+            shot(name)
+            assertTouchTargets("Progress $name", minTargets = 20)
+            onNodeWithContentDescription("Edit layout").performClick()
+            waitForIdle()
+            shot("$name-edit")
+            assertTouchTargets("Edit layout $name", minTargets = 60)
+        }
+    }
+
+    private data class Screen(val name: String, val w: Int, val h: Int, val cls: DaftWindowSizeClass)
+
+    @Test
+    fun aCardIsRemovedMovedAndUndone() = runDesktopComposeUiTest(width = 1280, height = 4500) {
+        setContent { DaftApp(container = container, initialTab = DaftTabs.PROGRESS, forcedSizeClass = DaftWindowSizeClass.EXPANDED, preferNativeMap = false) }
+        waitForIdle()
+        onNodeWithContentDescription("Edit layout").performClick()
+        onNodeWithContentDescription("Remove Health").performClick()
+        onNodeWithContentDescription("Remove Durability").performClick()
+        onNodeWithText("Undo").performClick()
+        onNodeWithContentDescription("Form: Move down").performClick()
+        onNodeWithText("Done").performClick()
+        waitForIdle()
+        val saved = ProgressLayoutStore(container.rider.value!!.kvStore).layouts.value.getValue(DaftWindowSizeClass.EXPANDED)
+        assertEquals(listOf("health"), saved.filter { it.hidden }.map { it.id })
+        assertTrue(saved.indexOfFirst { it.id == "form" } > saved.indexOfFirst { it.id == "volume" })
+        assertEquals(0, onAllNodes(hasText("Last night", substring = true)).fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodes(hasContentDescription("Remove Form")).fetchSemanticsNodes().size)
+    }
+}

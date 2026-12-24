@@ -1,0 +1,368 @@
+{
+  "schema": "daft.fixture.workouts.v1",
+  "builtinSummary": {
+    "count": 22,
+    "categories": [],
+    "ids": []
+  },
+  "zwo": {
+    "source": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<workout_file>\n  <name>Parity Sweet Spot</name>\n  <category>Sweet Spot</category>\n  <description>Deterministic ZWO fixture</description>\n  <sportType>bike</sportType>\n  <workout>\n    <Warmup Duration=\"300\" PowerLow=\"0.5\" PowerHigh=\"0.75\" Cadence=\"85\"/>\n    <IntervalsT Repeat=\"2\" OnDuration=\"120\" OffDuration=\"60\" OnPower=\"0.95\" OffPower=\"0.55\" Cadence=\"92\"/>\n    <SteadyState Duration=\"300\" Power=\"0.88\">\n      <textevent timeoffset=\"10\" message=\"Hold steady\"/>\n    </SteadyState>\n    <Cooldown Duration=\"300\" PowerLow=\"0.65\" PowerHigh=\"0.4\"/>\n  </workout>\n</workout_file>",
+    "parsed": {
+      "meta": {
+        "author": "Unknown",
+        "name": "Parity Sweet Spot",
+        "description": "Deterministic ZWO fixture",
+        "category": "Sweet Spot",
+        "subcategory": "",
+        "sportType": "bike",
+        "tags": "",
+        "duration": 1260
+      },
+      "intervals": [
+        {
+          "duration": 300,
+          "steps": [
+            {
+              "duration": 10,
+              "power": 0.5,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.51,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.52,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.53,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.53,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.54,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.55,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.56,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.57,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.58,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.59,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.59,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.6,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.61,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.62,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.63,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.64,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.65,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.66,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.66,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.67,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.68,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.69,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.7,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.71,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.72,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.72,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.73,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.74,
+              "cadence": 85
+            },
+            {
+              "duration": 10,
+              "power": 0.75,
+              "cadence": 85
+            }
+          ]
+        },
+        {
+          "duration": 120,
+          "steps": [
+            {
+              "duration": 120,
+              "power": 0.95,
+              "cadence": 92
+            }
+          ]
+        },
+        {
+          "duration": 60,
+          "steps": [
+            {
+              "duration": 60,
+              "power": 0.55
+            }
+          ]
+        },
+        {
+          "duration": 120,
+          "steps": [
+            {
+              "duration": 120,
+              "power": 0.95,
+              "cadence": 92
+            }
+          ]
+        },
+        {
+          "duration": 60,
+          "steps": [
+            {
+              "duration": 60,
+              "power": 0.55
+            }
+          ]
+        },
+        {
+          "duration": 300,
+          "steps": [
+            {
+              "duration": 300,
+              "power": 0.88,
+              "messages": [
+                {
+                  "offset": 10,
+                  "message": "Hold steady"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "duration": 300,
+          "steps": [
+            {
+              "duration": 10,
+              "power": 0.65
+            },
+            {
+              "duration": 10,
+              "power": 0.64
+            },
+            {
+              "duration": 10,
+              "power": 0.63
+            },
+            {
+              "duration": 10,
+              "power": 0.62
+            },
+            {
+              "duration": 10,
+              "power": 0.62
+            },
+            {
+              "duration": 10,
+              "power": 0.61
+            },
+            {
+              "duration": 10,
+              "power": 0.6
+            },
+            {
+              "duration": 10,
+              "power": 0.59
+            },
+            {
+              "duration": 10,
+              "power": 0.58
+            },
+            {
+              "duration": 10,
+              "power": 0.57
+            },
+            {
+              "duration": 10,
+              "power": 0.56
+            },
+            {
+              "duration": 10,
+              "power": 0.56
+            },
+            {
+              "duration": 10,
+              "power": 0.55
+            },
+            {
+              "duration": 10,
+              "power": 0.54
+            },
+            {
+              "duration": 10,
+              "power": 0.53
+            },
+            {
+              "duration": 10,
+              "power": 0.52
+            },
+            {
+              "duration": 10,
+              "power": 0.51
+            },
+            {
+              "duration": 10,
+              "power": 0.5
+            },
+            {
+              "duration": 10,
+              "power": 0.49
+            },
+            {
+              "duration": 10,
+              "power": 0.49
+            },
+            {
+              "duration": 10,
+              "power": 0.48
+            },
+            {
+              "duration": 10,
+              "power": 0.47
+            },
+            {
+              "duration": 10,
+              "power": 0.46
+            },
+            {
+              "duration": 10,
+              "power": 0.45
+            },
+            {
+              "duration": 10,
+              "power": 0.44
+            },
+            {
+              "duration": 10,
+              "power": 0.43
+            },
+            {
+              "duration": 10,
+              "power": 0.43
+            },
+            {
+              "duration": 10,
+              "power": 0.42
+            },
+            {
+              "duration": 10,
+              "power": 0.41
+            },
+            {
+              "duration": 10,
+              "power": 0.4
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "mrc": {
+    "source": "[COURSE HEADER]\nVERSION = 2\nUNITS = ENGLISH\nDESCRIPTION = Parity MRC Test\nFILE NAME = parity.mrc\nMINUTES PERCENT\n[END COURSE HEADER]\n[COURSE DATA]\n0.00 50\n5.00 75\n10.00 90\n15.00 50\n[END COURSE DATA]\n[COURSE TEXT]\n0 Start warmup 10\n300 Push sweet spot 10\n[END COURSE TEXT]",
+    "parsed": "<workout_file><author>Imported</author><name>parity.mrc</name><description>Parity MRC Test</description><category>Imported</category><sportType>bike</sportType><workout><Ramp Duration=\"300\" PowerLow=\"0.5\" PowerHigh=\"0.75\" /><Ramp Duration=\"300\" PowerLow=\"0.75\" PowerHigh=\"0.9\" /><Ramp Duration=\"300\" PowerLow=\"0.9\" PowerHigh=\"0.5\" /></workout></workout_file>",
+    "asZwo": "<workout_file><author>Imported</author><name>parity.mrc</name><description>Parity MRC Test</description><category>Imported</category><sportType>bike</sportType><workout><Ramp Duration=\"300\" PowerLow=\"0.5\" PowerHigh=\"0.75\" /><Ramp Duration=\"300\" PowerLow=\"0.75\" PowerHigh=\"0.9\" /><Ramp Duration=\"300\" PowerLow=\"0.9\" PowerHigh=\"0.5\" /></workout></workout_file>"
+  },
+  "intervalsText": {
+    "source": "Warmup\n- 5m ramp 50-75% 85rpm\n\nMain set 3x\n- 4m 95% 92rpm\n- 2m 55%\n\nCooldown\n- 5m ramp 65-40%",
+    "parsed": "<workout_file><author>Imported</author><name>parity</name><description></description><category>Imported</category><sportType>bike</sportType><workout><Ramp Duration=\"300\" PowerLow=\"0.5\" PowerHigh=\"0.75\" Cadence=\"85\" /><SteadyState Duration=\"240\" Power=\"0.95\" Cadence=\"92\" /><SteadyState Duration=\"120\" Power=\"0.55\" /><SteadyState Duration=\"240\" Power=\"0.95\" Cadence=\"92\" /><SteadyState Duration=\"120\" Power=\"0.55\" /><SteadyState Duration=\"240\" Power=\"0.95\" Cadence=\"92\" /><SteadyState Duration=\"120\" Power=\"0.55\" /><Ramp Duration=\"300\" PowerLow=\"0.65\" PowerHigh=\"0.4\" /></workout></workout_file>",
+    "asZwo": "<workout_file><author>Imported</author><name>parity</name><description></description><category>Imported</category><sportType>bike</sportType><workout><Ramp Duration=\"300\" PowerLow=\"0.5\" PowerHigh=\"0.75\" Cadence=\"85\" /><SteadyState Duration=\"240\" Power=\"0.95\" Cadence=\"92\" /><SteadyState Duration=\"120\" Power=\"0.55\" /><SteadyState Duration=\"240\" Power=\"0.95\" Cadence=\"92\" /><SteadyState Duration=\"120\" Power=\"0.55\" /><SteadyState Duration=\"240\" Power=\"0.95\" Cadence=\"92\" /><SteadyState Duration=\"120\" Power=\"0.55\" /><Ramp Duration=\"300\" PowerLow=\"0.65\" PowerHigh=\"0.4\" /></workout></workout_file>"
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "schema": "daft.fixture.physics.v1",
+  "modelOptions": {
+    "mass": 85,
+    "wheelCircumference": 2105,
+    "drivetrainLoss": 0.02,
+    "crr": 0.004,
+    "rho": 1.225,
+    "CdA": 0.35,
+    "use": {
+      "spokeDrag": true,
+      "bearingLoss": true,
+      "wheelInertia": true,
+      "dynamicCrr": true
+    }
+  },
+  "cases": [
+    {
+      "input": {
+        "name": "flat-250w",
+        "power": 250,
+        "slope": 0,
+        "speed": 9,
+        "windSpeed": 0,
+        "mass": 85
+      },
+      "expected": {
+        "powerToMaxSpeed": 9.751142148294917,
+        "virtualSpeed": {
+          "acceleration": 0.0605056343899637,
+          "speed": 9.060505634389964,
+          "distance": 9.060505634389964,
+          "altitude": 0
+        },
+        "virtualSpeedCF": {
+          "acceleration": 0.05629289760052281,
+          "speed": 9.056292897600523,
+          "distance": 9.056292897600523,
+          "altitude": 0,
+          "ascent": 0
+        },
+        "trainerSpeed": {
+          "acceleration": 9,
+          "distance": 9,
+          "altitude": 0,
+          "ascent": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "climb-8pct-300w",
+        "power": 300,
+        "slope": 0.08,
+        "speed": 3.5,
+        "windSpeed": 0,
+        "mass": 85
+      },
+      "expected": {
+        "powerToMaxSpeed": 3.9854989333204105,
+        "virtualSpeed": {
+          "acceleration": 0.1261264116393206,
+          "speed": 3.6261264116393206,
+          "distance": 3.6261264116393206,
+          "altitude": 0.2891662567220359
+        },
+        "virtualSpeedCF": {
+          "acceleration": 0.10065445707185994,
+          "speed": 3.60065445707186,
+          "distance": 3.60065445707186,
+          "altitude": 0.2871349900430741,
+          "ascent": 0.2871349900430741
+        },
+        "trainerSpeed": {
+          "acceleration": 3.5,
+          "distance": 3.5,
+          "altitude": 0.27910827799011495,
+          "ascent": 0.27910827799011495
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "descent-neg5pct-100w",
+        "power": 100,
+        "slope": -0.05,
+        "speed": 14,
+        "windSpeed": 0,
+        "mass": 85
+      },
+      "expected": {
+        "powerToMaxSpeed": 14.169618180840029,
+        "virtualSpeed": {
+          "acceleration": 0.013204475468208798,
+          "speed": 14.013204475468209,
+          "distance": 14.013204475468209,
+          "altitude": 0
+        },
+        "virtualSpeedCF": {
+          "acceleration": 0.012264888477819369,
+          "speed": 14.01226488847782,
+          "distance": 14.01226488847782,
+          "altitude": 0,
+          "ascent": 0
+        },
+        "trainerSpeed": {
+          "acceleration": 14,
+          "distance": 14,
+          "altitude": 0,
+          "ascent": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "coasting-0w-flat",
+        "power": 0,
+        "slope": 0,
+        "speed": 8,
+        "windSpeed": 0,
+        "mass": 85
+      },
+      "expected": {
+        "powerToMaxSpeed": 1.0762395251139159e-22,
+        "virtualSpeed": {
+          "acceleration": -0.2137292461091187,
+          "speed": 7.786270753890881,
+          "distance": 7.786270753890881,
+          "altitude": 0
+        },
+        "virtualSpeedCF": {
+          "acceleration": -0.20009833933456367,
+          "speed": 7.799901660665436,
+          "distance": 7.799901660665436,
+          "altitude": 0,
+          "ascent": 0
+        },
+        "trainerSpeed": {
+          "acceleration": 8,
+          "distance": 8,
+          "altitude": 0,
+          "ascent": 0
+        }
+      }
+    },
+    {
+      "input": {
+        "name": "headwind-3mps-220w",
+        "power": 220,
+        "slope": 0.01,
+        "speed": 7.5,
+        "windSpeed": 3,
+        "mass": 80
+      },
+      "expected": {
+        "powerToMaxSpeed": 6.694831157041119,
+        "virtualSpeed": {
+          "acceleration": -0.08758393966189804,
+          "speed": 7.412416060338102,
+          "distance": 7.412416060338102,
+          "altitude": 0.0741204546732933
+        },
+        "virtualSpeedCF": {
+          "acceleration": -0.07843013729731574,
+          "speed": 7.421569862702684,
+          "distance": 7.421569862702684,
+          "altitude": 0.07421198812038118,
+          "ascent": 0.07421198812038118
+        },
+        "trainerSpeed": {
+          "acceleration": 7.5,
+          "distance": 7.5,
+          "altitude": 0.07499625028122657,
+          "ascent": 0.07499625028122657
+        }
+      }
+    }
+  ]
+}

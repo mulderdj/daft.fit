@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="daft_launch_background">#1A1B1D</color>
+
+    <!-- The launch window until the first frame: the app icon on the brand's charcoal. -->
+    <style name="Theme.Daft" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_window</item>
+    </style>
+</resources>
