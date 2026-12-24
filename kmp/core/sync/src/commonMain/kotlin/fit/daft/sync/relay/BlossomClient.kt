@@ -81,6 +81,8 @@ class BlossomClient(
         return "Nostr ${ByteEncoding.bytesToBase64(jsonText.encodeToByteArray())}"
     }
 
+    private fun hostName(base: String): String = ShareEndpointRules.hostOf(base).substringAfter("://")
+
     private fun checkNoRedirect(status: HttpStatusCode) {
         if (status.value in 300..399) {
             throw BlossomException(BlossomErrorCode.REFUSED, "Redirect refused (${status.value})")
@@ -118,11 +120,15 @@ class BlossomClient(
                 setBody(bytes)
             }
         } catch (t: Throwable) {
-            throw BlossomException(BlossomErrorCode.NETWORK, "Blossom upload failed", t)
+            throw BlossomException(BlossomErrorCode.NETWORK, "${hostName(base)} can't be reached", t)
         }
         checkNoRedirect(resp.status)
         if (resp.status.value !in 200..299) {
-            throw BlossomException(BlossomErrorCode.REFUSED, "Blossom upload refused (${resp.status.value})")
+            val reason = resp.headers["X-Reason"]?.trim()?.take(REASON_MAX).orEmpty()
+            throw BlossomException(
+                BlossomErrorCode.REFUSED,
+                "${hostName(base)} refused the file (${listOf(resp.status.value.toString(), reason).filter { it.isNotEmpty() }.joinToString(" ")})",
+            )
         }
         val bodyText = runCatching { resp.readRawBytes().decodeToString() }.getOrDefault("")
         val descriptor = runCatching { Nip01.json.parseToJsonElement(bodyText) as? JsonObject }.getOrNull()
@@ -220,6 +226,7 @@ class BlossomClient(
     companion object {
         const val BLOSSOM_AUTH_KIND: Int = 24242
         const val AUTH_TTL_S: Long = 300L
+        private const val REASON_MAX = 120
         const val BLOSSOM_MAX_BYTES: Long = 16L * 1024L * 1024L
     }
 }
