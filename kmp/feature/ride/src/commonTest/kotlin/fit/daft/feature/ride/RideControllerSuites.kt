@@ -1,5 +1,6 @@
 package fit.daft.feature.ride
 
+import fit.daft.fit.doubleOrNull
 import fit.daft.domain.model.ControlMode
 import fit.daft.domain.model.TimerStatus
 import fit.daft.domain.model.Workout
@@ -318,8 +319,19 @@ object RideControllerSuites {
             meta = WorkoutMeta(name = "Run", sportType = "run"),
             intervals = listOf(WorkoutInterval(duration = 10.0, steps = listOf(WorkoutStep(duration = 10.0, power = 1.0)))),
         )))
+        assertTrue(ble.controllable.connect("trainer-1"))
         controller.handleIntent(RideIntent.Start)
         assertEquals(1000.0 / 300.0, assertNotNull(controller.state.value.speedTargetMps), 1e-9)
+        // Steps a minute while running, strides in the file, as FIT keeps them.
+        for (sec in 1..5) {
+            nowMs += 1_000L
+            trainer.emitNotify(BleUuids.Characteristics.indoorBikeData, encodeFtmsBikeData(powerWatts = 180, cadenceRpm = 170))
+            runCurrent()
+            controller.tickOneSecond()
+        }
+        assertEquals(170.0, controller.state.value.cadence)
+        val run = FitCodec.decodeFit(assertNotNull(store.getActivityFitBlob(assertNotNull(controller.finishAndSave("Run")))))
+        assertEquals(setOf<Double?>(85.0), run.filter { it.name == "record" }.map { it.fields.doubleOrNull("cadence") }.toSet())
         controller.dispose()
     }
 

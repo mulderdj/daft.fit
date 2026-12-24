@@ -1065,9 +1065,11 @@ class RideController(
         } else {
             listOf(FitLapInput(startTime = startMs, timestamp = now))
         }
+        // A run's file keeps strides per minute, as FIT does: half the steps a foot pod counts.
+        fun kept(cadence: Double?): Double? = if (kind.isRun) cadence?.let { jsRoundInt(it / 2).toDouble() } else cadence
         val fitBytes = LocalActivity.encode(
             FitActivityInput(
-                records = fitRecords.toList(),
+                records = fitRecords.map { if (it is FitActivityItem.Record) it.copy(cadence = kept(it.cadence)) else it },
                 laps = lapsToWrite,
                 events = fitEvents.toList(),
                 ftp = _state.value.ftp,
@@ -1080,7 +1082,7 @@ class RideController(
         )
 
         val rideSummary = Summary.rideSummary(
-            samples = recordedSamples.toList(),
+            samples = recordedSamples.map { it.copy(cadence = kept(it.cadence)) },
             id = activityId,
             start = startMs,
             name = finalName,

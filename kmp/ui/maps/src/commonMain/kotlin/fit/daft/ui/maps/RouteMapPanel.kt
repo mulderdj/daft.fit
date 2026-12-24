@@ -308,7 +308,7 @@ private fun seriesColor(metric: RouteMetric): Color {
     val colors = DaftThemeTokens.colors
     return when (metric) {
         RouteMetric.HEART_RATE -> Color(0xFFE5484D)
-        RouteMetric.CADENCE -> Color(0xFFB38CFF)
+        RouteMetric.CADENCE, RouteMetric.STEPS -> Color(0xFFB38CFF)
         RouteMetric.SPEED, RouteMetric.PACE -> DaftThemeTokens.zones.zone2
         RouteMetric.GRADE -> colors.warn
         RouteMetric.ELEVATION -> colors.muted

@@ -24,6 +24,8 @@ enum class RouteMetric(val id: String, val unit: String, val labelKey: String) {
     GRADE("grade", "%", "rmap.grade"),
     ELEVATION("elevation", "m", "analysis.elevation"),
     CADENCE("cadence", "rpm", "analysis.cadence"),
+    /** Steps a minute: a run has this in place of crank turns. */
+    STEPS("steps", "spm", "analysis.cadence"),
     NONE("none", "", "rmap.solid"),
     ;
 
@@ -119,7 +121,9 @@ class RouteTrack(val points: List<RouteTrackPoint>, val ftp: Double? = null, val
         RouteMetric.PACE -> if (isRun) points.map { ChartFrame.paceOf(it.speedMps) } else points.map { null }
         RouteMetric.GRADE -> grades
         RouteMetric.ELEVATION -> points.map { it.altitudeM?.takeIf { v -> v.isFinite() } }
-        RouteMetric.CADENCE -> points.map { it.cadence?.takeIf { v -> v.isFinite() && v > 0 } }
+        RouteMetric.CADENCE -> if (isRun) points.map { null } else points.map { it.cadence?.takeIf { v -> v.isFinite() && v > 0 } }
+        // the file keeps strides
+        RouteMetric.STEPS -> if (isRun) points.map { it.cadence?.takeIf { v -> v.isFinite() && v > 0 }?.times(2) } else points.map { null }
         RouteMetric.NONE -> points.map { null }
     }
 

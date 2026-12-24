@@ -67,9 +67,11 @@ class RouteTraceTest {
 
     @Test
     fun aRunHasPaceInPlaceOfSpeedAndFasterIsHotter() {
-        val run = RouteTrack(track().points.mapIndexed { i, p -> p.copy(power = null, speedMps = if (i == 0) 0.2 else 2.5 + i / 100.0) }, isRun = true)
+        val run = RouteTrack(track().points.mapIndexed { i, p -> p.copy(power = null, cadence = 86.0, speedMps = if (i == 0) 0.2 else 2.5 + i / 100.0) }, isRun = true)
         assertTrue(RouteMetric.PACE in run.availableMetrics && RouteMetric.SPEED !in run.availableMetrics)
         assertNull(run.values(RouteMetric.PACE)[0])
+        assertTrue(RouteMetric.CADENCE !in run.availableMetrics)
+        assertEquals(172.0, run.values(RouteMetric.STEPS)[0])
         val range = run.range(RouteMetric.PACE)!!
         assertEquals(RouteRamps.HEAT.last(), run.colorFor(RouteMetric.PACE, range.min, range))
         assertEquals(RouteRamps.HEAT.first(), run.colorFor(RouteMetric.PACE, range.max, range))

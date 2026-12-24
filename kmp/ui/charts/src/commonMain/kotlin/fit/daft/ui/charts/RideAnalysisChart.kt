@@ -146,7 +146,7 @@ fun RideAnalysisChart(
     climbBands: List<IntervalHighlightBand> = emptyList(),
     xMode: ChartXMode = ChartXMode.TIME,
     combined: Boolean = false,
-    /** A run: pace and GAP on top, faster up, in place of speed. */
+    /** A run: pace and GAP on top, faster up, in place of speed; cadence in steps a minute (the file keeps strides). */
     isRun: Boolean = false,
     /** A tap on the chart, with the sample under it. */
     onPick: ((Int) -> Unit)? = null,
@@ -478,7 +478,7 @@ private fun chartLines(samples: List<RideAnalysisSample>, t: RideSeriesToggles, 
     if (t.power && has { it.power }) out += ChartLine("power", n.power, "W", samples.map { it.power }, c.accent, top = true, scale = "w", width = 1.5f, smooth = true, zoned = true)
     if (t.target && has { it.targetPower }) out += ChartLine("target", n.target, "W", samples.map { it.targetPower }, c.muted, top = true, scale = "w", width = 1.25f, dashed = true)
     if (t.heartRate && has { it.heartRate?.takeIf { v -> v > 0 } }) out += ChartLine("hr", n.hr, "bpm", samples.map { it.heartRate?.takeIf { v -> v > 0 } }, c.chartHr, top = false, scale = "bpm")
-    if (t.cadence && has { it.cadence?.takeIf { v -> v > 0 } }) out += ChartLine("cadence", n.cadence, "rpm", samples.map { it.cadence?.takeIf { v -> v > 0 } }, c.chartCadence, top = false, scale = "rpm", width = 1f, smooth = true)
+    if (t.cadence && has { it.cadence?.takeIf { v -> v > 0 } }) out += ChartLine("cadence", n.cadence, if (paceIn != null) "spm" else "rpm", samples.map { it.cadence?.takeIf { v -> v > 0 }?.let { v -> if (paceIn != null) v * 2 else v } }, c.chartCadence, top = false, scale = "rpm", width = 1f, smooth = true)
     if (t.wbal && has { it.wbalJ }) out += ChartLine("wbal", n.wbal, "kJ", samples.map { it.wbalJ?.div(1000.0) }, c.chartWbal, top = false, scale = "kj", digits = 1)
     if (paceIn != null) {
         val pace = { mps: Double -> ChartFrame.paceOf(mps)?.let(paceIn::ofSecPerKm) }
