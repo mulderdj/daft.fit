@@ -25,11 +25,18 @@ It works with Bluetooth trainers (FTMS and Tacx FE-C), power meters, heart rate 
 
 ## Install
 
-**Android 8 or newer**: download the APK from [Releases](https://github.com/mulderdj/daft.fit/releases). Nearly every phone takes `arm64-v8a`; old 32-bit phones take `armeabi-v7a`.
+Download the app from [Releases](https://github.com/mulderdj/daft.fit/releases):
 
-Version 0.3 is a new app and can't be installed over 0.2 or older. [Make your backups first](docs/user-guide.md#1-install-and-first-start), because uninstalling the old app deletes its data.
+| You have | File that ends in |
+|---|---|
+| Android 8 or newer, nearly every phone | `android-arm64.apk` |
+| Android 8 or newer, an old 32-bit phone | `android-arm32.apk` |
+| Ubuntu 24.04 or newer, Debian 13 or newer | `linux-amd64.deb` |
+| Linux with RPM packages, such as Fedora | `linux-x86_64.rpm` |
 
-**Linux and Windows**: build it from source for now.
+There is no Windows, macOS or browser version of 0.3.
+
+On Android, version 0.3 can't be installed over 0.2 or older. [Make your backups first](docs/user-guide.md#1-install-and-first-start), because uninstalling the old app deletes its data.
 
 ## Build it yourself
 
@@ -38,7 +45,7 @@ The app is written in Kotlin with Compose Multiplatform and lives in `kmp/`. You
 ```sh
 cd kmp
 ./gradlew :app:desktop:run               # run it on this computer
-./gradlew :app:desktop:packageDeb        # Linux package (packageRpm, packageMsi, packageExe)
+./gradlew :app:desktop:packageDeb        # Linux package (or packageRpm)
 ./gradlew :app:android:assembleRelease   # Android
 ./gradlew desktopTest testDebugUnitTest :app:desktop:test   # tests
 ```
@@ -47,7 +54,7 @@ An APK you build yourself has to be signed before Android installs it.
 
 ## The older app
 
-The web, Electron and Capacitor app up to 0.2 is no longer developed. Its last version, with its own README and guides, is at the tag [`old-app-0.2-final`](https://github.com/mulderdj/daft.fit/tree/old-app-0.2-final). Its code is still in `src/`, `electron/` and `android/`, and the [developer guide](docs/developer-guide.md) describes it. The browser version and ANT+ only exist there.
+The web, Electron and Capacitor app up to 0.2 is no longer developed. Its last release is [0.2.3](https://github.com/mulderdj/daft.fit/releases/tag/v0.2.3), and its own README and guides are [here](https://github.com/mulderdj/daft.fit/tree/b678e99e97509558165f3fbc3a346ec7c02a6e01). Its code is still in `src/`, `electron/` and `android/`, and the [developer guide](docs/developer-guide.md) describes it. The browser version and ANT+ only exist there.
 
 ## Licence
 

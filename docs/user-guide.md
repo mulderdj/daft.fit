@@ -27,7 +27,7 @@ The app speaks English, French and Dutch.
 
 ## 1. Install and first start
 
-**You need** a phone or tablet with Android 8 or newer, or a computer with Bluetooth. Nearly every phone takes the `arm64-v8a` file. Only old 32-bit phones need `armeabi-v7a`. On the computer the app is built from source for now; the [README](../README.md#build-it-yourself) says how.
+**You need** a phone or tablet with Android 8 or newer, or a Linux computer with Bluetooth. There is no Windows, macOS or browser version of 0.3. The [README](../README.md#install) says which file to download.
 
 **If you have an older DAFT.fit on the phone**, Android won't install 0.3 over it. First make a backup file and a backup of your key in the old app. Then uninstall the old app, install 0.3, tap **Recover Account** and restore your backup file. Uninstalling deletes everything the old app kept on the phone, so check that you have both backups somewhere else.
 
