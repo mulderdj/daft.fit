@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.training.history.RunPower
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonNull
 import fit.daft.storage.vault.KeyVaultError
@@ -138,6 +139,8 @@ class SettingsController(
             lthrRunning = store.kvGet(LTHR_RUNNING_KV_KEY)?.toIntOrNull(),
             maxHr = store.kvGet(MAX_HR_KV_KEY)?.toIntOrNull() ?: 185,
             runningThresholdPaceSec = store.kvGet(RUN_PACE_KV_KEY)?.toIntOrNull(),
+            runningPower = store.kvGet(RunPower.KEY)?.toIntOrNull(),
+            runningPowerEstimate = RunPower.decode(store.kvGet(RunPower.ESTIMATE_KEY)),
         )
         val rideBehaviour = RideBehaviourState(
             powerMatchEnabled = store.kvGet(POWER_MATCH_KV_KEY)?.toBooleanStrictOrNull() ?: PowerMatchPrefs.DEFAULT_ENABLED,
@@ -503,6 +506,7 @@ class SettingsController(
         kvPutOrDelete(LTHR_RUNNING_KV_KEY, profile.lthrRunning?.coerceIn(60, 230))
         store.kvPut(MAX_HR_KV_KEY, profile.maxHr.coerceIn(80, 250).toString())
         kvPutOrDelete(RUN_PACE_KV_KEY, profile.runningThresholdPaceSec?.coerceIn(120, 900))
+        kvPutOrDelete(RunPower.KEY, profile.runningPower?.coerceIn(RunPower.RANGE))
         _state.update { it.copy(profile = profile, statusMessage = tr("kmp.settings.profileSaved")) }
         onProfileChanged?.invoke(profile)
     }

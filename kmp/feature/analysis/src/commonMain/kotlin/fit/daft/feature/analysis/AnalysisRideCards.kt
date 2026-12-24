@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fit.daft.training.analysis.Insights
 import fit.daft.training.analysis.RideAnalysis
+import fit.daft.training.history.RunPower
 import fit.daft.training.analysis.RunAnalysis
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftNumericStyles
@@ -440,8 +441,8 @@ internal fun BestEffortsCard(bests: List<RideAnalysis.BestEffortEntry>) {
 
 /** Time in zones: power, then heart rate. */
 @Composable
-internal fun TimeInZonesCard(power: List<RideAnalysis.ZoneBucket>?, hr: List<RideAnalysis.ZoneBucket>?, modifier: Modifier = Modifier) {
-    if (power.isNullOrEmpty() && hr.isNullOrEmpty()) return
+internal fun TimeInZonesCard(power: List<RideAnalysis.ZoneBucket>?, hr: List<RideAnalysis.ZoneBucket>?, modifier: Modifier = Modifier, runPower: RunPower.Threshold? = null, isRun: Boolean = false, hasRunPower: Boolean = false) {
+    if (power.isNullOrEmpty() && hr.isNullOrEmpty() && !hasRunPower) return
     val colors = DaftThemeTokens.colors
     val palette = DaftThemeTokens.zones
     @Composable
@@ -463,7 +464,13 @@ internal fun TimeInZonesCard(power: List<RideAnalysis.ZoneBucket>?, hr: List<Rid
     DaftCard(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CardTitle(daftString("analysis.timeInZones"))
-            if (!power.isNullOrEmpty()) block(daftString("analysis.power"), power, hrScale = false)
+            // A run has five power zones, as its heart rate.
+            if (!power.isNullOrEmpty()) block(daftString("analysis.power"), power, hrScale = isRun)
+            if (hasRunPower) {
+                val profile = daftString("settings.profileThresholds")
+                val key = if (runPower == null) "none" else runPower.source.name.lowercase()
+                CardNote(daftString("kmp.run.zones.$key", mapOf("w" to runPower?.watts, "n" to runPower?.runs, "link" to profile)))
+            }
             if (!hr.isNullOrEmpty()) block(daftString("analysis.heartRate"), hr, hrScale = true)
         }
     }
@@ -601,7 +608,7 @@ private fun FactGrid(items: List<Triple<String, Pair<String, String?>, String?>>
 
 /** A run's pace card: pace, GAP, NGP, rTSS (with a threshold pace), elevation, decoupling, run power. */
 @Composable
-internal fun RunPaceCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisResult) {
+internal fun RunPaceCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisResult, thresholdPower: Int? = null) {
     val items = buildList<Triple<String, Pair<String, String?>, String?>> {
         add(Triple(daftString("analysis.pace"), AnalysisFormatters.formatPaceFromSeconds(r.pace) to "/km",
             daftString("rcr.kmIn", mapOf("km" to AnalysisFormatters.formatTwoDec(r.distance / 1000.0), "time" to AnalysisFormatters.clock(r.movingSeconds)))))
@@ -610,7 +617,7 @@ internal fun RunPaceCard(r: fit.daft.training.analysis.RunAnalysis.RunAnalysisRe
         r.rtss?.let { add(Triple(daftString("analysis.rtss"), AnalysisFormatters.formatOneDec(it) to null, daftString("rcr.intensity", mapOf("n" to AnalysisFormatters.formatTwoDec(r.intensity ?: 0.0))))) }
         if (r.gain > 0 || r.loss > 0) add(Triple(daftString("analysis.elevation"), "+${r.gain} −${r.loss}" to "m", null))
         r.decoupling?.let { add(Triple(daftString("analysis.decoupling"), AnalysisFormatters.formatOneDec(it) to "%", daftString(if (it < 5) "rcr.steadyPace" else "rcr.driftPace"))) }
-        r.avgPower?.let { add(Triple(daftString("analysis.power"), "$it" to "W", daftString("rcr.runPower"))) }
+        r.avgPower?.let { add(Triple(daftString("analysis.power"), "$it" to "W", thresholdPower?.let { t -> daftString("kmp.run.ofThreshold", mapOf("pct" to (it * 100.0 / t).roundToInt())) } ?: daftString("rcr.runPower"))) }
     }
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {

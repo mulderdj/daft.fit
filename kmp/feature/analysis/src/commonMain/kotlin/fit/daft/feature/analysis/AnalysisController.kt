@@ -23,6 +23,8 @@ import fit.daft.training.fit.CropRide
 import fit.daft.training.fit.FitRecords
 import fit.daft.training.history.KeyValueStore
 import fit.daft.training.history.Merge
+import fit.daft.training.history.LoadSources
+import fit.daft.training.history.RunPower
 import fit.daft.training.history.RiderModel
 import fit.daft.training.history.Summary
 import fit.daft.training.model.RideSample
@@ -357,7 +359,7 @@ class AnalysisController(
             val chartX = chartXMode()
             val analysed = analysed(
                 rideId, summary, decoded, allSummaries, savedChoice, ftp, weightKg, wprime, cp = inUse?.cp, lthr, thresholdSpeed,
-                chartX, curve90Day, curveAllTime, cpModel,
+                chartX, curve90Day, curveAllTime, cpModel, if (isRun) runPowerThreshold(summary, allSummaries, lthr) else null,
             )
             val canCrop = !isExternal && rawFitBytes != null &&
                 decoded.samples.size >= CropRide.CROP_MIN_S &&
@@ -390,6 +392,13 @@ class AnalysisController(
         }
     }
 
+    /** The rider's own running threshold power, else the one their runs up to this one point to. */
+    private suspend fun runPowerThreshold(run: RideSummary, others: List<RideSummary>, lthr: Double?): RunPower.Threshold? {
+        kv.getString(RunPower.KEY)?.toIntOrNull()?.takeIf { it in RunPower.RANGE }?.let { return RunPower.Threshold(it, RunPower.Source.TYPED) }
+        val wellness = history.wellnessDays().associateBy { it.day }
+        return RunPower.estimate(others + run, lthr, { LoadSources.restingHrOn(it, wellness) }, run.day, run.runPowerDevice)
+    }
+
     /** What the page shows of an activity's file. Without [ftp] (0) or [lthr], nothing that rests on them. */
     private fun analysed(
         rideId: String,
@@ -407,6 +416,7 @@ class AnalysisController(
         curve90Day: List<PowerDurationPoint>,
         curveAllTime: List<PowerDurationPoint>,
         cpModel: CpModelOverlay?,
+        runPower: RunPower.Threshold? = null,
     ): AnalysisUiState {
         val isRun = RunAnalysis.isRunSport(decoded.sport ?: summary.sport)
         val samples = decoded.samples
@@ -444,8 +454,8 @@ class AnalysisController(
             )
         }.let {
             // The FTP is the bike's: against it a run's power (a watch's or a pod's) reads as anaerobic all the way.
-            // So a run has no power zones, W′ or best powers; the web app leaves them out too.
-            if (isRun) it.copy(wbal = null, powerZones = null, bests = emptyList(), durability = emptyList(), decoupling = null, ef = null) else it
+            // So a run's zones come from its own threshold, and it has no W′ or best powers, as in the web app.
+            if (isRun) it.copy(wbal = null, powerZones = runPower?.let { t -> RunPower.zones(samples, decoded.pauses, t.watts) }, bests = emptyList(), durability = emptyList(), decoupling = null, ef = null) else it
         } }
         this.analyse = analyse
         val rideAnalysis = analyse(savedChoice)
@@ -530,6 +540,7 @@ class AnalysisController(
             weightKg = weightKg,
             rideAnalysis = rideAnalysis,
             runAnalysis = runAnalysis,
+            runPowerThreshold = runPower,
             runRepSets = rideAnalysis.sets,
             runPaceCurve = if (runAnalysis != null) RunInsights.runPaceCurve(runAnalysis, history, summary.day, rideId) else emptyList(),
             runDynamicsByGrade = if (runAnalysis != null) RunInsights.dynamicsByGrade(samples, runAnalysis, decoded.pauses) else emptyList(),

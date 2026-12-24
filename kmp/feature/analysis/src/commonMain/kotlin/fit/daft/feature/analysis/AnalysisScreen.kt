@@ -1030,7 +1030,7 @@ private fun RunAnalysisSections(
     RunGradeCard(state.runGrade)
     RunThirdsCard(state.runThirdsRows)
     if (run != null) {
-        RunPaceCard(run)
+        RunPaceCard(run, state.runPowerThreshold?.watts)
         RunDynamicsCard(run.dynamics)
         RunSplitsCard(run, onFocusRange)
     }
@@ -1038,7 +1038,7 @@ private fun RunAnalysisSections(
     WbalCard(ride?.wbal, state.ftp, onFocusRange)
     DurabilityCard(ride?.durability.orEmpty())
     BestEffortsCard(ride?.bests.orEmpty())
-    TimeInZonesCard(ride?.powerZones, ride?.hrZones)
+    TimeInZonesCard(ride?.powerZones, ride?.hrZones, runPower = state.runPowerThreshold, isRun = true, hasRunPower = run?.avgPower != null)
 }
 
 private val INTERVAL_SOURCES = mapOf(

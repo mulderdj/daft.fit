@@ -8,6 +8,15 @@ package fit.daft.ui.designsystem.i18n
 internal object LocaleKmp {
     val en: Map<String, String> by lazy {
         mapOf(
+            "kmp.run.zones.typed" to "Measured against your running threshold power of {w} W, not your cycling FTP. Change it in {link}.",
+            "kmp.run.zones.efforts" to "Measured against a running threshold power of {w} W, not your cycling FTP. Estimated from the hard efforts in your runs of the last 90 days. Set your own in {link}.",
+            "kmp.run.zones.heart" to "Measured against a running threshold power of {w} W, not your cycling FTP. Estimated from power and heart rate in {n} runs. Set your own in {link}.",
+            "kmp.run.zones.none" to "Power zones need your running threshold power. Set it in {link}. It is estimated for you after three runs with power and heart rate in 90 days.",
+            "kmp.run.ofThreshold" to "{pct} % of your threshold",
+            "kmp.settings.runPower" to "Threshold power, running",
+            "kmp.settings.runPowerHint" to "The running power you can hold for about an hour, for the power zones of your runs. Not your cycling FTP. An estimate appears after three runs with power and heart rate.",
+            "kmp.settings.runPowerEstimate" to "Estimated from your runs: {w} W. Leave this empty to use the estimate.",
+            "kmp.settings.runPowerError" to "Enter a power between {from} and {to} W.",
             "kmp.devices.noBluetooth" to "Bluetooth is not available",
             "kmp.devices.scanFailed" to "Scan failed: {why}",
             "kmp.devices.noConnection" to "Could not connect to {name}",
@@ -375,6 +384,15 @@ internal object LocaleKmp {
 
     val fr: Map<String, String> by lazy {
         mapOf(
+            "kmp.run.zones.typed" to "Par rapport à votre puissance au seuil en course de {w} W, pas à votre FTP vélo. Modifiable dans {link}.",
+            "kmp.run.zones.efforts" to "Par rapport à une puissance au seuil en course de {w} W, pas à votre FTP vélo. Estimée d’après les efforts intenses de vos courses des 90 derniers jours. Indiquez la vôtre dans {link}.",
+            "kmp.run.zones.heart" to "Par rapport à une puissance au seuil en course de {w} W, pas à votre FTP vélo. Estimée d’après la puissance et la fréquence cardiaque de {n} courses. Indiquez la vôtre dans {link}.",
+            "kmp.run.zones.none" to "Les zones de puissance ont besoin de votre puissance au seuil en course. Indiquez-la dans {link}. Elle est estimée après trois courses avec puissance et fréquence cardiaque en 90 jours.",
+            "kmp.run.ofThreshold" to "{pct} % de votre seuil",
+            "kmp.settings.runPower" to "Puissance au seuil, course",
+            "kmp.settings.runPowerHint" to "La puissance de course que vous pouvez tenir environ une heure, pour les zones de puissance de vos courses. Ce n’est pas votre FTP vélo. Une estimation apparaît après trois courses avec puissance et fréquence cardiaque.",
+            "kmp.settings.runPowerEstimate" to "Estimée d’après vos courses : {w} W. Laissez vide pour utiliser l’estimation.",
+            "kmp.settings.runPowerError" to "Entrez une puissance entre {from} et {to} W.",
             "kmp.devices.noBluetooth" to "Le Bluetooth n’est pas disponible",
             "kmp.devices.scanFailed" to "Échec de la recherche : {why}",
             "kmp.devices.noConnection" to "Connexion à {name} impossible",
@@ -742,6 +760,15 @@ internal object LocaleKmp {
 
     val nl: Map<String, String> by lazy {
         mapOf(
+            "kmp.run.zones.typed" to "Gemeten tegen je loopdrempelvermogen van {w} W, niet tegen je fiets-FTP. Aan te passen in {link}.",
+            "kmp.run.zones.efforts" to "Gemeten tegen een loopdrempelvermogen van {w} W, niet tegen je fiets-FTP. Geschat uit de zware inspanningen in je looptrainingen van de laatste 90 dagen. Stel je eigen waarde in bij {link}.",
+            "kmp.run.zones.heart" to "Gemeten tegen een loopdrempelvermogen van {w} W, niet tegen je fiets-FTP. Geschat uit vermogen en hartslag in {n} looptrainingen. Stel je eigen waarde in bij {link}.",
+            "kmp.run.zones.none" to "Vermogenszones hebben je loopdrempelvermogen nodig. Stel het in bij {link}. Het wordt geschat na drie looptrainingen met vermogen en hartslag in 90 dagen.",
+            "kmp.run.ofThreshold" to "{pct} % van je drempel",
+            "kmp.settings.runPower" to "Drempelvermogen, lopen",
+            "kmp.settings.runPowerHint" to "Het loopvermogen dat je ongeveer een uur kunt volhouden, voor de vermogenszones van je looptrainingen. Niet je fiets-FTP. Een schatting verschijnt na drie looptrainingen met vermogen en hartslag.",
+            "kmp.settings.runPowerEstimate" to "Geschat uit je looptrainingen: {w} W. Laat leeg om de schatting te gebruiken.",
+            "kmp.settings.runPowerError" to "Vul een vermogen in tussen {from} en {to} W.",
             "kmp.devices.noBluetooth" to "Bluetooth is niet beschikbaar",
             "kmp.devices.scanFailed" to "Zoeken mislukt: {why}",
             "kmp.devices.noConnection" to "Kan geen verbinding maken met {name}",

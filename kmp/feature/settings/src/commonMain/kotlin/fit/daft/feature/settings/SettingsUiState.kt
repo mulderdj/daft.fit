@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.training.history.RunPower
 import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.sync.background.BgRunResult
 import fit.daft.sync.background.NotifyPermission
@@ -69,6 +70,9 @@ data class RiderProfileState(
     val lthrRunning: Int? = null,
     val maxHr: Int = 185,
     val runningThresholdPaceSec: Int? = null,
+    /** Own running threshold power (W); null = the estimate is used. */
+    val runningPower: Int? = null,
+    val runningPowerEstimate: RunPower.Threshold? = null,
 )
 
 data class RideBehaviourState(

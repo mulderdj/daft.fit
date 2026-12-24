@@ -16,6 +16,7 @@ import fit.daft.training.fit.CropRide
 import fit.daft.training.fit.FitRecords
 import fit.daft.training.history.KeyValueStore
 import fit.daft.training.history.Summary
+import fit.daft.training.history.RunPower
 import fit.daft.training.model.AiNote
 import fit.daft.training.model.Bike
 import fit.daft.training.model.RideSummary
@@ -312,6 +313,12 @@ object AnalysisControllerSuites {
         val cards = assertNotNull(s.rideAnalysis)
         assertNull(cards.powerZones)
         assertTrue(cards.bests.isEmpty())
+        assertNull(s.runPowerThreshold)
+        // With a running threshold power of one's own, it is measured against that.
+        val typed = AnalysisController(store, FakeKvStore(mapOf(RunPower.KEY to "300", AnalysisController.FTP_KV_KEY to "150")), tz)
+        typed.load("ride_run_1")
+        assertEquals(RunPower.Threshold(300, RunPower.Source.TYPED), typed.state.value.runPowerThreshold)
+        assertEquals(5, assertNotNull(typed.state.value.rideAnalysis?.powerZones).size)
         assertNotNull(run.gapPace)
         assertTrue(run.splits.isNotEmpty(), "Expected km splits")
         assertTrue(s.runThirds.size == 3, "Expected thirds summary")

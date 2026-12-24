@@ -13,11 +13,12 @@ import androidx.compose.foundation.background
 import fit.daft.ui.designsystem.rememberTerm
 import fit.daft.ui.designsystem.explains
 import fit.daft.ui.designsystem.DaftTermLabel
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -178,11 +179,13 @@ internal fun ModelCard(state: ProgressUiState, onIntent: (ProgressIntent) -> Uni
         val m = state.riderModel ?: run { Empty(daftString("mc.working")); return@ProgressCard }
         val fit = m.fitted
         if (fit.ok) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Fact("CP", "${fit.cp} W")
-                Fact("W′", kj(fit.wprime!!.toDouble()))
-                Fact(daftString("training.fit"), "R² ${fmt(fit.r2 ?: 0.0, 3)}", daftString("mc.fitTitle"))
-            }
+            FactTiles(
+                listOf(
+                    Fact("CP", "${fit.cp} W"),
+                    Fact("W′", kj(fit.wprime!!.toDouble())),
+                    Fact(daftString("training.fit"), "R² ${fmt(fit.r2 ?: 0.0, 3)}", daftString("mc.fitTitle")),
+                ),
+            )
             val ftp = state.cycling.ftp
             if (ftp > 0) Small(daftString("mc.ofFtp", mapOf("pct" to (fit.cp!! / ftp * 100).roundToInt(), "ftp" to ftp.roundToInt())), ink = true)
             DaftFold(daftString("mc.fromBest")) {
@@ -234,23 +237,40 @@ private fun Small(text: String, ink: Boolean = false) =
     Text(text, Modifier.padding(vertical = 4.dp), fontSize = 12.sp, color = if (ink) DaftThemeTokens.colors.ink else DaftThemeTokens.colors.muted)
 
 /** A number with its name above and, when there is something to compare it with, a line below. */
+internal data class Fact(val label: String, val value: String, val note: String? = null, val dot: Color? = null, val warn: Boolean = false)
+
+/** Tiles of one width, as many to a row as fit at [minWidth]; those in a row are as high as the highest one needs. */
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
-internal fun FlowRowScope.Fact(label: String, value: String, note: String? = null, dot: Color? = null, warn: Boolean = false) {
+internal fun FactTiles(facts: List<Fact>, modifier: Modifier = Modifier, minWidth: Dp = 136.dp) {
+    val gap = 6.dp
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = ((maxWidth + gap) / (minWidth + gap)).toInt().coerceIn(1, facts.size.coerceAtLeast(1))
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            facts.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    // What is left over for the last row is shared by its tiles.
+                    row.forEach { FactTile(it, Modifier.weight(1f).fillMaxHeight()) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FactTile(fact: Fact, modifier: Modifier) {
     val colors = DaftThemeTokens.colors
-    val term = rememberTerm(label)
-    val tone = if (warn) colors.tone(colors.warn) else DaftTone(colors.surface2, colors.ink)
-    val quiet = if (warn) tone.content else colors.muted
+    val term = rememberTerm(fact.label)
+    val tone = if (fact.warn) colors.tone(colors.warn) else DaftTone(colors.surface2, colors.ink)
+    val quiet = if (fact.warn) tone.content else colors.muted
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
-    // As high as the highest one in its row.
-    Column(Modifier.widthIn(min = 88.dp, max = 200.dp).fillMaxRowHeight().clip(shape).background(tone.container).explains(term).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column(modifier.clip(shape).background(tone.container).explains(term).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // The colour of its line in the chart.
-            if (dot != null) Box(Modifier.size(8.dp).background(dot, CircleShape))
-            DaftTermLabel(label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), quiet)
+            if (fact.dot != null) Box(Modifier.size(8.dp).background(fact.dot, CircleShape))
+            DaftTermLabel(fact.label, term, DaftNumericStyles.label(DaftThemeTokens.labelFont), quiet)
         }
-        Text(value, style = DaftNumericStyles.tile(DaftThemeTokens.displayFont).copy(fontSize = 26.sp, lineHeight = 30.sp), color = tone.content)
-        if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = quiet)
+        Text(fact.value, style = DaftNumericStyles.tile(DaftThemeTokens.displayFont).copy(fontSize = 26.sp, lineHeight = 30.sp), color = tone.content)
+        if (fact.note != null) Text(fact.note, style = MaterialTheme.typography.labelSmall, color = quiet)
     }
 }
 

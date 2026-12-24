@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.training.history.RunPower
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,9 +49,11 @@ internal fun ThresholdsCard(profile: RiderProfileState, onSave: (RiderProfileSta
     var cycling by remember(profile.lthr) { mutableStateOf(profile.lthr?.toString().orEmpty()) }
     var running by remember(profile.lthrRunning) { mutableStateOf(profile.lthrRunning?.toString().orEmpty()) }
     var pace by remember(profile.runningThresholdPaceSec) { mutableStateOf(ThresholdInput.formatPace(profile.runningThresholdPaceSec)) }
+    var power by remember(profile.runningPower) { mutableStateOf(profile.runningPower?.toString().orEmpty()) }
     val cyclingOk = cycling.isBlank() || ThresholdInput.hr(cycling) != null
     val runningOk = running.isBlank() || ThresholdInput.hr(running) != null
     val paceOk = pace.isBlank() || ThresholdInput.parsePace(pace) in ThresholdInput.PACE_RANGE
+    val powerOk = power.isBlank() || power.trim().toIntOrNull()?.let { it in RunPower.RANGE } == true
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(daftString("rider.hrRunThresholds"))
@@ -73,6 +76,22 @@ internal fun ThresholdsCard(profile: RiderProfileState, onSave: (RiderProfileSta
                     label = { Text(daftString("settings.ltPaceRunning")) }, suffix = { Text("/km") }, placeholder = { Text("m:ss") }, isError = !paceOk,
                     supportingText = if (paceOk) null else { { Text(daftString("settings.ltPaceError")) } },
                 )
+                val estimate = profile.runningPowerEstimate
+                OutlinedTextField(
+                    value = power, onValueChange = { power = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text(daftString("kmp.settings.runPower")) }, suffix = { Text("W") }, isError = !powerOk,
+                    placeholder = estimate?.let { { Text("${it.watts}") } },
+                    supportingText = {
+                        Text(
+                            when {
+                                !powerOk -> daftString("kmp.settings.runPowerError", mapOf("from" to RunPower.RANGE.first, "to" to RunPower.RANGE.last))
+                                estimate != null -> daftString("kmp.settings.runPowerEstimate", mapOf("w" to estimate.watts))
+                                else -> daftString("kmp.settings.runPowerHint")
+                            },
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
             }
             Button(
                 onClick = {
@@ -81,10 +100,11 @@ internal fun ThresholdsCard(profile: RiderProfileState, onSave: (RiderProfileSta
                             lthr = ThresholdInput.hr(cycling),
                             lthrRunning = ThresholdInput.hr(running),
                             runningThresholdPaceSec = ThresholdInput.parsePace(pace),
+                            runningPower = power.trim().toIntOrNull(),
                         ),
                     )
                 },
-                enabled = cyclingOk && runningOk && paceOk,
+                enabled = cyclingOk && runningOk && paceOk && powerOk,
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
             ) { Text(daftString("settings.saveThresholds")) }
         }

@@ -111,8 +111,9 @@ object LoadSources {
         restingHr: Double? = null,
     ): EffectiveLoad {
         // 1. Existing TSS (power, Garmin summary, or intervals.icu summary)
+        // A run's own TSS from power was worked out with the bike's FTP, which says nothing about running watts.
         val ownTss = pos(summary.tss)
-        if (ownTss != null) {
+        if (ownTss != null && !(normalizeSportKey(summary.sport) == "run" && tssOrigin(summary) == "power")) {
             return EffectiveLoad(round1(ownTss), tssOrigin(summary))
         }
 
