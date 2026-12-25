@@ -41,9 +41,16 @@ import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
 import fit.daft.ui.designsystem.i18n.daftString
 import kotlin.math.roundToInt
+import androidx.compose.runtime.produceState
+import fit.daft.feature.training.totals.TotalsPage
+import fit.daft.training.history.Totals
+import fit.daft.training.model.RideSummary
+import fit.daft.ui.designsystem.grouped
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * The You page (Capacitor layout): the hub with six rows, or one row's view with a Back header.
+ * The You page (Capacitor layout): the hub with its rows, or one row's view with a Back header.
  * Profile, Equipment and Athletes reuse the Settings views.
  */
 @Composable
@@ -62,6 +69,9 @@ internal fun YouPane(
     riderMessage: String?,
     riderActions: RiderActions,
     challengeActions: ChallengeActions,
+    onOpenRide: (String) -> Unit,
+    onOthersSee: () -> Unit,
+    onGetOlder: () -> Unit,
 ) {
     val shares by rider.shareRequests.collectAsState()
     val signs by rider.signRequests.collectAsState()
@@ -69,14 +79,21 @@ internal fun YouPane(
     val social by rider.social.state.collectAsState()
     val back = { onView(null) }
     val units = LocalDaftUnits.current
+    val totals = rememberTotals(rider, view)
     when (view) {
         null -> {
             val p = settings.profile
+            val year = totals?.let { (rides, today) -> remember(totals) { Totals.of(rides, today, Totals.Period.THIS_YEAR).sum } }
+            val follows = rider.profiles.ui.reading { rider.profiles.following().size to rider.profiles.followers().size }
             val hints = mapOf(
+                YouView.TOTALS to if (year == null || year.count == 0) daftString("kmp.totals.hint") else daftString(
+                    "kmp.totals.hintYear",
+                    mapOf("distance" to "${units.ofMeters(year.meters).roundToInt().grouped()} ${units.distance}", "hours" to (year.seconds / 3600).roundToInt().grouped()),
+                ),
                 YouView.PROFILE to daftString("kmp.you.profileHint", mapOf("ftp" to p.ftp.roundToInt().toString(), "weight" to "${units.ofKg(p.weightKg).roundToInt()} ${units.weight}")),
                 YouView.EQUIPMENT to daftString("you.equipmentHint"),
                 YouView.CHALLENGES to daftString("you.challengesHint"),
-                YouView.FOLLOWING to daftString("follow.hint"),
+                YouView.FOLLOWING to if (follows == 0 to 0) daftString("follow.hint") else daftString("kmp.people.counts", mapOf("following" to "${follows.first}", "followers" to "${follows.second}")),
                 YouView.CIRCLES to daftString("you.circlesHint"),
                 YouView.ATHLETES to riders.riders.joinToString(" · ") { it.name },
             )
@@ -90,6 +107,14 @@ internal fun YouPane(
                 onOpen = onView,
                 requests = shares.size + signs.size,
                 onOpenRequests = onOpenRequests,
+                onOthersSee = onOthersSee,
+            )
+        }
+        YouView.TOTALS -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).daftPageInsets()) {
+            YouViewHeader(view, onBack = back)
+            TotalsPage(
+                totals?.first, totals?.second.orEmpty(), onOpenRide, onGetOlder,
+                Modifier.widthIn(max = DaftThemeTokens.sizes.formMax).padding(DaftThemeTokens.spacing.s3),
             )
         }
         YouView.FOLLOWING, YouView.CIRCLES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).daftPageInsets()) {
@@ -107,7 +132,7 @@ internal fun YouPane(
                     CirclesPanel(rider.circlesUi)
                     if (rider.circlesUi.reading { active() }.isNotEmpty()) VerifySection(rider.challengesUi)
                 } else {
-                    FollowingPanel(rider.circlesUi, onShowShared)
+                    FollowingPanel(rider.circlesUi, rider.profiles, onShowShared)
                 }
             }
         }
@@ -134,6 +159,17 @@ internal fun YouPane(
             }
         }
     }
+}
+
+/** The activities Totals counts and today's date, read again when the activities change; null until read. */
+@Composable
+private fun rememberTotals(rider: RiderScope, view: YouView?): Pair<List<RideSummary>, String>? {
+    val feed by rider.feed.state.collectAsState()
+    val shown = view == null || view == YouView.TOTALS
+    val totals by produceState<Pair<List<RideSummary>, String>?>(null, rider, feed.rides, shown) {
+        if (shown) value = withContext(Dispatchers.Default) { rider.progress.history().rides to rider.todayIso() }
+    }
+    return totals
 }
 
 /**

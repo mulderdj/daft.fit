@@ -3,6 +3,7 @@ package fit.daft.feature.training.progress
 import fit.daft.training.history.LoadSources
 import fit.daft.training.history.RunPower
 import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RiderModelStore
@@ -27,6 +28,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** What [ProgressController.history] read: [rides] have their effective load in `tss`. */
+class RiderHistory(
+    val rides: List<RideSummary>,
+    val plan: List<PlanEntry>,
+    val wellness: List<WellnessDay>,
+    val ftp: Double,
+    /** Whether the rider set the FTP, or it is the app's first guess. */
+    val ftpSet: Boolean,
+    val thresholdPace: Double?,
+)
 
 /**
  * Unidirectional controller for Progress:
@@ -103,6 +115,30 @@ class ProgressController(
     private fun currentWprime(): Double =
         kvStore.getString(WPRIME_KV_KEY)?.toDoubleOrNull() ?: initialWprime
 
+    /** The activities every chart counts, with their load, and the plan and health days. */
+    suspend fun history(): RiderHistory {
+        val ftp = currentFtp()
+        val own = repo.ownSummaries()
+        val ignored = repo.ignoredExternalIds()
+        val hiddenIds = repo.hiddenRideIds()
+        val ext = repo.externalRides().filterNot { it.id in ignored }
+        val visible = Merge.mergeRides(own, ext)
+            .filterNot { it.hidden || it.id in hiddenIds || it.mergedIds.any { id -> id in hiddenIds } }
+        val wellness = repo.wellnessDays(riderId)
+
+        thresholds.update(own, ftp)
+        // Every chart counts a ride by its effective load, not only those with power (Capacitor: history.summaries).
+        val merged = CountedRides.withLoad(visible, repo.rideRatings(), thresholds.byDay(ftp), wellness.associateBy { it.day })
+        return RiderHistory(
+            rides = merged,
+            plan = repo.planEntries().filterNot { it.deleted },
+            wellness = wellness,
+            ftp = ftp,
+            ftpSet = kvStore.getString(FTP_KV_KEY)?.toDoubleOrNull() != null,
+            thresholdPace = thresholds.current(ftp).runningPace,
+        )
+    }
+
     suspend fun refresh() {
         val today = todayProvider()
         val ftp = currentFtp()
@@ -111,20 +147,11 @@ class ProgressController(
         _state.update { it.copy(loading = true, today = today) }
 
         try {
-            val own = repo.ownSummaries()
-            val ignored = repo.ignoredExternalIds()
-            val hiddenIds = repo.hiddenRideIds()
-            val ext = repo.externalRides().filterNot { it.id in ignored }
-            val visible = Merge.mergeRides(own, ext)
-                .filterNot { it.hidden || it.id in hiddenIds || it.mergedIds.any { id -> id in hiddenIds } }
-
-            val plan = repo.planEntries().filterNot { it.deleted }
-            val wellness = repo.wellnessDays(riderId)
+            val h = history()
+            val merged = h.rides
+            val plan = h.plan
+            val wellness = h.wellness
             val wellnessByDay = wellness.associateBy { it.day }
-
-            thresholds.update(own, ftp)
-            // Every chart counts a ride by its effective load, not only those with power (Capacitor: history.summaries).
-            val merged = CountedRides.withLoad(visible, repo.rideRatings(), thresholds.byDay(ftp), wellnessByDay)
 
             // 1. All-sport PMC + forecast of 28 days, or up to a goal within 6 weeks
             val dailyTss = LinkedHashMap<String, Double>()
