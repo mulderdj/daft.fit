@@ -4,28 +4,36 @@ import android.app.ActivityManager
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
-import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
-import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import fit.daft.connectors.HealthAccess
 import fit.daft.connectors.HealthReadings
 import fit.daft.connectors.HealthReadings.Night
 import fit.daft.connectors.HealthReadings.Reading
+import fit.daft.connectors.HealthReadings.Workout
 import fit.daft.connectors.HealthSource
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.Period
 import java.time.ZoneId
 import kotlin.reflect.KClass
 
@@ -51,7 +59,9 @@ class AndroidHealthSource(
             HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY.takeIf { has(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) },
             HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND.takeIf { has(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) },
         )
-        return (askPermissions(DATA + extra) + granted()).any { it in DATA }
+        // a phone without skin temperature doesn't know that permission
+        val data = if (has(HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE)) DATA else DATA - HealthPermission.getReadPermission(SkinTemperatureRecord::class)
+        return (askPermissions(data + extra) + granted()).any { it in DATA }
     }
 
     override suspend fun canReadNow(): Boolean {
@@ -85,8 +95,14 @@ class AndroidHealthSource(
         return HealthReadings(
             nights = all(SleepSessionRecord::class, ok, nights).map { s ->
                 val whole = Duration.between(s.startTime, s.endTime)
-                val awake = s.stages.filter { it.stage in AWAKE }.fold(Duration.ZERO) { sum, x -> sum + Duration.between(x.startTime, x.endTime) }
-                Night(s.startTime.toEpochMilli(), s.endTime.toEpochMilli(), (whole - awake).seconds.toDouble(), s.metadata.dataOrigin.packageName)
+                fun spent(vararg stages: Int) = s.stages.filter { it.stage in stages }.fold(Duration.ZERO) { sum, x -> sum + Duration.between(x.startTime, x.endTime) }
+                val awake = spent(SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED)
+                Night(
+                    s.startTime.toEpochMilli(), s.endTime.toEpochMilli(), (whole - awake).seconds.toDouble(), s.metadata.dataOrigin.packageName,
+                    deep = spent(SleepSessionRecord.STAGE_TYPE_DEEP).seconds.toDouble(),
+                    rem = spent(SleepSessionRecord.STAGE_TYPE_REM).seconds.toDouble(),
+                    light = spent(SleepSessionRecord.STAGE_TYPE_LIGHT).seconds.toDouble(),
+                )
             },
             hrv = all(HeartRateVariabilityRmssdRecord::class, ok, range).map { it.reading(it.time, it.heartRateVariabilityMillis) },
             restingHr = all(RestingHeartRateRecord::class, ok, range).map { it.reading(it.time, it.beatsPerMinute.toDouble()) },
@@ -94,25 +110,73 @@ class AndroidHealthSource(
             vo2max = all(Vo2MaxRecord::class, ok, range).map { it.reading(it.time, it.vo2MillilitersPerMinuteKilogram) },
             spo2 = all(OxygenSaturationRecord::class, ok, range).map { it.reading(it.time, it.percentage.value) },
             respiration = all(RespiratoryRateRecord::class, ok, range).map { it.reading(it.time, it.rate) },
-            steps = steps(ok, first, end),
+            bodyFat = all(BodyFatRecord::class, ok, range).map { it.reading(it.time, it.percentage.value) },
+            skinTemp = all(SkinTemperatureRecord::class, ok, nights).filter { it.deltas.isNotEmpty() }
+                .map { r -> r.reading(r.endTime, r.deltas.map { it.delta.inCelsius }.average()) },
         )
     }
 
-    /** Health Connect's own daily totals, which count a phone and a watch only once. */
-    private suspend fun steps(ok: Set<String>, first: LocalDate, end: LocalDate): Map<String, Double> {
-        if (HealthPermission.getReadPermission(StepsRecord::class) !in ok) return emptyMap()
-        val range = TimeRangeFilter.between(first.atStartOfDay(), end.atStartOfDay())
-        return client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(StepsRecord.COUNT_TOTAL), range, Period.ofDays(1)))
-            .mapNotNull { day -> day.result[StepsRecord.COUNT_TOTAL]?.let { day.startTime.toLocalDate().toString() to it.toDouble() } }
-            .toMap()
+    override suspend fun workouts(fromDay: String, toDay: String): List<Workout> {
+        val zone = ZoneId.systemDefault()
+        val ok = granted()
+        val range = TimeRangeFilter.between(
+            LocalDate.parse(fromDay).atStartOfDay(zone).toInstant(),
+            LocalDate.parse(toDay).plusDays(1).atStartOfDay(zone).toInstant(),
+        )
+        val totals = TOTALS.filterValues { HealthPermission.getReadPermission(it) in ok }.keys
+        return all(ExerciseSessionRecord::class, ok, range).mapNotNull { s ->
+            val kind = KINDS[s.exerciseType] ?: return@mapNotNull null
+            // a phone that notices every walk to the shop is no training
+            if (kind == "WALKING" && s.metadata.recordingMethod == Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED) return@mapNotNull null
+            val t = if (totals.isEmpty() || !s.endTime.isAfter(s.startTime)) null
+            else client.aggregate(AggregateRequest(totals, TimeRangeFilter.between(s.startTime, s.endTime), setOf(s.metadata.dataOrigin)))
+            Workout(
+                id = s.metadata.id, from = s.startTime.toEpochMilli(), to = s.endTime.toEpochMilli(), kind = kind, title = s.title,
+                avgHr = t?.get(HeartRateRecord.BPM_AVG)?.toDouble(), maxHr = t?.get(HeartRateRecord.BPM_MAX)?.toDouble(),
+                distance = t?.get(DistanceRecord.DISTANCE_TOTAL)?.inMeters, elevation = t?.get(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters,
+                avgPower = t?.get(PowerRecord.POWER_AVG)?.inWatts,
+            )
+        }
     }
 
     private companion object {
         val DATA: Set<String> = setOf(
             SleepSessionRecord::class, HeartRateVariabilityRmssdRecord::class, RestingHeartRateRecord::class, WeightRecord::class,
-            Vo2MaxRecord::class, OxygenSaturationRecord::class, RespiratoryRateRecord::class, StepsRecord::class,
+            Vo2MaxRecord::class, OxygenSaturationRecord::class, RespiratoryRateRecord::class, BodyFatRecord::class,
+            SkinTemperatureRecord::class, ExerciseSessionRecord::class, HeartRateRecord::class, DistanceRecord::class,
+            ElevationGainedRecord::class, PowerRecord::class,
         ).map { HealthPermission.getReadPermission(it) }.toSet()
 
-        val AWAKE: Set<Int> = setOf(SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED)
+        val TOTALS: Map<AggregateMetric<*>, KClass<out Record>> = mapOf(
+            HeartRateRecord.BPM_AVG to HeartRateRecord::class,
+            HeartRateRecord.BPM_MAX to HeartRateRecord::class,
+            DistanceRecord.DISTANCE_TOTAL to DistanceRecord::class,
+            ElevationGainedRecord.ELEVATION_GAINED_TOTAL to ElevationGainedRecord::class,
+            PowerRecord.POWER_AVG to PowerRecord::class,
+        )
+
+        /** What counts as training; the rest (stretching, breathing, golf) stays in Health Connect. */
+        val KINDS: Map<Int, String> = mapOf(
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING to "BIKING",
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY to "BIKING_INDOOR",
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to "RUNNING",
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL to "RUNNING_TREADMILL",
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER to "SWIMMING",
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL to "SWIMMING",
+            ExerciseSessionRecord.EXERCISE_TYPE_WALKING to "WALKING",
+            ExerciseSessionRecord.EXERCISE_TYPE_HIKING to "HIKING",
+            ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to "STRENGTH_TRAINING",
+            ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING to "STRENGTH_TRAINING",
+            ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS to "STRENGTH_TRAINING",
+            ExerciseSessionRecord.EXERCISE_TYPE_ROWING to "ROWING",
+            ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE to "ROWING",
+            ExerciseSessionRecord.EXERCISE_TYPE_PADDLING to "PADDLING",
+            ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL to "ELLIPTICAL",
+            ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING to "HIIT",
+            ExerciseSessionRecord.EXERCISE_TYPE_SKIING to "SKIING",
+            ExerciseSessionRecord.EXERCISE_TYPE_SKATING to "SKATING",
+            ExerciseSessionRecord.EXERCISE_TYPE_ICE_SKATING to "SKATING",
+            ExerciseSessionRecord.EXERCISE_TYPE_YOGA to "YOGA",
+        )
     }
 }

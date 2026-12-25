@@ -130,7 +130,10 @@ class PolarConnector(
         for (n in list(obj(optional("$API/users/sleep"))?.get("nights"))) {
             val d = str(n["date"]) ?: continue
             val asleep = listOf("light_sleep", "deep_sleep", "rem_sleep", "unrecognized_sleep_stage").sumOf { num(n[it]) ?: 0.0 }
-            days[d] = day(d).copy(sleepSeconds = asleep.takeIf { it > 0 }, sleep = asleep.takeIf { it > 0 }, sleepScore = num(n["sleep_score"]))
+            days[d] = day(d).copy(
+                sleepSeconds = asleep.takeIf { it > 0 }, sleep = asleep.takeIf { it > 0 }, sleepScore = num(n["sleep_score"]),
+                sleepDeep = num(n["deep_sleep"]), sleepRem = num(n["rem_sleep"]), sleepLight = num(n["light_sleep"]),
+            )
         }
         for (n in list(obj(optional("$API/users/nightly-recharge"))?.get("recharges"))) {
             val d = str(n["date"]) ?: continue

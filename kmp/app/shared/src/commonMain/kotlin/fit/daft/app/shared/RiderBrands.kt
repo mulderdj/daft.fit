@@ -61,7 +61,7 @@ internal class RiderBrands(
     }
 
     private suspend fun run(service: String, manual: Boolean): BrandSyncResult = locks.getValue(service).withLock {
-        if (service == HealthReadings.SERVICE) return@withLock BrandSyncResult(healthDays = requireNotNull(health).sync(riderId, today()))
+        if (service == HealthReadings.SERVICE) return@withLock requireNotNull(health).sync(riderId, today())
         val c = of(service)
         val got = c.sync(riderId, today())
         // What came in shows at once; the files can take a while the first time.

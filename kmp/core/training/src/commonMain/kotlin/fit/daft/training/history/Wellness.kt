@@ -25,6 +25,7 @@ object Wellness {
         "hrv", "rhr", "sleepSeconds", "sleepScore", "bodyBattery", "stress",
         "weight", "vo2max", "readiness", "soreness", "fatigue", "mood",
         "motivation", "hydration", "steps", "spo2", "respiration",
+        "sleepDeep", "sleepRem", "sleepLight", "bodyFat", "skinTempDelta",
     )
 
     data class HrvRange(
@@ -83,6 +84,11 @@ object Wellness {
             steps = raw.steps?.takeIf { it.isFinite() && it >= 0.0 },
             spo2 = pos(raw.spo2),
             respiration = pos(raw.respiration),
+            sleepDeep = pos(raw.sleepDeep),
+            sleepRem = pos(raw.sleepRem),
+            sleepLight = pos(raw.sleepLight),
+            bodyFat = pos(raw.bodyFat),
+            skinTempDelta = raw.skinTempDelta?.takeIf { it.isFinite() },
         )
     }
 
@@ -104,6 +110,11 @@ object Wellness {
         "steps" -> w.steps
         "spo2" -> w.spo2
         "respiration" -> w.respiration
+        "sleepDeep" -> w.sleepDeep
+        "sleepRem" -> w.sleepRem
+        "sleepLight" -> w.sleepLight
+        "bodyFat" -> w.bodyFat
+        "skinTempDelta" -> w.skinTempDelta
         else -> null
     }
 
@@ -125,6 +136,11 @@ object Wellness {
         "steps" -> w.copy(steps = value)
         "spo2" -> w.copy(spo2 = value)
         "respiration" -> w.copy(respiration = value)
+        "sleepDeep" -> w.copy(sleepDeep = value)
+        "sleepRem" -> w.copy(sleepRem = value)
+        "sleepLight" -> w.copy(sleepLight = value)
+        "bodyFat" -> w.copy(bodyFat = value)
+        "skinTempDelta" -> w.copy(skinTempDelta = value)
         else -> w
     }
 

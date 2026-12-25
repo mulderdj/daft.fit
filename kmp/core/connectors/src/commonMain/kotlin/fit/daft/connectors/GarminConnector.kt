@@ -354,6 +354,10 @@ object GarminMappers {
                         sleep = secs ?: it.sleep,
                         sleepScore = score ?: it.sleepScore,
                         spo2 = sp ?: it.spo2,
+                        sleepDeep = num(s["deepSleepSeconds"]) ?: it.sleepDeep,
+                        sleepRem = num(s["remSleepSeconds"]) ?: it.sleepRem,
+                        sleepLight = num(s["lightSleepSeconds"]) ?: it.sleepLight,
+                        respiration = firstNum(s["averageRespirationValue"], s["averageRespiration"]) ?: it.respiration,
                     )
                 }
             }

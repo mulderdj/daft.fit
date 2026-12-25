@@ -256,7 +256,13 @@ class ProgressController(
     }
 
     private fun night(wellness: List<WellnessDay>, rides: List<RideSummary>, today: String): HealthNight? {
-        val w = Wellness.latestNight(wellness, today) ?: return null
+        val vo2max = bodyValue(wellness, today) { it.vo2max }
+        val bodyFat = bodyValue(wellness, today) { it.bodyFat }
+        val w = Wellness.latestNight(wellness, today)
+            ?: wellness.filter { it.day <= today }.maxByOrNull { it.day }?.takeIf { vo2max != null || bodyFat != null }
+            ?: return null
+        val monthBefore = LocalDates.addDays(w.day, -30)
+        val breaths = wellness.filter { it.day >= monthBefore && it.day < w.day }.mapNotNull { d -> d.respiration?.takeIf { it > 0 } }
         val hrv = Wellness.hrvState(wellness, today)
         val range = Wellness.hrvRange(wellness, today)
         fun pos(v: Double?) = v?.takeIf { it.isFinite() && it > 0 }
@@ -271,8 +277,26 @@ class ProgressController(
             sleepSeconds = pos(w.sleepSeconds) ?: pos(w.sleep),
             sleepScore = pos(w.sleepScore),
             bodyBattery = pos(w.bodyBattery),
+            // stages of another watch would not add up to this night
+            stages = listOf(w.sleepDeep, w.sleepRem, w.sleepLight).map { pos(it) ?: 0.0 }
+                .takeIf { l -> l.sum() > 0 && w.fieldSources["sleepLight"] == w.fieldSources["sleepSeconds"] }.orEmpty(),
+            spo2 = pos(w.spo2),
+            respiration = pos(w.respiration),
+            respirationDiff = pos(w.respiration)?.takeIf { breaths.size >= 7 }?.let { it - breaths.average() },
+            skinTempDelta = w.skinTempDelta,
+            vo2max = vo2max,
+            bodyFat = bodyFat,
             readiness = Readiness.readiness(today = today, days = wellness, summaries = rides).state.takeIf { it in setOf("ready", "take-care", "rest") },
         )
+    }
+
+    /** The newest value of the last 90 days, against the first one of those days when that is at least 2 weeks older. */
+    private fun bodyValue(wellness: List<WellnessDay>, today: String, of: (WellnessDay) -> Double?): BodyValue? {
+        val from = LocalDates.addDays(today, -90)
+        val seen = wellness.filter { it.day in from..today }.sortedBy { it.day }.mapNotNull { d -> of(d)?.takeIf { it > 0 }?.let { d.day to it } }
+        val (day, value) = seen.lastOrNull() ?: return null
+        val first = seen.first().takeIf { it.first <= LocalDates.addDays(day, -14) }
+        return BodyValue(value, first?.let { value - it.second }, first?.first)
     }
 
     suspend fun saveManualWellness(input: ManualWellnessInput) {

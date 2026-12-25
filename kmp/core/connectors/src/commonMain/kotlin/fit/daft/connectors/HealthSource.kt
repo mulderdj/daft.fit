@@ -1,7 +1,9 @@
 package fit.daft.connectors
 
+import fit.daft.domain.date.LocalDates
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.vault.ConnectorVault
+import fit.daft.training.model.RideSummary
 import fit.daft.training.model.WellnessDay
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.TimeZone
@@ -26,6 +28,9 @@ interface HealthSource {
     suspend fun canReadNow(): Boolean = true
 
     suspend fun read(fromDay: String, toDay: String): HealthReadings
+
+    /** The workouts other apps recorded, where the rider allowed that. */
+    suspend fun workouts(fromDay: String, toDay: String): List<HealthReadings.Workout> = emptyList()
 }
 
 /** The rider's choice to read the phone's health store, and the reading of it into their health days. */
@@ -37,6 +42,7 @@ class HealthConnector(
     private val now: () -> Long,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) {
+    private val files = ActivityFiles(store)
     private fun meta() = vault.getMeta(HealthReadings.SERVICE)
     private fun text(key: String) = (meta()?.get(key) as? JsonPrimitive)?.contentOrNull
     private fun patch(build: JsonObjectBuilder.() -> Unit) = vault.updateMeta(HealthReadings.SERVICE, buildJsonObject(build))
@@ -51,30 +57,54 @@ class HealthConnector(
         when (source.access()) {
             HealthAccess.UNAVAILABLE -> throw BrandError("Health Connect is not available on this phone.")
             HealthAccess.NEEDS_UPDATE -> throw BrandError("Install or update Health Connect from the Play Store first.")
-            HealthAccess.NOT_ALLOWED -> if (!source.ask()) throw BrandError("Nothing was allowed. You can allow it in Health Connect, under App permissions.")
-            HealthAccess.ALLOWED -> Unit
+            // also when something is allowed: connecting again is how a rider allows more
+            HealthAccess.NOT_ALLOWED, HealthAccess.ALLOWED ->
+                if (!source.ask()) throw BrandError("Nothing was allowed. You can allow it in Health Connect, under App permissions.")
         }
         patch { put("on", true); put("lastError", JsonNull) }
     }
 
     fun disconnect() = vault.wipeCredentials(HealthReadings.SERVICE)
 
-    /** How many days got health data. */
-    suspend fun sync(rider: String, today: String): Int {
+    suspend fun sync(rider: String, today: String): BrandSyncResult {
         try {
             if (source.access() != HealthAccess.ALLOWED) throw BrandError("DAFT.fit may no longer read Health Connect. Connect again.")
-            val from = syncFrom(store, HealthReadings.SERVICE, today, backfilled = text("lastSyncAt") != null).health
+            val from = syncFrom(store, HealthReadings.SERVICE, today, backfilled = text("lastSyncAt") != null)
             val z = zone()
-            val days = source.read(from, today).days { localDay(it, z) }.filter { it.day in from..today }
+            val days = source.read(from.health, today).days { localDay(it, z) }.filter { it.day in from.health..today }
             val saved = wellness.upsertBatch(rider = rider, source = HealthReadings.SERVICE, days = days, now = now()).size
+            val workouts = saveWorkouts(from.activities, today, z)
             patch { put("lastSyncAt", now()); put("lastError", JsonNull) }
-            return saved
+            return BrandSyncResult(activities = workouts, healthDays = saved)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (status().connected) patch { put("lastError", e.message ?: "Sync failed.") }
             throw e
         }
+    }
+
+    /** Oldest first and a month at a time: when the store stops answering, the next sync goes on from there. */
+    private suspend fun saveWorkouts(from: String, today: String, zone: TimeZone): Int {
+        val ignored = files.ignoredIds()
+        var saved = 0
+        var start = from
+        while (start <= today) {
+            val end = minOf(LocalDates.addDays(start, WORKOUT_DAYS - 1), today)
+            for (w in source.workouts(start, end).sortedBy { it.from }) {
+                val row = w.summary(localDay(w.from, zone))
+                if (row.id in ignored) continue
+                val here = files.row(row.id)
+                files.save(row.copy(notes = here?.notes, workoutId = here?.workoutId, rpe = here?.rpe, rating = here?.rating))
+                saved += 1
+            }
+            start = LocalDates.addDays(end, 1)
+        }
+        return saved
+    }
+
+    private companion object {
+        const val WORKOUT_DAYS = 30
     }
 }
 
@@ -87,12 +117,54 @@ class HealthReadings(
     val vo2max: List<Reading> = emptyList(),
     val spo2: List<Reading> = emptyList(),
     val respiration: List<Reading> = emptyList(),
-    /** Per day, already without what two apps both counted. */
-    val steps: Map<String, Double> = emptyMap(),
+    val bodyFat: List<Reading> = emptyList(),
+    /** Against the rider's own normal, in °C. */
+    val skinTemp: List<Reading> = emptyList(),
 ) {
     /** [app]: which app wrote it, as two apps can both write the same night. */
     data class Reading(val at: Long, val value: Double, val app: String = "")
-    data class Night(val from: Long, val to: Long, val asleepSeconds: Double, val app: String = "")
+    data class Night(
+        val from: Long,
+        val to: Long,
+        val asleepSeconds: Double,
+        val app: String = "",
+        val deep: Double? = null,
+        val rem: Double? = null,
+        val light: Double? = null,
+    )
+
+    /** One workout with its totals; [kind] is the sport as brands name it (`RUNNING_TREADMILL`). There is no file to get. */
+    data class Workout(
+        val id: String,
+        val from: Long,
+        val to: Long,
+        val kind: String,
+        val title: String? = null,
+        val avgHr: Double? = null,
+        val maxHr: Double? = null,
+        val distance: Double? = null,
+        val elevation: Double? = null,
+        val avgPower: Double? = null,
+    ) {
+        fun summary(day: String): RideSummary = RideSummary(
+            id = "$SERVICE-$id",
+            day = day,
+            start = from,
+            name = title?.takeIf { it.isNotBlank() } ?: kind.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() },
+            sport = BrandSports.sport(kind),
+            subSport = BrandSports.subSport(kind),
+            source = SERVICE,
+            hasFit = false,
+            fitStatus = "none",
+            version = 1,
+            duration = (to - from) / 1000.0,
+            distance = distance?.takeIf { it > 0 },
+            elevationGain = elevation?.takeIf { it > 0 },
+            avgPower = avgPower?.takeIf { it > 0 },
+            avgHr = avgHr,
+            maxHr = maxHr,
+        )
+    }
 
     /** One row per day; a night counts for the day the rider woke up. */
     fun days(dayOf: (Long) -> String): List<WellnessDay> {
@@ -112,15 +184,19 @@ class HealthReadings(
         val vo2s = byDay(vo2max)
         val oxygen = byDay(spo2)
         val breaths = byDay(respiration)
-        val all = nightOf.keys + hrvs.keys + rests.keys + weights.keys + vo2s.keys + oxygen.keys + breaths.keys + steps.keys
+        val fats = byDay(bodyFat)
+        val skins = byDay(skinTemp)
+        val all = listOf(nightOf, hrvs, rests, weights, vo2s, oxygen, breaths, fats, skins).flatMap { it.keys }.toSet()
         return all.sorted().map { d ->
-            val asleep = nightOf[d]?.asleepSeconds
+            val night = nightOf[d]
+            val asleep = night?.asleepSeconds
             val rest = last(d, rests)
             WellnessDay(
                 id = "", rider = "", day = d, source = SERVICE, updatedAt = 0L,
                 hrv = average(d, hrvs), rhr = rest, restingHR = rest, sleepSeconds = asleep, sleep = asleep,
                 weight = last(d, weights), vo2max = last(d, vo2s), spo2 = average(d, oxygen), respiration = average(d, breaths),
-                steps = steps[d],
+                sleepDeep = night?.deep, sleepRem = night?.rem, sleepLight = night?.light,
+                bodyFat = last(d, fats), skinTempDelta = average(d, skins),
             )
         }
     }

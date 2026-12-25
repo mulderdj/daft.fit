@@ -182,7 +182,7 @@ object CoachContract {
                 "note" to V,
                 "days" to Shape.ListOf(
                     objMap(
-                        values("day hrv_ms hrv_vs_range hrv_status resting_hr_bpm sleep_h sleep_score body_battery stress spo2_pct weight_kg vo2max"),
+                        values("day hrv_ms hrv_vs_range hrv_status resting_hr_bpm sleep_h sleep_score body_battery stress spo2_pct weight_kg vo2max sleep_deep_h sleep_rem_h sleep_light_h breathing_rpm body_fat_pct skin_temp_diff_c"),
                         "hrv_normal_range_ms" to Shape.Obj(values("low high from")),
                         "sources" to Shape.Obj(values("hrv resting_hr sleep body_battery stress weight")),
                     ),

@@ -279,7 +279,7 @@ class BrandConnectorsTest {
         val d = Instant.parse("2026-11-10T00:00:00Z").toEpochMilli()
         val days = HealthReadings(
             nights = listOf(
-                HealthReadings.Night(d - 2 * h, d + 6 * h, 27_000.0, "a"),
+                HealthReadings.Night(d - 2 * h, d + 6 * h, 27_000.0, "a", deep = 5_400.0, rem = 7_200.0, light = 14_400.0),
                 HealthReadings.Night(d - 1 * h, d + 5 * h, 21_000.0, "b"),
                 HealthReadings.Night(d + 13 * h, d + 14 * h, 3_600.0, "a"),
             ),
@@ -288,10 +288,12 @@ class BrandConnectorsTest {
                 HealthReadings.Reading(d + 3 * h, 90.0, "b"), HealthReadings.Reading(d + 12 * h, 10.0, "a"),
             ),
             weight = listOf(HealthReadings.Reading(d + 7 * h, 70.5), HealthReadings.Reading(d + 20 * h, 71.0)),
-            steps = mapOf("2026-11-09" to 4000.0),
+            bodyFat = listOf(HealthReadings.Reading(d - 5 * h, 18.5)),
+            skinTemp = listOf(HealthReadings.Reading(d + 6 * h, -0.2)),
         ).days { Instant.ofEpochMilli(it).toString().take(10) }
         assertEquals(listOf("2026-11-09", "2026-11-10"), days.map { it.day })
-        assertEquals(4000.0, days[0].steps)
+        assertEquals(18.5, days[0].bodyFat)
+        assertEquals(listOf(5_400.0, 7_200.0, 14_400.0, -0.2), days[1].let { listOf(it.sleepDeep, it.sleepRem, it.sleepLight, it.skinTempDelta) })
         assertEquals(listOf(27_000.0, 45.0, 71.0), days[1].let { listOf(it.sleepSeconds, it.hrv, it.weight) })
     }
 
@@ -301,21 +303,26 @@ class BrandConnectorsTest {
             var allowed = false
             override suspend fun access() = if (allowed) HealthAccess.ALLOWED else HealthAccess.NOT_ALLOWED
             override suspend fun ask(): Boolean = allowed
-            override suspend fun read(fromDay: String, toDay: String) = HealthReadings(steps = mapOf(toDay to 1200.0))
+            override suspend fun read(fromDay: String, toDay: String) = HealthReadings(weight = listOf(HealthReadings.Reading(rideStart, 70.0)))
+            override suspend fun workouts(fromDay: String, toDay: String) =
+                if ("2026-11-10" !in fromDay..toDay) emptyList()
+                else listOf(HealthReadings.Workout("w1", rideStart, rideStart + 1_800_000, "RUNNING_TREADMILL", avgHr = 140.0, distance = 5_000.0))
         }
         val c = HealthConnector(source, vault, store, wellness, { clock })
         assertFailsWith<BrandError> { c.connect() }
         assertFalse(c.status().connected)
         source.allowed = true
         c.connect()
-        assertEquals(1, c.sync("default", today))
+        assertEquals(1 to 1, c.sync("default", today).let { it.activities to it.healthDays })
+        val run = ride("healthconnect-w1")
+        assertEquals(listOf("run", "treadmill", 1800.0, 140.0, "none"), listOf(run.sport, run.subSport, run.duration, run.avgHr, run.fitStatus))
         assertTrue(c.status().connected)
-        assertEquals(1200.0, wellness.getDay(day = today)?.steps)
+        assertEquals(70.0, wellness.getDay(day = "2026-11-10")?.weight)
         c.disconnect()
         assertFalse(c.status().connected)
         // a day the watch itself measured wins
-        wellness.upsertDay(day = today, source = "garmin", metrics = fit.daft.training.model.WellnessDay(day = today, steps = 1500.0), now = 1L)
-        wellness.upsertDay(day = today, source = "healthconnect", metrics = fit.daft.training.model.WellnessDay(day = today, steps = 9.0), now = 2L)
-        assertEquals(1500.0, wellness.getDay(day = today)?.steps)
+        wellness.upsertDay(day = today, source = "garmin", metrics = fit.daft.training.model.WellnessDay(day = today, spo2 = 97.0), now = 1L)
+        wellness.upsertDay(day = today, source = "healthconnect", metrics = fit.daft.training.model.WellnessDay(day = today, spo2 = 90.0), now = 2L)
+        assertEquals(97.0, wellness.getDay(day = today)?.spo2)
     }
 }
