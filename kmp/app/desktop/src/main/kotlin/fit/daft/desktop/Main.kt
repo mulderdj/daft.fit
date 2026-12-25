@@ -2,6 +2,8 @@ package fit.daft.desktop
 
 import fit.daft.ui.designsystem.i18n.DaftStrings
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.room.Room
@@ -17,10 +19,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.jetbrains.skia.Image
 import java.awt.Font
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
+import javax.swing.UIManager
 import kotlin.system.exitProcess
 
 suspend fun runDesktopSmokeChecks(): List<SmokeCheckItem> {
@@ -102,6 +106,12 @@ suspend fun runAppContainerSmoke(): SmokeCheckItem {
 
 
 
+/** Links only open a preview; files are imported into the current rider. */
+private suspend fun open(container: AppContainer, launch: DesktopLaunch) {
+    for (link in launch.deepLinks) container.handleDeepLink(link)
+    for (file in launch.files) container.openFile(file.name, withContext(Dispatchers.IO) { file.readBytes() })
+}
+
 fun main(args: Array<String>) {
     val launch = DesktopCli.parse(args)
     if (launch.smoke) {
@@ -115,6 +125,16 @@ fun main(args: Array<String>) {
         exitProcess(if (allPassed) 0 else 1)
     }
 
+    val instance = SingleInstance(DesktopPlatformServices.defaultDataDir())
+    // Already open: that window shows what this launch was asked to open.
+    if (!instance.claim()) {
+        instance.handOver(launch)
+        return
+    }
+    DesktopLinks.register()
+    // Swing's own look in the folder picker is not Windows'.
+    if (System.getProperty("os.name").orEmpty().startsWith("Windows")) runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+
     val services = DesktopPlatformServices()
     val container = AppContainer(services)
     services.notificationOpened = container::openTarget
@@ -122,12 +142,12 @@ fun main(args: Array<String>) {
     val timer = DesktopBackgroundTimer(container)
     val aiBridge = DesktopAiBridge.create(container, services)
 
+    val appIcon = DesktopLinks::class.java.getResourceAsStream("/daft-icon.png")!!.use { BitmapPainter(Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()) }
+
     application {
         LaunchedEffect(Unit) {
             container.boot()
-            // CLI forwarding: links only open a preview; files are imported into the current rider.
-            for (link in launch.deepLinks) container.handleDeepLink(link)
-            for (file in launch.files) container.openFile(file.name, file.readBytes())
+            open(container, launch)
             timer.start(container.appScope)
             runCatching { aiBridge.start() }
         }
@@ -141,7 +161,19 @@ fun main(args: Array<String>) {
             },
             title = "DAFT.fit",
             state = services.windowState,
+            icon = appIcon,
         ) {
+            LaunchedEffect(Unit) {
+                instance.launches().collect { later ->
+                    services.windowState.isMinimized = false
+                    // Windows only lets a window that is briefly "always on top" pass the active one.
+                    window.isAlwaysOnTop = true
+                    window.toFront()
+                    window.isAlwaysOnTop = false
+                    window.requestFocus()
+                    open(container, later)
+                }
+            }
             DaftApp(container = container, initialTab = if (launch.deepLinks.isEmpty()) DaftTabs.FEED else DaftTabs.YOU)
         }
     }
