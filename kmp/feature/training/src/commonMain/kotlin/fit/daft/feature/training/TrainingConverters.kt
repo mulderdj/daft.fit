@@ -47,6 +47,7 @@ object TrainingConverters {
                         name = step.name,
                         text = step.text,
                         slope = step.slope,
+                        distance = step.distance,
                         messages = step.messages,
                     )
                 },
@@ -83,6 +84,7 @@ object TrainingConverters {
                         name = s.name,
                         text = s.text,
                         slope = s.slope,
+                        distance = s.distance,
                         messages = s.messages,
                     )
                 },

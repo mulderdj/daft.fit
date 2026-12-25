@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.training.plan.PlanIntent
 import fit.daft.sync.identity.VaultStatus
 import fit.daft.feature.training.progress.ProgressLayoutStore
 import fit.daft.training.history.RiderModelStore
@@ -707,7 +708,11 @@ class RiderScope internal constructor(
         onBackgroundChanged = services::backgroundSettingsChanged,
         runsWhenClosed = services.runsWhenClosed,
         nowMs = nowMs,
-        onProfileChanged = { applyAthlete() },
+        onProfileChanged = {
+            applyAthlete()
+            // The library's loads and run times go by the new FTP and threshold pace.
+            plan.dispatch(PlanIntent.Refresh)
+        },
     )
 
     /** Who sees what (You > Privacy): reads and writes the rider's persisted share settings. */
@@ -734,6 +739,7 @@ class RiderScope internal constructor(
     /** Pushes the saved Voice Coach / auto-pause choices into the ride (at start-up and on every change). */
     fun applyRideBehaviour(b: RideBehaviourState) {
         ride.applyRideBehaviour(chattiness = b.voiceCoachChattiness, tone = b.voiceCoachTone, voiceId = b.voiceId, autoPause = b.autoPauseMode)
+        ride.imperial = b.units == "imperial"
         ride.applyStartAndSpeed(autoStart = b.autoStart, autoPauseKmh = b.autoPauseKmh, sensorSpeed = b.speedFrom == "speed")
         hardware.sound?.volume = b.soundVolume
         ride.applyRouteAndFuel(partnerMode = b.partnerMode, partnerSpeedKmh = b.partnerSpeedKmh, fuelReminderMin = b.fuelReminderMin)
@@ -936,7 +942,17 @@ class RiderScope internal constructor(
     init {
         val words = { key: String, params: Map<String, Any?> -> DaftStrings.t(key, params, localeController.locale) }
         ride.text = words
-        ride.thresholdPace = { kvStore.getString(SettingsController.RUN_PACE_KV_KEY)?.toDoubleOrNull() }
+        val pace = { kvStore.getString(SettingsController.RUN_PACE_KV_KEY)?.toDoubleOrNull() }
+        ride.thresholdPace = pace
+        plan.thresholdPace = pace
+        ride.onThresholdPace = { sec ->
+            kvStore.putString(SettingsController.RUN_PACE_KV_KEY, sec.toString())
+            scope.launch {
+                settings.load()
+                plan.refresh()
+                progress.refresh()
+            }
+        }
         devices.text = words
         feed.text = words
         plan.text = words
