@@ -1,9 +1,11 @@
 DAFT.fit roadmap: from training log to training tool
 
-Date: 2026-11-23 (updated 2026-12-15)
+Date: 2026-11-23 (updated 2026-12-25)
 Status: proposal. Each subproject gets its own spec (brainstorm, written spec, plan) when it starts.
 
-Status at a glance (audit of main at 2edaaca, 2026-12-14)
+Status at a glance (main at 62dde12, 2026-12-25)
+
+The new Kotlin app in `kmp/` replaced the old Android and desktop apps on `main` on 2026-12-24 and carries every phase below. "Checks open" means built and tested automatically, with no record of it working in the new app on real devices.
 
 | Phase | Status | Where |
 | --- | --- | --- |
@@ -12,24 +14,36 @@ Status at a glance (audit of main at 2edaaca, 2026-12-14)
 | 3: phone pairing v2 | Done | 4a4e3da–529bd83 (merge 8b560c1) |
 | 4: .fit files for paired computers | Done | 6ec4b97–54d2088 |
 | 5: Garmin and intervals.icu connectors | Done | PR #3 (ad42cea), [spec](spec-phase-5-connectors.md) |
-| 6: Bluetooth and trainer hardening | Done; live trainer session still to run | PR #3 (ad42cea), [spec](spec-phase-6-ble-hardening.md) |
-| 7: two-way sync with scoped permissions | Done; live checks still to run | PR #3 (ad42cea), [spec](spec-phase-7-local-relay-sync.md) |
+| 6: Bluetooth and trainer hardening | Done; checks open (trainer session) | PR #3 (ad42cea), [spec](spec-phase-6-ble-hardening.md) |
+| 7: two-way sync with scoped permissions | Done; checks open (Wi-Fi, hotspot, Tailscale) | PR #3 (ad42cea), [spec](spec-phase-7-local-relay-sync.md) |
 | daft-mcp: local AI coach | Done | PR #3 (ad42cea), [spec](spec-mcp-coach-local-first.md) |
-| 8: outdoor running, shoes, field polish | Done; Android 15 status bar not yet checked on a device | PR #2 (705ff76), PR #3, [spec](spec-phase-8-running-field.md) |
-| 9a: decentralized sharing | Done; live relay and Blossom check on DJ's machine still to run | PR #5 (589de93), [spec](spec-phase-9-sharing.md) |
+| 8: outdoor running, shoes, field polish | Done; checks open | PR #2 (705ff76), PR #3, [spec](spec-phase-8-running-field.md) |
+| 9a: decentralized sharing | Done; checks open (second rider) | PR #5 (589de93), [spec](spec-phase-9-sharing.md) |
 | 9b: clubs, challenges, Trophy Case | Done | PR #6 (12290a6), [spec](spec-phase-9-challenges-quests.md) |
-| Branding | Done; launcher icon, themed icon and splash not yet checked on the Android emulator | PR #7, [spec](spec-branding.md) |
-| 8c: bike gear tracker | Done | PR #11 (c47c037), [spec](spec-cycling-gear.md) |
-| 8b: indoor and outdoor running | Done (PR #102; hold Play to pick the activity, PR #103): activity selector, run recording, treadmill (FTMS), foot pods and Stryd, run workouts, pace tile; not yet checked on real hardware | [spec](spec-phase-8b-indoor-running.md) |
+| Branding | Done | PR #7, [spec](spec-branding.md) |
+| 8c: bike gear tracker | Done; the service reminder at ride start is not in the new app | PR #11 (c47c037), [spec](spec-cycling-gear.md) |
+| 8b: indoor and outdoor running | Done (PR #102; hold Play to pick the activity, PR #103): activity selector, run recording, treadmill (FTMS), foot pods and Stryd, pace tile; not yet checked on real hardware. Missing: a run workout library, a run editor and planning. A treadmill run in the new app records no climb from its incline | [spec](spec-phase-8b-indoor-running.md) |
 | 9c: Circle Live Beacon | Done (PR #104, coach mode PR #105); checked live outdoors on 2026-12-15, with the screen off still to check: encrypted live updates to one circle on the rider's relays, privacy zones, start trim and circle switches applied live; started from the Play hold menu, red badges on Play and the You pill while live; Live Now card on Feed; pin and notify per circle. Not yet: starting from a computer without the rider key | [spec](spec-live-beacon.md) |
 | Notifications and background work | Done (PRs #118–#120): notifications for circles (posts, comments, mentions, changed group rides), workouts, challenges and syncs, each switchable; every ride keeps running with the screen off (ride service); sync, circles, challenge evaluation and backups run by themselves, also with the app closed (periodic background check on Android). Not built: instant push without a server of our own (UnifiedPush or ntfy) | PRs #118–#120 |
 | Audit hardening | Done: CRIT-01–03, HIGH-01–10, MED-01–10, LOW-01–03 (security, storage, lifecycle, performance, strict TS and lint, multi-locale visual CI) | PRs #86–#101 (b8a512d–2edaaca) |
+| Encrypted backup | Done, also restores FTP, weight and theme; restore on another device still to check | PR #21, PR #161, [spec](spec-encrypted-backup.md) |
+| New app (Kotlin, Android and Linux) | On `main` since 2026-12-24; checks open | PRs #153–#165 |
+| Release 0.3.0 | Files and notes ready, not published on GitHub yet; the developer guide (PR #167) merges after it | PR #165 |
+| Tile editing by holding and dragging | Built, waiting for a phone test and merge | PR #168 |
+| Totals, rider profiles, coach view | Built, waiting for a phone test and merge | PR #169 |
+| COROS, Polar, Wahoo, Hammerhead, Health Connect | Built, waiting for a phone test and merge; not tried with real accounts | PR #170 |
+| Run workouts | Plan proposed, waiting for approval | |
+| Windows version of the new app | In progress since 2026-12-25 | |
 
 Next up, in order:
 
-1. Live beacon with the screen off (the ride service keeps the ride running; check the beacon keeps sending).
-2. Device checks for DJ (see the table): Tacx live session, phase 7 live sync, indoor running hardware, Android 15 status bar, launcher icon and splash, ACCESS_LOCAL_NETWORK on Android 17, hotspot pairing in airplane mode.
-3. Follow-ups without hardware: valid "invalid" values in exported .fit files (12c), phone-synced rides listed on the desktop Training screen (Phase 4), keeping the sync position when the same phone pairs again (Phase 3).
+1. Publish 0.3.0, then merge PR #167 and delete the merged branches.
+2. Test PRs #168, #169 and #170 on a phone and merge them.
+3. Run workouts: pace targets, steps by distance or time, a library, an editor, voice cues in pace, planning, and the treadmill climb fix.
+4. Windows version of the new app, side by side with 3.
+5. Checks on real hardware: phone, trainer, treadmill and foot pod, phone with computer, second rider, real accounts.
+
+Later, no order agreed: the service reminder at ride start; printing a QR code, a full-screen map for segments and the whole ride drawn faintly under a cropped segment; asking for the local network permission on Android 17 for a relay or file server on the rider's own network; starting a Live Beacon from a computer without the rider key; instant push without a server of our own.
 
 Where we are (updated 2026-12-05): local-first
 
