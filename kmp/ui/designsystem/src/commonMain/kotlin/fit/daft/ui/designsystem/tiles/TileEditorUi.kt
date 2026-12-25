@@ -496,8 +496,8 @@ private fun EditBar(editor: TileEditor, nameOf: @Composable (String) -> String, 
     }
 }
 
-/** A tile that can be added. [wide] ones take the whole width of the sheet. */
-data class TileOffer(val id: String, val group: String, val wide: Boolean = false, val height: Dp = 82.dp)
+/** A tile that can be added. [wide] ones take the whole width of the sheet; [named] ones don't show their own name. */
+data class TileOffer(val id: String, val group: String, val wide: Boolean = false, val height: Dp = 82.dp, val named: Boolean = false)
 
 @Composable
 private fun BoxScope.AddSheet(editor: TileEditor, offers: List<TileOffer>, nameOf: @Composable (String) -> String, onReset: () -> Unit, tile: TileContent) {
@@ -527,15 +527,21 @@ private fun BoxScope.AddSheet(editor: TileEditor, offers: List<TileOffer>, nameO
             val groups = remember(offers) { offers.map { it.group }.distinct() }
             var group by rememberSaveable { mutableStateOf<String?>(null) }
             if (groups.size > 1) TileChips(listOf<String?>(null) + groups, group, { group = it }, { if (it == null) daftString("training.topicAll") else daftString(it) })
-            LazyVerticalGrid(
+            // Every group starts at its top.
+            key(group) { LazyVerticalGrid(
                 GridCells.Fixed(2),
                 Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(offers.filter { group == null || it.group == group }, key = { it.id }, span = { GridItemSpan(if (it.wide) 2 else 1) }) { Offer(editor, it, nameOf(it.id), tile) }
-            }
+                items(offers.filter { group == null || it.group == group }, key = { it.id }, span = { GridItemSpan(if (it.wide) 2 else 1) }) {
+                    if (it.named) Column {
+                        Text(nameOf(it.id), Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                        Offer(editor, it, nameOf(it.id), tile)
+                    } else Offer(editor, it, nameOf(it.id), tile)
+                }
+            } }
         }
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -167,6 +168,12 @@ class TileEditTest {
         onNodeWithContentDescription("Add a tile").performClick()
         waitForIdle()
         shot("8-sheet")
+        onNodeWithText("Graphs & Map").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("Live chart").assertExists()
+        shot("8-sheet-graphs")
+        onNodeWithText("All").performScrollTo().performClick()
+        waitForIdle()
         onNodeWithContentDescription("Add Lap Power").performClick()
         waitForIdle()
         assertEquals("power-lap", ids().last())

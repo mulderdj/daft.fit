@@ -63,7 +63,7 @@ internal fun withTiles(screens: List<RideScreenConfig>, pages: List<List<GridTil
     screens.mapIndexed { i, s -> pages.getOrNull(i)?.let { p -> s.copy(tiles = p.map(GridTile::placement)) } ?: s }
 
 internal val RIDE_TILE_OFFERS = RideTileCatalog.TILES.map {
-    TileOffer(it.id, "tile.cat.${it.category}", wide = it.minW > RideTileCatalog.GRID_COLS / 3, height = if (it.minH > 1) 140.dp else 82.dp)
+    TileOffer(it.id, "tile.cat.${it.category}", wide = it.minW > RideTileCatalog.GRID_COLS / 3, height = if (it.minH > 1) 140.dp else 82.dp, named = it.isVisual)
 }
 
 @Composable
