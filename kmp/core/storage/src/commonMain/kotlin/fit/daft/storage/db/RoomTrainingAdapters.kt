@@ -2,6 +2,7 @@ package fit.daft.storage.db
 
 import fit.daft.training.history.Gear
 import fit.daft.training.history.KeyValueStore
+import fit.daft.training.history.SmallActivities
 import fit.daft.training.history.TrainingHistoryRepository
 import fit.daft.training.model.Bike
 import fit.daft.training.model.PlanEntry
@@ -20,6 +21,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+/** Ids of small activities the rider chose to show, with a space between. */
+private const val SHOWN_SMALL_KV_KEY = "feed:shownSmall"
+
 /**
  * Adapts [DaftStore] to `:core:training`'s [TrainingHistoryRepository] contract.
  */
@@ -31,8 +35,15 @@ class RoomTrainingHistoryRepository(
     override suspend fun ownSummaries(): List<RideSummary> =
         store.read(DaftStore.STORE_RIDE_SUMMARIES).mapNotNull(StoredRows::ride)
 
-    override suspend fun externalRides(): List<RideSummary> =
-        store.read(DaftStore.STORE_EXTERNAL_RIDES).mapNotNull(StoredRows::ride)
+    /** Small ones come hidden ([SmallActivities]), except those the rider chose to show. */
+    override suspend fun externalRides(): List<RideSummary> {
+        val shown = shownSmallIds()
+        return store.read(DaftStore.STORE_EXTERNAL_RIDES).mapNotNull(StoredRows::ride)
+            .map { if (SmallActivities.isSmall(it) && it.id !in shown) it.copy(hidden = true) else it }
+    }
+
+    private suspend fun shownSmallIds(): Set<String> =
+        store.kvGet(SHOWN_SMALL_KV_KEY)?.split(' ')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
 
     override suspend fun ignoredExternalIds(): Set<String> =
         store.read(DaftStore.STORE_IGNORED_EXTERNAL_IDS)
@@ -104,6 +115,10 @@ class RoomTrainingHistoryRepository(
         } else {
             store.remove(DaftStore.STORE_HIDDEN_RIDES, id)
         }
+        val shown = shownSmallIds()
+        val small = store.get(DaftStore.STORE_EXTERNAL_RIDES, id)?.let(StoredRows::ride)?.let(SmallActivities::isSmall) == true
+        val now = if (small && !hidden) shown + id else shown - id
+        if (now != shown) store.kvPut(SHOWN_SMALL_KV_KEY, now.joinToString(" "))
     }
 
     override suspend fun savePlanEntry(entry: PlanEntry) {

@@ -190,6 +190,17 @@ object StorageDatabaseSuite {
             repo.setRideHidden("sum-1", false)
             assertTrue(repo.hiddenRideIds().isEmpty())
 
+            // a small activity is hidden until the rider shows it, also after the next sync stores it again
+            val small = RideSummary(id = "healthconnect-1", day = "2026-04-11", source = "healthconnect", duration = 900.0, distance = 300.0)
+            suspend fun hidden() = repo.externalRides().first { it.id == small.id }.hidden
+            repo.saveExternalRide(small)
+            assertTrue(hidden())
+            repo.setRideHidden(small.id, false)
+            repo.saveExternalRide(small)
+            assertTrue(!hidden())
+            repo.setRideHidden(small.id, true)
+            assertTrue(hidden())
+
             kv.putString("auuki", """{"ftp":260}""")
             assertEquals("""{"ftp":260}""", kv.getString("auuki"))
             kv.remove("auuki")

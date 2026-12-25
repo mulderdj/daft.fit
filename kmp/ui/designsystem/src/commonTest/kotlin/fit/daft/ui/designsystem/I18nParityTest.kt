@@ -90,8 +90,8 @@ class I18nParityTest {
     }
 
     @Test
-    fun daftIconsContainsAll60MaterialAnd6BrandIcons() {
-        assertEquals(60, DaftIcons.allMaterialNames.size)
+    fun daftIconsContainsAll65MaterialAnd6BrandIcons() {
+        assertEquals(65, DaftIcons.allMaterialNames.size)
         assertEquals(6, DaftIcons.allBrandNames.size)
         for (name in DaftIcons.allMaterialNames) {
             assertNotNull(DaftIcons.byName(name), "Missing material icon: $name")
