@@ -148,6 +148,8 @@ data class SimpleWorkoutStep(
     val name: String? = null,
     val text: String? = null,
     val slope: Double? = null,
+    /** Metres, for a run's step by distance; [duration] is then an estimate. */
+    val distance: Double? = null,
     val messages: List<TextCue> = emptyList(),
 )
 

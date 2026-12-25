@@ -2,6 +2,8 @@ package fit.daft.training.fit
 
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
+import fit.daft.domain.model.ActivityKind
+import fit.daft.domain.workouts.secondsForDistance
 import fit.daft.fit.FitCodec
 import fit.daft.fit.FitValue
 import fit.daft.fit.doubleOrNull
@@ -24,6 +26,8 @@ object FitWorkout {
     const val RAMP_SLICE_S: Int = 10
     val ZONES: DoubleArray = doubleArrayOf(0.5, 0.65, 0.83, 0.98, 1.13, 1.35, 1.6)
     const val MAX_REPEATS: Int = 50
+    /** The middle of the running pace zones, as a share of threshold pace. */
+    private val RUN_ZONES: DoubleArray = doubleArrayOf(0.7, 0.82, 0.91, 0.97, 1.03, 1.1, 1.2)
 
     private fun Map<String, FitValue>.dbl(key: String): Double? = this.doubleOrNull(key)
     private fun Map<String, FitValue>.str(key: String): String? = this.stringOrNull(key)
@@ -52,19 +56,36 @@ object FitWorkout {
         }
     }
 
-    private fun stepInterval(st: Map<String, FitValue>, ftp: Double): SimpleWorkoutInterval {
+    /** A run's speed target (m/s times 1000) as a share of threshold pace. */
+    private fun targetSpeedOf(st: Map<String, FitValue>, pace: Double?): Pair<Double?, Double?> {
+        val zone = st.int("target_value")
+        if (zone != null && zone in 1..RUN_ZONES.size) return RUN_ZONES[zone - 1] to RUN_ZONES[zone - 1]
+        fun share(key: String): Double? = st.dbl(key)?.takeIf { it > 0.0 }
+            ?.let { jsRoundDecimals(it / 1000.0 / ActivityKind.speedForShare(1.0, pace), 3) }?.takeIf { it <= 5.0 }
+        val lo = share("custom_target_value_low")
+        val hi = share("custom_target_value_high")
+        // A pace is a range to stay in, not a ramp.
+        val mid = if (lo != null && hi != null) jsRoundDecimals((lo + hi) / 2.0, 3) else lo ?: hi
+        return mid to mid
+    }
+
+    private fun stepInterval(st: Map<String, FitValue>, ftp: Double, run: Boolean, pace: Double?): SimpleWorkoutInterval {
         val durType = st.str("duration_type")
+        val targets = if (run && st.str("target_type") == "speed") targetSpeedOf(st, pace) else targetPowerOf(st, ftp)
+        // Metres times 100. A run's step by distance keeps its metres.
+        val meters = if (run && durType == "distance") st.dbl("duration_value")?.div(100.0)?.takeIf { it > 0.0 } else null
         val duration = when (durType) {
             "time" -> jsRoundInt((st.dbl("duration_value") ?: 0.0) / 1000.0).let { if (it > 0) it else OPEN_S }
+            "distance" -> meters?.let { secondsForDistance(it, targets.first, pace).toInt() } ?: OPEN_S
             "open", "repeat_until_steps_cmplt" -> OPEN_S
             else -> jsRoundInt((st.dbl("duration_value") ?: 0.0) / 1000.0).let { if (it > 0) it else OPEN_S }
         }
         val name = st.str("wkt_step_name")?.trim()?.takeIf { it.isNotEmpty() }
-        val (lo, hi) = targetPowerOf(st, ftp)
+        val (lo, hi) = targets
         if (lo == null || hi == null) {
             return SimpleWorkoutInterval(
                 duration = duration.toDouble(),
-                steps = listOf(SimpleWorkoutStep(duration = duration.toDouble(), power = null, name = name)),
+                steps = listOf(SimpleWorkoutStep(duration = duration.toDouble(), power = null, distance = meters, name = name)),
                 name = name,
             )
         }
@@ -72,7 +93,7 @@ object FitWorkout {
             val p = jsRoundDecimals((lo + hi) / 2.0, 3)
             return SimpleWorkoutInterval(
                 duration = duration.toDouble(),
-                steps = listOf(SimpleWorkoutStep(duration = duration.toDouble(), power = p, name = name)),
+                steps = listOf(SimpleWorkoutStep(duration = duration.toDouble(), power = p, distance = meters, name = name)),
                 name = name,
             )
         }
@@ -84,6 +105,7 @@ object FitWorkout {
             SimpleWorkoutStep(
                 duration = sliceDur.toDouble(),
                 power = jsRoundDecimals(from + (to - from) * t, 3),
+                distance = meters?.let { it * sliceDur / duration },
                 ramp = true,
                 name = if (i == 0) name else null,
             )
@@ -98,7 +120,7 @@ object FitWorkout {
         )
     }
 
-    fun workoutFromFit(bytes: ByteArray, ftp: Double = 200.0, fallbackName: String = ""): SimpleWorkout? {
+    fun workoutFromFit(bytes: ByteArray, ftp: Double = 200.0, fallbackName: String = "", thresholdPaceSecPerKm: Double? = null): SimpleWorkout? {
         val decoded = try {
             FitCodec.decodeFit(bytes)
         } catch (_: Exception) {
@@ -112,6 +134,8 @@ object FitWorkout {
         if (steps.isEmpty()) return null
 
         val watts = if (ftp.isFinite() && ftp > 0.0) ftp else 200.0
+        val sport = workoutMeta?.str("sport")?.trim()?.takeIf { it.isNotEmpty() }
+        val run = ActivityKind.isRunSport(sport)
         val out = ArrayList<Pair<Int, SimpleWorkoutInterval>>()
         for (st in steps) {
             val durType = st.str("duration_type")
@@ -127,7 +151,7 @@ object FitWorkout {
                 }
                 continue
             }
-            out.add(idx to stepInterval(st, watts))
+            out.add(idx to stepInterval(st, watts, run, thresholdPaceSecPerKm))
         }
         if (out.isEmpty()) return null
 
@@ -135,7 +159,6 @@ object FitWorkout {
             ?: fallbackName.trim().takeIf { it.isNotEmpty() }
             ?: "Workout"
         val description = workoutMeta?.str("wkt_description")?.trim().orEmpty()
-        val sport = workoutMeta?.str("sport")?.trim()?.takeIf { it.isNotEmpty() }
 
         return SimpleWorkout(
             meta = SimpleWorkoutMeta(

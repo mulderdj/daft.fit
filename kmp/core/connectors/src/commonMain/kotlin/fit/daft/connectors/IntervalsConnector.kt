@@ -1,5 +1,9 @@
 package fit.daft.connectors
 
+import kotlin.math.abs
+import fit.daft.domain.workouts.secondsForDistance
+import fit.daft.domain.model.TextCue
+import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
 import fit.daft.storage.db.DaftStore
@@ -374,6 +378,7 @@ object IntervalsMappers {
             .replace("<", "&lt;")
             .replace(">", "&gt;")
             .replace("\"", "&quot;")
+        val run = ActivityKind.isRunSport(workout.meta.sport)
         val body = buildString {
             for (iv in workout.intervals) {
                 val steps = iv.steps.ifEmpty {
@@ -390,7 +395,8 @@ object IntervalsMappers {
                 }
                 for (st in steps) {
                     val dur = jsRoundInt(st.duration).coerceAtLeast(1)
-                    val cadAttr = st.cadence?.let { " Cadence=\"${jsRoundInt(it)}\"" }.orEmpty()
+                    val runAttrs = if (run) st.distance?.let { " Distance=\"${jsRoundInt(it)}\"" }.orEmpty() + st.slope?.let { " Slope=\"$it\"" }.orEmpty() else ""
+                    val cadAttr = st.cadence?.let { " Cadence=\"${jsRoundInt(it)}\"" }.orEmpty() + runAttrs
                     val p = st.power
                     if (st.powerStart != null && st.powerEnd != null) {
                         append("    <Ramp Duration=\"$dur\" PowerLow=\"${st.powerStart}\" PowerHigh=\"${st.powerEnd}\"$cadAttr/>\n")
@@ -416,6 +422,99 @@ object IntervalsMappers {
         }
     }
 
+    private const val RAMP_SLICE_S = 10.0
+
+    /** The middle of the running pace zones, as a share of threshold pace. */
+    private val RUN_ZONES = listOf(0.7, 0.82, 0.91, 0.97, 1.03, 1.1, 1.2)
+
+    /** One step of a run as intervals.icu writes it: `- 800mtr 107% Pace`. */
+    private fun runLine(seconds: Double, meters: Double?, from: Double?, to: Double?): String {
+        fun pct(share: Double) = "${jsRoundInt(share * 100.0)}%"
+        val length = if (meters != null) {
+            "${jsRoundInt(meters)}mtr"
+        } else {
+            val s = jsRoundInt(seconds).coerceAtLeast(1)
+            listOf(s / 3600 to "h", s % 3600 / 60 to "m", s % 60 to "s").filter { it.first > 0 }.joinToString("") { "${it.first}${it.second}" }
+        }
+        return when {
+            from == null || to == null || !(from > 0.0) || from > 5.0 -> "- $length"
+            jsRoundInt(from * 100.0) == jsRoundInt(to * 100.0) -> "- $length ${pct(from)} Pace"
+            else -> "- $length ramp ${pct(from)}-${pct(to)} Pace"
+        }
+    }
+
+    /**
+     * A run's steps in the text intervals.icu reads from an event's description. Its .zwo files have no
+     * distance and take a run's power for a pace of its own, so a run goes up as text.
+     */
+    fun runSteps(workout: SimpleWorkout): List<String> = workout.intervals.flatMap { iv ->
+        val steps = iv.steps
+        val first = steps.firstOrNull() ?: return@flatMap listOf(runLine(iv.duration ?: 0.0, null, iv.powerStart ?: iv.power, iv.powerEnd ?: iv.power))
+        fun from(s: SimpleWorkoutStep) = s.powerStart ?: s.power
+        fun to(s: SimpleWorkoutStep) = s.powerEnd ?: s.power
+        val a = from(first)
+        val b = to(steps.last())
+        val meters = steps.mapNotNull { it.distance }
+        val even = steps.size > 1 && a != null && b != null && (meters.isEmpty() || meters.size == steps.size) &&
+            steps.withIndex().all { (i, s) -> abs((s.power ?: return@all false) - (a + (b - a) * i / (steps.size - 1))) <= 0.011 }
+        if (steps.size == 1 || even) {
+            listOf(runLine(steps.sumOf { it.duration }, meters.sum().takeIf { it > 0.0 }, a, b))
+        } else {
+            steps.map { runLine(it.duration, it.distance, from(it), to(it)) }
+        }
+    }
+
+    /** A run planned on intervals.icu, from the steps of its `workout_doc`; null when it has none. */
+    fun parseRunDoc(doc: JsonObject?, id: String, name: String): SimpleWorkout? {
+        val threshold = num(doc?.get("threshold_pace"))?.takeIf { it > 0.0 }
+        fun share(value: Double?, units: String): Double? {
+            if (value == null || !(value > 0.0)) return null
+            val u = units.lowercase()
+            if (u == "%pace") return value / 100.0
+            if (u == "pace_zone") return RUN_ZONES.getOrNull(jsRoundInt(value) - 1)
+            // An absolute pace, in minutes or seconds per km or mile.
+            val meters = if ("km" in u) 1000.0 else if ("mi" in u) 1609.344 else return null
+            return threshold?.let { meters / (if (value < 30.0) value * 60.0 else value) / it }
+        }
+        val out = ArrayList<SimpleWorkoutInterval>()
+        fun add(steps: JsonArray?, depth: Int) {
+            for (el in steps.orEmpty()) {
+                val s = el as? JsonObject ?: continue
+                val inner = s["steps"] as? JsonArray
+                if (inner != null && depth < 3) {
+                    repeat((num(s["reps"])?.toInt() ?: 1).coerceIn(1, 50)) { if (out.size < 1000) add(inner, depth + 1) }
+                    continue
+                }
+                val pace = s["pace"] as? JsonObject
+                val units = str(pace?.get("units")).orEmpty()
+                val low = share(num(pace?.get("start")), units)
+                val high = share(num(pace?.get("end")), units)
+                val ramp = bool(s["ramp"]) == true && low != null && high != null
+                val steady = share(num(pace?.get("value")), units) ?: if (low != null && high != null) (low + high) / 2.0 else low ?: high
+                val meters = num(s["distance"])?.takeIf { it > 0.0 }
+                val mid = if (ramp) (low!! + high!!) / 2.0 else steady
+                val seconds = num(s["duration"])?.takeIf { it > 0.0 } ?: secondsForDistance(meters ?: continue, mid, threshold?.let { 1000.0 / it })
+                val n = if (ramp) (seconds / RAMP_SLICE_S).toInt().coerceAtLeast(2) else 1
+                out += SimpleWorkoutInterval(
+                    duration = seconds,
+                    ramp = ramp,
+                    steps = List(n) { i ->
+                        SimpleWorkoutStep(
+                            duration = seconds / n,
+                            power = if (ramp) jsRoundDecimals(low!! + (high!! - low) * i / (n - 1), 3) else steady ?: 0.0,
+                            distance = meters?.div(n),
+                            ramp = ramp,
+                            messages = str(s["text"])?.takeIf { i == 0 && it.isNotBlank() }?.let { listOf(TextCue(0.0, it)) }.orEmpty(),
+                        )
+                    },
+                )
+            }
+        }
+        add(doc?.get("steps") as? JsonArray, 0)
+        if (out.isEmpty()) return null
+        return SimpleWorkout(id = id, meta = SimpleWorkoutMeta(name = name, description = str(doc?.get("description")).orEmpty(), sport = "run"), intervals = out)
+    }
+
     /** Lightweight ZWO parser for intervals.icu `file_contents` / `workout_file_base64`. */
     fun parseZwoLite(xml: String, id: String, fallbackName: String = "Workout"): SimpleWorkout? {
         val nameMatch = Regex("""<name>([^<]*)</name>""", RegexOption.IGNORE_CASE).find(xml)
@@ -424,12 +523,15 @@ object IntervalsMappers {
         val desc = descMatch?.groupValues?.get(1)?.trim().orEmpty()
         val tagRe = Regex("""<(SteadyState|Warmup|Cooldown|Ramp|FreeRide)\b([^>]*)/?>""", RegexOption.IGNORE_CASE)
         val attrRe = Regex("""([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"([^"]*)"""")
+        val run = ActivityKind.isRunSport(Regex("""<sportType>([^<]*)</sportType>""", RegexOption.IGNORE_CASE).find(xml)?.groupValues?.get(1))
         val intervals = ArrayList<SimpleWorkoutInterval>()
         for (m in tagRe.findAll(xml)) {
             val tag = m.groupValues[1].lowercase()
             val attrs = attrRe.findAll(m.groupValues[2]).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
             val dur = attrs["duration"]?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: continue
             val cad = attrs["cadence"]?.toDoubleOrNull()
+            val meters = if (run) attrs["distance"]?.toDoubleOrNull()?.takeIf { it > 0.0 } else null
+            val slope = if (run) attrs["slope"]?.toDoubleOrNull() else null
             when (tag) {
                 "warmup", "cooldown", "ramp" -> {
                     val low = attrs["powerlow"]?.toDoubleOrNull() ?: 0.5
@@ -447,7 +549,7 @@ object IntervalsMappers {
                     val p = attrs["power"]?.toDoubleOrNull() ?: 0.65
                     intervals += SimpleWorkoutInterval(
                         duration = dur,
-                        steps = listOf(SimpleWorkoutStep(duration = dur, power = p, cadence = cad)),
+                        steps = listOf(SimpleWorkoutStep(duration = dur, power = p, cadence = cad, slope = slope, distance = meters)),
                         power = p,
                         cadence = cad,
                     )
@@ -455,7 +557,7 @@ object IntervalsMappers {
                 "freeride" -> {
                     intervals += SimpleWorkoutInterval(
                         duration = dur,
-                        steps = listOf(SimpleWorkoutStep(duration = dur, power = 0.0, cadence = cad)),
+                        steps = listOf(SimpleWorkoutStep(duration = dur, power = 0.0, cadence = cad, slope = slope, distance = meters)),
                         power = 0.0,
                         cadence = cad,
                     )
@@ -465,7 +567,7 @@ object IntervalsMappers {
         if (intervals.isEmpty()) return null
         return SimpleWorkout(
             id = id,
-            meta = SimpleWorkoutMeta(name = name, description = desc),
+            meta = SimpleWorkoutMeta(name = name, description = desc, sport = if (run) "run" else null),
             intervals = intervals,
         )
     }
@@ -490,9 +592,16 @@ object IntervalsMappers {
             put("type", type)
             put("name", name)
             put("start_date_local", "${day}T00:00:00")
+            val desc = workout?.meta?.description
+            if (type == "Run" && workout != null) {
+                // A line of the description that looks like a step would be read as one.
+                val about = desc.orEmpty().lines().joinToString(" ") { it.trim().trimStart('-', ' ') }.trim()
+                put("description", listOf(about, runSteps(workout).joinToString("\n")).filter { it.isNotEmpty() }.joinToString("\n\n"))
+                if (pairedActivityId != null) put("paired_activity_id", pairedActivityId)
+                return@buildJsonObject
+            }
             put("filename", "$safeFile.zwo")
             if (zwo != null) put("file_contents", zwo)
-            val desc = workout?.meta?.description
             if (!desc.isNullOrBlank()) put("description", desc)
             if (pairedActivityId != null) put("paired_activity_id", pairedActivityId)
         }
@@ -1158,10 +1267,14 @@ class IntervalsConnector(
         val existingWorkout = existing?.let { decodeWorkout(it) }
         val name = IntervalsMappers.str(ev["name"]) ?: existingWorkout?.meta?.name ?: IntervalsMappers.str(existing?.get("name")) ?: "Workout"
         val workoutId = existingWorkout?.id ?: "icu-ev-$evId"
-        val workout = (zwoText?.let { IntervalsMappers.parseZwoLite(it, id = workoutId, fallbackName = name) } ?: existingWorkout ?: SimpleWorkout(
+        val isRun = IntervalsMappers.str(ev["type"])?.contains("run", ignoreCase = true) == true
+        val runDoc = if (isRun) IntervalsMappers.parseRunDoc(ev["workout_doc"] as? JsonObject, id = workoutId, name = name) else null
+        // The same steps come back without inclines and cues: then the workout here is the better one.
+        val unchanged = runDoc != null && existingWorkout != null && IntervalsMappers.runSteps(runDoc) == IntervalsMappers.runSteps(existingWorkout)
+        val workout = ((if (unchanged) existingWorkout else runDoc) ?: zwoText?.let { IntervalsMappers.parseZwoLite(it, id = workoutId, fallbackName = name) } ?: existingWorkout ?: SimpleWorkout(
             id = workoutId,
             meta = SimpleWorkoutMeta(name = name),
-        )).let { w -> w.copy(id = workoutId, meta = w.meta.copy(name = name)) }
+        )).let { w -> w.copy(id = workoutId, meta = w.meta.copy(name = name, sport = if (isRun) "run" else w.meta.sport)) }
         val remoteMs = IntervalsMappers.str(ev["updated"])?.let {
             runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull()
         } ?: now()
@@ -1181,7 +1294,9 @@ class IntervalsConnector(
         val base = json.encodeToJsonElement(PlanEntry.serializer(), entry).jsonObject
         val extras = buildJsonObject {
             put("name", name)
-            if (zwoText != null) put("zwo", zwoText)
+            // For a run the file is made from the workout again: theirs has no distances.
+            val file = if (isRun) IntervalsMappers.writeZwoLite(workout) ?: zwoText else zwoText
+            if (file != null) put("zwo", file)
             put("externalId", IntervalsMappers.str(ev["external_id"]) ?: IntervalsMappers.str(existing?.get("externalId")) ?: IntervalsMappers.localPlanExternalId(entry.id))
             put("intervalsEventId", evId)
             IntervalsMappers.str(ev["updated"])?.let { put("intervalsUpdated", it) }

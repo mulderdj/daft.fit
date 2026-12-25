@@ -12,6 +12,7 @@ import fit.daft.domain.model.WorkoutStep
 import kotlin.math.floor
 import kotlin.math.max
 
+/** One second of a test. [power] is in watts; in a run test it is the speed, in m/s. */
 data class TestLogEntry(val i: Int, val s: Int, val power: Double?)
 
 data class TestEffort(val i: Int, val s: Int, val effort: String, val duration: Double)
@@ -31,6 +32,8 @@ data class TestResultValues(
     val sprints: Int? = null,
     val peakWkg: Double? = null,
     val best5Wkg: Double? = null,
+    /** Seconds per km: the running threshold pace a run test came to. */
+    val pace: Int? = null,
 )
 
 data class TestResult(
@@ -47,12 +50,14 @@ enum class TestTickAction { LAP }
  */
 object FitnessTests {
     const val COVER: Double = 0.9
+    const val RUN_TEST: String = "run30"
     val TEST_IDS: Map<String, String> = mapOf(
         "3-12" to "builtin-test-3-12",
         "ramp" to "builtin-test-ramp",
         "20min" to "builtin-test-20min",
         "2x8" to "builtin-test-2x8",
         "sprint" to "builtin-test-sprint",
+        RUN_TEST to "builtin-test-run30",
     )
 
     private fun fmt(seconds: Int): String =
@@ -188,6 +193,45 @@ object FitnessTests {
         },
     )
 
+    /**
+     * 30 minutes alone at the best even pace: its average is close to the pace held for an hour in a race.
+     * The effort has no speed target, so the runner sets the belt.
+     */
+    fun runThreshold(say: Words = EnglishWords): Workout {
+        fun easy(duration: Double, share: Double, start: String, end: String? = null) =
+            single(WorkoutStep(duration = duration, power = share, messages = cues(duration, start, end)))
+        val out = buildWorkout(
+            test = RUN_TEST,
+            name = "30 min Run Test",
+            sub = "Threshold pace",
+            desc = "A warm-up with 3 short pick-ups, then 30 minutes at the best even pace you can hold alone. Your threshold pace is the average of the 30 minutes.",
+            intervals = buildList {
+                add(easy(600.0, 0.72, say("test.warmup", mapOf("d" to fmt(600))), say("test.warmupEnds", emptyMap())))
+                for (n in 1..3) {
+                    add(easy(20.0, 1.1, say("kmp.test.pickup", mapOf("n" to n))))
+                    add(easy(60.0, 0.68, say("test.easy", mapOf("d" to fmt(60)))))
+                }
+                add(easy(120.0, 0.68, say("test.easy", mapOf("d" to fmt(120))), say("test.next", mapOf("what" to say("kmp.test.allOut30", emptyMap())))))
+                add(
+                    single(
+                        WorkoutStep(
+                            duration = 1800.0,
+                            slope = 1.0,
+                            effort = "run30",
+                            messages = listOf(
+                                TextCue(0.0, say("kmp.test.run30", emptyMap())),
+                                TextCue(900.0, say("kmp.test.half", emptyMap())),
+                                TextCue(1790.0, say("test.tenLeftAll", emptyMap())),
+                            ),
+                        ),
+                    ),
+                )
+                add(easy(600.0, 0.65, say("test.cooldown", mapOf("d" to fmt(600)))))
+            },
+        )
+        return out.copy(meta = out.meta.copy(sportType = "run"))
+    }
+
     fun protocols(say: Words = EnglishWords): List<Workout> = listOf(threeTwelve(say), ramp(say), twentyMin(say), twoEight(say), sprint(say))
 
     fun protocol(test: String, say: Words = EnglishWords): Workout? = when (test) {
@@ -196,6 +240,7 @@ object FitnessTests {
         "20min" -> twentyMin(say)
         "2x8" -> twoEight(say)
         "sprint" -> sprint(say)
+        RUN_TEST -> runThreshold(say)
         else -> null
     }
 
@@ -311,6 +356,16 @@ object FitnessTests {
         return TestResult(true, TestResultValues(peak = peak, best5 = best5, sprints = usable.size, peakWkg = peakWkg, best5Wkg = best5Wkg))
     }
 
+    private fun runTest(log: List<TestLogEntry>, workout: Workout, say: Words): TestResult {
+        val effort = efforts(workout).first()
+        val entries = log.filter { it.i == effort.i && it.s == effort.s }
+        if (entries.isEmpty()) return TestResult(false, reason = say("kmp.test.runBefore", emptyMap()))
+        if (entries.size < effort.duration * COVER) return TestResult(false, reason = say("kmp.test.runDuring", emptyMap()))
+        val moving = entries.mapNotNull { e -> e.power?.takeIf { hasPower(it) } }
+        if (moving.size < effort.duration * COVER) return TestResult(false, reason = say("kmp.test.noSpeed", emptyMap()))
+        return TestResult(true, TestResultValues(pace = jsRoundInt(1000.0 / entries.map { e -> e.power?.takeIf { hasPower(it) } ?: 0.0 }.average())))
+    }
+
     fun testResult(test: String, log: List<TestLogEntry>, workout: Workout, weight: Double? = null, say: Words = EnglishWords): TestResult {
         if (log.isEmpty()) return TestResult(false, reason = say("testr.beforeStart", emptyMap()))
         return when (test) {
@@ -319,6 +374,7 @@ object FitnessTests {
             "20min" -> ftpTest(listOf("p20"), 0.95, log, workout, say)
             "2x8" -> ftpTest(listOf("p8a", "p8b"), 0.90, log, workout, say)
             "sprint" -> sprintTest(log, workout, weight, say)
+            RUN_TEST -> runTest(log, workout, say)
             else -> TestResult(false, reason = say("testr.notTest", emptyMap()))
         }
     }

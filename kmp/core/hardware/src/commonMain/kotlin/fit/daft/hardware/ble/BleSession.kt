@@ -123,6 +123,13 @@ class BleSession(
         private set
     private var released: Boolean = false
 
+    /** The belt has moved for [BELT_SETTLE_MS]: only then may a workout set its speed. The app never starts a belt. */
+    private var beltReady = false
+    private var beltJob: Job? = null
+
+    /** The run is paused: the belt keeps the speed the runner gave it. */
+    private var beltHeld = false
+
     val connectedDeviceId: String? get() = deviceId
     val connectedDeviceName: String? get() = deviceName
     val isTreadmillMode: Boolean get() = isTreadmill
@@ -236,8 +243,30 @@ class BleSession(
         }
     }
 
+    /** Holds the workout's speeds back while the run is paused, and gives the current one again after it. */
+    fun holdTreadmill(held: Boolean) {
+        if (beltHeld == held) return
+        beltHeld = held
+        if (!held && isTreadmill) scope.launch { applyCurrentControlTarget() }
+    }
+
+    private fun onBeltSpeed(mps: Double) {
+        if (mps < BELT_MOVES_MPS) {
+            beltJob?.cancel()
+            beltJob = null
+            beltReady = false
+        } else if (beltJob == null) {
+            beltJob = scope.launch {
+                delay(BELT_SETTLE_MS)
+                beltReady = true
+                applyCurrentControlTarget()
+            }
+        }
+    }
+
     suspend fun onRideStopped(): Boolean {
         released = true
+        if (isTreadmill) speedTarget = 0.0
         return releaseTrainer()
     }
 
@@ -263,7 +292,7 @@ class BleSession(
         val ch = control ?: return false
         if (!canControlTrainer()) return false
         if (isTreadmill) {
-            if (released || !(speedTarget > 0.0)) return false
+            if (released || beltHeld || !beltReady || !(speedTarget > 0.0)) return false
             ch.target(
                 TrainerControl.Command(
                     bytes = FtmsCodec.encodeTargetSpeed(speedTarget, supportedSpeedRange),
@@ -389,6 +418,9 @@ class BleSession(
         var hasFtmsTelemetry = false
         var hasCpsTelemetry = false
         isTreadmill = false
+        beltJob?.cancel()
+        beltJob = null
+        beltReady = false
         val found = ArrayList<String>()
 
         // 1. FTMS (0x1826)
@@ -419,7 +451,10 @@ class BleSession(
                 }
                 observeChar(conn, BleUuids.Services.fitnessMachine, BleUuids.Characteristics.treadmillData) { raw ->
                     val d = FtmsCodec.decodeTreadmillData(raw)
-                    d.speed?.let(::emitSpeed)
+                    d.speed?.let {
+                        onBeltSpeed(it)
+                        emitSpeed(it)
+                    }
                     d.inclination?.let { emitMetric("incline", it) }
                     d.power?.let { emitPower(it.toDouble()) }
                     d.heartRate?.takeIf { it > 0 }?.let { emitHeartRate(it) }
@@ -784,5 +819,8 @@ class BleSession(
         const val LOST_AFTER_MS: Long = 3000L
         const val GOODBYE_MS: Long = 1500L
         const val REGAIN_PAUSE_MS: Long = 5000L
+        const val BELT_SETTLE_MS: Long = 5000L
+        /** Slower than this (0.36 km/h) the belt stands still. */
+        const val BELT_MOVES_MPS: Double = 0.1
     }
 }

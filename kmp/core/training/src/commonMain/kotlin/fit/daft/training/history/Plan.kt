@@ -1,5 +1,6 @@
 package fit.daft.training.history
 
+import fit.daft.domain.model.ActivityKind
 import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
 import fit.daft.training.model.SimpleWorkout
@@ -40,6 +41,8 @@ object Plan {
                                 cadence = s.cadence,
                                 ramp = s.ramp,
                                 name = s.name,
+                                slope = s.slope,
+                                distance = s.distance,
                             ),
                         )
                     }
@@ -83,9 +86,15 @@ object Plan {
         return if (entry.day < today) "missed" else "planned"
     }
 
+    /** A run doesn't do a planned ride, nor a ride a planned run. Without a sport on the workout, anything may. */
+    private fun sameSport(entry: PlanEntry, summary: RideSummary): Boolean {
+        val sport = entry.workout?.meta?.sport?.takeIf { it.isNotBlank() } ?: return true
+        return ActivityKind.isRunSport(sport) == summary.sport.contains("run", ignoreCase = true)
+    }
+
     fun matchRide(summary: RideSummary, entries: List<PlanEntry>): PlanEntry? {
         if (summary.hidden) return null
-        val open = entries.filter { !it.deleted && !Season.isGoalEvent(it) && it.rideId.isNullOrEmpty() && it.day == summary.day }
+        val open = entries.filter { !it.deleted && !Season.isGoalEvent(it) && it.rideId.isNullOrEmpty() && it.day == summary.day && sameSport(it, summary) }
         if (open.isEmpty()) return null
         if (summary.workoutId != null) {
             val byId = open.firstOrNull { it.workout?.id == summary.workoutId }
