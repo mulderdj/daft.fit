@@ -20,6 +20,7 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.jna.platform)
 
     implementation(project(":core:domain"))
     implementation(project(":core:fit"))
@@ -92,6 +93,11 @@ compose.desktop {
                 menuGroup = "DAFT.fit"
                 upgradeUuid = "6f1d1c52-6d0b-4f7e-9a51-7d6a3c2b9e10"
                 perUserInstall = true
+                iconFile.set(layout.projectDirectory.file("packaging/windows/DAFT.fit.ico"))
+                menu = true
+                shortcut = true
+                dirChooser = true
+                // daftfit:// links: registered by the app itself when it starts (DesktopLinks).
                 fileAssociation("application/vnd.ant.fit", "fit", "FIT activity")
                 fileAssociation("application/gpx+xml", "gpx", "GPX track")
                 fileAssociation("application/vnd.garmin.tcx+xml", "tcx", "TCX activity")
@@ -162,10 +168,13 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
     doLast {
         val image = destinationDir.get().asFile
-        val launcher = image.resolve("bin/java")
+        val windows = org.gradle.internal.os.OperatingSystem.current().isWindows
+        val java = if (windows) "bin/java.exe" else "bin/java"
+        val archive = if (windows) "bin/server/classes.jsa" else "lib/server/classes.jsa"
+        val launcher = image.resolve(java)
         val borrowed = !launcher.exists()
         if (borrowed) {
-            File(javaHome.get()).resolve("bin/java").copyTo(launcher)
+            File(javaHome.get()).resolve(java).copyTo(launcher)
             launcher.setExecutable(true)
         }
         try {
@@ -173,7 +182,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
                 .redirectErrorStream(true)
                 .start()
             val output = dump.inputStream.bufferedReader().readText()
-            check(dump.waitFor() == 0 && image.resolve("lib/server/classes.jsa").isFile) {
+            check(dump.waitFor() == 0 && image.resolve(archive).isFile) {
                 "CDS archive dump failed:\n$output"
             }
         } finally {

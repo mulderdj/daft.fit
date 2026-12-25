@@ -94,9 +94,16 @@ class DesktopStorageTest {
 
     @Test
     fun desktopSealersDegradeCleanlyWhenHeadless() = runTest {
-        // Windows DPAPI must report unavailable on Linux
+        // Windows DPAPI seals on Windows, and must report unavailable elsewhere
         val dpapi = WindowsDpapiSealer()
-        assertFalse(dpapi.isAvailable())
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            assertTrue(dpapi.isAvailable())
+            val sealed = dpapi.seal("clé secrète")
+            assertFalse("secr" in Base64.Default.decode(sealed).decodeToString())
+            assertEquals("clé secrète", dpapi.open(sealed))
+        } else {
+            assertFalse(dpapi.isAvailable())
+        }
 
         // Linux Secret Service must never crash or fall back to plaintext when no bus/daemon exists
         val ss = LinuxSecretServiceSealer()

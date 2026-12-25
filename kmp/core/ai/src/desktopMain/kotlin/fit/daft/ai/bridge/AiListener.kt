@@ -95,14 +95,19 @@ internal class PipeListener(override val address: String = newName()) : AiListen
     }
 
     override fun accept(): AiConnection {
-        val pipe = next
-        val connected = win.ConnectNamedPipe(pipe, null) || win.GetLastError() == WinError.ERROR_PIPE_CONNECTED
-        if (closed || !connected) {
+        while (true) {
+            val pipe = next
+            val error = if (win.ConnectNamedPipe(pipe, null)) WinError.ERROR_SUCCESS else win.GetLastError()
+            // An app that connected and left before we looked: on to the next one.
+            val left = error == WinError.ERROR_NO_DATA
+            if (closed || (error != WinError.ERROR_SUCCESS && error != WinError.ERROR_PIPE_CONNECTED && !left)) {
+                win.CloseHandle(pipe)
+                throw IOException("closed ($error)")
+            }
+            next = instance(first = false)
+            if (!left) return PipeConnection(pipe)
             win.CloseHandle(pipe)
-            throw IOException("closed")
         }
-        next = instance(first = false)
-        return PipeConnection(pipe)
     }
 
     override fun close() {
