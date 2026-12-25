@@ -6,6 +6,7 @@ import fit.daft.ui.designsystem.DaftWindowSizeClass
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import fit.daft.ui.designsystem.tiles.GridTile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -121,6 +122,20 @@ class ProgressLayoutStore(private val kv: KeyValueStore) {
         fun gridColumns(widthDp: Float, sizeClass: DaftWindowSizeClass): Int =
             if (sizeClass != DaftWindowSizeClass.EXPANDED || widthDp >= 1080) 12 else if (widthDp >= 720) 8 else 4
 
+        /** The width that is [w] of [cols] columns wide; [now] when that is as wide. */
+        internal fun sizeFor(w: Int, now: String, sizeClass: DaftWindowSizeClass, cols: Int): String {
+            fun wide(size: String) = minOf(columns(size, sizeClass), cols)
+            return if (wide(now) == w) now else SIZES.lastOrNull { wide(it) == w } ?: now
+        }
+
+        /** [cards] after an edit: those that were [offered] now show as in [tiles], the rest stays where it was. */
+        internal fun arranged(cards: List<CardPlacement>, tiles: List<GridTile>, sizeClass: DaftWindowSizeClass, cols: Int, offered: (CardPlacement) -> Boolean): List<CardPlacement> {
+            val byId = cards.associateBy { it.id }
+            val next = ArrayDeque(tiles.mapNotNull { t -> byId[t.id]?.let { it.copy(size = sizeFor(t.w, it.size, sizeClass, cols), hidden = false) } })
+            val shown = next.map { it.id }.toSet()
+            return cards.map { c -> if (c.id in shown) next.removeFirst() else if (offered(c)) c.copy(hidden = true) else c }
+        }
+
         /** The cards in rows of [cols] columns, each with the columns it takes; a later card fills a gap it fits in, as on the web. */
         fun rows(cards: List<CardPlacement>, sizeClass: DaftWindowSizeClass, cols: Int): List<List<Pair<CardPlacement, Int>>> {
             val out = ArrayList<MutableList<Pair<CardPlacement, Int>>>()
@@ -131,41 +146,5 @@ class ProgressLayoutStore(private val kv: KeyValueStore) {
             }
             return out
         }
-    }
-}
-
-/** An edit of one layout, with undo and redo. */
-internal data class LayoutDraft(
-    val now: List<CardPlacement>,
-    private val past: List<List<CardPlacement>> = emptyList(),
-    private val future: List<List<CardPlacement>> = emptyList(),
-) {
-    val canUndo get() = past.isNotEmpty()
-    val canRedo get() = future.isNotEmpty()
-
-    fun to(next: List<CardPlacement>) = if (next == now) this else LayoutDraft(next, (past + listOf(now)).takeLast(40))
-    fun undo() = if (canUndo) LayoutDraft(past.last(), past.dropLast(1), future + listOf(now)) else this
-    fun redo() = if (canRedo) LayoutDraft(future.last(), past + listOf(now), future.dropLast(1)) else this
-
-    fun size(id: String, size: String) = to(now.map { if (it.id == id) it.copy(size = size) else it })
-    fun hide(id: String) = to(now.map { if (it.id == id) it.copy(hidden = true) else it })
-
-    /** A card comes back at the end of what shows. */
-    fun add(id: String) = now.firstOrNull { it.id == id }?.let { c -> to(now - c + c.copy(hidden = false)) } ?: this
-
-    /** Puts [id] at the place of [target], both among the cards that show. */
-    fun move(id: String, target: String): LayoutDraft {
-        val card = now.firstOrNull { it.id == id } ?: return this
-        val from = now.indexOf(card)
-        val at = now.indexOfFirst { it.id == target }
-        if (at < 0 || at == from) return this
-        return to(now.toMutableList().apply { add(at, removeAt(from)) })
-    }
-
-    /** One place up ([by] = -1) or down (1) among the cards that show. */
-    fun step(id: String, by: Int): LayoutDraft {
-        val shown = now.filterNot { it.hidden }
-        val target = shown.getOrNull(shown.indexOfFirst { it.id == id } + by) ?: return this
-        return move(id, target.id)
     }
 }

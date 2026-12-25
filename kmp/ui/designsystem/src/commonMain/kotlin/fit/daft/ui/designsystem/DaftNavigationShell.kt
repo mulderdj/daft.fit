@@ -91,6 +91,8 @@ fun DaftNavigationShell(
     pinnedBottom: List<DaftNavDestination> = emptyList(),
     /** Full screen: the page alone, without the bar or rail. */
     hideNavigation: Boolean = false,
+    /** A phone page with a bar of its own in the place of the tab bar (Edit layout). */
+    hideBottomBar: Boolean = false,
     /** Between the page and the bottom edge or bar. */
     belowContent: @Composable () -> Unit = {},
     content: @Composable (DaftWindowSizeClass) -> Unit,
@@ -104,12 +106,13 @@ fun DaftNavigationShell(
             DaftWindowSizeClass.COMPACT -> {
                 Column(modifier = Modifier.fillMaxSize()) {
                     // The bar (or its page, in full screen) deals with the bottom inset.
-                    val below = if (hideNavigation) Modifier else Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    val noBar = hideNavigation || hideBottomBar
+                    val below = if (noBar) Modifier else Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                     Box(modifier = Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).then(below)) {
                         content(sizeClass)
                     }
                     belowContent()
-                    if (!hideNavigation) CompactBottomBar(
+                    if (!noBar) CompactBottomBar(
                         destinations = destinations,
                         selectedId = selectedId,
                         onSelect = onSelect,

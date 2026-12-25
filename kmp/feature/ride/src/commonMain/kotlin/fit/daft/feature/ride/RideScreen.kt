@@ -57,11 +57,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import fit.daft.ui.designsystem.daftFocusRing
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -90,6 +88,10 @@ import fit.daft.ui.designsystem.DaftMetricTile
 import fit.daft.ui.designsystem.DaftNumericStyles
 import fit.daft.ui.designsystem.DaftSegmentedControl
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.tiles.DaftTileEditorHost
+import fit.daft.ui.designsystem.tiles.DaftTileGrid
+import fit.daft.ui.designsystem.tiles.TileContent
+import fit.daft.ui.designsystem.tiles.tileArea
 import fit.daft.ui.designsystem.tone
 import fit.daft.ui.designsystem.daftPageInsets
 import fit.daft.ui.designsystem.DaftWindowSizeClass
@@ -130,6 +132,23 @@ fun RideScreen(
     val safeIndex = state.selectedScreenIndex.coerceIn(0, screens.lastIndex)
     val activeScreen = screens[safeIndex]
     val pager = rememberPagerState(initialPage = safeIndex) { screens.size }
+    val canEdit = layoutActions != null && state.watchStatus !in RIDING
+    val editing = canEdit && state.showLayoutEditor
+    LaunchedEffect(editing) { if (!editing && state.showLayoutEditor) onIntent(RideIntent.ToggleLayoutEditor(false)) }
+    val run = state.activityKind.isRun
+    val editor = remember(windowSizeClass, run) { rideTileEditor(windowSizeClass) }
+    editor.update(
+        pages = remember(screens, windowSizeClass) { screens.map { s -> s.tiles.map { it.onGrid(windowSizeClass) } } },
+        page = safeIndex,
+        enabled = canEdit,
+        editing = editing,
+        onStart = { onIntent(RideIntent.ToggleLayoutEditor(true)) },
+        onStop = { onIntent(RideIntent.ToggleLayoutEditor(false)) },
+        onSave = { layoutActions?.save(withTiles(screens, it)) },
+        onPage = { onIntent(RideIntent.SelectScreen(it)) },
+        copy = { screens },
+        restore = { old -> layoutActions?.save((old as List<*>).filterIsInstance<RideScreenConfig>()) },
+    )
     LaunchedEffect(safeIndex, screens.size) {
         if (pager.currentPage != safeIndex) pager.animateScrollToPage(safeIndex)
     }
@@ -137,58 +156,29 @@ fun RideScreen(
         snapshotFlow { pager.settledPage }.drop(1).collect { onIntent(RideIntent.SelectScreen(it)) }
     }
 
-    // 12-column packed tile grid
-    val tileGrid: @Composable (RideScreenConfig, Modifier) -> Unit = { shownScreen, gridModifier ->
-            Column(
-                modifier = gridModifier
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(spacing.s2),
-            ) {
-                if (shownScreen.tiles.isEmpty()) {
-                    Text(daftString("ride.emptyScreen"), style = MaterialTheme.typography.bodyMedium, color = colors.muted, modifier = Modifier.padding(spacing.s4))
-                }
-                val rows = packIntoRows(shownScreen.tiles, windowSizeClass)
-                // Tiles grow with the text size chosen on the device, so the numbers aren't cut off.
-                val textScale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
-                for (rowTiles in rows) {
-                    val maxRows = rowTiles.maxOf { RideTileCatalog.effectiveRows(it, windowSizeClass) }
-                    val baseUnit: Dp = when (windowSizeClass) {
-                        DaftWindowSizeClass.COMPACT -> 82.dp
-                        DaftWindowSizeClass.MEDIUM -> 74.dp
-                        DaftWindowSizeClass.EXPANDED -> 88.dp
-                    }
-                    val rowHeight = baseUnit * textScale * maxRows + spacing.s2 * (maxRows - 1).coerceAtLeast(0)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(rowHeight),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                    ) {
-                        for (placement in rowTiles) {
-                            val cols = RideTileCatalog.effectiveCols(placement, windowSizeClass)
-                            RideTileView(
-                                placement = placement,
-                                state = state,
-                                onIntent = onIntent,
-                                rows = RideTileCatalog.effectiveRows(placement, windowSizeClass),
-                                preferNativeMap = preferNativeMap,
-                                modifier = Modifier
-                                    .weight(cols.toFloat())
-                                    .fillMaxSize(),
-                            )
-                        }
-                    }
-                }
-                // The controls float over the tiles: the last one can be scrolled clear of them.
-                Spacer(Modifier.height(CONTROLS_CLEARANCE))
-            }
-
-    }
+    // Tiles grow with the text size chosen on the device, so the numbers aren't cut off.
+    val textScale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
+    val rowHeight: Dp = when (windowSizeClass) {
+        DaftWindowSizeClass.COMPACT -> 82.dp
+        DaftWindowSizeClass.MEDIUM -> 74.dp
+        DaftWindowSizeClass.EXPANDED -> 88.dp
+    } * textScale
+    fun tile(nativeMap: Boolean): TileContent = { t, m -> RideTileView(t.placement(), state, onIntent, rows = t.h, preferNativeMap = nativeMap, modifier = m) }
 
     val waker = remember { RideControlsWaker() }
     LaunchedEffect(state.watchStatus) { onIntent(RideIntent.RefreshBeaconChoices) }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(colors.bg).wakesRideControls(waker).daftPageInsets()) {
+    DaftTileEditorHost(
+        editor = editor,
+        offers = RIDE_TILE_OFFERS,
+        nameOf = { rideTileName(it) },
+        pageName = { i -> screens.getOrNull(i)?.let { screenLabel(it, i) }.orEmpty() },
+        onReset = { layoutActions?.reset() },
+        modifier = modifier,
+        // A map that is in the hand or in the sheet is a drawing.
+        tile = tile(nativeMap = false),
+    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.bg).wakesRideControls(waker).daftPageInsets()) {
     // Phone landscape (e.g. 844x390): the header collapses to one line.
     val landscape = maxHeight < 480.dp && maxWidth > maxHeight
     Column(
@@ -198,7 +188,14 @@ fun RideScreen(
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
         // Header bar: embedded sensor-pill slot, outdoor/beacon/layout controls
-        RideHeaderBar(
+        if (editing && layoutActions != null) RideEditHeader(
+            editor = editor,
+            screens = screens,
+            index = safeIndex,
+            actions = layoutActions,
+            oneLine = landscape || windowSizeClass != DaftWindowSizeClass.COMPACT,
+            onSelectScreen = { onIntent(RideIntent.SelectScreen(it)) },
+        ) else RideHeaderBar(
             screens = screens,
             selectedIndex = safeIndex,
             state = state,
@@ -206,13 +203,13 @@ fun RideScreen(
             onIntent = onIntent,
             sensorHeaderSlot = sensorHeaderSlot,
             collapsed = landscape,
-            canEdit = layoutActions != null && state.watchStatus !in RIDING,
+            canEdit = canEdit,
             fullScreen = fullScreen,
             onFullScreen = onFullScreen,
         )
 
         // Dropout alert banner
-        if (state.dropoutSensors.isNotEmpty()) {
+        if (!editing && state.dropoutSensors.isNotEmpty()) {
             val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
             val alarm = colors.tone(colors.danger)
             Row(
@@ -240,7 +237,7 @@ fun RideScreen(
         }
 
         // Active text cue banner from workout
-        if (state.activeTextCue.isNotBlank()) {
+        if (!editing && state.activeTextCue.isNotBlank()) {
             DaftCard(
                 accentStripeColor = colors.accent,
                 contentPadding = true,
@@ -279,15 +276,24 @@ fun RideScreen(
             DaftCard(accentStripeColor = colors.accent) { Text(daftString(n.key, n.params), style = MaterialTheme.typography.bodyMedium, color = colors.ink) }
         }
 
-        noteSlot()
+        if (!editing) noteSlot()
 
         // Side by side: swipe for the next.
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { screens.getOrNull(it)?.id ?: it }, pageSpacing = spacing.s2) { page ->
-            screens.getOrNull(page)?.let { tileGrid(it, Modifier.fillMaxSize()) }
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().tileArea(editor), key = { screens.getOrNull(it)?.id ?: it }, pageSpacing = spacing.s2, userScrollEnabled = !editing) { page ->
+            DaftTileGrid(
+                editor = editor,
+                index = page,
+                rowHeight = rowHeight,
+                nameOf = { rideTileName(it) },
+                // The controls float over the tiles: the last one can be scrolled clear of them.
+                bottomRoom = if (editing) spacing.s5 else CONTROLS_CLEARANCE,
+                empty = { Text(daftString("ride.emptyScreen"), style = MaterialTheme.typography.bodyMedium, color = colors.muted, modifier = Modifier.padding(spacing.s4)) },
+                tile = tile(preferNativeMap),
+            )
         }
     }
-        RideScreenHint(pager, screens, Modifier.align(Alignment.TopCenter).padding(top = spacing.s2))
-        RideFloatingControls(
+        if (!editing) RideScreenHint(pager, screens, Modifier.align(Alignment.TopCenter).padding(top = spacing.s2))
+        if (!editing) RideFloatingControls(
             state = state,
             onIntent = onIntent,
             waker = waker,
@@ -295,6 +301,7 @@ fun RideScreen(
             heroSize = if (landscape) 72.dp else 88.dp,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+    }
     }
 
     if (state.showFinishDialog) {
@@ -381,17 +388,6 @@ fun RideScreen(
                 }
             }
         }
-    }
-
-    if (state.showLayoutEditor && layoutActions != null) {
-        LayoutEditorDialog(
-            screens = screens,
-            index = safeIndex,
-            sizeClass = windowSizeClass,
-            actions = layoutActions,
-            onSelectScreen = { onIntent(RideIntent.SelectScreen(it)) },
-            onDismiss = { onIntent(RideIntent.ToggleLayoutEditor(false)) },
-        )
     }
 
     state.testOutcome?.let { TestResultDialog(it, onIntent) }
@@ -846,27 +842,6 @@ private fun whole(v: Double?): String = v?.takeIf { it.isFinite() && it > 0 }?.r
 private fun formatPace(sec: Double): String {
     val n = sec.roundToInt()
     return "${n / 60}:${(n % 60).toString().padStart(2, '0')}"
-}
-
-private fun packIntoRows(
-    tiles: List<RideTilePlacement>,
-    sizeClass: DaftWindowSizeClass,
-): List<List<RideTilePlacement>> {
-    val rows = ArrayList<List<RideTilePlacement>>()
-    var current = ArrayList<RideTilePlacement>()
-    var usedCols = 0
-    for (tile in tiles) {
-        val cols = RideTileCatalog.effectiveCols(tile, sizeClass)
-        if (current.isNotEmpty() && usedCols + cols > RideTileCatalog.GRID_COLS) {
-            rows.add(current)
-            current = ArrayList()
-            usedCols = 0
-        }
-        current.add(tile)
-        usedCols += cols
-    }
-    if (current.isNotEmpty()) rows.add(current)
-    return rows
 }
 
 private fun formatDuration(totalSec: Int): String {
