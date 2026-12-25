@@ -7,6 +7,7 @@ import fit.daft.sync.background.NoNotificationSink
 import fit.daft.sync.background.NotificationSink
 import androidx.sqlite.SQLiteDriver
 import fit.daft.feature.settings.AiAccessGrantStore
+import fit.daft.connectors.HealthSource
 import fit.daft.hardware.audio.AudioOutput
 import fit.daft.hardware.ble.BleTransport
 import fit.daft.hardware.gps.GpsProvider
@@ -82,6 +83,9 @@ interface PlatformAppServices {
     fun audioOutput(): AudioOutput?
     fun ttsEngine(): TtsEngine?
     fun wakeLock(): PlatformWakeLock?
+
+    /** The phone's store of health data that other apps share (Health Connect, Android); null elsewhere. */
+    val healthSource: HealthSource? get() = null
 
     // --- Networking / AI / phone link ---
     fun httpClient(): HttpClient

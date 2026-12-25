@@ -29,7 +29,10 @@ import fit.daft.sync.identity.DaftIdentityManager
 import fit.daft.ui.designsystem.DaftThemeMode
 import fit.daft.ui.designsystem.i18n.DaftLocale
 import fit.daft.ui.designsystem.i18n.DaftLocaleController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +69,7 @@ class SettingsController(
     private val garminSyncAction: (suspend () -> Result<String>)? = null,
     private val garminHistoryAction: (suspend (String) -> Result<String>)? = null,
     private val intervalsSyncAction: (suspend () -> Result<String>)? = null,
+    private val brandActions: BrandActions? = null,
     /** Long-lived scope for intents (connector syncs outlive the Settings screen); null = caller's scope. */
     private val actionScope: CoroutineScope? = null,
     private val aiGrantStore: AiAccessGrantStore? = null,
@@ -192,6 +196,7 @@ class SettingsController(
                 backup = backup,
                 garmin = garminStatus(it.garmin),
                 intervals = intervalsStatus(it.intervals).copy(twoWayPlanSync = twoWay),
+                brands = brandActions?.offered.orEmpty().associateWith { s -> brandStatus(s, it.brands[s] ?: ConnectorUiStatus()) },
                 aiAccessAvailable = aiAvailable,
                 aiGrants = aiGrants,
                 oneTimeAiToken = null,
@@ -263,6 +268,14 @@ class SettingsController(
                 say("kmp.settings.disconnected", mapOf("service" to "intervals.icu"))
             }
             SettingsIntent.SyncIntervalsNow -> runIntervalsSync()
+            is SettingsIntent.ConnectBrand -> connectBrand(intent)
+            SettingsIntent.CancelConnectBrand -> brandActions?.cancelConnect()
+            is SettingsIntent.DisconnectBrand -> brandActions?.let { brands ->
+                brands.disconnect(intent.service)
+                setBrand(intent.service) { brandStatus(intent.service) }
+                say("kmp.settings.disconnected", mapOf("service" to brands.titleOf(intent.service)))
+            }
+            is SettingsIntent.SyncBrand -> syncBrand(intent.service)
             is SettingsIntent.ToggleIntervalsTwoWayPlanSync -> {
                 store.kvPut(INTERVALS_TWO_WAY_KV_KEY, intent.enabled.toString())
                 _state.update { it.copy(intervals = it.intervals.copy(twoWayPlanSync = intent.enabled)) }
@@ -415,6 +428,45 @@ class SettingsController(
             connected = s.connected, state = s.state, athleteId = s.athleteId,
             retryAt = s.rateLimitedUntil, lastSyncAt = s.lastSyncAt, lastError = s.lastError,
         )
+    }
+
+    private fun brandStatus(service: String, now: ConnectorUiStatus = ConnectorUiStatus()): ConnectorUiStatus {
+        val s = brandActions?.status(service) ?: return now
+        return now.copy(connected = s.connected, state = s.state, retryAt = s.rateLimitedUntil, lastSyncAt = s.lastSyncAt, lastError = s.lastError)
+    }
+
+    private fun setBrand(service: String, change: (ConnectorUiStatus) -> ConnectorUiStatus) =
+        _state.update { it.copy(brands = it.brands + (service to change(it.brands[service] ?: ConnectorUiStatus()))) }
+
+    private suspend fun connectBrand(intent: SettingsIntent.ConnectBrand) {
+        val brands = brandActions ?: return
+        setBrand(intent.service) { it.copy(connecting = true, lastError = null, lastResult = null) }
+        try {
+            brands.connect(intent.service, intent.clientId, intent.clientSecret)
+        } catch (e: CancellationException) {
+            setBrand(intent.service) { brandStatus(intent.service, it).copy(connecting = false) }
+            currentCoroutineContext().ensureActive()
+            return
+        } catch (e: Exception) {
+            setBrand(intent.service) { brandStatus(intent.service, it).copy(connecting = false, lastError = e.message ?: tr("kmp.settings.syncFailed")) }
+            return
+        }
+        setBrand(intent.service) { brandStatus(intent.service, it).copy(connecting = false) }
+        syncBrand(intent.service)
+    }
+
+    private suspend fun syncBrand(service: String) {
+        val brands = brandActions ?: return
+        setBrand(service) { it.copy(syncing = true) }
+        try {
+            val line = brands.sync(service)
+            setBrand(service) { brandStatus(service, it).copy(syncing = false, lastResult = line) }
+            _state.update { it.copy(statusMessage = line) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            setBrand(service) { brandStatus(service, it).copy(syncing = false, lastError = e.message ?: tr("kmp.settings.syncFailed"), lastResult = null) }
+        }
     }
 
     private suspend fun allowNotifications() {

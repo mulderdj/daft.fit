@@ -11,7 +11,7 @@ import kotlin.math.min
  * Deduplication invariants:
  * - Drops external duplicates matching `auukiRideId` or overlapping `>= 80%`
  *   of the shorter activity's duration in the same sport family.
- * - Priority: `own (onPhone && !source) = -1`, else `PRIORITY[source] (garmin=0, fit=1, intervals=2, other=3)`
+ * - Priority: `own (onPhone && !source) = -1`, else `PRIORITY[source] (garmin=0, fit=1, other brands=1, intervals=2, other=3)`
  *   plus `+10` when `!hasFile`.
  * - Power curve / FTP / zones use cycling only ([isCycling]); form / volume count all sports.
  */
@@ -21,6 +21,10 @@ object Merge {
     private val PRIORITY: Map<String, Int> = mapOf(
         "garmin" to 0,
         "fit" to 1,
+        "coros" to 1,
+        "polar" to 1,
+        "wahoo" to 1,
+        "hammerhead" to 1,
         "intervals" to 2,
     )
 

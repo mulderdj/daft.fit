@@ -499,6 +499,7 @@ private fun ConnectorsAndAiSection(
     }
     GarminCard(state.garmin, onIntent)
     IntervalsCard(state.intervals, onIntent)
+    BrandsCard(state.brands, onIntent)
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             DaftSectionHeader(

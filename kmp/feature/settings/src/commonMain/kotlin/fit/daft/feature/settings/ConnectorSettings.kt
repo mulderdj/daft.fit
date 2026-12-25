@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -26,6 +27,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import fit.daft.connectors.Brand
+import fit.daft.connectors.HealthReadings
+import fit.daft.connectors.LoopbackSignIn
 import fit.daft.ui.designsystem.DaftCard
 import fit.daft.ui.designsystem.DaftConfirm
 import fit.daft.ui.designsystem.DaftDateField
@@ -142,6 +149,25 @@ private fun syncLines(status: ConnectorUiStatus): List<String> = listOfNotNull(
 )
 
 @Composable
+private fun StateLabel(state: String) {
+    val colors = DaftThemeTokens.colors
+    val stateKey = when (state) {
+        "active" -> "connectors.statusActive"
+        "expiring-soon" -> "connectors.statusExpiringSoon"
+        "revoked" -> "connectors.statusRevoked"
+        "rate-limited" -> "connectors.statusRateLimited"
+        else -> "connectors.statusDisconnected"
+    }
+    val stateColor = when (state) {
+        "active" -> colors.good
+        "expiring-soon", "rate-limited" -> colors.warn
+        "revoked" -> colors.danger
+        else -> colors.muted
+    }
+    Text(daftString(stateKey), style = MaterialTheme.typography.labelMedium, color = stateColor)
+}
+
+@Composable
 private fun ConnectorCard(
     id: String,
     status: ConnectorUiStatus,
@@ -151,19 +177,6 @@ private fun ConnectorCard(
     form: @Composable () -> Unit,
 ) {
     val colors = DaftThemeTokens.colors
-    val stateKey = when (status.state) {
-        "active" -> "connectors.statusActive"
-        "expiring-soon" -> "connectors.statusExpiringSoon"
-        "revoked" -> "connectors.statusRevoked"
-        "rate-limited" -> "connectors.statusRateLimited"
-        else -> "connectors.statusDisconnected"
-    }
-    val stateColor = when (status.state) {
-        "active" -> colors.good
-        "expiring-soon", "rate-limited" -> colors.warn
-        "revoked" -> colors.danger
-        else -> colors.muted
-    }
     DaftCard {
         Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
             Row(horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2)) {
@@ -171,7 +184,7 @@ private fun ConnectorCard(
                     Text(daftString("connectors.${id}Title"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.ink)
                     SettingHint(daftString("connectors.${id}Subtitle"))
                 }
-                Text(daftString(stateKey), style = MaterialTheme.typography.labelMedium, color = stateColor)
+                StateLabel(status.state)
             }
             notice?.let { SettingHint(it) }
             // Open while there is nothing connected yet.
@@ -202,25 +215,35 @@ private fun ConnectorActions(
             SecondaryAction(daftString(if (status.connected) "connectors.updateKey" else "connectors.connect"), enabled = canSave && !status.syncing, onClick = onSave)
             PrimaryAction(daftString(if (status.syncing) "connectors.syncing" else "connectors.syncNow"), enabled = canSync && !status.syncing, onClick = onSyncNow)
         }
-        if (status.connected || status.state == "revoked") {
-            DaftOverflowMenu(
-                contentDescription = daftString("kmp.settings.connectorMore", mapOf("service" to serviceName)),
-                items = listOf(
-                    DaftMenuItem(
-                        label = daftString("connectors.disconnectWipe"),
-                        destructive = true,
-                        confirm = DaftConfirm(
-                            title = daftString("kmp.settings.clearSignInTitle", mapOf("service" to serviceName)),
-                            message = daftString("kmp.settings.clearSignInMessage"),
-                            confirmLabel = daftString("connectors.disconnectWipe"),
-                            dismissLabel = daftString("common.cancel"),
-                        ),
-                        onClick = onClear,
-                    ),
-                ),
-            )
-        }
+        DisconnectMenu(status, serviceName, onClear)
     }
+    ResultLine(status)
+}
+
+@Composable
+private fun DisconnectMenu(status: ConnectorUiStatus, serviceName: String, onClear: () -> Unit) {
+    if (status.connected || status.state == "revoked") {
+        DaftOverflowMenu(
+            contentDescription = daftString("kmp.settings.connectorMore", mapOf("service" to serviceName)),
+            items = listOf(
+                DaftMenuItem(
+                    label = daftString("connectors.disconnectWipe"),
+                    destructive = true,
+                    confirm = DaftConfirm(
+                        title = daftString("kmp.settings.clearSignInTitle", mapOf("service" to serviceName)),
+                        message = daftString("kmp.settings.clearSignInMessage"),
+                        confirmLabel = daftString("connectors.disconnectWipe"),
+                        dismissLabel = daftString("common.cancel"),
+                    ),
+                    onClick = onClear,
+                ),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ResultLine(status: ConnectorUiStatus) {
     // The result shows right under the buttons, not only in the banner at the top of the section.
     val line = if (status.syncing) null else status.lastError ?: status.lastResult
     if (line != null) SettingHint(line, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, warn = status.lastError != null)
@@ -260,4 +283,105 @@ private fun GarminHistoryBlock(status: ConnectorUiStatus, onIntent: (SettingsInt
             Text(line, style = MaterialTheme.typography.bodySmall, color = colors.muted)
         }
     }
+}
+
+private const val HEALTH = HealthReadings.SERVICE
+
+/** Where the rider makes their own client, for the brands that ask for one. */
+private val DEVELOPER_SITES = mapOf(
+    Brand.POLAR to "admin.polaraccesslink.com",
+    Brand.WAHOO to "developers.wahooligan.com",
+    Brand.HAMMERHEAD to "dashboard.hammerhead.io",
+)
+
+/** The brands the rider signs in to in the browser, Health Connect, and the way in for those without a connection. */
+@Composable
+internal fun BrandsCard(brands: Map<String, ConnectorUiStatus>, onIntent: (SettingsIntent) -> Unit) {
+    if (brands.isEmpty()) return
+    DaftCard {
+        Column(verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1)) {
+            Text(daftString("kmp.brands.title"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = DaftThemeTokens.colors.ink)
+            SettingHint(daftString("kmp.brands.subtitle"))
+            brands.forEach { (service, status) -> BrandBlock(service, status, onIntent) }
+            DaftFold(daftString("kmp.brands.othersTitle")) {
+                SettingHint(daftString("kmp.brands.others.suunto"))
+                SettingHint(daftString("kmp.brands.others.bryton"))
+                SettingHint(daftString(if (HEALTH in brands) "kmp.brands.others.withingsPhone" else "kmp.brands.others.withingsDesktop"))
+                SettingHint(daftString("kmp.brands.others.file"))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BrandBlock(service: String, status: ConnectorUiStatus, onIntent: (SettingsIntent) -> Unit) {
+    val brand = Brand.of(service)
+    val title = brand?.title ?: "Health Connect"
+    val busy = status.syncing || status.connecting
+    var clientId by remember { mutableStateOf("") }
+    var clientSecret by remember { mutableStateOf("") }
+    DaftFold(title) {
+        (1..3).forEach { SettingHint("$it. " + daftString("kmp.brands.$service.$it")) }
+        DEVELOPER_SITES[brand]?.let { ClientSetup(it) }
+        if (brand?.needsClientId == true) {
+            SettingField(daftString("kmp.brands.clientId"), clientId, { clientId = it }, Modifier.fillMaxWidth(), if (status.connected) daftString("connectors.keyStoredPlaceholder") else "")
+        }
+        if (brand?.needsSecret == true) {
+            SettingField(daftString("kmp.brands.clientSecret"), clientSecret, { clientSecret = it }, Modifier.fillMaxWidth(), if (status.connected) daftString("connectors.keyStoredPlaceholder") else "", secret = true)
+        }
+        val filled = (brand?.needsClientId != true || clientId.isNotBlank()) && (brand?.needsSecret != true || clientSecret.isNotBlank())
+        val connect = {
+            onIntent(SettingsIntent.ConnectBrand(service, clientId, clientSecret))
+            clientSecret = ""
+        }
+        FlowRow(
+        Modifier.padding(vertical = DaftThemeTokens.spacing.s1),
+        horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),
+    ) {
+            when {
+                status.connecting -> SecondaryAction(daftString("common.cancel")) { onIntent(SettingsIntent.CancelConnectBrand) }
+                status.connected || status.state == "revoked" -> SecondaryAction(daftString("kmp.brands.again"), enabled = filled && !busy, onClick = connect)
+                else -> PrimaryAction(daftString("kmp.brands.connect"), enabled = filled && !busy, onClick = connect)
+            }
+        }
+    }
+    // Shown with the brand closed too: how it is doing, and the one thing to do with it.
+    if (status.connecting && brand != null) SettingHint(daftString("kmp.brands.waiting"), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    if (status.connected || status.state == "revoked") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                StateLabel(status.state)
+                syncLines(status).forEach { SettingHint(it) }
+            }
+            PrimaryAction(daftString(if (status.syncing) "connectors.syncing" else "connectors.syncNow"), enabled = status.connected && !busy) {
+                onIntent(SettingsIntent.SyncBrand(service))
+            }
+            DisconnectMenu(status, title) { onIntent(SettingsIntent.DisconnectBrand(service)) }
+        }
+    }
+    if (!status.connecting) ResultLine(status)
+}
+
+/** The page where the rider makes their client, and the address that page asks for. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClientSetup(site: String) {
+    val browser = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    SettingHint(daftString("kmp.brands.address", mapOf("url" to LoopbackSignIn.REDIRECT)))
+    FlowRow(
+        Modifier.padding(vertical = DaftThemeTokens.spacing.s1),
+        horizontalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(DaftThemeTokens.spacing.s1),
+    ) {
+        SecondaryAction(daftString("kmp.brands.openSite", mapOf("site" to site))) { browser.openUri("https://$site") }
+        SecondaryAction(daftString("kmp.brands.copy")) {
+            clipboard.setText(AnnotatedString(LoopbackSignIn.REDIRECT))
+            copied = true
+        }
+    }
+    if (copied) SettingHint(daftString("kmp.brands.copied"), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }

@@ -9,12 +9,15 @@ import kotlin.math.sqrt
  * Pure-Kotlin port of `src/training/wellness.js` and the pure normalization/merge
  * rules from `src/connectors/wellness-store.js`.
  *
- * Precedence invariant: `manual (3) > garmin (2) > intervals (1)`.
+ * Precedence invariant: `manual > garmin > coros, polar > healthconnect > intervals`.
  */
 object Wellness {
     val SOURCE_PRECEDENCE: Map<String, Int> = mapOf(
-        "manual" to 3,
-        "garmin" to 2,
+        "manual" to 5,
+        "garmin" to 4,
+        "coros" to 3,
+        "polar" to 3,
+        "healthconnect" to 2,
         "intervals" to 1,
     )
 

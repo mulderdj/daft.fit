@@ -1,6 +1,7 @@
 package fit.daft.connectors
 
 import fit.daft.domain.date.LocalDates
+import fit.daft.domain.history.ServiceIds
 import fit.daft.storage.db.DaftStore
 import fit.daft.training.fit.FileSummary
 import fit.daft.training.fit.FitRecords
@@ -65,7 +66,7 @@ class ActivityFiles(private val store: DaftStore) {
     /**
      * A service's activities without their file here, newest first. Not those the rider deleted, those
      * the service has no file for, those also recorded or imported here with their own file, and
-     * intervals.icu's copies of activities whose Garmin file is here.
+     * intervals.icu's copies of activities whose file is here from the brand itself.
      */
     suspend fun missing(source: String): List<RideSummary> {
         val ignored = ignoredIds()
@@ -73,7 +74,7 @@ class ActivityFiles(private val store: DaftStore) {
         val rows = external.filter { it.source == source && it.hasFit != true && it.fitStatus != "none" && it.id !in ignored }
         if (rows.isEmpty()) return emptyList()
         val own = store.read(DaftStore.STORE_RIDE_SUMMARIES).mapNotNull(StoredRows::ride)
-        val withFile = external.filter { it.source == "fit" || (source == "intervals" && it.source == "garmin" && it.hasFit == true) }
+        val withFile = external.filter { it.source == "fit" || (source == "intervals" && ServiceIds.isDownloaded(it.id) && it.source != source && it.hasFit == true) }
         return rows.sortedByDescending { it.start }.filter { row ->
             withFile.none { Merge.sameRide(it, row) } && own.none { Merge.sameRide(it, row) && blob(it.id) != null }
         }

@@ -31,6 +31,7 @@ maplibre-compose = "0.13.1"
 # The android-sdk version maplibre-compose 0.13.1 is built against
 maplibre-android = "13.0.2"
 androidx-work = "2.12.0"
+health-connect = "1.1.0"
 
 # Android SDK targets
 android-minSdk = "26"
@@ -84,6 +85,7 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "androidx-camera" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "androidx-camera" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }
+androidx-health-connect = { module = "androidx.health.connect:connect-client", version.ref = "health-connect" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "androidx-work" }
 androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "androidx-work" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }

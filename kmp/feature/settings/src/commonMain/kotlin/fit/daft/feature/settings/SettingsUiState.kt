@@ -37,6 +37,8 @@ data class ConnectorUiStatus(
     val twoWayPlanSync: Boolean = true,
     /** A Sync now is running; the card shows "Syncing…" next to its buttons. */
     val syncing: Boolean = false,
+    /** The browser is open for the sign-in. */
+    val connecting: Boolean = false,
     /** What the last Sync now brought in (e.g. "Garmin: 3 imported, 14 wellness days"). */
     val lastResult: String? = null,
     /** Garmin only: older history the rider asked for (range `3m`/`6m`/`1y`/`2y`/`all`) and how far it got. */
@@ -122,6 +124,8 @@ data class SettingsUiState(
     // Connectors & AI
     val garmin: ConnectorUiStatus = ConnectorUiStatus(),
     val intervals: ConnectorUiStatus = ConnectorUiStatus(),
+    /** The brands and Health Connect, by service; only what this device can connect to. */
+    val brands: Map<String, ConnectorUiStatus> = emptyMap(),
     val aiAccessAvailable: Boolean = false,
     val aiGrants: List<AiAccessGrant> = emptyList(),
     val showCreateAiGrantDialog: Boolean = false,
