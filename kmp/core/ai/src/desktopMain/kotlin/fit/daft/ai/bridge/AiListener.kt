@@ -122,6 +122,9 @@ internal class PipeListener(override val address: String = newName()) : AiListen
         @Volatile
         private var done = false
 
+        @Volatile
+        private var answered = false
+
         // Looks before it reads: a read that waits can't be stopped from another thread.
         override fun read(into: ByteArray): Int {
             val there = IntByReference()
@@ -147,12 +150,15 @@ internal class PipeListener(override val address: String = newName()) : AiListen
             }
         }
 
-        override fun finish() { win.FlushFileBuffers(pipe) }
+        /** Waits until the other side has read everything. */
+        override fun finish() { answered = win.FlushFileBuffers(pipe) }
 
         override fun close() = synchronized(this) {
             if (!done) {
                 done = true
-                win.DisconnectNamedPipe(pipe)
+                // Disconnecting also ends a write that waits, but Node takes it as an error. After a
+                // whole answer only the handle is closed, which Node takes as the end.
+                if (!answered) win.DisconnectNamedPipe(pipe)
                 win.CloseHandle(pipe)
             }
         }

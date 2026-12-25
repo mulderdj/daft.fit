@@ -108,7 +108,11 @@ jobs:
         run: ./ci/windows-check.ps1
       - name: Desktop tests
         if: ${{ !cancelled() }}
-        run: ./gradlew.bat --continue desktopTest :app:desktop:test
+        shell: bash
+        run: |
+          ./gradlew.bat --continue desktopTest :app:desktop:test && exit
+          grep -rhA3 '<failure' --include='*.xml' */*/build/test-results | cut -c1-600
+          exit 1
       - name: Upload
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@v4

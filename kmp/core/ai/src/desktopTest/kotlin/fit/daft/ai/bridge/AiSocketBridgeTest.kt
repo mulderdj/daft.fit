@@ -187,9 +187,11 @@ class AiSocketBridgeTest {
                 if (badKeyCode !== 'bad-key') throw new Error('expected bad-key, got ' + badKeyCode);
                 console.log(JSON.stringify({ ok: true, ftp_w: athlete.ftp_w, noHealthCode, badKeyCode }));
             """.trimIndent()
-            val proc = ProcessBuilder("node", "--input-type=module", "-e", script)
+            val proc = ProcessBuilder("node", "--input-type=module", "-")
                 .redirectErrorStream(true)
                 .start()
+            // Not as an argument: Windows drops the quotes inside it
+            proc.outputStream.bufferedWriter().use { it.write(script) }
             val finished = proc.waitFor(15, TimeUnit.SECONDS)
             val output = proc.inputStream.bufferedReader().readText()
             assertTrue(finished, "Node MCP cross-check timed out: $output")
