@@ -8,6 +8,7 @@ import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.feature.social.ChallengesController
 import fit.daft.sync.social.SignRequest
 import fit.daft.sync.social.Witnessing
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import fit.daft.training.model.ThresholdValues
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import fit.daft.connectors.ActivityFiles
 import fit.daft.connectors.BrandConnector
+import fit.daft.connectors.WeightRead
 import fit.daft.connectors.HealthConnector
 import fit.daft.connectors.GarminConnector
 import fit.daft.connectors.GarminSyncResult
@@ -378,7 +380,9 @@ class RiderScope internal constructor(
         openBrowser = services::openExternalUri,
         profileByDay = { profileByDay() },
         refresh = { refreshAfterSync() },
-        line = { service, r -> syncLine(service, r.activities, r.files.stored, r.healthDays, r.files.missing, r.files.problem) },
+        line = { service, r ->
+            listOfNotNull(syncLine(service, r.activities, r.files.stored, r.healthDays, r.files.missing, r.files.problem), r.weight?.let(::weightLine)).joinToString(" ")
+        },
     )
     private val activityFiles = ActivityFiles(store)
     // A first Sync now can take minutes: the background sync leaves a service alone that is syncing already.
@@ -859,6 +863,15 @@ class RiderScope internal constructor(
     private suspend fun syncIntervals(): String = intervalsSync().let { r ->
         refreshAfterSync()
         syncLine("intervals.icu", r.activitiesImported, r.fitFilesImported, r.wellnessDaysSaved, r.fitFilesMissing, r.fitProblem)
+    }
+
+    private fun weightLine(w: WeightRead): String {
+        val kg = w.kg
+        return when {
+            kg != null -> DaftStrings.t("kmp.sync.weight", mapOf("kg" to ((kg * 10).roundToInt() / 10.0)), localeController.locale)
+            w.allowed -> DaftStrings.t("kmp.sync.noWeight", mapOf("day" to w.since), localeController.locale)
+            else -> DaftStrings.t("kmp.sync.weightNotAllowed", locale = localeController.locale)
+        }
     }
 
     private fun syncLine(service: String, rides: Int, files: Int, days: Int, missing: Int, why: String?): String = listOfNotNull(

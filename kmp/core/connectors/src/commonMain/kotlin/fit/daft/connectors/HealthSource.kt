@@ -24,10 +24,14 @@ interface HealthSource {
     /** Asks the rider which data the app may read; whether anything is allowed afterwards. */
     suspend fun ask(): Boolean
 
+    /** The permissions the rider gave, by the names the store uses. */
+    suspend fun allowed(): Set<String> = emptySet()
+
     /** False with the app closed, where the rider didn't allow reading in the background. */
     suspend fun canReadNow(): Boolean = true
 
-    suspend fun read(fromDay: String, toDay: String): HealthReadings
+    /** [bodyFromDay]: from when to read weight, body fat and VO2max, which come now and then. */
+    suspend fun read(fromDay: String, toDay: String, bodyFromDay: String = fromDay): HealthReadings
 
     /** The workouts other apps recorded, where the rider allowed that. */
     suspend fun workouts(fromDay: String, toDay: String): List<HealthReadings.Workout> = emptyList()
@@ -61,7 +65,8 @@ class HealthConnector(
             HealthAccess.NOT_ALLOWED, HealthAccess.ALLOWED ->
                 if (!source.ask()) throw BrandError("Nothing was allowed. You can allow it in Health Connect, under App permissions.")
         }
-        patch { put("on", true); put("lastError", JsonNull) }
+        // everything is read again: an app may share since today what it holds from long ago
+        patch { put("on", true); put("lastError", JsonNull); put("allowed", JsonNull) }
     }
 
     fun disconnect() = vault.wipeCredentials(HealthReadings.SERVICE)
@@ -69,13 +74,24 @@ class HealthConnector(
     suspend fun sync(rider: String, today: String): BrandSyncResult {
         try {
             if (source.access() != HealthAccess.ALLOWED) throw BrandError("DAFT.fit may no longer read Health Connect. Connect again.")
-            val from = syncFrom(store, HealthReadings.SERVICE, today, backfilled = text("lastSyncAt") != null)
+            val allowed = source.allowed()
+            // with something newly allowed, its past isn't here yet
+            val backfilled = text("lastSyncAt") != null && text("allowed")?.split(' ')?.containsAll(allowed) == true
+            val from = syncFrom(store, HealthReadings.SERVICE, today, backfilled)
+            // a scale can pass on its weigh-ins weeks later
+            val bodyFrom = if (backfilled) minOf(from.health, LocalDates.addDays(today, -BODY_OVERLAP_DAYS)) else from.activities
             val z = zone()
-            val days = source.read(from.health, today).days { localDay(it, z) }.filter { it.day in from.health..today }
+            val days = source.read(from.health, today, bodyFrom).days { localDay(it, z) }.filter { it.day in bodyFrom..today }.mapNotNull { d ->
+                // before from.health only these were read in full
+                if (d.day >= from.health) d
+                else WellnessDay(day = d.day, weight = d.weight, bodyFat = d.bodyFat, vo2max = d.vo2max)
+                    .takeIf { d.weight != null || d.bodyFat != null || d.vo2max != null }
+            }
             val saved = wellness.upsertBatch(rider = rider, source = HealthReadings.SERVICE, days = days, now = now()).size
             val workouts = saveWorkouts(from.activities, today, z)
-            patch { put("lastSyncAt", now()); put("lastError", JsonNull) }
-            return BrandSyncResult(activities = workouts, healthDays = saved)
+            patch { put("lastSyncAt", now()); put("lastError", JsonNull); put("allowed", allowed.joinToString(" ")) }
+            val weight = WeightRead(days.lastOrNull { it.weight != null }?.weight, bodyFrom, allowed.any { it.endsWith("READ_WEIGHT") })
+            return BrandSyncResult(activities = workouts, healthDays = saved, weight = weight)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -105,6 +121,7 @@ class HealthConnector(
 
     private companion object {
         const val WORKOUT_DAYS = 30
+        const val BODY_OVERLAP_DAYS = 30
     }
 }
 

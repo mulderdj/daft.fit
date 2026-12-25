@@ -299,11 +299,21 @@ class BrandConnectorsTest {
 
     @Test
     fun healthConnectIsASwitchThatSyncs() = runBlocking {
+        var given = setOf("READ_SLEEP")
+        val asked = mutableListOf<String>()
         val source = object : HealthSource {
             var allowed = false
             override suspend fun access() = if (allowed) HealthAccess.ALLOWED else HealthAccess.NOT_ALLOWED
             override suspend fun ask(): Boolean = allowed
-            override suspend fun read(fromDay: String, toDay: String) = HealthReadings(weight = listOf(HealthReadings.Reading(rideStart, 70.0)))
+            override suspend fun allowed() = given
+            override suspend fun read(fromDay: String, toDay: String, bodyFromDay: String): HealthReadings {
+                asked += bodyFromDay
+                val old = Instant.parse("2026-03-01T07:00:00Z").toEpochMilli()
+                return HealthReadings(
+                    nights = listOf(HealthReadings.Night(old - 3_600_000, old, 3_600.0)),
+                    weight = if ("READ_WEIGHT" !in given) emptyList() else listOf(HealthReadings.Reading(old, 72.0), HealthReadings.Reading(rideStart, 70.0)),
+                )
+            }
             override suspend fun workouts(fromDay: String, toDay: String) =
                 if ("2026-11-10" !in fromDay..toDay) emptyList()
                 else listOf(HealthReadings.Workout("w1", rideStart, rideStart + 1_800_000, "RUNNING_TREADMILL", avgHr = 140.0, distance = 5_000.0))
@@ -313,7 +323,14 @@ class BrandConnectorsTest {
         assertFalse(c.status().connected)
         source.allowed = true
         c.connect()
-        assertEquals(1 to 1, c.sync("default", today).let { it.activities to it.healthDays })
+        assertEquals(1 to WeightRead(null, "2025-11-12", false), c.sync("default", today).let { it.activities to it.weight })
+        c.sync("default", today)
+        // weight allowed later: its whole year comes, but not a night of a day that wasn't read in full
+        given = setOf("READ_SLEEP", "READ_WEIGHT")
+        assertEquals(WeightRead(70.0, "2025-11-12", true), c.sync("default", today).weight)
+        assertEquals(72.0 to null, wellness.getDay(day = "2026-03-01").let { it?.weight to it?.sleepSeconds })
+        c.sync("default", today)
+        assertEquals(listOf("2025-11-12", "2026-08-14", "2025-11-12", "2026-10-13"), asked)
         val run = ride("healthconnect-w1")
         assertEquals(listOf("run", "treadmill", 1800.0, 140.0, "none"), listOf(run.sport, run.subSport, run.duration, run.avgHr, run.fitStatus))
         assertTrue(c.status().connected)

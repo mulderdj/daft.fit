@@ -64,6 +64,8 @@ class AndroidHealthSource(
         return (askPermissions(data + extra) + granted()).any { it in DATA }
     }
 
+    override suspend fun allowed(): Set<String> = granted()
+
     override suspend fun canReadNow(): Boolean {
         val me = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
         return me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ||
@@ -83,11 +85,12 @@ class AndroidHealthSource(
         return out
     }
 
-    override suspend fun read(fromDay: String, toDay: String): HealthReadings {
+    override suspend fun read(fromDay: String, toDay: String, bodyFromDay: String): HealthReadings {
         val zone = ZoneId.systemDefault()
         val first = LocalDate.parse(fromDay)
         val end = LocalDate.parse(toDay).plusDays(1)
         val range = TimeRangeFilter.between(first.atStartOfDay(zone).toInstant(), end.atStartOfDay(zone).toInstant())
+        val body = TimeRangeFilter.between(LocalDate.parse(bodyFromDay).atStartOfDay(zone).toInstant(), end.atStartOfDay(zone).toInstant())
         // the first day's night started the evening before
         val nights = TimeRangeFilter.between(first.minusDays(1).atStartOfDay(zone).toInstant(), end.atStartOfDay(zone).toInstant())
         val ok = granted()
@@ -106,11 +109,11 @@ class AndroidHealthSource(
             },
             hrv = all(HeartRateVariabilityRmssdRecord::class, ok, range).map { it.reading(it.time, it.heartRateVariabilityMillis) },
             restingHr = all(RestingHeartRateRecord::class, ok, range).map { it.reading(it.time, it.beatsPerMinute.toDouble()) },
-            weight = all(WeightRecord::class, ok, range).map { it.reading(it.time, it.weight.inKilograms) },
-            vo2max = all(Vo2MaxRecord::class, ok, range).map { it.reading(it.time, it.vo2MillilitersPerMinuteKilogram) },
+            weight = all(WeightRecord::class, ok, body).map { it.reading(it.time, it.weight.inKilograms) },
+            vo2max = all(Vo2MaxRecord::class, ok, body).map { it.reading(it.time, it.vo2MillilitersPerMinuteKilogram) },
             spo2 = all(OxygenSaturationRecord::class, ok, range).map { it.reading(it.time, it.percentage.value) },
             respiration = all(RespiratoryRateRecord::class, ok, range).map { it.reading(it.time, it.rate) },
-            bodyFat = all(BodyFatRecord::class, ok, range).map { it.reading(it.time, it.percentage.value) },
+            bodyFat = all(BodyFatRecord::class, ok, body).map { it.reading(it.time, it.percentage.value) },
             skinTemp = all(SkinTemperatureRecord::class, ok, nights).filter { it.deltas.isNotEmpty() }
                 .map { r -> r.reading(r.endTime, r.deltas.map { it.delta.inCelsius }.average()) },
         )

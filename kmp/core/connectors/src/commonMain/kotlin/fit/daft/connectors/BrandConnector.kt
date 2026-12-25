@@ -50,7 +50,12 @@ data class BrandSyncResult(
     val activities: Int = 0,
     val healthDays: Int = 0,
     val files: FilesResult = FilesResult(),
+    /** What the phone's health store said about weight; null for the brands. */
+    val weight: WeightRead? = null,
 )
+
+/** The newest weigh-in since [since], in kg; without one, whether reading weight was [allowed] at all. */
+data class WeightRead(val kg: Double?, val since: String, val allowed: Boolean)
 
 /** What a sign-in left behind. It is only ever kept sealed, in [ConnectorVault]. */
 data class BrandCredentials(
