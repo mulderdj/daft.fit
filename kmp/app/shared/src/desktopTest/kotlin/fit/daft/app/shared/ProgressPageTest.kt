@@ -25,6 +25,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.swipe
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -176,5 +178,32 @@ class ProgressPageTest {
                 assertEquals(1, container.rider.value!!.kvStore.let { kv -> ProgressLayoutStore(kv).layouts.value.getValue(it.cls).count { c -> c.h != null } })
             }
         }
+    }
+
+    /** Far down the page, a card's title is held: the edit opens with that card in the hand, and a swipe only scrolls. */
+    @Test
+    fun aHeldTitleStartsTheEditWhereThePageWas() = runDesktopComposeUiTest(width = 412, height = 892) {
+        setContent { DaftApp(container = container, initialTab = DaftTabs.PROGRESS, forcedSizeClass = DaftWindowSizeClass.COMPACT, preferNativeMap = false) }
+        waitForIdle()
+        fun editing() = onAllNodes(hasContentDescription("Done")).fetchSemanticsNodes().isNotEmpty()
+        onNodeWithText("Weekly volume").performScrollTo()
+        onRoot().performTouchInput { swipe(Offset(200f, 700f), Offset(200f, 500f), 300) }
+        waitForIdle()
+        assertTrue(!editing())
+        val title = onNodeWithText("Weekly volume").getBoundsInRoot().let { Offset(it.left.value + 20, it.top.value + 8) }
+        onRoot().performTouchInput { down(title) }
+        mainClock.advanceTimeBy(500)
+        for (n in 1..8) {
+            onRoot().performTouchInput { moveTo(title + Offset(0f, n * 3f)) }
+            mainClock.advanceTimeBy(32)
+        }
+        waitForIdle()
+        shot("held-title")
+        assertTrue(editing())
+        onRoot().performTouchInput { up() }
+        waitForIdle()
+        shot("held-title-dropped")
+        val shown = ProgressLayoutStore(container.rider.value!!.kvStore).layouts.value.getValue(DaftWindowSizeClass.COMPACT)
+        assertEquals(ProgressLayoutStore.defaults(DaftWindowSizeClass.COMPACT), shown)
     }
 }
