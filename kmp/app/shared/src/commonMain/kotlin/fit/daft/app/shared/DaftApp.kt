@@ -340,6 +340,7 @@ private fun DaftAppContent(
         )
     }
     CompositionLocalProvider(LocalChallenges provides remember(rider, challengeActions) { ChallengeKit(challenges, challengeActions) }) {
+    var progressEditing by remember { mutableStateOf(false) }
     var shortcutsOpen by remember { mutableStateOf(false) }
     val windowClass = remember { mutableStateOf(forcedSizeClass ?: DaftWindowSizeClass.COMPACT) }
     val onKey: (KeyEvent, Boolean) -> Boolean = { e, typing ->
@@ -365,6 +366,7 @@ private fun DaftAppContent(
             forcedSizeClass = forcedSizeClass,
             pinnedBottom = pinned,
             hideNavigation = fullScreen,
+            hideBottomBar = if (tab == DaftTabs.RIDE) rideState.showLayoutEditor else progressEditing && tab == DaftTabs.PROGRESS,
             belowContent = {
                 val riding = rideState.watchStatus == TimerStatus.STARTED || rideState.watchStatus == TimerStatus.PAUSED
                 if (riding && tab != DaftTabs.RIDE) RideLiveBar(rideState, onOpenRide = { tab = DaftTabs.RIDE; youView = null; openRideId = null })
@@ -469,6 +471,7 @@ private fun DaftAppContent(
                     headerLeading = photoPill,
                     onOpenDay = openPlanDay,
                     layout = rider.progressLayout,
+                    onEditing = { progressEditing = it },
                     onRideTest = if (rideState.watchStatus == TimerStatus.STOPPED) ({ startWorkout(FitnessTests.threeTwelve { key, params -> DaftStrings.t(key, params, container.localeController.locale) }) }) else null,
                 )
                 DaftTabs.SETTINGS -> SettingsScreen(

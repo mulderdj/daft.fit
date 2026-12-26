@@ -21,6 +21,9 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import java.io.File
 import java.nio.file.Files
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.performTouchInput
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -92,7 +95,7 @@ class ProgressPageTest {
             onNodeWithContentDescription("Edit layout").performClick()
             waitForIdle()
             shot("$name-edit")
-            assertTouchTargets("Edit layout $name", minTargets = 60)
+            assertTouchTargets("Edit layout $name", minTargets = 6)
         }
     }
 
@@ -103,16 +106,28 @@ class ProgressPageTest {
         setContent { DaftApp(container = container, initialTab = DaftTabs.PROGRESS, forcedSizeClass = DaftWindowSizeClass.EXPANDED, preferNativeMap = false) }
         waitForIdle()
         onNodeWithContentDescription("Edit layout").performClick()
-        onNodeWithContentDescription("Remove Health").performClick()
-        onNodeWithContentDescription("Remove Durability").performClick()
-        onNodeWithText("Undo").performClick()
-        onNodeWithContentDescription("Form: Move down").performClick()
-        onNodeWithText("Done").performClick()
+        waitForIdle()
+        for (name in listOf("Health", "CP and W′")) {
+            onNodeWithContentDescription(name).performClick()
+            onNodeWithText("Remove").performClick()
+        }
+        onNodeWithContentDescription("Undo").performClick()
+        // Form is dropped on the other side of Weekly volume.
+        val to = onNodeWithContentDescription("Weekly volume").getBoundsInRoot()
+        onNodeWithContentDescription("Form").performTouchInput {
+            down(center)
+            advanceEventTime(600)
+            moveBy(Offset(40f, 0f))
+            repeat(10) { moveBy(Offset((to.right.toPx() - 40f) / 12f, 0f)) }
+            up()
+        }
+        waitForIdle()
+        onNodeWithContentDescription("Done").performClick()
         waitForIdle()
         val saved = ProgressLayoutStore(container.rider.value!!.kvStore).layouts.value.getValue(DaftWindowSizeClass.EXPANDED)
         assertEquals(listOf("health"), saved.filter { it.hidden }.map { it.id })
         assertTrue(saved.indexOfFirst { it.id == "form" } > saved.indexOfFirst { it.id == "volume" })
         assertEquals(0, onAllNodes(hasText("Last night", substring = true)).fetchSemanticsNodes().size)
-        assertEquals(0, onAllNodes(hasContentDescription("Remove Form")).fetchSemanticsNodes().size)
+        assertEquals(0, onAllNodes(hasContentDescription("Undo")).fetchSemanticsNodes().size)
     }
 }
