@@ -13,10 +13,19 @@ import fit.daft.sync.relay.BlossomException
 import fit.daft.sync.relay.PeerRelays
 import fit.daft.sync.relay.ShareOutbox
 import fit.daft.sync.relay.SharingController
+import fit.daft.sync.social.CardAudience
+import fit.daft.sync.social.CardForm
+import fit.daft.sync.social.CardHealth
+import fit.daft.sync.social.CardParts
+import fit.daft.sync.social.CardSum
+import fit.daft.sync.social.CardTotals
+import fit.daft.sync.social.CardWeeks
 import fit.daft.sync.social.FollowsManager
 import fit.daft.sync.social.GroupRideDraft
 import fit.daft.sync.social.PhotoUpload
 import fit.daft.sync.social.ReceivedInvite
+import fit.daft.sync.social.RiderCard
+import fit.daft.sync.social.RiderCards
 import fit.daft.sync.social.ShareCirclesManager
 import fit.daft.sync.social.ShareException
 import fit.daft.sync.social.SharePosts
@@ -50,7 +59,10 @@ class TwoRidersTest {
         val circles: ShareCirclesManager = ShareCirclesManager(
             sharing, vault, key, { id.pubkey }, { posts.getSettings() }, { name },
             { FollowsManager.readFollows(vault).map { it.pubkey } }, clock,
+            onCoach = { from, msg -> cards.takeCoachNotice(from, msg) },
         )
+        var figures: RiderCard? = null
+        val cards: RiderCards = RiderCards(sharing, vault, circles, key, { id.pubkey }, { FollowsManager.readFollows(vault).map { it.pubkey } }, { figures }, clock)
         val relays = PeerRelays(vault, sharing, clock, { circles.peers().toList() })
         val follows = FollowsManager(vault, sharing, key, { id.pubkey }, circles, relays, clock)
         val live = LiveBeaconController(
@@ -260,5 +272,187 @@ class TwoRidersTest {
         now += 11 * 60_000
         bram.live.poll()
         assertTrue(bram.live.riders.value.isEmpty())
+    }
+
+    // --- figures on a profile --------------------------------------------------------------------
+
+    private fun figures(n: Int, meters: Long = 5_000_000) = RiderCard(
+        day = "2023-11-14",
+        totals = CardTotals(2023, CardSum(n, meters, 720_000, 40_000), CardSum(n, meters, 720_000, 40_000), "2021-03-01"),
+        weeks = CardWeeks("2023-08-28", List(12) { 5.0 }),
+        form = CardForm(57.0, 69.0, -12.0),
+        health = CardHealth("2023-11-14", hrv = 58, rhr = 49),
+    )
+
+    private suspend fun mutual(a: Rider, b: Rider) {
+        a.follows.follow(b.pk, b.name)
+        now += 1000
+        b.circles.refresh()
+        b.follows.follow(a.pk, a.name)
+        now += 1000
+        a.circles.refresh()
+        now += 1000
+        b.circles.refresh()
+    }
+
+    @Test
+    fun followingBackAlwaysBringsTheKeyAlong() = runBlocking<Unit> {
+        // The wraps come in a random order, so one pair proves little.
+        repeat(8) { i ->
+            val anna = Rider("Anna$i")
+            val bram = Rider("Bram$i")
+            mutual(anna, bram)
+            assertNotNull(anna.circles.liveKeyOf(bram.circles.mutualId()))
+        }
+    }
+
+    @Test
+    fun mutualFollowersSeeTotalsAndHoursUntilTurnedOff() = runBlocking<Unit> {
+        val anna = Rider("Anna")
+        val bram = Rider("Bram")
+        val cleo = Rider("Cleo")
+        mutual(anna, bram)
+        cleo.follows.follow(anna.pk, "Anna")
+        anna.figures = figures(200)
+        now += 1000
+        anna.cards.sync()
+        bram.cards.sync()
+        cleo.cards.sync()
+
+        val seen = assertNotNull(bram.cards.cardOf(anna.pk, CardAudience.MUTUAL)).card
+        assertEquals(5_000_000, seen.totals!!.thisYear.m)
+        assertEquals(12, seen.weeks!!.hours.size)
+        assertNull(seen.form, "only for a coach")
+        assertNull(seen.health)
+        assertNull(bram.cards.cardOf(anna.pk, CardAudience.PUBLIC), "nothing is public unless turned on")
+        assertTrue(CardAudience.entries.all { cleo.cards.cardOf(anna.pk, it) == null }, "following one way shows nothing")
+
+        now += 1000
+        anna.cards.setParts(CardAudience.PUBLIC, CardParts(totals = true))
+        cleo.cards.sync()
+        assertEquals(200, cleo.cards.cardOf(anna.pk, CardAudience.PUBLIC)!!.card.totals!!.overall.n)
+        assertNull(cleo.cards.cardOf(anna.pk, CardAudience.PUBLIC)!!.card.weeks)
+
+        now += 1000
+        anna.cards.setParts(CardAudience.PUBLIC, CardParts())
+        anna.cards.setParts(CardAudience.MUTUAL, CardParts())
+        cleo.cards.sync()
+        bram.cards.sync()
+        assertNull(cleo.cards.cardOf(anna.pk, CardAudience.PUBLIC), "taken back")
+        assertNull(bram.cards.cardOf(anna.pk, CardAudience.MUTUAL), "taken back")
+    }
+
+    @Test
+    fun aRiderNoLongerMutualGetsNoNewFigures() = runBlocking<Unit> {
+        val anna = Rider("Anna")
+        val bram = Rider("Bram")
+        val cleo = Rider("Cleo")
+        mutual(anna, bram)
+        mutual(anna, cleo)
+        anna.figures = figures(200)
+        now += 1000
+        anna.cards.sync()
+        bram.circles.refresh()
+        bram.cards.sync()
+        assertNotNull(bram.cards.cardOf(anna.pk, CardAudience.MUTUAL))
+
+        now += 1000
+        anna.follows.unfollow(bram.pk)
+        anna.figures = figures(201, 6_000_000)
+        now += 1000
+        anna.cards.sync()
+        // Even before Bram's app hears of it, the new figures have a key he does not have.
+        bram.cards.sync()
+        assertEquals(200, bram.cards.cardOf(anna.pk, CardAudience.MUTUAL)!!.card.totals!!.overall.n)
+        now += 1000
+        cleo.circles.refresh()
+        cleo.cards.sync()
+        assertEquals(201, cleo.cards.cardOf(anna.pk, CardAudience.MUTUAL)!!.card.totals!!.overall.n)
+        bram.circles.refresh()
+        assertNull(bram.cards.cardOf(anna.pk, CardAudience.MUTUAL))
+    }
+
+    @Test
+    fun aCoachSeesMoreAndLosesItWhenItEnds() = runBlocking<Unit> {
+        val anna = Rider("Anna")
+        val bram = Rider("Bram")
+        val cleo = Rider("Cleo")
+        assertFailsWith<ShareException> { anna.cards.setCoach(bram.pk, "Bram") }
+        mutual(anna, bram)
+        mutual(anna, cleo)
+        anna.figures = figures(200)
+        now += 1000
+        anna.cards.setCoach(bram.pk, "Bram")
+        now += 1000
+        for (r in listOf(bram, cleo)) {
+            r.circles.refresh()
+            r.cards.sync()
+        }
+        assertEquals(listOf(anna.pk), bram.cards.coached().map { it.pubkey })
+        val seen = bram.cards.cardOf(anna.pk, CardAudience.COACH)!!.card
+        assertEquals(-12.0, seen.form!!.tsb)
+        assertNull(seen.health, "health is off until turned on")
+        assertTrue(cleo.cards.coached().isEmpty())
+        assertNull(cleo.cards.cardOf(anna.pk, CardAudience.COACH))
+
+        now += 1000
+        anna.cards.setParts(CardAudience.COACH, anna.cards.shares().coachParts.copy(health = true))
+        bram.cards.sync()
+        assertEquals(58, bram.cards.cardOf(anna.pk, CardAudience.COACH)!!.card.health!!.hrv)
+
+        // Unfollowing the coach ends it too.
+        now += 1000
+        anna.follows.unfollow(bram.pk)
+        now += 1000
+        anna.cards.sync()
+        assertNull(anna.cards.shares().coach)
+        now += 1000
+        bram.circles.refresh()
+        bram.cards.sync()
+        assertTrue(bram.cards.coached().isEmpty())
+        assertNull(bram.cards.cardOf(anna.pk, CardAudience.COACH))
+    }
+
+    @Test
+    fun theRidersOtherDeviceFollowsTheSameChoices() = runBlocking<Unit> {
+        val anna = Rider("Anna")
+        val bram = Rider("Bram")
+        mutual(anna, bram)
+        anna.figures = figures(200)
+        now += 1000
+        anna.cards.sync()
+
+        val tablet = Rider("Anna", id = anna.id)
+        tablet.follows.pull()
+        tablet.figures = figures(3, 1000)
+        now += 1000
+        tablet.circles.refresh()
+        tablet.cards.sync()
+        bram.cards.sync()
+        assertEquals(200, bram.cards.cardOf(anna.pk, CardAudience.MUTUAL)!!.card.totals!!.overall.n, "the device that knows less leaves the figures alone")
+
+        now += 1000
+        anna.cards.setParts(CardAudience.MUTUAL, CardParts(weeks = true))
+        tablet.cards.sync()
+        assertEquals(CardParts(weeks = true), tablet.cards.shares().mutual)
+
+        // A new device that has no connection yet doesn't start with the defaults.
+        net.online = false
+        val phone = Rider("Anna", id = anna.id)
+        phone.figures = figures(500)
+        phone.follows.pull()
+        phone.cards.sync()
+        assertNull(phone.vault.getItem(RiderCards.SENT_KEY))
+        net.online = true
+
+        // Without the server it can't know what was chosen since, so it sends nothing.
+        net.online = false
+        now += 3 * 86_400_000L
+        tablet.cards.sync()
+        net.online = true
+        anna.cards.setParts(CardAudience.MUTUAL, CardParts())
+        tablet.sharing.flush()
+        bram.cards.sync()
+        assertNull(bram.cards.cardOf(anna.pk, CardAudience.MUTUAL))
     }
 }

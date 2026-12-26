@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Icon
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -41,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -183,6 +186,16 @@ internal fun rememberPicture(controller: CirclesController, sha256: String?, key
     return picture
 }
 
+/** Opens a rider's profile from their photo or name; null where there is nowhere to go. */
+val LocalOpenRider = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** Makes a rider's photo or name open their profile, except the user's own. */
+@Composable
+internal fun Modifier.opensRider(controller: CirclesController, author: String): Modifier {
+    val open = LocalOpenRider.current
+    return if (open == null || author == controller.myKey()) this else clickable(onClickLabel = daftString("kmp.rider.open"), role = Role.Button) { open(author) }
+}
+
 /** A member's photo from the circle, the rider's own on their posts, else the first letter. */
 @Composable
 internal fun MemberAvatar(controller: CirclesController, author: String, who: String, ownPhoto: ImageBitmap?, size: Dp = 32.dp) {
@@ -190,11 +203,11 @@ internal fun MemberAvatar(controller: CirclesController, author: String, who: St
     val mine = author == controller.myKey()
     val file = controller.reading(author) { if (mine) null else avatarOf(author) }
     val photo = if (mine) ownPhoto else rememberPicture(controller, file?.sha256, file?.key)
-    Box(Modifier.size(size).clip(CircleShape).background(colors.surface2), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(colors.surface2).opensRider(controller, author), contentAlignment = Alignment.Center) {
         if (photo != null) {
             Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Text(who.take(1).uppercase(), color = colors.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(who.take(1).uppercase(), color = colors.ink, fontWeight = FontWeight.Bold, fontSize = maxOf(14f, size.value * 0.42f).sp)
         }
     }
 }
@@ -345,5 +358,5 @@ internal fun fmtDuration(seconds: Long): String {
 @Composable
 internal fun sportName(sport: String): String {
     val key = "sport.${sport.lowercase()}"
-    return fit.daft.ui.designsystem.i18n.daftString(key).takeIf { it != key } ?: sport.replaceFirstChar { it.uppercase() }
+    return daftString(key).takeIf { it != key } ?: sport.replaceFirstChar { it.uppercase() }
 }

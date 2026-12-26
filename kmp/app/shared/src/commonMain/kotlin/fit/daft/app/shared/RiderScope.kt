@@ -67,6 +67,7 @@ import fit.daft.feature.social.PrivacyMatrixController
 import fit.daft.hardware.tts.TtsEngine
 import fit.daft.hardware.tts.TtsPriority
 import fit.daft.hardware.tts.TtsSpeakOptions
+import fit.daft.feature.social.ProfilesController
 import fit.daft.feature.social.SocialController
 import fit.daft.feature.training.feed.FeedController
 import fit.daft.feature.training.plan.PlanController
@@ -100,6 +101,8 @@ import fit.daft.sync.relay.SharingController
 import fit.daft.sync.social.ChallengesManager
 import fit.daft.sync.social.ClubsManager
 import fit.daft.sync.social.FollowsManager
+import fit.daft.sync.social.RiderCards
+import fit.daft.sync.social.RiderFigures
 import fit.daft.sync.social.ShareCirclesManager
 import fit.daft.sync.social.SharePosts
 import fit.daft.training.fit.FileSummary
@@ -212,8 +215,22 @@ class RiderScope internal constructor(
         getFollows = { FollowsManager.readFollows(vault).map { it.pubkey } },
         nowMs = nowMs,
         onWitness = { challenges.takeWitness(it) },
+        onCoach = { from, msg -> cards.takeCoachNotice(from, msg) },
     )
     val follows: FollowsManager = FollowsManager(vault, sharing, getSecretKey, getPubkey, circles, peerRelays, nowMs)
+    /** The figures that go to mutual followers and a coach, and those received. */
+    val cards: RiderCards = RiderCards(
+        sharing = sharing,
+        storage = vault,
+        circles = circles,
+        getSecretKey = getSecretKey,
+        getPubkey = getPubkey,
+        getFollows = { FollowsManager.readFollows(vault).map { it.pubkey } },
+        figures = {
+            progress.history().let { RiderFigures.of(it.rides, it.plan, it.wellness, todayIso(), it.ftp, it.ftpSet, it.thresholdPace) }
+        },
+        nowMs = nowMs,
+    )
     val clubs: ClubsManager = ClubsManager(
         storage = vault,
         sharing = sharing,
@@ -444,6 +461,7 @@ class RiderScope internal constructor(
                 if (!circlesUi.refresh()) sharing.flush()
                 circleNews.scan()
                 circlePhoto.sync()
+                profiles.sync()
                 if (!inView) {
                     for (r in liveBeacon.poll()) {
                         if (circlesUi.notifiesFor(r.circle)) circleNews.wentLive(r.beacon, circlesUi.nameOf(r.circle, r.rider), circlesUi.circleName(r.circle))
@@ -586,6 +604,9 @@ class RiderScope internal constructor(
         nowMs = nowMs,
     )
 
+    /** Rider profiles, what others see, and coaching. */
+    val profiles: ProfilesController = ProfilesController(cards, challenges, circlesUi)
+
     /** What a paired computer gets to see of them. */
     private fun socialRecords(collection: String): List<Pair<String, JsonObject>> = when (collection) {
         "challenges" -> challenges.replicaRecords()
@@ -623,6 +644,7 @@ class RiderScope internal constructor(
                 while (true) {
                     circlesUi.refresh()
                     runCatching { circleNews.scan() }
+                    profiles.sync()
                     delay(CIRCLES_EVERY_MS)
                 }
             }
