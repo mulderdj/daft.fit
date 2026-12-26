@@ -24,6 +24,7 @@ import java.nio.file.Files
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -129,5 +130,51 @@ class ProgressPageTest {
         assertTrue(saved.indexOfFirst { it.id == "form" } > saved.indexOfFirst { it.id == "volume" })
         assertEquals(0, onAllNodes(hasText("Last night", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodes(hasContentDescription("Undo")).fetchSemanticsNodes().size)
+    }
+
+    /** A card is as high while it is edited as after, and as high as the rider pulls it. */
+    @Test
+    fun aCardIsPulledHigher() {
+        for (it in listOf(Screen("phone", 412, 892, DaftWindowSizeClass.COMPACT), Screen("desktop", 1280, 1000, DaftWindowSizeClass.EXPANDED))) {
+            runDesktopComposeUiTest(width = it.w, height = it.h) {
+                setContent { DaftApp(container = container, initialTab = DaftTabs.PROGRESS, forcedSizeClass = it.cls, preferNativeMap = false) }
+                waitForIdle()
+                fun form() = ProgressLayoutStore(container.rider.value!!.kvStore).layouts.value.getValue(it.cls).first { it.id == "form" }
+                onNodeWithContentDescription("Edit layout").performClick()
+                waitForIdle()
+                fun card() = onNodeWithContentDescription("Form").getBoundsInRoot()
+                val usual = card()
+                onNodeWithContentDescription("Form").performClick()
+                waitForIdle()
+                shot("${it.name}-real-size")
+                fun pull(by: Float) {
+                    val from = card().let { r -> Offset(r.left.value + 60, r.bottom.value - 2) }
+                    onRoot().performTouchInput { down(from) }
+                    for (n in 1..10) {
+                        onRoot().performTouchInput { moveTo(from + Offset(0f, by * n / 10)) }
+                        mainClock.advanceTimeBy(32)
+                    }
+                    onRoot().performTouchInput { up() }
+                    waitForIdle()
+                }
+                pull(192f)
+                assertEquals(usual.bottom + 192.dp - usual.top, card().bottom - card().top)
+                assertEquals(usual.right, card().right)
+                shot("${it.name}-higher")
+                onNodeWithContentDescription("Done").performClick()
+                waitForIdle()
+                shot("${it.name}-higher-done")
+                val rows = form().h!!
+                // Back to its usual height, and then no lower than its content.
+                onNodeWithContentDescription("Edit layout").performClick()
+                waitForIdle()
+                onNodeWithContentDescription("Form").performClick()
+                pull(-600f)
+                shot("${it.name}-lowest")
+                assertTrue(form().h!! < rows)
+                assertTrue(card().bottom < usual.bottom && card().bottom - card().top > 150.dp)
+                assertEquals(1, container.rider.value!!.kvStore.let { kv -> ProgressLayoutStore(kv).layouts.value.getValue(it.cls).count { c -> c.h != null } })
+            }
+        }
     }
 }

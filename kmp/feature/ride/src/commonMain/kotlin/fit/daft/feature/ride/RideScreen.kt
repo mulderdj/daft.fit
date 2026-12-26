@@ -1,5 +1,8 @@
 package fit.daft.feature.ride
 
+import kotlin.math.sqrt
+import androidx.compose.ui.unit.DpSize
+import fit.daft.ui.designsystem.tiles.TileText
 import fit.daft.domain.workouts.isRun
 import fit.daft.ui.designsystem.LocalSportsChoice
 import kotlinx.coroutines.flow.collectLatest
@@ -621,7 +624,7 @@ private fun RideTileView(
                 if (lat != null && lon != null) fit.daft.ui.maps.RouteMapPoint(lat, lon) else null
             },
         )
-        "stats" -> RideStatsTile(state = state, modifier = modifier)
+        "stats" -> TileText(300.dp, 172.dp, modifier, max = 2f) { RideStatsTile(state = state, modifier = Modifier.fillMaxSize(), scale = it) }
         "power" -> {
             fun zoneText(z: Int?): String? = z?.takeIf { isHero }?.let {
                 // The fifth zone of a run has the sixth hue.
@@ -641,16 +644,18 @@ private fun RideTileView(
                 hero = isHero,
             )
         }
-        "target" -> if (run) {
+        "target" -> TileText(NUMBER_TILE.width, NUMBER_TILE.height, modifier) { scale -> if (run) {
             val units = LocalDaftUnits.current
             DaftMetricTile(
+                labelScale = labelScale(scale),
                 label = daftString("kmp.ride.targetPace"),
                 value = state.speedTargetMps?.let { formatPace(units.ofSecPerKm(1000.0 / it)) } ?: "--",
                 unit = units.pace,
                 accentColor = colors.accent,
-                modifier = modifier,
+                modifier = Modifier.fillMaxSize(),
             )
         } else DaftMetricTile(
+                labelScale = labelScale(scale),
             label = when (state.controlMode) {
                 ControlMode.ERG -> daftString("tile.target.name")
                 ControlMode.RESISTANCE -> daftString("kmp.ride.resist")
@@ -671,13 +676,13 @@ private fun RideTileView(
                 "${state.workoutScalePercent}%"
             } else null,
             accentColor = colors.accent,
-            modifier = modifier,
-        )
-        "trainer" -> RideTrainerTile(state = state, onIntent = onIntent, tall = rows >= 2, modifier = modifier)
+            modifier = Modifier.fillMaxSize(),
+        ) }
+        "trainer" -> TileText(320.dp, if (rows >= 2) 172.dp else 82.dp, modifier, max = 1.6f) { RideTrainerTile(state = state, onIntent = onIntent, tall = rows >= 2, modifier = Modifier.fillMaxSize()) }
         else -> {
             val gauge = IndicatorKind.ofTile(placement.id)
             if (gauge != null) {
-                RideIndicatorTile(gauge, state, onIntent, modifier)
+                TileText(NUMBER_TILE.width, NUMBER_TILE.height, modifier) { RideIndicatorTile(gauge, state, onIntent, Modifier.fillMaxSize()) }
             } else {
                 FacesTile(placement.id, metricFaces(placement.id, state), modifier, hero = placement.id == "pace" && rows >= 2)
             }
@@ -744,7 +749,10 @@ private class Face(
 private fun FacesTile(id: String, faces: List<Face>, modifier: Modifier, hero: Boolean = false) {
     var shown by rememberSaveable(id) { mutableStateOf(0) }
     val face = faces[shown.coerceIn(faces.indices)]
+    val size = if (hero) HERO_TILE else NUMBER_TILE
+    TileText(size.width, size.height, modifier) { scale ->
     DaftMetricTile(
+        labelScale = labelScale(scale, hero),
         label = face.label,
         value = face.value,
         unit = face.unit,
@@ -754,12 +762,20 @@ private fun FacesTile(id: String, faces: List<Face>, modifier: Modifier, hero: B
         trailing = face.trailing,
         hero = hero,
         modifier = if (faces.size > 1) {
-            modifier.clip(RoundedCornerShape(if (hero) DaftThemeTokens.radii.large else DaftThemeTokens.radii.medium)).clickable { shown = (shown + 1) % faces.size }
+            Modifier.fillMaxSize().clip(RoundedCornerShape(if (hero) DaftThemeTokens.radii.large else DaftThemeTokens.radii.medium)).clickable { shown = (shown + 1) % faces.size }
         } else {
-            modifier
+            Modifier.fillMaxSize()
         },
     )
+    }
 }
+
+/** The tiles the text sizes were made for: a number on a phone, and Power at the top of it. */
+private val NUMBER_TILE = DpSize(126.dp, 82.dp)
+private val HERO_TILE = DpSize(260.dp, 172.dp)
+
+/** Small texts grow with the root of the tile's size, the same on Power as on the other tiles; [scale] is what all its text got. */
+private fun labelScale(scale: Float, hero: Boolean = false): Float = sqrt(if (hero) scale * (HERO_TILE.height / NUMBER_TILE.height) else scale) / scale
 
 /** What each number tile shows (`src/views/ride-metric.js` and the tiles in `index.html`). */
 @Composable

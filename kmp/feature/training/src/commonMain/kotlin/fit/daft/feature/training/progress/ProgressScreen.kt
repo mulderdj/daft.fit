@@ -1,5 +1,12 @@
 package fit.daft.feature.training.progress
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.unit.Dp
+import fit.daft.ui.designsystem.tiles.TileCard
+import fit.daft.ui.designsystem.tiles.TileContent
+import kotlin.math.ceil
+import fit.daft.ui.designsystem.tiles.daftChartHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -138,14 +145,23 @@ fun ProgressScreen(
     // With one sport chosen, the other's topic and cards are left out.
     val sports = LocalSportsChoice.current
     val saved = layout?.layouts?.collectAsState()?.value?.get(windowSizeClass) ?: ProgressLayoutStore.defaults(windowSizeClass)
-    val editor = rememberCardEditor(saved, layout, windowSizeClass, cols, sports, editing) { editing = it }
+    val needs = layout?.needs ?: remember { mutableStateMapOf() }
+    fun size(c: CardPlacement) = cardTile(c, windowSizeClass, cols, needs)
+    val editor = rememberCardEditor(saved, layout, windowSizeClass, cols, needs, sports, editing) { editing = it }
+    // Every card stands on the same grid while it is edited and after.
+    val scroll = rememberScrollState()
+    val tile: TileContent = { t, m ->
+        // In the sheet with cards to add there is only room for the top of one.
+        if (t.h == 1) TileCrop(m) { card(t.id) }
+        else TileCard(m, onHeight = { usual, least -> CardRows(rowsFor(spacing.s2, usual), rowsFor(spacing.s2, least)).let { if (needs[t.id to t.w] != it) needs[t.id to t.w] = it } }) { card(t.id) }
+    }
     DaftTileEditorHost(
         editor = editor,
         offers = remember(sports) { ProgressCardDef.entries.filter { it.shows(ProgressTopic.ALL, sports) }.map { TileOffer(it.id, it.topics.first().key, height = 140.dp) } },
         nameOf = { cardName(it) },
         pageName = { daftString("nav.progress") },
         onReset = { layout?.save(windowSizeClass, ProgressLayoutStore.defaults(windowSizeClass)) },
-        tile = { t, m -> TileCrop(m) { card(t.id) } },
+        tile = tile,
     ) {
     Column(
         modifier = Modifier
@@ -186,7 +202,7 @@ fun ProgressScreen(
         if (topic !in topics) topic = ProgressTopic.ALL
         if (editing) {
             Box(Modifier.weight(1f).tileArea(editor)) {
-                DaftTileGrid(editor, 0, rowHeight = 82.dp, nameOf = { cardName(it) }, bottomRoom = spacing.s5) { t, m -> TileCrop(m) { card(t.id) } }
+                DaftTileGrid(editor, 0, rowHeight = CARD_ROW, nameOf = { cardName(it) }, bottomRoom = spacing.s5, scroll = scroll, tile = tile)
             }
             return@Column
         }
@@ -219,19 +235,15 @@ fun ProgressScreen(
         }
 
         val cards = saved.filter { c -> !c.hidden && ProgressCardDef.of(c.id)?.shows(topic, sports) == true && (c.id != ProgressCardDef.HEALTH.id || state.night != null) }
+        val viewer = remember(cols) { TileEditor(TileGrid(cols, dense = true), { TileLimits(1, cols, 1, 1) }) { GridTile(it, cols, 1) } }
+        viewer.update(listOf(cards.map(::size)), 0, enabled = false, editing = false, {}, {}, {}, copy = {}, restore = {})
         Box(Modifier.weight(1f).fillMaxWidth().tileArea(editor)) {
-            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(spacing.s3)) {
-                items(ProgressLayoutStore.rows(cards, windowSizeClass, cols), key = { row -> row.joinToString("+") { it.first.id } }) { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.s3)) {
-                        for ((place, w) in row) Box(Modifier.weight(w.toFloat())) {
-                            card(place.id)
-                            // Its title can be held to edit the layout; the charts use the touch themselves.
-                            Box(Modifier.fillMaxWidth().height(48.dp).onGloballyPositioned { editor.holds[place.id] = it })
-                            DisposableEffect(place.id) { onDispose { editor.holds.remove(place.id) } }
-                        }
-                        val left = cols - row.sumOf { it.second }
-                        if (left > 0) Spacer(Modifier.weight(left.toFloat()))
-                    }
+            DaftTileGrid(viewer, 0, rowHeight = CARD_ROW, nameOf = { cardName(it) }, scroll = scroll) { t, m ->
+                Box(m) {
+                    tile(t, Modifier.fillMaxSize())
+                    // Its title can be held to edit the layout; the charts use the touch themselves.
+                    Box(Modifier.fillMaxWidth().height(48.dp).onGloballyPositioned { editor.holds[t.id] = it })
+                    DisposableEffect(t.id) { onDispose { editor.holds.remove(t.id) } }
                 }
             }
         }
@@ -252,13 +264,29 @@ fun ProgressScreen(
 @Composable
 private fun cardName(id: String): String = ProgressCardDef.of(id)?.let { daftString(it.titleKey) } ?: id
 
-/** The editor of the cards that show. A card is as high as what is in it, so only its width is the rider's. */
+/** A row of the cards' grid: low, so that a card can be about as high as what is in it. */
+private val CARD_ROW = 24.dp
+
+/** Before a card was drawn once. */
+private val UNKNOWN = CardRows(12, 6)
+
+private fun rowsFor(gap: Dp, height: Dp): Int = ceil((height + gap) / (CARD_ROW + gap)).toInt()
+
+/** [c] on the grid: as high as the rider made it, or as what is in it, and never too low for that. */
+private fun cardTile(c: CardPlacement, sizeClass: DaftWindowSizeClass, cols: Int, needs: Map<Pair<String, Int>, CardRows>): GridTile {
+    val w = minOf(ProgressLayoutStore.columns(c.size, sizeClass), cols)
+    val need = needs[c.id to w] ?: UNKNOWN
+    return GridTile(c.id, w, (c.h ?: need.usual).coerceAtLeast(need.least))
+}
+
+/** The editor of the cards that show. */
 @Composable
 private fun rememberCardEditor(
     saved: List<CardPlacement>,
     layout: ProgressLayoutStore?,
     sizeClass: DaftWindowSizeClass,
     cols: Int,
+    needs: Map<Pair<String, Int>, CardRows>,
     sports: SportsChoice,
     editing: Boolean,
     onEditing: (Boolean) -> Unit,
@@ -266,31 +294,42 @@ private fun rememberCardEditor(
     fun offered(c: CardPlacement) = ProgressCardDef.of(c.id)?.shows(ProgressTopic.ALL, sports) == true
     fun columns(size: String) = minOf(ProgressLayoutStore.columns(size, sizeClass), cols)
     val current by rememberUpdatedState(saved)
+    val shown = saved.filter { !it.hidden && offered(it) }.map { cardTile(it, sizeClass, cols, needs) }
     val editor = remember(sizeClass, cols) {
         val least = ProgressLayoutStore.SIZES.minOf(::columns)
         TileEditor(
-            // As on the page, a later card fills a gap it fits in.
+            // A later card fills a gap it fits in, as on the web.
             grid = TileGrid(cols, dense = true),
-            limits = { TileLimits(least, cols, EDIT_ROWS, EDIT_ROWS, stepW = least) },
-            newTile = { id -> GridTile(id, columns(current.firstOrNull { it.id == id }?.size ?: "full"), EDIT_ROWS) },
+            limits = { id ->
+                val w = current.firstOrNull { it.id == id }?.let { columns(it.size) } ?: cols
+                TileLimits(least, cols, (needs[id to w] ?: UNKNOWN).least, ProgressLayoutStore.MAX_ROWS, stepW = least)
+            },
+            gapRows = 4,
+            newTile = { id -> cardTile(current.firstOrNull { it.id == id } ?: CardPlacement(id, "full"), sizeClass, cols, needs) },
         )
     }
+    // How high the cards were when the change began: what is in one can move while its edge is pulled.
+    val before = remember(editor) { HashMap<String, Int>() }
+    if (!editor.busy) {
+        before.clear()
+        shown.associateTo(before) { it.id to it.h }
+    }
     editor.update(
-        pages = listOf(saved.filter { !it.hidden && offered(it) }.map { GridTile(it.id, columns(it.size), EDIT_ROWS) }),
+        pages = listOf(shown),
         page = 0,
         enabled = layout != null,
         editing = editing,
         onStart = { onEditing(true) },
         onStop = { onEditing(false) },
-        onSave = { layout?.save(sizeClass, ProgressLayoutStore.arranged(saved, it.first(), sizeClass, cols, ::offered)) },
+        onSave = {
+            val rows = { id: String -> before[id] ?: cardTile(saved.first { it.id == id }, sizeClass, cols, needs).h }
+            layout?.save(sizeClass, ProgressLayoutStore.arranged(saved, it.first(), sizeClass, cols, rows, ::offered))
+        },
         copy = { saved },
         restore = { old -> layout?.save(sizeClass, (old as List<*>).filterIsInstance<CardPlacement>()) },
     )
     return editor
 }
-
-/** The height of every card while the layout is edited. */
-private const val EDIT_ROWS = 2
 
 /** Moves [to] to the day picked in [from]; a day outside its range leaves it without a mark. */
 @Composable
@@ -335,7 +374,7 @@ private fun FormCard(state: ProgressUiState, cursor: ChartCursorState, onIntent:
             Modifier.padding(vertical = 8.dp),
             minWidth = 88.dp,
         )
-        PmcChart(points = state.pmcPoints, cursorState = cursor, modifier = Modifier.fillMaxWidth().height(180.dp))
+        PmcChart(points = state.pmcPoints, cursorState = cursor, modifier = Modifier.fillMaxWidth().daftChartHeight(180.dp))
         Text(daftString("kmp.progress.formNote"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = colors.muted)
         FormOutlook(state, onOpenDay)
     }

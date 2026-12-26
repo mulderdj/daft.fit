@@ -202,6 +202,20 @@ class TileEditTest {
     }
 
     @Test
+    fun theTextGrowsWithTheTile() {
+        for ((name, w, h, cls) in listOf(Win("phone", 412, 892, phone), Win("desktop", 1280, 800, DaftWindowSizeClass.EXPANDED))) page(w, h, cls) {
+            fun label() = onNodeWithText("Heart Rate").getBoundsInRoot().height
+            val before = label()
+            val store = container.rider.value!!.layoutStore
+            // Two rows high, and at least as wide as it was.
+            store.save(cls, store.screensFor(cls).mapIndexed { i, s -> if (i > 0) s else s.copy(tiles = s.tiles.map { if (it.id in setOf("heart-rate", "cadence", "elapsed", "speed", "target")) it.copy(w = 6, h = 2) else it }) })
+            waitForIdle()
+            shot("12-text-$name")
+            assertTrue(label() > before * 1.2f, "$name: $before -> ${label()}")
+        }
+    }
+
+    @Test
     fun nothingIsHeldWhileRiding() = page {
         container.rider.value!!.ride.dispatch(RideIntent.Start)
         waitUntil(timeoutMillis = 5_000) { container.rider.value!!.ride.state.value.watchStatus != TimerStatus.STOPPED }
