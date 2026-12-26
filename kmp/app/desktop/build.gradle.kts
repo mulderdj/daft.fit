@@ -55,7 +55,7 @@ compose.desktop {
             // Linux: .deb/.rpm (wrap createDistributable externally for an AppImage).
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe)
             packageName = "DAFT.fit"
-            packageVersion = "0.3.0"
+            packageVersion = "0.4.0"
             description = "Local-first endurance training"
             vendor = "DAFT.fit"
             // Custom jlink runtime: only the JDK modules the app reaches (see suggestRuntimeModules).
