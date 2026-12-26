@@ -36,7 +36,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import fit.daft.ui.charts.ChartLegend
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
@@ -371,10 +375,50 @@ private fun HealthCard(state: ProgressUiState, cursor: ChartCursorState, onInten
                     add(Fact(daftString("training.sleep"), "${min / 60}:${(min % 60).toString().padStart(2, '0')}", night.sleepScore?.let { daftString("hc.score", mapOf("n" to it.roundToInt())) }))
                 }
                 night.bodyBattery?.let { add(Fact(daftString("training.bodyBattery"), "${it.roundToInt()}")) }
+                night.respiration?.let {
+                    add(Fact(daftString("kmp.health.breathing"), "${oneDecimal(it)} /min", night.respirationDiff?.let { d -> "${signedOne(d)} ${daftString("hc.vs30")}" }))
+                }
+                night.spo2?.let { add(Fact(daftString("kmp.health.oxygen"), "${it.roundToInt()} %")) }
+                night.skinTempDelta?.let { add(Fact(daftString("kmp.health.skinTemp"), "${signedOne(it)} °C", daftString("kmp.health.vsNormal"))) }
+                night.vo2max?.let { add(Fact("VO2max", oneDecimal(it.value), changeNote(it))) }
+                night.bodyFat?.let { add(Fact(daftString("kmp.health.bodyFat"), "${oneDecimal(it.value)} %", changeNote(it))) }
             }
-            FactTiles(facts, Modifier.padding(vertical = 8.dp))
+            if (facts.isNotEmpty()) FactTiles(facts, Modifier.padding(vertical = 8.dp))
+            if (night.stages.isNotEmpty()) SleepStages(night.stages)
         }
-        HealthTrendPanel(points = state.healthPoints, cursorState = cursor, smoothDays = state.healthSmoothDays)
+        if (state.healthPoints.any { it.hrv != null || it.restingHr != null }) {
+            HealthTrendPanel(points = state.healthPoints, cursorState = cursor, smoothDays = state.healthSmoothDays)
+        }
+    }
+}
+
+private fun oneDecimal(v: Double): String = ((v * 10).roundToInt() / 10.0).toString()
+
+private fun signedOne(v: Double): String {
+    val r = (v * 10).roundToInt() / 10.0
+    return "${if (r > 0) "+" else if (r < 0) "−" else "±"}${abs(r)}"
+}
+
+@Composable
+private fun changeNote(v: BodyValue): String? =
+    v.change?.let { daftString("kmp.health.since", mapOf("change" to signedOne(it), "day" to dayText(v.since.orEmpty()))) }
+
+/** Deep, REM and light sleep as one bar, with their times under it. */
+@Composable
+private fun SleepStages(seconds: List<Double>) {
+    val colors = DaftThemeTokens.colors
+    val shades = listOf(1f, 0.6f, 0.3f).map { colors.accentFill.copy(alpha = it) }
+    val names = listOf(daftString("kmp.health.deep"), daftString("kmp.health.rem"), daftString("kmp.health.light"))
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            seconds.forEachIndexed { i, s -> if (s > 0) Box(Modifier.weight(s.toFloat()).fillMaxHeight().background(shades[i])) }
+        }
+        ChartLegend(
+            seconds.mapIndexedNotNull { i, s ->
+                val min = (s / 60).roundToInt()
+                if (min > 0) shades[i] to "${names[i]} ${min / 60}:${(min % 60).toString().padStart(2, '0')}" else null
+            },
+        )
     }
 }
 

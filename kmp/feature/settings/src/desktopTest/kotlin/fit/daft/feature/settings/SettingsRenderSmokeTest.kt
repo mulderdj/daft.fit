@@ -58,6 +58,13 @@ class SettingsRenderSmokeTest {
         backup = BackupScheduleState(every = "daily", lastBackupAt = 1000L, lastSize = 2_400_000),
         garmin = ConnectorUiStatus(connected = true, state = "expiring-soon", expiresOn = "2026-12-28", daysRemaining = 5),
         intervals = ConnectorUiStatus(connected = true, state = "active", athleteId = "i12345", twoWayPlanSync = true),
+        brands = mapOf(
+            "coros" to ConnectorUiStatus(connected = true, state = "active", lastSyncAt = 1_766_000_000_000L),
+            "polar" to ConnectorUiStatus(connecting = true),
+            "wahoo" to ConnectorUiStatus(lastError = "The sign-in was not allowed."),
+            "hammerhead" to ConnectorUiStatus(state = "revoked"),
+            "healthconnect" to ConnectorUiStatus(),
+        ),
         aiAccessAvailable = true,
         aiGrants = listOf(AiAccessGrant("g1", "Coach MCP", listOf("read", "notes"), 1000L)),
     )

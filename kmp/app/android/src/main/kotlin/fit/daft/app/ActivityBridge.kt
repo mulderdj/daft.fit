@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.health.connect.client.PermissionController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,6 +41,23 @@ class ActivityBridge(private val activity: ComponentActivity) {
             pendingGranted?.complete(granted)
             pendingGranted = null
         }
+
+    private var pendingHealth: CompletableDeferred<Set<String>>? = null
+    private val requestHealth: ActivityResultLauncher<Set<String>> =
+        activity.registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { completeHealth(it) }
+
+    private fun completeHealth(granted: Set<String>) {
+        pendingHealth?.complete(granted)
+        pendingHealth = null
+    }
+
+    /** Health Connect's own screen; which of [permissions] the rider allowed. */
+    suspend fun requestHealth(permissions: Set<String>): Set<String> = mutex.withLock {
+        val d = CompletableDeferred<Set<String>>()
+        pendingHealth = d
+        runCatching { requestHealth.launch(permissions) }.onFailure { completeHealth(emptySet()) }
+        d.await()
+    }
 
     private val scanQr: ActivityResultLauncher<Intent> =
         activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { completeScan(QrScanActivity.resultOf(it.resultCode, it.data)) }
@@ -110,6 +128,7 @@ class ActivityBridge(private val activity: ComponentActivity) {
     fun cancelPending() {
         complete(null)
         completeScan(QrScan.Cancelled)
+        completeHealth(emptySet())
         pendingGranted?.complete(false)
         pendingGranted = null
     }

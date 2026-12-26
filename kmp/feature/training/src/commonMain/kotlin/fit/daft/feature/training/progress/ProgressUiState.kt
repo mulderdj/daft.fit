@@ -39,9 +39,23 @@ data class HealthNight(
     val sleepSeconds: Double? = null,
     val sleepScore: Double? = null,
     val bodyBattery: Double? = null,
+    /** Deep, REM and light sleep in seconds; empty without stages from the source of [sleepSeconds]. */
+    val stages: List<Double> = emptyList(),
+    val spo2: Double? = null,
+    val respiration: Double? = null,
+    /** Against the 30-day average. */
+    val respirationDiff: Double? = null,
+    /** Against the rider's own normal, in °C. */
+    val skinTempDelta: Double? = null,
+    /** The newest values, which don't come every night. */
+    val vo2max: BodyValue? = null,
+    val bodyFat: BodyValue? = null,
     /** `ready`, `take-care` or `rest`, as on the Feed; null when unknown. */
     val readiness: String? = null,
 )
+
+/** A value measured now and then: the newest, and how much it changed since [since]. */
+data class BodyValue(val value: Double, val change: Double? = null, val since: String? = null)
 
 data class ProgressUiState(
     val loading: Boolean = false,

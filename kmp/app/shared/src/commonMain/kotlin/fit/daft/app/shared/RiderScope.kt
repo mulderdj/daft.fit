@@ -8,6 +8,7 @@ import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.feature.social.ChallengesController
 import fit.daft.sync.social.SignRequest
 import fit.daft.sync.social.Witnessing
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import fit.daft.training.model.ThresholdValues
@@ -48,6 +49,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import fit.daft.connectors.ActivityFiles
+import fit.daft.connectors.BrandConnector
+import fit.daft.connectors.WeightRead
+import fit.daft.connectors.HealthConnector
 import fit.daft.connectors.GarminConnector
 import fit.daft.connectors.GarminSyncResult
 import fit.daft.connectors.IntervalsConnector
@@ -385,6 +389,18 @@ class RiderScope internal constructor(
     val wellness: WellnessStore = WellnessStore(store)
     val garmin: GarminConnector = GarminConnector(http, connectorVault, store, wellness, now = nowMs)
     val intervals: IntervalsConnector = IntervalsConnector(http, connectorVault, store, wellness, now = nowMs)
+    private val brands = RiderBrands(
+        brands = BrandConnector.all(http, connectorVault, store, wellness, nowMs),
+        health = services.healthSource?.let { HealthConnector(it, connectorVault, store, wellness, nowMs, zone = { timeZone }) },
+        riderId = riderId,
+        today = { todayIso() },
+        openBrowser = services::openExternalUri,
+        profileByDay = { profileByDay() },
+        refresh = { refreshAfterSync() },
+        line = { service, r ->
+            listOfNotNull(syncLine(service, r.activities, r.files.stored, r.healthDays, r.files.missing, r.files.problem), r.weight?.let(::weightLine)).joinToString(" ")
+        },
+    )
     private val activityFiles = ActivityFiles(store)
     // A first Sync now can take minutes: the background sync leaves a service alone that is syncing already.
     private val garminLock = Mutex()
@@ -568,6 +584,7 @@ class RiderScope internal constructor(
     }
     /** Gets one activity's file from the service it came from: whether it is here now, else why not. */
     internal suspend fun fetchActivityFile(id: String): Pair<Boolean, String?> {
+        brands.fetchActivityFile(id)?.let { return it }
         val profile = profileByDay()
         garmin.profileOn = profile
         intervals.profileOn = profile
@@ -719,6 +736,7 @@ class RiderScope internal constructor(
         garminSyncAction = { runCatching { syncGarmin() } },
         garminHistoryAction = { range -> runCatching { getGarminHistory(range) } },
         intervalsSyncAction = { runCatching { syncIntervals() } },
+        brandActions = brands,
         actionScope = scope,
         aiGrantStore = services.aiGrantStore,
         onThemeChanged = onThemeChanged,
@@ -869,6 +887,15 @@ class RiderScope internal constructor(
         syncLine("intervals.icu", r.activitiesImported, r.fitFilesImported, r.wellnessDaysSaved, r.fitFilesMissing, r.fitProblem)
     }
 
+    private fun weightLine(w: WeightRead): String {
+        val kg = w.kg
+        return when {
+            kg != null -> DaftStrings.t("kmp.sync.weight", mapOf("kg" to ((kg * 10).roundToInt() / 10.0)), localeController.locale)
+            w.allowed -> DaftStrings.t("kmp.sync.noWeight", mapOf("day" to w.since), localeController.locale)
+            else -> DaftStrings.t("kmp.sync.weightNotAllowed", locale = localeController.locale)
+        }
+    }
+
     private fun syncLine(service: String, rides: Int, files: Int, days: Int, missing: Int, why: String?): String = listOfNotNull(
         DaftStrings.t("kmp.sync.done", mapOf("service" to service, "rides" to rides, "files" to files, "days" to days), localeController.locale),
         if (missing > 0) DaftStrings.t("kmp.sync.noFile", mapOf("n" to missing, "why" to why.orEmpty()), localeController.locale) else null,
@@ -908,6 +935,7 @@ class RiderScope internal constructor(
         var imported = 0
         if (garmin.status().connected && !garminLock.isLocked) runCatching { imported += garminSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
         if (intervals.status().connected && !intervalsLock.isLocked) runCatching { imported += intervalsSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
+        imported += brands.syncAll { firstError = firstError ?: it }
         if (imported > 0) refreshAfterSync()
         firstError?.let { throw it }
         return imported

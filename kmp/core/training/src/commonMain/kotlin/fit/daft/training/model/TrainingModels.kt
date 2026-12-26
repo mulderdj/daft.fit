@@ -283,6 +283,14 @@ data class WellnessDay(
     val steps: Double? = null,
     val spo2: Double? = null,
     val respiration: Double? = null,
+    /** Of [sleepSeconds], by stage, in seconds. */
+    val sleepDeep: Double? = null,
+    val sleepRem: Double? = null,
+    val sleepLight: Double? = null,
+    /** In percent. */
+    val bodyFat: Double? = null,
+    /** That night's skin temperature against the rider's own normal, in °C; can be below 0. */
+    val skinTempDelta: Double? = null,
     val source: String? = null,
     val fieldSources: Map<String, String> = emptyMap(),
     val updatedAt: Long = 0L,
