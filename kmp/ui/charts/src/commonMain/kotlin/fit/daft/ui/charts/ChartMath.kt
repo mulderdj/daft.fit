@@ -56,7 +56,7 @@ object ChartMath {
         val out = ArrayList<DecimatedBucket>(buckets)
         for (b in 0 until buckets) {
             val bStart = lo + ((b.toLong() * count.toLong()) / buckets.toLong()).toInt()
-            val bEnd = lo + (((b + 1).toLong() * count.toLong()) / buckets.toLong()).toInt().coerceAtLeast(bStart + 1)
+            val bEnd = (lo + (((b + 1).toLong() * count.toLong()) / buckets.toLong()).toInt()).coerceAtLeast(bStart + 1)
             val clampedEnd = bEnd.coerceAtMost(hi)
             var minV = Double.POSITIVE_INFINITY
             var maxV = Double.NEGATIVE_INFINITY

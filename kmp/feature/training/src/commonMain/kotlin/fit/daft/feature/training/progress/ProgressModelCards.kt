@@ -1,5 +1,6 @@
 package fit.daft.feature.training.progress
 
+import fit.daft.ui.designsystem.tiles.daftChartHeight
 import fit.daft.ui.designsystem.tone
 import fit.daft.ui.designsystem.DaftTone
 import androidx.compose.ui.graphics.Color
@@ -103,7 +104,7 @@ internal fun CurveCard(data: CyclingCardsData, model: RiderModel.CurrentModelRes
             referenceLabel = refLabel,
             unit = unit,
             digits = digits,
-            modifier = Modifier.fillMaxWidth().height(200.dp),
+            modifier = Modifier.fillMaxWidth().daftChartHeight(200.dp),
         )
         // The record under the cursor: how much, on which ride, and how far the two are apart.
         val at = cursor.activeFraction?.let { axis.fractionToTime(it) } ?: return@ProgressCard

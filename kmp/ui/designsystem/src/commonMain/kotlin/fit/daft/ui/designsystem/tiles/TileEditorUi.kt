@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,11 +132,11 @@ fun DaftTileGrid(
     /** Room under the last tile. */
     bottomRoom: Dp = 0.dp,
     empty: (@Composable () -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(),
     tile: TileContent,
 ) {
     val density = LocalDensity.current
     val gap = DaftThemeTokens.spacing.s2
-    val scroll = rememberScrollState()
     val view = remember(scroll) { TilePage(scroll) }
     DisposableEffect(view, index) {
         editor.views[index] = view
@@ -154,7 +155,7 @@ fun DaftTileGrid(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(with(density) { (cell.rect(GridSpot(0, 0, 1, flow.rows.coerceAtLeast(1))).height).toDp() })
+                    .height(with(density) { (cell.rect(GridSpot(0, 0, 1, flow.rows.coerceAtLeast(editor.gapRows))).height).toDp() })
                     // The top edge follows the finger; the tile's bottom stays.
                     .graphicsLayer { if (pull?.edge == TileEdge.TOP) translationY = pull.by.y }
                     .onGloballyPositioned { view.coords = it },
@@ -175,7 +176,7 @@ fun DaftTileGrid(
                     }
                 }
                 if (editing && !editor.busy) {
-                    val gaps = if (tiles.isEmpty()) listOf(GridSpot(0, 0, cols, 1)) else flow.gaps(editor.grid.cols / 4)
+                    val gaps = if (tiles.isEmpty()) listOf(GridSpot(0, 0, cols, editor.gapRows)) else flow.gaps(editor.grid.cols / 4).filter { it.h >= editor.gapRows }
                     for (g in gaps) key(g) { Gap(Modifier.at { cell.rect(g) }) { editor.openSheet(g) } }
                 }
                 val selected = editor.selected?.takeIf { editing && index == editor.page && editor.move == null }

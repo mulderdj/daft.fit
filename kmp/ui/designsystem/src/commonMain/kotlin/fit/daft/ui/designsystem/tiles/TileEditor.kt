@@ -78,7 +78,13 @@ internal class TilePull(val id: String, val edge: TileEdge, val base: List<GridT
  * page passes in what it shows ([update]) and gets every finished change back.
  */
 @Stable
-class TileEditor(val grid: TileGrid, val limits: (String) -> TileLimits, private val newTile: (String) -> GridTile) {
+class TileEditor(
+    val grid: TileGrid,
+    val limits: (String) -> TileLimits,
+    /** Free places lower than this many rows aren't offered for a new tile. */
+    internal val gapRows: Int = 1,
+    private val newTile: (String) -> GridTile,
+) {
     private var shown by mutableStateOf<List<List<GridTile>>>(emptyList())
     private var draft by mutableStateOf<List<List<GridTile>>?>(null)
 
@@ -344,8 +350,7 @@ class TileEditor(val grid: TileGrid, val limits: (String) -> TileLimits, private
         if (isNew) draft = withTiles(tiles + newTile(id)) else draft = pages
         val size = tileSize(id)
         val grab = when {
-            // A card is lower while it is edited, and may be narrower.
-            held != null -> Offset(minOf(at.x - held.left, size.width * 0.8f), minOf(at.y - held.top, size.height * 0.8f))
+            held != null -> at - held.topLeft
             from != null -> at - from.topLeft
             else -> Offset(size.width / 2, size.height / 2)
         }
@@ -384,9 +389,10 @@ class TileEditor(val grid: TileGrid, val limits: (String) -> TileLimits, private
         val tile = tiles.firstOrNull { it.id == m.id } ?: return
         val size = tileSize(m.id)
         // The page can have moved when the edit began: at first the tile stays where it was in the order.
-        val left = (1f - (m.at - m.start).getDistance() / (cell.h * 1.5f)).coerceIn(0f, 1f)
+        val row = maxOf(cell.h, cell.gap * 8)
+        val left = (1f - (m.at - m.start).getDistance() / (row * 1.5f)).coerceIn(0f, 1f)
         val middle = m.at - m.grab + Offset(size.width / 2, size.height / 2) + m.shift * left - origin
-        val next = grid.moved(tiles, tile, middle.x, middle.y, cell.h * 0.15f) { cell.rect(it).center.let { c -> c.x to c.y } }
+        val next = grid.moved(tiles, tile, middle.x, middle.y, row * 0.15f) { cell.rect(it).center.let { c -> c.x to c.y } }
         if (next != tiles) {
             draft = withTiles(next)
             buzz(HapticFeedbackType.SegmentFrequentTick)

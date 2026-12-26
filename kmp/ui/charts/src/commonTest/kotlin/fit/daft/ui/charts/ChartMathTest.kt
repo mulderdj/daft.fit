@@ -37,6 +37,17 @@ class ChartMathTest {
     }
 
     @Test
+    fun decimationOfAZoomedWindowRunsForward() {
+        val values: List<Double?> = List(3600) { i -> 150.0 + 40.0 * kotlin.math.sin(i * 0.7) }
+        for (window in listOf(1200 to 2400, 3000 to 3100)) {
+            val buckets = ChartMath.minMaxDecimate(values, maxBuckets = 200, startIndex = window.first, endIndex = window.second)
+            assertEquals(window.first, buckets.first().xStart)
+            assertEquals(window.second - 1, buckets.last().xEnd)
+            for (i in 1 until buckets.size) assertEquals(buckets[i - 1].xEnd + 1, buckets[i].xStart)
+        }
+    }
+
+    @Test
     fun lttbDecimationReducesSizeAndKeepsEndpoints() {
         val pts = (0 until 500).map { i -> i.toDouble() to kotlin.math.sin(i * 0.05) * 100.0 }
         val dec = ChartMath.lttbDecimate(pts, threshold = 40)

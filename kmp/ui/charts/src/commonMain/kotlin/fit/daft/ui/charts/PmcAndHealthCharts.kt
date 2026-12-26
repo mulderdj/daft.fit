@@ -1,5 +1,6 @@
 package fit.daft.ui.charts
 
+import fit.daft.ui.designsystem.tiles.daftChartHeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -66,7 +67,7 @@ fun HealthTrendPanel(
             points = points,
             cursorState = cursorState,
             smoothDays = smoothDays,
-            modifier = Modifier.fillMaxWidth().height(180.dp),
+            modifier = Modifier.fillMaxWidth().daftChartHeight(180.dp),
         )
         if (points.any { it.hrv != null || it.restingHr != null }) {
             val colors = DaftThemeTokens.colors

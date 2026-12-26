@@ -51,15 +51,18 @@ class TileGrid(val cols: Int, private val dense: Boolean = false) {
         val spots = LinkedHashMap<String, GridSpot>()
         var x = 0
         var y = 0
+        // The rows above this one are full.
+        var open = 0
         for (t in tiles) {
             val w = t.w.coerceIn(1, cols)
             val h = t.h.coerceAtLeast(1)
-            if (dense) { x = 0; y = 0 }
+            if (dense) { x = 0; y = open }
             while (x + w > cols || !free(x, y, w, h)) {
                 x++
                 if (x + w > cols) { x = 0; y++ }
             }
             for (r in y until y + h) row(r).fill(true, x, x + w)
+            while (open < taken.size && taken[open].all { it }) open++
             spots[t.id] = GridSpot(x, y, w, h)
         }
         return GridFlow(spots, taken.size, taken)
