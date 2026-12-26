@@ -38,6 +38,7 @@ import fit.daft.domain.powermatch.PowerMatchDispatchGate
 import fit.daft.domain.powermatch.PowerMatchSample
 import fit.daft.domain.powermatch.PowerMatcher
 import fit.daft.domain.powermatch.isExternalPowerActive
+import fit.daft.domain.voicecoach.CoachLine
 import fit.daft.domain.voicecoach.CoachSnapshot
 import fit.daft.domain.voicecoach.PhraseProvider
 import fit.daft.domain.voicecoach.RunCoaching
@@ -47,6 +48,7 @@ import fit.daft.domain.watch.WatchEffect
 import fit.daft.domain.workouts.BuiltInWorkouts
 import fit.daft.domain.workouts.RunWorkouts
 import fit.daft.domain.workouts.timedFor
+import fit.daft.domain.workouts.withRampSteps
 import fit.daft.fit.FitActivityInput
 import fit.daft.fit.FitActivityItem
 import fit.daft.fit.FitEventInput
@@ -509,9 +511,20 @@ class RideController(
         _state.update { it.copy(activityKind = kind, selectedScreenIndex = savedScreen(kind), runThresholdPower = RunPower.inUse(kvStore)) }
     }
 
+    private suspend fun speak(lines: List<CoachLine>) {
+        for (line in lines) {
+            val prio = when (line.priority.wireName) {
+                "high" -> TtsPriority.HIGH
+                "low" -> TtsPriority.LOW
+                else -> TtsPriority.NORMAL
+            }
+            ttsEngine?.say(line.text, TtsSpeakOptions(priority = prio, voice = coachVoiceId, tone = voiceCoach.tone))
+        }
+    }
+
     private suspend fun selectWorkout(picked: Workout?) {
         // A step by distance lasts as long as this rider takes for it.
-        val workout = picked?.timedFor(thresholdPace())
+        val workout = picked?.withRampSteps()?.timedFor(thresholdPace())
         // A run's workout asks for a run; a ride's changes nothing.
         val kind = ActivityKind.kindForWorkout(workout, _state.value.activityKind)
         if (kind != _state.value.activityKind) setActivityKind(kind)
@@ -729,27 +742,21 @@ class RideController(
 
         // Advance VoiceCoach
         val activeWorkout = _state.value.workout
-        if (activeWorkout != null && activeWorkout.intervals.isNotEmpty()) {
-            val lines = voiceCoach.tick(
-                CoachSnapshot(
-                    elapsed = watch.elapsed.toInt(),
-                    intervalIndex = watch.intervalIndex,
-                    lapTime = watch.lapTime,
-                    intervals = activeWorkout.intervals,
-                    ftp = _state.value.ftp,
-                    power = power ?: 0.0,
-                    powerTarget = _state.value.powerTarget.takeIf { it > 0.0 },
-                    run = if (kind.isRun) RunCoaching(thresholdPace(), speedMps, imperial) else null,
+        if (watch.isWorkoutStarted() && activeWorkout != null && activeWorkout.intervals.isNotEmpty()) {
+            speak(
+                voiceCoach.tick(
+                    CoachSnapshot(
+                        elapsed = watch.elapsed.toInt(),
+                        intervalIndex = watch.intervalIndex,
+                        lapTime = watch.lapTime,
+                        intervals = activeWorkout.intervals,
+                        ftp = _state.value.ftp,
+                        power = power ?: 0.0,
+                        powerTarget = _state.value.powerTarget.takeIf { it > 0.0 },
+                        run = if (kind.isRun) RunCoaching(thresholdPace(), speedMps, imperial) else null,
+                    ),
                 ),
             )
-            for (line in lines) {
-                val prio = when (line.priority.wireName) {
-                    "high" -> TtsPriority.HIGH
-                    "low" -> TtsPriority.LOW
-                    else -> TtsPriority.NORMAL
-                }
-                ttsEngine?.say(line.text, TtsSpeakOptions(priority = prio, voice = coachVoiceId, tone = voiceCoach.tone))
-            }
         }
 
         // Preserve strict null-means-missing for HR/cadence/power in SessionStats.
@@ -1412,6 +1419,7 @@ class RideController(
                 is WatchEffect.SetWorkoutStatus -> _state.update { it.copy(workoutStatus = effect.status) }
                 WatchEffect.WorkoutDone -> {
                     _state.update { it.copy(workoutStatus = TimerStatus.DONE, speedTargetMps = null) }
+                    speak(voiceCoach.done())
                     showTestResult(stopped = false)
                 }
                 else -> Unit
