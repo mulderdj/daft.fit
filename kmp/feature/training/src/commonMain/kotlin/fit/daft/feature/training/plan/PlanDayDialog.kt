@@ -1,5 +1,6 @@
 package fit.daft.feature.training.plan
 
+import fit.daft.ui.designsystem.LocalSportsChoice
 import fit.daft.ui.designsystem.tone
 import fit.daft.ui.designsystem.DaftTone
 import androidx.compose.material3.FilledTonalButton
@@ -303,9 +304,10 @@ private fun WorkoutPicker(workouts: List<LibraryWorkoutItem>, onPick: (Workout) 
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
     var query by remember { mutableStateOf("") }
-    val found = remember(workouts, query) {
+    val sports = LocalSportsChoice.current
+    val found = remember(workouts, query, sports) {
         val q = query.trim().lowercase()
-        workouts.filter { q in "${it.workout.meta.name} ${it.category}".lowercase() }.take(MAX_PICKS)
+        workouts.filter { (if (it.isRun) sports.running else sports.cycling) && q in "${it.workout.meta.name} ${it.category}".lowercase() }.take(MAX_PICKS)
     }
     DaftSectionHeader(title = daftString("dialog.planWorkout"))
     OutlinedTextField(

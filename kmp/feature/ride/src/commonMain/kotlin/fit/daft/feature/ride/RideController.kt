@@ -40,10 +40,13 @@ import fit.daft.domain.powermatch.PowerMatcher
 import fit.daft.domain.powermatch.isExternalPowerActive
 import fit.daft.domain.voicecoach.CoachSnapshot
 import fit.daft.domain.voicecoach.PhraseProvider
+import fit.daft.domain.voicecoach.RunCoaching
 import fit.daft.domain.voicecoach.VoiceCoach
 import fit.daft.domain.watch.SessionWatch
 import fit.daft.domain.watch.WatchEffect
 import fit.daft.domain.workouts.BuiltInWorkouts
+import fit.daft.domain.workouts.RunWorkouts
+import fit.daft.domain.workouts.timedFor
 import fit.daft.fit.FitActivityInput
 import fit.daft.fit.FitActivityItem
 import fit.daft.fit.FitEventInput
@@ -191,7 +194,7 @@ class RideController(
             weightKg = weightKg,
             activityKind = initialKind,
             powerMatchEnabled = kvStore.getString(POWER_MATCH_KV_KEY) == "true",
-            availableWorkouts = BuiltInWorkouts.all(),
+            availableWorkouts = BuiltInWorkouts.all() + RunWorkouts.all(),
             selectedScreenIndex = savedScreen(initialKind),
             indicatorVariants = IndicatorKind.entries.associateWith { IndicatorVariant.of(kvStore.getString(INDICATOR_KV_PREFIX + it.id)) },
             liveBeaconActive = false,
@@ -252,9 +255,26 @@ class RideController(
     }
 
     private var runIncline: Double = 0.0
+    private var latestIncline: Double? = null
+    private var latestInclineMs: Long = Long.MIN_VALUE / 2
+    /** What the runner covered in the last second; null when nothing measured it. */
+    private var movedM: Double? = null
+
+    /** The slope the climb is counted with: a treadmill's own incline, else the one its workout asks for. */
+    private fun climbSlope(now: Long): Double {
+        val s = _state.value
+        if (!s.activityKind.isRun) return s.slopeTarget
+        return latestIncline?.takeIf { now - latestInclineMs <= 3_500L } ?: if (s.activityKind.isIndoor) runIncline else 0.0
+    }
 
     /** The rider's running threshold pace, seconds per km: a run's steps are a share of it. The app sets it. */
     var thresholdPace: () -> Double? = { null }
+
+    /** The voice coach says paces per mile. The app sets it from the rider's units. */
+    var imperial: Boolean = false
+
+    /** A run test's threshold pace, seconds per km, taken over by the rider. The app sets it. */
+    var onThresholdPace: (Int) -> Unit = {}
 
     /** The ride's clock, a tick per second. The app starts it once, for as long as the rider's graph lives. */
     fun startTickLoop() {
@@ -489,7 +509,9 @@ class RideController(
         _state.update { it.copy(activityKind = kind, selectedScreenIndex = savedScreen(kind), runThresholdPower = RunPower.inUse(kvStore)) }
     }
 
-    private suspend fun selectWorkout(workout: Workout?) {
+    private suspend fun selectWorkout(picked: Workout?) {
+        // A step by distance lasts as long as this rider takes for it.
+        val workout = picked?.timedFor(thresholdPace())
         // A run's workout asks for a run; a ride's changes nothing.
         val kind = ActivityKind.kindForWorkout(workout, _state.value.activityKind)
         if (kind != _state.value.activityKind) setActivityKind(kind)
@@ -597,11 +619,11 @@ class RideController(
 
         val wasStarted = watch.isStarted()
         if (wasStarted) {
-            val tickEffects = watch.tick()
+            val tickEffects = watch.tick(movedM)
             applyWatchEffects(tickEffects)
             // A ramp test ends its ramp when the rider can no longer hold half the target.
             if (watch.isWorkoutStarted()) {
-                val action = testSession?.tick(watch.intervalIndex, watch.stepIndex, power, _state.value.ftp)
+                val action = testSession?.tick(watch.intervalIndex, watch.stepIndex, if (_state.value.activityKind.isRun) movedM else power, _state.value.ftp)
                 if (action == TestTickAction.LAP) applyWatchEffects(watch.lap())
             }
         }
@@ -629,6 +651,7 @@ class RideController(
         val gps = gpsTracker?.snapshot?.value
         val kind = _state.value.activityKind
         val speedFromPower = !sensorSpeedWins && kind.isIndoor && !kind.isRun && power != null
+        val distanceBefore = virtualDistanceM
         val hasFreshSensorSpeed = !speedFromPower && (now - lastSensorSpeedMs) <= 3_500L && latestSpeedMps != null
         val speedMps: Double
         val distanceM: Double
@@ -647,7 +670,7 @@ class RideController(
         } else if (hasFreshSensorSpeed) {
             speedMps = latestSpeedMps!!
             val res = physics.trainerSpeed(
-                slope = _state.value.slopeTarget / 100.0,
+                slope = climbSlope(now) / 100.0,
                 dt = 1.0,
                 speedPrev = virtualSpeedMps,
                 speed = speedMps,
@@ -686,6 +709,9 @@ class RideController(
             altitudeM = res.altitude
         }
 
+        val measured = hasFreshSensorSpeed || (gps != null && gps.status == ConnectionStatus.CONNECTED && gps.lat != null)
+        movedM = if (measured) (virtualDistanceM - distanceBefore).coerceAtLeast(0.0) else null
+
         // Advance CourseFollower & VirtualPartner
         courseFollower.onDistance(distanceM).forEach { applyCourseEffect(it) }
         partnerTracker.onProgress(distanceM, watch.elapsed)
@@ -713,6 +739,7 @@ class RideController(
                     ftp = _state.value.ftp,
                     power = power ?: 0.0,
                     powerTarget = _state.value.powerTarget.takeIf { it > 0.0 },
+                    run = if (kind.isRun) RunCoaching(thresholdPace(), speedMps, imperial) else null,
                 ),
             )
             for (line in lines) {
@@ -851,6 +878,7 @@ class RideController(
                 intervalTimeSec = watch.lapTime.toInt(),
                 cadenceTarget = stepNow()?.cadence?.takeIf { c -> c > 0.0 },
                 stepTimeSec = watch.stepTime.toInt(),
+                intervalMetersLeft = intervalMetersLeft(),
                 intervalIndex = watch.intervalIndex,
                 stepIndex = watch.stepIndex,
                 workoutRan = watch.workoutRan,
@@ -1211,6 +1239,7 @@ class RideController(
         virtualDistanceM = 0.0
         virtualAltitudeM = 0.0
         virtualAscentM = 0.0
+        movedM = null
         stats = SessionStats(ftp = _state.value.ftp, weight = _state.value.weightKg, percentages = zoneTops(), wprime = wprime, cp = cp)
         figures.reset()
         testSession = null
@@ -1312,6 +1341,10 @@ class RideController(
                 gpsTracker?.onSensorSpeedReceived(now)
             }
             is SensorEvent.Metric -> {
+                if (event.name == "incline") {
+                    latestIncline = event.value
+                    latestInclineMs = now
+                }
                 if (event.name == "smo2" && event.isPrimary) latestSmo2 = event.value
                 if (event.name == "thb" && event.isPrimary) latestThb = event.value
                 if (event.name == "skinTemperature" && event.isPrimary) latestSkinTemp = event.value
@@ -1372,7 +1405,10 @@ class RideController(
                     figures.markLap()
                     soundController?.lap()
                 }
-                is WatchEffect.SetWatchStatus -> _state.update { it.copy(watchStatus = effect.status) }
+                is WatchEffect.SetWatchStatus -> {
+                    _state.update { it.copy(watchStatus = effect.status) }
+                    bleManager.controllable.holdTreadmill(effect.status == TimerStatus.PAUSED)
+                }
                 is WatchEffect.SetWorkoutStatus -> _state.update { it.copy(workoutStatus = effect.status) }
                 WatchEffect.WorkoutDone -> {
                     _state.update { it.copy(workoutStatus = TimerStatus.DONE, speedTargetMps = null) }
@@ -1389,13 +1425,16 @@ class RideController(
         val test = session.test ?: return
         val result = session.finish(stopped = stopped) ?: return
         val s = _state.value
-        _state.update { it.copy(testOutcome = RideTestOutcome(test, result, s.ftp, cp ?: s.ftp, wprime)) }
+        _state.update { it.copy(testOutcome = RideTestOutcome(test, result, s.ftp, cp ?: s.ftp, wprime, pace = thresholdPace()?.roundToInt())) }
     }
 
     private fun applyTestResult() {
         val outcome = _state.value.testOutcome ?: return
         val v = outcome.result.values ?: return
-        if (outcome.test == "3-12") {
+        if (v.pace != null) {
+            onThresholdPace(v.pace!!)
+            watch.configure(thresholdPaceSecPerKm = v.pace!!.toDouble())
+        } else if (outcome.test == "3-12") {
             val newCp = v.cp?.toDouble() ?: return
             val newWprime = v.wprime?.toDouble() ?: return
             cp = newCp
@@ -1469,6 +1508,13 @@ class RideController(
     private fun stepNow(): WorkoutStep? =
         if (watch.isWorkoutStarted()) _state.value.workout?.intervals?.getOrNull(watch.intervalIndex)?.steps?.getOrNull(watch.stepIndex) else null
 
+    /** Metres to go in this interval, when it goes by distance. */
+    private fun intervalMetersLeft(): Double? {
+        val now = watch.stepMetersLeft ?: return null
+        val rest = _state.value.workout?.intervals?.getOrNull(watch.intervalIndex)?.steps.orEmpty().drop(watch.stepIndex + 1)
+        return now + rest.sumOf { it.distance ?: 0.0 }
+    }
+
     private fun syncStateFromWatch() {
         _state.update {
             it.copy(
@@ -1480,6 +1526,7 @@ class RideController(
                 intervalTimeSec = watch.lapTime.toInt(),
                 cadenceTarget = stepNow()?.cadence?.takeIf { c -> c > 0.0 },
                 stepTimeSec = watch.stepTime.toInt(),
+                intervalMetersLeft = intervalMetersLeft(),
                 intervalIndex = watch.intervalIndex,
                 stepIndex = watch.stepIndex,
             )

@@ -32,6 +32,7 @@ object WorkoutFormats {
         val from: Double,
         val to: Double,
         val cadence: Double = 0.0,
+        val distance: Double? = null,
         val messages: MutableList<Cue> = mutableListOf(),
     )
 
@@ -67,12 +68,13 @@ object WorkoutFormats {
         val cuesXml = seg.messages.joinToString("") { cue ->
             "<textevent timeoffset=\"${max(0, jsRoundInt(cue.offset))}\" message=\"${escapeXmlAttr(cue.text)}\"/>"
         }
+        val length = "Duration=\"$duration\"" + (seg.distance?.let { " Distance=\"${formatPower(it)}\"" } ?: "")
         return if (seg.from == seg.to) {
             val body = if (cuesXml.isNotEmpty()) ">$cuesXml</SteadyState>" else " />"
-            "<SteadyState Duration=\"$duration\" Power=\"${formatPower(seg.from)}\"$cadenceAttr$body"
+            "<SteadyState $length Power=\"${formatPower(seg.from)}\"$cadenceAttr$body"
         } else {
             val body = if (cuesXml.isNotEmpty()) ">$cuesXml</Ramp>" else " />"
-            "<Ramp Duration=\"$duration\" PowerLow=\"${formatPower(seg.from)}\" PowerHigh=\"${formatPower(seg.to)}\"$cadenceAttr$body"
+            "<Ramp $length PowerLow=\"${formatPower(seg.from)}\" PowerHigh=\"${formatPower(seg.to)}\"$cadenceAttr$body"
         }
     }
 
@@ -82,13 +84,14 @@ object WorkoutFormats {
         description: String = "",
         author: String = "Imported",
         category: String = "Imported",
+        sportType: String = "bike",
     ): String {
         val header = buildString {
             append("<author>${escapeXmlAttr(author)}</author>")
             append("<name>${escapeXmlAttr(name)}</name>")
             append("<description>${escapeXmlAttr(description)}</description>")
             append("<category>${escapeXmlAttr(category)}</category>")
-            append("<sportType>bike</sportType>")
+            append("<sportType>$sportType</sportType>")
         }
         val body = segments.joinToString("") { formatSegmentXml(it) }
         return "<workout_file>$header<workout>$body</workout></workout_file>"
@@ -177,6 +180,17 @@ object WorkoutFormats {
     private val repeatHeader = Regex("""(?:^|\s)(\d+)\s*x\s*$""", RegexOption.IGNORE_CASE)
     private val cadToken = Regex("""^(\d+)(?:-\d+)?rpm$""", RegexOption.IGNORE_CASE)
 
+    private val distanceToken = Regex("""^(\d+(?:\.\d+)?)(mtr|meters|km|mi)$""", RegexOption.IGNORE_CASE)
+    private val paceLine = Regex("""^\s*-.*\bpace\b""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+
+    private fun parseStepMeters(token: String): Double? = distanceToken.matchEntire(token)?.let { m ->
+        m.groupValues[1].toDouble() * when (m.groupValues[2].lowercase()) {
+            "km" -> 1000.0
+            "mi" -> 1609.344
+            else -> 1.0
+        }
+    }
+
     private fun parseStepDuration(token: String): Double? {
         colonDur.matchEntire(token)?.let { m ->
             return if (m.groupValues[3].isNotEmpty()) {
@@ -219,6 +233,8 @@ object WorkoutFormats {
 
     fun readIntervalsText(source: String, filename: String = ""): String {
         val segments = ArrayList<Segment>()
+        // "Pace" in a step makes it a run: its percentages are of threshold pace.
+        val run = paceLine.containsMatchIn(source)
         var activeRepeat: Int? = null
         val activeSteps = ArrayList<Segment>()
 
@@ -250,6 +266,7 @@ object WorkoutFormats {
 
             val tokens = line.drop(1).trim().split(Regex("""\s+"""))
             var duration: Double? = null
+            var meters: Double? = null
             var powerRange: Pair<Double, Double>? = null
             var cadence = 0.0
             var isRamp = false
@@ -257,6 +274,11 @@ object WorkoutFormats {
 
             for (rawToken in tokens) {
                 val clean = rawToken.removeSuffix(",")
+                if (run && clean.equals("pace", ignoreCase = true)) continue
+                if (run && meters == null) {
+                    val m = parseStepMeters(clean)
+                    if (m != null) { meters = m; continue }
+                }
                 if (duration == null) {
                     val d = parseStepDuration(clean)
                     if (d != null) { duration = d; continue }
@@ -276,8 +298,8 @@ object WorkoutFormats {
                 cueTokens.add(rawToken)
             }
 
-            val dur = duration ?: continue
-            val (from, to) = powerRange ?: (0.5 to 0.5)
+            val (from, to) = powerRange ?: if (run) 0.0 to 0.0 else 0.5 to 0.5
+            val dur = meters?.let { secondsForDistance(it, (from + to) / 2.0, null) } ?: duration ?: continue
             val msgs = if (cueTokens.isNotEmpty()) mutableListOf(Cue(0.0, cueTokens.joinToString(" "))) else mutableListOf()
             activeSteps.add(
                 Segment(
@@ -285,6 +307,7 @@ object WorkoutFormats {
                     from = from,
                     to = if (isRamp || from != to) to else from,
                     cadence = cadence,
+                    distance = meters,
                     messages = msgs,
                 ),
             )
@@ -294,7 +317,7 @@ object WorkoutFormats {
         if (segments.isEmpty()) {
             throw IllegalArgumentException("$filename: no steps found. Steps start with \"-\", e.g. \"- 10m 65%\"")
         }
-        return buildZwoDocument(segments, name = workoutTitleFromFilename(filename))
+        return buildZwoDocument(segments, name = workoutTitleFromFilename(filename), sportType = if (run) "run" else "bike")
     }
 
     fun toZwo(text: String, filename: String = ""): String {

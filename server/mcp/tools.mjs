@@ -19,11 +19,16 @@ const DAY = z.string().refine(validDay, 'a real calendar day as YYYY-MM-DD');
 const UNITS = 'Units are in the key names: _s seconds, _w watts, _bpm beats per minute, _j joules, _kj kilojoules, _pct percent, _h hours, _s_per_km seconds per kilometre. Days are YYYY-MM-DD in the rider\'s time zone.';
 
 const STEP = z.object({
-    duration_s: z.number().int().min(1).max(21600).describe('seconds'),
+    duration_s: z.number().int().min(1).max(21600).optional().describe('seconds; needed for every step, except a run\'s step with distance_m'),
+    distance_m: z.number().min(20).max(100000).optional().describe('runs only, instead of duration_s: metres'),
+    pace_pct: z.number().min(30).max(200).optional().describe('runs only: steady pace, % of threshold speed (100 = threshold pace, higher is faster; easy is about 75-80)'),
+    pace_pct_from: z.number().min(30).max(200).optional().describe('runs only, a progression: start (with pace_pct_to)'),
+    pace_pct_to: z.number().min(30).max(200).optional().describe('runs only, a progression: end'),
+    incline_pct: z.number().min(-5).max(25).optional().describe('runs only: treadmill incline in percent'),
     power_pct: z.number().min(0).max(300).optional().describe('steady power, % of FTP'),
     power_pct_from: z.number().min(0).max(300).optional().describe('a ramp: start, % of FTP (with power_pct_to)'),
     power_pct_to: z.number().min(0).max(300).optional().describe('a ramp: end, % of FTP'),
-    cadence_rpm: z.number().int().min(30).max(150).optional(),
+    cadence_rpm: z.number().int().min(30).max(250).optional(),
     free_ride: z.boolean().optional().describe('no power target (coasting, free riding)'),
 });
 const BLOCK = z.union([
@@ -32,6 +37,7 @@ const BLOCK = z.union([
 ]);
 const WORKOUT = z.object({
     name: z.string().min(1).max(80),
+    sport: z.enum(['cycling', 'running']).optional().describe('cycling (power_pct) when left out; running takes pace_pct'),
     description: z.string().max(500).optional().describe('the purpose, shown to the rider'),
     steps: z.array(BLOCK).min(1).max(100).describe('in order: warm-up, main set, cool-down'),
 });
@@ -50,7 +56,7 @@ const PROPOSAL = z.object({
     replace_planned: z.boolean().optional().describe('replace the workouts already planned in DAFT.fit on those days (never those of intervals.icu)'),
     allow_back_to_back_hard_days: BACK_TO_BACK,
 });
-const RULES = 'DAFT.fit checks it first: steps of 30–200 % FTP, at most 6 h and one workout a day, not on a ridden day or over a workout planned on intervals.icu, fitness (CTL) rising at most 8 a week, an easier week (at most 75 % of the hardest of the 3 before it) at least every 4th week, a day without training each week, no two days above 90 TSS in a row (unless the rider allows it), base weeks at least 75 % in Z1–Z2, no hard workout today unless readiness is ready. When a rule fails, nothing is stored and the findings say what to change.';
+const RULES = 'DAFT.fit checks it first: steps of 30–200 % FTP (for a run, of threshold pace), at most 6 h and one workout a day, not on a ridden day or over a workout planned on intervals.icu, fitness (CTL) rising at most 8 a week, an easier week (at most 75 % of the hardest of the 3 before it) at least every 4th week, a day without training each week, no two days above 90 TSS in a row (unless the rider allows it), base weeks at least 75 % in Z1–Z2, no hard workout today unless readiness is ready. When a rule fails, nothing is stored and the findings say what to change.';
 
 function registerTools(server, call) {
     const tool = (name, config) => server.registerTool(name, config, async args => {
@@ -120,7 +126,7 @@ function registerTools(server, call) {
 
     tool('list_workouts', {
         title: 'Workout library',
-        description: `The workout library: built-in workouts, the built-in tests (FTP, ramp, 3/12, sprint) and the rider's own. Per workout: id, name, where it comes from, category, duration, planned TSS at the current FTP and a short description. query filters on name, category and description. ${UNITS}`,
+        description: `The workout library: built-in workouts, the built-in tests (FTP, ramp, 3/12, sprint) and the rider's own. Per workout: id, name, where it comes from, sport, category, duration, planned TSS at the current FTP and a short description. query filters on name, category and description. ${UNITS}`,
         inputSchema: z.object({query: z.string().max(100).optional().describe('words to look for, e.g. "vo2", "threshold", "test"')}),
         annotations: READ,
     });
@@ -139,7 +145,7 @@ function registerTools(server, call) {
 
     tool('plan_workout', {
         title: 'Plan a workout',
-        description: `Needs a key that may change the plan. Adds one workout to the rider's plan on a day: a workout from list_workouts (workout_id), or one described step by step (workout: power as % FTP; repeat blocks for intervals). ${RULES} Ask the rider before planning. ${UNITS}`,
+        description: `Needs a key that may change the plan. Adds one workout to the rider's plan on a day: a workout from list_workouts (workout_id), or one described step by step (workout: power as % FTP, or for a run pace as % of threshold pace; repeat blocks for intervals). ${RULES} Ask the rider before planning. ${UNITS}`,
         inputSchema: z.object({
             day: DAY, ...ONE_WORKOUT,
             allow_back_to_back_hard_days: BACK_TO_BACK,

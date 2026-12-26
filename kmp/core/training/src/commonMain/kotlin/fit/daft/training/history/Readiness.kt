@@ -229,6 +229,15 @@ object Readiness {
         )
     }
 
+    /** The easy run in the place of a hard one on a rest day. */
+    fun recoveryRun(): SimpleWorkout = SimpleWorkout(
+        id = "readiness-recovery-run",
+        meta = SimpleWorkoutMeta(name = "Recovery run", sport = "run"),
+        intervals = listOf(300.0 to 0.65, 900.0 to 0.7, 300.0 to 0.65).map { (sec, share) ->
+            SimpleWorkoutInterval(duration = sec, steps = listOf(SimpleWorkoutStep(duration = sec, power = share)))
+        },
+    )
+
     fun recoverySpin(): SimpleWorkout {
         fun iv(sec: Double, power: Double) = SimpleWorkoutInterval(duration = sec, steps = listOf(SimpleWorkoutStep(duration = sec, power = power)))
         return SimpleWorkout(

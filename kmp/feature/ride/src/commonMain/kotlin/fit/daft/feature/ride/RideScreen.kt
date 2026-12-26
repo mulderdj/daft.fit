@@ -1,5 +1,7 @@
 package fit.daft.feature.ride
 
+import fit.daft.domain.workouts.isRun
+import fit.daft.ui.designsystem.LocalSportsChoice
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
@@ -346,6 +348,11 @@ fun RideScreen(
     }
 
     if (state.showWorkoutPicker) {
+        val sports = LocalSportsChoice.current
+        // The workouts of the sport at hand come first; a sport the rider doesn't do is left out.
+        val offered = remember(state.availableWorkouts, state.activityKind, sports) {
+            state.availableWorkouts.filter { if (it.isRun) sports.running else sports.cycling }.sortedBy { it.isRun != state.activityKind.isRun }
+        }
         WorkoutPickerSheet(onClose = { onIntent(RideIntent.ToggleWorkoutPicker(false)) }) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -359,7 +366,7 @@ fun RideScreen(
                         Text(daftString("kmp.ride.freeRide"), color = colors.ink)
                     }
                 }
-                items(state.availableWorkouts, key = { it.id ?: it.meta.name }) { w ->
+                items(offered, key = { it.id ?: it.meta.name }) { w ->
                     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
                     Row(
                         modifier = Modifier
@@ -634,7 +641,16 @@ private fun RideTileView(
                 hero = isHero,
             )
         }
-        "target" -> DaftMetricTile(
+        "target" -> if (run) {
+            val units = LocalDaftUnits.current
+            DaftMetricTile(
+                label = daftString("kmp.ride.targetPace"),
+                value = state.speedTargetMps?.let { formatPace(units.ofSecPerKm(1000.0 / it)) } ?: "--",
+                unit = units.pace,
+                accentColor = colors.accent,
+                modifier = modifier,
+            )
+        } else DaftMetricTile(
             label = when (state.controlMode) {
                 ControlMode.ERG -> daftString("tile.target.name")
                 ControlMode.RESISTANCE -> daftString("kmp.ride.resist")
@@ -812,7 +828,12 @@ private fun metricFaces(id: String, state: RideUiState): List<Face> {
         "climb-left" -> listOf(Face(name, metres(course?.climbLeft), units.height))
         "vam" -> listOf(Face(name, f.vam30?.roundToInt()?.toString() ?: "--", "m/h"))
         "vam-3s" -> listOf(Face(name, f.vam3?.roundToInt()?.toString() ?: "--", "m/h"))
-        "interval-time" -> listOf(Face(name, formatDuration(state.intervalTimeSec)))
+        "interval-time" -> listOf(
+            state.intervalMetersLeft?.let { m ->
+                val inMetres = m < 1000.0 && units == DaftUnits.METRIC
+                Face(daftString("kmp.ride.distanceLeft"), if (inMetres) "${m.roundToInt()}" else formatDistance(m, units), if (inMetres) "m" else units.distance)
+            } ?: Face(name, formatDuration(state.intervalTimeSec)),
+        )
         "elapsed-time" -> listOf(Face(name, formatDuration(state.elapsedSec)))
         "lap-time" -> listOf(Face(name, formatDuration(state.lapTimeSec)))
         "tss" -> listOf(Face(name, whole(s?.tss)))
@@ -839,7 +860,7 @@ private const val MIN_PACE_MPS = 0.3
 private fun whole(v: Double?): String = v?.takeIf { it.isFinite() && it > 0 }?.roundToInt()?.toString() ?: "--"
 
 /** Seconds as m:ss. */
-private fun formatPace(sec: Double): String {
+internal fun formatPace(sec: Double): String {
     val n = sec.roundToInt()
     return "${n / 60}:${(n % 60).toString().padStart(2, '0')}"
 }

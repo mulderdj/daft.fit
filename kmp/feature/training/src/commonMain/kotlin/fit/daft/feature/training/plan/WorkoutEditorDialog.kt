@@ -1,5 +1,15 @@
 package fit.daft.feature.training.plan
 
+import fit.daft.ui.designsystem.LocalSportsChoice
+import fit.daft.ui.designsystem.LocalDaftUnits
+import fit.daft.ui.designsystem.DaftUnits
+import fit.daft.ui.designsystem.DaftSegmentedControl
+import fit.daft.ui.designsystem.DaftChipSelect
+import fit.daft.domain.workouts.timedFor
+import fit.daft.domain.workouts.runMeters
+import fit.daft.domain.workouts.EASY_RUN_SHARE
+import fit.daft.domain.model.SportsChoice
+import fit.daft.domain.model.ActivityKind
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isMetaPressed
@@ -63,6 +73,8 @@ import fit.daft.ui.designsystem.icons.DaftIcons
 import fit.daft.ui.designsystem.i18n.daftString
 import kotlin.math.roundToInt
 
+private const val MAX_REPEAT = 20
+
 private class RowState(val id: Int, row: EditorRow) {
     var row by mutableStateOf(row)
     var selected by mutableStateOf(false)
@@ -73,6 +85,7 @@ private class RowState(val id: Int, row: EditorRow) {
 fun WorkoutEditorDialog(
     initialWorkout: Workout,
     ftp: Double,
+    thresholdPace: Double?,
     onSave: (Workout) -> Unit,
     onExport: (Workout) -> Unit,
     onDismiss: () -> Unit,
@@ -88,7 +101,9 @@ fun WorkoutEditorDialog(
     var errors by remember(initialWorkout) { mutableStateOf<List<String>>(emptyList()) }
 
     val kept = rows.filter { it.row.durationSec > 0 }
-    val workout = initialWorkout.copy(meta = meta.copy(name = meta.name.trim()), intervals = kept.map { it.row.toInterval() })
+    val run = ActivityKind.isRunSport(meta.sportType)
+    val units = LocalDaftUnits.current
+    val workout = initialWorkout.copy(meta = meta.copy(name = meta.name.trim()), intervals = kept.map { it.row.toInterval() }).timedFor(thresholdPace)
     val needName = daftString("ed.needName")
     val needInterval = daftString("ed.needInterval")
     val checked: ((Workout) -> Unit) -> Unit = { then ->
@@ -122,14 +137,34 @@ fun WorkoutEditorDialog(
                 MetaField("workouts.author", meta.author, Modifier.weight(1f)) { meta = meta.copy(author = it) }
             }
             MetaField("workouts.description", meta.description, singleLine = false) { meta = meta.copy(description = it) }
+            if (LocalSportsChoice.current == SportsChoice.BOTH) {
+                val labels = mapOf(false to daftString("nav.ride"), true to daftString("ride.screenName.run"))
+                DaftSegmentedControl(
+                    options = listOf(false, true),
+                    selected = run,
+                    onSelect = { toRun ->
+                        if (toRun != run) {
+                            meta = meta.copy(sportType = if (toRun) "run" else "bike")
+                            // A ride goes by time only.
+                            if (!toRun) rows.forEach { it.row = it.row.copy(distance = null, source = null) }
+                        }
+                    },
+                    labelOf = labels::getValue,
+                    modifier = Modifier.width(240.dp),
+                )
+            }
 
-            val seconds = kept.sumOf { it.row.durationSec }
+            val seconds = TrainingConverters.workoutDurationSec(workout)
             val tss = Plan.plannedTss(TrainingConverters.toSimpleWorkout(workout), ftp) ?: 0.0
             DaftSectionHeader(
                 title = daftString("workouts.preview"),
                 trailing = {
                     Text(
-                        "${TrainingConverters.formatDuration(seconds)} · ${tss.roundToInt()} TSS",
+                        listOfNotNull(
+                            TrainingConverters.formatDuration(seconds),
+                            if (run) distanceText(workout.runMeters(thresholdPace), units) else null,
+                            "${tss.roundToInt()} TSS",
+                        ).joinToString(" · "),
                         style = DaftNumericStyles.value(DaftThemeTokens.labelFont),
                         color = colors.muted,
                     )
@@ -141,11 +176,24 @@ fun WorkoutEditorDialog(
             )
 
             DaftSectionHeader(title = daftString("workouts.intervals"))
+            if (run) {
+                val threshold = "${EditorRow.paceText(1.0, thresholdPace, units)} ${units.pace}"
+                Text(
+                    daftString("kmp.ed.lengthHint") + " " + daftString(if (thresholdPace == null) "kmp.ed.noThreshold" else "kmp.ed.threshold", mapOf("pace" to threshold)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(48.dp))
-                for (key in listOf("workouts.duration", "workouts.power", "workouts.ramp", "workouts.slope", "workouts.cadence")) {
+                val headers = if (run) {
+                    listOf(daftString("kmp.ed.length"), daftString("ride.pace"), "%", daftString("kmp.ed.paceTo"), daftString("kmp.ed.incline"))
+                } else {
+                    listOf("workouts.duration", "workouts.power", "workouts.ramp", "workouts.slope", "workouts.cadence").map { daftString(it) }
+                }
+                for (header in headers) {
                     Text(
-                        daftString(key),
+                        header,
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.muted,
                         textAlign = TextAlign.Center,
@@ -155,12 +203,12 @@ fun WorkoutEditorDialog(
                     )
                 }
             }
-            for (state in rows) key(state.id) { EditorRowFields(state) }
+            for (state in rows) key(state.id) { EditorRowFields(state, run, thresholdPace, units) }
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
                 FilledTonalButton(
                     onClick = {
                         // Copies of the selected rows, else a new one.
-                        val copies = rows.filter { it.selected }.map { it.row }.ifEmpty { listOf(EditorRow()) }
+                        val copies = rows.filter { it.selected }.map { it.row }.ifEmpty { listOf(if (run) EditorRow(power = EASY_RUN_SHARE) else EditorRow()) }
                         rows.forEach { it.selected = false }
                         copies.forEach { rows.add(RowState(nextId++, it)) }
                     },
@@ -174,6 +222,22 @@ fun WorkoutEditorDialog(
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(DaftIcons.Remove, contentDescription = daftString("workouts.removeLastInterval"), tint = colors.ink, modifier = Modifier.size(18.dp))
+                }
+                if (rows.any { it.selected }) {
+                    // The selected rows, this many times one after the other.
+                    val repeat = daftString("kmp.ed.repeat")
+                    DaftChipSelect(
+                        options = (1..MAX_REPEAT).toList(),
+                        selected = 1,
+                        onSelect = { times ->
+                            val block = rows.filter { it.selected }.map { it.row }
+                            var at = rows.indexOfLast { it.selected } + 1
+                            repeat(times - 1) { block.forEach { rows.add(at++, RowState(nextId++, it)) } }
+                            if (times > 1) rows.forEach { it.selected = false }
+                        },
+                        labelOf = { if (it == 1) repeat else "$repeat × $it" },
+                        contentDescription = repeat,
+                    )
                 }
             }
             errors.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
@@ -194,7 +258,7 @@ private fun MetaField(labelKey: String, value: String, modifier: Modifier = Modi
 }
 
 @Composable
-private fun EditorRowFields(state: RowState) {
+private fun EditorRowFields(state: RowState, run: Boolean, thresholdPace: Double?, units: DaftUnits) {
     val colors = DaftThemeTokens.colors
     val row = state.row
     val select = daftString("ed.select")
@@ -213,6 +277,23 @@ private fun EditorRowFields(state: RowState) {
         }
         val percent: (Double?) -> String = { v -> v?.let { "${(it * 100).roundToInt()}%" } ?: "-" }
         val cell = Modifier.weight(1f)
+        if (run) {
+            fun change(next: EditorRow) { state.row = next.timed(thresholdPace) }
+            val length = row.distance?.let { EditorRow.distanceText(it, units) } ?: EditorRow.durationText(row.durationSec)
+            CellField(length, daftString("kmp.ed.length"), cell, text = true) { typed ->
+                val meters = EditorRow.parseDistance(typed)
+                if (meters != null) change(row.copy(distance = meters)) else EditorRow.parseDuration(typed)?.let { change(row.copy(durationSec = it, distance = null)) }
+            }
+            CellField(EditorRow.paceText(row.power, thresholdPace, units), daftString("ride.pace"), cell, text = true) { typed ->
+                if (typed.isBlank()) change(row.copy(power = 0.0)) else EditorRow.parsePace(typed, thresholdPace, units)?.let { change(row.copy(power = it)) }
+            }
+            CellField(percent(row.power), daftString("kmp.ed.percent"), cell) { change(row.copy(power = number(it)?.div(100))) }
+            CellField(EditorRow.paceText(row.ramp, thresholdPace, units), daftString("kmp.ed.paceTo"), cell, text = true) { typed ->
+                if (typed.isBlank()) change(row.copy(ramp = null)) else EditorRow.parsePace(typed, thresholdPace, units)?.let { change(row.copy(ramp = it)) }
+            }
+            CellField(row.slope?.let { "${TrainingConverters.formatOneDec(it)}%" } ?: "-", daftString("kmp.ed.incline"), cell) { change(row.copy(slope = number(it, signed = true))) }
+            return@Row
+        }
         CellField(EditorRow.durationText(row.durationSec), daftString("ed.duration"), cell) { text ->
             EditorRow.parseDuration(text)?.let { state.row = row.copy(durationSec = it) }
         }
@@ -228,7 +309,7 @@ private fun number(text: String, signed: Boolean = false): Double? =
 
 /** A small field that shows [value] and takes what was typed when it is left, or as it is typed. */
 @Composable
-private fun CellField(value: String, label: String, modifier: Modifier, onInput: (String) -> Unit) {
+private fun CellField(value: String, label: String, modifier: Modifier, text: Boolean = false, onInput: (String) -> Unit) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.small)
     var typing by remember { mutableStateOf<String?>(null) }
@@ -241,7 +322,7 @@ private fun CellField(value: String, label: String, modifier: Modifier, onInput:
         singleLine = true,
         textStyle = DaftNumericStyles.value(DaftThemeTokens.labelFont).copy(color = colors.ink, textAlign = TextAlign.Center),
         cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = KeyboardOptions(keyboardType = if (':' in value) KeyboardType.Text else KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = if (text || ':' in value) KeyboardType.Text else KeyboardType.Decimal),
         modifier = modifier
             .height(48.dp)
             .semantics { contentDescription = label }

@@ -3,6 +3,7 @@ package fit.daft.domain.voicecoach
 import fit.daft.domain.math.formatJsNumber
 import fit.daft.domain.math.jsRound
 import fit.daft.domain.math.jsRoundInt
+import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.model.WorkoutInterval
 import kotlin.math.abs
 import kotlin.math.floor
@@ -33,6 +34,8 @@ data class IntervalDescription(
     val slope: Double?,
     val work: Boolean,
     val desc: String,
+    /** A run's target speed, m/s. */
+    val speed: Double? = null,
 )
 
 data class CoachSnapshot(
@@ -43,6 +46,15 @@ data class CoachSnapshot(
     val ftp: Double,
     val power: Double,
     val powerTarget: Double? = null,
+    /** Set in a run: its targets are paces. */
+    val run: RunCoaching? = null,
+)
+
+/** What the coach needs in a run: the rider's threshold pace, their speed now and their unit. */
+data class RunCoaching(
+    val thresholdPaceSecPerKm: Double?,
+    val speedMps: Double?,
+    val imperial: Boolean = false,
 )
 
 fun cleanChattiness(chattiness: Int): Int = if (chattiness in 0..3) chattiness else 0
@@ -68,6 +80,9 @@ fun speakDuration(seconds: Double, provider: PhraseProvider = EnglishPhraseProvi
 
 private const val WATTS_FROM = 10.0
 private const val WORK_IF = 0.75
+/** An easy run is already at three quarters of threshold pace, so work starts higher than on a bike. */
+private const val RUN_WORK_IF = 0.88
+private const val METERS_PER_MILE = 1609.344
 private const val WORK_SLOPE = 3.0
 private const val ANNOUNCE_AT = 10.0
 private const val RECAP_DELAY = 3
@@ -142,6 +157,59 @@ fun describeInterval(
     )
 }
 
+private fun speakPace(mps: Double, imperial: Boolean, provider: PhraseProvider): String {
+    val sec = jsRoundInt((if (imperial) METERS_PER_MILE else 1000.0) / mps)
+    return provider.pace(sec / 60, sec % 60)
+}
+
+private fun speakDistance(meters: Double, imperial: Boolean, provider: PhraseProvider): String {
+    if (meters < 1000.0) return provider.distance(jsRoundInt(meters).toString(), SpokenDistance.METRES)
+    val v = formatJsNumber(jsRound(meters / (if (imperial) METERS_PER_MILE else 1000.0) * 10.0) / 10.0)
+    return provider.distance(v, if (imperial) SpokenDistance.MILES else SpokenDistance.KILOMETRES)
+}
+
+/** An interval of a run in words: `800 metres at 4 minutes 15 per kilometre`. */
+fun describeRunInterval(
+    interval: WorkoutInterval?,
+    run: RunCoaching,
+    provider: PhraseProvider = EnglishPhraseProvider,
+): IntervalDescription {
+    val steps = interval?.steps.orEmpty()
+    val duration = interval?.duration?.takeIf { it != 0.0 } ?: steps.sumOf { it.duration ?: 0.0 }
+    val meters = steps.sumOf { it.distance ?: 0.0 }.takeIf { it > 0.0 }
+    val paced = steps.map { it to ActivityKind.runStepTargets(it, run.thresholdPaceSecPerKm) }.filter { it.second.speed > 0.0 }
+    val seconds = paced.sumOf { it.first.duration ?: 0.0 }
+    val speed = when {
+        paced.isEmpty() -> null
+        seconds > 0.0 -> paced.sumOf { (s, t) -> t.speed * (s.duration ?: 0.0) } / seconds
+        else -> paced.first().second.speed
+    }
+    val slope = steps.mapNotNull { it.slope }.takeIf { it.isNotEmpty() }?.average()
+    val steep = slope != null && slope >= WORK_SLOPE
+    val what = if (speed == null) {
+        ""
+    } else {
+        val a = paced.first().second.speed
+        val b = paced.last().second.speed
+        if (abs(b - a) > 0.05 * max(a, b)) {
+            provider.paceRamp(speakPace(a, run.imperial, provider), speakPace(b, run.imperial, provider), run.imperial)
+        } else {
+            provider.atPace(speakPace(speed, run.imperial, provider), run.imperial)
+        }
+    }
+    val climb = if (steep) provider.atPercent(formatJsNumber(jsRound(slope!! * 10.0) / 10.0)) else ""
+    val threshold = ActivityKind.speedForShare(1.0, run.thresholdPaceSecPerKm)
+    return IntervalDescription(
+        duration = duration,
+        target = null,
+        slope = slope,
+        work = steep || (speed != null && speed / threshold >= RUN_WORK_IF) || steps.any { it.effort != null },
+        desc = listOf(if (meters != null) speakDistance(meters, run.imperial, provider) else speakDuration(duration, provider), what, climb)
+            .filter { it.isNotEmpty() }.joinToString(" "),
+        speed = speed,
+    )
+}
+
 class VoiceCoach(
     chattiness: Int = 0,
     tone: Int = 3,
@@ -158,6 +226,7 @@ class VoiceCoach(
     private var pendingRecap: PendingRecap? = null
     private var lastTalk: Int = Int.MIN_VALUE
     private var lastElapsed: Int = -1
+    private var run: RunCoaching? = null
 
     private class ActiveInterval(
         val index: Int,
@@ -166,6 +235,8 @@ class VoiceCoach(
     ) {
         var sum: Double = 0.0
         var n: Int = 0
+        /** The seconds left a tick ago: a step by distance can jump past a moment. */
+        var before: Double? = null
         val window: ArrayDeque<Double> = ArrayDeque()
         var off: Int = 0
         var lastNudge: Int = Int.MIN_VALUE
@@ -196,6 +267,7 @@ class VoiceCoach(
             rng = rng,
             last = lastVariant,
             provider = provider,
+            run = run != null,
         ),
     )
 
@@ -212,6 +284,8 @@ class VoiceCoach(
     }
 
     private fun recapFor(c: ActiveInterval?): RecapData? {
+        val r = run
+        if (c != null && r != null) return runRecapFor(c, r)
         if (c == null || !c.info.work || c.info.target == null || c.info.duration < RECAP_MIN || c.n == 0) {
             return null
         }
@@ -232,6 +306,29 @@ class VoiceCoach(
         )
     }
 
+    private fun runRecapFor(c: ActiveInterval, r: RunCoaching): RecapData? {
+        val target = c.info.speed
+        if (!c.info.work || target == null || c.info.duration < RECAP_MIN || c.n == 0 || c.sum <= 0.0) return null
+        val avg = c.sum / c.n
+        val ratio = avg / target
+        val moment = when {
+            ratio > 1.0 + ON_TARGET -> CoachMoment.RECAP_OVER
+            ratio < 1.0 - ON_TARGET -> CoachMoment.RECAP_UNDER
+            else -> CoachMoment.RECAP_ON
+        }
+        return RecapData(
+            moment,
+            mapOf(
+                "avg" to speakPace(avg, r.imperial, provider),
+                "target" to speakPace(target, r.imperial, provider),
+                "pct" to jsRoundInt(ratio * 100.0).toString(),
+            ),
+        )
+    }
+
+    private fun describe(interval: WorkoutInterval?, ftp: Double): IntervalDescription =
+        run?.let { describeRunInterval(interval, it, provider) } ?: describeInterval(interval, ftp, provider)
+
     fun tick(snap: CoachSnapshot): List<CoachLine> {
         val out = ArrayList<CoachLine>()
         val existing = cur
@@ -239,6 +336,7 @@ class VoiceCoach(
             return out
         }
         lastElapsed = snap.elapsed
+        run = snap.run
 
         val ftp = if (snap.ftp > 0.0) snap.ftp else 200.0
         val idx = snap.intervalIndex
@@ -247,7 +345,7 @@ class VoiceCoach(
         var active = cur
         if (active == null || active.index != idx) {
             val prev = active
-            val info = describeInterval(snap.intervals[idx], ftp, provider)
+            val info = describe(snap.intervals[idx], ftp)
             active = ActiveInterval(
                 index = idx,
                 info = info,
@@ -276,12 +374,16 @@ class VoiceCoach(
         val info = active.info
         val remaining = max(0.0, if (snap.lapTime.isFinite()) snap.lapTime else 0.0)
         val secsIn = info.duration - remaining
-        val power = if (snap.power.isFinite() && snap.power > 0.0) snap.power else 0.0
+        val before = active.before
+        active.before = remaining
+        fun reached(left: Double): Boolean = remaining == left || (before != null && before > left && remaining < left)
+        val measured = if (snap.run != null) snap.run.speedMps ?: 0.0 else snap.power
+        val power = if (measured.isFinite() && measured > 0.0) measured else 0.0
         active.sum += power
         active.n += 1
 
-        if (chattiness >= 1 && remaining == ANNOUNCE_AT && idx + 1 < snap.intervals.size) {
-            val next = describeInterval(snap.intervals[idx + 1], ftp, provider)
+        if (chattiness >= 1 && reached(ANNOUNCE_AT) && idx + 1 < snap.intervals.size) {
+            val next = describe(snap.intervals[idx + 1], ftp)
             out.add(
                 line(
                     moment = if (next.work) CoachMoment.NEXT else CoachMoment.NEXT_EASY,
@@ -300,9 +402,9 @@ class VoiceCoach(
         if (chattiness >= 3 && info.work) {
             val sinceTalk = if (lastTalk == Int.MIN_VALUE) Double.POSITIVE_INFINITY else (snap.elapsed - lastTalk).toDouble()
             when {
-                info.duration >= HALFWAY_MIN && secsIn == jsRound(info.duration / 2.0).toDouble() ->
+                info.duration >= HALFWAY_MIN && reached(info.duration - jsRound(info.duration / 2.0)) ->
                     out.add(line(CoachMoment.HALFWAY, CoachPriority.NORMAL))
-                info.duration >= LAST_MINUTE_MIN && remaining == 60.0 ->
+                info.duration >= LAST_MINUTE_MIN && reached(60.0) ->
                     out.add(line(CoachMoment.LAST_MINUTE, CoachPriority.NORMAL))
                 info.duration >= MOTIVATION_MIN && secsIn >= active.nextMotivation && remaining > 30.0 && sinceTalk >= 20.0 -> {
                     out.add(line(CoachMoment.MOTIVATION, CoachPriority.LOW))
@@ -310,7 +412,7 @@ class VoiceCoach(
                 }
             }
 
-            val target = snap.powerTarget?.takeIf { it > 0.0 } ?: info.target?.toDouble()
+            val target = if (snap.run != null) info.speed else snap.powerTarget?.takeIf { it > 0.0 } ?: info.target?.toDouble()
             if (target != null && power > 0.0 && secsIn >= SETTLE) {
                 active.window.addLast(power)
                 if (active.window.size > 10) active.window.removeFirst()

@@ -116,6 +116,9 @@ class SessionWatch(
         private set
     var stepDuration: Double = 0.0
         private set
+    /** Metres left in a run's step by distance; null in a step by time. */
+    var stepMetersLeft: Double? = null
+        private set
     var watchStatus: TimerStatus = TimerStatus.STOPPED
         private set
     var workoutStatus: TimerStatus = TimerStatus.STOPPED
@@ -251,6 +254,7 @@ class SessionWatch(
             stepDuration = firstStepDur
             lapTime = firstDur
             stepTime = firstStepDur
+            stepMetersLeft = metersOf(intervals[0].steps.firstOrNull())
             workoutStatus = TimerStatus.STARTED
             workoutRan = true
             effects.add(WatchEffect.WorkoutStarted)
@@ -296,6 +300,7 @@ class SessionWatch(
         elapsed = 0.0
         lapTime = 0.0
         stepTime = 0.0
+        stepMetersLeft = null
         effects.addAll(updateTextCue())
         return effects
     }
@@ -310,21 +315,37 @@ class SessionWatch(
             elapsed = 0.0
             lapTime = 0.0
             stepTime = 0.0
+            stepMetersLeft = null
             workoutRan = false
         }
         return listOf(WatchEffect.Discarded(wasRunning))
     }
 
-    fun tick(): List<WatchEffect> {
+    /**
+     * One second. [movedM] is what the runner covered in it: a step by distance counts down in metres.
+     * Null when nothing measures speed; such a step then runs on its estimated time.
+     */
+    fun tick(movedM: Double? = null): List<WatchEffect> {
         val effects = ArrayList<WatchEffect>()
         elapsed += 1.0
+        val before = lapTime
+        val meters = stepMetersLeft
         if (isWorkoutStarted() && stepTime != 0.0) {
-            lapTime -= 1.0
-            stepTime -= 1.0
+            val total = metersOf(workout?.intervals?.getOrNull(intervalIndex)?.steps?.getOrNull(stepIndex))
+            if (meters != null && total != null && stepDuration > 0.0) {
+                val left = (meters - (movedM ?: (total / stepDuration))).coerceAtLeast(0.0).let { if (it < 0.01) 0.0 else it }
+                val time = left / total * stepDuration
+                lapTime -= stepTime - time
+                stepTime = time
+                stepMetersLeft = left
+            } else {
+                lapTime -= 1.0
+                stepTime -= 1.0
+            }
         } else {
             lapTime += 1.0
         }
-        if (lapTime == 4.0 && stepTime > 0.0) {
+        if (isWorkoutStarted() && before > 4.0 && lapTime <= 4.0 && stepTime > 0.0) {
             effects.add(WatchEffect.BeepInterval)
         }
         if (isWorkoutStarted() && stepTime <= 0.0 && intervalType == "duration") {
@@ -385,10 +406,14 @@ class SessionWatch(
         return listOf(WatchEffect.LapRecorded)
     }
 
+    private fun metersOf(step: WorkoutStep?): Double? = step?.distance?.takeIf { activityKind.isRun && it > 0.0 }
+
     private fun finishWorkout(): List<WatchEffect> {
         workoutStatus = TimerStatus.DONE
         mode = ControlMode.SIM
-        return listOf(
+        stepMetersLeft = null
+        val run = if (activityKind.isRun) listOf(WatchEffect.SetInclineTarget(0.0), WatchEffect.SetSpeedTarget(0.0)) else emptyList()
+        return run + listOf(
             WatchEffect.WorkoutDone,
             WatchEffect.SetWorkoutStatus(TimerStatus.DONE),
             WatchEffect.LapRecorded,
@@ -412,6 +437,7 @@ class SessionWatch(
         stepDuration = dur
         stepTime = dur
         stepIndex = nextStepIdx
+        stepMetersLeft = metersOf(step)
         return applyStepTargets(step)
     }
 

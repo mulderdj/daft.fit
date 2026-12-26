@@ -1,5 +1,6 @@
 package fit.daft.ai.coach
 
+import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.date.LocalDates
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
@@ -493,6 +494,7 @@ class CoachReadTools(private val source: CoachSource) {
                                 put("id", w.id ?: w.meta.name)
                                 put("name", w.meta.name)
                                 put("from", if (w.fromFile) "file" else "built-in")
+                                put("sport", if (ActivityKind.isRunSport(w.meta.sport)) "running" else "cycling")
                                 put("category", w.meta.category ?: "")
                                 put("duration_s", workoutDuration(w))
                                 put("planned_tss", r0(Plan.plannedTss(w, ftp)))

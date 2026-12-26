@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.model.TimerStatus
 import fit.daft.domain.model.Workout
 import fit.daft.feature.ride.RideController
@@ -121,7 +122,7 @@ class RideDay(
 
     fun rideEasier() = replace { Readiness.easier(it, ftp()) }
 
-    fun recoverySpin() = replace { Readiness.recoverySpin() }
+    fun recoverySpin() = replace { if (ActivityKind.isRunSport(it.meta.sport)) Readiness.recoveryRun() else Readiness.recoverySpin() }
 
     private fun replace(change: (SimpleWorkout) -> SimpleWorkout) {
         val entry = (_note.value as? RideDayNote.Hard)?.entry ?: return
@@ -197,7 +198,7 @@ fun ReadinessNote(day: RideDay) {
                         color = colors.ink,
                     )
                     FlowRow {
-                        if (rest) NoteButton(daftString("ride.recoverySpin"), day::recoverySpin) else NoteButton(daftString("ride.easier"), day::rideEasier)
+                        if (rest) NoteButton(daftString(if (ActivityKind.isRunSport(n.entry.workout?.meta?.sport)) "kmp.run.recovery" else "ride.recoverySpin"), day::recoverySpin) else NoteButton(daftString("ride.easier"), day::rideEasier)
                         n.nextFree?.let { NoteButton(daftString("ride.moveTo", mapOf("day" to dayLabel(it))), day::moveToNextFree) }
                         NoteButton(daftString("ride.notNow"), day::notNow)
                     }
