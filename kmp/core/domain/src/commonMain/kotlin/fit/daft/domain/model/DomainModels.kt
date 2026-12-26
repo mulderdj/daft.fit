@@ -56,9 +56,11 @@ enum class ActivityKind(val wireName: String) {
 
         /** Picking a run workout switches non-run kinds to `RUN_INDOOR`; ride workouts change nothing. */
         fun kindForWorkout(workout: Workout?, current: ActivityKind): ActivityKind {
-            val type = workout?.meta?.sportType?.lowercase() ?: ""
-            return if (type == "run" && !current.isRun) RUN_INDOOR else current
+            return if (isRunSport(workout?.meta?.sportType) && !current.isRun) RUN_INDOOR else current
         }
+
+        /** "run" in our own and Zwift's files, "running" in FIT files and from the coach. */
+        fun isRunSport(sport: String?): Boolean = sport?.trim()?.lowercase().let { it == "run" || it == "running" }
 
         /** Metres per second for a share of threshold pace (defaults to 300 s/km = 5:00/km). */
         fun speedForShare(share: Double, thresholdPaceSecPerKm: Double?): Double {

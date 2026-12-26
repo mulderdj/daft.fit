@@ -2,6 +2,7 @@ package fit.daft.domain.workouts
 
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
+import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.model.TextCue
 import fit.daft.domain.model.Workout
 import fit.daft.domain.model.WorkoutInterval
@@ -28,6 +29,9 @@ object ZwoParser {
         val category = childText(root, "category")
         val subcategory = childText(root, "subcategory")
         val sportType = childText(root, "sportType").ifEmpty { "bike" }
+        val run = ActivityKind.isRunSport(sportType)
+        // A run's file can count in metres: all of it (durationType), or one step (our own Distance).
+        val meters = run && childText(root, "durationType").equals("distance", ignoreCase = true)
 
         val workoutNode = root.firstChildIgnoreCase("workout")
         val intervals = ArrayList<WorkoutInterval>()
@@ -35,13 +39,13 @@ object ZwoParser {
         if (workoutNode != null) {
             for (el in workoutNode.children) {
                 when (el.localName.lowercase()) {
-                    "warmup" -> intervals.add(parseRampElement(el))
-                    "cooldown" -> intervals.add(parseRampElement(el))
-                    "ramp" -> intervals.add(parseRampElement(el))
-                    "steadystate" -> intervals.add(parseSteadyState(el))
-                    "intervalst" -> intervals.addAll(parseIntervalsT(el))
-                    "freeride" -> intervals.add(parseFreeRide(el))
-                    "maxeffort" -> intervals.add(parseMaxEffort(el))
+                    "warmup" -> intervals.add(parseRampElement(el, run, meters))
+                    "cooldown" -> intervals.add(parseRampElement(el, run, meters))
+                    "ramp" -> intervals.add(parseRampElement(el, run, meters))
+                    "steadystate" -> intervals.add(parseSteadyState(el, run, meters))
+                    "intervalst" -> intervals.addAll(parseIntervalsT(el, run, meters))
+                    "freeride" -> intervals.add(parseFreeRide(el, run, meters))
+                    "maxeffort" -> intervals.add(parseMaxEffort(el, run, meters))
                 }
             }
         }
@@ -59,6 +63,17 @@ object ZwoParser {
             ),
             intervals = intervals,
         )
+    }
+
+    /** How long a step is: its seconds and, when it goes by distance, its metres (then the seconds are an estimate). */
+    private class Length(val duration: Double, val distance: Double?)
+
+    private fun lengthOf(el: XmlNode, prefix: String, share: Double?, run: Boolean, meters: Boolean, orElse: Double): Length {
+        val value = attrDouble(el, "${prefix}Duration")
+        val own = if (run) attrDouble(el, "${prefix}Distance")?.takeIf { it > 0.0 } else null
+        val distance = own ?: value?.takeIf { meters && it > 0.0 }
+        if (distance == null) return Length(value ?: orElse, null)
+        return Length(value?.takeIf { own != null && !meters && it > 0.0 } ?: secondsForDistance(distance, share, null), distance)
     }
 
     private fun childText(parent: XmlNode, tag: String): String =
@@ -103,10 +118,13 @@ object ZwoParser {
         }
     }
 
-    private fun parseRampElement(el: XmlNode): WorkoutInterval {
-        val duration = attrDouble(el, "Duration") ?: 1.0
+    private fun parseRampElement(el: XmlNode, run: Boolean, meters: Boolean): WorkoutInterval {
         val low = attrDouble(el, "PowerLow") ?: attrDouble(el, "Power") ?: 0.0
         val high = attrDouble(el, "PowerHigh") ?: attrDouble(el, "Power") ?: 0.0
+        val length = lengthOf(el, "", (low + high) / 2.0, run, meters, 1.0)
+        val duration = length.duration
+        // On a bike a slope takes the trainer out of ERG, so a ramp there keeps to its power.
+        val slope = if (run) attrDouble(el, "Slope") else null
         val cadence = attrDouble(el, "Cadence")
         val cadenceLow = attrDouble(el, "CadenceLow")
         val cadenceHigh = attrDouble(el, "CadenceHigh")
@@ -119,20 +137,20 @@ object ZwoParser {
         for (i in 0 until sliceCount) {
             val ratio = if (sliceCount > 1) i.toDouble() / (sliceCount - 1) else 0.0
             val power = jsRoundDecimals(low + (high - low) * ratio, 2)
-            val stepDur = if (i == sliceCount - 1) baseDur + remainder else baseDur
+            // By distance, every slice is as long as the next.
+            val stepDur = if (length.distance != null) duration / sliceCount else if (i == sliceCount - 1) baseDur + remainder else baseDur
             val stepCad = if (cadenceLow != null && cadenceHigh != null) {
                 jsRoundInt(cadenceLow + (cadenceHigh - cadenceLow) * ratio).toDouble()
             } else {
                 cadence
             }
-            steps.add(WorkoutStep(duration = stepDur, power = power, cadence = stepCad))
+            steps.add(WorkoutStep(duration = stepDur, power = power, slope = slope, cadence = stepCad, distance = length.distance?.div(sliceCount)))
         }
         val iv = WorkoutInterval(duration = duration, steps = steps)
         return attachTextEvents(listOf(iv), readChildTextEvents(el)).first()
     }
 
-    private fun parseSteadyState(el: XmlNode): WorkoutInterval {
-        val duration = attrDouble(el, "Duration") ?: 1.0
+    private fun parseSteadyState(el: XmlNode, run: Boolean, meters: Boolean): WorkoutInterval {
         val cadenceAttr = attrDouble(el, "Cadence")
         val cadLow = attrDouble(el, "CadenceLow")
         val cadHigh = attrDouble(el, "CadenceHigh")
@@ -150,17 +168,22 @@ object ZwoParser {
             ?: 0.0
         val slope = if (powerAttr == null && pLow == null && pHigh == null && slopeAttr == null) 0.0 else slopeAttr
 
-        val step = WorkoutStep(duration = duration, power = power, slope = slope, cadence = cadence)
+        val length = lengthOf(el, "", power, run, meters, 1.0)
+        val duration = length.duration
+        val step = WorkoutStep(duration = duration, power = power, slope = slope, cadence = cadence, distance = length.distance)
         val iv = WorkoutInterval(duration = duration, steps = listOf(step))
         return attachTextEvents(listOf(iv), readChildTextEvents(el)).first()
     }
 
-    private fun parseIntervalsT(el: XmlNode): List<WorkoutInterval> {
+    private fun parseIntervalsT(el: XmlNode, run: Boolean, meters: Boolean): List<WorkoutInterval> {
         val repeat = (attrDouble(el, "Repeat") ?: 1.0).toInt().coerceAtLeast(1)
-        val onDuration = attrDouble(el, "OnDuration") ?: 0.0
-        val offDuration = attrDouble(el, "OffDuration") ?: 0.0
         val onPower = attrDouble(el, "OnPower") ?: 0.0
         val offPower = attrDouble(el, "OffPower") ?: 0.0
+        val on = lengthOf(el, "On", onPower, run, meters, 0.0)
+        val off = lengthOf(el, "Off", offPower, run, meters, 0.0)
+        val onDuration = on.duration
+        val offDuration = off.duration
+        val onSlope = if (run) attrDouble(el, "Slope") else null
         val cadenceOn = attrDouble(el, "Cadence")
         val cadenceOff = attrDouble(el, "CadenceResting")
 
@@ -169,14 +192,14 @@ object ZwoParser {
             expanded.add(
                 WorkoutInterval(
                     duration = onDuration,
-                    steps = listOf(WorkoutStep(duration = onDuration, power = onPower, cadence = cadenceOn)),
+                    steps = listOf(WorkoutStep(duration = onDuration, power = onPower, slope = onSlope, cadence = cadenceOn, distance = on.distance)),
                 ),
             )
             if (offDuration > 0.0) {
                 expanded.add(
                     WorkoutInterval(
                         duration = offDuration,
-                        steps = listOf(WorkoutStep(duration = offDuration, power = offPower, cadence = cadenceOff)),
+                        steps = listOf(WorkoutStep(duration = offDuration, power = offPower, cadence = cadenceOff, distance = off.distance)),
                     ),
                 )
             }
@@ -184,18 +207,20 @@ object ZwoParser {
         return attachTextEvents(expanded, readChildTextEvents(el))
     }
 
-    private fun parseFreeRide(el: XmlNode): WorkoutInterval {
-        val duration = attrDouble(el, "Duration") ?: 1.0
+    private fun parseFreeRide(el: XmlNode, run: Boolean, meters: Boolean): WorkoutInterval {
+        val length = lengthOf(el, "", null, run, meters, 1.0)
+        val duration = length.duration
         val cadence = attrDouble(el, "Cadence")
-        val step = WorkoutStep(duration = duration, slope = 0.0, power = 0.0, cadence = cadence)
+        val step = WorkoutStep(duration = duration, slope = 0.0, power = 0.0, cadence = cadence, distance = length.distance)
         val iv = WorkoutInterval(duration = duration, steps = listOf(step))
         return attachTextEvents(listOf(iv), readChildTextEvents(el)).first()
     }
 
-    private fun parseMaxEffort(el: XmlNode): WorkoutInterval {
-        val duration = attrDouble(el, "Duration") ?: 1.0
+    private fun parseMaxEffort(el: XmlNode, run: Boolean, meters: Boolean): WorkoutInterval {
+        val length = lengthOf(el, "", null, run, meters, 1.0)
+        val duration = length.duration
         val cadence = attrDouble(el, "Cadence")
-        val step = WorkoutStep(duration = duration, slope = 0.0, power = 0.0, cadence = cadence)
+        val step = WorkoutStep(duration = duration, slope = 0.0, power = 0.0, cadence = cadence, distance = length.distance)
         val iv = WorkoutInterval(duration = duration, steps = listOf(step))
         return attachTextEvents(listOf(iv), readChildTextEvents(el)).first()
     }

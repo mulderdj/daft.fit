@@ -2,6 +2,7 @@ package fit.daft.ui.designsystem.i18n
 
 import fit.daft.domain.voicecoach.CoachMoment
 import fit.daft.domain.voicecoach.PhraseProvider
+import fit.daft.domain.voicecoach.SpokenDistance
 import fit.daft.domain.voicecoach.VoiceCoachPhrases
 
 /**
@@ -35,6 +36,30 @@ class LocalizedPhraseProvider(
             i += 1
         }
         return out
+    }
+
+    override fun runVariants(tone: Int, moment: CoachMoment): List<String> =
+        (0..1).mapNotNull { i ->
+            val key = "kmp.vc.${VoiceCoachPhrases.cleanTone(tone)}.${moment.wireName}.$i"
+            DaftStrings.raw(key, current).takeIf { it != key }
+        }
+
+    override fun pace(min: Int, sec: Int): String =
+        DaftStrings.t(if (sec == 0) "kmp.vc.paceFlat" else "kmp.vc.pace", mapOf("m" to min, "s" to sec), locale = current)
+
+    override fun atPace(p: String, imperial: Boolean): String =
+        DaftStrings.t(if (imperial) "kmp.vc.atPaceMi" else "kmp.vc.atPaceKm", mapOf("p" to p), locale = current)
+
+    override fun paceRamp(a: String, b: String, imperial: Boolean): String =
+        DaftStrings.t(if (imperial) "kmp.vc.paceRampMi" else "kmp.vc.paceRampKm", mapOf("a" to a, "b" to b), locale = current)
+
+    override fun distance(amount: String, unit: SpokenDistance): String {
+        val key = when (unit) {
+            SpokenDistance.METRES -> "kmp.vc.metres"
+            SpokenDistance.KILOMETRES -> if (amount == "1") "kmp.vc.km1" else "kmp.vc.km"
+            SpokenDistance.MILES -> if (amount == "1") "kmp.vc.mile" else "kmp.vc.miles"
+        }
+        return DaftStrings.t(key, mapOf("n" to if (current == DaftLocale.EN) amount else amount.replace('.', ',')), locale = current)
     }
 
     override fun seconds(n: Int): String =

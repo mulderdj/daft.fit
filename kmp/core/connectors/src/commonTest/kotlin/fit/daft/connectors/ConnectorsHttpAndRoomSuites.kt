@@ -57,7 +57,7 @@ object ConnectorsHttpAndRoomSuites {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
-    private class FakeSealer : PlatformSealer {
+    internal class FakeSealer : PlatformSealer {
         override val kind: String = "test-sealer"
         override suspend fun isAvailable(): Boolean = true
         override suspend fun seal(data: String): String {
@@ -70,14 +70,14 @@ object ConnectorsHttpAndRoomSuites {
         }
     }
 
-    private data class StubReply(
+    internal data class StubReply(
         val status: HttpStatusCode = HttpStatusCode.OK,
         val body: ByteArray = ByteArray(0),
         val contentType: String = ContentType.Application.Json.toString(),
         val extraHeaders: Map<String, String> = emptyMap(),
     )
 
-    private class StubHttpEngine(
+    internal class StubHttpEngine(
         private val handler: suspend (HttpRequestData, String?) -> StubReply,
     ) : HttpClientEngineBase("stub") {
         override val config: HttpClientEngineConfig = HttpClientEngineConfig()
@@ -103,7 +103,7 @@ object ConnectorsHttpAndRoomSuites {
         }
     }
 
-    private fun sampleFitBytes(startMs: Long): ByteArray {
+    internal fun sampleFitBytes(startMs: Long): ByteArray {
         val records = (0 until 60).map { i ->
             FitActivityItem.Record(
                 timestamp = startMs + i * 1000L,

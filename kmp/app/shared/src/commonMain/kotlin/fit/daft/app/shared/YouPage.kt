@@ -44,8 +44,9 @@ import fit.daft.ui.designsystem.daftFocusRing
 import fit.daft.ui.designsystem.i18n.daftString
 import fit.daft.ui.designsystem.icons.DaftIcons
 
-/** The six rows of You, in the Capacitor app's order. Each opens its own view with Back to You. */
+/** The rows of You: Totals, then the Capacitor app's six in their order. Each opens its own view with Back to You. */
 enum class YouView(val titleKey: String, val target: String) {
+    TOTALS("kmp.totals.title", "totals"),
     PROFILE("settings.profileThresholds", "profile"),
     EQUIPMENT("equipment.title", "equipment"),
     CHALLENGES("you.challenges", "challenges"),
@@ -56,7 +57,7 @@ enum class YouView(val titleKey: String, val target: String) {
 
 /**
  * You: title with the Settings gear, a card with the rider (photo, name, "This device only", ID and
- * Copy full ID), then the six rows. A list on phones, a two-column grid on desktop.
+ * Copy full ID, What others see), then the rows. A list on phones, a two-column grid on desktop.
  */
 @Composable
 internal fun YouHub(
@@ -70,6 +71,7 @@ internal fun YouHub(
     /** What a paired computer asked and waits for; [onOpenRequests] opens them. */
     requests: Int = 0,
     onOpenRequests: () -> Unit = {},
+    onOthersSee: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = DaftThemeTokens.colors
@@ -116,6 +118,11 @@ internal fun YouHub(
                     modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = tone.content, contentColor = tone.container),
                 ) { Text(daftString("kmp.you.copyId")) }
+                Button(
+                    onClick = onOthersSee,
+                    modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.surface, contentColor = colors.ink),
+                ) { Text(daftString("kmp.sees.title")) }
             }
         }
         if (requests > 0) {
@@ -141,6 +148,7 @@ internal fun YouHub(
 
 private val YouView.icon: ImageVector
     get() = when (this) {
+        YouView.TOTALS -> DaftIcons.TrendingUp
         YouView.PROFILE -> DaftIcons.Bolt
         YouView.EQUIPMENT -> DaftIcons.DirectionsBike
         YouView.CHALLENGES -> DaftIcons.StarFill

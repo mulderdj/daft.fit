@@ -3,6 +3,7 @@ package fit.daft.feature.training.progress
 import fit.daft.training.history.LoadSources
 import fit.daft.training.history.RunPower
 import fit.daft.ui.designsystem.i18n.DaftStrings
+import fit.daft.training.model.PlanEntry
 import fit.daft.training.model.RideSummary
 import fit.daft.training.history.Readiness
 import fit.daft.training.history.RiderModelStore
@@ -27,6 +28,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** What [ProgressController.history] read: [rides] have their effective load in `tss`. */
+class RiderHistory(
+    val rides: List<RideSummary>,
+    val plan: List<PlanEntry>,
+    val wellness: List<WellnessDay>,
+    val ftp: Double,
+    /** Whether the rider set the FTP, or it is the app's first guess. */
+    val ftpSet: Boolean,
+    val thresholdPace: Double?,
+)
 
 /**
  * Unidirectional controller for Progress:
@@ -103,6 +115,30 @@ class ProgressController(
     private fun currentWprime(): Double =
         kvStore.getString(WPRIME_KV_KEY)?.toDoubleOrNull() ?: initialWprime
 
+    /** The activities every chart counts, with their load, and the plan and health days. */
+    suspend fun history(): RiderHistory {
+        val ftp = currentFtp()
+        val own = repo.ownSummaries()
+        val ignored = repo.ignoredExternalIds()
+        val hiddenIds = repo.hiddenRideIds()
+        val ext = repo.externalRides().filterNot { it.id in ignored }
+        val visible = Merge.mergeRides(own, ext)
+            .filterNot { it.hidden || it.id in hiddenIds || it.mergedIds.any { id -> id in hiddenIds } }
+        val wellness = repo.wellnessDays(riderId)
+
+        thresholds.update(own, ftp)
+        // Every chart counts a ride by its effective load, not only those with power (Capacitor: history.summaries).
+        val merged = CountedRides.withLoad(visible, repo.rideRatings(), thresholds.byDay(ftp), wellness.associateBy { it.day })
+        return RiderHistory(
+            rides = merged,
+            plan = repo.planEntries().filterNot { it.deleted },
+            wellness = wellness,
+            ftp = ftp,
+            ftpSet = kvStore.getString(FTP_KV_KEY)?.toDoubleOrNull() != null,
+            thresholdPace = thresholds.current(ftp).runningPace,
+        )
+    }
+
     suspend fun refresh() {
         val today = todayProvider()
         val ftp = currentFtp()
@@ -111,20 +147,11 @@ class ProgressController(
         _state.update { it.copy(loading = true, today = today) }
 
         try {
-            val own = repo.ownSummaries()
-            val ignored = repo.ignoredExternalIds()
-            val hiddenIds = repo.hiddenRideIds()
-            val ext = repo.externalRides().filterNot { it.id in ignored }
-            val visible = Merge.mergeRides(own, ext)
-                .filterNot { it.hidden || it.id in hiddenIds || it.mergedIds.any { id -> id in hiddenIds } }
-
-            val plan = repo.planEntries().filterNot { it.deleted }
-            val wellness = repo.wellnessDays(riderId)
+            val h = history()
+            val merged = h.rides
+            val plan = h.plan
+            val wellness = h.wellness
             val wellnessByDay = wellness.associateBy { it.day }
-
-            thresholds.update(own, ftp)
-            // Every chart counts a ride by its effective load, not only those with power (Capacitor: history.summaries).
-            val merged = CountedRides.withLoad(visible, repo.rideRatings(), thresholds.byDay(ftp), wellnessByDay)
 
             // 1. All-sport PMC + forecast of 28 days, or up to a goal within 6 weeks
             val dailyTss = LinkedHashMap<String, Double>()
@@ -256,7 +283,13 @@ class ProgressController(
     }
 
     private fun night(wellness: List<WellnessDay>, rides: List<RideSummary>, today: String): HealthNight? {
-        val w = Wellness.latestNight(wellness, today) ?: return null
+        val vo2max = bodyValue(wellness, today) { it.vo2max }
+        val bodyFat = bodyValue(wellness, today) { it.bodyFat }
+        val w = Wellness.latestNight(wellness, today)
+            ?: wellness.filter { it.day <= today }.maxByOrNull { it.day }?.takeIf { vo2max != null || bodyFat != null }
+            ?: return null
+        val monthBefore = LocalDates.addDays(w.day, -30)
+        val breaths = wellness.filter { it.day >= monthBefore && it.day < w.day }.mapNotNull { d -> d.respiration?.takeIf { it > 0 } }
         val hrv = Wellness.hrvState(wellness, today)
         val range = Wellness.hrvRange(wellness, today)
         fun pos(v: Double?) = v?.takeIf { it.isFinite() && it > 0 }
@@ -271,8 +304,26 @@ class ProgressController(
             sleepSeconds = pos(w.sleepSeconds) ?: pos(w.sleep),
             sleepScore = pos(w.sleepScore),
             bodyBattery = pos(w.bodyBattery),
+            // stages of another watch would not add up to this night
+            stages = listOf(w.sleepDeep, w.sleepRem, w.sleepLight).map { pos(it) ?: 0.0 }
+                .takeIf { l -> l.sum() > 0 && w.fieldSources["sleepLight"] == w.fieldSources["sleepSeconds"] }.orEmpty(),
+            spo2 = pos(w.spo2),
+            respiration = pos(w.respiration),
+            respirationDiff = pos(w.respiration)?.takeIf { breaths.size >= 7 }?.let { it - breaths.average() },
+            skinTempDelta = w.skinTempDelta,
+            vo2max = vo2max,
+            bodyFat = bodyFat,
             readiness = Readiness.readiness(today = today, days = wellness, summaries = rides).state.takeIf { it in setOf("ready", "take-care", "rest") },
         )
+    }
+
+    /** The newest value of the last 90 days, against the first one of those days when that is at least 2 weeks older. */
+    private fun bodyValue(wellness: List<WellnessDay>, today: String, of: (WellnessDay) -> Double?): BodyValue? {
+        val from = LocalDates.addDays(today, -90)
+        val seen = wellness.filter { it.day in from..today }.sortedBy { it.day }.mapNotNull { d -> of(d)?.takeIf { it > 0 }?.let { d.day to it } }
+        val (day, value) = seen.lastOrNull() ?: return null
+        val first = seen.first().takeIf { it.first <= LocalDates.addDays(day, -14) }
+        return BodyValue(value, first?.let { value - it.second }, first?.first)
     }
 
     suspend fun saveManualWellness(input: ManualWellnessInput) {

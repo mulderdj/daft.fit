@@ -1,5 +1,6 @@
 package fit.daft.storage.db
 
+import fit.daft.domain.history.ServiceIds
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
 import kotlinx.serialization.json.Json
@@ -348,13 +349,13 @@ class DaftStore(
         writeCount += 1L
     }
 
-    /** What the ride files here take: those recorded here, and those that came from Garmin or intervals.icu. */
+    /** What the ride files here take: those recorded here, and those that came from a connected service. */
     data class FileUsage(val recorded: Int, val recordedBytes: Long, val downloaded: Int, val downloadedBytes: Long)
 
     private suspend fun filesByOrigin(): Pair<List<ActivitySize>, List<ActivitySize>> =
         db.activityDao().sizesNewestFirst().partition { row ->
             val source = runCatching { (Json.parseToJsonElement(row.payloadJson) as? JsonObject)?.get("source")?.jsonPrimitive?.contentOrNull }.getOrNull()
-            source !in DOWNLOADED_SOURCES && !row.id.startsWith("garmin-") && !row.id.startsWith("icu-")
+            source !in DOWNLOADED_SOURCES && !ServiceIds.isDownloaded(row.id)
         }
 
     suspend fun fileUsage(): FileUsage {

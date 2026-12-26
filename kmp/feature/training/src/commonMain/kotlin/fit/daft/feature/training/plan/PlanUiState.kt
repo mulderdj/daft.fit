@@ -18,6 +18,13 @@ enum class CalendarMode { DAYS, YEAR }
 /** The Library's switch: structured workouts or routes to ride. */
 enum class LibraryKind { WORKOUTS, ROUTES }
 
+/** The Library's rides, runs or both. */
+enum class LibrarySport {
+    ALL, RIDES, RUNS;
+
+    fun takes(run: Boolean): Boolean = this == ALL || (this == RUNS) == run
+}
+
 /** Duration bands of the Library filter, in seconds (web `workout-list.js`). */
 enum class DurationBand(val range: IntRange) {
     ANY(0..Int.MAX_VALUE),
@@ -36,7 +43,10 @@ data class LibraryWorkoutItem(
     val blocks: List<WorkoutProfileBlock>,
     /** A route's height profile; empty for a workout. */
     val route: List<CourseProfilePoint> = emptyList(),
+    /** About how far a run goes; null for a ride. */
+    val runMeters: Double? = null,
 ) {
+    val isRun: Boolean get() = runMeters != null
     val isRoute: Boolean get() = route.isNotEmpty()
 }
 
@@ -59,6 +69,8 @@ data class PlanUiState(
     val anchorJumps: Int = 0,
     val calendarMode: CalendarMode = CalendarMode.DAYS,
     val ftp: Double = 250.0,
+    /** Running threshold pace, seconds per km; null until the rider sets it. */
+    val thresholdPace: Double? = null,
     /** Planned workouts and goal events by day. */
     val planByDay: Map<String, List<PlanEntry>> = emptyMap(),
     /** The activities that count, by day, with their effective load. */
@@ -71,6 +83,7 @@ data class PlanUiState(
     /** The selected day's activities, the hidden ones included. */
     val dayRides: List<RideSummary> = emptyList(),
     val libraryKind: LibraryKind = LibraryKind.WORKOUTS,
+    val librarySport: LibrarySport = LibrarySport.ALL,
     val libraryQuery: String = "",
     /** `null` for every category. */
     val selectedCategory: String? = null,

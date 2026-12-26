@@ -68,6 +68,11 @@ internal fun categoryText(category: String): String = when (category.trim().lowe
     "sprint" -> daftString("wcat.sprint")
     "strength" -> daftString("wcat.strength")
     "over-unders", "overunders" -> daftString("wcat.overUnders")
+    "tempo" -> daftString("kmp.wcat.tempo")
+    "hills" -> daftString("kmp.wcat.hills")
+    "long run" -> daftString("kmp.wcat.longRun")
+    "strides" -> daftString("kmp.wcat.strides")
+    "progression" -> daftString("kmp.wcat.progression")
     "custom" -> daftString("wcat.custom")
     "imported" -> daftString("wcat.imported")
     else -> category

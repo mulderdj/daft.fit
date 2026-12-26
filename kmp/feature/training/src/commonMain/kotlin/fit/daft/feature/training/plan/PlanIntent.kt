@@ -24,6 +24,7 @@ sealed interface PlanIntent {
     data class DeletePlanEntry(val entryId: String) : PlanIntent
     data class SetLibraryQuery(val query: String) : PlanIntent
     data class SetLibraryCategory(val category: String?) : PlanIntent
+    data class SetLibrarySport(val sport: LibrarySport) : PlanIntent
     data class SetLibraryKind(val kind: LibraryKind) : PlanIntent
     data class SetDurationBand(val band: DurationBand) : PlanIntent
     data class ImportWorkoutFile(val fileName: String, val bytes: ByteArray) : PlanIntent

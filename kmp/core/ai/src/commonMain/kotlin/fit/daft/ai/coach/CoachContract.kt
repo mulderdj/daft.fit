@@ -182,7 +182,7 @@ object CoachContract {
                 "note" to V,
                 "days" to Shape.ListOf(
                     objMap(
-                        values("day hrv_ms hrv_vs_range hrv_status resting_hr_bpm sleep_h sleep_score body_battery stress spo2_pct weight_kg vo2max"),
+                        values("day hrv_ms hrv_vs_range hrv_status resting_hr_bpm sleep_h sleep_score body_battery stress spo2_pct weight_kg vo2max sleep_deep_h sleep_rem_h sleep_light_h breathing_rpm body_fat_pct skin_temp_diff_c"),
                         "hrv_normal_range_ms" to Shape.Obj(values("low high from")),
                         "sources" to Shape.Obj(values("hrv resting_hr sleep body_battery stress weight")),
                     ),
@@ -196,7 +196,7 @@ object CoachContract {
             "goal_events" to Shape.ListOf(Shape.Obj(values("id day name priority event_type event_type_label target_duration_s target_tss notes days_from_today in_range from"))),
             "phases" to Shape.ListOf(objMap(values("week_of phase label mini_taper weeks_to_goal"), "target_goal" to Shape.Obj(values("id day name")))),
         ),
-        "list_workouts" to obj("workouts" to Shape.ListOf(Shape.Obj(values("id name from category duration_s planned_tss description")))),
+        "list_workouts" to obj("workouts" to Shape.ListOf(Shape.Obj(values("id name from sport category duration_s planned_tss description")))),
         "plan_workout" to objMap(values("planned entry_id day name planned_tss note"), "findings" to FINDINGS, "weeks" to PLAN_WEEKS),
         "move_planned" to objMap(values("moved entry_id name from to note"), "findings" to FINDINGS, "weeks" to PLAN_WEEKS),
         "remove_planned" to Shape.Obj(values("removed entry_id name day note")),

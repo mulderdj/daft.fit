@@ -29,6 +29,8 @@ enum class CoachMoment(val wireName: String) {
 
 data class ToneInfo(val key: Int, val label: String)
 
+enum class SpokenDistance { METRES, KILOMETRES, MILES }
+
 interface PhraseProvider {
     fun toneLabel(tone: Int): String
     fun chattinessLabel(chattiness: Int): String
@@ -38,6 +40,14 @@ interface PhraseProvider {
     fun minutes(n: Int): String
     fun ramp(a: Int, b: Int): String
     fun atWatts(w: Int): String
+    /** What to say in a run instead of [variants], where that would speak of watts. Empty: nothing of its own. */
+    fun runVariants(tone: Int, moment: CoachMoment): List<String> = emptyList()
+    fun pace(min: Int, sec: Int): String = if (sec == 0) "$min minutes" else "$min minutes $sec"
+    fun atPace(p: String, imperial: Boolean): String = "at $p per ${if (imperial) "mile" else "kilometre"}"
+    fun paceRamp(a: String, b: String, imperial: Boolean): String = "from $a to $b per ${if (imperial) "mile" else "kilometre"}"
+
+    /** [amount] is written out: `800` metres, `1.2` kilometres or miles. */
+    fun distance(amount: String, unit: SpokenDistance): String = "$amount ${unit.name.lowercase()}"
     fun atPercent(p: String): String
 }
 
@@ -451,6 +461,18 @@ object VoiceCoachPhrases {
     /**
      * Pick a variant (avoiding the last one used for this tone and moment) and fill placeholders.
      */
+    /** Words of a bike, in the languages of the app. */
+    private val BIKE_WORDS = Regex(
+        "watt|power|pedal|\\bspin|trainer|bike|\\brid(e|ing|den)|p[ée]dal|puissance|v[ée]lo|\\broul|moulin|fiets|vermogen|trap|\\brit\\b|\\brijd|gereden|\\bdraai",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun runPhrases(provider: PhraseProvider, tone: Int, moment: CoachMoment): List<String> =
+        provider.runVariants(tone, moment).ifEmpty {
+            val all = provider.variants(tone, moment)
+            all.filterNot { BIKE_WORDS.containsMatchIn(it) }.ifEmpty { all }
+        }
+
     fun phrase(
         tone: Int,
         moment: CoachMoment,
@@ -458,9 +480,10 @@ object VoiceCoachPhrases {
         rng: () -> Double = { Random.nextDouble() },
         last: MutableMap<String, Int>? = null,
         provider: PhraseProvider = EnglishPhraseProvider,
+        run: Boolean = false,
     ): String {
         val t = cleanTone(tone)
-        val list = provider.variants(t, moment)
+        val list = if (run) runPhrases(provider, t, moment) else provider.variants(t, moment)
         if (list.isEmpty()) return ""
         val key = "$t:${moment.wireName}"
         var i = floor(rng() * list.size).toInt().mod(list.size)

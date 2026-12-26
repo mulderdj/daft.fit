@@ -58,6 +58,8 @@ data class RideUiState(
     val elapsedSec: Int = 0,
     val lapTimeSec: Int = 0,
     val stepTimeSec: Int = 0,
+    /** Metres to go in an interval by distance; null in one by time. */
+    val intervalMetersLeft: Double? = null,
     val intervalIndex: Int = 0,
     val stepIndex: Int = 0,
     val lapCount: Int = 0,
@@ -117,6 +119,8 @@ data class RideTestOutcome(
     val cp: Double,
     val wprime: Double,
     val applied: Boolean = false,
+    /** The threshold pace in use before a run test, seconds per km. */
+    val pace: Int? = null,
 )
 
 /** A short message over the ride, in the rider's language. */

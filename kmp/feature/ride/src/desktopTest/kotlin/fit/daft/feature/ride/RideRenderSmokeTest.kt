@@ -133,13 +133,13 @@ class RideRenderSmokeTest {
     @Test
     fun rideDialogsRenderOffScreen() {
         render(1280, 800) {
-            LayoutEditorDialog(
-                screens = RideTileCatalog.defaultExpandedScreens(),
-                index = 0,
-                sizeClass = DaftWindowSizeClass.EXPANDED,
-                actions = RideLayoutActions(RideLayoutStore(NoKv), DaftWindowSizeClass.EXPANDED, run = false),
-                onSelectScreen = {},
-                onDismiss = {},
+            RideScreen(
+                state = sampleState(showEditor = true).copy(watchStatus = TimerStatus.STOPPED),
+                layoutScreens = RideTileCatalog.defaultExpandedScreens(),
+                windowSizeClass = DaftWindowSizeClass.EXPANDED,
+                onIntent = {},
+                preferNativeMap = false,
+                layoutActions = RideLayoutActions(RideLayoutStore(NoKv), DaftWindowSizeClass.EXPANDED, run = false),
             )
         }
         render(1280, 800) {

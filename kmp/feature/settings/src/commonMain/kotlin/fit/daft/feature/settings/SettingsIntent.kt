@@ -30,6 +30,11 @@ sealed interface SettingsIntent {
     data class SaveIntervalsCredentials(val apiKey: String, val athleteId: String = "0", val thenSync: Boolean = false) : SettingsIntent
     data object ClearIntervalsCredentials : SettingsIntent
     data object SyncIntervalsNow : SettingsIntent
+    /** Signs in to a brand in the browser (or asks for Health Connect), then syncs. */
+    data class ConnectBrand(val service: String, val clientId: String = "", val clientSecret: String = "") : SettingsIntent
+    data object CancelConnectBrand : SettingsIntent
+    data class DisconnectBrand(val service: String) : SettingsIntent
+    data class SyncBrand(val service: String) : SettingsIntent
     data class ToggleIntervalsTwoWayPlanSync(val enabled: Boolean) : SettingsIntent
     /** Settings > Connectors > Get history: `3m`, `6m`, `1y`, `2y` or `all`. */
     data class GetGarminHistory(val range: String) : SettingsIntent

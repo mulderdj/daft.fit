@@ -32,6 +32,11 @@ class DesktopSettingsTest {
     }
 
     @Test
+    fun brandSignIn() = withTempStorage { rm, rep, _ ->
+        SettingsControllerSuites.runBrandSignInTest(rm.store("default"), rep)
+    }
+
+    @Test
     fun connectorCredentialsNoPlaintextLeak() = withTempStorage { rm, rep, _ ->
         SettingsControllerSuites.runConnectorCredentialsNoPlaintextLeakTest(rm.store("default"), rep)
     }
