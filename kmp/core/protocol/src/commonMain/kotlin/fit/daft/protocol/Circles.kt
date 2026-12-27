@@ -97,6 +97,12 @@ sealed interface CircleMessage {
     data class Removed(override val circle: String) : CircleMessage
     data class WitnessMsg(override val circle: String, val coordinate: String, val proof: String, val sig: String) : CircleMessage
     data class FollowToggle(val type: String, override val circle: String, val at: Long) : CircleMessage
+
+    /** "You are my coach": where the sender puts their figures ([circle]) and the key to read them. */
+    data class Coach(override val circle: String, val epoch: String, val key: String, val at: Long) : CircleMessage
+
+    /** The sender no longer shares figures with this coach. */
+    data class CoachEnd(override val circle: String, val at: Long) : CircleMessage
 }
 
 data class UnwrappedCircleMessage(
@@ -143,6 +149,8 @@ object Circles {
     const val CIRCLE_COMMENT_MAX = 1000
     const val CIRCLE_POST_VERSION = 1
     const val CIRCLE_PROFILE_POST = "00000000000000000000000000000001"
+    /** The rider's figures (totals, form, ...) for mutual followers or a coach. */
+    const val CIRCLE_CARD_POST = "00000000000000000000000000000002"
     const val CIRCLE_AVATAR_MAX_BYTES = 80_000
     const val CIRCLE_NOTE_MAX = 4000
     const val CIRCLE_PHOTO_MAX_BYTES = 600_000
@@ -305,6 +313,16 @@ object Circles {
                 val at = (obj["at"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it > 0 } ?: return null
                 CircleMessage.FollowToggle(t, circle, at)
             }
+            "coach" -> {
+                val epoch = (obj["epoch"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { ProtocolValidation.isHex16(it) } ?: return null
+                val key = (obj["key"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf(::isKey) ?: return null
+                val at = (obj["at"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it > 0 } ?: return null
+                CircleMessage.Coach(circle, epoch, key, at)
+            }
+            "uncoach" -> {
+                val at = (obj["at"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it > 0 } ?: return null
+                CircleMessage.CoachEnd(circle, at)
+            }
             "witness" -> {
                 val coord = (obj["coordinate"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { COORD_RE.matches(it) } ?: return null
                 val proof = (obj["proof"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.length <= 1000 } ?: return null
@@ -335,6 +353,9 @@ object Circles {
         is CircleMessage.Removed -> """{"t":"removed","circle":${Nip01.escapeJsonString(msg.circle)}}"""
         is CircleMessage.WitnessMsg ->
             """{"t":"witness","circle":${Nip01.escapeJsonString(msg.circle)},"coordinate":${Nip01.escapeJsonString(msg.coordinate)},"proof":${Nip01.escapeJsonString(msg.proof)},"sig":${Nip01.escapeJsonString(msg.sig)}}"""
+        is CircleMessage.Coach ->
+            """{"t":"coach","circle":${Nip01.escapeJsonString(msg.circle)},"epoch":${Nip01.escapeJsonString(msg.epoch)},"key":${Nip01.escapeJsonString(msg.key)},"at":${msg.at}}"""
+        is CircleMessage.CoachEnd -> """{"t":"uncoach","circle":${Nip01.escapeJsonString(msg.circle)},"at":${msg.at}}"""
         is CircleMessage.FollowToggle ->
             """{"t":${Nip01.escapeJsonString(msg.type)},"circle":${Nip01.escapeJsonString(msg.circle)},"at":${msg.at}}"""
     }
@@ -432,7 +453,8 @@ object Circles {
         if ((payload["v"] as? JsonPrimitive)?.intOrNull != CIRCLE_POST_VERSION) return null
         val valid = payload["summary"] != null ||
             readCircleNote(payload["note"]) != null ||
-            (post == CIRCLE_PROFILE_POST && readCircleProfile(payload["profile"]) != null)
+            (post == CIRCLE_PROFILE_POST && readCircleProfile(payload["profile"]) != null) ||
+            (post == CIRCLE_CARD_POST && payload["card"] is JsonObject)
         if (!valid) return null
         OpenedCirclePost(circle, post, verified.pubkey, verified.createdAt, payload)
     } catch (_: Throwable) {

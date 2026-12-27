@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.domain.history.ServiceIds
 import fit.daft.training.history.RiderModelStore
 import fit.daft.domain.analytics.AnalyticsConstants
 import fit.daft.feature.settings.SettingsController
@@ -56,8 +57,8 @@ internal class RiderChallengesHost(private val rider: RiderScope) : ChallengesHo
     private suspend fun fileOf(s: RideSummary, budget: FileBudget?): ByteArray? {
         blobOf(s)?.let { return it }
         if (budget == null || budget.left <= 0 || s.fitStatus == "none") return null
-        // the Garmin copy first, as for the activity page
-        val from = (listOf(s.id) + s.mergedIds).distinct().filter { it.startsWith("garmin-") || it.startsWith("icu-") }.sortedByDescending { it.startsWith("garmin-") }
+        // the best copy first, as for the activity page
+        val from = ServiceIds.fileSources((listOf(s.id) + s.mergedIds).distinct())
         if (from.isEmpty()) return null
         budget.left -= 1
         return if (from.any { rider.fetchActivityFile(it).first }) blobOf(s) else null

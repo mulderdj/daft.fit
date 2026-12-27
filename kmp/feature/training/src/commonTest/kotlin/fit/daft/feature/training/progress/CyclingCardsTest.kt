@@ -75,6 +75,12 @@ class CyclingCardsTest {
         assertEquals(70.5, w.kg!!, 1e-6)
         assertEquals(w.power!! / 70.5, w.wkg!!, 1e-6)
         assertEquals(70.0, data.weightKg)
+        // a ride's own weight only counts for a rider without weigh-ins
+        val before = LocalDates.addDays(today, -14)
+        val rides = listOf(ride(before).copy(weight = 75.0))
+        fun kg(w: List<WellnessDay>) = CyclingCardsData.build(rides, w, emptyList(), today, ftp = 252.0).weight.first { it.week == LocalDates.weekStart(before) }.kg
+        assertNull(kg(wellness))
+        assertEquals(75.0, kg(emptyList()))
     }
 
     @Test

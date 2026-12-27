@@ -17,11 +17,11 @@ object ZwoWriter {
         tag("description", m.description)
         tag("sportType", m.sportType.ifBlank { "bike" })
         append("    <workout>\n")
-        for (iv in workout.intervals) append("        ${element(iv)}\n")
+        for (iv in workout.intervals) append("        ${element(iv, workout.isRun)}\n")
         append("    </workout>\n</workout_file>\n")
     }
 
-    private fun element(iv: WorkoutInterval): String {
+    private fun element(iv: WorkoutInterval, run: Boolean): String {
         val first = iv.steps.firstOrNull()
         val from = first?.powerStart ?: first?.power ?: iv.power
         val to = iv.steps.lastOrNull()?.let { it.powerEnd ?: it.power } ?: from
@@ -33,6 +33,8 @@ object ZwoWriter {
         }
         val attrs = buildList {
             add("Duration" to duration.roundToInt().toString())
+            // Only DAFT.fit reads it; other apps get the estimated time.
+            iv.steps.sumOf { it.distance ?: 0.0 }.takeIf { run && it > 0.0 }?.let { add("Distance" to number(it)) }
             if (name == "SteadyState") {
                 from?.let { add("Power" to number(it)) }
             } else {

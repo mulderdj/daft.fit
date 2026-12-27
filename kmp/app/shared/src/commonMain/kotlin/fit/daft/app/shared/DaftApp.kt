@@ -95,6 +95,9 @@ import fit.daft.feature.ride.RideTrainerControls
 import fit.daft.hardware.ble.SensorRole
 import fit.daft.feature.settings.SettingsScreen
 import fit.daft.feature.social.DeepLinkPreviewDialog
+import fit.daft.feature.social.LocalOpenRider
+import fit.daft.feature.social.RiderProfilePage
+import fit.daft.feature.social.WhatOthersSeePage
 import fit.daft.feature.social.SocialIntent
 import fit.daft.feature.social.PrivacyMatrixEditor
 import fit.daft.ui.designsystem.DaftPhotoPill
@@ -214,12 +217,25 @@ private fun DaftAppContent(
     LaunchedEffect(rider, lifecycle) { lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged().collectLatest { if (it) rider.whileInView() } }
     val openSettings: () -> Unit = { tab = DaftTabs.SETTINGS }
     var openRideId by remember(rider) { mutableStateOf<String?>(null) }
+    // A rider's profile and What others see lie over the tabs; a profile opened from an activity lies over that.
+    var openRider by remember(rider) { mutableStateOf<String?>(null) }
+    var riderOverRide by remember(rider) { mutableStateOf(false) }
+    var othersSee by remember(rider) { mutableStateOf(false) }
+    val showRider: (String) -> Unit = {
+        riderOverRide = openRideId != null
+        openRider = it
+    }
+    val closePages: () -> Unit = {
+        openRideId = null
+        openRider = null
+        othersSee = false
+    }
     val openRequest by container.openRequest.collectAsState()
     LaunchedEffect(openRequest) {
         val open = container.consumeOpenRequest() ?: return@LaunchedEffect
         tabForTarget(open)?.let {
             tab = it
-            openRideId = null
+            closePages()
             youView = if (it == DaftTabs.YOU) youViewForTarget(open) else null
             if (open == "circles" && circles.active().isNotEmpty()) circles.setFeedView("circles")
             if (open == "settings/connectors") rider.settings.handle(SettingsIntent.SelectSection(SettingsSection.CONNECTORS))
@@ -277,7 +293,7 @@ private fun DaftAppContent(
     val youLabel = daftString("you.open", mapOf("name" to riderName))
     // The photo pill: top left of every page (in the ride header on Ride), opens You. Hidden on You itself.
     val photoPill: @Composable () -> Unit = {
-        DaftPhotoPill(name = riderName, photo = riderPhoto, contentDescription = youLabel, onClick = { tab = DaftTabs.YOU; youView = null; openRideId = null })
+        DaftPhotoPill(name = riderName, photo = riderPhoto, contentDescription = youLabel, onClick = { tab = DaftTabs.YOU; youView = null; closePages() })
     }
 
     val locale = container.localeController.locale
@@ -339,14 +355,18 @@ private fun DaftAppContent(
             preferNativeMap = preferNativeMap,
         )
     }
-    CompositionLocalProvider(LocalChallenges provides remember(rider, challengeActions) { ChallengeKit(challenges, challengeActions) }) {
+    CompositionLocalProvider(
+        LocalChallenges provides remember(rider, challengeActions) { ChallengeKit(challenges, challengeActions) },
+        LocalOpenRider provides showRider,
+    ) {
+    var progressEditing by remember { mutableStateOf(false) }
     var shortcutsOpen by remember { mutableStateOf(false) }
     val windowClass = remember { mutableStateOf(forcedSizeClass ?: DaftWindowSizeClass.COMPACT) }
     val onKey: (KeyEvent, Boolean) -> Boolean = { e, typing ->
         val page = pageForKey(e, services.isDesktop)
         val onRide = tab == DaftTabs.RIDE && openRideId == null && !privacyOpen
         when {
-            page != null -> { tab = page; youView = null; openRideId = null; true }
+            page != null -> { tab = page; youView = null; closePages(); true }
             typing -> false
             isHelpKey(e) -> { shortcutsOpen = true; true }
             fullScreen && e.key == Key.Escape -> { wantsFullScreen = false; true }
@@ -365,6 +385,7 @@ private fun DaftAppContent(
             forcedSizeClass = forcedSizeClass,
             pinnedBottom = pinned,
             hideNavigation = fullScreen,
+            hideBottomBar = if (tab == DaftTabs.RIDE) rideState.showLayoutEditor else progressEditing && tab == DaftTabs.PROGRESS,
             belowContent = {
                 val riding = rideState.watchStatus == TimerStatus.STARTED || rideState.watchStatus == TimerStatus.PAUSED
                 if (riding && tab != DaftTabs.RIDE) RideLiveBar(rideState, onOpenRide = { tab = DaftTabs.RIDE; youView = null; openRideId = null })
@@ -469,6 +490,7 @@ private fun DaftAppContent(
                     headerLeading = photoPill,
                     onOpenDay = openPlanDay,
                     layout = rider.progressLayout,
+                    onEditing = { progressEditing = it },
                     onRideTest = if (rideState.watchStatus == TimerStatus.STOPPED) ({ startWorkout(FitnessTests.threeTwelve { key, params -> DaftStrings.t(key, params, container.localeController.locale) }) }) else null,
                 )
                 DaftTabs.SETTINGS -> SettingsScreen(
@@ -559,9 +581,27 @@ private fun DaftAppContent(
                     riderMessage = riderMessage,
                     riderActions = riderActions,
                     challengeActions = challengeActions,
+                    onOpenRide = { openRideId = it },
+                    onOthersSee = { othersSee = true },
+                    onGetOlder = { container.openTarget("settings/connectors") },
                 )
             }
         }
+
+        if (othersSee) {
+            OnBack { othersSee = false }
+            WhatOthersSeePage(rider.profiles, riderPhoto.takeIf { rider.sharesPhoto }, onBack = { othersSee = false })
+        }
+        val riderPage: @Composable () -> Unit = {
+            openRider?.let { pubkey ->
+                OnBack { openRider = null }
+                RiderProfilePage(rider.profiles, pubkey, onBack = { openRider = null }, onOpen = {
+                    riderOverRide = false
+                    openRideId = it
+                })
+            }
+        }
+        if (!riderOverRide) riderPage()
 
         if (openRideId != null) OnBack { openRideId = null }
         openRideId?.takeIf { it.startsWith(CirclesController.ITEM_PREFIX) }?.let { id ->
@@ -605,6 +645,8 @@ private fun DaftAppContent(
                 )
             }
         }
+
+        if (riderOverRide) riderPage()
 
         sharing?.let { draft -> ShareDialog(circles, draft, pickers, onClose = { sharing = null }) }
 

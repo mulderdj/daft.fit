@@ -1,5 +1,6 @@
 package fit.daft.ui.designsystem
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -147,6 +148,8 @@ fun DaftMetricTile(
     trailing: String? = null,
     /** A tap explains the label where it is a glossary term. Not for a tile that has its own tap. */
     explain: Boolean = false,
+    /** The size of the small texts against the number's: in a large tile they grow less than the number does. */
+    labelScale: Float = 1f,
 ) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(if (hero) DaftThemeTokens.radii.large else DaftThemeTokens.radii.medium)
@@ -167,7 +170,8 @@ fun DaftMetricTile(
         // In a tall tile the number sits at the bottom.
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        val labelStyle = DaftNumericStyles.label(DaftThemeTokens.labelFont)
+        fun TextStyle.small() = if (labelScale == 1f) this else copy(fontSize = fontSize * labelScale, lineHeight = lineHeight * labelScale)
+        val labelStyle = DaftNumericStyles.label(DaftThemeTokens.labelFont).small()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (term != null) {
                 DaftTermLabel(label, term, labelStyle, quiet, maxLines = 1)
@@ -206,7 +210,7 @@ fun DaftMetricTile(
         if (!subtext.isNullOrBlank()) {
             Text(
                 text = subtext,
-                style = if (hero) labelStyle else MaterialTheme.typography.bodySmall,
+                style = if (hero) labelStyle else MaterialTheme.typography.bodySmall.small(),
                 color = quiet,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

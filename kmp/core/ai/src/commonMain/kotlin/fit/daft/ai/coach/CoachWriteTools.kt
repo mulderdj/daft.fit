@@ -69,6 +69,7 @@ class CoachWriteTools(
             author = w.meta.author.orEmpty(),
             category = w.meta.category.orEmpty(),
             description = w.meta.description,
+            sportType = w.meta.sport ?: "bike",
         ),
         intervals = w.intervals.map { iv ->
             val steps = iv.steps.ifEmpty {
@@ -194,7 +195,7 @@ class CoachWriteTools(
 
     suspend fun planWorkout(args: JsonObject): JsonObject = mutex.withLock {
         val day = readTools.checkDay(strArg(args, "day"))
-        val workout = WorkoutDescriber.resolveWorkout(args, source.library())
+        val workout = WorkoutDescriber.resolveWorkout(args, source.library(), source.thresholds().runningPace)
         val checkResult = run {
             val entries = source.planEntries()
             runCheck(entries, PlanCheckChange(add = listOf(PlannedAdd(day, toDomainWorkout(workout)))))
@@ -305,10 +306,11 @@ class CoachWriteTools(
             throw CoachError("A plan proposal needs 1 to 200 days.")
         }
         val lib = source.library()
+        val pace = source.thresholds().runningPace
         return daysArr.map { el ->
             val obj = el as? JsonObject ?: throw CoachError("Each day must be an object with day and workout.")
             val day = readTools.checkDay(strArg(obj, "day"))
-            val workout = WorkoutDescriber.resolveWorkout(obj, lib)
+            val workout = WorkoutDescriber.resolveWorkout(obj, lib, pace)
             val weekOf = strArg(obj, "week_of")
             val focus = strArg(obj, "focus")
             Triple(day, workout, weekOf to focus)

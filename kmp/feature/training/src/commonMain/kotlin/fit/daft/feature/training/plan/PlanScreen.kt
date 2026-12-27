@@ -1,5 +1,8 @@
 package fit.daft.feature.training.plan
 
+import androidx.compose.foundation.layout.FlowRow
+import fit.daft.domain.model.SportsChoice
+import fit.daft.ui.designsystem.LocalSportsChoice
 import fit.daft.ui.designsystem.LocalDaftUnits
 import fit.daft.ui.designsystem.DaftOverflowMenu
 import fit.daft.ui.designsystem.DaftMenuItem
@@ -158,6 +161,7 @@ fun PlanScreen(
         WorkoutEditorDialog(
             initialWorkout = editing,
             ftp = state.ftp,
+            thresholdPace = state.thresholdPace,
             onSave = { onIntent(PlanIntent.SaveCustomWorkout(it)) },
             onExport = onExport,
             onDismiss = { onIntent(PlanIntent.OpenWorkoutEditor(null)) },
@@ -206,7 +210,8 @@ private fun LibraryTabContent(
                 Icon(DaftIcons.UploadFile, contentDescription = daftString("workouts.importTooltip"), tint = colors.ink, modifier = Modifier.size(16.dp))
             }
             if (!routes) {
-                val newWorkout = WorkoutMeta(name = daftString("ed.newName"), author = "DAFT.fit", category = "Custom")
+                val run = state.librarySport == LibrarySport.RUNS || !LocalSportsChoice.current.cycling
+                val newWorkout = WorkoutMeta(name = daftString("ed.newName"), author = "DAFT.fit", category = "Custom", sportType = if (run) "run" else "bike")
                 Button(
                     onClick = { onIntent(PlanIntent.OpenWorkoutEditor(Workout(meta = newWorkout))) },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
@@ -226,7 +231,20 @@ private fun LibraryTabContent(
             DurationBand.MEDIUM to daftString("workouts.durMedium"),
             DurationBand.LONG to daftString("workouts.durLong"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+        val sports = LocalSportsChoice.current
+        // With one sport chosen in Settings, its workouts only.
+        val offered = state.libraryWorkouts.filter { it.isRoute || if (it.isRun) sports.running else sports.cycling }
+        val sportLabels = mapOf(LibrarySport.ALL to daftString("kmp.plan.ridesAndRuns"), LibrarySport.RIDES to daftString("kmp.plan.rides"), LibrarySport.RUNS to daftString("training.runs"))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            if (!routes && sports == SportsChoice.BOTH) {
+                DaftChipSelect(
+                    options = LibrarySport.entries,
+                    selected = state.librarySport,
+                    onSelect = { onIntent(PlanIntent.SetLibrarySport(it)) },
+                    labelOf = sportLabels::getValue,
+                    contentDescription = daftString("kmp.plan.filterSport"),
+                )
+            }
             DaftChipSelect(
                 options = listOf<String?>(null) + state.categories,
                 selected = state.selectedCategory,
@@ -249,12 +267,12 @@ private fun LibraryTabContent(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
-            if (state.libraryWorkouts.isEmpty() && !state.loading) {
+            if (offered.isEmpty() && !state.loading) {
                 item("empty") {
                     Text(daftString(if (routes && !state.hasRoutes) "workouts.noRoutes" else "wl.noMatch"), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
                 }
             }
-            items(state.libraryWorkouts, key = { it.id }) { item -> LibraryCard(item, state.today, onIntent, onStartWorkout, onExport) }
+            items(offered, key = { it.id }) { item -> LibraryCard(item, state.today, onIntent, onStartWorkout, onExport) }
         }
     }
 }
@@ -273,7 +291,7 @@ private fun LibraryCard(
         val climb = item.route.zipWithNext { a, b -> (b.altitudeM - a.altitudeM).coerceAtLeast(0.0) }.sum()
         listOf(categoryText(item.category), distanceText(item.workout.meta.distance ?: item.route.last().distanceM, units), climbText(climb, units))
     } else {
-        listOfNotNull(categoryText(item.category), TrainingConverters.formatDuration(item.durationSec), item.estimatedTss?.let { "${it.roundToInt()} TSS" })
+        listOfNotNull(categoryText(item.category), TrainingConverters.formatDuration(item.durationSec), item.runMeters?.let { distanceText(it, units) }, item.estimatedTss?.let { "${it.roundToInt()} TSS" })
     }
     DaftCard(accentStripeColor = if (item.isBuiltIn) null else colors.accent) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -300,7 +318,7 @@ private fun LibraryCard(
             Button(
                 onClick = { onStartWorkout(item.workout) },
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentFill, contentColor = colors.onAccentFill),
-            ) { Text(daftString("nav.ride")) }
+            ) { Text(daftString(if (item.isRun) "ride.screenName.run" else "nav.ride")) }
             DaftOverflowMenu(items = menu, contentDescription = daftString("workouts.optionsFor", mapOf("name" to item.workout.meta.name)))
         }
         Spacer(Modifier.height(DaftThemeTokens.spacing.s2))

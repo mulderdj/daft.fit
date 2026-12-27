@@ -1,5 +1,6 @@
 package fit.daft.ai.coach
 
+import fit.daft.domain.model.ActivityKind
 import fit.daft.domain.date.LocalDates
 import fit.daft.domain.math.jsRoundDecimals
 import fit.daft.domain.math.jsRoundInt
@@ -374,6 +375,13 @@ class CoachReadTools(private val source: CoachSource) {
                                 put("spo2_pct", d.spo2?.let { r1(it) } ?: JsonNull)
                                 put("weight_kg", d.weight?.let { r1(it) } ?: JsonNull)
                                 put("vo2max", d.vo2max?.let { r1(it) } ?: JsonNull)
+                                // only where a watch or scale gives them
+                                d.sleepDeep?.let { put("sleep_deep_h", r1(it / 3600.0)) }
+                                d.sleepRem?.let { put("sleep_rem_h", r1(it / 3600.0)) }
+                                d.sleepLight?.let { put("sleep_light_h", r1(it / 3600.0)) }
+                                d.respiration?.let { put("breathing_rpm", r1(it)) }
+                                d.bodyFat?.let { put("body_fat_pct", r1(it)) }
+                                d.skinTempDelta?.let { put("skin_temp_diff_c", r1(it)) }
                                 put(
                                     "sources",
                                     buildJsonObject {
@@ -486,6 +494,7 @@ class CoachReadTools(private val source: CoachSource) {
                                 put("id", w.id ?: w.meta.name)
                                 put("name", w.meta.name)
                                 put("from", if (w.fromFile) "file" else "built-in")
+                                put("sport", if (ActivityKind.isRunSport(w.meta.sport)) "running" else "cycling")
                                 put("category", w.meta.category ?: "")
                                 put("duration_s", workoutDuration(w))
                                 put("planned_tss", r0(Plan.plannedTss(w, ftp)))

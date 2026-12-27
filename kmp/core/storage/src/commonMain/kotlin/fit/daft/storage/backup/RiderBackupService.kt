@@ -1,5 +1,6 @@
 package fit.daft.storage.backup
 
+import fit.daft.domain.history.ServiceIds
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.vault.ConnectorVault
 import fit.daft.storage.vault.VaultKeyValue
@@ -33,7 +34,7 @@ data class ApplyRiderResult(
  */
 object RiderBackupData {
     const val PAYLOAD_VERSION: Int = 1
-    val CONNECTORS: List<String> = listOf("garmin", "intervals")
+    val CONNECTORS: List<String> = listOf("garmin", "intervals", "coros", "polar", "wahoo", "hammerhead")
 
     private val DEVICE_ONLY: List<Regex> = listOf(
         Regex("^auuki:riders$"),
@@ -61,8 +62,8 @@ object RiderBackupData {
         "measurement" to "daft.ui.units",
     )
 
-    /** Files of these activities come from Garmin or intervals.icu again, so a backup leaves them out. */
-    private fun isDownloaded(id: String): Boolean = id.startsWith("garmin-") || id.startsWith("icu-")
+    /** Files of these activities come from the connected service again, so a backup leaves them out. */
+    private fun isDownloaded(id: String): Boolean = ServiceIds.isDownloaded(id)
 
     @OptIn(ExperimentalEncodingApi::class)
     private suspend fun activityRows(store: DaftStore): List<JsonObject> =

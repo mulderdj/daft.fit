@@ -1,5 +1,6 @@
 package fit.daft.app.shared
 
+import fit.daft.feature.training.plan.PlanIntent
 import fit.daft.sync.identity.VaultStatus
 import fit.daft.feature.training.progress.ProgressLayoutStore
 import fit.daft.training.history.RiderModelStore
@@ -8,6 +9,7 @@ import fit.daft.ui.designsystem.DaftPalette
 import fit.daft.feature.social.ChallengesController
 import fit.daft.sync.social.SignRequest
 import fit.daft.sync.social.Witnessing
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import fit.daft.training.model.ThresholdValues
@@ -48,6 +50,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import fit.daft.connectors.ActivityFiles
+import fit.daft.connectors.BrandConnector
+import fit.daft.connectors.WeightRead
+import fit.daft.connectors.HealthConnector
 import fit.daft.connectors.GarminConnector
 import fit.daft.connectors.GarminSyncResult
 import fit.daft.connectors.IntervalsConnector
@@ -67,6 +72,7 @@ import fit.daft.feature.social.PrivacyMatrixController
 import fit.daft.hardware.tts.TtsEngine
 import fit.daft.hardware.tts.TtsPriority
 import fit.daft.hardware.tts.TtsSpeakOptions
+import fit.daft.feature.social.ProfilesController
 import fit.daft.feature.social.SocialController
 import fit.daft.feature.training.feed.FeedController
 import fit.daft.feature.training.plan.PlanController
@@ -100,6 +106,8 @@ import fit.daft.sync.relay.SharingController
 import fit.daft.sync.social.ChallengesManager
 import fit.daft.sync.social.ClubsManager
 import fit.daft.sync.social.FollowsManager
+import fit.daft.sync.social.RiderCards
+import fit.daft.sync.social.RiderFigures
 import fit.daft.sync.social.ShareCirclesManager
 import fit.daft.sync.social.SharePosts
 import fit.daft.training.fit.FileSummary
@@ -212,8 +220,22 @@ class RiderScope internal constructor(
         getFollows = { FollowsManager.readFollows(vault).map { it.pubkey } },
         nowMs = nowMs,
         onWitness = { challenges.takeWitness(it) },
+        onCoach = { from, msg -> cards.takeCoachNotice(from, msg) },
     )
     val follows: FollowsManager = FollowsManager(vault, sharing, getSecretKey, getPubkey, circles, peerRelays, nowMs)
+    /** The figures that go to mutual followers and a coach, and those received. */
+    val cards: RiderCards = RiderCards(
+        sharing = sharing,
+        storage = vault,
+        circles = circles,
+        getSecretKey = getSecretKey,
+        getPubkey = getPubkey,
+        getFollows = { FollowsManager.readFollows(vault).map { it.pubkey } },
+        figures = {
+            progress.history().let { RiderFigures.of(it.rides, it.plan, it.wellness, todayIso(), it.ftp, it.ftpSet, it.thresholdPace) }
+        },
+        nowMs = nowMs,
+    )
     val clubs: ClubsManager = ClubsManager(
         storage = vault,
         sharing = sharing,
@@ -368,6 +390,18 @@ class RiderScope internal constructor(
     val wellness: WellnessStore = WellnessStore(store)
     val garmin: GarminConnector = GarminConnector(http, connectorVault, store, wellness, now = nowMs)
     val intervals: IntervalsConnector = IntervalsConnector(http, connectorVault, store, wellness, now = nowMs)
+    private val brands = RiderBrands(
+        brands = BrandConnector.all(http, connectorVault, store, wellness, nowMs),
+        health = services.healthSource?.let { HealthConnector(it, connectorVault, store, wellness, nowMs, zone = { timeZone }) },
+        riderId = riderId,
+        today = { todayIso() },
+        openBrowser = services::openExternalUri,
+        profileByDay = { profileByDay() },
+        refresh = { refreshAfterSync() },
+        line = { service, r ->
+            listOfNotNull(syncLine(service, r.activities, r.files.stored, r.healthDays, r.files.missing, r.files.problem), r.weight?.let(::weightLine)).joinToString(" ")
+        },
+    )
     private val activityFiles = ActivityFiles(store)
     // A first Sync now can take minutes: the background sync leaves a service alone that is syncing already.
     private val garminLock = Mutex()
@@ -444,6 +478,7 @@ class RiderScope internal constructor(
                 if (!circlesUi.refresh()) sharing.flush()
                 circleNews.scan()
                 circlePhoto.sync()
+                profiles.sync()
                 if (!inView) {
                     for (r in liveBeacon.poll()) {
                         if (circlesUi.notifiesFor(r.circle)) circleNews.wentLive(r.beacon, circlesUi.nameOf(r.circle, r.rider), circlesUi.circleName(r.circle))
@@ -550,6 +585,7 @@ class RiderScope internal constructor(
     }
     /** Gets one activity's file from the service it came from: whether it is here now, else why not. */
     internal suspend fun fetchActivityFile(id: String): Pair<Boolean, String?> {
+        brands.fetchActivityFile(id)?.let { return it }
         val profile = profileByDay()
         garmin.profileOn = profile
         intervals.profileOn = profile
@@ -585,6 +621,9 @@ class RiderScope internal constructor(
         getPubkey = getPubkey,
         nowMs = nowMs,
     )
+
+    /** Rider profiles, what others see, and coaching. */
+    val profiles: ProfilesController = ProfilesController(cards, challenges, circlesUi)
 
     /** What a paired computer gets to see of them. */
     private fun socialRecords(collection: String): List<Pair<String, JsonObject>> = when (collection) {
@@ -623,6 +662,7 @@ class RiderScope internal constructor(
                 while (true) {
                     circlesUi.refresh()
                     runCatching { circleNews.scan() }
+                    profiles.sync()
                     delay(CIRCLES_EVERY_MS)
                 }
             }
@@ -697,6 +737,7 @@ class RiderScope internal constructor(
         garminSyncAction = { runCatching { syncGarmin() } },
         garminHistoryAction = { range -> runCatching { getGarminHistory(range) } },
         intervalsSyncAction = { runCatching { syncIntervals() } },
+        brandActions = brands,
         actionScope = scope,
         aiGrantStore = services.aiGrantStore,
         onThemeChanged = onThemeChanged,
@@ -707,7 +748,11 @@ class RiderScope internal constructor(
         onBackgroundChanged = services::backgroundSettingsChanged,
         runsWhenClosed = services.runsWhenClosed,
         nowMs = nowMs,
-        onProfileChanged = { applyAthlete() },
+        onProfileChanged = {
+            applyAthlete()
+            // The library's loads and run times go by the new FTP and threshold pace.
+            plan.dispatch(PlanIntent.Refresh)
+        },
     )
 
     /** Who sees what (You > Privacy): reads and writes the rider's persisted share settings. */
@@ -734,6 +779,7 @@ class RiderScope internal constructor(
     /** Pushes the saved Voice Coach / auto-pause choices into the ride (at start-up and on every change). */
     fun applyRideBehaviour(b: RideBehaviourState) {
         ride.applyRideBehaviour(chattiness = b.voiceCoachChattiness, tone = b.voiceCoachTone, voiceId = b.voiceId, autoPause = b.autoPauseMode)
+        ride.imperial = b.units == "imperial"
         ride.applyStartAndSpeed(autoStart = b.autoStart, autoPauseKmh = b.autoPauseKmh, sensorSpeed = b.speedFrom == "speed")
         hardware.sound?.volume = b.soundVolume
         ride.applyRouteAndFuel(partnerMode = b.partnerMode, partnerSpeedKmh = b.partnerSpeedKmh, fuelReminderMin = b.fuelReminderMin)
@@ -847,6 +893,15 @@ class RiderScope internal constructor(
         syncLine("intervals.icu", r.activitiesImported, r.fitFilesImported, r.wellnessDaysSaved, r.fitFilesMissing, r.fitProblem)
     }
 
+    private fun weightLine(w: WeightRead): String {
+        val kg = w.kg
+        return when {
+            kg != null -> DaftStrings.t("kmp.sync.weight", mapOf("kg" to ((kg * 10).roundToInt() / 10.0)), localeController.locale)
+            w.allowed -> DaftStrings.t("kmp.sync.noWeight", mapOf("day" to w.since), localeController.locale)
+            else -> DaftStrings.t("kmp.sync.weightNotAllowed", locale = localeController.locale)
+        }
+    }
+
     private fun syncLine(service: String, rides: Int, files: Int, days: Int, missing: Int, why: String?): String = listOfNotNull(
         DaftStrings.t("kmp.sync.done", mapOf("service" to service, "rides" to rides, "files" to files, "days" to days), localeController.locale),
         if (missing > 0) DaftStrings.t("kmp.sync.noFile", mapOf("n" to missing, "why" to why.orEmpty()), localeController.locale) else null,
@@ -886,6 +941,7 @@ class RiderScope internal constructor(
         var imported = 0
         if (garmin.status().connected && !garminLock.isLocked) runCatching { imported += garminSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
         if (intervals.status().connected && !intervalsLock.isLocked) runCatching { imported += intervalsSync(manual = false).activitiesImported }.onFailure { firstError = firstError ?: it }
+        imported += brands.syncAll { firstError = firstError ?: it }
         if (imported > 0) refreshAfterSync()
         firstError?.let { throw it }
         return imported
@@ -936,7 +992,17 @@ class RiderScope internal constructor(
     init {
         val words = { key: String, params: Map<String, Any?> -> DaftStrings.t(key, params, localeController.locale) }
         ride.text = words
-        ride.thresholdPace = { kvStore.getString(SettingsController.RUN_PACE_KV_KEY)?.toDoubleOrNull() }
+        val pace = { kvStore.getString(SettingsController.RUN_PACE_KV_KEY)?.toDoubleOrNull() }
+        ride.thresholdPace = pace
+        plan.thresholdPace = pace
+        ride.onThresholdPace = { sec ->
+            kvStore.putString(SettingsController.RUN_PACE_KV_KEY, sec.toString())
+            scope.launch {
+                settings.load()
+                plan.refresh()
+                progress.refresh()
+            }
+        }
         devices.text = words
         feed.text = words
         plan.text = words

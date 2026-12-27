@@ -156,7 +156,8 @@ class AthletesAndSetupTest {
         onNodeWithText("Progress").performClick()
         awaitText("CP and W′")
         onNode(topic("Running")).assertDoesNotExist()
-        assertFalse(has("Personal bests"))
+        // Personal bests are for both sports.
+        assertFalse(has("Running fitness") || has("Pace curve") || has("Running form"))
         shot("sports-cycling-progress")
         rider.saveSports(SportsChoice.RUNNING)
         waitUntil("the running cards replace the cycling ones", 10_000) { !has("CP and W′") && has("Running fitness") }

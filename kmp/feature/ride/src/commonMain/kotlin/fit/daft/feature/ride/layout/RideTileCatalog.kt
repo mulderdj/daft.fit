@@ -12,12 +12,6 @@ enum class RideTileSize(val wireName: String, val defaultCols: Int, val defaultR
     WIDE("wide", 6, 1),
     LARGE("large", 12, 2);
 
-    fun next(allowed: List<RideTileSize>): RideTileSize {
-        if (allowed.isEmpty()) return this
-        val idx = allowed.indexOf(this)
-        return allowed[(idx + 1).mod(allowed.size)]
-    }
-
     companion object {
         fun fromWire(value: String?): RideTileSize? =
             entries.firstOrNull { it.wireName == value }
@@ -76,7 +70,8 @@ data class RideLayoutsDocument(
 )
 
 object RideTileCatalog {
-    const val LAYOUT_VERSION: Int = 2
+    /** 3: tiles stand on a real grid; before, every tile in a row was as high as the highest and the row was filled. */
+    const val LAYOUT_VERSION: Int = 3
     const val GRID_COLS: Int = 12
     const val MAX_ROW_SPAN: Int = 6
     const val MAX_SCREENS: Int = 8
@@ -189,6 +184,28 @@ object RideTileCatalog {
         return clampSpan(placement.id, placement.w, raw, sizeClass).second
     }
 
+    /** Tiles of a layout from before version 3, with the widths and heights they were drawn with. */
+    fun asDrawnInRows(tiles: List<RideTilePlacement>, sizeClass: DaftWindowSizeClass): List<RideTilePlacement> {
+        val rows = ArrayList<MutableList<RideTilePlacement>>()
+        for (t in tiles) {
+            val row = rows.lastOrNull()?.takeIf { r -> r.sumOf { effectiveCols(it, sizeClass) } + effectiveCols(t, sizeClass) <= GRID_COLS }
+            if (row != null) row += t else rows += mutableListOf(t)
+        }
+        return rows.flatMap { row ->
+            val high = row.maxOf { effectiveRows(it, sizeClass) }
+            val total = row.sumOf { effectiveCols(it, sizeClass) }
+            var before = 0
+            var end = 0
+            row.map { t ->
+                before += effectiveCols(t, sizeClass)
+                val to = (before * GRID_COLS / total.toDouble()).roundToInt()
+                val (w, h) = clampSpan(t.id, to - end, high, sizeClass)
+                end = to
+                t.copy(w = w, h = h)
+            }
+        }
+    }
+
     private fun t(id: String, size: RideTileSize? = null, w: Int? = null, h: Int? = null): RideTilePlacement {
         val def = BY_ID[id]
         val resolvedSize = size ?: def?.defaultSize ?: RideTileSize.SMALL
@@ -221,7 +238,7 @@ object RideTileCatalog {
             name = "Chart",
             tiles = listOf(
                 t("power", RideTileSize.WIDE),
-                t("target"),
+                t("target", w = 6),
                 t("chart", RideTileSize.LARGE),
                 t("workout", RideTileSize.LARGE),
                 t("stats", RideTileSize.LARGE),
@@ -290,9 +307,9 @@ object RideTileCatalog {
             name = "Chart",
             tiles = listOf(
                 t("power", RideTileSize.WIDE),
-                t("target"),
-                t("heart-rate"),
-                t("cadence"),
+                t("target", w = 6),
+                t("heart-rate", w = 6),
+                t("cadence", w = 6),
                 t("chart", RideTileSize.LARGE),
             ),
         ),
@@ -303,9 +320,9 @@ object RideTileCatalog {
     /** A run's screens: the ride's, with pace in the place of power and speed. */
     fun defaultRunScreens(sizeClass: DaftWindowSizeClass): List<RideScreenConfig> {
         val chart = when (sizeClass) {
-            DaftWindowSizeClass.COMPACT -> listOf(t("pace", RideTileSize.WIDE), t("pace-lap"), t("chart"), t("workout"))
+            DaftWindowSizeClass.COMPACT -> listOf(t("pace", RideTileSize.WIDE), t("pace-lap", w = 6), t("chart"), t("workout"))
             DaftWindowSizeClass.MEDIUM -> listOf(t("pace", RideTileSize.SMALL, w = 4, h = 2), t("chart", RideTileSize.WIDE, w = 8, h = 2), t("workout"))
-            DaftWindowSizeClass.EXPANDED -> listOf(t("pace", RideTileSize.WIDE), t("pace-lap"), t("heart-rate"), t("cadence"), t("chart"))
+            DaftWindowSizeClass.EXPANDED -> listOf(t("pace", RideTileSize.WIDE), t("pace-lap", w = 6), t("heart-rate", w = 6), t("cadence", w = 6), t("chart"))
         }
         val big = if (sizeClass == DaftWindowSizeClass.COMPACT) {
             RUN_BIG.map { t(it, RideTileSize.LARGE) }

@@ -1,5 +1,6 @@
 package fit.daft.feature.settings
 
+import fit.daft.connectors.IntervalsStatus
 import fit.daft.ui.designsystem.DaftPalette
 import kotlinx.datetime.LocalDate
 import fit.daft.storage.db.RoomKeyValueStore
@@ -84,6 +85,7 @@ object SettingsControllerSuites {
         fun createController(
             garminSyncAction: (suspend () -> Result<String>)? = null,
             actionScope: kotlinx.coroutines.CoroutineScope? = null,
+            brandActions: BrandActions? = null,
             onPowerMatchChanged: ((Boolean) -> Unit)? = null,
             onRideBehaviourChanged: ((RideBehaviourState) -> Unit)? = null,
         ): SettingsController = SettingsController(
@@ -97,6 +99,7 @@ object SettingsControllerSuites {
             exportLogN = Nip49.MIN_LOG_N,
             garminSyncAction = garminSyncAction,
             actionScope = actionScope,
+            brandActions = brandActions,
             onPowerMatchChanged = onPowerMatchChanged,
             onRideBehaviourChanged = onRideBehaviourChanged,
         )
@@ -194,6 +197,41 @@ object SettingsControllerSuites {
         assertTrue(ctrl.state.value.compactSectionOpen)
         ctrl.handle(SettingsIntent.CloseSection)
         assertFalse(ctrl.state.value.compactSectionOpen)
+    }
+
+    /** Signing in to a brand syncs it right away; a cancelled or refused sign-in connects nothing and frees the buttons. */
+    suspend fun runBrandSignInTest(store: DaftStore, replicaManager: ReplicaDatabaseManager) {
+        val brands = object : BrandActions {
+            var answer: () -> Unit = {}
+            var connected = false
+            override val offered = listOf("coros", "polar")
+            override fun titleOf(service: String) = service.uppercase()
+            override fun status(service: String): IntervalsStatus {
+                val on = connected && service == "coros"
+                return IntervalsStatus(if (on) "active" else "disconnected", on, "", null, null, null)
+            }
+            override suspend fun connect(service: String, clientId: String, clientSecret: String) { answer(); connected = true }
+            override fun cancelConnect() = Unit
+            override fun disconnect(service: String) { connected = false }
+            override suspend fun sync(service: String) = "3 imported"
+        }
+        val ctrl = Harness(store, replicaManager).createController(brandActions = brands)
+        ctrl.handle(SettingsIntent.Load)
+        fun coros() = ctrl.state.value.brands.getValue("coros")
+        assertEquals(listOf("coros", "polar"), ctrl.state.value.brands.keys.toList())
+
+        brands.answer = { throw kotlinx.coroutines.CancellationException("closed") }
+        ctrl.handle(SettingsIntent.ConnectBrand("coros"))
+        assertEquals(ConnectorUiStatus(), coros())
+        brands.answer = { error("not allowed") }
+        ctrl.handle(SettingsIntent.ConnectBrand("coros"))
+        assertEquals("not allowed" to false, coros().lastError to coros().connecting)
+
+        brands.answer = {}
+        ctrl.handle(SettingsIntent.ConnectBrand("coros"))
+        assertEquals(listOf(true, "3 imported", null, false), listOf(coros().connected, coros().lastResult, coros().lastError, coros().syncing))
+        ctrl.handle(SettingsIntent.DisconnectBrand("coros"))
+        assertEquals(ConnectorUiStatus(), coros())
     }
 
     /** Leaving Settings mid-sync (its composition scope cancelled) must not cancel or fail the sync. */

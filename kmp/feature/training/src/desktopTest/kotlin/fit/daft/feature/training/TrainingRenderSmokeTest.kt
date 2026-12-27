@@ -1,5 +1,6 @@
 package fit.daft.feature.training
 
+import fit.daft.feature.training.progress.BodyValue
 import fit.daft.feature.training.progress.HealthNight
 import fit.daft.feature.training.plan.CalendarMode
 import androidx.compose.runtime.Composable
@@ -211,7 +212,9 @@ class TrainingRenderSmokeTest {
     /** Health's four tiles go two by two on a phone, each as high as its text needs. */
     @Test
     fun progressTilesFitTheirText() {
-        val night = sampleProgressState.night!!.copy(hrv = 29.0, hrvState = "below", hrvLow = 31.0, hrvHigh = 43.0)
+        val night = sampleProgressState.night!!.copy(hrv = 29.0, hrvState = "below", hrvLow = 31.0, hrvHigh = 43.0,
+            stages = listOf(5_400.0, 6_300.0, 14_220.0), spo2 = 96.0, respiration = 14.2, respirationDiff = 0.3, skinTempDelta = -0.2,
+            vo2max = BodyValue(52.4, 1.1, "2026-10-01"), bodyFat = BodyValue(17.8))
         for (locale in listOf(DaftLocale.EN, DaftLocale.FR)) {
             var size = IntSize.Zero
             val scene = ImageComposeScene(width = 411, height = 5200) {

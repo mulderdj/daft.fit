@@ -191,6 +191,63 @@ class BleSessionReplayTest {
         collectJob.cancel()
     }
 
+    /** The app never starts a belt: a workout's speed waits until the runner has it moving, and through a pause. */
+    @Test
+    fun treadmillGetsASpeedOnlyWhileItsBeltMoves() = runTest {
+        val services = listOf(
+            BleDiscoveredService(
+                uuid = BleUuids.Services.fitnessMachine,
+                characteristics = listOf(
+                    BleDiscoveredCharacteristic(BleUuids.Characteristics.treadmillData, BleUuids.Services.fitnessMachine, canNotify = true),
+                    BleDiscoveredCharacteristic(BleUuids.Characteristics.fitnessMachineControlPoint, BleUuids.Services.fitnessMachine, canWrite = true, canNotify = true),
+                ),
+            ),
+        )
+        val transport = FakeBleTransport { id, name ->
+            FakeBleConnection(id, name ?: "Belt", services, onWrite = { conn, _, charUuid, data, _ ->
+                if (data.isNotEmpty()) conn.stream(charUuid).tryEmit(byteArrayOf(0x80.toByte(), data[0], 0x01))
+            })
+        }
+        val session = BleSession(role = SensorRole.CONTROLLABLE, transport = transport, scope = backgroundScope, nowMs = { testScheduler.currentTime })
+        assertTrue(session.connect("belt"))
+        runCurrent()
+        val conn = transport.connections.single()
+        fun speeds() = conn.writes.map { BleBytes.toHex(it.second) }.filter { it.startsWith("02") }
+        fun belt(kmh: String) = conn.emitNotify(BleUuids.Characteristics.treadmillData, "0000$kmh")
+
+        session.setTreadmillTargets(3.0, 1.0)
+        advanceTimeBy(10_000L)
+        runCurrent()
+        assertEquals(emptyList(), speeds(), "standing still")
+
+        belt("2003") // 8 km/h
+        advanceTimeBy(4_000L)
+        runCurrent()
+        assertEquals(emptyList(), speeds(), "just started")
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(listOf("023804"), speeds()) // 10.8 km/h
+
+        session.holdTreadmill(true)
+        session.setTreadmillTargets(4.0, 1.0)
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(1, speeds().size, "paused")
+        session.holdTreadmill(false)
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals("02a005", speeds().last()) // 14.4 km/h
+
+        val sent = speeds().size
+        belt("0000")
+        runCurrent()
+        session.setTreadmillTargets(3.5, 1.0)
+        advanceTimeBy(10_000L)
+        runCurrent()
+        assertEquals(sent, speeds().size, "stopped by the runner")
+        assertFalse(conn.writes.any { BleBytes.toHex(it.second).take(2) in listOf("07", "08") }, "the belt is never started or stopped")
+    }
+
     @Test
     fun trainerControlHandlesNotSupportedFallbackNotPermittedRetryAndDedupe() = runTest {
         val sent = ArrayList<String>()

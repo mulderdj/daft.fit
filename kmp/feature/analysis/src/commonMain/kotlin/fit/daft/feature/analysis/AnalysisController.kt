@@ -1,5 +1,6 @@
 package fit.daft.feature.analysis
 
+import fit.daft.domain.history.ServiceIds
 import fit.daft.training.model.LapRange
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonObject
@@ -280,7 +281,7 @@ class AnalysisController(
             cachedLthr = lthr
 
             rawFitBytes = related.firstNotNullOfOrNull { id -> store.getActivityFitBlob(id)?.takeIf { it.isNotEmpty() } }
-            val fileSources = related.filter { it.startsWith("garmin-") } + related.filter { it.startsWith("icu-") }
+            val fileSources = ServiceIds.fileSources(related)
 
             val exportFileName = "${summary.day}-${safeFileSlug(summary.name ?: rideId)}.fit"
 

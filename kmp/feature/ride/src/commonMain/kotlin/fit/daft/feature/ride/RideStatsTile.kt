@@ -52,7 +52,7 @@ private class StatsPanel(val titleKey: String, val content: @Composable () -> Un
  * heart, zones and best efforts. Narrow, one panel at a time with dots under them; wide, side by side.
  */
 @Composable
-internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier) {
+internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier, scale: Float = 1f) {
     val colors = DaftThemeTokens.colors
     val shape = RoundedCornerShape(DaftThemeTokens.radii.medium)
     val s = state.summary
@@ -83,12 +83,14 @@ internal fun RideStatsTile(state: RideUiState, modifier: Modifier = Modifier) {
         StatsPanel("analysis.timeInZones") { ZonesPanel(s, state) },
         StatsPanel("analysis.bestEfforts") { BestPanel(s) },
     )
+    // Larger text needs wider panels.
+    val panel = PANEL_WIDTH * scale
     BoxWithConstraints(modifier.clip(shape).background(colors.surface, shape)) {
-        if (maxWidth >= PANEL_WIDTH * 2) {
+        if (maxWidth >= panel * 2) {
             Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                 panels.forEachIndexed { i, p ->
                     if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.line))
-                    PanelView(p, Modifier.width(PANEL_WIDTH).fillMaxHeight())
+                    PanelView(p, Modifier.width(panel).fillMaxHeight())
                 }
             }
         } else {

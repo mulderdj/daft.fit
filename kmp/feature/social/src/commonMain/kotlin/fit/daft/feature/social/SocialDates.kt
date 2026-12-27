@@ -41,6 +41,12 @@ class SocialDates(private val zone: () -> TimeZone, private val t: (String) -> S
     /** "24 Dec 2026" */
     fun date(ms: Long): String = at(ms).date.let { "${it.day} ${monthShort(it.month.ordinal + 1)} ${it.year}" }
 
+    /** "24 Dec" of a "2026-12-24". */
+    fun short(isoDay: String): String = LocalDate.parse(isoDay).let { "${it.day} ${monthShort(it.month.ordinal + 1)}" }
+
+    /** "Thu" of a "2026-12-24". */
+    fun weekday(isoDay: String): String = t("kmp.wd.${LocalDate.parse(isoDay).dayOfWeek.ordinal + 1}")
+
     /** Midnight of a "2026-12-24"; null when it is no day. */
     fun startOf(isoDay: String): Long? = runCatching { LocalDate.parse(isoDay) }.getOrNull()?.let { moment(it.toEpochDays(), "0:00") }
 

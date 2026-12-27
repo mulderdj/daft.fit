@@ -24,6 +24,7 @@ import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import fit.daft.app.shared.PickedFile
 import fit.daft.app.shared.PlatformAppServices
+import fit.daft.connectors.HealthSource
 import fit.daft.app.shared.RiderPhoto
 import fit.daft.feature.settings.AiAccessGrantStore
 import fit.daft.hardware.audio.AudioOutput
@@ -63,6 +64,8 @@ class AndroidPlatformServices(
 ) : PlatformAppServices {
     @Volatile
     var bridge: ActivityBridge? = null
+
+    override val healthSource: HealthSource = AndroidHealthSource(context.applicationContext) { bridge?.requestHealth(it).orEmpty() }
 
     override val appVersion: String =
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()

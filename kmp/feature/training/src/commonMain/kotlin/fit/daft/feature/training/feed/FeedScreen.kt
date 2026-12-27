@@ -15,6 +15,7 @@ import fit.daft.ui.designsystem.DaftGroupGap
 import fit.daft.ui.designsystem.DaftDateBadge
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextDecoration
 import fit.daft.ui.designsystem.DaftConfirm
 import fit.daft.ui.designsystem.i18n.DaftStrings
@@ -405,7 +406,7 @@ private fun FeedRideCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DaftIconBadge(
-                if (isRun) DaftIcons.DirectionsRun else DaftIcons.DirectionsBike,
+                sportIcon(s.sport),
                 tone = if (item.isHidden) DaftTone(colors.surface2, colors.muted) else colors.tone(if (isRun) colors.good else colors.accent),
                 contentDescription = s.sport,
             )
@@ -709,3 +710,16 @@ internal fun RidePreviewThumbnail(
 
 /** How much of a card's map the line over its foot takes. */
 private const val MAP_FOOT = 0.38f
+
+private fun sportIcon(sport: String): ImageVector {
+    val s = sport.lowercase()
+    return when {
+        s.isEmpty() || "cycl" in s || "bik" in s || "ride" in s -> DaftIcons.DirectionsBike
+        "run" in s -> DaftIcons.DirectionsRun
+        "hik" in s -> DaftIcons.Hiking
+        "walk" in s -> DaftIcons.DirectionsWalk
+        "swim" in s -> DaftIcons.Pool
+        "weight" in s || "strength" in s -> DaftIcons.FitnessCenter
+        else -> DaftIcons.Exercise
+    }
+}

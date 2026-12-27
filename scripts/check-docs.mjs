@@ -24,7 +24,6 @@ const ROOT = rootArg >= 0
 // checked. A PR that removes one takes it off this list; the last one leaves it empty.
 const LEGACY = [
     'docs/daft-fit/',
-    'docs/developer-guide.md',
     'docs/mcp-coach.md',
     'docs/superpowers/',
     'DOCS_AUDIT.md',

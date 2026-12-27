@@ -365,6 +365,27 @@ object TrainingControllerSuites {
         assertEquals(427.0, curve.recent.watts[curve.windows.indexOf(120)], "Power curve must be cycling-only")
         assertEquals("ready", st.night?.readiness)
         assertEquals(52.0, st.night?.restingHr)
+        // what the watch doesn't give has no tile
+        assertNull(st.night?.vo2max)
+        assertNull(st.night?.skinTempDelta)
+        assertEquals(emptyList(), st.night?.stages)
+        // a scale in the week before, and a night with stages
+        fun day(back: Int, w: WellnessDay) = fit.daft.domain.date.LocalDates.addDays(today, -back).let { w.copy(id = fit.daft.training.history.Wellness.wellnessRecordId("default", it), rider = "default", day = it) }
+        repo.upsertWellnessDay(day(40, WellnessDay(day = today, bodyFat = 19.0, source = "healthconnect")))
+        repo.upsertWellnessDay(day(3, WellnessDay(day = today, bodyFat = 18.0, source = "healthconnect")))
+        val seeded = repo.wellnessDays("default").first { it.day == today }
+        val staged = seeded.copy(sleepDeep = 5_000.0, sleepLight = 15_000.0, spo2 = 96.0)
+        // stages of another source than the night's sleep stay out
+        repo.upsertWellnessDay(staged.copy(fieldSources = seeded.fieldSources + ("sleepLight" to "healthconnect")))
+        controller.refresh()
+        assertEquals(emptyList(), controller.state.value.night?.stages)
+        repo.upsertWellnessDay(staged.copy(fieldSources = seeded.fieldSources + ("sleepLight" to "garmin")))
+        controller.refresh()
+        controller.state.value.night.let { n ->
+            assertEquals(18.0 to -1.0, n?.bodyFat?.value to n?.bodyFat?.change)
+            assertEquals(listOf(5_000.0, 0.0, 15_000.0), n?.stages)
+            assertEquals(96.0, n?.spo2)
+        }
 
         // The fitted CP and W' are offered for W'bal; taking them never touches the FTP
         val store = RiderModelStore(kv)

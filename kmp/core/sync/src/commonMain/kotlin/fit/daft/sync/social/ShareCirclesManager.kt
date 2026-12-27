@@ -85,6 +85,8 @@ class ShareCirclesManager(
     private val getFollows: () -> List<String> = { emptyList() },
     private val nowMs: () -> Long = { CryptoPrimitives.currentEpochSeconds() * 1000L },
     private val onWitness: suspend (WitnessMark) -> Unit = {},
+    /** A rider made this one their coach, or stopped. */
+    private val onCoach: suspend (from: String, CircleMessage) -> Unit = { _, _ -> },
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val confined = dispatcher.limitedParallelism(1)
@@ -175,7 +177,7 @@ class ShareCirclesManager(
         keysCache.update { it + (id to Triple(sealed, me(), clean)) }
     }
 
-    private fun keyFor(circle: String, epoch: String): String? = keysOf(circle).epochs[epoch]
+    internal fun keyFor(circle: String, epoch: String): String? = keysOf(circle).epochs[epoch]
 
     private class ActiveKey(val circle: CircleRecord, val epoch: String, val key: String)
 
@@ -197,7 +199,11 @@ class ShareCirclesManager(
     /** Every active circle's live key, for following their beacons. */
     fun liveKeys(): List<LiveCircleInfo> = list().mapNotNull { liveKeyOf(it.id) }
 
-    private suspend fun send(msg: CircleMessage, to: String) {
+    /** Where a mutual follower puts what they share: their hidden circle, while both follow. */
+    internal fun mutualCircleOf(pubkey: String): String? =
+        if (isMutual(pubkey)) theirMutual(pubkey)?.takeIf { it.isActive }?.id else null
+
+    internal suspend fun send(msg: CircleMessage, to: String) {
         if (to == me()) return
         sharing.publishSigned(withKey { sk -> Circles.wrapCircleMessage(msg, sk, to, nowS()) })
     }
@@ -466,6 +472,10 @@ class ShareCirclesManager(
     private suspend fun handle(m: UnwrappedCircleMessage) {
         val from = m.from
         val msg = m.msg
+        if (msg is CircleMessage.Coach || msg is CircleMessage.CoachEnd) {
+            if (from != me()) onCoach(from, msg)
+            return
+        }
         var c = get(msg.circle)
         // A hidden mutual circle only takes keys.
         if (c?.hidden != null && msg !is CircleMessage.Key && msg !is CircleMessage.FollowToggle) return
@@ -547,6 +557,7 @@ class ShareCirclesManager(
             is CircleMessage.WitnessMsg ->
                 // Only from someone in that circle with the rider, now.
                 if (c != null && c.isActive && from in c.memberKeys) onWitness(WitnessMark(msg.circle, from, msg.coordinate, msg.proof, msg.sig))
+            is CircleMessage.Coach, is CircleMessage.CoachEnd -> Unit
         }
     }
 
@@ -565,11 +576,12 @@ class ShareCirclesManager(
                 },
             )
             var fresh = 0
-            // In the order they were sent: a wrap's own time is random (NIP-59).
+            // In the order they were sent: a wrap's own time is random (NIP-59). Following someone back sends
+            // "I follow you" and the key in the same second, and the key is only taken after the first.
             val seen = inboxCell.get().seen.toSet()
             val news = wraps.filter { it.id !in seen }
                 .map { w -> w to withKey { sk -> Circles.unwrapCircleMessage(w, sk) } }
-                .sortedBy { it.second?.sentAt ?: 0L }
+                .sortedWith(compareBy({ it.second?.sentAt ?: 0L }, { if (it.second?.msg is CircleMessage.FollowToggle) 0 else 1 }))
             for ((w, opened) in news) {
                 members.withLock {
                     if (opened != null) {
@@ -1064,6 +1076,12 @@ class ShareCirclesManager(
 
     /** A member's profile photo, as a circle file. */
     fun avatarOf(author: String): ParsedCircleFile? = profilesList.get().firstOrNull { it.author == author }?.avatar
+
+    /** The name a rider last used here, "" when none is known. */
+    fun nameOf(author: String): String =
+        (allRides().filter { it.author == author }.map { it.by to it.createdAt } + allNotes().filter { it.author == author }.map { it.by to it.createdAt })
+            .filter { it.first.isNotEmpty() }.maxByOrNull { it.second }?.first
+            ?: profilesList.get().firstOrNull { it.author == author }?.by.orEmpty()
 
     /**
      * Puts the rider's profile photo (small already) and name in each circle they are in, or takes the

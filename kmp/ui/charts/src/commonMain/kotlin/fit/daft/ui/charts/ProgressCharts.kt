@@ -1,5 +1,6 @@
 package fit.daft.ui.charts
 
+import fit.daft.ui.designsystem.tiles.daftChartHeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -78,14 +79,14 @@ fun PeriodBarsChart(
     val lineNums = line?.values?.filterNotNull().orEmpty()
     Column(modifier) {
         Canvas(
-            Modifier.fillMaxWidth().height(height)
+            Modifier.fillMaxWidth().daftChartHeight(height)
                 .semantics { contentDescription = labels.indices.joinToString("; ") { i -> "${labels[i]}: ${ChartFrame.format(bars.getOrNull(i)?.sumOf { it.value } ?: 0.0, digits)} $unit" } }
                 .pointerInput(n) { detectTapGestures { o -> at = indexAt(o.x, size.width.toFloat(), n, line != null) } }
                 .pointerInput(n) { detectHorizontalDragGestures { c, _ -> at = indexAt(c.position.x, size.width.toFloat(), n, line != null) } },
         ) {
             if (n == 0) return@Canvas
-            val l = 32.dp.toPx(); val r = if (line != null) 30.dp.toPx() else 6.dp.toPx()
-            val t = 18.dp.toPx(); val b = 16.dp.toPx()
+            val l = 32.sp.toPx(); val r = if (line != null) 30.sp.toPx() else 6.sp.toPx()
+            val t = 18.sp.toPx(); val b = 16.sp.toPx()
             val w = size.width - l - r; val h = size.height - t - b
             fun y(v: Double) = t + h * (1f - (v / maxV).toFloat().coerceIn(0f, 1f))
             val barTicks = ChartFrame.ticks(0.0, maxV, 4)
@@ -93,7 +94,7 @@ fun PeriodBarsChart(
                 drawLine(colors.line.copy(alpha = 0.5f), Offset(l, y(tick)), Offset(l + w, y(tick)), 1f)
                 with(ChartFrame) { label(measurer, ChartFrame.format(tick, tickDigits(barTicks)), l - 4.dp.toPx(), y(tick), colors.muted, 10f, align = 1) }
             }
-            with(ChartFrame) { label(measurer, unit, l - 4.dp.toPx(), t - 10.dp.toPx(), colors.muted, 9f, align = 1) }
+            with(ChartFrame) { label(measurer, unit, l - 4.dp.toPx(), t - 10.sp.toPx(), colors.muted, 9f, align = 1) }
             val slot = w / n
             val bw = (slot * 0.62f).coerceAtLeast(2f)
             bars.forEachIndexed { i, parts ->
@@ -170,13 +171,13 @@ fun TrendChart(
     val hasRight = series.any { it.right }
     Column(modifier) {
         Canvas(
-            Modifier.fillMaxWidth().height(height)
+            Modifier.fillMaxWidth().daftChartHeight(height)
                 .pointerInput(n) { detectTapGestures { o -> at = if (xs != null) scatterIndexAt(o.x, size.width.toFloat(), xs, hasRight) else indexAt(o.x, size.width.toFloat(), n, hasRight, edges = true) } }
                 .pointerInput(n) { detectHorizontalDragGestures { c, _ -> at = if (xs != null) scatterIndexAt(c.position.x, size.width.toFloat(), xs, hasRight) else indexAt(c.position.x, size.width.toFloat(), n, hasRight, edges = true) } },
         ) {
             if (n == 0) return@Canvas
-            val l = 32.dp.toPx(); val r = if (hasRight) 32.dp.toPx() else 8.dp.toPx()
-            val t = 18.dp.toPx(); val b = 16.dp.toPx()
+            val l = 32.sp.toPx(); val r = if (hasRight) 32.sp.toPx() else 8.sp.toPx()
+            val t = 18.sp.toPx(); val b = 16.sp.toPx()
             val w = size.width - l - r; val h = size.height - t - b
             val xLo = xs?.minOrNull() ?: 0.0
             val xHi = xs?.maxOrNull()?.takeIf { it > xLo } ?: (xLo + 1.0)
@@ -209,7 +210,7 @@ fun TrendChart(
                     drawLine(colors.line.copy(alpha = 0.5f), Offset(l, y(tick, rg)), Offset(l + w, y(tick, rg)), 1f)
                     with(ChartFrame) { label(measurer, yFormat?.invoke(tick) ?: ChartFrame.format(tick, tickDigits(leftTicks, fine)), l - 4.dp.toPx(), y(tick, rg), colors.muted, 10f, align = 1) }
                 }
-                with(ChartFrame) { label(measurer, unit, l - 4.dp.toPx(), t - 10.dp.toPx(), colors.muted, 9f, align = 1) }
+                with(ChartFrame) { label(measurer, unit, l - 4.dp.toPx(), t - 10.sp.toPx(), colors.muted, 9f, align = 1) }
             }
             right?.let { rg ->
                 val s0 = series.first { it.right }
@@ -217,7 +218,7 @@ fun TrendChart(
                 for (tick in rightTicks) {
                     with(ChartFrame) { label(measurer, ChartFrame.format(tick, tickDigits(rightTicks, maxOf(1, s0.digits))), l + w + 4.dp.toPx(), y(tick, rg), s0.color, 10f, align = -1) }
                 }
-                with(ChartFrame) { label(measurer, s0.unit, l + w + 4.dp.toPx(), t - 10.dp.toPx(), s0.color, 9f, align = -1) }
+                with(ChartFrame) { label(measurer, s0.unit, l + w + 4.dp.toPx(), t - 10.sp.toPx(), s0.color, 9f, align = -1) }
             }
             if (xs != null) {
                 for (tick in xTicks?.filter { it in xLo..xHi } ?: ChartFrame.ticks(xLo, xHi, 5)) {
@@ -274,7 +275,7 @@ private fun tickDigits(ticks: List<Double>, fine: Int = 1): Int {
 
 private fun androidx.compose.ui.unit.Density.indexAt(x: Float, width: Float, n: Int, right: Boolean, edges: Boolean = false): Int? {
     if (n <= 0) return null
-    val l = 32.dp.toPx(); val r = if (right) (if (edges) 32.dp else 30.dp).toPx() else (if (edges) 8.dp else 6.dp).toPx()
+    val l = 32.sp.toPx(); val r = if (right) (if (edges) 32.sp else 30.sp).toPx() else (if (edges) 8.sp else 6.sp).toPx()
     val w = width - l - r
     val f = ((x - l) / w).coerceIn(0f, 1f)
     return if (edges) (f * (n - 1)).let { kotlin.math.round(it).toInt() } else (f * n).toInt().coerceIn(0, n - 1)
@@ -282,7 +283,7 @@ private fun androidx.compose.ui.unit.Density.indexAt(x: Float, width: Float, n: 
 
 private fun androidx.compose.ui.unit.Density.scatterIndexAt(x: Float, width: Float, xs: List<Double>, right: Boolean): Int? {
     if (xs.isEmpty()) return null
-    val l = 32.dp.toPx(); val r = (if (right) 32.dp else 8.dp).toPx()
+    val l = 32.sp.toPx(); val r = (if (right) 32.sp else 8.sp).toPx()
     val lo = xs.min(); val hi = xs.max().takeIf { it > lo } ?: (lo + 1.0)
     val v = lo + (hi - lo) * ((x - l) / (width - l - r)).coerceIn(0f, 1f)
     return xs.indices.minByOrNull { kotlin.math.abs(xs[it] - v) }

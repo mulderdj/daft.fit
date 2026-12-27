@@ -161,11 +161,13 @@ data class CyclingCardsData(
             ftp: Double,
         ): List<WeightWeek> {
             val cpByWeek = cpTrend.associate { it.week to it.cp }
+            // a ride holds the profile's weight, which says nothing next to a real weigh-in
+            val fromRides = if (wellness.any { (it.weight ?: 0.0) > 0.0 }) emptyList() else rides
             return weeks.map { week ->
                 val end = minOf(LocalDates.addDays(week, 6), today)
                 val weighIns = wellness.filter { it.day in week..end }.mapNotNull { it.weight?.takeIf { w -> w > 0 } }
                 val kg = weighIns.takeIf { it.isNotEmpty() }?.average()
-                    ?: rides.filter { it.day in week..end }.mapNotNull { it.weight?.takeIf { w -> w > 0 } }.sorted()
+                    ?: fromRides.filter { it.day in week..end }.mapNotNull { it.weight?.takeIf { w -> w > 0 } }.sorted()
                         .takeIf { it.isNotEmpty() }?.let { w -> (w[(w.size - 1) / 2] + w[w.size / 2]) / 2.0 }
                 val cp = cpByWeek[week]
                 val power = cp ?: ftp.takeIf { it > 0 }?.roundToInt()

@@ -30,6 +30,11 @@ class DesktopRideTest {
     }
 
     @Test
+    fun rampsHaveWattsAndTheCoachCloses() = withTempManager { mgr ->
+        RideControllerSuites.runRampAndClosingLineTest(mgr.store("default"))
+    }
+
+    @Test
     fun crashRecoveryParityOnDesktopRoom() = withTempManager { mgr ->
         RideControllerSuites.runCrashRecoveryParityTest(mgr.store("default"))
     }

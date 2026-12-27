@@ -22,6 +22,9 @@ import fit.daft.hardware.ble.BleUuids
 import fit.daft.hardware.ble.BleWriteType
 import fit.daft.hardware.ble.SensorRole
 import fit.daft.hardware.ble.SensorSources
+import fit.daft.hardware.tts.TtsEngine
+import fit.daft.hardware.tts.TtsSpeakOptions
+import fit.daft.hardware.tts.TtsVoice
 import fit.daft.storage.db.DaftStore
 import fit.daft.storage.db.RoomKeyValueStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -283,6 +286,37 @@ object RideControllerSuites {
         assertEquals(1, summaries.size)
         assertEquals(savedId, summaries.first()["id"]?.jsonPrimitive?.content)
 
+        controller.dispose()
+    }
+
+    /** A ramp from intervals.icu has only its ends: the trainer still gets watts. The coach has a last word. */
+    suspend fun runRampAndClosingLineTest(store: DaftStore) = runTest {
+        var nowMs = 1_750_000_000_000L
+        val said = ArrayList<String>()
+        val tts = object : TtsEngine {
+            override fun isAvailable() = true
+            override fun voices() = emptyList<TtsVoice>()
+            override suspend fun say(text: String, options: TtsSpeakOptions): Boolean = said.add(text)
+            override fun cancel() = Unit
+        }
+        val ble = BleDeviceManager(RideFakeBleTransport(emptyMap()), backgroundScope, nowMs = { nowMs })
+        val controller = RideController(
+            scope = backgroundScope, bleManager = ble, store = store, kvStore = RoomKeyValueStore(store, clockMs = { nowMs }),
+            ttsEngine = tts, ftp = 200.0, timeZone = TimeZone.UTC, clockMs = { nowMs },
+        )
+        controller.applyRideBehaviour(chattiness = 1, tone = 3, voiceId = "", autoPause = "off")
+        controller.handleIntent(RideIntent.SelectWorkout(Workout(
+            meta = WorkoutMeta(name = "Ramp"),
+            intervals = listOf(WorkoutInterval(duration = 20.0, steps = listOf(WorkoutStep(duration = 20.0, powerStart = 0.5, powerEnd = 1.0, ramp = true)))),
+        )))
+        controller.handleIntent(RideIntent.Start)
+        assertEquals(100.0, controller.state.value.powerTarget)
+        repeat(12) { nowMs += 1_000L; controller.tickOneSecond() }
+        assertEquals(200.0, controller.state.value.powerTarget)
+        val before = said.size
+        repeat(12) { nowMs += 1_000L; controller.tickOneSecond() }
+        assertEquals(TimerStatus.DONE, controller.state.value.workoutStatus)
+        assertEquals(before + 1, said.size, "$said")
         controller.dispose()
     }
 

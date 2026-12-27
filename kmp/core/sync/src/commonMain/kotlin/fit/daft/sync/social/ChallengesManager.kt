@@ -24,6 +24,7 @@ import fit.daft.protocol.Witness
 import fit.daft.protocol.WorkoutStepV2
 import fit.daft.protocol.crypto.ByteEncoding
 import fit.daft.protocol.crypto.CryptoPrimitives
+import fit.daft.protocol.crypto.Nip01
 import fit.daft.protocol.grading.ChallengeGrader
 import fit.daft.protocol.grading.GradeAssetsV2
 import fit.daft.protocol.grading.GradeQuestPart
@@ -161,6 +162,9 @@ interface ChallengeAssetStore {
     suspend fun get(sha256: String): String?
     suspend fun put(sha256: String, text: String)
 }
+
+/** A medal on someone's public profile; [challenge] when its definition could be read. */
+data class PublicMedal(val awardId: String, val medal: String, val challenge: Challenge?, val day: String)
 
 /**
  * The rider's challenges: the signed definitions they keep, which they joined, the medals earned
@@ -691,6 +695,31 @@ class ChallengesManager(
         if (mine.any { it.trust != ClubTrust.CURATED }) throw ShareException("Only club challenges go in the Trophy Case")
         setTrophySelection(awardIds)
         publish(Challenges.buildTrophyCaseTemplate(mine.map { it.award }, nowS()))
+    }
+
+    /** The medals a rider put on their profile (public), newest first. */
+    suspend fun trophyCaseOf(pubkey: String): List<PublicMedal> {
+        if (!ProtocolValidation.isPubkeyHex(pubkey)) return emptyList()
+        val case = sharing.query(
+            buildJsonObject {
+                put("kinds", buildJsonArray { add(Challenges.PROFILE_BADGES_KIND) })
+                put("authors", buildJsonArray { add(pubkey) })
+            },
+        ).filter { it.pubkey == pubkey && it.kind == Challenges.PROFILE_BADGES_KIND && Nip01.verifySignedEvent(it) != null }.maxByOrNull { it.createdAt }
+        val ids = case?.tags.orEmpty().filter { it.size >= 2 && it[0] == "e" }.map { it[1] }.filter { ProtocolValidation.isSha256Hex(it) }.distinct().take(TROPHIES_MAX)
+        if (ids.isEmpty()) return emptyList()
+        val awards = sharing.query(
+            buildJsonObject {
+                put("ids", buildJsonArray { ids.forEach { add(it) } })
+                put("kinds", buildJsonArray { add(Challenges.AWARD_KIND) })
+            },
+        ).filter { it.id in ids }.mapNotNull(::parseAward).filter { it.athlete == pubkey }.distinctBy { it.id }
+        return awards.sortedByDescending { it.proof.completedAt }.map { a ->
+            val c = definition(a.coordinate) ?: Challenges.readCoordinate(a.coordinate)?.let { (issuer, d) ->
+                fetch(issuer, d).mapNotNull(::parse).filter { it.coordinate == a.coordinate }.maxByOrNull { it.event.createdAt }
+            }
+            PublicMedal(a.id, a.proof.medal ?: c?.rules?.tier ?: "bronze", c, a.proof.completedAt.take(10))
+        }
     }
 
     // --- the paired phone and computer -----------------------------------------------------------

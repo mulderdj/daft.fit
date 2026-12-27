@@ -7,14 +7,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import fit.daft.domain.tests.FitnessTests
 import fit.daft.domain.tests.TestResultValues
 import fit.daft.ui.designsystem.DaftDialog
 import fit.daft.ui.designsystem.DaftThemeTokens
+import fit.daft.ui.designsystem.LocalDaftUnits
 import fit.daft.ui.designsystem.i18n.daftString
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val TEST_NAMES = mapOf("3-12" to "3 + 12 min Test", "ramp" to "Ramp Test", "20min" to "20 min Test", "2x8" to "2 × 8 min Test", "sprint" to "Sprint Test")
+private val TEST_NAMES = mapOf("3-12" to "3 + 12 min Test", "ramp" to "Ramp Test", "20min" to "20 min Test", "2x8" to "2 × 8 min Test", "sprint" to "Sprint Test", FitnessTests.RUN_TEST to "30 min Run Test")
 
 private fun kj(j: Double): String = "${formatOneDecimal(j / 1000.0)} kJ"
 
@@ -26,14 +28,17 @@ internal fun TestResultDialog(outcome: RideTestOutcome, onIntent: (RideIntent) -
     val name = TEST_NAMES[outcome.test] ?: "Test"
     val cpTest = outcome.test == "3-12"
     val ftpNow = outcome.ftp.roundToInt()
-    val same = if (cpTest) v.cp == outcome.cp.roundToInt() && v.wprime == outcome.wprime.roundToInt() else v.ftp == null || v.ftp == ftpNow
+    val runTest = outcome.test == FitnessTests.RUN_TEST
+    val units = LocalDaftUnits.current
+    fun pace(secPerKm: Int): String = "${formatPace(units.ofSecPerKm(secPerKm.toDouble()))} ${units.pace}"
+    val same = if (runTest) v.pace == outcome.pace else if (cpTest) v.cp == outcome.cp.roundToInt() && v.wprime == outcome.wprime.roundToInt() else v.ftp == null || v.ftp == ftpNow
     val close = { onIntent(RideIntent.DismissTestResult) }
     val offer = result.ok && !outcome.applied && !same
     DaftDialog(
         title = if (result.ok) name else daftString("testr.noResult", mapOf("name" to name)),
         onDismissRequest = close,
         dismissLabel = daftString("common.close"),
-        confirmLabel = if (offer) daftString(if (cpTest) "testr.useModel" else "testr.useFtp") else null,
+        confirmLabel = if (offer) daftString(if (runTest) "kmp.test.usePace" else if (cpTest) "testr.useModel" else "testr.useFtp") else null,
         onConfirm = if (offer) ({ onIntent(RideIntent.ApplyTestResult) }) else null,
     ) {
         if (!result.ok) {
@@ -53,6 +58,10 @@ internal fun TestResultDialog(outcome: RideTestOutcome, onIntent: (RideIntent) -
                 Value("12 min", "${v.p12} W")
                 Value(daftString("testr.wbalNow"), "${outcome.cp.roundToInt()} W · ${kj(outcome.wprime)}")
             }
+            FitnessTests.RUN_TEST -> {
+                Value(daftString("kmp.test.thresholdPace"), v.pace?.let(::pace).orEmpty(), main = true)
+                outcome.pace?.let { Value(daftString("kmp.test.paceNow"), pace(it)) }
+            }
             "sprint" -> {
                 Value(daftString("testr.peak"), "${v.peak} W" + (v.peakWkg?.let { " · $it W/kg" } ?: ""), main = true)
                 Value(daftString("testr.best5"), "${v.best5} W" + (v.best5Wkg?.let { " · $it W/kg" } ?: ""), main = true)
@@ -70,7 +79,7 @@ internal fun TestResultDialog(outcome: RideTestOutcome, onIntent: (RideIntent) -
         }
         if (outcome.applied) {
             Text(
-                if (cpTest) daftString("testr.modelDone") else daftString("testr.ftpDone", mapOf("w" to v.ftp)),
+                if (runTest) daftString("kmp.test.paceDone") else if (cpTest) daftString("testr.modelDone") else daftString("testr.ftpDone", mapOf("w" to v.ftp)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DaftThemeTokens.colors.good,
             )

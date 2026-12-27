@@ -9,6 +9,10 @@ import fit.daft.training.history.CountedRides
 import fit.daft.domain.date.LocalDates
 import fit.daft.domain.model.Workout
 import fit.daft.domain.workouts.BuiltInWorkouts
+import fit.daft.domain.workouts.RunWorkouts
+import fit.daft.domain.workouts.isRun
+import fit.daft.domain.workouts.runMeters
+import fit.daft.domain.workouts.timedFor
 import fit.daft.domain.workouts.WorkoutFormats
 import fit.daft.feature.training.TrainingConverters
 import fit.daft.storage.db.DaftStore
@@ -56,8 +60,12 @@ class PlanController(
     /** The messages in the rider's language. */
     var text: (key: String, params: Map<String, Any?>) -> String = { key, params -> DaftStrings.t(key, params) }
 
-    /** The built-in workouts and the fitness tests. */
-    private fun builtIns(): List<Workout> = BuiltInWorkouts.all() + FitnessTests.protocols(text)
+    /** The rider's running threshold pace, seconds per km: how long a run's step by distance takes. */
+    var thresholdPace: () -> Double? = { null }
+
+    /** The built-in workouts and the fitness tests. The runs are last: the rides' ids are their places in the list. */
+    private fun builtIns(): List<Workout> =
+        BuiltInWorkouts.all() + FitnessTests.protocols(text) + (RunWorkouts.all() + FitnessTests.runThreshold(text)).map { it.timedFor(thresholdPace()) }
     private val _state = MutableStateFlow(
         PlanUiState(
             today = todayProvider(),
@@ -101,6 +109,10 @@ class PlanController(
             }
             is PlanIntent.SetLibraryKind -> {
                 _state.update { it.copy(libraryKind = intent.kind, selectedCategory = null) }
+                applyLibraryFilters()
+            }
+            is PlanIntent.SetLibrarySport -> {
+                _state.update { it.copy(librarySport = intent.sport, selectedCategory = null) }
                 applyLibraryFilters()
             }
             is PlanIntent.SetDurationBand -> {
@@ -149,7 +161,7 @@ class PlanController(
                 runCatching {
                     val id = row["id"]?.jsonPrimitive?.contentOrNull
                     val simple = json.decodeFromJsonElement(SimpleWorkout.serializer(), row)
-                    TrainingConverters.fromSimpleWorkout(simple.copy(id = id ?: simple.id))
+                    TrainingConverters.fromSimpleWorkout(simple.copy(id = id ?: simple.id)).timedFor(thresholdPace())
                 }.getOrNull()
             }
             val routeItems = routeRows.mapNotNull(RouteRows::fromRow).map { w ->
@@ -175,6 +187,7 @@ class PlanController(
                     durationSec = TrainingConverters.workoutDurationSec(w),
                     estimatedTss = Plan.plannedTss(simple, ftp),
                     blocks = TrainingConverters.buildProfileBlocks(w, ftp),
+                    runMeters = if (w.isRun) w.runMeters(thresholdPace()) else null,
                 )
             }
             val customItems = customWorkouts.map { w ->
@@ -187,6 +200,7 @@ class PlanController(
                     durationSec = TrainingConverters.workoutDurationSec(w),
                     estimatedTss = Plan.plannedTss(simple, ftp),
                     blocks = TrainingConverters.buildProfileBlocks(w, ftp),
+                    runMeters = if (w.isRun) w.runMeters(thresholdPace()) else null,
                 )
             }
             cachedAllLibrary = customItems + builtInItems + routeItems
@@ -197,6 +211,7 @@ class PlanController(
                 it.copy(
                     loading = false,
                     ftp = ftp,
+                    thresholdPace = thresholdPace(),
                     planByDay = allPlan.groupBy { e -> e.day },
                     ridesByDay = rides.filterNot { r -> r.hidden }.groupBy { r -> r.day },
                     goalEvents = Season.goalEventsFromPlan(allPlan),
@@ -323,7 +338,7 @@ class PlanController(
         val parsed: Workout? = runCatching {
             when (ext) {
                 // A structured workout, else a course to ride.
-                "fit" -> runCatching { FitWorkout.workoutFromFit(bytes, ftp = ftpProvider(), fallbackName = fileName.substringBeforeLast('.')) }.getOrNull()
+                "fit" -> runCatching { FitWorkout.workoutFromFit(bytes, ftp = ftpProvider(), fallbackName = fileName.substringBeforeLast('.'), thresholdPaceSecPerKm = thresholdPace()) }.getOrNull()
                     ?.let { TrainingConverters.fromSimpleWorkout(it) } ?: RouteRows.fromFile(bytes, fileName)
                 "gpx", "tcx" -> RouteRows.fromFile(bytes, fileName)
                 else -> wattsAsFtpShare(WorkoutFormats.parseToWorkout(bytes.decodeToString(), fileName))
@@ -408,7 +423,7 @@ class PlanController(
         val st = _state.value
         val q = st.libraryQuery.trim().lowercase()
         val routes = st.libraryKind == LibraryKind.ROUTES
-        val ofKind = cachedAllLibrary.filter { it.isRoute == routes }
+        val ofKind = cachedAllLibrary.filter { it.isRoute == routes && (routes || st.librarySport.takes(it.isRun)) }
         val filtered = ofKind.filter { item ->
             (st.selectedCategory == null || item.category == st.selectedCategory) &&
                 (routes || item.durationSec in st.durationBand.range) &&

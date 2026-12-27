@@ -115,9 +115,16 @@ The lock keeps a workout from changing the mode. Use − and + to change the tar
 
 ### Screens and tiles
 
-You start with three screens: **Ride**, **Big numbers** and **Chart**. Swipe between them. The layout button at the top opens the editor, where you add, move, resize and remove tiles. You can have up to eight screens. Phones, larger screens and runs each have their own layout.
+You start with three screens: **Ride**, **Big numbers** and **Chart**. Swipe between them. Hold a tile to change the layout: the tile comes loose and you drag it where you want it. The layout button at the top does the same without moving anything. While you edit:
 
-<img src="img/ride-layout.png" alt="The layout editor with a size and buttons to move and delete each tile" width="240"> <img src="img/ride-outdoor.png" alt="The outdoor look with dark numbers on a light background" width="240">
+- Tap a tile and pull one of its four edges to make it larger or smaller.
+- Drag a tile to the bar at the bottom to remove it, or to the side of the page to take it to the next screen.
+- The + button adds a tile. Next to it are Undo and Done.
+- Tap the name of the open screen to rename, move or remove it.
+
+The layout can't be changed during a ride. You can have up to eight screens. Phones, larger screens and runs each have their own layout.
+
+<img src="img/ride-layout.png" alt="A tile being edited, with a grip on each of its four edges" width="240"> <img src="img/ride-outdoor.png" alt="The outdoor look with dark numbers on a light background" width="240">
 
 In bright sun, choose **Outdoor look (high contrast)** in the ⋮ menu.
 
@@ -212,7 +219,7 @@ After a test the app shows the result. Your numbers only change when you tap **U
 
 <img src="img/progress-desktop.png" alt="Progress on a computer with form and weekly volume" width="720">
 
-Choose **All**, **Cycling**, **Running**, **Load** or **Health** at the top. You can add, move and remove cards.
+Choose **All**, **Cycling**, **Running**, **Load** or **Health** at the top. Hold the title of a card, or use the layout button, to add, move, resize and remove cards as on [Ride](#screens-and-tiles).
 
 - **Form** shows fitness, fatigue and form, and where your plan takes them.
 - **Health** shows heart rate variability, resting heart rate, sleep and weight. **Log Wellness** adds a day by hand.

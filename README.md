@@ -50,11 +50,11 @@ cd kmp
 ./gradlew desktopTest testDebugUnitTest :app:desktop:test   # tests
 ```
 
-An APK you build yourself has to be signed before Android installs it.
+An APK you build yourself has to be signed before Android installs it. The [developer guide](docs/developer-guide.md) explains how the code is organised, tested and built.
 
 ## The older app
 
-The web, Electron and Capacitor app up to 0.2 is no longer developed. Its last release is [0.2.3](https://github.com/mulderdj/daft.fit/releases/tag/v0.2.3), and its own README and guides are [here](https://github.com/mulderdj/daft.fit/tree/b678e99e97509558165f3fbc3a346ec7c02a6e01). Its code is still in `src/`, `electron/` and `android/`, and the [developer guide](docs/developer-guide.md) describes it. The browser version and ANT+ only exist there.
+The web, Electron and Capacitor app up to 0.2 is no longer developed. Its last release is [0.2.3](https://github.com/mulderdj/daft.fit/releases/tag/v0.2.3), and its own README and guides are [here](https://github.com/mulderdj/daft.fit/tree/b678e99e97509558165f3fbc3a346ec7c02a6e01). Its code is still in `src/`, `electron/` and `android/`, and its [old developer guide](docs/archive/developer-guide-old-app.md) describes it. The browser version and ANT+ only exist there.
 
 ## Licence
 

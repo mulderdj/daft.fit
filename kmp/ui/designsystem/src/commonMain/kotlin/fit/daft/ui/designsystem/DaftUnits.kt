@@ -32,4 +32,10 @@ enum class DaftUnits(val distance: String, val speed: String, val pace: String, 
     }
 }
 
+/** "12 480": thousands apart, the same in every language. */
+fun Int.grouped(): String = toString().let { t ->
+    val digits = t.removePrefix("-")
+    (if (t.length > digits.length) "-" else "") + digits.reversed().chunked(3).joinToString("\u00A0").reversed()
+}
+
 val LocalDaftUnits = staticCompositionLocalOf { DaftUnits.METRIC }

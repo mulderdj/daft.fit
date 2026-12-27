@@ -49,7 +49,7 @@ fun FollowingFeed(controller: CirclesController, onOpen: (String) -> Unit, modif
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FollowingTile(controller: CirclesController, x: FollowingItem, onOpen: (String) -> Unit) {
+internal fun FollowingTile(controller: CirclesController, x: FollowingItem, onOpen: (String) -> Unit, showWho: Boolean = true) {
     val colors = DaftThemeTokens.colors
     val units = LocalDaftUnits.current
     val mutual = (x as? FollowingItem.Mutual)?.ride
@@ -66,9 +66,12 @@ private fun FollowingTile(controller: CirclesController, x: FollowingItem, onOpe
     DaftCard(open) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(mutual?.who ?: (x as FollowingItem.Public).who, color = colors.ink, fontWeight = FontWeight.SemiBold)
+                if (showWho) {
+                    val author = mutual?.author ?: (x as FollowingItem.Public).post.pubkey
+                    Text(mutual?.who ?: (x as FollowingItem.Public).who, Modifier.opensRider(controller, author), color = colors.ink, fontWeight = FontWeight.SemiBold)
+                }
                 Note(controller.dates.day(x.at))
-                if (mutual != null) Tag(daftString("follow.mutual"))
+                if (mutual != null && showWho) Tag(daftString("follow.mutual"))
             }
             Text((s?.name ?: post?.title).orEmpty().ifBlank { daftString("follow.ride") }, color = colors.ink, fontWeight = FontWeight.Bold)
             if (stats.isNotEmpty()) Text(stats.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
