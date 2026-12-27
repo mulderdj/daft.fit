@@ -35,6 +35,7 @@ kotlin {
         getByName("desktopMain").dependencies {
             implementation(libs.kable.core)
             implementation(libs.ktor.client.cio)
+            implementation(libs.jna.platform)
             implementation(libs.zxing.core)
         }
         commonTest.dependencies {

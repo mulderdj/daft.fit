@@ -42,14 +42,12 @@ class DesktopTtsEngine : TtsEngine {
         if (options.priority == TtsPriority.LOW && activeProcess?.isAlive == true) return@withContext false
 
         val cmd: List<String> = if (isWindows()) {
-            val safe = text.replace("'", "''")
-            val vol = (options.volume.coerceIn(0f, 1f) * 100f).toInt()
             listOf(
                 "powershell.exe",
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
-                "Add-Type -AssemblyName System.Speech; \$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \$s.Volume = $vol; \$s.Speak('$safe')",
+                WINDOWS_SPEAK,
             )
         } else {
             val bin = findLinuxBinary() ?: return@withContext false
@@ -62,6 +60,14 @@ class DesktopTtsEngine : TtsEngine {
         runCatching {
             val proc = ProcessBuilder(cmd)
                 .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .apply {
+                    if (isWindows()) {
+                        environment()["DAFT_TTS_TEXT"] = text
+                        environment()["DAFT_TTS_LANG"] = options.lang
+                        environment()["DAFT_TTS_VOLUME"] = (options.volume.coerceIn(0f, 1f) * 100f).toInt().toString()
+                    }
+                }
                 .start()
             activeProcess = proc
             val exit = proc.waitFor()
@@ -74,6 +80,24 @@ class DesktopTtsEngine : TtsEngine {
         val p = activeProcess
         activeProcess = null
         runCatching { p?.destroyForcibly() }
+    }
+
+    private companion object {
+        /**
+         * The text comes in through the environment, never as part of the script: PowerShell also takes
+         * curly apostrophes as quotes. The voice is one of the rider's language and region, else of the
+         * language, else the voice chosen in Windows.
+         */
+        val WINDOWS_SPEAK = """
+            Add-Type -AssemblyName System.Speech;
+            ${'$'}s = New-Object System.Speech.Synthesis.SpeechSynthesizer;
+            ${'$'}s.Volume = [int]${'$'}env:DAFT_TTS_VOLUME;
+            ${'$'}lang = ${'$'}env:DAFT_TTS_LANG;
+            ${'$'}all = @(${'$'}s.GetInstalledVoices() | Where-Object { ${'$'}_.Enabled } | ForEach-Object { ${'$'}_.VoiceInfo });
+            ${'$'}fit = @(${'$'}all | Where-Object { ${'$'}_.Culture.Name -eq ${'$'}lang }) + @(${'$'}all | Where-Object { ${'$'}_.Culture.TwoLetterISOLanguageName -eq ${'$'}lang.Split('-')[0] });
+            if (${'$'}fit.Count -gt 0) { ${'$'}s.SelectVoice(${'$'}fit[0].Name) };
+            ${'$'}s.Speak(${'$'}env:DAFT_TTS_TEXT)
+        """.trimIndent().replace("\n", " ")
     }
 }
 

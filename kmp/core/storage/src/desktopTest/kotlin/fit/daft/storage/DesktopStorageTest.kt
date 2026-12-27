@@ -9,6 +9,10 @@ import fit.daft.storage.vault.InMemoryVaultKeyValue
 import fit.daft.storage.vault.LinuxSecretServiceSealer
 import fit.daft.storage.vault.PlatformSealer
 import fit.daft.storage.vault.WindowsDpapiSealer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -40,6 +44,33 @@ class DesktopStorageTest {
     @Test
     fun strictReadThrowsWhenClosed() = runTest {
         StorageDatabaseSuite.strictReadThrowsWhenClosed()
+    }
+
+    /** Closing an athlete cancels what is being read: that is no failure, and must not end the app as one. */
+    @Test
+    fun aCancelledReadOrWriteIsCancelledNotFailed() = runTest {
+        val env = createTempStorageEnv("cancelled")
+        val manager = RiderDatabaseManager(env.context, env.driver)
+        try {
+            val store = manager.store("default")
+            val row = Json.parseToJsonElement("""{"id":"p"}""").jsonObject
+            val asks = listOf<suspend () -> Unit>({ store.getAll("plan") }, { store.get("plan", "p") }, { store.put("plan", row) }, { store.remove("plan", "p") })
+            var cancelled = 0
+            repeat(50) { for (ask in asks) {
+                var thrown: Throwable? = null
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    coroutineContext.cancel()
+                    try { ask() } catch (t: Throwable) { thrown = t }
+                }.join()
+                // A quick one can be done before it notices.
+                assertTrue(thrown == null || thrown is CancellationException, "was $thrown")
+                if (thrown != null) cancelled++
+            } }
+            assertTrue(cancelled > 0)
+        } finally {
+            manager.closeAll()
+            env.cleanup()
+        }
     }
 
     @Test
@@ -94,9 +125,16 @@ class DesktopStorageTest {
 
     @Test
     fun desktopSealersDegradeCleanlyWhenHeadless() = runTest {
-        // Windows DPAPI must report unavailable on Linux
+        // Windows DPAPI seals on Windows, and must report unavailable elsewhere
         val dpapi = WindowsDpapiSealer()
-        assertFalse(dpapi.isAvailable())
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            assertTrue(dpapi.isAvailable())
+            val sealed = dpapi.seal("clé secrète")
+            assertFalse("secr" in Base64.Default.decode(sealed).decodeToString())
+            assertEquals("clé secrète", dpapi.open(sealed))
+        } else {
+            assertFalse(dpapi.isAvailable())
+        }
 
         // Linux Secret Service must never crash or fall back to plaintext when no bus/daemon exists
         val ss = LinuxSecretServiceSealer()

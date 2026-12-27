@@ -227,7 +227,8 @@ class DesktopPlatformServices(
             val os = System.getProperty("os.name").orEmpty().lowercase()
             val home = File(System.getProperty("user.home"))
             return when {
-                os.contains("win") -> File(System.getenv("APPDATA") ?: home.path, "DAFT.fit")
+                // Not "DAFT.fit": the old app (0.2) keeps its own files in that folder.
+                os.startsWith("win") -> File(System.getenv("APPDATA") ?: home.path, "daft-fit")
                 os.contains("mac") -> File(home, "Library/Application Support/DAFT.fit")
                 else -> File(System.getenv("XDG_DATA_HOME") ?: File(home, ".local/share").path, "daft-fit")
             }

@@ -8,10 +8,13 @@ import fit.daft.hardware.gps.DesktopGpsProvider
 import fit.daft.hardware.qr.QrDecoder
 import fit.daft.hardware.tts.DesktopTtsEngine
 import fit.daft.hardware.wake.DesktopWakeLock
+import fit.daft.hardware.wake.PlatformWakeLocks
+import fit.daft.hardware.wake.WindowsWakeLock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class DesktopHardwareTest {
 
@@ -36,6 +39,18 @@ class DesktopHardwareTest {
         val wake = DesktopWakeLock()
         wake.isSupported()
         wake.acquire()
+        wake.release()
+    }
+
+    @Test
+    fun windowsKeepsTheComputerAwakeDuringARide() {
+        if (!System.getProperty("os.name").startsWith("Windows")) return
+        val wake = PlatformWakeLocks.create() as WindowsWakeLock
+        wake.acquire()
+        assertTrue(wake.active)
+        wake.release()
+        wake.acquire()
+        assertTrue(wake.active)
         wake.release()
     }
 

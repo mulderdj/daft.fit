@@ -5,7 +5,10 @@ import fit.daft.sync.background.NotifyPermission
 import fit.daft.sync.background.NotifyKind
 import fit.daft.app.shared.AppContainer
 import fit.daft.sync.deeplink.DeepLinkKind
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -33,6 +36,27 @@ class DesktopShellTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun aSecondLaunchHandsItsLinksAndFilesToTheOpenApp() = runBlocking {
+        val dir = Files.createTempDirectory("daft-instance").toFile()
+        val first = SingleInstance(dir)
+        try {
+            assertTrue(first.claim())
+            val second = SingleInstance(dir)
+            assertFalse(second.claim())
+            val fit = File(dir, "ride.fit").apply { writeBytes(byteArrayOf(1)) }
+            second.handOver(DesktopLaunch(deepLinks = listOf("daftfit://circle?x=1"), files = listOf(fit)))
+            second.handOver(DesktopLaunch())
+            val got = withTimeout(20_000) { first.launches().take(2).toList() }
+            assertEquals(1, got.count { it.deepLinks == listOf("daftfit://circle?x=1") && it.files == listOf(fit) })
+            assertEquals(1, got.count { it.deepLinks.isEmpty() && it.files.isEmpty() })
+        } finally {
+            first.release()
+            dir.deleteRecursively()
+        }
+        assertFalse(dir.exists())
     }
 
     @Test

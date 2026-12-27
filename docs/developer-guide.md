@@ -95,7 +95,7 @@ There are no Android ViewModels. `DaftApp.kt` chooses the page and lays it out f
 
 **Backup.** `BackupFileCodec` writes one encrypted file. Files made by the old app must stay readable, and a test checks that with a saved example.
 
-**Data folder on a computer:** `~/.local/share/daft-fit` on Linux, `%APPDATA%\DAFT.fit` on Windows.
+**Data folder on a computer:** `~/.local/share/daft-fit` on Linux, `%APPDATA%\daft-fit` on Windows.
 
 ## 5. Sensors and recording
 
@@ -151,7 +151,7 @@ CI (`.github/workflows/kmp.yml`) runs the boundaries, all tests, a start of the 
 | `./gradlew :app:desktop:packageDeb` | A Linux package. `packageRpm` makes the other kind |
 
 - Run `assembleRelease` and `bundleRelease` **separately**. Together, the APKs are not split per processor.
-- A desktop package can only be made on the system it is for. Windows packages are set up in the build file but have not been made or tried yet.
+- A desktop package can only be made on the system it is for. The Windows installer is made, installed and started on a Windows machine in GitHub Actions (`kmp.yml`, `release.yml`).
 - Sign the APK with `apksigner`. The release key is not in the repository and must never be.
 
 **For a new version**, change `versionCode` and `versionName` in `kmp/app/android/build.gradle.kts` and `packageVersion` in `kmp/app/desktop/build.gradle.kts`. `versionCode` has to go up each time.

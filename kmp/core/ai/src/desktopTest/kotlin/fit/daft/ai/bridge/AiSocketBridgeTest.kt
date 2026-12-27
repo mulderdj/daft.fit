@@ -10,6 +10,7 @@ import fit.daft.storage.db.DaftStore
 import fit.daft.training.model.RideSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -17,6 +18,9 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
@@ -36,9 +40,25 @@ class AiSocketBridgeTest {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun sendRaw(socketPath: Path, payload: String): JsonObject {
+    private val windows = System.getProperty("os.name").startsWith("Windows")
+
+    private fun sendRaw(address: String, payload: String): JsonObject {
+        if (windows) {
+            RandomAccessFile(address, "rw").use { pipe ->
+                pipe.write(payload.encodeToByteArray())
+                val all = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                while (true) {
+                    // Windows reports the end of a pipe as an error
+                    val n = try { pipe.read(buf) } catch (_: IOException) { -1 }
+                    if (n < 0) break
+                    all.write(buf, 0, n)
+                }
+                return json.parseToJsonElement(all.toByteArray().decodeToString().trim()).jsonObject
+            }
+        }
         SocketChannel.open(StandardProtocolFamily.UNIX).use { ch ->
-            ch.connect(UnixDomainSocketAddress.of(socketPath))
+            ch.connect(UnixDomainSocketAddress.of(address))
             val bb = ByteBuffer.wrap(payload.encodeToByteArray())
             while (bb.hasRemaining()) ch.write(bb)
             val buf = ByteBuffer.allocate(8192)
@@ -101,23 +121,25 @@ class AiSocketBridgeTest {
 
         val bridge = AiSocketBridge(dataDir = dataDir, gate = gate, maxRequestBytes = 4096)
         bridge.start()
-        val sockPath = Path.of(assertNotNull(bridge.address))
+        val address = assertNotNull(bridge.address)
         try {
             assertTrue(bridge.isListening())
             assertTrue(Files.exists(AiEndpoint.endpointFile(dataDir)))
             assertEquals(bridge.address, AiEndpoint.readEndpoint(dataDir))
 
             // Verify POSIX 0600 permissions on endpoint.json, ai-access.json, and bridge.sock
-            val epPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(AiEndpoint.endpointFile(dataDir)))
-            val grPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(grantsFile))
-            val sockPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(sockPath))
-            assertEquals("rw-------", epPerms)
-            assertEquals("rw-------", grPerms)
-            assertEquals("rw-------", sockPerms)
+            if (!windows) {
+                val epPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(AiEndpoint.endpointFile(dataDir)))
+                val grPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(grantsFile))
+                val sockPerms = PosixFilePermissions.toString(Files.getPosixFilePermissions(Path.of(address)))
+                assertEquals("rw-------", epPerms)
+                assertEquals("rw-------", grPerms)
+                assertEquals("rw-------", sockPerms)
+            }
 
             // 1. Valid read request succeeds and strips unlisted field
             val okResp = sendRaw(
-                sockPath,
+                address,
                 """{"v":1,"token":"${created.token}","tool":"get_athlete","args":{}}""" + "\n",
             )
             assertTrue(okResp["ok"]!!.jsonPrimitive.boolean)
@@ -127,7 +149,7 @@ class AiSocketBridgeTest {
 
             // 2. Out-of-scope method -> no-health
             val noHealth = sendRaw(
-                sockPath,
+                address,
                 """{"v":1,"token":"${created.token}","tool":"get_health","args":{}}""" + "\n",
             )
             assertFalse(noHealth["ok"]!!.jsonPrimitive.boolean)
@@ -135,14 +157,14 @@ class AiSocketBridgeTest {
 
             // 3. Wrong token -> bad-key
             val badKey = sendRaw(
-                sockPath,
+                address,
                 """{"v":1,"token":"dft_${"X".repeat(43)}","tool":"get_athlete","args":{}}""" + "\n",
             )
             assertFalse(badKey["ok"]!!.jsonPrimitive.boolean)
             assertEquals("bad-key", badKey["code"]!!.jsonPrimitive.content)
 
             // 4. Oversize request -> bad-request
-            val oversize = sendRaw(sockPath, "{" + "a".repeat(5000) + "}\n")
+            val oversize = sendRaw(address, "{" + "a".repeat(5000) + "}\n")
             assertFalse(oversize["ok"]!!.jsonPrimitive.boolean)
             assertEquals("bad-request", oversize["code"]!!.jsonPrimitive.content)
 
@@ -153,21 +175,23 @@ class AiSocketBridgeTest {
             val mcpClientPath = repoRoot.resolve("server/mcp/client.mjs").toUri().toString()
             val script = """
                 import { createClient } from '$mcpClientPath';
-                const good = createClient({ token: '${created.token}', dataDir: '${dataDir.toAbsolutePath()}' });
+                const good = createClient({ token: '${created.token}', dataDir: ${JsonPrimitive(dataDir.toAbsolutePath().toString())} });
                 const athlete = await good('get_athlete', {});
                 if (athlete.ftp_w !== 275) throw new Error('bad ftp: ' + JSON.stringify(athlete));
                 let noHealthCode = null;
                 try { await good('get_health', {}); } catch (e) { noHealthCode = e.code; }
                 if (noHealthCode !== 'no-health') throw new Error('expected no-health, got ' + noHealthCode);
-                const bad = createClient({ token: 'dft_${"Y".repeat(43)}', dataDir: '${dataDir.toAbsolutePath()}' });
+                const bad = createClient({ token: 'dft_${"Y".repeat(43)}', dataDir: ${JsonPrimitive(dataDir.toAbsolutePath().toString())} });
                 let badKeyCode = null;
                 try { await bad('get_athlete', {}); } catch (e) { badKeyCode = e.code; }
                 if (badKeyCode !== 'bad-key') throw new Error('expected bad-key, got ' + badKeyCode);
                 console.log(JSON.stringify({ ok: true, ftp_w: athlete.ftp_w, noHealthCode, badKeyCode }));
             """.trimIndent()
-            val proc = ProcessBuilder("node", "--input-type=module", "-e", script)
+            val proc = ProcessBuilder("node", "--input-type=module", "-")
                 .redirectErrorStream(true)
                 .start()
+            // Not as an argument: Windows drops the quotes inside it
+            proc.outputStream.bufferedWriter().use { it.write(script) }
             val finished = proc.waitFor(15, TimeUnit.SECONDS)
             val output = proc.inputStream.bufferedReader().readText()
             assertTrue(finished, "Node MCP cross-check timed out: $output")
@@ -177,7 +201,7 @@ class AiSocketBridgeTest {
             // 6. Revoke invalidates key immediately
             assertTrue(grants.revoke(created.grant.id, "default"))
             val revokedResp = sendRaw(
-                sockPath,
+                address,
                 """{"v":1,"token":"${created.token}","tool":"get_athlete","args":{}}""" + "\n",
             )
             assertFalse(revokedResp["ok"]!!.jsonPrimitive.boolean)
@@ -190,7 +214,7 @@ class AiSocketBridgeTest {
         // 7. Clean shutdown removes both endpoint.json and bridge.sock
         assertFalse(bridge.isListening())
         assertFalse(Files.exists(AiEndpoint.endpointFile(dataDir)), "endpoint.json should be removed on stop()")
-        assertFalse(Files.exists(sockPath), "bridge.sock should be removed on stop()")
+        if (!windows) assertFalse(Files.exists(Path.of(address)), "bridge.sock should be removed on stop()")
     }
 
     @Test
@@ -200,8 +224,14 @@ class AiSocketBridgeTest {
         val bridge = AiSocketBridge(dataDir = dataDir, gate = gate, askTimeoutMs = 200)
         bridge.start()
         try {
-            SocketChannel.open(StandardProtocolFamily.UNIX).use { ch ->
-                ch.connect(UnixDomainSocketAddress.of(assertNotNull(bridge.address)))
+            val address = assertNotNull(bridge.address)
+            if (windows) {
+                RandomAccessFile(address, "rw").use { pipe ->
+                    val read = try { pipe.read() } catch (_: IOException) { -1 }
+                    assertEquals(-1, read, "closed without an answer")
+                }
+            } else SocketChannel.open(StandardProtocolFamily.UNIX).use { ch ->
+                ch.connect(UnixDomainSocketAddress.of(address))
                 assertEquals(-1, ch.read(ByteBuffer.allocate(16)), "closed without an answer")
             }
         } finally {

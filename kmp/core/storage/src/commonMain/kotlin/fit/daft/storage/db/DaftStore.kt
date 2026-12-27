@@ -3,6 +3,7 @@ package fit.daft.storage.db
 import fit.daft.domain.history.ServiceIds
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -64,6 +65,8 @@ class DaftStore(
         validateStore(storeName)
         return try {
             readRowsInternal(storeName)
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
             throw DaftStorageException("Failed to read store \"$storeName\": ${t.message}", t)
         }
@@ -96,6 +99,8 @@ class DaftStore(
                 else -> error("Unknown store $storeName")
             }
             raw?.let { json.parseToJsonElement(it).jsonObject }
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
             throw DaftStorageException("Failed to read \"$id\" from \"$storeName\": ${t.message}", t)
         }
@@ -112,6 +117,8 @@ class DaftStore(
         try {
             putRowInternal(storeName, record, fitBlob)
             writeCount += 1L
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
             throw DaftStorageException("Failed to write to \"$storeName\": ${t.message}", t)
         }
@@ -137,6 +144,8 @@ class DaftStore(
                 STORE_BIKES -> db.bikeDao().deleteById(id)
             }
             writeCount += 1L
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
             throw DaftStorageException("Failed to remove \"$id\" from \"$storeName\": ${t.message}", t)
         }
@@ -148,6 +157,8 @@ class DaftStore(
         try {
             clearStoreInternal(storeName)
             writeCount += 1L
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
             throw DaftStorageException("Failed to clear \"$storeName\": ${t.message}", t)
         }
