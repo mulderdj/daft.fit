@@ -111,7 +111,8 @@ jobs:
         shell: bash
         run: |
           ./gradlew.bat --continue desktopTest :app:desktop:test && exit
-          grep -rhA3 '<failure' --include='*.xml' */*/build/test-results | cut -c1-600
+          # what failed, and what caused it, further down the same stack trace
+          grep -rhE -A12 '<failure|Suppressed:|Caused by:' --include='*.xml' */*/build/test-results | cut -c1-400 | head -300
           exit 1
       - name: Upload
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
